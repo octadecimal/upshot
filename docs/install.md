@@ -262,7 +262,7 @@ OpenAI's directory takes a ZIP file, and it refuses one that holds a lifecycle
 hook. Build the ZIP from the tag, at the repository's root:
 
 ```text
-git archive --format=zip --output=upshot-codex-4.2.1.zip <tag> -- . ':!app' ':!.claude-plugin' ':!hooks.json' ':!scripts/claude-session-start.cjs' ':!scripts/claude-activity-hook.cjs' ':!scripts/antigravity-activity-hook.cjs' ':!scripts/activity-hook-core.cjs' ':!scripts/codex-activity-hook.cjs'
+git archive --format=zip --output=upshot-codex-4.3.0.zip <tag> -- . ':!app' ':!.claude-plugin' ':!hooks.json' ':!scripts/claude-session-start.cjs' ':!scripts/claude-activity-hook.cjs' ':!scripts/antigravity-activity-hook.cjs' ':!scripts/activity-hook-core.cjs' ':!scripts/codex-activity-hook.cjs'
 ```
 
 Type it as one line in PowerShell or a POSIX shell. `cmd.exe` does not read
@@ -314,6 +314,11 @@ What the plugin runs, for a directory's review:
   open a browser. Optional features run provider commands, start the dashboard
   at Windows sign-in or use Tailscale Serve for paired devices. See
   [the live dashboard](../PRIVACY.md#the-live-dashboard).
+  A private receiver can serve the read-only dashboard, Timeline and a
+  companion view for desktop and phone. Sharing last-known plans, outstanding
+  questions or quota requires separate approval. See
+  [receiver setup](receiver-systemd.md) and
+  [receiver coverage and snapshots](work-dashboard.md#coverage-and-last-known-data-on-the-private-receiver).
 - **The mockup preview**, only when a skill starts it. A Node server, on the
   loopback address by default, serves one task-owned folder and records clicks to a file
   in it. It sends nothing elsewhere.

@@ -1,7 +1,7 @@
-import { A as unknown, C as object, E as string, M as uuid, N as ZodError, S as number, T as strictObject, b as looseObject, f as array, g as int, h as discriminatedUnion, k as union, l as datetime, p as boolean, u as _enum, w as record$1, y as literal } from "./zod.mjs";
-import { B as activityReportSchema, Bn as proofSchema, Dn as lineSchema, En as hashSchema, Fn as SESSION_ENDED, Hn as randomTextSchema, In as SIGNED_OUT, L as parsePlans, P as loadPlans, Q as SUMMARY_LIFETIME, Rn as problemSchema, Vn as proofText, W as overviewOf, Wn as signInRequestSchema, Xt as devicesSectionSchema, b as machineOrigin, c as receiverHeartbeat, d as receiverSessionPath, et as summarySnapshot, g as machineAction, h as receiverViewersPath, l as receiverMachineAction, m as receiverViewerAction, p as receiverTicketPath, tt as summaryView, u as receiverMachinesPath, v as machineLabel, wn as countSchema, x as machineSettingsPath, y as machineMode } from "./library.mjs";
-import { ct as arraySchema, ft as openPrivateFolder, gt as readBuildInfo, it as openRegistry, j as buildSliceSnapshot, lt as formatValue, mt as removeFile, nt as canonicalPath, ut as takeLock } from "./builder.mjs";
-import { A as Identity, B as changeState, C as openLog, D as HOST, E as openDatabase, H as readState, I as removeInstalled, J as hasServerRecord, L as messagesOf, M as randomText, P as installBuild, R as tryEach, U as buildOf, W as hasCopy, X as receiverConfigured, Z as writeRecord, _ as emptyBody, a as CombinedActivity, b as routeWithoutSession, c as SectionStore, i as receivedProject, j as openIdentity, k as listenOnFreePort, q as RECEIVER_FILE, r as CleanStop, t as createServer, u as openEvents, v as noBody, w as Problem, y as route, z as END_REASONS } from "./listener.mjs";
+import { A as union, C as number, D as string, E as strictObject, N as uuid, P as ZodError, T as record$2, _ as int, b as literal, d as _null, g as discriminatedUnion, j as unknown, l as datetime, m as boolean, p as array, u as _enum, w as object, x as looseObject } from "./zod.mjs";
+import { C as snapshotWindow, Cn as workspaceView, Dn as machineMode, En as machineLabel, Mn as overviewOf, On as machineOrigin, R as loadPlans, S as snapshotSelection, Sn as workspaceQuestion, T as sourceConsentPath, Un as summarySnapshot, V as parsePlans, Vn as SUMMARY_LIFETIME, W as activityReportSchema, Wn as summaryView, _ as receiverConsentPath, _n as currentSnapshots, an as SIGNED_OUT, b as snapshotOffer, bn as snapshotScope, c as receiverHeartbeat, d as receiverSessionPath, dn as randomTextSchema, er as countSchema, g as narrowerAudience, gn as WORKSPACE_PATH, h as receiverViewersPath, hn as SNAPSHOT_SKEW, in as SESSION_ENDED, kn as machineSettingsPath, kt as devicesSectionSchema, l as receiverMachineAction, ln as proofSchema, m as receiverViewerAction, mn as SNAPSHOT_BYTES, nn as windowName, nr as hashSchema, p as receiverTicketPath, pn as signInRequestSchema, rr as lineSchema, sn as problemSchema, u as receiverMachinesPath, un as proofText, v as snapshotDestination, vn as snapshotDeadline, w as snapshotWithdrawal, wn as machineAction, x as snapshotOwnerAction, xn as snapshotViewKey, yn as snapshotPublication } from "./library.mjs";
+import { N as buildSliceSnapshot, dt as formatValue, ft as takeLock, gt as removeFile, it as canonicalPath, mt as openPrivateFolder, ot as openRegistry, ut as arraySchema, vt as readBuildInfo } from "./builder.mjs";
+import { A as listenOnFreePort, B as END_REASONS, D as openDatabase, F as installBuild, G as hasCopy, J as RECEIVER_FILE, L as removeInstalled, M as openIdentity, N as randomText, O as HOST, Q as writeRecord, R as messagesOf, T as Problem, U as readState, V as changeState, W as buildOf, Y as hasServerRecord, Z as receiverConfigured, a as CombinedActivity, b as route, c as SectionStore, d as ReaderStore, i as receivedProject, j as Identity, l as openEvents, m as Inbox, r as CleanStop, t as createServer, v as emptyBody, w as openLog, x as routeWithoutSession, y as noBody, z as tryEach } from "./listener.mjs";
 import { a as runProgram, i as runGitText, l as findProgram, o as runPython, r as runGitBuffer, s as runRegistryTool } from "./programs.mjs";
 import { i as Aes256Gcm, n as DhkemP256HkdfSha256, r as HkdfSha256, t as CipherSuite } from "./vendor.mjs";
 import { userInfo } from "node:os";
@@ -1049,10 +1049,34 @@ const paths = {
 	hello: "/api/machines/hello",
 	exchange: "/api/machines/exchange",
 	summaryHello: "/api/machines/summary/hello",
-	summaryExchange: "/api/machines/summary/exchange"
+	summaryExchange: "/api/machines/summary/exchange",
+	workspaceHello: "/api/machines/workspace/hello",
+	workspaceExchange: "/api/machines/workspace/exchange"
 };
 const versions = array(int().min(1).max(255)).max(16);
 const supported = [1];
+const DECISIONS_PER_REQUEST = 2;
+const decision = strictObject({
+	offer: snapshotOffer,
+	confirmation: uuid().nullable(),
+	withdrawal: uuid().nullable()
+});
+const decisionAnswer = discriminatedUnion("kind", [
+	strictObject({
+		kind: literal("ignored"),
+		id: uuid()
+	}),
+	strictObject({
+		kind: literal("selection"),
+		id: uuid(),
+		selection: snapshotSelection.nullable()
+	}),
+	strictObject({
+		kind: _enum(["withdraw", "ack"]),
+		id: uuid(),
+		token: uuid()
+	})
+]);
 const scope = discriminatedUnion("kind", [
 	strictObject({ kind: literal("pair") }),
 	strictObject({
@@ -1062,6 +1086,10 @@ const scope = discriminatedUnion("kind", [
 	strictObject({
 		kind: literal("grant"),
 		id: uuid(),
+		relationship: uuid()
+	}),
+	strictObject({
+		kind: literal("workspace"),
 		relationship: uuid()
 	})
 ]);
@@ -1114,7 +1142,7 @@ const grantBinding = {
 	receiver: selection,
 	approval: uuid()
 };
-const request$1 = discriminatedUnion("action", [
+const request$1 = union([discriminatedUnion("action", [
 	strictObject({
 		action: literal("pair"),
 		secret: randomTextSchema,
@@ -1151,8 +1179,12 @@ const request$1 = discriminatedUnion("action", [
 		version: literal(1),
 		sentAt: countSchema,
 		snapshot: summarySnapshot
+	}),
+	strictObject({
+		action: literal("workspace-decisions"),
+		decisions: array(decision).max(2)
 	})
-]);
+]), snapshotPublication]);
 const response = discriminatedUnion("status", [
 	strictObject({
 		status: literal("paired"),
@@ -1167,7 +1199,8 @@ const response = discriminatedUnion("status", [
 		"project-unavailable",
 		"consent-required",
 		"summary-unsupported",
-		"summary-unavailable"
+		"summary-unavailable",
+		"workspace-denied"
 	]) }),
 	strictObject({
 		status: literal("approved"),
@@ -1182,6 +1215,10 @@ const response = discriminatedUnion("status", [
 	strictObject({
 		status: literal("summary-withdrawn"),
 		revision: int().positive()
+	}),
+	strictObject({
+		status: literal("workspace-decisions"),
+		decisions: array(decisionAnswer).max(2)
 	})
 ]);
 
@@ -1390,6 +1427,66 @@ function checkProject(home, saved) {
 	}
 }
 
+// server/machines/snapshot-records.ts
+const approval = strictObject({
+	selection: snapshotSelection,
+	readAfter: int().nonnegative()
+});
+const retained = union([
+	array(approval).max(32 - 1),
+	approval,
+	_null()
+]).transform((value) => value === null ? [] : Array.isArray(value) ? value : [value]);
+const record$1 = strictObject({
+	peer: publicKey,
+	offer: snapshotOffer,
+	selection: snapshotSelection.nullable(),
+	confirmed: approval.nullable(),
+	retained,
+	retired: strictObject({
+		token: uuid(),
+		pending: boolean()
+	}).nullable()
+});
+const SNAPSHOT_RECORD_LIMIT = 512;
+const snapshotRecords = strictObject({
+	version: literal(1),
+	rows: array(record$1).max(512)
+}).refine(({ rows }) => new Set(rows.map((row) => row.offer.id)).size === rows.length);
+const exact = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+function retire(record, token = randomUUID(), pending = true) {
+	record.retired ??= {
+		token,
+		pending
+	};
+	record.selection = record.confirmed = null;
+	record.retained = [];
+}
+function livePeer(state, { peer, offer }) {
+	return state.peers.find((one) => !one.revoked && one.key === peer && one.relationship === offer.relationship);
+}
+function liveBinding(state, row, scope) {
+	const peer = livePeer(state, row);
+	if (!peer) return false;
+	const target = row.offer.target;
+	if (target.feed === "quota") return peer.role === "send" || state.receiverProjects !== void 0;
+	const grant = state.grants.find((one) => one.id === target.grant && one.peer === peer.key && !one.revoked && one.approval && one.consentVersion === 1 && one.sender.generation === target.senderGeneration && one.receiver?.id === target.project && one.receiver.generation === target.receiverGeneration);
+	if (!grant) return false;
+	if (target.feed === "plans" && !(grant.summaryPermission?.enabled && grant.summaryPermission.consentVersion === 1 && grant.summaryPermission.revision === target.summaryRevision)) return false;
+	if (peer.role === "send") return true;
+	const project = state.receiverProjects?.find((one) => sameProject(grant.receiver, one));
+	return project !== void 0 && (target.feed === "questions" || project.summarySource?.grant === grant.id && project.summarySource.consentVersion === 1 && project.summarySource.permissionRevision === target.summaryRevision && (scope?.feed !== "plans" || scope.sourceGeneration === project.summarySource.generation));
+}
+function retireChangedSnapshots(state) {
+	if (!state.snapshots) return;
+	state.snapshots.rows = state.snapshots.rows.filter((row) => livePeer(state, row));
+	for (const row of state.snapshots.rows) {
+		if (row.offer.disclosureVersion !== 1) continue;
+		if (!liveBinding(state, row, row.selection?.scope)) retire(row);
+		else row.retained = row.retained.filter((approval) => liveBinding(state, row, approval.selection.scope));
+	}
+}
+
 // server/machines/state.ts
 const FILE = "machines.json";
 const PEER_LIMIT = 32;
@@ -1435,6 +1532,7 @@ const state = strictObject({
 	peers: array(peer).max(32),
 	grants: array(grant).max(1024),
 	receiverProjects: array(receiverProject).max(512).optional(),
+	snapshots: snapshotRecords.optional(),
 	correlations: array(strictObject({
 		project: selection,
 		key: randomTextSchema
@@ -1452,13 +1550,14 @@ function modeOf(state) {
 	const active = state.peers.find((one) => !one.revoked);
 	return active ? active.role === "send" ? "send" : "host" : state.mode ?? "standalone";
 }
-function revisionOf({ label, mode, peers, grants, receiverProjects }) {
+function revisionOf({ label, mode, peers, grants, receiverProjects, snapshots }) {
 	return peerId(JSON.stringify({
 		label,
 		mode,
 		peers,
 		grants,
-		receiverProjects
+		receiverProjects,
+		snapshots
 	}));
 }
 var SharingConflict = class extends Error {
@@ -1631,6 +1730,7 @@ function reclaim(state) {
 	const peers = new Set(state.peers.map((peer) => peer.key));
 	state.grants = state.grants.filter((grant) => peers.has(grant.peer) && keep(grant));
 	for (const project of state.receiverProjects ?? []) if (project.summarySource && !ownedSummaryGrant(state, project)) delete project.summarySource;
+	retireChangedSnapshots(state);
 }
 function ownedSummaryGrant(state, project) {
 	const source = project.summarySource;
@@ -1669,6 +1769,44 @@ function newGrant(peer, project) {
 		approval: null,
 		revoked: false,
 		notify: false
+	};
+}
+
+// server/machines/summary-source.ts
+function summaryRevision(plans) {
+	return createHash("sha256").update(JSON.stringify(plans)).digest("hex");
+}
+function readSummary(home, id, now) {
+	const readAt = now();
+	try {
+		const entry = openRegistry(home).list().find((one) => one.id === id);
+		const files = entry && readSummaryPlanTexts(entry.path);
+		if (files && files.plans.length <= 128) {
+			const result = buildSliceSnapshot(files);
+			if (!result.problems.length) {
+				const byPlan = Map.groupBy(result.slices, (slice) => slice.plan);
+				const plans = result.plans.map(({ name, state }) => ({
+					key: name.slice(0, -3),
+					state,
+					slices: (byPlan.get(name) ?? []).map(({ id, state }) => ({
+						id,
+						state
+					}))
+				}));
+				const revision = summaryRevision(plans);
+				const checked = summarySnapshot.safeParse({
+					coverage: "available",
+					readAt,
+					plans,
+					revision
+				});
+				if (checked.success) return checked.data;
+			}
+		}
+	} catch {}
+	return {
+		coverage: "unavailable",
+		readAt
 	};
 }
 
@@ -1817,6 +1955,175 @@ function machineTransport(connect = https, timeout = TIMEOUT) {
 }
 const contact = machineTransport();
 
+// server/machines/workspace.ts
+function approvedSnapshot(lookup, peer, scope) {
+	const requested = snapshotScope.safeParse(scope);
+	return requested.success ? checkedApproval(lookup?.lookup(peer, requested.data), requested.data) : void 0;
+}
+function checkedApproval(approval, scope) {
+	const requested = snapshotScope.safeParse(scope);
+	if (!requested.success) return void 0;
+	const checked = snapshotScope.safeParse(approval?.scope);
+	return approval && approval.viewers.size > 0 && checked.success && JSON.stringify(checked.data) === JSON.stringify(requested.data) ? approval : void 0;
+}
+function checkedPublication(input) {
+	const parsed = snapshotPublication.safeParse(input);
+	if (parsed.success && Buffer.byteLength(JSON.stringify(parsed.data)) <= 24576) return parsed.data;
+}
+function keyOf(peer, scope) {
+	return JSON.stringify([
+		peer,
+		scope.relationship,
+		snapshotDestination(scope)
+	]);
+}
+var ReceiverWorkspace = class {
+	#entries = /* @__PURE__ */ new Map();
+	#started;
+	#clock;
+	#wall;
+	#tick;
+	#authority;
+	constructor(wall, tick, authority) {
+		this.#wall = wall;
+		this.#tick = tick;
+		this.#authority = authority;
+		this.#started = wall();
+		this.#clock = {
+			wall: this.#started,
+			tick: tick()
+		};
+	}
+	#now() {
+		const tick = this.#tick();
+		const wall = Math.max(this.#wall(), this.#clock.wall + Math.max(0, tick - this.#clock.tick));
+		this.#clock = {
+			wall,
+			tick
+		};
+		return Math.floor(wall);
+	}
+	clear() {
+		for (const entry of this.#entries.values()) entry.copy = null;
+	}
+	prune(source) {
+		const now = this.#now();
+		for (const [key, entry] of this.#entries) if (!source(entry.peer, entry.scope) || !this.#visibleApproval(entry.peer, entry.scope)) this.#entries.delete(key);
+		else if (entry.copy && entry.copy.expiresAt <= now) entry.copy = null;
+	}
+	#visibleApproval(peer, scope) {
+		return approvedSnapshot(this.#authority, peer, scope) ?? checkedApproval(this.#authority?.retained?.(peer, scope), scope);
+	}
+	accept(peer, input, source) {
+		this.prune(source);
+		const message = checkedPublication(input);
+		if (!message) return false;
+		const { scope, sentAt, result } = message;
+		const label = source(peer, scope);
+		const approval = approvedSnapshot(this.#authority, peer, scope);
+		if (!label || !approval) return false;
+		const received = this.#wall();
+		const now = this.#now();
+		if (Math.abs(received - sentAt) > 5e3 || result.readAt < Math.max(this.#started, approval.readAfter) || result.readAt > sentAt) return false;
+		const key = keyOf(peer, scope);
+		const previous = this.#entries.get(key);
+		if (previous === void 0 && this.#entries.size >= 32) return false;
+		if (previous && result.readAt <= previous.observed) return false;
+		const sameGeneration = previous?.scope.generation === scope.generation;
+		const viewers = sameGeneration ? previous.viewers : new Set(approval.viewers);
+		if (result.kind === "failed") {
+			if (previous && !sameGeneration) return false;
+			const copy = previous?.copy ? {
+				...previous.copy,
+				refresh: "unknown"
+			} : null;
+			this.#entries.set(key, {
+				peer,
+				scope,
+				observed: result.readAt,
+				copy,
+				viewers
+			});
+			return true;
+		}
+		const expiresAt = snapshotDeadline(result, sentAt, received);
+		if (expiresAt <= now) return false;
+		const dates = {
+			source: label,
+			lastRead: result.readAt,
+			expiresAt,
+			refresh: "ok"
+		};
+		let copy;
+		if (scope.feed === "plans" && result.kind === "plans") copy = {
+			...dates,
+			kind: "plans",
+			project: scope.project,
+			plans: result.plans
+		};
+		else if (scope.feed === "questions" && result.kind === "questions") {
+			const questions = result.questions.map((question) => ({
+				...question,
+				deadline: question.deadline === null ? null : question.deadline + Math.min(0, received - sentAt)
+			})).filter((question) => question.deadline === null || question.deadline > now);
+			copy = {
+				...dates,
+				kind: "questions",
+				project: scope.project,
+				questions
+			};
+		} else if (scope.feed === "quota" && result.kind === "quota") copy = {
+			...dates,
+			kind: "quota",
+			pool: scope.pool,
+			window: scope.window,
+			reading: result.reading
+		};
+		else return false;
+		this.#entries.set(key, {
+			peer,
+			scope,
+			observed: result.readAt,
+			copy,
+			viewers
+		});
+		return true;
+	}
+	view(viewer, source) {
+		const now = this.#now();
+		const availability = {
+			plans: "off",
+			questions: "off",
+			quota: "off"
+		};
+		if (viewer === void 0) return {
+			now,
+			availability,
+			snapshots: []
+		};
+		this.prune(source);
+		for (const { peer, scope } of this.#authority?.forViewer?.(viewer) ?? []) if (approvedSnapshot(this.#authority, peer, scope)?.viewers.has(viewer) && source(peer, scope)) availability[scope.feed] = "unknown";
+		const rows = [];
+		for (const { peer, scope, copy, viewers } of this.#entries.values()) {
+			if (!viewers.has(viewer) || !this.#visibleApproval(peer, scope)?.viewers.has(viewer)) continue;
+			const label = source(peer, scope);
+			if (!label) continue;
+			if (availability[scope.feed] === "off") availability[scope.feed] = "unknown";
+			if (copy) rows.push({
+				...copy,
+				source: label
+			});
+		}
+		const snapshots = currentSnapshots(rows, now);
+		for (const row of snapshots) availability[row.kind] = "last-known";
+		return {
+			now,
+			availability,
+			snapshots
+		};
+	}
+};
+
 // server/machines/sender.ts
 const CONTACT_INTERVAL = 2e4;
 const DEADLINE = 1e4;
@@ -1843,10 +2150,14 @@ var Sender = class {
 	#keys = /* @__PURE__ */ new Map();
 	#summaryStatus = /* @__PURE__ */ new Map();
 	#summaryWork = /* @__PURE__ */ new Map();
+	#summaryLanes = /* @__PURE__ */ new Map();
+	#shortReads = /* @__PURE__ */ new Map();
+	#workspacePeer;
 	#timer;
 	#running;
 	#summaryTimer;
 	#summaryRunning;
+	#workspaceRunning = Promise.resolve();
 	#paired = false;
 	#started = false;
 	#delay = CONTACT_INTERVAL;
@@ -1857,7 +2168,8 @@ var Sender = class {
 	#versions;
 	#report;
 	#readSummary;
-	constructor(store, identity, transport, now, versions, report, readSummary) {
+	#snapshotAuthority;
+	constructor(store, identity, transport, now, versions, report, readSummary, snapshotAuthority) {
 		this.#store = store;
 		this.#identity = identity;
 		this.#transport = transport;
@@ -1865,6 +2177,178 @@ var Sender = class {
 		this.#versions = versions;
 		this.#report = report;
 		this.#readSummary = readSummary;
+		this.#snapshotAuthority = snapshotAuthority;
+	}
+	publishWorkspace(input, signal = this.#stop.signal, sourceReady) {
+		const message = checkedPublication(input);
+		if (!message || message.scope.feed === "plans") return Promise.resolve(false);
+		return this.#queueWorkspace(() => this.#publishWorkspace(message, signal, sourceReady));
+	}
+	publishPlanSummary(scope, signal = this.#stop.signal) {
+		return this.#queueWorkspace(() => this.#publishPlanSummary(scope, signal));
+	}
+	publishWorkspaceFrom(read, signal = this.#stop.signal) {
+		return this.#queueWorkspace(() => {
+			if (signal.aborted || this.#stop.signal.aborted) return Promise.resolve(false);
+			const message = checkedPublication(read());
+			return message && message.scope.feed !== "plans" ? this.#publishWorkspace(message, signal) : Promise.resolve(false);
+		});
+	}
+	#queueWorkspace(send) {
+		const pending = this.#workspaceRunning.then(send).catch(() => false);
+		this.#workspaceRunning = pending;
+		return pending;
+	}
+	workspaceCompatibility(relationship) {
+		return this.#workspacePeer?.relationship === relationship ? this.#workspacePeer.status : "unavailable";
+	}
+	syncWorkspaceDecisions(peer, decisions, approvals) {
+		return this.#queueWorkspace(async () => {
+			const ready = () => this.#store.read().peers.some((one) => one.key === peer.key && one.origin === peer.origin && one.role === "send" && one.relationship === peer.relationship && !one.revoked);
+			if (!ready()) return false;
+			const scope = {
+				kind: "workspace",
+				relationship: peer.relationship
+			};
+			try {
+				const answer = await this.#exchange(peer, scope, {
+					action: "workspace-decisions",
+					decisions
+				}, ready);
+				if (!ready()) return false;
+				if (answer.status !== "workspace-decisions") {
+					if (answer.status === "update-required" || answer.status === "revoked") this.#workspacePeer = {
+						relationship: peer.relationship,
+						status: "incompatible"
+					};
+					return false;
+				}
+				if (answer.decisions.length !== decisions.length || answer.decisions.some((result, index) => result.id !== decisions[index]?.offer.id)) return false;
+				this.#workspacePeer = {
+					relationship: peer.relationship,
+					status: "ready"
+				};
+				for (const [index, result] of answer.decisions.entries()) {
+					const offered = decisions[index];
+					if (!offered) continue;
+					try {
+						if (result.kind === "ack" && result.token === offered.withdrawal) approvals.acknowledgeWithdrawal(peer.key, result.id, result.token);
+						else if (result.kind === "withdraw") approvals.receiveWithdrawal(peer.key, {
+							offer: offered.offer,
+							token: result.token
+						});
+						else if (result.kind === "selection" && result.selection && !offered.withdrawal) approvals.receiveSelection(peer.key, result.id, result.selection);
+					} catch (error) {
+						if (!(error instanceof SharingConflict)) throw error;
+					}
+				}
+				return true;
+			} catch (error) {
+				if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+				else if (this.#workspacePeer?.relationship === peer.relationship && this.#workspacePeer.status === "ready") this.#workspacePeer = void 0;
+				return false;
+			}
+		});
+	}
+	#withSummary(id, run) {
+		const pending = (this.#summaryLanes.get(id) ?? Promise.resolve()).catch(() => void 0).then(run).finally(() => {
+			if (this.#summaryLanes.get(id) === pending) this.#summaryLanes.delete(id);
+		});
+		this.#summaryLanes.set(id, pending);
+		return pending;
+	}
+	async #publishPlanSummary(scope, signal) {
+		const state = this.#store.read();
+		const peer = state.peers.find((one) => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
+		const grant = state.grants.find((one) => one.id === scope.grant && one.peer === peer?.key && !one.revoked);
+		const reader = this.#readSummary;
+		const permission = grant?.summaryPermission;
+		if (!peer || !grant?.receiver || !grant.approval || !reader || !permission?.enabled || permission.consentVersion !== 1) return false;
+		const binding = {
+			project: grant.sender,
+			receiver: grant.receiver,
+			approval: grant.approval
+		};
+		const ready = () => {
+			if (this.#stop.signal.aborted) return false;
+			const current = this.#store.read();
+			const active = current.grants.find((one) => one.id === grant.id && one.peer === peer.key && !one.revoked);
+			return active?.approval === binding.approval && active.consentVersion === 1 && active.sender.generation === scope.senderGeneration && active.receiver?.generation === scope.receiverGeneration && active.receiver.id === scope.project && sameProject(active.sender, binding.project) && sameProject(active.receiver, binding.receiver) && active.summaryPermission?.enabled === true && active.summaryPermission.revision === permission.revision && active.summaryPermission.consentVersion === 1 && current.peers.some((one) => one.key === peer.key && one.origin === peer.origin && one.relationship === scope.relationship && one.role === "send" && !one.revoked) && checkProject(this.#store.home, active.sender) === "current";
+		};
+		if (signal.aborted || !ready() || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return false;
+		const read = await (this.#shortReads.get(grant.id) ?? this.#withSummary(grant.id, async () => {
+			if (!ready() || signal.aborted || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return;
+			const answer = await this.#exchange(peer, {
+				kind: "grant",
+				id: grant.id,
+				relationship: scope.relationship
+			}, {
+				action: "summary-check",
+				...binding,
+				permission
+			}, ready, this.#stop.signal, void 0, true);
+			signal.throwIfAborted();
+			if (answer.status !== "summary-selection" || answer.generation !== scope.sourceGeneration || !ready()) return;
+			const started = this.#now();
+			const parsed = summarySnapshot.safeParse(reader(grant.sender.id));
+			return {
+				generation: answer.generation,
+				started,
+				snapshot: parsed.data ?? {
+					coverage: "unavailable",
+					readAt: started
+				}
+			};
+		}));
+		signal.throwIfAborted();
+		const approval = approvedSnapshot(this.#snapshotAuthority, peer.key, scope);
+		if (!read || !approval || read.generation !== scope.sourceGeneration || read.started < approval.readAfter || !ready()) return false;
+		const { started } = read;
+		const snapshot = read.snapshot.readAt >= started ? read.snapshot : void 0;
+		const failed = {
+			kind: "failed",
+			readAt: snapshot?.readAt ?? started
+		};
+		const message = {
+			action: "workspace-update",
+			version: 1,
+			scope,
+			sentAt: this.#now(),
+			result: snapshot?.coverage === "available" && snapshot.revision === summaryRevision(snapshot.plans) ? {
+				kind: "plans",
+				plans: snapshot.plans,
+				readAt: snapshot.readAt
+			} : failed
+		};
+		return this.#publishWorkspace(checkedPublication(message) ?? {
+			...message,
+			result: failed
+		}, signal, ready);
+	}
+	async #publishWorkspace(message, signal, sourceReady = () => true) {
+		const { scope } = message;
+		const peer = this.#store.read().peers.find((one) => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
+		if (!peer) return false;
+		const ready = () => {
+			if (signal.aborted || this.#stop.signal.aborted || !sourceReady()) return false;
+			const state = this.#store.read();
+			const current = state.peers.find((one) => one.key === peer.key && one.origin === peer.origin && one.role === "send" && !one.revoked && one.relationship === scope.relationship);
+			const approval = approvedSnapshot(this.#snapshotAuthority, peer.key, scope);
+			if (!current || !approval || message.result.readAt < approval.readAfter || message.result.readAt > message.sentAt) return false;
+			if (scope.feed === "quota") return true;
+			const grant = state.grants.find((one) => one.id === scope.grant && one.peer === peer.key && !one.revoked && one.approval && one.sender.generation === scope.senderGeneration && one.receiver?.generation === scope.receiverGeneration && one.receiver.id === scope.project && one.consentVersion === 1);
+			return grant !== void 0 && checkProject(this.#store.home, grant.sender) === "current";
+		};
+		if (!ready()) return false;
+		try {
+			return (await this.#exchange(peer, {
+				kind: "workspace",
+				relationship: scope.relationship
+			}, message, ready, signal)).status === "accepted" && ready();
+		} catch (error) {
+			if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+			return false;
+		}
 	}
 	start() {
 		if (this.#started) return;
@@ -1877,7 +2361,11 @@ var Sender = class {
 		clearTimeout(this.#summaryTimer);
 		this.#stop.abort();
 		this.#keys.clear();
-		return Promise.allSettled([this.#running, this.#summaryRunning]);
+		return Promise.allSettled([
+			this.#running,
+			this.#summaryRunning,
+			this.#workspaceRunning
+		]);
 	}
 	#schedule(delay) {
 		if (!this.#started || this.#stop.signal.aborted) return;
@@ -2018,7 +2506,13 @@ var Sender = class {
 		const grants = state.grants.filter((one) => one.peer === peer?.key && !one.revoked && one.summaryPermission);
 		for (const id of this.#summaryStatus.keys()) if (!grants.some((one) => one.id === id)) this.#summaryStatus.delete(id);
 		if (!peer) return;
-		await Promise.all(grants.filter((grant) => !grant.summaryWithdrawalAcknowledged).map((grant) => this.#sendSummary(peer, grant)));
+		await Promise.all(grants.filter((grant) => !grant.summaryWithdrawalAcknowledged).map((grant) => {
+			const read = this.#withSummary(grant.id, () => this.#sendSummary(peer, grant)).finally(() => {
+				this.#shortReads.delete(grant.id);
+			});
+			this.#shortReads.set(grant.id, read);
+			return read;
+		}));
 	}
 	async #sendSummary(peer, grant) {
 		const { receiver, approval, summaryPermission: permission } = grant;
@@ -2071,6 +2565,7 @@ var Sender = class {
 			}
 			this.#summaryStatus.set(grant.id, summaryStatusOf(answer, permission.enabled));
 			if (!permission.enabled || !this.#readSummary || answer.status !== "summary-selection" || !answer.generation) return;
+			const started = this.#now();
 			const parsed = summarySnapshot.safeParse(this.#readSummary(grant.sender.id));
 			const message = {
 				action: "summary-update",
@@ -2091,7 +2586,14 @@ var Sender = class {
 					readAt: message.snapshot.readAt
 				}
 			});
-			if (ready()) this.#summaryStatus.set(grant.id, summaryStatusOf(result, true));
+			if (ready()) {
+				this.#summaryStatus.set(grant.id, summaryStatusOf(result, true));
+				if (result.status === "accepted") return {
+					generation: answer.generation,
+					started,
+					snapshot: message.snapshot
+				};
+			}
 		} catch (error) {
 			if (controller.signal.aborted) return;
 			if (error instanceof PeerProofRefused) this.#lostTrust(peer);
@@ -2316,6 +2818,10 @@ var Sender = class {
 			at: this.#contacts.get(id)?.at ?? null,
 			status: "pairing required"
 		});
+		this.#workspacePeer = {
+			relationship: peer.relationship,
+			status: "incompatible"
+		};
 	}
 	async #confirmRevocation(peer, scope) {
 		if ((await this.#exchange(peer, scope, { action: "ack" })).status !== "revoked") return;
@@ -2330,20 +2836,22 @@ var Sender = class {
 			abort,
 			AbortSignal.timeout(DEADLINE)
 		]);
-		const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, this.#versions, summary ? [1] : void 0);
-		const hello = await this.#transport(peer.origin, summary ? paths.summaryHello : paths.hello, opening, signal);
+		const workspace = scope.kind === "workspace";
+		const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, workspace ? [2] : this.#versions, summary ? [1] : void 0);
+		const hello = await this.#transport(peer.origin, workspace ? paths.workspaceHello : summary ? paths.summaryHello : paths.hello, opening, signal);
 		signal.throwIfAborted();
 		const changed = changedProof.safeParse(hello);
 		if (changed.success && changedIdentity(peer.origin, opening.hello, changed.data.key, changed.data.signature)) throw new PeerProofRefused();
 		const channel = finish(hello);
 		if (summary && (channel.summaryVersion !== 1 || channel.version === null)) return { status: "update-required" };
+		if (workspace && channel.version !== 2) return { status: "update-required" };
 		if (!ready()) throw new Error("Approval changed before sending.");
 		const data = typeof message === "function" ? message(channel.version) : message;
 		const sealed = await channel.seal("request", 1, data);
 		signal.throwIfAborted();
 		if (!ready()) throw new Error("Approval changed before sending.");
 		onDispatch?.();
-		const readable = await this.#transport(peer.origin, summary ? paths.summaryExchange : paths.exchange, sealed, signal, ready);
+		const readable = await this.#transport(peer.origin, workspace ? paths.workspaceExchange : summary ? paths.summaryExchange : paths.exchange, sealed, signal, ready);
 		signal.throwIfAborted();
 		return response.parse(await channel.open("response", envelope.parse(readable)));
 	}
@@ -2361,12 +2869,500 @@ function summaryStatusOf(answer, enabled) {
 		case "summary-unavailable": return answer.status;
 		case "approved":
 		case "paired":
-		case "summary-withdrawn": return enabled ? "offline" : "withdrawal-pending";
+		case "summary-withdrawn":
+		case "workspace-denied":
+		case "workspace-decisions": return enabled ? "offline" : "withdrawal-pending";
 	}
 }
 function activityHealth(report) {
 	if (report.readHealth === "partial" || report.sampleHealth === "failed" || report.sampleHealth === "unread") return "read-incomplete";
 	return report.assignments.some((row) => row.kind === "current") || report.samples.some((row) => !row.boundOnly) ? "active" : "idle";
+}
+
+// server/machines/snapshot-approvals.ts
+var SnapshotCapacity = class extends Error {};
+function rows(state) {
+	return state.snapshots?.rows ?? [];
+}
+function add(state, peer, offer) {
+	state.snapshots ??= {
+		version: 1,
+		rows: []
+	};
+	if (state.snapshots.rows.length >= 512) throw new SnapshotCapacity("The approval record limit is full. Remove obsolete machine relationships.");
+	const row = {
+		peer,
+		offer,
+		selection: null,
+		confirmed: null,
+		retained: [],
+		retired: null
+	};
+	state.snapshots.rows.push(row);
+	return row;
+}
+function current(state, id, key) {
+	const row = rows(state).find((one) => one.offer.id === id && (key === void 0 || key === one.peer));
+	if (!row || !livePeer(state, row)) throw new SharingConflict();
+	return row;
+}
+function usable(state, row) {
+	return !row.retired && row.offer.disclosureVersion === 1 && liveBinding(state, row, row.selection?.scope);
+}
+function matchesOffer(offer, scope) {
+	const target = offer.target;
+	if (scope.relationship !== offer.relationship || scope.disclosureVersion !== offer.disclosureVersion || scope.feed !== target.feed) return false;
+	if (scope.feed === "quota" || target.feed === "quota") return scope.feed === "quota" && target.feed === "quota" && scope.window === target.window;
+	return scope.grant === target.grant && scope.project === target.project && scope.senderGeneration === target.senderGeneration && scope.receiverGeneration === target.receiverGeneration;
+}
+function sameBinding(previous, next) {
+	const { generation, audience, approvalRevision } = next;
+	return exact({
+		...previous,
+		generation,
+		audience,
+		approvalRevision
+	}, next);
+}
+function audienceIds(selection) {
+	return selection.viewers.map((viewer) => viewer.id);
+}
+function narrowedSelection(previous, next) {
+	return sameBinding(previous.scope, next.scope) && next.scope.approvalRevision > previous.scope.approvalRevision && next.scope.generation !== previous.scope.generation && next.scope.audience !== previous.scope.audience && narrowerAudience(audienceIds(previous), audienceIds(next));
+}
+function issue(scope, viewers) {
+	return snapshotSelection.parse({
+		scope: {
+			...scope,
+			generation: randomUUID(),
+			audience: randomUUID(),
+			approvalRevision: scope.approvalRevision + 1
+		},
+		viewers: viewers.slice().sort((left, right) => left.id.localeCompare(right.id))
+	});
+}
+var SnapshotApprovals = class {
+	#store;
+	#side;
+	#now;
+	#compatibility;
+	#viewers;
+	#quotaChoices;
+	constructor(store, side, options = {}) {
+		this.#store = store;
+		this.#side = side;
+		this.#now = options.now ?? Date.now;
+		this.#compatibility = options.compatibility ?? (() => "unavailable");
+		this.#viewers = () => (options.viewers?.() ?? []).map(({ id, name }) => ({
+			id,
+			name
+		}));
+		this.#quotaChoices = options.quotaChoices;
+	}
+	terminalState() {
+		const state = this.#store.read();
+		return {
+			revision: revisionOf(state),
+			records: rows(state).flatMap((row) => {
+				const peer = livePeer(state, row);
+				return peer?.role === this.#side ? [{
+					id: row.offer.id,
+					feed: row.offer.target.feed,
+					peer: peer.label,
+					state: row.retired ? row.retired.pending ? "withdrawal pending" : "off" : row.confirmed ? "active" : "pending"
+				}] : [];
+			})
+		};
+	}
+	settings() {
+		this.reconcileViewers();
+		const state = this.#store.read();
+		const target = state.peers.find((peer) => !peer.revoked && peer.role === "send");
+		const names = this.#side === "send" ? new Map(openRegistry(this.#store.home).list().map((project) => [project.id, project.name])) : new Map(state.receiverProjects?.map((project) => [project.id, project.label]));
+		return {
+			revision: revisionOf(state),
+			side: this.#side,
+			destination: target ? {
+				name: target.label,
+				origin: target.origin
+			} : null,
+			compatibility: target ? this.#compatibility(target) : "unavailable",
+			eligibleViewers: this.#viewers(),
+			...this.#quotaChoices && { quotaChoices: target ? this.#quotaChoices(target) : [] },
+			projects: target ? state.grants.flatMap((grant) => grant.peer === target.key && !grant.revoked && grant.receiver && grant.approval && grant.consentVersion === 1 && names.has(grant.sender.id) ? [{
+				grant: grant.id,
+				name: names.get(grant.sender.id) ?? "Registered project",
+				plans: grant.summaryPermission?.enabled === true && grant.summaryPermission.consentVersion === 1
+			}] : []) : [],
+			records: rows(state).flatMap((row) => {
+				const peer = livePeer(state, row);
+				if (peer?.role !== this.#side) return [];
+				const compatibility = this.#compatibility(peer);
+				const target = row.offer.target;
+				const grant = target.feed === "quota" ? void 0 : state.grants.find((grant) => grant.id === target.grant);
+				const project = this.#side === "send" ? grant?.sender.id : grant?.receiver?.id;
+				return [{
+					offer: row.offer,
+					peer: peer.label,
+					source: target.feed === "quota" ? `${target.pool} / ${target.window}` : names.get(project ?? "") ?? "Project unavailable",
+					selection: row.selection,
+					compatibility,
+					state: row.retired ? row.retired.pending ? "withdrawal-pending" : "off" : row.offer.disclosureVersion !== 1 || compatibility === "incompatible" ? "incompatible" : row.confirmed ? "active" : row.selection && this.#side === "send" ? "confirmation-required" : "pending"
+				}];
+			})
+		};
+	}
+	change(action) {
+		this.#store.change((state) => {
+			requireRevision(state, action.revision);
+			if (action.action === "offer-project" || action.action === "offer-quota") {
+				this.#offer(state, action);
+				return;
+			}
+			const row = current(state, action.id);
+			const peer = livePeer(state, row);
+			if (peer?.role !== this.#side) throw new SharingConflict();
+			if (action.action === "withdraw") {
+				retire(row);
+				return;
+			}
+			if (this.#compatibility(peer) !== "ready" || !usable(state, row)) throw new SharingConflict();
+			if (this.#side === "send" && row.offer.target.feed === "quota" && !this.#hasQuota(peer, row.offer.target)) throw new SharingConflict();
+			if (action.action === "select" && peer.role === "receive") {
+				this.#select(state, row, action);
+				return;
+			}
+			if (action.action === "confirm" && peer.role === "send" && row.selection?.scope.generation === action.generation) {
+				row.confirmed ??= {
+					selection: row.selection,
+					readAfter: this.#now()
+				};
+				return;
+			}
+			throw new SharingConflict();
+		});
+	}
+	#offer(state, action) {
+		const peer = state.peers.find((one) => !one.revoked && one.role === "send");
+		if (this.#side !== "send" || !peer || this.#compatibility(peer) !== "ready") throw new SharingConflict();
+		let target;
+		if (action.action === "offer-quota") {
+			if (!this.#hasQuota(peer, action)) throw new SharingConflict();
+			target = {
+				feed: "quota",
+				pool: action.pool,
+				window: action.window
+			};
+		} else {
+			const grant = state.grants.find((grant) => grant.id === action.grant && grant.peer === peer.key);
+			if (!grant?.receiver || checkProject(this.#store.home, grant.sender) !== "current") throw new SharingConflict();
+			const project = {
+				grant: grant.id,
+				project: grant.receiver.id,
+				senderGeneration: grant.sender.generation,
+				receiverGeneration: grant.receiver.generation
+			};
+			target = action.feed === "plans" ? {
+				...project,
+				feed: "plans",
+				summaryRevision: grant.summaryPermission?.revision ?? 0
+			} : {
+				...project,
+				feed: "questions"
+			};
+		}
+		const offer = snapshotOffer.parse({
+			id: randomUUID(),
+			relationship: peer.relationship,
+			disclosureVersion: 1,
+			target
+		});
+		if (rows(state).some((row) => row.peer === peer.key && !row.retired && exact(row.offer.target, offer.target))) return;
+		this.#checkCapacity(state);
+		if (!usable(state, add(state, peer.key, offer))) throw new SharingConflict();
+	}
+	#checkCapacity(state) {
+		if (rows(state).filter((row) => !row.retired).length >= 32) throw new SnapshotCapacity("Withdraw an existing snapshot permission before adding another.");
+	}
+	#hasQuota(peer, target) {
+		return this.#quotaChoices?.(peer).some((choice) => choice.pool === target.pool && choice.window === target.window) ?? true;
+	}
+	retireMissingQuota() {
+		const choices = this.#quotaChoices;
+		if (!choices || this.#side !== "send") return;
+		const state = this.#store.read();
+		const peer = state.peers.find((peer) => peer.role === "send" && !peer.revoked);
+		if (!peer) return;
+		const quota = rows(state).filter((row) => !row.retired && row.peer === peer.key && row.offer.target.feed === "quota");
+		if (!quota.length) return;
+		const available = choices(peer);
+		const missing = new Set(quota.flatMap(({ offer }) => {
+			const target = offer.target;
+			return target.feed === "quota" && !available.some((row) => row.pool === target.pool && row.window === target.window) ? [offer.id] : [];
+		}));
+		if (!missing.size) return;
+		this.#store.change((state) => {
+			for (const row of rows(state)) if (missing.has(row.offer.id)) retire(row);
+		});
+	}
+	#select(state, row, action) {
+		const target = row.offer.target;
+		const viewers = this.#viewers().filter((viewer) => action.viewers.includes(viewer.id));
+		if (!viewers.length || viewers.length !== action.viewers.length || target.feed === "quota" !== (action.pool !== void 0)) throw new SharingConflict();
+		const binding = {
+			relationship: row.offer.relationship,
+			disclosureVersion: 1,
+			approvalRevision: row.selection?.scope.approvalRevision ?? 0
+		};
+		let draft;
+		if (target.feed === "quota") draft = {
+			...target,
+			pool: action.pool,
+			...binding
+		};
+		else {
+			const { grant, project, senderGeneration, receiverGeneration, feed } = target;
+			const projectScope = {
+				...binding,
+				grant,
+				project,
+				senderGeneration,
+				receiverGeneration,
+				feed
+			};
+			const source = state.receiverProjects?.find((one) => one.id === project)?.summarySource;
+			draft = feed === "plans" ? {
+				...projectScope,
+				sourceGeneration: source?.generation
+			} : projectScope;
+		}
+		const next = snapshotSelection.parse({
+			scope: {
+				...draft,
+				approvalRevision: binding.approvalRevision + 1,
+				generation: randomUUID(),
+				audience: randomUUID()
+			},
+			viewers: viewers.sort((left, right) => left.id.localeCompare(right.id))
+		});
+		const key = snapshotDestination(next.scope);
+		const previous = rows(state).find((one) => one.selection && snapshotDestination(one.selection.scope) === key);
+		if ((previous?.selection?.scope.generation ?? null) !== action.previous) throw new SharingConflict();
+		if (previous && previous !== row) retire(previous);
+		this.#selectAudience(row, next);
+	}
+	#selectAudience(row, next) {
+		const previous = row.selection;
+		if (previous && sameBinding(previous.scope, next.scope) && exact(audienceIds(previous), audienceIds(next))) return;
+		if (previous && narrowedSelection(previous, next)) {
+			if (row.confirmed) row.retained.push(row.confirmed);
+		} else row.retained = [];
+		row.selection = next;
+		row.confirmed = null;
+	}
+	reconcileViewers(removed) {
+		if (this.#side !== "receive") return;
+		const selected = rows(this.#store.read()).flatMap((row) => row.selection?.viewers ?? []);
+		if (!selected.length) return;
+		const eligible = new Set(this.#viewers().filter((viewer) => viewer.id !== removed).map((viewer) => viewer.id));
+		if (selected.every((viewer) => eligible.has(viewer.id))) return;
+		this.#store.change((state) => {
+			for (const row of rows(state)) {
+				if (!row.selection) continue;
+				const viewers = row.selection.viewers.filter((viewer) => eligible.has(viewer.id));
+				if (!viewers.length) retire(row);
+				else if (viewers.length !== row.selection.viewers.length) this.#selectAudience(row, issue(row.selection.scope, viewers));
+			}
+		});
+	}
+	receiveOffer(peer, input) {
+		if (this.#side !== "receive") throw new SharingConflict();
+		const offer = snapshotOffer.parse(input);
+		this.#store.change((state) => {
+			const known = rows(state).find((row) => row.offer.id === offer.id);
+			if (known) {
+				if (known.peer !== peer || !exact(known.offer, offer) || known.retired) throw new SharingConflict();
+				return;
+			}
+			this.#checkCapacity(state);
+			const row = add(state, peer, offer);
+			if (livePeer(state, row)?.role !== "receive" || !liveBinding(state, row)) throw new SharingConflict();
+		});
+	}
+	receiveSelection(peer, id, input) {
+		if (this.#side !== "send") throw new SharingConflict();
+		const selection = snapshotSelection.parse(input);
+		this.#store.change((state) => {
+			const row = current(state, id, peer);
+			if (livePeer(state, row)?.role !== "send" || !usable(state, row) || !matchesOffer(row.offer, selection.scope)) throw new SharingConflict();
+			if (exact(row.selection, selection)) return;
+			const previous = row.selection?.scope;
+			if (previous && (selection.scope.approvalRevision <= previous.approvalRevision || selection.scope.generation === previous.generation || selection.scope.audience === previous.audience)) throw new SharingConflict();
+			const approved = row.confirmed;
+			const narrows = approved !== null && narrowedSelection(approved.selection, selection) && this.#approval(state, row, approved) !== void 0;
+			row.selection = selection;
+			row.retained = [];
+			row.confirmed = narrows ? {
+				selection,
+				readAfter: this.#now()
+			} : null;
+		});
+	}
+	receiveConfirmation(peer, id, input) {
+		if (this.#side !== "receive") throw new SharingConflict();
+		const selection = snapshotSelection.parse(input);
+		this.reconcileViewers();
+		this.#store.change((state) => {
+			const row = current(state, id, peer);
+			if (livePeer(state, row)?.role !== "receive" || !usable(state, row) || !exact(row.selection, selection)) throw new SharingConflict();
+			row.confirmed ??= {
+				selection,
+				readAfter: this.#now()
+			};
+		});
+	}
+	receiveWithdrawal(peer, input) {
+		const { offer, token } = snapshotWithdrawal.parse(input);
+		return this.#store.change((state) => {
+			const known = rows(state).find((row) => row.offer.id === offer.id);
+			if (!known && this.#side !== "receive") throw new SharingConflict();
+			const row = known ?? add(state, peer, offer);
+			if (row.peer !== peer || livePeer(state, row)?.role !== this.#side || !exact(row.offer, offer)) throw new SharingConflict();
+			retire(row, token, this.#side === "send");
+			if (this.#side === "receive" && row.retired) row.retired.pending = false;
+			return token;
+		});
+	}
+	acknowledgeWithdrawal(peer, id, token) {
+		this.#store.change((state) => {
+			const row = current(state, id, peer);
+			if (row.retired?.token !== token) throw new SharingConflict();
+			row.retired.pending = false;
+		});
+	}
+	changesFor(peer) {
+		this.reconcileViewers();
+		const state = this.#store.read();
+		return rows(state).filter((row) => row.peer === peer && livePeer(state, row)?.role === this.#side).map((row) => ({
+			offer: row.offer,
+			selection: row.selection,
+			confirmed: row.confirmed !== null,
+			withdrawal: row.retired?.pending ? {
+				offer: row.offer,
+				token: row.retired.token
+			} : null,
+			retired: row.retired !== null
+		}));
+	}
+	receiveDecision(peer, { offer, confirmation, withdrawal }) {
+		const id = offer.id;
+		try {
+			if (withdrawal) return {
+				kind: "ack",
+				id,
+				token: this.receiveWithdrawal(peer, {
+					offer,
+					token: withdrawal
+				})
+			};
+			const prior = rows(this.#store.read()).find((row) => row.offer.id === id && row.peer === peer && exact(row.offer, offer));
+			if (prior?.retired) return {
+				kind: "withdraw",
+				id,
+				token: prior.retired.token
+			};
+			if (offer.disclosureVersion !== 1) return {
+				kind: "ignored",
+				id
+			};
+			this.receiveOffer(peer, offer);
+			const selection = rows(this.#store.read()).find((row) => row.offer.id === id)?.selection ?? null;
+			if (selection?.scope.generation === confirmation) this.receiveConfirmation(peer, id, selection);
+			return {
+				kind: "selection",
+				id,
+				selection
+			};
+		} catch (error) {
+			if (error instanceof SharingConflict || error instanceof SnapshotCapacity) return {
+				kind: "ignored",
+				id
+			};
+			throw error;
+		}
+	}
+	#approval(state, row, approval, retained = false) {
+		const peer = livePeer(state, row);
+		if (!approval || peer?.role !== this.#side || this.#compatibility(peer) === "incompatible" || !usable(state, row) || !liveBinding(state, row, approval.selection.scope)) return;
+		if (this.#side === "send" && row.offer.target.feed === "quota" && !this.#hasQuota(peer, row.offer.target)) return;
+		const { scope, viewers } = approval.selection;
+		if (this.#side === "send" && scope.feed !== "quota") {
+			const grant = state.grants.find((grant) => grant.id === scope.grant);
+			if (!grant || checkProject(this.#store.home, grant.sender) !== "current") return;
+		}
+		const eligible = this.#side === "receive" ? new Set(this.#viewers().map((viewer) => viewer.id)) : void 0;
+		const audience = viewers.filter((viewer) => (!eligible || eligible.has(viewer.id)) && (!retained || row.selection?.viewers.some((one) => one.id === viewer.id)));
+		return {
+			scope,
+			viewers: new Set(audience.map((viewer) => viewer.id)),
+			readAfter: approval.readAfter
+		};
+	}
+	lookup(peer, scope) {
+		return this.#lookup(peer, scope, false);
+	}
+	retained(peer, scope) {
+		return this.#lookup(peer, scope, true);
+	}
+	#lookup(peer, input, retained) {
+		const scope = snapshotScope.parse(input);
+		const state = this.#store.read();
+		for (const row of rows(state)) {
+			if (row.peer !== peer) continue;
+			const approval = (retained ? row.retained : [row.confirmed]).find((approval) => exact(approval?.selection.scope, scope));
+			if (approval) return this.#approval(state, row, approval, retained);
+		}
+	}
+	forViewer(viewer) {
+		const state = this.#store.read();
+		return rows(state).flatMap((row) => {
+			const approval = this.#approval(state, row, row.confirmed);
+			return approval?.viewers.has(viewer) ? [{
+				peer: row.peer,
+				scope: approval.scope
+			}] : [];
+		});
+	}
+};
+
+// server/machines/snapshot-owner.ts
+function snapshotOwnerRoutes(path, approvals, authorize, changed) {
+	function execute(session, work) {
+		authorize?.(session);
+		try {
+			return work();
+		} catch (error) {
+			if (error instanceof SharingConflict) throw new Problem(409, "snapshot-settings-changed", "Snapshot settings changed or the peer is unavailable. Review the latest settings.");
+			if (error instanceof SharingUnavailable) throw new Problem(503, "snapshot-settings-unreadable", error.message);
+			const message = error instanceof Error && !(error instanceof ZodError) && !("code" in error) ? error.message : "The snapshot change was refused. Review the current settings.";
+			throw new Problem(409, "snapshot-change-refused", message);
+		}
+	}
+	return [route({
+		method: "GET",
+		path,
+		body: noBody,
+		handle: ({ session }) => execute(session, () => approvals.settings())
+	}), route({
+		method: "POST",
+		path,
+		body: snapshotOwnerAction,
+		handle: ({ body, session }) => execute(session, () => {
+			approvals.change(body);
+			changed?.();
+			return {};
+		})
+	})];
 }
 
 // server/machines/owner.ts
@@ -2390,96 +3386,100 @@ function ownerRoutes(services) {
 		if (!(error instanceof SharingUnavailable)) throw error;
 		previousRelationships = /* @__PURE__ */ new Set();
 	}
-	return [route({
-		method: "GET",
-		path: machineSettingsPath,
-		body: noBody,
-		handle: () => {
-			try {
-				return readSettings(services, previousRelationships);
-			} catch (error) {
-				if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
-				throw error;
-			}
-		}
-	}), route({
-		method: "POST",
-		path: machineSettingsPath,
-		body: machineAction,
-		async handle({ body }) {
-			try {
-				switch (body.action) {
-					case "mode":
-						if (sender.pairing || receiver.invitation()) throw new Error("Finish pairing or cancel the active code before switching modes.");
-						store.change((state) => {
-							requireRevision(state, body.revision);
-							if (modeOf(state) === body.mode) return;
-							if (state.peers.some((peer) => !peer.revoked)) throw new Error("Remove the active machine relationships before switching modes.");
-							state.mode = body.mode;
-						});
-						break;
-					case "invite": {
-						if (sender.pairing || receiver.invitation()) throw new SharingConflict();
-						const address = online();
-						if (!address) throw new Error("Turn on verified, owner-only phone access in Devices before issuing a machine code.");
-						const code = receiver.invite(address, body.label, body.revision);
-						const info = receiver.invitation();
-						if (!info) throw new Error("The code expired. Generate another when both machines are ready.");
-						return {
-							kind: "invitation",
-							code,
-							invitation: info
-						};
-					}
-					case "cancel":
-						receiver.cancelInvitation(body.invitation);
-						break;
-					case "inspect-code": return {
-						kind: "identity",
-						...inspectCode(body.code)
-					};
-					case "pair":
-						if (demo) throw new Error("This demo can display sample codes. Pair two installations from their local dashboards.");
-						if (receiver.invitation()) throw new Error("Cancel the receiver code on this PC before pairing as a sender.");
-						if (inspectCode(body.code).identity !== body.identity || body.identity === identity) throw new Error("The code and confirmed receiver identity do not match. Check the code on the receiver.");
-						try {
-							await sender.pair(body.code, body.label, body.revision);
-						} catch (error) {
-							if (error instanceof PeerProofRefused) throw new Error("The receiver's identity could not be verified. Compare the identities and request a new code.");
-							throw error;
-						}
-						break;
-					case "inspect-project": return {
-						kind: "project",
-						fingerprint: projectFingerprint(store.home, body.project)
-					};
-					case "offer":
-						sender.offer(body.receiver, body.project, body.fingerprint, body.revision);
-						break;
-					case "approve":
-						receiver.approve(body.grant, body.project, body.revision, body.fingerprint);
-						break;
-					case "revoke":
-						sender.revoke(body.id, body.revision);
-						receiver.refresh();
-						break;
-					case "summary-enable":
-					case "summary-revoke":
-						if (demo) throw new Error("This demo does not send plan summaries.");
-						sender.summaryConsent(body.grant, body.action === "summary-enable", body.revision);
+	return [
+		...snapshotOwnerRoutes(sourceConsentPath, services.approvals ?? new SnapshotApprovals(store, "send", { now: services.now }), void 0, services.snapshotChanged),
+		route({
+			method: "GET",
+			path: machineSettingsPath,
+			body: noBody,
+			handle: () => {
+				try {
+					return readSettings(services, previousRelationships);
+				} catch (error) {
+					if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
+					throw error;
 				}
-				return { kind: "ok" };
-			} catch (error) {
-				if (error instanceof Problem) throw error;
-				if (error instanceof PairingBusy) throw new Problem(409, "machine-pairing-active", error.message);
-				if (error instanceof PairingUnavailable) throw new Problem(409, "machine-receiver-unreachable", error.message);
-				if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
-				if (error instanceof SharingConflict) throw new Problem(409, "machine-sharing-changed", error.message);
-				const message = error instanceof Error && !(error instanceof ZodError) && !("code" in error) ? error.message : "Machine sharing could not confirm this change.";
-				throw new Problem(409, "machine-sharing-refused", message);
 			}
-		}
-	})];
+		}),
+		route({
+			method: "POST",
+			path: machineSettingsPath,
+			body: machineAction,
+			async handle({ body }) {
+				try {
+					switch (body.action) {
+						case "mode":
+							if (sender.pairing || receiver.invitation()) throw new Error("Finish pairing or cancel the active code before switching modes.");
+							store.change((state) => {
+								requireRevision(state, body.revision);
+								if (modeOf(state) === body.mode) return;
+								if (state.peers.some((peer) => !peer.revoked)) throw new Error("Remove the active machine relationships before switching modes.");
+								state.mode = body.mode;
+							});
+							break;
+						case "invite": {
+							if (sender.pairing || receiver.invitation()) throw new SharingConflict();
+							const address = online();
+							if (!address) throw new Error("Turn on verified, owner-only phone access in Devices before issuing a machine code.");
+							const code = receiver.invite(address, body.label, body.revision);
+							const info = receiver.invitation();
+							if (!info) throw new Error("The code expired. Generate another when both machines are ready.");
+							return {
+								kind: "invitation",
+								code,
+								invitation: info
+							};
+						}
+						case "cancel":
+							receiver.cancelInvitation(body.invitation);
+							break;
+						case "inspect-code": return {
+							kind: "identity",
+							...inspectCode(body.code)
+						};
+						case "pair":
+							if (demo) throw new Error("This demo can display sample codes. Pair two installations from their local dashboards.");
+							if (receiver.invitation()) throw new Error("Cancel the receiver code on this PC before pairing as a sender.");
+							if (inspectCode(body.code).identity !== body.identity || body.identity === identity) throw new Error("The code and confirmed receiver identity do not match. Check the code on the receiver.");
+							try {
+								await sender.pair(body.code, body.label, body.revision);
+							} catch (error) {
+								if (error instanceof PeerProofRefused) throw new Error("The receiver's identity could not be verified. Compare the identities and request a new code.");
+								throw error;
+							}
+							break;
+						case "inspect-project": return {
+							kind: "project",
+							fingerprint: projectFingerprint(store.home, body.project)
+						};
+						case "offer":
+							sender.offer(body.receiver, body.project, body.fingerprint, body.revision);
+							break;
+						case "approve":
+							receiver.approve(body.grant, body.project, body.revision, body.fingerprint);
+							break;
+						case "revoke":
+							sender.revoke(body.id, body.revision);
+							receiver.refresh();
+							break;
+						case "summary-enable":
+						case "summary-revoke":
+							if (demo) throw new Error("This demo does not send plan summaries.");
+							sender.summaryConsent(body.grant, body.action === "summary-enable", body.revision);
+					}
+					return { kind: "ok" };
+				} catch (error) {
+					if (error instanceof Problem) throw error;
+					if (error instanceof PairingBusy) throw new Problem(409, "machine-pairing-active", error.message);
+					if (error instanceof PairingUnavailable) throw new Problem(409, "machine-receiver-unreachable", error.message);
+					if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
+					if (error instanceof SharingConflict) throw new Problem(409, "machine-sharing-changed", error.message);
+					const message = error instanceof Error && !(error instanceof ZodError) && !("code" in error) ? error.message : "Machine sharing could not confirm this change.";
+					throw new Problem(409, "machine-sharing-refused", message);
+				}
+			}
+		})
+	];
 }
 function readSettings({ store, receiver, sender, online, identity, now, demo }, previousRelationships) {
 	try {
@@ -2553,44 +3553,6 @@ function readSettings({ store, receiver, sender, online, identity, now, demo }, 
 		receiver: target ? peerView(target) : null,
 		otherPendingRemovals,
 		peers: listed.filter((peer) => peer.role === "receive").map(peerView)
-	};
-}
-
-// server/machines/summary-source.ts
-function summaryRevision(plans) {
-	return createHash("sha256").update(JSON.stringify(plans)).digest("hex");
-}
-function readSummary(home, id, now) {
-	const readAt = now();
-	try {
-		const entry = openRegistry(home).list().find((one) => one.id === id);
-		const files = entry && readSummaryPlanTexts(entry.path);
-		if (files && files.plans.length <= 128) {
-			const result = buildSliceSnapshot(files);
-			if (!result.problems.length) {
-				const byPlan = Map.groupBy(result.slices, (slice) => slice.plan);
-				const plans = result.plans.map(({ name, state }) => ({
-					key: name.slice(0, -3),
-					state,
-					slices: (byPlan.get(name) ?? []).map(({ id, state }) => ({
-						id,
-						state
-					}))
-				}));
-				const revision = summaryRevision(plans);
-				const checked = summarySnapshot.safeParse({
-					coverage: "available",
-					readAt,
-					plans,
-					revision
-				});
-				if (checked.success) return checked.data;
-			}
-		}
-	} catch {}
-	return {
-		coverage: "unavailable",
-		readAt
 	};
 }
 
@@ -2706,7 +3668,7 @@ var PlanSummaries = class {
 		};
 		const now = this.#now();
 		const expiry = Math.min(sample.deadline, Math.floor(now + sample.deadlineTick - this.#tick()));
-		if (sample.plans !== null && expiry <= now) {
+		if (expiry <= now) {
 			sample.stale = true;
 			sample.plans = null;
 		}
@@ -2714,7 +3676,7 @@ var PlanSummaries = class {
 			coverage: sample.plans !== null ? "available" : sample.stale ? "stale" : "unavailable",
 			source,
 			lastRead: sample.lastRead,
-			expiresAt: sample.plans === null ? null : expiry,
+			expiresAt: sample.stale ? null : expiry,
 			plans: sample.plans ?? []
 		};
 	}
@@ -2740,9 +3702,11 @@ var Receiver = class {
 	#sessions = /* @__PURE__ */ new Map();
 	#rate = /* @__PURE__ */ new Map();
 	#summaryRate = /* @__PURE__ */ new Map();
+	#workspaceRate = /* @__PURE__ */ new Map();
 	#latest = /* @__PURE__ */ new Map();
 	#seen = /* @__PURE__ */ new Map();
 	#reportSeen = /* @__PURE__ */ new Map();
+	#readSeen = /* @__PURE__ */ new Map();
 	#upgrade = /* @__PURE__ */ new Set();
 	#paused = /* @__PURE__ */ new Set();
 	#store;
@@ -2751,14 +3715,22 @@ var Receiver = class {
 	#versions;
 	#tick;
 	summaries;
+	#workspace;
+	#snapshotOwners;
+	#workspacePeers = /* @__PURE__ */ new Set();
 	#epoch = 0;
-	constructor(store, identity, now, versions, tick = () => performance.now()) {
+	constructor(store, identity, now, versions, tick = () => performance.now(), authority, snapshotOwners) {
 		this.#store = store;
 		this.#identity = identity;
 		this.#now = now;
 		this.#versions = versions;
 		this.#tick = tick;
 		this.summaries = new PlanSummaries(store, now, tick);
+		this.#snapshotOwners = snapshotOwners;
+		this.#workspace = new ReceiverWorkspace(now, tick, authority ?? snapshotOwners);
+	}
+	workspaceCompatibility(relationship) {
+		return this.#workspacePeers.has(relationship) ? "ready" : "unavailable";
 	}
 	disconnect() {
 		this.#epoch++;
@@ -2766,8 +3738,26 @@ var Receiver = class {
 		this.#sessions.clear();
 		this.#latest.clear();
 		this.#reportSeen.clear();
+		this.#readSeen.clear();
 		this.#seen.clear();
 		this.summaries.clear();
+		this.#workspace.clear();
+		this.#workspacePeers.clear();
+	}
+	workspace(viewer) {
+		return this.#workspace.view(viewer, this.#snapshotSource(this.#store.read()));
+	}
+	#snapshotSource(state) {
+		return (key, scope) => {
+			const peer = state.peers.find((one) => one.key === key && one.role === "receive" && !one.revoked && one.relationship === scope.relationship);
+			if (!peer || !state.receiverProjects) return void 0;
+			if (scope.feed === "quota") return peer.label;
+			const project = state.receiverProjects.find((one) => one.id === scope.project && one.generation === scope.receiverGeneration);
+			const grant = state.grants.find((one) => one.id === scope.grant && one.peer === key && !one.revoked && one.approval && one.sender.generation === scope.senderGeneration && one.consentVersion === 1);
+			if (!project?.senders.includes(peerId(key)) || !grant || !sameProject(project, grant.receiver)) return void 0;
+			if (scope.feed === "plans" && (project.summarySource?.generation !== scope.sourceGeneration || activeSummaryGrant(state, project)?.id !== scope.grant)) return void 0;
+			return peer.label;
+		};
 	}
 	addProject(label, fingerprint, senders, expected) {
 		return this.#store.change((state) => {
@@ -2848,25 +3838,27 @@ var Receiver = class {
 		if (id !== void 0 && this.#invite?.id !== id) throw new SharingConflict();
 		this.#invite = null;
 	}
-	async start(address, input, summary = false) {
+	async start(address, input, feed = false) {
+		const summary = feed === true;
+		const workspace = feed === "workspace";
 		const now = this.#now();
 		for (const [id, row] of this.#sessions) if (row.until <= now) this.#sessions.delete(id);
-		const sessions = [...this.#sessions.values()].filter((one) => one.summary === summary);
+		const sessions = [...this.#sessions.values()].filter((one) => one.feed === feed);
 		if (sessions.length >= (summary ? 32 * 16 : 32 * SESSIONS_PER_PEER + UNVERIFIED_SESSIONS)) throw new Refused$1("Machine requests exceeded their limit.");
 		const { client, scope } = input.hello;
-		if (summary !== (input.hello.feeds.summary !== void 0) || summary && scope.kind !== "grant") throw new Refused$1("Machine feed refused.");
+		if (summary !== (input.hello.feeds.summary !== void 0) || summary && scope.kind !== "grant" || workspace !== (scope.kind === "workspace")) throw new Refused$1("Machine feed refused.");
 		const state = this.#store.read();
 		const peer = state.peers.find((peer) => peer.role === "receive" && peer.key === client && peer.origin === address);
 		const known = scope.kind !== "pair" && peer?.relationship === scope.relationship;
-		if (summary && (!known || peer.revoked)) throw new Refused$1("Machine summary requests require a paired source.");
-		const rate = summary ? this.#summaryRate : this.#rate;
+		if (feed && (!known || peer.revoked)) throw new Refused$1("Separate machine feeds require a paired source.");
+		const rate = workspace ? this.#workspaceRate : summary ? this.#summaryRate : this.#rate;
 		const admission = known ? client + "/admission" : "unverified";
 		if (!this.#budget(admission, known ? 240 : 60, rate)) throw new Refused$1("Machine requests exceeded their limit.");
 		if (!authentic(address, input)) throw new Refused$1("Machine pairing or proof refused.");
 		if (input.hello.server !== this.#identity.publicKey) return refusal(this.#identity, address, input);
 		const pairing = scope.kind === "pair" && this.#invite?.origin === address && this.#invite.until > now && (!peer || peer.revoked);
 		if (!known && !pairing && scope.kind !== "peer") throw new Refused$1("Machine pairing or proof refused.");
-		const scopeKey = JSON.stringify([scope, summary]);
+		const scopeKey = JSON.stringify([scope, feed]);
 		if (sessions.filter((one) => known ? one.client === client : one.unverified).length >= (summary ? 16 : known ? SESSIONS_PER_PEER : UNVERIFIED_SESSIONS) || sessions.some((one) => one.client === client && one.scope === scopeKey) || known && !this.#budget(client + "/" + scopeKey, 35, rate)) throw new Refused$1("Machine requests exceeded their limit.");
 		if (!summary && known && scope.kind === "grant" && !state.grants.some((grant) => grant.id === scope.id && grant.peer === client) && !this.#budget(client + "/new-grant", 40)) throw new Refused$1("Machine requests exceeded their limit.");
 		const id = randomUUID();
@@ -2877,11 +3869,11 @@ var Receiver = class {
 			unverified: !known,
 			origin: address,
 			until: now + SESSION_MS,
-			summary
+			feed
 		};
 		this.#sessions.set(id, session);
 		try {
-			const { answer, channel } = await accept(this.#identity, address, input, id, this.#versions);
+			const { answer, channel } = await accept(this.#identity, address, input, id, workspace ? [2] : this.#versions);
 			if (this.#sessions.get(id) !== session) throw new Refused$1("Machine session expired.");
 			session.channel = channel;
 			return answer;
@@ -2890,21 +3882,22 @@ var Receiver = class {
 			throw error;
 		}
 	}
-	async exchange(address, input, summary = false) {
+	async exchange(address, input, feed = false) {
 		const session = this.#sessions.get(input.id);
-		if (session?.origin !== address || session.until <= this.#now() || session.channel === null || session.summary !== summary) throw new Refused$1("Machine session expired or replayed.");
+		if (session?.origin !== address || session.until <= this.#now() || session.channel === null || session.feed !== feed) throw new Refused$1("Machine session expired or replayed.");
 		const { channel } = session;
 		const epoch = this.#epoch;
 		this.#sessions.delete(input.id);
 		if (input.sequence !== 1) throw new Refused$1("Machine sequence refused.");
 		const message = request$1.parse(await channel.open("request", input));
 		if (epoch !== this.#epoch || session.until <= this.#now()) throw new Refused$1("Machine session expired.");
-		const answer = this.#store.change((state) => {
+		const answer = message.action === "workspace-update" || message.action === "workspace-decisions" ? this.#applyWorkspace(address, channel, feed, message) : this.#store.change((state) => {
 			if (message.action === "summary-check" || message.action === "summary-update") {
-				if (!summary || channel.scope.kind !== "grant") throw new Refused$1("Machine feed refused.");
+				if (feed !== true || channel.scope.kind !== "grant") throw new Refused$1("Machine feed refused.");
 				const { id, relationship } = channel.scope;
 				const peer = state.peers.find((one) => one.key === channel.peer && one.origin === address && one.relationship === relationship && one.role === "receive" && !one.revoked);
 				if (!peer) return { status: "revoked" };
+				this.#seen.set(peer.key, this.#now());
 				if (channel.version === null || channel.summaryVersion === null) return { status: "update-required" };
 				if (!state.receiverProjects) return { status: "summary-unsupported" };
 				const grant = state.grants.find((one) => one.id === id && one.peer === peer.key && !one.revoked);
@@ -2913,12 +3906,33 @@ var Receiver = class {
 				if (grant.consentVersion !== 1) return { status: "consent-required" };
 				return this.summaries.apply(state, grant, message, channel.summaryVersion);
 			}
-			if (summary) throw new Refused$1("Machine feed refused.");
+			if (feed) throw new Refused$1("Machine feed refused.");
 			return this.#apply(state, channel, address, message);
 		});
 		const sealed = await channel.seal("response", input.sequence, answer);
 		if (epoch !== this.#epoch) throw new Refused$1("Machine session expired.");
 		return sealed;
+	}
+	#applyWorkspace(address, channel, feed, message) {
+		if (feed !== "workspace" || channel.scope.kind !== "workspace") throw new Refused$1("Machine feed refused.");
+		if (channel.version !== 2) return { status: "update-required" };
+		const { relationship } = channel.scope;
+		const state = this.#store.read();
+		const peer = state.peers.find((one) => one.key === channel.peer && one.origin === address && one.role === "receive" && one.relationship === relationship && !one.revoked);
+		if (!peer) return { status: "revoked" };
+		if (message.action === "workspace-decisions") {
+			const approvals = this.#snapshotOwners;
+			if (!approvals || !state.receiverProjects) return { status: "update-required" };
+			if (message.decisions.some(({ offer }) => offer.relationship !== relationship)) throw new Refused$1("Machine feed refused.");
+			this.#workspacePeers.add(relationship);
+			return {
+				status: "workspace-decisions",
+				decisions: message.decisions.map((decision) => approvals.receiveDecision(peer.key, decision))
+			};
+		}
+		if (message.scope.relationship !== relationship) throw new Refused$1("Machine feed refused.");
+		this.#seen.set(peer.key, this.#now());
+		return { status: this.#workspace.accept(peer.key, message, this.#snapshotSource(state)) ? "accepted" : "workspace-denied" };
 	}
 	#apply(state, channel, address, message) {
 		const { peer: key, scope } = channel;
@@ -2967,6 +3981,7 @@ var Receiver = class {
 				relationship: peer.relationship
 			};
 		}
+		if (scope.kind !== "grant") throw new Refused$1("Machine request has the wrong scope.");
 		if (peer.revoked) return { status: "revoked" };
 		let grant = state.grants.find((grant) => grant.id === scope.id);
 		if (grant && grant.peer !== peer.key) throw new Refused$1("Project grant refused.");
@@ -3036,6 +4051,7 @@ var Receiver = class {
 				receivedTick: this.#tick()
 			});
 			this.#reportSeen.set(grant.id, seen);
+			if (snapshot.readHealth === "ok" && snapshot.sampleHealth !== "failed" && snapshot.sampleHealth !== "unread") this.#readSeen.set(grant.id, Math.min(seen, sentAt));
 			return { status: "accepted" };
 		}
 		const correlation = state.correlations.find((one) => sameProject(one.project, grant.receiver));
@@ -3079,11 +4095,15 @@ var Receiver = class {
 	}
 	refresh() {
 		const saved = this.#store.read();
+		const relationships = new Set(saved.peers.filter((peer) => peer.role === "receive" && !peer.revoked).map((peer) => peer.relationship));
+		for (const relationship of this.#workspacePeers) if (!relationships.has(relationship)) this.#workspacePeers.delete(relationship);
 		this.summaries.prune(saved);
+		this.#workspace.prune(this.#snapshotSource(saved));
 		if (!saved.correlations.length && !saved.peers.some((peer) => peer.role === "receive" && !peer.revoked)) {
 			this.#latest.clear();
 			this.#seen.clear();
 			this.#reportSeen.clear();
+			this.#readSeen.clear();
 			this.#paused.clear();
 			this.#upgrade.clear();
 			return;
@@ -3112,6 +4132,7 @@ var Receiver = class {
 			for (const key of this.#seen.keys()) if (!peers.has(key)) this.#seen.delete(key);
 			const known = new Set(state.grants.filter((one) => !one.revoked).map((one) => one.id));
 			for (const id of this.#reportSeen.keys()) if (!known.has(id)) this.#reportSeen.delete(id);
+			for (const id of this.#readSeen.keys()) if (!known.has(id)) this.#readSeen.delete(id);
 			for (const id of this.#upgrade) if (!known.has(id)) this.#upgrade.delete(id);
 			for (const id of this.#paused) if (!known.has(id)) this.#paused.delete(id);
 		});
@@ -3141,7 +4162,9 @@ var Receiver = class {
 				peer: peerId(sender.key),
 				name: sender.label,
 				status: activity,
-				lastContact: this.#reportSeen.get(grant.id) ?? null
+				lastContact: this.#reportSeen.get(grant.id) ?? null,
+				authenticatedAt: this.lastContact(sender.key),
+				lastRead: this.#readSeen.get(grant.id) ?? null
 			}];
 		});
 		if (!explicit) return listed;
@@ -3154,7 +4177,9 @@ var Receiver = class {
 				peer: id,
 				name: sender?.label ?? "Expected sender",
 				status,
-				lastContact: null
+				lastContact: null,
+				authenticatedAt: null,
+				lastRead: null
 			};
 		});
 		return [...listed, ...missing];
@@ -3210,6 +4235,276 @@ var Receiver = class {
 function reportAge(report, now, tick) {
 	return Math.max(tick - report.receivedTick, now - report.seen, 0) + Math.max(0, report.seen - report.sentAt + REPORT_CLOCK_TOLERANCE);
 }
+
+// server/machines/open-questions.ts
+function publishOpenQuestions(scope, source, signal) {
+	return source.sender.publishWorkspaceFrom(() => readPublication(scope, source), signal);
+}
+function readPublication(scope, { store, authority, inbox, now }) {
+	if (!authority) return void 0;
+	const state = store.read();
+	const peer = state.peers.find((one) => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
+	const approval = peer && approvedSnapshot(authority, peer.key, scope);
+	const grant = peer && state.grants.find((one) => one.id === scope.grant && one.peer === peer.key && !one.revoked && one.approval && one.consentVersion === 1 && one.sender.generation === scope.senderGeneration && one.receiver?.id === scope.project && one.receiver.generation === scope.receiverGeneration);
+	if (!approval || !grant || checkProject(store.home, grant.sender) !== "current") return void 0;
+	const started = now();
+	if (started < approval.readAfter) return void 0;
+	let result = {
+		kind: "failed",
+		readAt: started
+	};
+	try {
+		const rows = inbox.openQuestionsFor(grant.sender.id);
+		const readAt = now();
+		if (readAt < started) return void 0;
+		result = {
+			kind: "failed",
+			readAt
+		};
+		if (rows.length <= 32 && rows.every((row) => row.projectId === grant.sender.id && row.state === "open" && Date.parse(row.askedAt) <= readAt)) result = {
+			kind: "questions",
+			readAt,
+			questions: rows.map((row) => projectQuestion(scope, row))
+		};
+	} catch {}
+	const message = {
+		action: "workspace-update",
+		version: 1,
+		scope,
+		sentAt: now(),
+		result
+	};
+	return checkedPublication(message) ?? {
+		...message,
+		result: {
+			kind: "failed",
+			readAt: result.readAt
+		}
+	};
+}
+function projectQuestion(scope, row) {
+	const id = createHash("sha256").update(JSON.stringify([
+		scope.relationship,
+		scope.grant,
+		scope.generation,
+		row.id
+	])).digest("hex");
+	const plan = workspaceQuestion.shape.plan.safeParse(row.plan?.slice(0, -3)).data;
+	const slice = plan && row.sliceRef?.startsWith(plan + "/") ? workspaceQuestion.shape.slice.safeParse(row.sliceRef.slice(plan.length + 1)).data : void 0;
+	const text = row.text.replace(/\p{Bidi_Control}/gu, "").trim();
+	const detail = row.detail?.replace(/\p{Bidi_Control}/gu, "").trim().slice(0, 512).toWellFormed();
+	return {
+		id,
+		text,
+		askedAt: Date.parse(row.askedAt),
+		revision: row.revision,
+		deadline: null,
+		...detail ? { detail } : {},
+		...plan === void 0 ? {} : { plan },
+		...slice === void 0 ? {} : { slice }
+	};
+}
+
+// server/machines/quota-source.ts
+async function publishQuotaWindow(source, scope, signal) {
+	function current() {
+		if (signal?.aborted) return void 0;
+		const approval = approvedSnapshot(source.authority, source.peer, scope);
+		const selection = approval && source.select(source.peer, scope);
+		if (!approval || !selection) return void 0;
+		const { provider, readerScope, poolId } = selection;
+		const record = source.readers.get(provider);
+		if (record.state !== "on" || record.scope !== readerScope || record.provider !== provider) return void 0;
+		const now = source.now();
+		const result = observation(record, poolId, selection.window);
+		if (!result || result.readAt < approval.readAfter || result.readAt > now) return void 0;
+		const message = checkedPublication({
+			action: "workspace-update",
+			version: 1,
+			scope,
+			sentAt: now,
+			result
+		});
+		if (!message || result.kind !== "failed" && snapshotDeadline(result, now, now) <= now) return void 0;
+		return {
+			message,
+			binding: JSON.stringify([
+				provider,
+				readerScope,
+				poolId,
+				selection.window,
+				message.result
+			])
+		};
+	}
+	try {
+		const read = current();
+		if (!read) return false;
+		return await source.sender.publishWorkspace(read.message, signal, () => current()?.binding === read.binding);
+	} catch {
+		return false;
+	}
+}
+function observation(record, poolId, window) {
+	const { provider, problem, reading, triedAt } = record;
+	if (problem !== null) return triedAt !== null && triedAt > (reading?.observedAt ?? -1) ? {
+		kind: "failed",
+		readAt: triedAt
+	} : void 0;
+	if (!reading) return void 0;
+	const pools = reading.pools.filter((pool) => pool.id === poolId);
+	const windows = pools.length === 1 ? pools[0]?.windows.filter((row) => row.window === window) : void 0;
+	const observed = windows?.length === 1 ? windows[0] : void 0;
+	if (!observed) return void 0;
+	return {
+		kind: "quota",
+		readAt: reading.observedAt,
+		reading: {
+			provider,
+			remainingPercent: observed.remaining,
+			resetAt: observed.resetAt
+		}
+	};
+}
+
+// server/machines/snapshot-feeds.ts
+const TICK = 2500;
+const REFRESH = 2e4;
+function quotaWindows(readers) {
+	return readers.list().flatMap(({ provider, state, scope, reading }) => {
+		if (state !== "on" || scope === null || !reading) return [];
+		return (reading.shareWindows ?? []).flatMap(({ pool: poolId, window: localWindow, generation }) => {
+			const pools = reading.pools.filter((pool) => pool.id === poolId);
+			const pool = pools.length === 1 ? pools[0] : void 0;
+			const window = snapshotWindow.safeParse(windowName(localWindow === "5h" ? "five_hour" : localWindow));
+			if (!window.success || pool?.windows.filter((row) => row.window === localWindow).length !== 1) return [];
+			return [{
+				pool: createHash("sha256").update(generation).digest("hex"),
+				window: window.data,
+				label: `${provider} · ${pool.name} · ${localWindow}`.slice(0, 160).toWellFormed(),
+				local: {
+					provider,
+					readerScope: scope,
+					poolId,
+					window: localWindow
+				}
+			}];
+		});
+	});
+}
+var SnapshotFeeds = class {
+	#options;
+	#tick;
+	#due = /* @__PURE__ */ new Map();
+	#running;
+	#timer;
+	#closed = false;
+	#relationship;
+	#withdrawal;
+	#nextDecision = 0;
+	#cursor = 0;
+	constructor(options) {
+		this.#options = options;
+		this.#tick = options.tick ?? (() => performance.now());
+	}
+	start() {
+		this.#timer ??= setInterval(() => {
+			this.poll();
+		}, TICK).unref();
+		this.poll();
+	}
+	changed(feed) {
+		const at = this.#tick();
+		for (const due of this.#due.values()) if (!feed || due.feed === feed) due.at = Math.min(at, due.at);
+		if (!feed) this.#nextDecision = 0;
+	}
+	poll() {
+		if (this.#closed) return Promise.resolve();
+		return this.#running ??= this.#step().catch(() => void 0).finally(() => {
+			this.#running = void 0;
+		});
+	}
+	close() {
+		this.#closed = true;
+		clearInterval(this.#timer);
+		return this.#running;
+	}
+	async #step() {
+		const { store, approvals, sender, inbox, readers, now } = this.#options;
+		approvals.retireMissingQuota();
+		const peer = store.read().peers.find((one) => one.role === "send" && !one.revoked);
+		if (!peer) return;
+		if (this.#relationship !== peer.relationship) {
+			this.#relationship = peer.relationship;
+			this.#cursor = this.#nextDecision = 0;
+			this.#withdrawal = void 0;
+			this.#due.clear();
+		}
+		const changes = approvals.changesFor(peer.key);
+		const active = changes.flatMap((row) => {
+			const scope = row.selection?.scope;
+			return row.confirmed && scope ? [{
+				id: row.offer.id,
+				scope,
+				target: row.offer.target
+			}] : [];
+		});
+		const ids = new Set(active.map((row) => row.id));
+		for (const id of this.#due.keys()) if (!ids.has(id)) this.#due.delete(id);
+		const at = this.#tick();
+		const next = active.map((row) => ({
+			...row,
+			due: this.#due.get(row.id)?.at ?? 0
+		})).filter((row) => row.due <= at).sort((left, right) => left.due - right.due)[0];
+		const withdrawal = changes.find((row) => row.withdrawal);
+		if (withdrawal && this.#withdrawal !== withdrawal.offer.id) this.#nextDecision = 0;
+		this.#withdrawal = withdrawal?.offer.id;
+		if (at >= this.#nextDecision) {
+			const decisions = changes.filter((row) => !row.retired);
+			const batch = withdrawal ? [withdrawal] : [];
+			for (let i = 0; i < Math.min(decisions.length, 2 - batch.length); i++) {
+				const row = decisions[(this.#cursor + i) % decisions.length];
+				if (row) batch.push(row);
+			}
+			this.#cursor += batch.filter((row) => !row.retired).length;
+			const ready = await sender.syncWorkspaceDecisions(peer, batch.map((row) => ({
+				offer: row.offer,
+				confirmation: row.confirmed ? row.selection?.scope.generation ?? null : null,
+				withdrawal: row.withdrawal?.token ?? null
+			})), approvals);
+			this.#nextDecision = this.#tick() + (!ready || batch.length === 0 ? REFRESH : next ? 2 * TICK : TICK);
+			return;
+		}
+		if (!next || sender.workspaceCompatibility(peer.relationship) !== "ready") return;
+		const { id, scope, target } = next;
+		this.#due.set(id, {
+			feed: scope.feed,
+			at: at + REFRESH
+		});
+		switch (scope.feed) {
+			case "plans":
+				await sender.publishPlanSummary(scope);
+				break;
+			case "questions":
+				await publishOpenQuestions(scope, {
+					store,
+					sender,
+					inbox,
+					authority: approvals,
+					now
+				});
+				break;
+			case "quota": if (target.feed === "quota") await publishQuotaWindow({
+				peer: peer.key,
+				authority: approvals,
+				select: () => quotaWindows(readers).find((row) => row.pool === target.pool && row.window === target.window)?.local,
+				readers,
+				sender,
+				now
+			}, scope);
+		}
+	}
+};
 
 // server/machines/index.ts
 const project = string().min(1).max(4096);
@@ -3316,12 +4611,40 @@ function openMachines(context, address) {
 		};
 	}
 	const receiver = new Receiver(store, identity, now);
-	const sender = new Sender(store, identity, context.transport ?? contact, now, void 0, data.activityReport, (id) => readSummary(data.home, id, now));
+	const readers = new ReaderStore(data.database);
+	const approvals = new SnapshotApprovals(store, "send", {
+		now,
+		compatibility: (peer) => sender.workspaceCompatibility(peer.relationship),
+		quotaChoices: () => quotaWindows(readers).map(({ pool, window, label }) => ({
+			pool,
+			window,
+			label
+		}))
+	});
+	const sender = new Sender(store, identity, context.transport ?? contact, now, void 0, data.activityReport, (id) => readSummary(data.home, id, now), approvals);
+	const feeds = new SnapshotFeeds({
+		store,
+		approvals,
+		sender,
+		readers,
+		inbox: new Inbox(data.database, now),
+		now
+	});
+	const unwatchInbox = data.database.watch("inbox", () => {
+		feeds.changed("questions");
+	});
+	const unwatchQuota = data.database.watch("quota", () => {
+		try {
+			approvals.retireMissingQuota();
+		} catch {}
+		feeds.changed("quota");
+	});
 	data.followMachines?.({
 		receiver,
 		sender
 	});
 	sender.start();
+	feeds.start();
 	const refresh = setInterval(() => {
 		try {
 			receiver.refresh();
@@ -3329,7 +4652,9 @@ function openMachines(context, address) {
 	}, 15e3).unref();
 	stop.add("streams", () => {
 		clearInterval(refresh);
-		return sender.close();
+		unwatchInbox();
+		unwatchQuota();
+		return Promise.allSettled([feeds.close(), sender.close()]);
 	});
 	function verifiedAddress() {
 		const result = machineOrigin.safeParse(address());
@@ -3425,7 +4750,11 @@ function openMachines(context, address) {
 		identity: peerId(identity.publicKey),
 		online: verifiedAddress,
 		now,
-		demo: false
+		demo: false,
+		approvals,
+		snapshotChanged: () => {
+			feeds.changed();
+		}
 	}));
 	return {
 		localRoutes,
@@ -3434,7 +4763,7 @@ function openMachines(context, address) {
 		sender
 	};
 }
-function machineSenderRoutes(receiver, online, changed) {
+function machineSenderRoutes(receiver, online, changed, workspace = false) {
 	async function authenticated(execute, after) {
 		try {
 			return await execute(online());
@@ -3476,7 +4805,22 @@ function machineSenderRoutes(receiver, online, changed) {
 			access: "machine-proof",
 			body: envelope,
 			handle: ({ body }) => authenticated((origin) => receiver.exchange(origin, body, true), changed)
-		})
+		}),
+		...workspace ? [routeWithoutSession({
+			method: "POST",
+			path: paths.workspaceHello,
+			audience: "machine-sender",
+			access: "machine-proof",
+			body: opening,
+			handle: ({ body }) => authenticated((origin) => receiver.start(origin, body, "workspace"))
+		}), routeWithoutSession({
+			method: "POST",
+			path: paths.workspaceExchange,
+			audience: "machine-sender",
+			access: "machine-proof",
+			body: envelope,
+			handle: ({ body }) => authenticated((origin) => receiver.exchange(origin, body, "workspace"), changed)
+		})] : []
 	];
 }
 
@@ -3597,6 +4941,7 @@ var Pairing = class {
 		this.#active.set(id, active);
 		return {
 			device: name,
+			deviceId: id,
 			audience: "phone",
 			isOpen: () => this.#active.get(id) === active && this.#touch(id, this.#now()),
 			onEnd: (end) => {
@@ -3690,15 +5035,15 @@ const status = object({
 		Expired: unknown().optional(),
 		Tags: array(string()).nullish()
 	}),
-	User: record$1(string(), object({ LoginName: string() })).nullish(),
+	User: record$2(string(), object({ LoginName: string() })).nullish(),
 	CertDomains: array(string()).nullish()
 });
 const config = strictObject({
-	Services: record$1(string(), unknown()).optional(),
-	TCP: record$1(string(), looseObject({ HTTPS: boolean().optional() })).optional(),
-	Web: record$1(string(), looseObject({ Handlers: record$1(string(), looseObject({ Proxy: string().optional() })) })).optional(),
-	AllowFunnel: record$1(string(), boolean()).optional(),
-	Foreground: record$1(string(), unknown()).optional()
+	Services: record$2(string(), unknown()).optional(),
+	TCP: record$2(string(), looseObject({ HTTPS: boolean().optional() })).optional(),
+	Web: record$2(string(), looseObject({ Handlers: record$2(string(), looseObject({ Proxy: string().optional() })) })).optional(),
+	AllowFunnel: record$2(string(), boolean()).optional(),
+	Foreground: record$2(string(), unknown()).optional()
 });
 function json(text) {
 	try {
@@ -4814,6 +6159,13 @@ function emptyProject({ id, label }) {
 			verified: 0
 		},
 		decision: null,
+		sharing: {
+			sources: [],
+			waits: [],
+			localOnly: false,
+			receiver: null,
+			activityCoverage: "unknown"
+		},
 		sources: {
 			plans: "unavailable",
 			noPlans: false,
@@ -4953,9 +6305,18 @@ async function startReceiver(options) {
 		const log = openLog(folder);
 		const identity = openIdentity(folder);
 		const sections = new SectionStore(now);
-		const receiver = new Receiver(store, identity, now, void 0, options.tick);
 		const paired = new Pairing(database, now, () => void 0, "the receiver");
-		const refresh = combinedView(store, receiver, sections, now);
+		const approvals = options.snapshotOwners?.(store, paired) ?? new SnapshotApprovals(store, "receive", {
+			now,
+			viewers: () => paired.list(),
+			compatibility: (peer) => receiver.workspaceCompatibility(peer.relationship)
+		});
+		const receiver = new Receiver(store, identity, now, void 0, options.tick, options.snapshotAuthority, approvals);
+		const refreshActivity = combinedView(store, receiver, sections, now);
+		function refresh() {
+			refreshActivity();
+			events.refreshWorkspace();
+		}
 		const access = new ExternalAccess(folder, config, {
 			run,
 			identity,
@@ -5002,9 +6363,10 @@ async function startReceiver(options) {
 		};
 		const events = openEvents({
 			...shared,
-			build
+			build,
+			workspaceKeys: (viewer) => receiver.workspace(viewer).snapshots.map(snapshotViewKey).sort()
 		});
-		const senderRoutes = machineSenderRoutes(receiver, online, refresh);
+		const senderRoutes = machineSenderRoutes(receiver, online, refresh, true);
 		device = createServer({
 			...shared,
 			listener: "phone",
@@ -5022,6 +6384,16 @@ async function startReceiver(options) {
 				routes: [
 					...events.routes,
 					...senderRoutes,
+					route({
+						method: "GET",
+						path: WORKSPACE_PATH,
+						body: noBody,
+						audience: "pc-and-phone",
+						handle: ({ session }) => {
+							if (session.deviceId === void 0 || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
+							return workspaceView.parse(receiver.workspace(session.deviceId));
+						}
+					}),
 					route({
 						method: "GET",
 						path: "/api/session",
@@ -5070,6 +6442,7 @@ async function startReceiver(options) {
 						paired.cancel();
 						break;
 					case "viewer-revoke":
+						approvals.reconcileViewers(body.id);
 						paired.remove(body.id);
 						break;
 					case "viewer-list": return { viewers: paired.list() };
@@ -5131,6 +6504,9 @@ async function startReceiver(options) {
 			adminSessions,
 			routes: [
 				...adminSessions.routes,
+				...snapshotOwnerRoutes(receiverConsentPath, approvals, (session) => {
+					adminSessions.requireConnected(session);
+				}, refresh),
 				route({
 					method: "GET",
 					path: receiverMachinesPath,
@@ -5345,4 +6721,4 @@ async function startReceiver(options) {
 	}
 }
 
-export { readPlanHistory as A, revListCounts as B, projectFingerprint as C, parseAuthorizedOnUtc as D, getPlanHistoryCacheStats as E, readDefaultPlanTexts as F, resolveCommit as I, resolveDefaultRef as L, inspectLocalGitRoot as M, isLocalPath as N, parseGitLogRawZ as O, loadProjectPlans as P, resolveDisabledFilterConfigArgs as R, resetOutstanding as S, clearPlanHistoryCache as T, safePlanSource as V, openMachines as _, accessRequest as a, MachineStore as b, describeUnavailable as c, turnOn as d, LoginRefused as f, adminResult as g, admin as h, startReceiver as i, COMMIT_OID as j, prSetKey as k, loginEntry as l, Pairing as m, receiverResult as n, accessStatus as o, openDevices as p, receiverStatus as r, ports as s, receiverCommandBody as t, readStartup as u, REPORT_CLOCK_TOLERANCE as v, invitation as w, peerId as x, reportAge as y, resolveRemoteCommit as z };
+export { prSetKey as A, resolveRemoteCommit as B, resetOutstanding as C, getPlanHistoryCacheStats as D, clearPlanHistoryCache as E, loadProjectPlans as F, safePlanSource as H, readDefaultPlanTexts as I, resolveCommit as L, COMMIT_OID as M, inspectLocalGitRoot as N, parseAuthorizedOnUtc as O, isLocalPath as P, resolveDefaultRef as R, peerId as S, invitation as T, revListCounts as V, openMachines as _, accessRequest as a, SnapshotApprovals as b, describeUnavailable as c, turnOn as d, LoginRefused as f, adminResult as g, admin as h, startReceiver as i, readPlanHistory as j, parseGitLogRawZ as k, loginEntry as l, Pairing as m, receiverResult as n, accessStatus as o, openDevices as p, receiverStatus as r, ports as s, receiverCommandBody as t, readStartup as u, REPORT_CLOCK_TOLERANCE as v, projectFingerprint as w, MachineStore as x, reportAge as y, resolveDisabledFilterConfigArgs as z };

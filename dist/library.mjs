@@ -1,4 +1,4 @@
-import { A as unknown, C as object, D as templateLiteral, E as string, M as uuid, S as number, T as strictObject, _ as json, b as looseObject, f as array, g as int, h as discriminatedUnion, j as url, k as union, l as datetime, m as custom, p as boolean, u as _enum, v as lazy, w as record, x as map, y as literal } from "./zod.mjs";
+import { A as union, C as number, D as string, E as strictObject, M as url, N as uuid, O as templateLiteral, S as map, T as record, _ as int, b as literal, g as discriminatedUnion, h as custom, j as unknown, l as datetime, m as boolean, p as array, u as _enum, v as json, w as object, x as looseObject, y as lazy } from "./zod.mjs";
 import { homedir } from "node:os";
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -18,6 +18,882 @@ const buildInfoSchema = object({
 function describeBuild(info) {
 	const preview = info.ready ? "" : ", a preview";
 	return `Upshot dashboard ${info.version} (build ${info.build}${preview})`;
+}
+
+// shared/timeline/work.ts
+const MINUTE = 6e4;
+const HOUR = 60 * MINUTE;
+const DAY$1 = 24 * HOUR;
+function isSession(task) {
+	return task.role === "Session";
+}
+function isRunning(task) {
+	return task.state === "started" && task.active && task.evidence === "current";
+}
+
+// shared/timeline/segments.ts
+function isClosed({ state }) {
+	return state === "not kept" || state === "superseded";
+}
+
+// shared/timeline/plans.ts
+function runningNow({ activeCount, slices, tasks }, plan) {
+	const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
+	const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && (task.planKey === plan || task.sliceRef !== null && refs.has(task.sliceRef))).length;
+	return {
+		count: plan === null ? tasks.filter(isRunning).length : inPlan(),
+		isComplete: activeCount.coverage === "complete"
+	};
+}
+
+// shared/timeline/window.ts
+const SECOND = 1e3;
+const STEPS = [
+	10 * SECOND,
+	30 * SECOND,
+	MINUTE,
+	2 * MINUTE,
+	5 * MINUTE,
+	10 * MINUTE,
+	15 * MINUTE,
+	30 * MINUTE,
+	HOUR,
+	3 * HOUR,
+	6 * HOUR,
+	12 * HOUR,
+	DAY$1,
+	2 * DAY$1,
+	4 * DAY$1
+];
+
+// shared/values.ts
+const timeSchema = datetime();
+const countSchema = int().nonnegative();
+const hashSchema = string().regex(/^[0-9a-f]{64}$/);
+const planNameSchema = string().max(200).regex(/^[^\\/\p{Cc}]+\.md$/u);
+const sliceRefSchema = string().max(300).regex(/^[^\s\\/]+\/[^\s\\/]+$/);
+const tokenSchema = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/);
+const executionEnvironmentSchema = string().max(1024).regex(/^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/);
+const providerSchema = _enum([
+	"claude",
+	"codex",
+	"antigravity",
+	"other"
+]);
+function lineSchema(longest) {
+	return string().trim().min(1).max(longest).regex(/^\P{Cc}*$/u);
+}
+function textSchema(longest) {
+	return string().trim().min(1).max(longest).regex(/^(?:\P{Cc}|[\t\n\r])*$/u);
+}
+
+// shared/plan.ts
+const planStateSchema = _enum([
+	"proposed",
+	"active",
+	"complete",
+	"superseded"
+]);
+const sliceStateSchema = _enum([
+	"proposed",
+	"authorized",
+	"in progress",
+	"merged",
+	"not kept",
+	"superseded"
+]);
+const planSourceSchema = discriminatedUnion("kind", [object({ kind: literal("default") }), object({
+	kind: literal("worktree"),
+	id: hashSchema,
+	branch: string().nullable()
+})]);
+function isSameSource(a, b) {
+	return a.kind === "worktree" ? b.kind === "worktree" && a.id === b.id : b.kind === "default";
+}
+const planVersionSchema = object({
+	plan: planNameSchema,
+	source: planSourceSchema,
+	title: string(),
+	state: planStateSchema.nullable(),
+	hash: hashSchema,
+	textOnDefaultBranch: boolean().optional()
+});
+const paragraphSchema = object({
+	headings: array(string()).max(6),
+	heading: countSchema,
+	hash: hashSchema,
+	copy: countSchema
+});
+function paragraphKey({ headings, heading, hash, copy }) {
+	return JSON.stringify([
+		headings,
+		heading,
+		hash,
+		copy
+	]);
+}
+const linkTargetSchema = discriminatedUnion("to", [
+	object({
+		to: literal("web"),
+		url: url({ protocol: /^https$/ }),
+		host: string()
+	}),
+	object({
+		to: literal("plan"),
+		plan: planNameSchema,
+		anchor: string().nullable()
+	}),
+	object({
+		to: literal("file"),
+		name: string()
+	}),
+	object({ to: literal("nowhere") })
+]);
+const inlineSchema = lazy(() => discriminatedUnion("type", [
+	object({
+		type: _enum([
+			"text",
+			"code",
+			"image"
+		]),
+		text: string()
+	}),
+	object({ type: literal("break") }),
+	object({
+		type: _enum([
+			"strong",
+			"emphasis",
+			"deleted"
+		]),
+		children: array(inlineSchema)
+	}),
+	object({
+		type: literal("link"),
+		target: linkTargetSchema,
+		children: array(inlineSchema)
+	})
+]));
+const place = {
+	paragraph: paragraphSchema,
+	depth: countSchema,
+	quote: countSchema
+};
+const cellsSchema = array(array(inlineSchema));
+const blockSchema = discriminatedUnion("type", [
+	object({
+		...place,
+		type: literal("heading"),
+		level: int().min(1).max(6),
+		anchor: string(),
+		slice: sliceRefSchema.nullable(),
+		text: array(inlineSchema)
+	}),
+	object({
+		...place,
+		type: literal("paragraph"),
+		text: array(inlineSchema)
+	}),
+	object({
+		...place,
+		type: literal("item"),
+		number: countSchema.nullable(),
+		first: boolean(),
+		checked: boolean().nullable(),
+		text: array(inlineSchema)
+	}),
+	object({
+		...place,
+		type: literal("code"),
+		language: string().nullable(),
+		text: string()
+	}),
+	object({
+		...place,
+		type: literal("table"),
+		align: array(_enum([
+			"left",
+			"center",
+			"right"
+		]).nullable()),
+		header: cellsSchema,
+		rows: array(cellsSchema)
+	}),
+	object({
+		...place,
+		type: literal("html"),
+		text: string()
+	}),
+	object({
+		...place,
+		type: literal("rule")
+	})
+]);
+const planSliceSchema = object({
+	id: string(),
+	ref: sliceRefSchema,
+	title: string(),
+	state: sliceStateSchema,
+	authorizedOn: string().nullable(),
+	merge: _enum(["on green", "after testing"]).nullable(),
+	gates: string().nullable(),
+	anchor: string(),
+	dependsOn: array(string())
+});
+const planContentSchema = object({
+	...planVersionSchema.omit({ source: true }).shape,
+	blocks: array(blockSchema),
+	slices: array(planSliceSchema)
+});
+const planDocumentSchema = object({
+	...planContentSchema.shape,
+	projectId: hashSchema,
+	source: planSourceSchema
+});
+const planTextQuerySchema = strictObject({
+	project: hashSchema,
+	plan: planNameSchema,
+	worktree: hashSchema.optional()
+});
+function plainText$1(nodes) {
+	return nodes.map((node) => "children" in node ? plainText$1(node.children) : node.type === "break" ? " " : node.text).join("").trim();
+}
+const planReadSchema = object({
+	projectId: hashSchema,
+	plan: planNameSchema,
+	hash: hashSchema,
+	readAt: timeSchema
+});
+
+// shared/plan-summary.ts
+const summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Plan text, titles, paths, branches and PR details stay on this PC.";
+const SUMMARY_LIFETIME = 6e4;
+const key = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+const slice$1 = strictObject({
+	id: string().regex(/^[a-z0-9][a-z0-9.-]{0,63}$/),
+	state: sliceStateSchema
+});
+const plan = strictObject({
+	key,
+	state: planStateSchema.nullable(),
+	slices: array(slice$1).max(512)
+});
+const summaryPlans = array(plan).max(128).refine((rows) => new Set(rows.map((row) => row.key)).size === rows.length && rows.reduce((sum, row) => sum + row.slices.length, 0) <= 512 && rows.every((row) => new Set(row.slices.map((one) => one.id)).size === row.slices.length), "Invalid plan or slice set");
+const summarySnapshot = discriminatedUnion("coverage", [strictObject({
+	coverage: literal("available"),
+	readAt: countSchema,
+	revision: hashSchema,
+	plans: summaryPlans
+}), strictObject({
+	coverage: literal("unavailable"),
+	readAt: countSchema
+})]);
+const summaryView = strictObject({
+	coverage: _enum([
+		"off",
+		"unavailable",
+		"stale",
+		"available",
+		"consent-required"
+	]),
+	source: string().max(64).nullable(),
+	lastRead: countSchema.nullable(),
+	expiresAt: countSchema.nullable(),
+	plans: summaryPlans
+});
+
+// shared/project.ts
+const sliceReportSchema = object({
+	sliceRef: sliceRefSchema,
+	at: countSchema,
+	state: _enum([
+		"queued",
+		"dependency",
+		"ci",
+		"approval",
+		"resumed",
+		"cancelled",
+		"reset"
+	])
+});
+const time = timeSchema.nullable();
+const line = string().nullable();
+const taskStateSchema = _enum([
+	"reserved",
+	"pending",
+	"started",
+	"completed",
+	"cancelled",
+	"failed"
+]);
+const taskSchema = object({
+	id: tokenSchema,
+	title: string(),
+	role: _enum([
+		"Planning",
+		"Implementation",
+		"Review",
+		"Session"
+	]),
+	source: _enum([
+		"t3",
+		"claude-hook",
+		"antigravity-hook",
+		"codex-hook"
+	]).nullable(),
+	sliceRef: sliceRefSchema.nullable(),
+	state: taskStateSchema,
+	active: boolean(),
+	evidence: _enum([
+		"current",
+		"stale",
+		"unverified"
+	]),
+	reportedAt: time,
+	queuedAt: time.optional(),
+	note: line,
+	noteAt: time,
+	quietSince: time,
+	startedAt: time,
+	endedAt: time,
+	prOpenedAt: time,
+	ciGreenAt: time,
+	harness: line,
+	model: line,
+	subscription: line,
+	rationale: line,
+	learning: object({
+		summary: string(),
+		detail: line
+	}).nullable(),
+	poolIds: array(string()),
+	machine: string().nullable().optional(),
+	reporter: string().optional(),
+	machineGroup: string().optional(),
+	machineExpiresAt: countSchema.optional(),
+	expiresAt: countSchema.optional(),
+	planKey: planNameSchema.optional()
+});
+const sliceSchema = object({
+	...planSliceSchema.shape,
+	plan: planNameSchema,
+	summary: string(),
+	dependsOn: array(object({
+		text: string(),
+		resolved: boolean(),
+		target: sliceRefSchema.nullable()
+	})),
+	url: url().nullable(),
+	prs: array(object({
+		number: countSchema,
+		url: url().nullable()
+	})),
+	ready: boolean(),
+	authorizedAt: time,
+	startedAt: time,
+	mergedAt: time,
+	mergePr: countSchema.nullable()
+});
+const planSchema = object({
+	name: planNameSchema,
+	title: string(),
+	state: planStateSchema.nullable(),
+	startedAt: time,
+	completedAt: time
+});
+const graphSchema = object({
+	columns: array(array(sliceRefSchema)),
+	independent: array(sliceRefSchema),
+	edges: array(object({
+		from: sliceRefSchema,
+		to: sliceRefSchema,
+		resolved: boolean()
+	})),
+	cycles: array(array(sliceRefSchema))
+});
+const milestoneSchema = object({
+	kind: _enum([
+		"pr-opened",
+		"ci-green",
+		"pr-merged",
+		"plan-finished"
+	]),
+	at: timeSchema,
+	plan: planNameSchema.nullable(),
+	sliceRef: sliceRefSchema.nullable(),
+	prNumber: countSchema.nullable(),
+	label: string()
+});
+const worktreeSchema = object({
+	id: hashSchema,
+	label: string(),
+	branch: line,
+	head: line,
+	detached: boolean(),
+	locked: boolean(),
+	prunable: boolean(),
+	dirty: boolean().nullable(),
+	ahead: countSchema.nullable(),
+	behind: countSchema.nullable()
+});
+const coverage = _enum([
+	"available",
+	"partial",
+	"stale",
+	"unavailable"
+]);
+const sourcesSchema = object({
+	plans: coverage,
+	noPlans: boolean(),
+	assignments: coverage,
+	assignmentsReadFailed: boolean().optional(),
+	worktrees: coverage,
+	assignmentsObservedAt: time,
+	plansRef: line,
+	plansBehindRef: line,
+	plansCheckoutBehind: countSchema.nullable(),
+	worktreesTotal: countSchema.nullable()
+});
+const activeCountSchema = object({
+	coverage: _enum(["complete", "incomplete"]),
+	verified: countSchema
+});
+const progressSchema = object({
+	completed: countSchema,
+	total: countSchema,
+	inProgress: countSchema
+});
+const machineWaitSchema = object({
+	id: string(),
+	machine: string(),
+	sliceRef: sliceRefSchema,
+	state: _enum([
+		"ci",
+		"approval",
+		"dependency"
+	]),
+	at: countSchema,
+	expiresAt: countSchema
+});
+const sharingSchema = object({
+	sources: array(object({
+		name: string(),
+		status: string(),
+		lastContact: countSchema.nullable(),
+		lastRead: countSchema.nullable().optional(),
+		expiresAt: countSchema.optional()
+	})),
+	activityCoverage: _enum([
+		"complete",
+		"partial",
+		"unknown"
+	]).optional(),
+	waits: array(machineWaitSchema),
+	localOnly: boolean(),
+	localWaitsProjected: boolean().optional(),
+	receiver: object({
+		origin: string().regex(/^https:\/\/[a-z0-9.-]+\.ts\.net:8443$/),
+		expiresAt: countSchema
+	}).nullable()
+});
+function receiverActivityCoverage(sources) {
+	if (sources.length && sources.every((row) => row.status === "current")) return "complete";
+	return sources.some((row) => row.expiresAt !== void 0 && (row.status === "current" || row.status === "incomplete report")) ? "partial" : "unknown";
+}
+const identity = {
+	id: hashSchema,
+	name: string()
+};
+const projectSectionSchema = discriminatedUnion("state", [object({
+	...identity,
+	state: literal("available"),
+	sharing: sharingSchema.optional(),
+	summary: summaryView.optional(),
+	progress: progressSchema.nullable(),
+	activeCount: activeCountSchema,
+	decision: object({
+		title: string(),
+		detail: line,
+		checklist: array(string())
+	}).nullable(),
+	sources: sourcesSchema,
+	plans: array(planSchema),
+	planVersions: array(planVersionSchema),
+	slices: array(sliceSchema),
+	problems: array(string()),
+	graph: graphSchema,
+	tasks: array(taskSchema),
+	history: array(taskSchema).optional(),
+	reports: array(sliceReportSchema).optional(),
+	milestones: array(milestoneSchema),
+	worktrees: array(worktreeSchema),
+	poolIds: array(string())
+}), object({
+	...identity,
+	state: literal("unavailable"),
+	reason: _enum(["invalid-data", "no-answer"]),
+	sharing: sharingSchema.optional(),
+	tasks: array(taskSchema).optional()
+})]);
+const overviewSectionSchema = object({
+	projects: array(object({
+		...identity,
+		state: _enum(["available", "unavailable"]),
+		progress: progressSchema.nullable(),
+		activeCount: activeCountSchema
+	})),
+	activeCount: activeCountSchema
+});
+function overviewOf(projects) {
+	const rows = projects.map((project) => project.state === "available" ? {
+		id: project.id,
+		name: project.name,
+		state: project.state,
+		progress: project.progress,
+		activeCount: {
+			coverage: project.activeCount.coverage,
+			verified: runningNow(project, null).count
+		}
+	} : {
+		id: project.id,
+		name: project.name,
+		state: project.state,
+		progress: null,
+		activeCount: {
+			coverage: "incomplete",
+			verified: project.tasks?.filter(isRunning).length ?? 0
+		}
+	});
+	return {
+		projects: rows,
+		activeCount: {
+			coverage: rows.length > 0 && rows.every((row) => row.activeCount.coverage === "complete") ? "complete" : "incomplete",
+			verified: rows.reduce((sum, row) => sum + row.activeCount.verified, 0)
+		}
+	};
+}
+
+// shared/machines.ts
+const machineSettingsPath = "/api/settings/machines";
+const machineMode = _enum([
+	"standalone",
+	"host",
+	"send"
+]);
+const machineLabel = string().trim().min(1).max(64).regex(/^[^\p{C}]+$/u);
+const machineOrigin = string().max(263).regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net:8443$/);
+const machineCode = string().regex(/^[\w-]{1,1024}$/);
+const machineConsent = "A guessed repository name can be checked against its fingerprint. Upshot shares this machine’s chosen name, the project fingerprint and opaque registration identifiers with the named receiver. Activity includes plan and slice references, roles, states and times, run correlation keys, read health and, if separately enabled, verified local T3 activity. The receiver’s operator, paired browsers and host administrators can see activity. Reports and short-lived completion evidence stay in memory.";
+const machineConsentVersion = 1;
+const revision$2 = { revision: hashSchema };
+const projectConsent = {
+	project: hashSchema,
+	fingerprint: hashSchema,
+	consentVersion: literal(1),
+	...revision$2
+};
+const machineAction = discriminatedUnion("action", [
+	strictObject({
+		action: literal("mode"),
+		mode: machineMode,
+		...revision$2
+	}),
+	strictObject({
+		action: literal("invite"),
+		label: machineLabel,
+		...revision$2
+	}),
+	strictObject({
+		action: literal("cancel"),
+		invitation: uuid()
+	}),
+	strictObject({
+		action: literal("inspect-code"),
+		code: machineCode
+	}),
+	strictObject({
+		action: literal("pair"),
+		code: machineCode,
+		identity: hashSchema,
+		label: machineLabel,
+		...revision$2
+	}),
+	strictObject({
+		action: literal("inspect-project"),
+		project: hashSchema
+	}),
+	strictObject({
+		action: literal("offer"),
+		receiver: hashSchema,
+		...projectConsent
+	}),
+	strictObject({
+		action: literal("approve"),
+		grant: uuid(),
+		...projectConsent
+	}),
+	strictObject({
+		action: literal("revoke"),
+		id: union([hashSchema, uuid()]),
+		...revision$2
+	}),
+	strictObject({
+		action: literal("summary-enable"),
+		grant: uuid(),
+		consentVersion: literal(1),
+		...revision$2
+	}),
+	strictObject({
+		action: literal("summary-revoke"),
+		grant: uuid(),
+		...revision$2
+	})
+]);
+const invitationInfo = strictObject({
+	id: uuid(),
+	expiresAt: countSchema
+});
+const senderSummaryStatus = _enum([
+	"update-required",
+	"awaiting-selection",
+	"selected",
+	"offline",
+	"off",
+	"consent-required",
+	"grant-inactive",
+	"project-unavailable",
+	"summary-unsupported",
+	"summary-unavailable",
+	"withdrawal-pending"
+]);
+const machineGrant = strictObject({
+	id: uuid(),
+	project: string().nullable(),
+	fingerprint: hashSchema,
+	state: _enum([
+		"awaiting-contact",
+		"approve-here",
+		"receiver-approval",
+		"approved",
+		"renew-approval",
+		"project-unavailable",
+		"update-required",
+		"revoked"
+	]),
+	notify: boolean(),
+	activity: _enum([
+		"idle",
+		"active",
+		"read-incomplete",
+		"awaiting-report"
+	]),
+	summary: strictObject({
+		allowed: boolean(),
+		status: senderSummaryStatus
+	}).optional()
+});
+const machinePeer = strictObject({
+	id: hashSchema,
+	label: machineLabel,
+	destination: machineOrigin.nullable(),
+	lastContact: countSchema.nullable(),
+	health: _enum([
+		"first-contact",
+		"since-restart",
+		"connected",
+		"retrying",
+		"offline",
+		"lost-trust",
+		"update-required",
+		"revoked"
+	]),
+	notify: boolean(),
+	grants: array(machineGrant)
+});
+const machineSettings = strictObject({
+	...revision$2,
+	mode: machineMode,
+	label: machineLabel.nullable(),
+	identity: hashSchema,
+	canHost: boolean(),
+	demo: boolean(),
+	invitation: invitationInfo.nullable(),
+	otherPendingRemovals: countSchema,
+	projects: array(strictObject({
+		id: hashSchema,
+		name: string()
+	})),
+	receiver: machinePeer.nullable(),
+	peers: array(machinePeer)
+});
+const machineAnswer = discriminatedUnion("kind", [
+	strictObject({ kind: literal("ok") }),
+	strictObject({
+		kind: literal("invitation"),
+		code: machineCode,
+		invitation: invitationInfo
+	}),
+	strictObject({
+		kind: literal("identity"),
+		identity: hashSchema,
+		origin: machineOrigin
+	}),
+	strictObject({
+		kind: literal("project"),
+		fingerprint: hashSchema
+	})
+]);
+
+// shared/receiver-workspace.ts
+const WORKSPACE_VERSION = 1;
+const WORKSPACE_PATH = "/api/receiver/workspace";
+const SNAPSHOT_BYTES = 24576;
+const SNAPSHOT_SCOPES = 32;
+const SNAPSHOT_SKEW = 5e3;
+const DAY = 864e5;
+const approval = {
+	disclosureVersion: literal(1),
+	approvalRevision: int().positive(),
+	generation: uuid(),
+	relationship: uuid(),
+	audience: uuid()
+};
+const project$2 = {
+	grant: uuid(),
+	project: hashSchema,
+	senderGeneration: uuid(),
+	receiverGeneration: uuid()
+};
+const quota$1 = {
+	pool: hashSchema,
+	window: string().regex(/^[a-zA-Z0-9_.-]{1,48}$/)
+};
+const snapshotScope = discriminatedUnion("feed", [
+	strictObject({
+		...approval,
+		...project$2,
+		feed: literal("plans"),
+		sourceGeneration: uuid()
+	}),
+	strictObject({
+		...approval,
+		...project$2,
+		feed: literal("questions")
+	}),
+	strictObject({
+		...approval,
+		...quota$1,
+		feed: literal("quota")
+	})
+]);
+const WORKSPACE_QUESTION_LIMIT = 32;
+const WORKSPACE_QUESTION_TEXT_LIMIT = 512;
+const plainText = textSchema(512).refine((text) => !/\p{Bidi_Control}/u.test(text));
+const workspaceQuestion = strictObject({
+	id: hashSchema,
+	text: plainText,
+	deadline: countSchema.nullable(),
+	detail: plainText.optional(),
+	askedAt: countSchema.optional(),
+	revision: int().positive().optional(),
+	plan: summaryPlans.element.shape.key.optional(),
+	slice: summaryPlans.element.shape.slices.element.shape.id.optional()
+}).refine((row) => row.slice === void 0 || row.plan !== void 0);
+const questions = array(workspaceQuestion).max(32).refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length);
+const reading = strictObject({
+	provider: providerSchema,
+	remainingPercent: number().min(0).max(100),
+	resetAt: countSchema.max(Date.UTC(9999, 0)).nullable()
+});
+const result = { readAt: countSchema };
+const snapshot = discriminatedUnion("kind", [
+	strictObject({
+		...result,
+		kind: literal("plans"),
+		plans: summaryPlans
+	}),
+	strictObject({
+		...result,
+		kind: literal("questions"),
+		questions
+	}),
+	strictObject({
+		...result,
+		kind: literal("quota"),
+		reading
+	})
+]);
+const snapshotPublication = strictObject({
+	action: literal("workspace-update"),
+	version: literal(1),
+	scope: snapshotScope,
+	sentAt: countSchema,
+	result: union([snapshot, strictObject({
+		...result,
+		kind: literal("failed")
+	})])
+}).refine(({ scope, result }) => result.kind === "failed" || scope.feed === result.kind).refine(({ result }) => result.kind !== "quota" || result.reading.resetAt === null || result.reading.resetAt > result.readAt);
+function snapshotDeadline(data, sentAt, receivedAt) {
+	const maximum = data.readAt + Math.min(0, receivedAt - sentAt) + (data.kind === "plans" ? 3 * DAY : DAY);
+	const reset = data.kind === "quota" ? data.reading.resetAt : null;
+	return reset === null ? maximum : Math.min(maximum, reset + Math.min(0, receivedAt - sentAt));
+}
+const view = {
+	source: machineLabel,
+	lastRead: countSchema,
+	expiresAt: countSchema,
+	refresh: _enum(["ok", "unknown"])
+};
+const saved = discriminatedUnion("kind", [
+	strictObject({
+		...view,
+		kind: literal("plans"),
+		project: hashSchema,
+		plans: summaryPlans
+	}),
+	strictObject({
+		...view,
+		kind: literal("questions"),
+		project: hashSchema,
+		questions
+	}),
+	strictObject({
+		...view,
+		kind: literal("quota"),
+		...quota$1,
+		reading
+	})
+]);
+const availability = _enum([
+	"off",
+	"unknown",
+	"last-known"
+]);
+const workspaceView = strictObject({
+	now: countSchema,
+	availability: strictObject({
+		plans: availability,
+		questions: availability,
+		quota: availability
+	}),
+	snapshots: array(saved).max(32)
+});
+function snapshotViewKey(row) {
+	return JSON.stringify(row.kind === "quota" ? [
+		row.kind,
+		row.pool,
+		row.window,
+		row.source
+	] : [
+		row.kind,
+		row.project,
+		row.source
+	]);
+}
+function currentSnapshots(rows, now) {
+	return rows.flatMap((row) => row.expiresAt <= now ? [] : row.kind === "questions" ? [{
+		...row,
+		questions: row.questions.filter((question) => question.deadline === null || question.deadline > now)
+	}] : [row]);
 }
 
 // shared/sign-in.ts
@@ -49,27 +925,6 @@ const problemSchema = object({ error: object({
 const SESSION_ENDED = "session-ended";
 const SIGNED_OUT = "signed-out";
 const SERVER_STOPPING = "stopping";
-
-// shared/values.ts
-const timeSchema = datetime();
-const countSchema = int().nonnegative();
-const hashSchema = string().regex(/^[0-9a-f]{64}$/);
-const planNameSchema = string().max(200).regex(/^[^\\/\p{Cc}]+\.md$/u);
-const sliceRefSchema = string().max(300).regex(/^[^\s\\/]+\/[^\s\\/]+$/);
-const tokenSchema = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/);
-const executionEnvironmentSchema = string().max(1024).regex(/^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/);
-const providerSchema = _enum([
-	"claude",
-	"codex",
-	"antigravity",
-	"other"
-]);
-function lineSchema(longest) {
-	return string().trim().min(1).max(longest).regex(/^\P{Cc}*$/u);
-}
-function textSchema(longest) {
-	return string().trim().min(1).max(longest).regex(/^(?:\P{Cc}|[\t\n\r])*$/u);
-}
 
 // shared/quota.ts
 const quotaWindowSchema = object({
@@ -345,183 +1200,6 @@ const devicesSectionSchema = object({
 		pairedAt: timeSchema,
 		seenAt: timeSchema.nullable()
 	}))
-});
-
-// shared/plan.ts
-const planStateSchema = _enum([
-	"proposed",
-	"active",
-	"complete",
-	"superseded"
-]);
-const sliceStateSchema = _enum([
-	"proposed",
-	"authorized",
-	"in progress",
-	"merged",
-	"not kept",
-	"superseded"
-]);
-const planSourceSchema = discriminatedUnion("kind", [object({ kind: literal("default") }), object({
-	kind: literal("worktree"),
-	id: hashSchema,
-	branch: string().nullable()
-})]);
-function isSameSource(a, b) {
-	return a.kind === "worktree" ? b.kind === "worktree" && a.id === b.id : b.kind === "default";
-}
-const planVersionSchema = object({
-	plan: planNameSchema,
-	source: planSourceSchema,
-	title: string(),
-	state: planStateSchema.nullable(),
-	hash: hashSchema,
-	textOnDefaultBranch: boolean().optional()
-});
-const paragraphSchema = object({
-	headings: array(string()).max(6),
-	heading: countSchema,
-	hash: hashSchema,
-	copy: countSchema
-});
-function paragraphKey({ headings, heading, hash, copy }) {
-	return JSON.stringify([
-		headings,
-		heading,
-		hash,
-		copy
-	]);
-}
-const linkTargetSchema = discriminatedUnion("to", [
-	object({
-		to: literal("web"),
-		url: url({ protocol: /^https$/ }),
-		host: string()
-	}),
-	object({
-		to: literal("plan"),
-		plan: planNameSchema,
-		anchor: string().nullable()
-	}),
-	object({
-		to: literal("file"),
-		name: string()
-	}),
-	object({ to: literal("nowhere") })
-]);
-const inlineSchema = lazy(() => discriminatedUnion("type", [
-	object({
-		type: _enum([
-			"text",
-			"code",
-			"image"
-		]),
-		text: string()
-	}),
-	object({ type: literal("break") }),
-	object({
-		type: _enum([
-			"strong",
-			"emphasis",
-			"deleted"
-		]),
-		children: array(inlineSchema)
-	}),
-	object({
-		type: literal("link"),
-		target: linkTargetSchema,
-		children: array(inlineSchema)
-	})
-]));
-const place = {
-	paragraph: paragraphSchema,
-	depth: countSchema,
-	quote: countSchema
-};
-const cellsSchema = array(array(inlineSchema));
-const blockSchema = discriminatedUnion("type", [
-	object({
-		...place,
-		type: literal("heading"),
-		level: int().min(1).max(6),
-		anchor: string(),
-		slice: sliceRefSchema.nullable(),
-		text: array(inlineSchema)
-	}),
-	object({
-		...place,
-		type: literal("paragraph"),
-		text: array(inlineSchema)
-	}),
-	object({
-		...place,
-		type: literal("item"),
-		number: countSchema.nullable(),
-		first: boolean(),
-		checked: boolean().nullable(),
-		text: array(inlineSchema)
-	}),
-	object({
-		...place,
-		type: literal("code"),
-		language: string().nullable(),
-		text: string()
-	}),
-	object({
-		...place,
-		type: literal("table"),
-		align: array(_enum([
-			"left",
-			"center",
-			"right"
-		]).nullable()),
-		header: cellsSchema,
-		rows: array(cellsSchema)
-	}),
-	object({
-		...place,
-		type: literal("html"),
-		text: string()
-	}),
-	object({
-		...place,
-		type: literal("rule")
-	})
-]);
-const planSliceSchema = object({
-	id: string(),
-	ref: sliceRefSchema,
-	title: string(),
-	state: sliceStateSchema,
-	authorizedOn: string().nullable(),
-	merge: _enum(["on green", "after testing"]).nullable(),
-	gates: string().nullable(),
-	anchor: string(),
-	dependsOn: array(string())
-});
-const planContentSchema = object({
-	...planVersionSchema.omit({ source: true }).shape,
-	blocks: array(blockSchema),
-	slices: array(planSliceSchema)
-});
-const planDocumentSchema = object({
-	...planContentSchema.shape,
-	projectId: hashSchema,
-	source: planSourceSchema
-});
-const planTextQuerySchema = strictObject({
-	project: hashSchema,
-	plan: planNameSchema,
-	worktree: hashSchema.optional()
-});
-function plainText(nodes) {
-	return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
-}
-const planReadSchema = object({
-	projectId: hashSchema,
-	plan: planNameSchema,
-	hash: hashSchema,
-	readAt: timeSchema
 });
 
 // server/routing/capacity.ts
@@ -2572,350 +3250,6 @@ function openOwnershipLedger(gitCommonDir) {
 	};
 }
 
-// shared/timeline/work.ts
-const MINUTE = 6e4;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-function isSession(task) {
-	return task.role === "Session";
-}
-function isRunning(task) {
-	return task.state === "started" && task.active && task.evidence === "current";
-}
-
-// shared/timeline/segments.ts
-function isClosed({ state }) {
-	return state === "not kept" || state === "superseded";
-}
-
-// shared/timeline/plans.ts
-function runningNow({ activeCount, slices, tasks }, plan) {
-	const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
-	const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && (task.planKey === plan || task.sliceRef !== null && refs.has(task.sliceRef))).length;
-	return {
-		count: plan === null ? tasks.filter(isRunning).length : inPlan(),
-		isComplete: activeCount.coverage === "complete"
-	};
-}
-
-// shared/timeline/window.ts
-const SECOND = 1e3;
-const STEPS = [
-	10 * SECOND,
-	30 * SECOND,
-	MINUTE,
-	2 * MINUTE,
-	5 * MINUTE,
-	10 * MINUTE,
-	15 * MINUTE,
-	30 * MINUTE,
-	HOUR,
-	3 * HOUR,
-	6 * HOUR,
-	12 * HOUR,
-	DAY,
-	2 * DAY,
-	4 * DAY
-];
-
-// shared/plan-summary.ts
-const summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Plan text, titles, paths, branches and PR details stay on this PC.";
-const SUMMARY_LIFETIME = 6e4;
-const key = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
-const slice$1 = strictObject({
-	id: string().regex(/^[a-z0-9][a-z0-9.-]{0,63}$/),
-	state: sliceStateSchema
-});
-const plan = strictObject({
-	key,
-	state: planStateSchema.nullable(),
-	slices: array(slice$1).max(512)
-});
-const plans = array(plan).max(128).refine((rows) => new Set(rows.map((row) => row.key)).size === rows.length && rows.reduce((sum, row) => sum + row.slices.length, 0) <= 512 && rows.every((row) => new Set(row.slices.map((one) => one.id)).size === row.slices.length), "Invalid plan or slice set");
-const summarySnapshot = discriminatedUnion("coverage", [strictObject({
-	coverage: literal("available"),
-	readAt: countSchema,
-	revision: hashSchema,
-	plans
-}), strictObject({
-	coverage: literal("unavailable"),
-	readAt: countSchema
-})]);
-const summaryView = strictObject({
-	coverage: _enum([
-		"off",
-		"unavailable",
-		"stale",
-		"available",
-		"consent-required"
-	]),
-	source: string().max(64).nullable(),
-	lastRead: countSchema.nullable(),
-	expiresAt: countSchema.nullable(),
-	plans
-});
-
-// shared/project.ts
-const sliceReportSchema = object({
-	sliceRef: sliceRefSchema,
-	at: countSchema,
-	state: _enum([
-		"queued",
-		"dependency",
-		"ci",
-		"approval",
-		"resumed",
-		"cancelled",
-		"reset"
-	])
-});
-const time = timeSchema.nullable();
-const line = string().nullable();
-const taskStateSchema = _enum([
-	"reserved",
-	"pending",
-	"started",
-	"completed",
-	"cancelled",
-	"failed"
-]);
-const taskSchema = object({
-	id: tokenSchema,
-	title: string(),
-	role: _enum([
-		"Planning",
-		"Implementation",
-		"Review",
-		"Session"
-	]),
-	source: _enum([
-		"t3",
-		"claude-hook",
-		"antigravity-hook",
-		"codex-hook"
-	]).nullable(),
-	sliceRef: sliceRefSchema.nullable(),
-	state: taskStateSchema,
-	active: boolean(),
-	evidence: _enum([
-		"current",
-		"stale",
-		"unverified"
-	]),
-	reportedAt: time,
-	queuedAt: time.optional(),
-	note: line,
-	noteAt: time,
-	quietSince: time,
-	startedAt: time,
-	endedAt: time,
-	prOpenedAt: time,
-	ciGreenAt: time,
-	harness: line,
-	model: line,
-	subscription: line,
-	rationale: line,
-	learning: object({
-		summary: string(),
-		detail: line
-	}).nullable(),
-	poolIds: array(string()),
-	machine: string().nullable().optional(),
-	reporter: string().optional(),
-	machineGroup: string().optional(),
-	machineExpiresAt: countSchema.optional(),
-	expiresAt: countSchema.optional(),
-	planKey: planNameSchema.optional()
-});
-const sliceSchema = object({
-	...planSliceSchema.shape,
-	plan: planNameSchema,
-	summary: string(),
-	dependsOn: array(object({
-		text: string(),
-		resolved: boolean(),
-		target: sliceRefSchema.nullable()
-	})),
-	url: url().nullable(),
-	prs: array(object({
-		number: countSchema,
-		url: url().nullable()
-	})),
-	ready: boolean(),
-	authorizedAt: time,
-	startedAt: time,
-	mergedAt: time,
-	mergePr: countSchema.nullable()
-});
-const planSchema = object({
-	name: planNameSchema,
-	title: string(),
-	state: planStateSchema.nullable(),
-	startedAt: time,
-	completedAt: time
-});
-const graphSchema = object({
-	columns: array(array(sliceRefSchema)),
-	independent: array(sliceRefSchema),
-	edges: array(object({
-		from: sliceRefSchema,
-		to: sliceRefSchema,
-		resolved: boolean()
-	})),
-	cycles: array(array(sliceRefSchema))
-});
-const milestoneSchema = object({
-	kind: _enum([
-		"pr-opened",
-		"ci-green",
-		"pr-merged",
-		"plan-finished"
-	]),
-	at: timeSchema,
-	plan: planNameSchema.nullable(),
-	sliceRef: sliceRefSchema.nullable(),
-	prNumber: countSchema.nullable(),
-	label: string()
-});
-const worktreeSchema = object({
-	id: hashSchema,
-	label: string(),
-	branch: line,
-	head: line,
-	detached: boolean(),
-	locked: boolean(),
-	prunable: boolean(),
-	dirty: boolean().nullable(),
-	ahead: countSchema.nullable(),
-	behind: countSchema.nullable()
-});
-const coverage = _enum([
-	"available",
-	"partial",
-	"stale",
-	"unavailable"
-]);
-const sourcesSchema = object({
-	plans: coverage,
-	noPlans: boolean(),
-	assignments: coverage,
-	assignmentsReadFailed: boolean().optional(),
-	worktrees: coverage,
-	assignmentsObservedAt: time,
-	plansRef: line,
-	plansBehindRef: line,
-	plansCheckoutBehind: countSchema.nullable(),
-	worktreesTotal: countSchema.nullable()
-});
-const activeCountSchema = object({
-	coverage: _enum(["complete", "incomplete"]),
-	verified: countSchema
-});
-const progressSchema = object({
-	completed: countSchema,
-	total: countSchema,
-	inProgress: countSchema
-});
-const machineWaitSchema = object({
-	id: string(),
-	machine: string(),
-	sliceRef: sliceRefSchema,
-	state: _enum([
-		"ci",
-		"approval",
-		"dependency"
-	]),
-	at: countSchema,
-	expiresAt: countSchema
-});
-const sharingSchema = object({
-	sources: array(object({
-		name: string(),
-		status: string(),
-		lastContact: countSchema.nullable(),
-		expiresAt: countSchema.optional()
-	})),
-	waits: array(machineWaitSchema),
-	localOnly: boolean(),
-	localWaitsProjected: boolean().optional(),
-	receiver: object({
-		origin: string().regex(/^https:\/\/[a-z0-9.-]+\.ts\.net:8443$/),
-		expiresAt: countSchema
-	}).nullable()
-});
-const identity = {
-	id: hashSchema,
-	name: string()
-};
-const projectSectionSchema = discriminatedUnion("state", [object({
-	...identity,
-	state: literal("available"),
-	sharing: sharingSchema.optional(),
-	summary: summaryView.optional(),
-	progress: progressSchema.nullable(),
-	activeCount: activeCountSchema,
-	decision: object({
-		title: string(),
-		detail: line,
-		checklist: array(string())
-	}).nullable(),
-	sources: sourcesSchema,
-	plans: array(planSchema),
-	planVersions: array(planVersionSchema),
-	slices: array(sliceSchema),
-	problems: array(string()),
-	graph: graphSchema,
-	tasks: array(taskSchema),
-	history: array(taskSchema).optional(),
-	reports: array(sliceReportSchema).optional(),
-	milestones: array(milestoneSchema),
-	worktrees: array(worktreeSchema),
-	poolIds: array(string())
-}), object({
-	...identity,
-	state: literal("unavailable"),
-	reason: _enum(["invalid-data", "no-answer"]),
-	sharing: sharingSchema.optional(),
-	tasks: array(taskSchema).optional()
-})]);
-const overviewSectionSchema = object({
-	projects: array(object({
-		...identity,
-		state: _enum(["available", "unavailable"]),
-		progress: progressSchema.nullable(),
-		activeCount: activeCountSchema
-	})),
-	activeCount: activeCountSchema
-});
-function overviewOf(projects) {
-	const rows = projects.map((project) => project.state === "available" ? {
-		id: project.id,
-		name: project.name,
-		state: project.state,
-		progress: project.progress,
-		activeCount: {
-			coverage: project.activeCount.coverage,
-			verified: runningNow(project, null).count
-		}
-	} : {
-		id: project.id,
-		name: project.name,
-		state: project.state,
-		progress: null,
-		activeCount: {
-			coverage: "incomplete",
-			verified: project.tasks?.filter(isRunning).length ?? 0
-		}
-	});
-	return {
-		projects: rows,
-		activeCount: {
-			coverage: rows.length > 0 && rows.every((row) => row.activeCount.coverage === "complete") ? "complete" : "incomplete",
-			verified: rows.reduce((sum, row) => sum + row.activeCount.verified, 0)
-		}
-	};
-}
-
 // shared/activity-report.ts
 const activityPlanSchema = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
 const slice = string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/);
@@ -3673,176 +4007,177 @@ const inboxRefusalSchema = _enum([
 	"busy"
 ]);
 
-// shared/machines.ts
-const machineSettingsPath = "/api/settings/machines";
-const machineMode = _enum([
-	"standalone",
-	"host",
-	"send"
+// shared/snapshot-consent.ts
+const SNAPSHOT_DISCLOSURE = 1;
+const SNAPSHOT_VIEWER_LIMIT = 32;
+const sourceConsentPath = "/api/settings/machines/snapshots";
+const receiverConsentPath = "/api/receiver-admin/machines/snapshots";
+const snapshotFeed = _enum([
+	"plans",
+	"questions",
+	"quota"
 ]);
-const machineLabel = string().trim().min(1).max(64).regex(/^[^\p{C}]+$/u);
-const machineOrigin = string().max(263).regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net:8443$/);
-const machineCode = string().regex(/^[\w-]{1,1024}$/);
-const machineConsent = "A guessed repository name can be checked against its fingerprint. Upshot shares this machine’s chosen name, the project fingerprint and opaque registration identifiers with the named receiver. Activity includes plan and slice references, roles, states and times, run correlation keys, read health and, if separately enabled, verified local T3 activity. The receiver’s operator, paired browsers and host administrators can see activity. Reports and short-lived completion evidence stay in memory.";
-const machineConsentVersion = 1;
-const revision$1 = { revision: hashSchema };
-const projectConsent = {
-	project: hashSchema,
-	fingerprint: hashSchema,
-	consentVersion: literal(1),
-	...revision$1
+const snapshotWindow = string().regex(/^[a-zA-Z0-9_.-]{1,48}$/);
+const snapshotDisclosures = {
+	plans: {
+		name: "Saved plans",
+		fields: "Plan and slice keys and states",
+		retention: "Up to 72 hours from the source read"
+	},
+	questions: {
+		name: "Open questions",
+		fields: "Question identifiers, text and deadlines",
+		retention: "Up to 24 hours from the source read"
+	},
+	quota: {
+		name: "Quota",
+		fields: "Provider, remaining percentage and reset time for one quota window",
+		retention: "Until reset or 24 hours from the source read, whichever comes first"
+	}
 };
-const machineAction = discriminatedUnion("action", [
+const quota = {
+	pool: hashSchema,
+	window: snapshotWindow
+};
+const project$1 = {
+	grant: uuid(),
+	project: hashSchema,
+	senderGeneration: uuid(),
+	receiverGeneration: uuid()
+};
+const snapshotOfferTarget = discriminatedUnion("feed", [
 	strictObject({
-		action: literal("mode"),
-		mode: machineMode,
-		...revision$1
+		feed: literal("plans"),
+		...project$1,
+		summaryRevision: int().positive()
 	}),
 	strictObject({
-		action: literal("invite"),
-		label: machineLabel,
-		...revision$1
+		feed: literal("questions"),
+		...project$1
 	}),
 	strictObject({
-		action: literal("cancel"),
-		invitation: uuid()
-	}),
-	strictObject({
-		action: literal("inspect-code"),
-		code: machineCode
-	}),
-	strictObject({
-		action: literal("pair"),
-		code: machineCode,
-		identity: hashSchema,
-		label: machineLabel,
-		...revision$1
-	}),
-	strictObject({
-		action: literal("inspect-project"),
-		project: hashSchema
-	}),
-	strictObject({
-		action: literal("offer"),
-		receiver: hashSchema,
-		...projectConsent
-	}),
-	strictObject({
-		action: literal("approve"),
-		grant: uuid(),
-		...projectConsent
-	}),
-	strictObject({
-		action: literal("revoke"),
-		id: union([hashSchema, uuid()]),
-		...revision$1
-	}),
-	strictObject({
-		action: literal("summary-enable"),
-		grant: uuid(),
-		consentVersion: literal(1),
-		...revision$1
-	}),
-	strictObject({
-		action: literal("summary-revoke"),
-		grant: uuid(),
-		...revision$1
+		feed: literal("quota"),
+		...quota
 	})
 ]);
-const invitationInfo = strictObject({
+const snapshotOffer = strictObject({
 	id: uuid(),
-	expiresAt: countSchema
+	relationship: uuid(),
+	disclosureVersion: int().positive(),
+	target: snapshotOfferTarget
 });
-const senderSummaryStatus = _enum([
-	"update-required",
-	"awaiting-selection",
-	"selected",
-	"offline",
-	"off",
-	"consent-required",
-	"grant-inactive",
-	"project-unavailable",
-	"summary-unsupported",
-	"summary-unavailable",
-	"withdrawal-pending"
-]);
-const machineGrant = strictObject({
-	id: uuid(),
-	project: string().nullable(),
-	fingerprint: hashSchema,
-	state: _enum([
-		"awaiting-contact",
-		"approve-here",
-		"receiver-approval",
-		"approved",
-		"renew-approval",
-		"project-unavailable",
-		"update-required",
-		"revoked"
-	]),
-	notify: boolean(),
-	activity: _enum([
-		"idle",
-		"active",
-		"read-incomplete",
-		"awaiting-report"
-	]),
-	summary: strictObject({
-		allowed: boolean(),
-		status: senderSummaryStatus
-	}).optional()
-});
-const machinePeer = strictObject({
+function snapshotDestination(target) {
+	switch (target.feed) {
+		case "plans": return JSON.stringify([target.feed, target.project]);
+		case "questions": return JSON.stringify([
+			target.feed,
+			target.project,
+			target.grant
+		]);
+		case "quota": return JSON.stringify([
+			target.feed,
+			target.pool,
+			target.window
+		]);
+	}
+}
+function narrowerAudience(previous, next) {
+	return next.length > 0 && next.length < previous.length && next.every((id) => previous.includes(id));
+}
+const viewer = strictObject({
 	id: hashSchema,
-	label: machineLabel,
-	destination: machineOrigin.nullable(),
-	lastContact: countSchema.nullable(),
-	health: _enum([
-		"first-contact",
-		"since-restart",
-		"connected",
-		"retrying",
-		"offline",
-		"lost-trust",
-		"update-required",
-		"revoked"
-	]),
-	notify: boolean(),
-	grants: array(machineGrant)
+	name: lineSchema(60)
 });
-const machineSettings = strictObject({
+const unique = (rows) => new Set(rows).size === rows.length;
+const viewerIds = array(hashSchema).min(1).max(32).refine(unique);
+const snapshotSelection = strictObject({
+	scope: snapshotScope,
+	viewers: array(viewer).min(1).max(32).refine((rows) => unique(rows.map((row) => row.id)))
+});
+const snapshotWithdrawal = strictObject({
+	offer: snapshotOffer,
+	token: uuid()
+});
+const revision$1 = { revision: hashSchema };
+const review = {
 	...revision$1,
-	mode: machineMode,
-	label: machineLabel.nullable(),
-	identity: hashSchema,
-	canHost: boolean(),
-	demo: boolean(),
-	invitation: invitationInfo.nullable(),
-	otherPendingRemovals: countSchema,
-	projects: array(strictObject({
-		id: hashSchema,
-		name: string()
-	})),
-	receiver: machinePeer.nullable(),
-	peers: array(machinePeer)
+	disclosureVersion: literal(1)
+};
+const snapshotRevoke = strictObject({
+	action: literal("withdraw"),
+	id: uuid(),
+	...revision$1
 });
-const machineAnswer = discriminatedUnion("kind", [
-	strictObject({ kind: literal("ok") }),
+const snapshotOwnerAction = discriminatedUnion("action", [
 	strictObject({
-		kind: literal("invitation"),
-		code: machineCode,
-		invitation: invitationInfo
+		action: literal("offer-project"),
+		feed: _enum(["plans", "questions"]),
+		grant: uuid(),
+		...review
 	}),
 	strictObject({
-		kind: literal("identity"),
-		identity: hashSchema,
-		origin: machineOrigin
+		action: literal("offer-quota"),
+		...quota,
+		...review
 	}),
 	strictObject({
-		kind: literal("project"),
-		fingerprint: hashSchema
-	})
+		action: literal("select"),
+		id: uuid(),
+		viewers: viewerIds,
+		pool: hashSchema.optional(),
+		previous: uuid().nullable(),
+		...review
+	}),
+	strictObject({
+		action: literal("confirm"),
+		id: uuid(),
+		generation: uuid(),
+		...review
+	}),
+	snapshotRevoke
 ]);
+const snapshotOwnerSettings = strictObject({
+	...revision$1,
+	side: _enum(["send", "receive"]),
+	destination: strictObject({
+		name: machineLabel,
+		origin: machineOrigin
+	}).nullable(),
+	compatibility: _enum([
+		"ready",
+		"incompatible",
+		"unavailable"
+	]),
+	projects: array(strictObject({
+		grant: uuid(),
+		name: string(),
+		plans: boolean()
+	})),
+	quotaChoices: array(strictObject({
+		...quota,
+		label: string().min(1).max(160)
+	})).optional(),
+	eligibleViewers: array(viewer),
+	records: array(strictObject({
+		offer: snapshotOffer,
+		peer: machineLabel,
+		source: string(),
+		selection: snapshotSelection.nullable(),
+		state: _enum([
+			"pending",
+			"confirmation-required",
+			"active",
+			"incompatible",
+			"withdrawal-pending",
+			"off"
+		]),
+		compatibility: _enum([
+			"ready",
+			"incompatible",
+			"unavailable"
+		])
+	}))
+});
 
 // shared/receiver-admin.ts
 const receiverMachinesPath = "/api/receiver-admin/machines";
@@ -4044,7 +4379,11 @@ const streamEventSchema = discriminatedUnion("event", [
 		section: sectionSchema
 	}),
 	object({ event: literal("ready") }),
-	object({ event: literal("heartbeat") })
+	object({ event: literal("heartbeat") }),
+	object({
+		event: literal("workspace"),
+		visible: array(string().max(512)).max(32)
+	})
 ]);
 
 // shared/insights.ts
@@ -4178,4 +4517,4 @@ const startupSchema = object({
 });
 const startupChangeSchema = strictObject({ login: _enum(["on", "off"]) });
 
-export { summaryDisclosure as $, DEFAULT_GENERAL as $t, readRequestSchema as A, sliceRefSchema as An, codexCapacity as At, activityReportSchema as B, proofSchema as Bn, interpretCapacity as Bt, closeRequestSchema as C, windowName as Cn, allowanceCost as Ct, optionSchema as D, lineSchema as Dn, claudeRoutingEvidence as Dt, hasNoResult as E, hashSchema as En, antigravityRoutingEvidence as Et, statusSlices as F, SESSION_ENDED as Fn, modelRevision as Ft, planSchema as G, buildInfoSchema as Gn, planDocumentSchema as Gt, graphSchema as H, randomTextSchema as Hn, paragraphKey as Ht, checkPlanDocs as I, SIGNED_OUT as In, openLearningStore as It, sliceSchema as J, planStateSchema as Jt, projectSectionSchema as K, describeBuild as Kn, planReadSchema as Kt, parsePlans as L, TICKET_NAME as Ln, sameDispatchedModel as Lt, sendRequestSchema as M, timeSchema as Mn, routeAssignments as Mt, sliceViewCode as N, tokenSchema as Nn, selectAssignment as Nt, questionSchema as O, planNameSchema as On, codexRoutingEvidence as Ot, loadPlans as P, SERVER_STOPPING as Pn, EFFORT_SUFFIXES as Pt, SUMMARY_LIFETIME as Q, phoneStatus as Qt, sliceFields as R, problemSchema as Rn, capacityEvidence as Rt, CLOSED_BY_PERSON as S, scopeSchema as Sn, ANTIGRAVITY_GROUPS as St, editRequestSchema as T, executionEnvironmentSchema as Tn, antigravityQuestionGroups as Tt, milestoneSchema as U, sessionSchema as Un, plainText as Ut, sampleHealthSchema as V, proofText as Vn, isSameSource as Vt, overviewOf as W, signInRequestSchema as Wn, planContentSchema as Wt, taskSchema as X, devicesSectionSchema as Xt, sourcesSchema as Y, planTextQuerySchema as Yt, worktreeSchema as Z, pairRequest as Zt, machineConsent as _, quotaReaderSchema as _n, parseRoutingPreferences as _t, learningGroupSchema as a, readingChangeSchema as an, ownershipManifestSchema as at, machineOrigin as b, readerProblemSchema as bn, readRoutingPreferences as bt, receiverHeartbeat as c, routingChangeSchema as cn, MODEL_PROVIDERS as ct, receiverSessionPath as d, routingValuesSchema as dn, attachProfile as dt, generalChangeSchema as en, summarySnapshot as et, receiverTicket as f, READER_PROVIDERS as fn, modelFamily as ft, machineAction as g, quotaPoolSchema as gn, mergeRoutingPreferences as gt, receiverViewersPath as h, enableReaderSchema as hn, loadRoutingPreferences as ht, insightsSchema as i, learningResetSchema as in, openOwnershipLedger as it, replySchema as j, textSchema as jn, reconcileAssignment as jt, questionTextSchema as k, providerSchema as kn, codexBuckets as kt, receiverMachineAction as l, routingCheckSchema as ln, PROFILES as lt, receiverViewerAction as m, disableReaderSchema as mn, PROJECT_PREFERENCES_FILE as mt, costSchema as n, learningChangeSchema as nn, isClosed as nt, maySee as o, readingRemovalSchema as on, ownershipRecordSchema as ot, receiverTicketPath as p, describeReaderProblem as pn, profileFor as pt, sliceReportSchema as q, planSliceSchema as qt, filterSchema as r, learningForgetSchema as rn, isRunning as rt, sectionSchema as s, readingsSchema as sn, ownershipReleaseDigest as st, startupChangeSchema as t, generalSchema as tn, summaryView as tt, receiverMachinesPath as u, routingClearSchema as un, PROFILE_KEYS as ut, machineLabel as v, quotaSectionSchema as vn, personalPreferencesPath as vt, dismissRequestSchema as w, countSchema as wn, antigravityGroupFor as wt, machineSettingsPath as x, readerProviderSchema as xn, runLearning as xt, machineMode as y, quotaWindowSchema as yn, projectPreferencesPath as yt, activityPlanSchema as z, proofRequestSchema as zn, estimateBuild as zt };
+export { attachProfile as $, planTextQuerySchema as $n, readerProblemSchema as $t, hasNoResult as A, graphSchema as An, pairRequest as At, checkPlanDocs as B, worktreeSchema as Bn, readingsSchema as Bt, snapshotWindow as C, workspaceView as Cn, modelRevision as Ct, closeRequestSchema as D, machineMode as Dn, estimateBuild as Dt, CLOSED_BY_PERSON as E, machineLabel as En, capacityEvidence as Et, replySchema as F, receiverActivityCoverage as Fn, learningChangeSchema as Ft, sampleHealthSchema as G, isSameSource as Gn, READER_PROVIDERS as Gt, sliceFields as H, summaryDisclosure as Hn, routingCheckSchema as Ht, sendRequestSchema as I, sliceReportSchema as In, learningForgetSchema as It, ownershipRecordSchema as J, planContentSchema as Jn, enableReaderSchema as Jt, openOwnershipLedger as K, paragraphKey as Kn, describeReaderProblem as Kt, sliceViewCode as L, sliceSchema as Ln, learningResetSchema as Lt, questionSchema as M, overviewOf as Mn, DEFAULT_GENERAL as Mt, questionTextSchema as N, planSchema as Nn, generalChangeSchema as Nt, dismissRequestSchema as O, machineOrigin as On, interpretCapacity as Ot, readRequestSchema as P, projectSectionSchema as Pn, generalSchema as Pt, PROFILE_KEYS as Q, planStateSchema as Qn, quotaWindowSchema as Qt, loadPlans as R, sourcesSchema as Rn, readingChangeSchema as Rt, snapshotSelection as S, workspaceQuestion as Sn, EFFORT_SUFFIXES as St, sourceConsentPath as T, machineConsent as Tn, sameDispatchedModel as Tt, activityPlanSchema as U, summarySnapshot as Un, routingClearSchema as Ut, parsePlans as V, SUMMARY_LIFETIME as Vn, routingChangeSchema as Vt, activityReportSchema as W, summaryView as Wn, routingValuesSchema as Wt, MODEL_PROVIDERS as X, planReadSchema as Xn, quotaReaderSchema as Xt, ownershipReleaseDigest as Y, planDocumentSchema as Yn, quotaPoolSchema as Yt, PROFILES as Z, planSliceSchema as Zn, quotaSectionSchema as Zt, receiverConsentPath as _, currentSnapshots as _n, codexBuckets as _t, learningGroupSchema as a, SIGNED_OUT as an, providerSchema as ar, parseRoutingPreferences as at, snapshotOffer as b, snapshotScope as bn, routeAssignments as bt, receiverHeartbeat as c, proofRequestSchema as cn, timeSchema as cr, readRoutingPreferences as ct, receiverSessionPath as d, randomTextSchema as dn, isRunning as dr, allowanceCost as dt, readerProviderSchema as en, countSchema as er, modelFamily as et, receiverTicket as f, sessionSchema as fn, buildInfoSchema as fr, antigravityGroupFor as ft, narrowerAudience as g, WORKSPACE_PATH as gn, codexRoutingEvidence as gt, receiverViewersPath as h, SNAPSHOT_SKEW as hn, claudeRoutingEvidence as ht, insightsSchema as i, SESSION_ENDED as in, planNameSchema as ir, mergeRoutingPreferences as it, optionSchema as j, milestoneSchema as jn, phoneStatus as jt, editRequestSchema as k, machineSettingsPath as kn, devicesSectionSchema as kt, receiverMachineAction as l, proofSchema as ln, tokenSchema as lr, runLearning as lt, receiverViewerAction as m, SNAPSHOT_BYTES as mn, antigravityRoutingEvidence as mt, costSchema as n, windowName as nn, hashSchema as nr, PROJECT_PREFERENCES_FILE as nt, maySee as o, TICKET_NAME as on, sliceRefSchema as or, personalPreferencesPath as ot, receiverTicketPath as p, signInRequestSchema as pn, describeBuild as pr, antigravityQuestionGroups as pt, ownershipManifestSchema as q, plainText$1 as qn, disableReaderSchema as qt, filterSchema as r, SERVER_STOPPING as rn, lineSchema as rr, loadRoutingPreferences as rt, sectionSchema as s, problemSchema as sn, textSchema as sr, projectPreferencesPath as st, startupChangeSchema as t, scopeSchema as tn, executionEnvironmentSchema as tr, profileFor as tt, receiverMachinesPath as u, proofText as un, isClosed as ur, ANTIGRAVITY_GROUPS as ut, snapshotDestination as v, snapshotDeadline as vn, codexCapacity as vt, snapshotWithdrawal as w, machineAction as wn, openLearningStore as wt, snapshotOwnerAction as x, snapshotViewKey as xn, selectAssignment as xt, snapshotDisclosures as y, snapshotPublication as yn, reconcileAssignment as yt, statusSlices as z, taskSchema as zn, readingRemovalSchema as zt };

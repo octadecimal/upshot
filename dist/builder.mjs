@@ -1,11 +1,11 @@
-import { A as unknown, C as object, E as string, M as uuid, O as tuple, S as number, T as strictObject, f as array, h as discriminatedUnion, l as datetime, m as custom, p as boolean, u as _enum, y as literal } from "./zod.mjs";
-import { At as codexCapacity, B as activityReportSchema, Dt as claudeRoutingEvidence, En as hashSchema, Et as antigravityRoutingEvidence, F as statusSlices, G as planSchema, Gn as buildInfoSchema, H as graphSchema, I as checkPlanDocs, It as openLearningStore, J as sliceSchema, Jt as planStateSchema, K as projectSectionSchema, L as parsePlans, Mn as timeSchema, N as sliceViewCode, On as planNameSchema, P as loadPlans, R as sliceFields, Rt as capacityEvidence$1, Tn as executionEnvironmentSchema, U as milestoneSchema, Ut as plainText, V as sampleHealthSchema, Wt as planContentSchema, X as taskSchema$1, Y as sourcesSchema, Z as worktreeSchema, _t as parseRoutingPreferences, gn as quotaPoolSchema, gt as mergeRoutingPreferences, lt as PROFILES, mt as PROJECT_PREFERENCES_FILE, q as sliceReportSchema, qt as planSliceSchema, vn as quotaSectionSchema, wn as countSchema, yn as quotaWindowSchema, z as activityPlanSchema } from "./library.mjs";
+import { C as number, D as string, E as strictObject, N as uuid, b as literal, g as discriminatedUnion, h as custom, j as unknown, k as tuple, l as datetime, m as boolean, p as array, u as _enum, w as object } from "./zod.mjs";
+import { An as graphSchema, B as checkPlanDocs, Bn as worktreeSchema, Et as capacityEvidence$1, G as sampleHealthSchema, H as sliceFields, In as sliceReportSchema, Jn as planContentSchema, L as sliceViewCode, Ln as sliceSchema, Nn as planSchema, Pn as projectSectionSchema, Qn as planStateSchema, Qt as quotaWindowSchema, R as loadPlans, Rn as sourcesSchema, U as activityPlanSchema, V as parsePlans, W as activityReportSchema, Yt as quotaPoolSchema, Z as PROFILES, Zn as planSliceSchema, Zt as quotaSectionSchema, at as parseRoutingPreferences, cr as timeSchema, er as countSchema, fr as buildInfoSchema, ht as claudeRoutingEvidence, ir as planNameSchema, it as mergeRoutingPreferences, jn as milestoneSchema, mt as antigravityRoutingEvidence, nr as hashSchema, nt as PROJECT_PREFERENCES_FILE, qn as plainText, tr as executionEnvironmentSchema, vt as codexCapacity, wt as openLearningStore, z as statusSlices, zn as taskSchema$1 } from "./library.mjs";
 import { i as runGitText, t as gitRegistrationRoot } from "./programs.mjs";
-import { A as readPlanHistory, B as revListCounts, D as parseAuthorizedOnUtc, F as readDefaultPlanTexts, I as resolveCommit, L as resolveDefaultRef, M as inspectLocalGitRoot, N as isLocalPath, P as loadProjectPlans, R as resolveDisabledFilterConfigArgs, V as safePlanSource, j as COMMIT_OID, k as prSetKey, z as resolveRemoteCommit } from "./machines.mjs";
+import { A as prSetKey, B as resolveRemoteCommit, F as loadProjectPlans, H as safePlanSource, I as readDefaultPlanTexts, L as resolveCommit, M as COMMIT_OID, N as inspectLocalGitRoot, O as parseAuthorizedOnUtc, P as isLocalPath, R as resolveDefaultRef, V as revListCounts, j as readPlanHistory, z as resolveDisabledFilterConfigArgs } from "./machines.mjs";
 import { a as Ir } from "./vendor.mjs";
 import { homedir } from "node:os";
 import fs, { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, normalize, posix, resolve, sep } from "node:path";
+import { basename, dirname, join, normalize, posix, relative, resolve, sep } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -2713,6 +2713,98 @@ function inspectGitCheckout(dir, deps, gitOptions) {
 		};
 	}
 }
+function candidatePath(stanza, deps) {
+	if (!isLocalPath(stanza.path) || stanza.prunable || stanza.bare) return null;
+	try {
+		if (!deps.lstatSync(stanza.path, { throwIfNoEntry: false })?.isDirectory()) return null;
+		const path = deps.canonicalPath(stanza.path);
+		return isLocalPath(path) ? path : null;
+	} catch {
+		return null;
+	}
+}
+function linkedTo(check, path, common) {
+	return check.ok && check.info.top === path && check.info.commonDir === common && check.info.gitDir !== common;
+}
+const identityDeps = {
+	canonicalPath,
+	lstatSync,
+	runGitText
+};
+function refreshLinkedCandidates(root, remaining) {
+	try {
+		const timeout = remaining();
+		if (timeout <= 0) return void 0;
+		const raw = runGitText(root, [
+			"worktree",
+			"list",
+			"--porcelain",
+			"-z"
+		], [], { timeout });
+		const found = /* @__PURE__ */ new Map();
+		for (const stanza of parseWorktreePorcelainZ(raw, true)) {
+			if (remaining() <= 0) return void 0;
+			const path = candidatePath(stanza, identityDeps);
+			if (path !== null) found.set(sha256$2(path), {
+				path,
+				branch: sanitizeBranch(stanza.branchRef, stanza.detached)
+			});
+		}
+		return found;
+	} catch {
+		return;
+	}
+}
+function linkedIdentity({ path }, common) {
+	try {
+		if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory() || canonicalPath(path) !== path) return null;
+		const entry = join(path, ".git");
+		const pointer = lstatSync(entry, { throwIfNoEntry: false });
+		if (!pointer?.isFile() || pointer.size > 16384) return null;
+		const named = /^gitdir: ([^\r\n]+)\r?\n?$/.exec(readFileSync(entry, "utf8"))?.[1];
+		if (!named) return null;
+		const gitDir = resolve(path, named);
+		const worktrees = join(common, "worktrees");
+		if (relative(worktrees, dirname(gitDir)) !== "" || !lstatSync(worktrees).isDirectory()) return null;
+		const admin = lstatSync(gitDir);
+		if (!admin.isDirectory()) return null;
+		const commondir = join(gitDir, "commondir");
+		const commonFile = lstatSync(commondir);
+		if (!commonFile.isFile() || commonFile.size > 16384 || relative(common, resolve(gitDir, readFileSync(commondir, "utf8").replace(/\r?\n$/, ""))) !== "") return null;
+		const backlink = join(gitDir, "gitdir");
+		const link = lstatSync(backlink, { throwIfNoEntry: false });
+		if (!link?.isFile() || link.size > 16384 || relative(entry, resolve(gitDir, readFileSync(backlink, "utf8").replace(/\r?\n$/, ""))) !== "") return null;
+		return {
+			gitDir,
+			proof: sha256$2(JSON.stringify([
+				canonicalPath(gitDir),
+				admin.ino,
+				admin.birthtimeMs,
+				pointer.ino,
+				pointer.birthtimeMs,
+				pointer.mtimeMs
+			]))
+		};
+	} catch (error) {
+		return error instanceof Error && "code" in error && error.code === "ENOENT" ? null : void 0;
+	}
+}
+function linkedCandidateProof(candidate, common) {
+	const identity = linkedIdentity(candidate, common);
+	return identity ? identity.proof : identity;
+}
+function verifyLinkedCandidate(candidate, common, remaining) {
+	if (remaining() <= 0) return void 0;
+	const before = linkedIdentity(candidate, common);
+	if (!before) return before;
+	const timeout = remaining();
+	if (timeout <= 0) return void 0;
+	const check = inspectGitCheckout(candidate.path, identityDeps, { timeout });
+	if (check.timedOut || remaining() <= 0) return void 0;
+	if (!linkedTo(check, candidate.path, common) || relative(before.gitDir, check.info.gitDir) !== "") return null;
+	const after = linkedCandidateProof(candidate, common);
+	return after === before.proof || after === void 0 ? after : null;
+}
 function resolveProjectDefaultOid(root, deps, gitOptions, knownHeadOid) {
 	const rootHeadOid = knownHeadOid !== void 0 ? knownHeadOid : deps.resolveCommit(root, "HEAD", gitOptions);
 	if (rootHeadOid) {
@@ -2775,10 +2867,13 @@ function inspectProjectWorktrees(root, options = {}) {
 		if (!rootCheck.ok || rootCheck.info.top !== canonicalRoot) return unavailable();
 	}
 	const rootCommonDir = rootCheck.info.commonDir;
-	if (!options.runGitText && rootCheck.info.gitDir === rootCommonDir && !deps.lstatSync(join(rootCommonDir, "worktrees"), { throwIfNoEntry: false })) return {
-		worktrees: [],
-		sources: { worktrees: "available" }
-	};
+	if (!options.runGitText && rootCheck.info.gitDir === rootCommonDir && !deps.lstatSync(join(rootCommonDir, "worktrees"), { throwIfNoEntry: false })) {
+		options.onCandidates?.(/* @__PURE__ */ new Map());
+		return {
+			worktrees: [],
+			sources: { worktrees: "available" }
+		};
+	}
 	let rawPorcelain;
 	try {
 		rawPorcelain = deps.runGitText(canonicalRoot, [
@@ -2821,15 +2916,7 @@ function inspectProjectWorktrees(root, options = {}) {
 	}
 	const candidates = linkedStanzas.map((stanza) => {
 		const local = isLocalPath(stanza.path);
-		let canonicalWorktreePath = null;
-		if (local && !stanza.prunable) try {
-			if (deps.lstatSync(stanza.path, { throwIfNoEntry: false })?.isDirectory()) {
-				const canon = deps.canonicalPath(stanza.path);
-				if (isLocalPath(canon)) canonicalWorktreePath = canon;
-			}
-		} catch {
-			canonicalWorktreePath = null;
-		}
+		const canonicalWorktreePath = candidatePath(stanza, deps);
 		const idSource = canonicalWorktreePath ?? normalizePathWithoutFs(stanza.path);
 		const label = sanitizeLabel(canonicalWorktreePath ?? stanza.path);
 		return {
@@ -2840,6 +2927,10 @@ function inspectProjectWorktrees(root, options = {}) {
 			label
 		};
 	});
+	options.onCandidates?.(new Map(candidates.flatMap(({ id, stanza, canonicalWorktreePath: path }) => path === null ? [] : [[id, {
+		path,
+		branch: sanitizeBranch(stanza.branchRef, stanza.detached)
+	}]])));
 	candidates.sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 	const totalCount = candidates.length;
 	const truncated = totalCount > maxWorktrees;
@@ -2931,7 +3022,7 @@ function inspectProjectWorktrees(root, options = {}) {
 				ahead,
 				behind
 			};
-			if (check.info.top !== canonicalWorktreePath || check.info.commonDir !== rootCommonDir || check.info.gitDir === rootCommonDir) {
+			if (!linkedTo(check, canonicalWorktreePath, rootCommonDir)) {
 				prunable = true;
 				return {
 					id,
@@ -3142,11 +3233,12 @@ function projectPlans(entry, githubRepo, gitRoot, onPlans) {
 		};
 	}
 }
-function projectWorktrees(entry, gitRoot, onWorktree) {
+function projectWorktrees(entry, gitRoot, { onWorktree, onCandidates }) {
 	try {
 		return inspectProjectWorktrees(entry.path, {
 			gitRoot,
-			onWorktree
+			onWorktree,
+			onCandidates
 		});
 	} catch {
 		return {
@@ -3191,7 +3283,7 @@ function recordTier(record) {
 	if (typeof record["source"] === "string" && runtimeHookSources.has(record["source"])) return 3;
 	return 4;
 }
-function deduplicateRecords(latest, details, projectObservedAt, now) {
+function deduplicateRecords(latest, details, projectObservedAt, now, onSuppressed) {
 	const entries = latest.map((record) => {
 		const task = details.get(record.id) ?? record;
 		const observedAt = finiteTime(record["observedAt"]) ?? finiteTime(projectObservedAt);
@@ -3218,7 +3310,7 @@ function deduplicateRecords(latest, details, projectObservedAt, now) {
 			survivors.push(lower);
 			continue;
 		}
-		if (survivors.some((higher) => {
+		const suppresses = (higher) => {
 			if (higher.tier >= lower.tier) return false;
 			const higherActiveCurrent = higher.active && higher.activityEvidence === "current";
 			if (lower.sessionKey && higher.sessionKey && lower.sessionKey === higher.sessionKey) {
@@ -3233,15 +3325,22 @@ function deduplicateRecords(latest, details, projectObservedAt, now) {
 				if (higherActiveCurrent) return true;
 			}
 			return false;
-		})) suppressed.add(lower.record);
+		};
+		const by = onSuppressed ? survivors.filter(suppresses) : void 0;
+		const isSuppressed = by ? by.length > 0 : survivors.some(suppresses);
+		if (by?.length) onSuppressed?.(lower.record.id, by.map((entry) => entry.record));
+		if (isSuppressed) suppressed.add(lower.record);
 		else survivors.push(lower);
 	}
 	return latest.filter((record) => !suppressed.has(record));
 }
-function describeProject(entry, source, now, { taskDetails, onPlans, onWorktree, remember }) {
+function describeProject(entry, source, now, { taskDetails, onPlans, onWorktree, onCandidates, onSuppressed, remember }) {
 	const gitRoot = remember("root", () => inspectLocalGitRoot(entry.path));
 	const { slices, sources: planSources, history } = remember("plans", () => projectPlans(entry, source?.["githubRepo"], gitRoot, onPlans));
-	const { worktrees, sources: worktreeSources } = remember("worktrees", () => projectWorktrees(entry, gitRoot, onWorktree));
+	const { worktrees, sources: worktreeSources } = remember("worktrees", () => projectWorktrees(entry, gitRoot, {
+		onWorktree,
+		onCandidates
+	}));
 	const byRef = new Map(slices?.slices.map((slice) => [slice.ref, slice]));
 	const planByName = new Map((slices?.plans ?? []).map((plan) => [plan.name, plan]));
 	const planBySlug = new Map((slices?.plans ?? []).map((plan) => [plan.name.replace(/\.md$/, ""), plan]));
@@ -3368,7 +3467,7 @@ function describeProject(entry, source, now, { taskDetails, onPlans, onWorktree,
 		});
 	}
 	const milestones = deduplicateAndSortMilestones(collectedMilestones);
-	const current = deduplicateRecords([...keyed(records, "id").values()].map(assignment).filter((record) => record !== void 0), details, source?.["observedAt"], now);
+	const current = deduplicateRecords([...keyed(records, "id").values()].map(assignment).filter((record) => record !== void 0), details, source?.["observedAt"], now, onSuppressed);
 	const observedAt = records.length === 0 && source?.["observedAt"] === 0 ? null : iso(source?.["observedAt"]);
 	const noWorkers = records.length === 0 && observedAt === null;
 	const projectEvidence = evidenceAt(source?.["observedAt"], now);
@@ -3582,13 +3681,15 @@ function joinCapacity(observed, projects, workspacePoolIds, now) {
 		capacitySource: status
 	};
 }
-function buildDashboardSnapshot(entries, input, projectId, now = Date.now(), { buildInfo = readBuildInfo(), taskDetails = false, onPlans, onWorktree, remember = (_part, read) => read() } = {}) {
+function buildDashboardSnapshot(entries, input, projectId, now = Date.now(), { buildInfo = readBuildInfo(), taskDetails = false, onPlans, onWorktree, onCandidates, onSuppressed, remember = (_part, read) => read() } = {}) {
 	const evidence = recordOf(input);
 	const sources = keyed(evidence?.["projects"], "id");
 	const work = entries.map((entry) => describeProject(entry, sources.get(entry.id), now, {
 		taskDetails,
 		onPlans,
 		onWorktree,
+		onCandidates,
+		onSuppressed,
 		remember
 	}));
 	const capacity = joinCapacity(evidence?.["capacity"], work, evidence?.["workspacePoolIds"], now);
@@ -5426,6 +5527,12 @@ function readIfPresent(path) {
 }
 
 // server/protocol/index.ts
+const SNAPSHOT_DEADLINE_MS = 3e4;
+const SAMPLE_FRESH_MS = 6e4;
+const sampleProofs = array(object({
+	index: countSchema,
+	proof: hashSchema.nullable()
+})).max(64);
 const sampleSchema = strictObject({
 	sessionKey: hashSchema,
 	attemptId: string().regex(/^t3-[a-f0-9]{24}$/),
@@ -5435,10 +5542,7 @@ const sampleSchema = strictObject({
 	executionEnvironment: executionEnvironmentSchema.optional(),
 	crossEnvironmentParent: literal(true).optional()
 });
-const targetSchema = object({
-	common: hashSchema,
-	checkouts: array(hashSchema)
-});
+const targetSchema = object({ common: hashSchema });
 const requestSchema = discriminatedUnion("ask", [object({
 	ask: literal("scan"),
 	now: countSchema
@@ -5448,7 +5552,8 @@ const requestSchema = discriminatedUnion("ask", [object({
 	id: hashSchema,
 	fresh: boolean(),
 	known: array(string()),
-	samples: array(sampleSchema).max(64).optional()
+	samples: array(sampleSchema).max(64).optional(),
+	sampleProofs: sampleProofs.optional()
 })]);
 const scanSchema = object({
 	projects: array(object({
@@ -5468,7 +5573,14 @@ const reportSchema = object({
 const builtProjectSchema = object({
 	section: projectSectionSchema,
 	target: targetSchema.optional(),
+	discoveryComplete: boolean().optional(),
 	liveTasks: array(taskSchema$1).optional(),
+	sampleIndexes: array(countSchema).optional(),
+	sampleProofs: sampleProofs.optional(),
+	liveSuppressions: array(object({
+		taskId: string(),
+		sampleIndexes: array(countSchema)
+	})).optional(),
 	reports: array(reportSchema),
 	contents: array(planContentSchema),
 	pools: array(quotaPoolSchema)
@@ -5495,7 +5607,6 @@ const questionSchema = object({
 const workerDataSchema = object({ home: string() });
 
 // server/builder/activity-report.ts
-const SAMPLE_FRESH_MS = 6e4;
 const BINDING_AFTER_EXPIRY_MS = 36e5;
 const CORRELATION_BYTES = 32;
 function activityKey(key, ...parts) {
@@ -5510,9 +5621,12 @@ function activityKey(key, ...parts) {
 	}
 	return hmac.digest("hex");
 }
+function sampleIsCurrent({ observedAt }, now) {
+	return observedAt <= now && now - observedAt < 6e4;
+}
 function currentActivitySamples(samples, checkouts, now) {
 	const verified = new Set(checkouts);
-	return samples.filter(({ observedAt, checkout }) => observedAt <= now && now - observedAt < SAMPLE_FRESH_MS && verified.has(checkout));
+	return samples.filter((sample) => sampleIsCurrent(sample, now) && verified.has(sample.checkout));
 }
 function scopeOf({ sliceRef, kind, planKey }) {
 	if (sliceRef !== void 0) return {
@@ -5663,8 +5777,8 @@ function readLocalActivity(input) {
 				observedAt
 			})),
 			samples: joinSamples(assignments, [...samples.values()]),
-			readHealth: project.assignmentsReadFailed ? "partial" : "ok",
-			sampleHealth: suppliedSamples.length === checkedSamples.length ? sampleHealth : "failed"
+			readHealth: project.assignmentsReadFailed || sampleHealth !== "disabled" && input.discoveryComplete === false ? "partial" : "ok",
+			sampleHealth: suppliedSamples.length !== checkedSamples.length ? "failed" : sampleHealth
 		}),
 		ids
 	};
@@ -5747,6 +5861,23 @@ function gitFolders(checkout) {
 		folder,
 		common: pointer(join(folder, "commondir"), /^(.+)$/m, folder) ?? folder
 	};
+}
+function uniqueCommon(home, id, common, remaining) {
+	let registrations;
+	try {
+		registrations = readRegistrations(home);
+	} catch {
+		return false;
+	}
+	for (const { id: other, path } of registrations) {
+		if (other === id || !isLocalPath(path)) continue;
+		if (remaining() <= 0) return false;
+		try {
+			const folders = gitFolders(path);
+			if (folders && canonicalPath(folders.common) === common) return false;
+		} catch {}
+	}
+	return remaining() > 0;
 }
 function linkedCheckouts(common) {
 	return childFolders(join(common, "worktrees")).flatMap((folder) => {
@@ -5936,6 +6067,62 @@ function pathCleaner(folders) {
 	return (text) => text.replace(pattern, "[path]");
 }
 
+// server/builder/sample-checkouts.ts
+function verifySampleCheckouts({ home, id, root, samples, display, cached, deadline, facts, proofs }) {
+	const accepted = /* @__PURE__ */ new Map();
+	const pending = samples.filter((sample) => !display.has(sample.checkout) && proofs.get(sample) !== null);
+	const stop = Math.min(deadline, performance.now() + 1500);
+	const remaining = () => Math.floor(stop - performance.now());
+	const commandTime = () => Math.min(400, remaining());
+	const record = (group, candidate, proof) => {
+		if (proof === void 0) return;
+		for (const sample of group) {
+			const before = proofs.get(sample);
+			const verified = proof !== null && (before === void 0 || before === proof);
+			proofs.set(sample, verified ? proof : null);
+			if (verified && candidate) accepted.set(sample, candidate);
+			else accepted.delete(sample);
+		}
+	};
+	const carried = samples.filter((sample) => typeof proofs.get(sample) === "string");
+	for (const [checkout, group] of Map.groupBy(carried, (sample) => sample.checkout)) {
+		const candidate = display.get(checkout);
+		if (candidate && remaining() > 0) record(group, candidate, linkedCandidateProof(candidate, root.commonDir));
+	}
+	if (!pending.length) return accepted;
+	if (remaining() <= 0 || !uniqueCommon(home, id, root.commonDir, remaining)) return accepted;
+	const groups = [...Map.groupBy(pending, (sample) => sample.checkout)].sort(([a], [b]) => a.localeCompare(b));
+	const orderedAfter = (group, last) => {
+		const start = Math.max(0, group.findIndex(([checkout]) => checkout > (last ?? "")));
+		return [...group.slice(start), ...group.slice(0, start)];
+	};
+	const buckets = Map.groupBy(groups, ([, group]) => group.some((sample) => !proofs.has(sample)));
+	const discovery = orderedAfter(buckets.get(true) ?? [], facts.lastDiscovered);
+	const rechecks = orderedAfter(buckets.get(false) ?? [], facts.lastChecked);
+	const known = new Set(rechecks.map(([checkout]) => checkout));
+	const selected = [...discovery, ...rechecks].slice(0, 4);
+	let listing = facts.candidates;
+	if (cached && (selected.some(([checkout]) => !listing?.has(checkout)) || carried.some((sample) => !display.has(sample.checkout) && !listing?.has(sample.checkout)))) {
+		listing = refreshLinkedCandidates(root.top, commandTime);
+		if (listing) facts.candidates = listing;
+	}
+	const unlisted = listing === void 0 ? void 0 : null;
+	for (const [checkout, group] of Map.groupBy(carried.filter((sample) => !display.has(sample.checkout)), (sample) => sample.checkout)) {
+		if (remaining() <= 0) break;
+		const candidate = (listing ?? facts.candidates)?.get(checkout);
+		record(group, candidate, candidate ? linkedCandidateProof(candidate, root.commonDir) : unlisted);
+	}
+	for (const [checkout, group] of selected) {
+		if (remaining() <= 0) break;
+		if (known.has(checkout)) facts.lastChecked = checkout;
+		else facts.lastDiscovered = checkout;
+		const candidate = (listing ?? facts.candidates)?.get(checkout);
+		if (!candidate && !listing) continue;
+		record(group, candidate, candidate ? verifyLinkedCandidate(candidate, root.commonDir, commandTime) : null);
+	}
+	return accepted;
+}
+
 // server/builder/index.ts
 const BUILD_INFO = {
 	upshotVersion: null,
@@ -5951,7 +6138,8 @@ function answer(home, request) {
 		now: request.now,
 		fresh: request.fresh,
 		known: request.known,
-		samples: request.samples
+		samples: request.samples,
+		sampleProofs: request.sampleProofs
 	});
 }
 function readPlanSet(indexText, plans) {
@@ -6029,7 +6217,8 @@ function readProject(request) {
 		};
 	}
 }
-function buildProject({ home, registration, now, fresh, known, samples = [] }, path) {
+function buildProject({ home, registration, now, fresh, known, samples = [], sampleProofs = [] }, path) {
+	const deadline = performance.now() + SNAPSHOT_DEADLINE_MS - 1e3;
 	const { id, name } = registration;
 	const entry = {
 		id,
@@ -6044,12 +6233,14 @@ function buildProject({ home, registration, now, fresh, known, samples = [] }, p
 		plans: null,
 		defaultPlans: null,
 		worktrees: [],
+		lastChecked: before?.lastChecked,
+		lastDiscovered: before?.lastDiscovered,
 		contents: /* @__PURE__ */ new Map()
 	};
 	const store = storeFolder(home);
 	const { projects } = readObservations(store, [entry], now);
 	const capacity = capacityEvidence(store, now);
-	const build = (evidence) => buildDashboardSnapshot([entry], {
+	const build = (evidence, suppressed, indexes) => buildDashboardSnapshot([entry], {
 		...capacity,
 		workspacePoolIds: [],
 		projects: evidence
@@ -6063,6 +6254,16 @@ function buildProject({ home, registration, now, fresh, known, samples = [] }, p
 		onWorktree: (worktree) => {
 			facts.worktrees.push(worktree);
 		},
+		onCandidates: (candidates) => {
+			facts.candidates = candidates;
+		},
+		...suppressed && { onSuppressed: (taskId, by) => {
+			const sampleIndexes = by.flatMap((record) => {
+				const index = indexes?.get(record["attemptId"]);
+				return index === void 0 ? [] : [index];
+			});
+			if (sampleIndexes.length) suppressed.set(taskId, sampleIndexes);
+		} },
 		remember: (part, read) => {
 			if (!Object.hasOwn(facts.parts, part)) {
 				const value = read();
@@ -6090,15 +6291,32 @@ function buildProject({ home, registration, now, fresh, known, samples = [] }, p
 	};
 	const { section, reports, pools } = projectOf(snapshot, projection);
 	const root = facts.parts.root;
-	const target = root ? {
-		common: createHash("sha256").update(root.commonDir).digest("hex"),
-		checkouts: [id, ...facts.worktrees.map((tree) => tree.id)]
-	} : void 0;
+	const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : void 0;
+	const display = new Map(facts.worktrees.map((tree) => [tree.id, tree]));
+	const discoveryComplete = target !== void 0 && section.sources.worktrees === "available" && section.worktrees.every((tree) => tree.prunable || display.has(tree.id));
 	const [stored] = projects;
 	const records = stored?.assignments ?? [];
-	const sessions = (target === void 0 ? [] : currentActivitySamples(samples, target.checkouts, now)).flatMap(({ checkout, sessionKey, attemptId, observedAt, state, crossEnvironmentParent }) => {
+	const current = samples.filter((sample) => sampleIsCurrent(sample, now));
+	const proofs = new Map(sampleProofs.flatMap(({ index, proof }) => {
+		const sample = samples[index];
+		return sample ? [[sample, proof]] : [];
+	}));
+	const extra = root ? verifySampleCheckouts({
+		root,
+		home,
+		id,
+		samples: current.filter((sample) => sample.checkout !== id),
+		display,
+		cached: facts === before,
+		deadline,
+		facts,
+		proofs
+	}) : /* @__PURE__ */ new Map();
+	const liveSamples = new Set(current.filter((sample) => root && ((sample.checkout === id || display.has(sample.checkout)) && !proofs.has(sample) || extra.has(sample))));
+	const sessions = [...liveSamples].flatMap((sample) => {
+		const { checkout, sessionKey, attemptId, observedAt, state, crossEnvironmentParent } = sample;
 		if (!root || crossEnvironmentParent) return [];
-		const tree = facts.worktrees.find((one) => one.id === checkout);
+		const tree = extra.get(sample) ?? facts.worktrees.find((one) => one.id === checkout);
 		if (records.some((record) => record.t3AttemptId === attemptId || record.attemptId === attemptId || record.sessionKey === sessionKey && Math.max(record.observedAt, record.endedAt ?? 0) >= observedAt)) return [];
 		return [{
 			...sampledSession(sessionKey, tree?.path ?? path, tree !== void 0 || root.gitDir !== root.commonDir, tree?.branch),
@@ -6107,18 +6325,33 @@ function buildProject({ home, registration, now, fresh, known, samples = [] }, p
 			state
 		}];
 	});
+	const suppressed = /* @__PURE__ */ new Map();
+	const indexes = new Map(samples.flatMap((sample, index) => sessions.some((session) => session.attemptId === sample.attemptId) ? [[sample.attemptId, index]] : []));
 	const liveTasks = sessions.length === 0 ? void 0 : projectOf(build([{
 		id,
 		...stored,
 		assignmentsComplete: false,
 		assignments: [...records, ...sessions]
-	}]), projection).section.tasks;
+	}], suppressed, indexes), projection).section.tasks;
 	facts.contents = contents;
 	remembered.set(id, facts);
 	return {
 		section,
 		target,
+		discoveryComplete,
 		liveTasks,
+		sampleIndexes: samples.flatMap((sample, index) => liveSamples.has(sample) ? [index] : []),
+		sampleProofs: samples.flatMap((sample, index) => {
+			const proof = proofs.get(sample);
+			return proof === void 0 ? [] : [{
+				index,
+				proof
+			}];
+		}),
+		liveSuppressions: [...suppressed].map(([taskId, sampleIndexes]) => ({
+			taskId,
+			sampleIndexes
+		})),
 		reports,
 		contents: [...contents].filter(([key, content]) => !known.includes(key) || sent?.get(key) !== content).map(([, content]) => planContentSchema.parse(content)),
 		pools
@@ -6133,4 +6366,4 @@ function hasNoPlansFolder(path) {
 	}
 }
 
-export { normalizePoolId as $, parseWorktreePorcelainZ as A, resolveHooksStatus as B, t3AttemptId as C, summarizeLearningOutcomes as D, buildDashboardSnapshot as E, publishObservation as F, inspectCodexHooks as G, setClaudeActivityHook as H, readObservations as I, CAPACITY_PRUNE_AGE_MS as J, isUpshotCodexHookEntry as K, sanitizeAttempt as L, renderSliceBrowser as M, runSliceBrowser as N, MAX_WORKTREES as O, mergeAttempt as P, mergeCapacityEvidence as Q, sanitizeMilestone as R, reconcileT3Observations as S, buildDashboardInsights as T, CODEX_HOOK_EVENTS as U, setActivityHooks as V, deregisterCodexHooks as W, describePoolIdentity as X, clearCapacity as Y, listCapacity as Z, readUiPrefs as _, readRegistrations as a, privateDirectory as at, runDashboard as b, builtProjectSchema as c, arraySchema as ct, scanSchema as d, waitForLock as dt, readPersistedCapacity as et, workerDataSchema as f, openPrivateFolder as ft, DEFAULT_UI_PREFS as g, readBuildInfo$1 as gt, readPlan as h, replace as ht, isRegistered as i, openRegistry as it, buildSliceSnapshot as j, inspectProjectWorktrees as k, messageSchema as l, formatValue as lt, versionKey as m, removeFile as mt, readPlanSet as n, canonicalPath as nt, storeFolder as o, readLocalJson as ot, loadedPlansSchema as p, readLegacyServer as pt, registerCodexHooks as q, pathCleaner as r, linkedWorktreeKey as rt, readLocalActivity as s, writePrivate as st, answer as t, saveCapacity as tt, questionSchema as u, takeLock as ut, validateUiPrefs as v, t3SessionKey as w, publishT3Sessions as x, writeUiPrefs as y, readHooksConfig as z };
+export { listCapacity as $, MAX_WORKTREES as A, sanitizeMilestone as B, publishT3Sessions as C, buildDashboardInsights as D, t3SessionKey as E, runSliceBrowser as F, CODEX_HOOK_EVENTS as G, resolveHooksStatus as H, mergeAttempt as I, isUpshotCodexHookEntry as J, deregisterCodexHooks as K, publishObservation as L, parseWorktreePorcelainZ as M, buildSliceSnapshot as N, buildDashboardSnapshot as O, renderSliceBrowser as P, describePoolIdentity as Q, readObservations as R, runDashboard as S, t3AttemptId as T, setActivityHooks as U, readHooksConfig as V, setClaudeActivityHook as W, CAPACITY_PRUNE_AGE_MS as X, registerCodexHooks as Y, clearCapacity as Z, readPlan as _, replace as _t, readRegistrations as a, linkedWorktreeKey as at, validateUiPrefs as b, SAMPLE_FRESH_MS as c, readLocalJson as ct, messageSchema as d, formatValue as dt, mergeCapacityEvidence as et, questionSchema as f, takeLock as ft, versionKey as g, removeFile as gt, loadedPlansSchema as h, readLegacyServer as ht, isRegistered as i, canonicalPath as it, inspectProjectWorktrees as j, summarizeLearningOutcomes as k, SNAPSHOT_DEADLINE_MS as l, writePrivate as lt, workerDataSchema as m, openPrivateFolder as mt, readPlanSet as n, readPersistedCapacity as nt, storeFolder as o, openRegistry as ot, scanSchema as p, waitForLock as pt, inspectCodexHooks as q, pathCleaner as r, saveCapacity as rt, readLocalActivity as s, privateDirectory as st, answer as t, normalizePoolId as tt, builtProjectSchema as u, arraySchema as ut, DEFAULT_UI_PREFS as v, readBuildInfo$1 as vt, reconcileT3Observations as w, writeUiPrefs as x, readUiPrefs as y, sanitizeAttempt as z };

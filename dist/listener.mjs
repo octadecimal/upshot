@@ -1,29 +1,1564 @@
 import { o as __toESM } from "./rolldown-runtime.mjs";
-import { A as unknown, C as object, E as string, N as ZodError, P as _regex, S as number$1, T as strictObject, _ as json, a as number, b as looseObject$1, c as string$1, d as _undefined, f as array$1, g as int, h as discriminatedUnion, i as nullable, l as datetime, n as boolean, o as object$1, p as boolean$1, r as looseObject, s as record, t as array, u as _enum, w as record$1, y as literal } from "./zod.mjs";
+import { C as number$1, D as string, E as strictObject, F as _regex, N as uuid$1, P as ZodError, T as record$1, _ as int, a as number, b as literal, c as string$1, f as _undefined, g as discriminatedUnion, i as nullable, j as unknown, l as datetime, m as boolean$1, n as boolean, o as object$1, p as array$1, r as looseObject, s as record, t as array, u as _enum, v as json, w as object, x as looseObject$1 } from "./zod.mjs";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomInt, randomUUID, sign, timingSafeEqual, verify } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { t as require_fastify } from "./fastify.mjs";
-import { $t as DEFAULT_GENERAL, A as readRequestSchema, C as closeRequestSchema, Ct as allowanceCost, E as hasNoResult, Et as antigravityRoutingEvidence, Fn as SESSION_ENDED, Gt as planDocumentSchema, Ht as paragraphKey, In as SIGNED_OUT$1, It as openLearningStore, Kt as planReadSchema, M as sendRequestSchema, Nn as tokenSchema, O as questionSchema, Ot as codexRoutingEvidence, Pn as SERVER_STOPPING, S as CLOSED_BY_PERSON, Sn as scopeSchema, T as editRequestSchema, Ut as plainText$1, Vn as proofText, Vt as isSameSource, W as overviewOf, Wn as signInRequestSchema, Yt as planTextQuerySchema, Zt as pairRequest, _n as quotaReaderSchema, _t as parseRoutingPreferences, a as learningGroupSchema, an as readingChangeSchema, bn as readerProblemSchema, cn as routingChangeSchema, dn as routingValuesSchema, en as generalChangeSchema, fn as READER_PROVIDERS, hn as enableReaderSchema, i as insightsSchema, in as learningResetSchema, j as replySchema$1, kn as providerSchema, ln as routingCheckSchema, mn as disableReaderSchema, n as costSchema$1, nn as learningChangeSchema, nt as isClosed, o as maySee, on as readingRemovalSchema, r as filterSchema, rn as learningForgetSchema, rt as isRunning, s as sectionSchema, sn as readingsSchema, t as startupChangeSchema, tn as generalSchema, un as routingClearSchema, w as dismissRequestSchema, wt as antigravityGroupFor, xn as readerProviderSchema, zn as proofRequestSchema } from "./library.mjs";
-import { $ as normalizePoolId, A as parseWorktreePorcelainZ, C as t3AttemptId, T as buildDashboardInsights, X as describePoolIdentity, Y as clearCapacity, Z as listCapacity, _ as readUiPrefs, a as readRegistrations, c as builtProjectSchema, d as scanSchema, dt as waitForLock, et as readPersistedCapacity, ft as openPrivateFolder, gt as readBuildInfo, h as readPlan, ht as replace, i as isRegistered, it as openRegistry, l as messageSchema, m as versionKey, mt as removeFile, n as readPlanSet, nt as canonicalPath, o as storeFolder, p as loadedPlansSchema, s as readLocalActivity, tt as saveCapacity, ut as takeLock, w as t3SessionKey, y as writeUiPrefs } from "./builder.mjs";
+import { $n as planTextQuerySchema, $t as readerProblemSchema, A as hasNoResult, At as pairRequest, Bt as readingsSchema, Cn as workspaceView, D as closeRequestSchema, E as CLOSED_BY_PERSON, F as replySchema$1, Fn as receiverActivityCoverage, Ft as learningChangeSchema, Gn as isSameSource, Gt as READER_PROVIDERS, Ht as routingCheckSchema, I as sendRequestSchema, It as learningForgetSchema, Jt as enableReaderSchema, Kn as paragraphKey, Lt as learningResetSchema, M as questionSchema, Mn as overviewOf, Mt as DEFAULT_GENERAL, Nt as generalChangeSchema, O as dismissRequestSchema, P as readRequestSchema, Pt as generalSchema, Rt as readingChangeSchema, Ut as routingClearSchema, Vt as routingChangeSchema, Wt as routingValuesSchema, Xn as planReadSchema, Xt as quotaReaderSchema, Yn as planDocumentSchema, _n as currentSnapshots, a as learningGroupSchema, an as SIGNED_OUT$1, ar as providerSchema, at as parseRoutingPreferences, cn as proofRequestSchema, dr as isRunning, dt as allowanceCost, en as readerProviderSchema, ft as antigravityGroupFor, gn as WORKSPACE_PATH, gt as codexRoutingEvidence, i as insightsSchema, in as SESSION_ENDED, k as editRequestSchema, lr as tokenSchema, mt as antigravityRoutingEvidence, n as costSchema$1, o as maySee, on as TICKET_NAME, pn as signInRequestSchema, qn as plainText$1, qt as disableReaderSchema, r as filterSchema, rn as SERVER_STOPPING, s as sectionSchema, t as startupChangeSchema, tn as scopeSchema, un as proofText, ur as isClosed, vn as snapshotDeadline, wt as openLearningStore, zt as readingRemovalSchema } from "./library.mjs";
+import { $ as listCapacity, D as buildDashboardInsights, E as t3SessionKey, M as parseWorktreePorcelainZ, Q as describePoolIdentity, T as t3AttemptId, Z as clearCapacity, _ as readPlan, _t as replace, a as readRegistrations, c as SAMPLE_FRESH_MS, d as messageSchema, ft as takeLock, g as versionKey, gt as removeFile, h as loadedPlansSchema, i as isRegistered, it as canonicalPath, l as SNAPSHOT_DEADLINE_MS, mt as openPrivateFolder, n as readPlanSet, nt as readPersistedCapacity, o as storeFolder, ot as openRegistry, p as scanSchema, pt as waitForLock, rt as saveCapacity, s as readLocalActivity, tt as normalizePoolId, u as builtProjectSchema, vt as readBuildInfo, x as writeUiPrefs, y as readUiPrefs } from "./builder.mjs";
 import fs, { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, watch, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { a as runProgram, d as localWindowsPath, f as t3Launch, i as runGitText, l as findProgram, p as EXIT_CODES, u as isT3Id } from "./programs.mjs";
 import { Worker } from "node:worker_threads";
-import { N as isLocalPath, P as loadProjectPlans, S as resetOutstanding, V as safePlanSource, _ as openMachines, d as turnOn, f as LoginRefused, l as loginEntry, m as Pairing, p as openDevices, u as readStartup, v as REPORT_CLOCK_TOLERANCE, y as reportAge } from "./machines.mjs";
+import { C as resetOutstanding, F as loadProjectPlans, H as safePlanSource, P as isLocalPath, _ as openMachines, d as turnOn, f as LoginRefused, l as loginEntry, m as Pairing, p as openDevices, u as readStartup, v as REPORT_CLOCK_TOLERANCE, y as reportAge } from "./machines.mjs";
 import { rm } from "node:fs/promises";
 import { once } from "node:events";
 import { gzipSync } from "node:zlib";
 import { connect } from "node:net";
 
+// demo/describe.ts
+function task$1(model, provider, role, from, to = 0, more = {}) {
+	return {
+		model,
+		provider,
+		role,
+		from,
+		to,
+		...more
+	};
+}
+function merged$1(title, pr, to, length = 70) {
+	return {
+		title,
+		state: "merged",
+		pr,
+		from: to - length,
+		to,
+		tasks: [task$1("Sol", "codex", "Implementation", to - length, to - 22)]
+	};
+}
+function planText({ title, state, body, slices }) {
+	return [
+		`# ${title}`,
+		`**Status:** ${state}`,
+		body.trim(),
+		"## Slices",
+		...slices.flatMap(sliceText)
+	].join("\n\n") + "\n";
+}
+function sliceText(slice, index) {
+	const { title, merge, dependsOn = [], text = `${title}.`, done = [] } = slice;
+	const fields = [
+		`- **Status:** ${statusOf(slice)}`,
+		...merge === void 0 ? [] : [`- **Merge:** ${merge}`],
+		...dependsOn.length === 0 ? [] : [`- **Depends on:** ${dependsOn.map((id) => `Slice ${String(id)}`).join(", ")}`]
+	];
+	return [
+		`### Slice ${String(index + 1)}: ${title}`,
+		fields.join("\n"),
+		text,
+		...done.length === 0 ? [] : ["#### Done when", done.map((item) => `- ${item}`).join("\n")]
+	];
+}
+function statusOf({ state, pr = 0 }) {
+	return {
+		merged: `merged in #${String(pr)}`,
+		active: "in progress",
+		authorized: "authorized on Dec 17, 2026",
+		proposed: "proposed"
+	}[state];
+}
+function indexText(plans) {
+	return ["# Plans", [
+		"| Plan | Read it when working on |",
+		"| --- | --- |",
+		...plans.map(({ name, title }) => `| [${title}](plans/${name}.md) | ${title} |`)
+	].join("\n")].join("\n\n") + "\n";
+}
+
+// demo/phone-plans.ts
+const CONFLICT_RULES = "Defines what happens for each kind of conflict. Field against field uses the later change. Edit against delete is not decided yet and waits for an answer.";
+const EARLIER_CONFLICT_RULES = "Defines what happens for each kind of conflict.";
+const BADGES = "The header shows one sync state for the whole app. Each record shows a small badge while it is saved here only or sending.";
+const RETRY_LIMIT = "Retries stop 24 hours after the first attempt, not after a fixed number of tries.";
+const RETRY_SCHEDULE = "A worker picks up failed deliveries and tries again on a growing schedule: 30 seconds, 2 minutes, 10 minutes, then every hour until the 24 hour limit.";
+function syncPlan(conflictRules) {
+	return {
+		name: "sync",
+		title: "Offline sync and conflict handling",
+		state: "active",
+		body: `## Goal
+
+Atlas should keep working with no connection. Changes made offline are saved on the device, sent when the connection returns, and merged without losing anyone's work.
+
+## Decisions
+
+- Every change is stored as an entry in a local log and sent in order.
+- When two devices change the same field, the later change wins.
+- People always see whether a record is saved here only, sending, or synced.
+
+## Out of scope
+
+- Live editing by two people at once.
+- Syncing attachments larger than 25 MB.`,
+		slices: [
+			{
+				...merged$1("Local change log and outbox queue", 212, -300, 80),
+				text: "A local log records each change, and an outbox sends entries in order when a connection is available."
+			},
+			{
+				title: "Conflict detection on reconnect",
+				state: "active",
+				from: -150,
+				dependsOn: [1],
+				merge: "after testing",
+				tasks: [task$1("Sol", "codex", "Implementation", -150, -26), task$1("Sonnet 5.5", "claude", "Review", -26, 0, { said: [-2, "Reading the diff for missed conflict cases"] })],
+				text: "On reconnect, the server compares incoming entries with what changed since the device was last seen and marks each one clean or in conflict.",
+				done: ["Conflicts are found for edits to the same field and for edits to a deleted record.", "Clean entries apply without any prompt."]
+			},
+			{
+				title: "Merge rules for records edited and deleted at once",
+				state: "active",
+				from: -70,
+				dependsOn: [2],
+				merge: "after testing",
+				tasks: [task$1("Opus 5.5", "claude", "Planning", -70, -58), task$1("Opus 5.5", "claude", "Implementation", -58, 0, {
+					said: [-23, "Stopped before the rule for edit against delete"],
+					rationale: "The rules touch every record type, so the strongest model writes them."
+				})],
+				text: conflictRules,
+				done: ["Every conflict kind has one rule and a test.", "No rule drops a change without leaving a way to get it back."]
+			},
+			{
+				title: "Sync status in the header and per-record badges",
+				state: "active",
+				from: -44,
+				dependsOn: [1],
+				merge: "on green",
+				tasks: [task$1("Gemini 3", "antigravity", "Implementation", -44, 0, { said: [-1, "Wiring the per-record badge states"] })],
+				text: BADGES,
+				done: ["The header state is correct after going offline and back.", "Badges clear within a second of a successful sync."]
+			},
+			{
+				title: "Background retry with backoff and battery limits",
+				state: "authorized",
+				dependsOn: [3],
+				merge: "after testing",
+				text: "Failed sends are retried with growing gaps. Retries pause on low battery and resume when charging."
+			}
+		]
+	};
+}
+function cartsPlan(quiet) {
+	return {
+		name: "carts",
+		title: "Saved carts and express checkout",
+		state: "active",
+		body: "## Goal\n\nPeople can save a cart, come back later and pay in two taps.",
+		slices: [
+			merged$1("Cart model and persistence", 198, -900),
+			merged$1("Save for later and restore", 203, -700),
+			merged$1("Express checkout button and sheet", 219, -420),
+			merged$1("Address and payment prefill", 224, -190),
+			{
+				title: "Saved cart expiry and cleanup",
+				state: quiet ? "merged" : "active",
+				from: -160,
+				...quiet ? { to: -20 } : {},
+				pr: 231,
+				dependsOn: [1],
+				merge: "after testing",
+				tasks: [task$1("Sol", "codex", "Implementation", -160, -48), task$1("Sonnet 5.5", "claude", "Review", -48, -40)],
+				text: "Saved carts are removed after a set time, with a nightly cleanup job."
+			}
+		]
+	};
+}
+const MEDIA = {
+	name: "media",
+	title: "Media library uploads",
+	state: "active",
+	body: "## Goal\n\nTeams upload images to a shared library with clear limits.",
+	slices: [
+		merged$1("Upload endpoint and storage layout", 228, -200, 60),
+		{
+			title: "Upload limits and quota messages",
+			state: "active",
+			from: -66,
+			dependsOn: [1],
+			merge: "on green",
+			tasks: [task$1("Sol", "codex", "Implementation", -66, 0, { said: [-9, "Asked about the limit for video too"] })],
+			text: "Uploads over the limit are refused with a message that says what the limit is."
+		},
+		{
+			title: "Video uploads and thumbnails",
+			state: "authorized",
+			dependsOn: [2],
+			merge: "after testing"
+		}
+	]
+};
+const SEARCH = {
+	name: "search",
+	title: "Search index rebuild without downtime",
+	state: "active",
+	body: `## Goal
+
+Rebuild the search index on a new layout while search stays up.
+
+## Steps
+
+1. Write every change to both indexes.
+2. Copy the existing documents, shard by shard:
+   - A shard ends with a checkpoint, so a stop costs *one shard* at most.
+   - The copy slows down when search gets slower.
+3. Switch reads to the new index. The [cutover slice](#slice-3-cutover-switch-and-rollback-check) holds the steps.
+
+| Index | Shards | Size |
+| --- | ---: | ---: |
+| Old | 4 | 38 GB |
+| New | 8 | 31 GB |
+
+The job can be stopped and started again:
+
+\`\`\`text
+grove index backfill --from-checkpoint
+\`\`\`
+
+The [layout notes](https://example.com/grove/index-layout) explain the fields.`,
+	slices: [
+		merged$1("Shadow index and dual writes", 87, -420, 80),
+		{
+			title: "Backfill job with checkpoints",
+			state: "active",
+			from: -131,
+			dependsOn: [1],
+			merge: "on green",
+			tasks: [task$1("Sol", "codex", "Implementation", -131, 0, {
+				said: [-48, "Backfilled 3 of 8 shards"],
+				quiet: true
+			})],
+			text: "Copies existing documents into the new index in batches, saving a checkpoint after each shard."
+		},
+		{
+			title: "Cutover switch and rollback check",
+			state: "active",
+			from: -62,
+			dependsOn: [2],
+			merge: "after testing",
+			tasks: [task$1("Opus 5.5", "claude", "Planning", -62, -35)],
+			text: "Switches reads to the new index and checks that the old one can be restored."
+		},
+		{
+			title: "Remove the old index",
+			state: "authorized",
+			dependsOn: [3],
+			merge: "after testing"
+		}
+	]
+};
+const ONBOARD = {
+	name: "onboard",
+	title: "Onboarding checklist",
+	state: "active",
+	body: "## Goal\n\nA short checklist walks new teams through setup.",
+	slices: [
+		{
+			title: "Checklist model and progress API",
+			state: "active",
+			from: -31,
+			merge: "on green",
+			tasks: [task$1("Sonnet 5.5", "claude", "Implementation", -31, 0, { said: [-9, "Asked what a finished checklist does"] })],
+			text: "Stores checklist steps and each team's progress."
+		},
+		{
+			title: "Checklist panel on the home screen",
+			state: "authorized",
+			dependsOn: [1],
+			merge: "after testing"
+		},
+		{
+			title: "Nudges for unfinished steps",
+			state: "proposed",
+			dependsOn: [2],
+			merge: "after testing"
+		}
+	]
+};
+const KEYS = {
+	name: "keys",
+	title: "Scoped API keys",
+	state: "active",
+	body: "## Goal\n\nAPI keys carry only the permissions their owner chooses.",
+	slices: [
+		merged$1("Key scopes and permission checks", 54, -240, 60),
+		{
+			title: "Key rotation with an overlap window",
+			state: "active",
+			from: -52,
+			reports: [[-62, "queued"]],
+			dependsOn: [1],
+			merge: "after testing",
+			tasks: [task$1("Sol", "codex", "Implementation", -52, 0, { said: [-3, "Writing the overlap expiry test"] })],
+			text: "A new key can be issued while the old one keeps working for a set time."
+		},
+		{
+			title: "Usage log per key",
+			state: "active",
+			from: -15,
+			reports: [[-15, "queued"]],
+			dependsOn: [1],
+			merge: "on green"
+		}
+	]
+};
+const KEY_TEST = {
+	title: "Test key scopes before slice 2 goes on",
+	detail: "Slice 1 is merged and runs in the preview. The overlap window builds on it.",
+	checklist: ["Create a key that can only read.", "Try to write with it. It should be refused."]
+};
+const HOOKS = {
+	name: "hooks",
+	title: "Webhook delivery retries",
+	state: "proposed",
+	body: `## Goal
+
+When a customer's server is down, Relay tries a webhook once and then gives up, so the event is lost. This plan adds retries with growing gaps, a place to see what failed, and a way to send a delivery again by hand.
+
+## Why now
+
+Three of the last five support threads were about missing events. Scoped API keys ships first, so retries can sign with the new keys from day one.
+
+## Decisions
+
+- ${RETRY_LIMIT}
+- Gaps grow from 30 seconds to 1 hour, with a little randomness so retries do not arrive in bursts.
+- An endpoint that fails for the full 24 hours is paused, and its owner is told once.
+- Every attempt is recorded: time, status code, and how long it took.
+
+## Out of scope
+
+- Changing the payload format.
+- Delivery order. Events can still arrive out of order.
+- Email alerts. Owners see paused endpoints in Relay only.`,
+	slices: [
+		{
+			title: "Attempt log and delivery states",
+			state: "proposed",
+			merge: "on green",
+			text: "Adds a record for each delivery attempt and gives every delivery a state: pending, delivered, retrying or failed. Nothing retries yet. This slice only makes failures visible.",
+			done: [
+				"Each attempt stores its time, status code and duration.",
+				"A delivery's state can be read through the API.",
+				"Existing deliveries are migrated as delivered or failed."
+			]
+		},
+		{
+			title: "Retry schedule with backoff",
+			state: "proposed",
+			dependsOn: [1],
+			merge: "after testing",
+			text: `${RETRY_SCHEDULE}\n\nEach retry is signed with the key that is current when it is sent, so a rotated key does not break older deliveries.`,
+			done: [
+				"A failed delivery is retried on the schedule without manual action.",
+				"Retries stop at 24 hours and the delivery is marked failed.",
+				"Two workers never send the same retry."
+			]
+		},
+		{
+			title: "Endpoint pause and owner notice",
+			state: "proposed",
+			dependsOn: [2],
+			merge: "after testing",
+			text: "When every retry for an endpoint has failed for 24 hours, Relay stops sending to it and shows the owner a notice with the last error. The owner turns it back on with one action.",
+			done: ["A paused endpoint receives nothing until it is resumed.", "The notice appears once, not once per event."]
+		},
+		{
+			title: "Failed deliveries view and manual resend",
+			state: "proposed",
+			dependsOn: [1],
+			merge: "after testing",
+			text: "A list of failed deliveries with their attempts, filtered by endpoint and time. Any delivery can be sent again by hand, and that attempt is recorded like the others.",
+			done: ["An owner can find a failed delivery and read why it failed.", "Resend works for one delivery and for a selected group."]
+		}
+	]
+};
+function atlasPlans(quiet) {
+	return [
+		syncPlan(CONFLICT_RULES),
+		cartsPlan(quiet),
+		MEDIA
+	];
+}
+const GROVE_PLANS = [SEARCH, ONBOARD];
+const RELAY_PLANS = [KEYS];
+
+// demo/project.ts
+function timeAt(now) {
+	return (minutes) => new Date(now + minutes * 6e4).toISOString();
+}
+function idOf(number) {
+	return number.toString(16).padStart(4, "0").repeat(16);
+}
+function demoProject({ number, name, now, plans, worktreePlans = [], sessions = [], decision = null }, reader) {
+	const at = timeAt(now);
+	const id = idOf(number);
+	const index = indexText(plans);
+	const set = reader.set(index, plans.map(fileOf));
+	const described = new Map(plans.flatMap((plan) => plan.slices.map((slice, position) => [`${plan.name}/${String(position + 1)}`, slice])));
+	const slices = set.slices.map((slice) => {
+		const { from, to, pr, state } = described.get(slice.ref) ?? {};
+		return {
+			...slice,
+			authorizedAt: state === "proposed" ? null : at((from ?? -1440) - 180),
+			startedAt: from === void 0 ? null : at(from),
+			mergedAt: to === void 0 ? null : at(to),
+			mergePr: state === "merged" ? pr ?? null : null
+		};
+	});
+	const tasks = [...[...described].flatMap(([ref, slice]) => (slice.tasks ?? []).map((one, position) => taskOf$1(one, at, {
+		id: `${ref.replace("/", "-")}-${String(position + 1)}`,
+		sliceRef: ref,
+		title: one.title ?? slice.title,
+		...slice.state === "active" && slice.pr !== void 0 ? {
+			prOpenedAt: at(one.to - 8),
+			ciGreenAt: at(one.to)
+		} : {}
+	}))), ...sessions.map((one, position) => taskOf$1(one, at, {
+		id: `session-${String(position + 1)}`,
+		source: "claude-hook"
+	}))];
+	const running = tasks.filter(({ active }) => active);
+	const worktreeId = (position) => idOf(number * 256 + position);
+	const documentOf = (plan, source) => ({
+		...reader.content(fileOf(plan), index),
+		projectId: id,
+		source
+	});
+	const documents = [...plans.map((plan) => documentOf(plan, { kind: "default" })), ...worktreePlans.map(({ plan, branch }, position) => documentOf(plan, {
+		kind: "worktree",
+		id: worktreeId(position),
+		branch
+	}))];
+	const worktrees = [...worktreePlans.map(({ branch }, position) => worktreeOf(worktreeId(position), branch, { ahead: 1 })), ...running.filter(({ sliceRef }) => sliceRef !== null).map(({ id: branch }, position) => worktreeOf(worktreeId(128 + position), branch, {
+		dirty: position % 2 === 0,
+		ahead: position,
+		behind: position * 2,
+		locked: position === 1
+	}))];
+	const count = (state) => slices.filter((slice) => slice.state === state).length;
+	return {
+		documents,
+		section: {
+			id,
+			name,
+			state: "available",
+			...set,
+			slices,
+			tasks,
+			worktrees,
+			reports: [...described].flatMap(([sliceRef, slice]) => (slice.reports ?? []).map(([when, state]) => ({
+				sliceRef,
+				state,
+				at: Date.parse(at(when))
+			}))),
+			plans: set.plans.map((plan) => ({
+				...plan,
+				startedAt: slices.find((slice) => slice.plan === plan.name)?.startedAt ?? null
+			})),
+			planVersions: documents.map(({ plan, source, title, state, hash }) => ({
+				plan,
+				source,
+				title,
+				state,
+				hash
+			})),
+			progress: {
+				completed: count("merged"),
+				total: slices.length,
+				inProgress: count("in progress")
+			},
+			activeCount: {
+				coverage: "complete",
+				verified: running.length
+			},
+			decision,
+			sources: {
+				plans: "available",
+				assignments: "available",
+				worktrees: "available",
+				assignmentsObservedAt: at(-1),
+				noPlans: false,
+				plansRef: null,
+				plansBehindRef: null,
+				plansCheckoutBehind: null,
+				worktreesTotal: worktrees.length
+			},
+			milestones: slices.flatMap(({ ref, plan, title, mergedAt, mergePr }) => mergedAt === null ? [] : [{
+				kind: "pr-merged",
+				at: mergedAt,
+				plan,
+				sliceRef: ref,
+				prNumber: mergePr,
+				label: title
+			}]),
+			poolIds: [...new Set(tasks.flatMap(({ poolIds }) => poolIds))]
+		}
+	};
+}
+function fileOf(plan) {
+	return {
+		name: `${plan.name}.md`,
+		text: planText(plan)
+	};
+}
+function poolsFor$1({ provider, model }) {
+	if (provider === "claude") return model.startsWith("Opus") ? ["claude", "claude-opus"] : ["claude"];
+	return provider === "codex" ? ["codex"] : ["antigravity-a"];
+}
+function taskOf$1(task, at, more) {
+	const { from, to, said, quiet = false, rationale = null, role, model, provider, title = model } = task;
+	const active = to === 0;
+	const reported = active ? said?.[0] ?? -1 : to;
+	return {
+		title,
+		role,
+		rationale,
+		model,
+		source: null,
+		sliceRef: null,
+		state: active ? "started" : "completed",
+		active,
+		evidence: reported > -60 ? "current" : "stale",
+		reportedAt: at(reported),
+		note: said?.[1] ?? null,
+		noteAt: said === void 0 ? null : at(said[0]),
+		quietSince: quiet ? at(reported) : null,
+		startedAt: at(from),
+		endedAt: active ? null : at(to),
+		prOpenedAt: null,
+		ciGreenAt: null,
+		harness: provider,
+		subscription: provider === "claude" ? "Max" : null,
+		learning: null,
+		poolIds: poolsFor$1(task),
+		...more
+	};
+}
+function worktreeOf(id, branch, state) {
+	return {
+		id,
+		label: branch,
+		branch,
+		head: id.slice(0, 40),
+		detached: false,
+		locked: false,
+		prunable: false,
+		dirty: false,
+		ahead: 0,
+		behind: 0,
+		...state
+	};
+}
+
+// demo/inbox.ts
+function uuid(kind, number) {
+	return `00000000-0000-4000-8000-${{
+		question: "1",
+		reply: "2",
+		answer: "3"
+	}[kind]}${String(number).padStart(11, "0")}`;
+}
+const QUESTIONS = [
+	{
+		number: 1,
+		ref: "sync/3",
+		provider: "claude",
+		asked: -23,
+		suggested: 0,
+		text: "A record was edited on one device and deleted on another. Which change wins?",
+		detail: "The plan says the later change wins, but a delete has no content to compare. I stopped before writing the rule because the choice changes what people see after they reconnect.",
+		options: [
+			["Keep the edit", "The record comes back on the device that deleted it. Nothing is lost."],
+			["Keep the delete", "The edit is dropped. The record stays in Recently deleted for 30 days."],
+			["Ask the person", "They choose the next time they open the record. Adds one screen and about a day of work."]
+		]
+	},
+	{
+		number: 5,
+		ref: "media/2",
+		provider: "codex",
+		asked: -41,
+		suggested: 1,
+		text: "What is the largest upload we accept, and should video have a higher limit?",
+		detail: "I need the numbers to write the limit check and the message people see when a file is refused.",
+		options: [
+			["25 MB for everything", "Simplest. Most video will be refused until slice 3 changes it."],
+			["25 MB images, 200 MB video", "Two limits and two messages. Fits what slice 3 plans."],
+			["25 MB images, no video yet", "Video is refused with a message that it is coming."]
+		]
+	},
+	{
+		number: 2,
+		ref: "search/3",
+		provider: "claude",
+		asked: -35,
+		suggested: 0,
+		text: "The cutover needs search to be read-only for about 40 minutes. When should it run?",
+		detail: "Nothing happens until the backfill finishes. I need the window now so I can write the cutover steps and the rollback check.",
+		options: [
+			["Tonight after 22:00", "Lowest traffic. I schedule it and write the rollback check."],
+			["As soon as the backfill finishes", "Could land during working hours."],
+			["Two shorter windows", "Two 20-minute windows on different days. Needs one more slice."]
+		]
+	},
+	{
+		number: 6,
+		ref: "onboard/1",
+		provider: "claude",
+		asked: -9,
+		text: "Should a finished checklist hide itself or stay with a done mark?",
+		detail: "The plan does not say. It changes one field in the progress API.",
+		options: [["Hide it"], ["Stay, with a done mark"]]
+	},
+	{
+		number: 3,
+		ref: "keys/2",
+		provider: "codex",
+		asked: -27,
+		more: { state: "answered" },
+		text: "Should old keys keep working during rotation?",
+		detail: "If they stop at once, anything still using the old key fails until it is updated.",
+		options: [
+			["Yes, for 24 hours"],
+			["Yes, until the owner turns them off"],
+			["No, switch at once"]
+		]
+	},
+	{
+		number: 4,
+		ref: "carts/5",
+		provider: "codex",
+		asked: -95,
+		more: { state: "answered" },
+		text: "How long should a saved cart be kept?",
+		detail: "The plan says saved carts expire but gives no time.",
+		options: [
+			["30 days"],
+			["90 days"],
+			["Until the person removes it"]
+		]
+	},
+	{
+		number: 7,
+		ref: "carts/5",
+		provider: "codex",
+		asked: -40,
+		more: {
+			answerIn: "chat",
+			allowText: false
+		},
+		text: "Saved cart expiry is ready for your test. Shall I merge it?",
+		detail: "The test steps are in the chat of this session. A merge needs your answer there.",
+		options: []
+	},
+	{
+		number: 8,
+		ref: "search/2",
+		provider: "codex",
+		asked: -125,
+		more: { state: "withdrawn" },
+		text: "May the backfill use four workers?",
+		detail: "Two were fast enough in the end.",
+		options: [["Yes"], ["No"]]
+	},
+	{
+		number: 9,
+		ref: "media/1",
+		provider: "codex",
+		asked: -230,
+		more: { state: "dismissed" },
+		text: "Should uploads keep their original file name?",
+		detail: "The session that asked this has ended.",
+		options: [["Yes"], ["No"]]
+	}
+];
+function busyInbox({ now, documents, projectOf, conflictRules }) {
+	const at = timeAt(now);
+	const questions = QUESTIONS.map(({ number, ref, provider, asked, text, detail, options, suggested, more }) => {
+		const plan = `${ref.split("/")[0] ?? ""}.md`;
+		return {
+			id: uuid("question", number),
+			projectId: projectOf(plan),
+			plan,
+			sliceRef: ref,
+			provider,
+			text,
+			detail,
+			options: options.map(([label, effect = null], index) => ({
+				id: "abc".charAt(index),
+				label,
+				effect,
+				suggested: index === suggested
+			})),
+			allowText: true,
+			revision: 1,
+			previous: null,
+			askedAt: at(asked),
+			answerIn: "dashboard",
+			state: "open",
+			...number === 5 ? {
+				revision: 2,
+				previous: {
+					text: "What is the largest upload we accept?",
+					reason: "Slice 3 adds video. One limit will not fit both, so I widened the question before going on.",
+					changedAt: at(-9)
+				}
+			} : {},
+			...more
+		};
+	});
+	const reply = (number, sent, more) => ({
+		id: uuid("reply", number),
+		version: 1,
+		state: "waiting",
+		from: {
+			kind: "device",
+			name: "Pocket phone"
+		},
+		delivery: "checkpoint",
+		sentAt: at(sent),
+		pickedUpAt: null,
+		pickedUpBy: null,
+		doneAt: null,
+		outdatedAt: null,
+		result: null,
+		...more
+	});
+	const toQuestion = (number) => ({
+		kind: "question",
+		questionId: uuid("question", number),
+		revision: 1
+	});
+	const choice = (number, option, text = null) => {
+		const label = questions.find(({ id }) => id === uuid("question", number))?.options.find(({ id }) => id === option)?.label;
+		if (label === void 0) throw new Error(`The demo's question ${String(number)} has no option ${option}.`);
+		return {
+			body: {
+				option,
+				note: text
+			},
+			optionLabel: label
+		};
+	};
+	const note = (text) => ({
+		option: null,
+		note: text
+	});
+	return {
+		questions,
+		replies: [
+			reply(6, -4, {
+				target: toQuestion(6),
+				...choice(6, "b")
+			}),
+			reply(3, -21, {
+				target: toQuestion(3),
+				...choice(3, "a", "Show the time left on the key list."),
+				version: 2,
+				state: "picked-up",
+				pickedUpAt: at(-6),
+				pickedUpBy: "codex"
+			}),
+			reply(4, -90, {
+				target: toQuestion(4),
+				...choice(4, "a"),
+				from: { kind: "pc" },
+				state: "done",
+				pickedUpAt: at(-78),
+				pickedUpBy: "codex",
+				doneAt: at(-72),
+				result: "Used 30 days. Added a nightly cleanup job and a test for it. The slice is ready for you to test."
+			}),
+			reply(5, -27, {
+				target: toQuestion(5),
+				body: note("25 MB"),
+				state: "outdated",
+				outdatedAt: at(-9),
+				outdatedBecause: "question-changed"
+			}),
+			reply(11, -58, {
+				target: paragraphIn(find(documents, "hooks.md"), RETRY_LIMIT),
+				from: { kind: "pc" },
+				body: note("A fixed count is hard to explain to customers. Can retries stop after a time limit instead?"),
+				state: "done",
+				pickedUpAt: at(-52),
+				pickedUpBy: "claude",
+				doneAt: at(-41),
+				result: "Changed. Retries now stop 24 hours after the first attempt. Slices 2 and 3 use the same limit."
+			}),
+			reply(12, -12, {
+				target: paragraphIn(find(documents, "hooks.md"), RETRY_SCHEDULE),
+				body: note("Hourly for a day is a lot of attempts against a dead endpoint. Can the gap keep growing to 4 hours?")
+			}),
+			reply(13, -30, {
+				target: paragraphIn(find(documents, "sync.md"), BADGES),
+				body: note("Use the same colors for badges as the header state."),
+				state: "picked-up",
+				pickedUpAt: at(-12),
+				pickedUpBy: "antigravity"
+			}),
+			reply(14, -75, {
+				target: paragraphIn(conflictRules.document, conflictRules.text),
+				body: note("Keep it simple here: the later change wins."),
+				state: "outdated",
+				outdatedAt: at(-23),
+				outdatedBecause: "paragraph-changed"
+			})
+		],
+		readPlans: []
+	};
+}
+function quietInbox(options) {
+	const at = timeAt(options.now);
+	const { questions, replies } = busyInbox(options);
+	const finish = (reply) => reply.state === "done" ? reply : {
+		...reply,
+		state: "done",
+		outdatedAt: null,
+		outdatedBecause: void 0,
+		pickedUpAt: reply.pickedUpAt ?? at(-3),
+		pickedUpBy: reply.pickedUpBy ?? "claude",
+		doneAt: at(-2),
+		result: "Done. The text follows your comment now."
+	};
+	const open = questions.filter(({ state }) => state === "open");
+	return {
+		questions: questions.map((question) => question.state === "open" ? {
+			...question,
+			state: "answered",
+			revision: 1,
+			previous: null
+		} : question),
+		replies: [...open.filter(({ answerIn }) => answerIn === "dashboard").map((question, index) => ({
+			id: uuid("answer", index + 1),
+			target: {
+				kind: "question",
+				questionId: question.id,
+				revision: 1
+			},
+			...chosen(question.options.find(({ suggested }) => suggested) ?? question.options[0]),
+			version: 1,
+			state: "done",
+			from: { kind: "pc" },
+			delivery: "checkpoint",
+			sentAt: at(-5),
+			pickedUpAt: at(-4),
+			pickedUpBy: question.provider,
+			doneAt: at(-2),
+			outdatedAt: null,
+			result: "Used your reply and went on with the slice."
+		})), ...replies.filter(({ target }) => target.kind === "paragraph" || !open.some(({ id }) => id === target.questionId)).map(finish)],
+		readPlans: options.documents.filter(({ state }) => state === "proposed").map(({ projectId, plan, hash }) => ({
+			projectId,
+			plan,
+			hash,
+			readAt: at(-3)
+		}))
+	};
+}
+function chosen(option) {
+	return option === void 0 ? { body: {
+		option: null,
+		note: "Yes"
+	} } : {
+		body: {
+			option: option.id,
+			note: null
+		},
+		optionLabel: option.label
+	};
+}
+function find(documents, plan) {
+	const found = documents.find((document) => document.plan === plan);
+	if (found === void 0) throw new Error(`The demo has no plan ${plan}.`);
+	return found;
+}
+function paragraphIn({ projectId, plan, source, blocks }, text) {
+	const block = blocks.find((one) => (one.type === "paragraph" || one.type === "item") && plainText(one.text) === text);
+	if (block === void 0) throw new Error(`The demo plan ${plan} has no paragraph "${text}".`);
+	return {
+		kind: "paragraph",
+		projectId,
+		plan,
+		source,
+		paragraph: block.paragraph,
+		excerpt: text
+	};
+}
+function plainText(nodes) {
+	return nodes.map((node) => "children" in node ? plainText(node.children) : "text" in node ? node.text : " ").join("");
+}
+
+// demo/quota.ts
+const DAY = 1440;
+function pool(now, id, provider, name, windows) {
+	const at = timeAt(now);
+	return {
+		id,
+		provider,
+		name,
+		subscription: provider === "claude" ? "Max" : null,
+		windows: windows.map(({ window, left, resets, staleFor }) => ({
+			window,
+			remaining: left,
+			reserved: null,
+			available: left,
+			unit: left === null ? null : "percent",
+			observedAt: left === null ? null : at(-(staleFor ?? 4)),
+			resetAt: resets === void 0 ? null : at(resets),
+			stale: staleFor !== void 0
+		}))
+	};
+}
+function phoneQuota(now) {
+	const monday = 3418;
+	return {
+		coverage: "partial",
+		pools: [
+			pool(now, "claude", "claude", "All models", [{
+				window: "session",
+				left: 78,
+				resets: 130
+			}, {
+				window: "weekly",
+				left: 41,
+				resets: monday
+			}]),
+			pool(now, "claude-opus", "claude", "Opus only", [{
+				window: "weekly",
+				left: 12,
+				resets: monday
+			}]),
+			pool(now, "codex", "codex", "All models", [{
+				window: "weekly",
+				left: 64,
+				resets: 4558
+			}]),
+			pool(now, "antigravity-a", "antigravity", "Group A: Pro models", [{
+				window: "session",
+				left: 100,
+				resets: 185
+			}, {
+				window: "weekly",
+				left: 0,
+				resets: 1808
+			}]),
+			pool(now, "antigravity-b", "antigravity", "Group B: Fast models", [{
+				window: "session",
+				left: 55,
+				resets: 80,
+				staleFor: 52
+			}, {
+				window: "weekly",
+				left: null
+			}])
+		]
+	};
+}
+function timelineQuota(now) {
+	return {
+		coverage: "partial",
+		pools: [
+			pool(now, "claude", "claude", "All models", [{
+				window: "session",
+				left: 62,
+				resets: 142
+			}, {
+				window: "weekly",
+				left: 81,
+				resets: 4 * DAY
+			}]),
+			pool(now, "codex", "codex", "All models", [{
+				window: "session",
+				left: 36,
+				resets: 180,
+				staleFor: 47
+			}]),
+			pool(now, "antigravity-a", "antigravity", "Group A: Pro models", [])
+		],
+		readers: [
+			{
+				provider: "codex",
+				state: "on",
+				problem: "too-slow",
+				needs: null,
+				triedAt: timeAt(now)(-1),
+				readAt: timeAt(now)(-47)
+			},
+			{
+				provider: "claude",
+				state: "on",
+				problem: null,
+				needs: null,
+				triedAt: timeAt(now)(-1),
+				readAt: timeAt(now)(-1)
+			},
+			{
+				provider: "antigravity",
+				state: "off",
+				problem: null,
+				needs: null,
+				triedAt: null,
+				readAt: null
+			}
+		]
+	};
+}
+function pairedDevices(now) {
+	const at = timeAt(now);
+	return { devices: [
+		{
+			id: idOf(209),
+			name: "Pocket phone",
+			kind: "phone",
+			pairedAt: at(-7 * DAY),
+			seenAt: at(0)
+		},
+		{
+			id: idOf(210),
+			name: "Kitchen tablet",
+			kind: "tablet",
+			pairedAt: at(-16 * DAY),
+			seenAt: at(-1038)
+		},
+		{
+			id: idOf(211),
+			name: "Old phone",
+			kind: "phone",
+			pairedAt: at(-31 * DAY),
+			seenAt: at(-22 * DAY)
+		}
+	] };
+}
+
+// demo/timeline-plans.ts
+const TITLES = [
+	"Schema and migration scaffolding",
+	"Read path and cache keys",
+	"Write path with idempotent retries",
+	"Settings surface and defaults",
+	"Empty and error states",
+	"Audit events and admin view"
+];
+function earlier(count, offset) {
+	return Array.from({ length: count }, (_, index) => {
+		const title = TITLES[(index + offset / 7) % TITLES.length] ?? "";
+		return merged$1(title, 180 + index + offset, -(150 + offset + (count - 1 - index) * 205), 110);
+	});
+}
+const active$1 = (title, from, tasks, more = {}) => ({
+	title,
+	state: "active",
+	from,
+	tasks,
+	...more
+});
+const waiting = (title, dependsOn) => ({
+	title,
+	state: "authorized",
+	dependsOn
+});
+const goal = (text) => `## Goal\n\n${text}`;
+const TIMELINE_PLANS = [
+	{
+		name: "checkout",
+		title: "Saved carts & express checkout",
+		state: "active",
+		body: goal("People can save a cart and pay in two taps."),
+		slices: [...earlier(6, 0), active$1("Wallet tokenization fallback and retry ledger", -99, [task$1("Opus 5.5", "claude", "Implementation", -99)], { reports: [[-109, "queued"]] })]
+	},
+	{
+		name: "media",
+		title: "Media library uploads & theme kit",
+		state: "active",
+		body: goal("Projects share images and one theme."),
+		slices: [
+			...earlier(1, 35),
+			active$1("Content-addressed asset store and upload endpoints", -111, [task$1("Opus 5.5", "claude", "Planning", -111, -99), task$1("Opus 5.5", "claude", "Implementation", -99)], {
+				dependsOn: [1],
+				text: "Saved projects get content-addressed asset storage with authenticated upload, list, fetch and delete routes, strict quota, and reference-in-use enforcement."
+			}),
+			active$1("Theme kit token editor with live preview", -64, [task$1("Sol", "codex", "Implementation", -64, -14), task$1("Sonnet 5.5", "claude", "Review", -14)]),
+			active$1("Asset propagation across duplicate and template flows", -50, [task$1("Gemini 3", "antigravity", "Implementation", -50, -22)], {
+				dependsOn: [2],
+				reports: [[-22, "ci"]]
+			}),
+			active$1("Admin storage telemetry dashboard", -20, [], { reports: [[-20, "queued"]] }),
+			active$1("Bulk import from archive", -20, [])
+		]
+	},
+	{
+		name: "playtest",
+		title: "Playtest harness & drop animations",
+		state: "active",
+		body: goal("A recorded playtest shows whether a drop still feels right."),
+		slices: [
+			active$1("Cascade drop animation timing verifier", -14, [task$1("Sol", "codex", "Implementation", -10)]),
+			active$1("Recorded playtest replays in CI", -9, [task$1("Gemini 3", "antigravity", "Implementation", -9)]),
+			waiting("Flake triage report", [2])
+		]
+	},
+	{
+		name: "engine",
+		title: "Parallel engine execution and fast-path acceleration",
+		state: "active",
+		body: goal("Discovery uses every core without a different result."),
+		slices: [
+			{
+				...merged$1("Work-stealing scheduler behind a feature flag", 212, -21, 129),
+				tasks: [task$1("Opus 5.5", "claude", "Implementation", -150, -52)]
+			},
+			active$1("Fast-screened discovery with checkpoint restore", -99, [task$1("Opus 5.5", "claude", "Implementation", -99, 0, { title: "Discovery screen and checkpoint restore" }), task$1("Gemini 3", "antigravity", "Implementation", -41, 0, { title: "Discovery replay tests" })], { dependsOn: [1] }),
+			active$1("Optimizer evolution with chunked holdout confirmation", -99, [task$1("Opus 5.5", "claude", "Implementation", -99)], { dependsOn: [1] }),
+			active$1("Bounded compute pool and worker telemetry", -6, [task$1("Opus 5.5", "claude", "Planning", -6)])
+		]
+	},
+	{
+		name: "sound",
+		title: "Global sound & studio preferences",
+		state: "active",
+		body: goal("Sound settings follow a person between projects."),
+		slices: [...earlier(3, 70), active$1("Per-device volume profiles and mute persistence", -99, [task$1("Sol", "codex", "Implementation", -99, -31), task$1("Opus 5.5", "claude", "Review", -31)])]
+	}
+];
+const SESSIONS = [
+	[-27, -24],
+	[-12, -11],
+	[-83, -71],
+	[-200, -170],
+	[-410, -380],
+	[-700, -640]
+].map(([from, to]) => task$1("Sonnet 5.5", "claude", "Session", from, to, { title: "Ad-hoc session" }));
+
+// demo/receiver.ts
+const RECEIVER_DEMOS = [
+	"live",
+	"sleep",
+	"sleep-empty",
+	"sleep-expired",
+	"lost",
+	"off"
+];
+function receiverDemoOf(value) {
+	return RECEIVER_DEMOS.find((example) => example === value);
+}
+const SECOND$1 = 1e3;
+const MINUTE$10 = 60 * SECOND$1;
+const HOUR$3 = 60 * MINUTE$10;
+const NOW = Date.UTC(2026, 11, 19, 18, 30);
+const ATLAS = idOf(177);
+const MOSAIC = idOf(178);
+const MACHINES = ["Desktop", "Laptop"];
+function buildReceiverDemo(scenario, reader) {
+	const live = scenario === "live" || scenario === "lost";
+	const projects = scenario === "off" ? [] : [project(177, "Atlas", live, [task("offline-maps/4", "Implementation", "Desktop", 26), task("offline-maps/4", "Review", "Laptop", 8)], reader), project(178, "Mosaic", live, [task("color-tools/3", "Implementation", "Laptop", 18), task(null, "Planning", "Desktop", 6)], reader)];
+	return {
+		now: NOW,
+		documents: [],
+		stale: [],
+		sections: [...projects.map((data) => ({
+			name: `project:${data.id}`,
+			data
+		})), {
+			name: "overview",
+			data: overviewOf(projects)
+		}]
+	};
+}
+function project(number, name, live, tasks, reader) {
+	const { section } = demoProject({
+		number,
+		name,
+		now: NOW,
+		plans: []
+	}, reader);
+	const sources = MACHINES.map((name, index) => {
+		const lastContact = NOW - (live ? (index + 1) * 3 * SECOND$1 : (index === 0 ? 18 : 42) * MINUTE$10);
+		return {
+			name,
+			status: live ? "current" : "no report",
+			lastContact,
+			lastRead: lastContact - SECOND$1,
+			...live ? { expiresAt: lastContact + MINUTE$10 } : {}
+		};
+	});
+	return {
+		...section,
+		progress: null,
+		tasks: live ? tasks : [],
+		sources: {
+			...section.sources,
+			plans: "unavailable",
+			assignments: "unavailable",
+			worktrees: "unavailable",
+			assignmentsObservedAt: null,
+			worktreesTotal: null
+		},
+		activeCount: {
+			coverage: live ? "complete" : "incomplete",
+			verified: live ? tasks.length : 0
+		},
+		sharing: {
+			localOnly: false,
+			receiver: null,
+			waits: live && section.id === ATLAS ? [{
+				id: "atlas-ci",
+				machine: MACHINES[0],
+				sliceRef: "offline-maps/5",
+				state: "ci",
+				at: NOW - 20 * SECOND$1,
+				expiresAt: NOW + 54 * SECOND$1
+			}] : [],
+			sources,
+			activityCoverage: live ? "complete" : "unknown"
+		}
+	};
+}
+function task(sliceRef, role, machine, minutes) {
+	const read = NOW - 6 * SECOND$1;
+	return {
+		id: `demo-receiver-${machine}-${role}`,
+		title: sliceRef ?? "Plan the next release",
+		sliceRef,
+		role,
+		machine,
+		model: null,
+		source: null,
+		state: "started",
+		active: true,
+		evidence: "current",
+		expiresAt: read + MINUTE$10,
+		reportedAt: new Date(read).toISOString(),
+		startedAt: (/* @__PURE__ */ new Date(NOW - minutes * MINUTE$10)).toISOString(),
+		endedAt: null,
+		quietSince: null,
+		note: null,
+		noteAt: null,
+		rationale: null,
+		prOpenedAt: null,
+		ciGreenAt: null,
+		harness: null,
+		subscription: null,
+		learning: null,
+		poolIds: []
+	};
+}
+function receiverDemoWorkspace(scenario, now) {
+	if (scenario === "off") return workspaceView.parse({
+		now,
+		availability: {
+			plans: "off",
+			questions: "off",
+			quota: "off"
+		},
+		snapshots: []
+	});
+	const live = scenario === "live" || scenario === "lost";
+	const desktop = live ? NOW : NOW - 19 * MINUTE$10;
+	const laptop = live ? NOW : NOW - 43 * MINUTE$10;
+	const questionRead = scenario === "sleep-expired" ? NOW - 24 * HOUR$3 - 10 * MINUTE$10 : laptop;
+	const timestamps = (result) => ({
+		lastRead: result.readAt,
+		expiresAt: snapshotDeadline(result, result.readAt, result.readAt),
+		refresh: "ok"
+	});
+	const plan = (project, key, merged, ongoing, count, readAt, source) => {
+		const plans = [{
+			key,
+			state: "active",
+			slices: Array.from({ length: count }, (_, index) => ({
+				id: String(index + 1),
+				state: index < merged ? "merged" : index < merged + ongoing ? "in progress" : "proposed"
+			}))
+		}];
+		return {
+			kind: "plans",
+			project,
+			source,
+			plans,
+			...timestamps({
+				kind: "plans",
+				plans,
+				readAt
+			})
+		};
+	};
+	const questions = scenario === "sleep-empty" ? [] : [{
+		id: idOf(179),
+		text: "Keep the last-used palette for this project?",
+		deadline: NOW + HOUR$3
+	}];
+	const snapshots = currentSnapshots([
+		plan(ATLAS, "offline-maps", 3, 2, 6, desktop, "Desktop"),
+		plan(MOSAIC, "color-tools", 2, 1, 5, laptop, "Laptop"),
+		{
+			kind: "questions",
+			project: MOSAIC,
+			source: "Laptop",
+			questions,
+			...timestamps({
+				kind: "questions",
+				questions,
+				readAt: questionRead
+			})
+		},
+		...[
+			"codex",
+			"claude",
+			"antigravity"
+		].map((provider, index) => {
+			const reading = {
+				provider,
+				remainingPercent: [
+					72,
+					38,
+					14
+				][index] ?? 0,
+				resetAt: NOW + (index === 2 ? 21 : 48) * HOUR$3
+			};
+			const readAt = live ? NOW - 2 * MINUTE$10 : NOW - 22 * MINUTE$10;
+			return {
+				kind: "quota",
+				pool: idOf(180 + index),
+				window: "weekly",
+				source: "Desktop",
+				reading,
+				...timestamps({
+					kind: "quota",
+					reading,
+					readAt
+				})
+			};
+		})
+	], now);
+	const availability = (kind) => snapshots.some((row) => row.kind === kind) ? "last-known" : "unknown";
+	return workspaceView.parse({
+		now,
+		snapshots,
+		availability: {
+			plans: availability("plans"),
+			questions: availability("questions"),
+			quota: availability("quota")
+		}
+	});
+}
+
+// demo/index.ts
+const PHONE_NOW = Date.UTC(2026, 11, 19, 14, 32);
+const TIMELINE_NOW = Date.UTC(2026, 11, 19, 0, 48);
+const EMPTY_INBOX = {
+	name: "inbox",
+	data: {
+		questions: [],
+		replies: [],
+		readPlans: []
+	}
+};
+const NO_DEVICES = {
+	name: "devices",
+	data: { devices: [] }
+};
+function buildDemo(scenario, reader) {
+	switch (scenario) {
+		case "combined": return phoneDemo(false, reader, true);
+		case "busy":
+		case "quiet": return phoneDemo(scenario === "quiet", reader);
+		case "timeline": {
+			const { section, documents } = demoProject({
+				number: 161,
+				name: "Atlas",
+				now: TIMELINE_NOW,
+				plans: TIMELINE_PLANS,
+				sessions: SESSIONS
+			}, reader);
+			return demoOf(TIMELINE_NOW, [section], documents, [
+				{
+					name: "quota",
+					data: timelineQuota(TIMELINE_NOW)
+				},
+				EMPTY_INBOX,
+				NO_DEVICES
+			]);
+		}
+		case "trouble": {
+			const { now, sections, documents } = phoneDemo(false, reader);
+			const projects = sections.flatMap(({ data }) => "state" in data ? [data] : []).map((project) => project.name === "Relay" ? {
+				id: project.id,
+				name: project.name,
+				state: "unavailable",
+				reason: "invalid-data"
+			} : project);
+			return {
+				...demoOf(now, projects, documents, sections.filter(({ name }) => name !== "overview" && !name.startsWith("project:"))),
+				stale: projects.filter(({ name }) => name === "Grove").map(({ id }) => `project:${id}`)
+			};
+		}
+		case "empty": return demoOf(PHONE_NOW, [], [], [
+			{
+				name: "quota",
+				data: {
+					coverage: "unavailable",
+					pools: []
+				}
+			},
+			EMPTY_INBOX,
+			NO_DEVICES
+		]);
+	}
+}
+function phoneDemo(quiet, reader, combined = false) {
+	const now = PHONE_NOW;
+	const decided = syncPlan("Defines what happens for each kind of conflict. The later change wins, and an edit brings a deleted record back.");
+	const atlas = demoProject({
+		number: 161,
+		name: "Atlas",
+		now,
+		plans: atlasPlans(quiet),
+		worktreePlans: [{
+			plan: decided,
+			branch: "sync-3"
+		}]
+	}, reader);
+	const projects = [
+		atlas,
+		demoProject({
+			number: 162,
+			name: "Grove",
+			now,
+			plans: GROVE_PLANS
+		}, reader),
+		demoProject({
+			number: 163,
+			name: "Relay",
+			now,
+			plans: RELAY_PLANS,
+			worktreePlans: [{
+				plan: HOOKS,
+				branch: "plan-hooks"
+			}],
+			decision: quiet ? null : KEY_TEST
+		}, reader)
+	];
+	const documents = projects.flatMap((project) => project.documents);
+	const seen = quiet ? CONFLICT_RULES : EARLIER_CONFLICT_RULES;
+	const earlierSync = reader.content(fileOf(syncPlan(seen)), indexText(atlasPlans(quiet)));
+	const inbox = (quiet ? quietInbox : busyInbox)({
+		now,
+		documents,
+		projectOf: (plan) => documents.find((document) => document.plan === plan)?.projectId ?? "",
+		conflictRules: {
+			document: {
+				...earlierSync,
+				projectId: atlas.section.id,
+				source: { kind: "default" }
+			},
+			text: seen
+		}
+	});
+	return demoOf(now, projects.map(({ section }) => combined && section.name === "Atlas" ? machinesDemo(section, now) : section), documents, [
+		{
+			name: "quota",
+			data: phoneQuota(now)
+		},
+		{
+			name: "inbox",
+			data: inbox
+		},
+		{
+			name: "devices",
+			data: pairedDevices(now)
+		}
+	]);
+}
+function demoOf(now, projects, documents, others) {
+	return {
+		now,
+		documents,
+		stale: [],
+		sections: [
+			...projects.map((data) => ({
+				name: `project:${data.id}`,
+				data
+			})),
+			{
+				name: "overview",
+				data: overviewOf(projects)
+			},
+			...others
+		]
+	};
+}
+function machinesDemo(section, now) {
+	const expiresAt = now + 6e4;
+	const tasks = section.tasks.map((task) => isRunning(task) ? {
+		...task,
+		machine: "Desktop",
+		expiresAt
+	} : task);
+	const current = tasks.find((task) => task.sliceRef !== null && isRunning(task) && task.quietSince === null);
+	if (current) tasks.push({
+		...current,
+		id: "demo-laptop-review",
+		role: "Review",
+		machine: "Laptop",
+		note: null,
+		noteAt: null
+	});
+	return {
+		...section,
+		tasks,
+		sharing: {
+			localOnly: false,
+			receiver: null,
+			waits: [{
+				id: "demo-laptop-wait",
+				machine: "Laptop",
+				sliceRef: "worker-sync/28",
+				state: "ci",
+				at: now - 2e4,
+				expiresAt
+			}],
+			sources: [{
+				name: "Laptop",
+				status: "current",
+				lastContact: now,
+				expiresAt: now + 6e4
+			}, {
+				name: "Spare PC",
+				status: "offline",
+				lastContact: now - 12e4
+			}]
+		},
+		activeCount: {
+			...section.activeCount,
+			coverage: "incomplete"
+		}
+	};
+}
+
 // server/demo-home/index.ts
 const PREFIX = "upshot-demo-";
 const MARK = "demo";
-function createDemoHome() {
+function createDemoHome(receiver) {
 	const home = mkdtempSync(join(realpathSync.native(tmpdir()), PREFIX));
-	openPrivateFolder(home, { create: true }).write(MARK, "");
+	openPrivateFolder(home, { create: true }).write(MARK, receiver ?? "");
 	return home;
+}
+function readReceiverDemo(home) {
+	if (!isDemoHome(home)) return void 0;
+	return receiverDemoOf(openPrivateFolder(home, { create: false })?.read(MARK) ?? "");
 }
 function isDemoHome(home) {
 	if (!basename(home).startsWith(PREFIX)) return false;
@@ -1272,6 +2807,9 @@ var Inbox = class {
 			});
 		});
 	}
+	openQuestionsFor(projectId) {
+		return this.#read((sql) => questionsIn(sql, "WHERE project = ? AND state = 'open' ORDER BY record ->> '$.askedAt', id", projectId).map(({ question }) => question));
+	}
 	section() {
 		return this.#read((sql) => ({
 			questions: questionsIn(sql, "ORDER BY record ->> '$.askedAt', id").map(({ question }) => question),
@@ -1666,210 +3204,6 @@ function keepCurrent(inbox, plans, { data, log, stop }) {
 	});
 }
 
-// server/events/stream.ts
-const MOST_BEHIND = 1048576;
-var EventStream = class {
-	#response;
-	#first;
-	#waiting = [];
-	#behind = 0;
-	#isFull = false;
-	constructor(response, first) {
-		this.#response = response;
-		this.#first = [...first];
-		this.#write();
-	}
-	send(text) {
-		this.#waiting.push(text);
-		this.#behind += Buffer.byteLength(text);
-		this.#write();
-		return this.#behind <= MOST_BEHIND;
-	}
-	async close() {
-		if (this.#response.destroyed || this.#response.closed) return;
-		const closed = once(this.#response, "close");
-		if (this.#isFull) this.#response.destroy();
-		else this.#response.end();
-		await closed;
-	}
-	#write() {
-		while (!this.#isFull && this.#response.writable) {
-			const text = this.#first.shift()?.() ?? this.#next();
-			if (text === void 0) return;
-			if (this.#response.write(text)) continue;
-			this.#isFull = true;
-			this.#response.once("drain", () => {
-				this.#isFull = false;
-				this.#write();
-			});
-		}
-	}
-	#next() {
-		const text = this.#waiting.shift();
-		if (text !== void 0) this.#behind -= Buffer.byteLength(text);
-		return text;
-	}
-};
-
-// server/events/index.ts
-const HEARTBEAT_MS = 15e3;
-const MOST_STREAMS = 20;
-function openEvents({ data, log, stop, run, build }) {
-	const streams = /* @__PURE__ */ new Set();
-	let heartbeat = null;
-	const texts = /* @__PURE__ */ new WeakMap();
-	const textOf = (section) => {
-		const text = texts.get(section) ?? toText({
-			event: "section",
-			section
-		});
-		texts.set(section, text);
-		return text;
-	};
-	const send = (open, text) => {
-		if (open.stream.send(text)) return;
-		log("stream-behind");
-		open.close();
-	};
-	const beat = () => {
-		for (const open of streams) if (open.session.isOpen()) send(open, HEARTBEAT);
-		else open.close();
-	};
-	const start = (response, session) => {
-		const first = data.sections.list(session.audience).map((section) => () => textOf(section));
-		const hello = toText({
-			event: "hello",
-			runId: run,
-			build,
-			now: new Date(data.now()).toISOString(),
-			isDemo: data.isDemo
-		});
-		const stream = new EventStream(response, [
-			() => hello,
-			...first,
-			() => READY
-		]);
-		const closers = [data.sections.subscribe((section) => {
-			if (maySee(session.audience, section.name)) send(open, textOf(section));
-		})];
-		const open = {
-			stream,
-			session,
-			close: () => {
-				streams.delete(open);
-				for (const close of closers.splice(0)) close();
-				if (streams.size === 0 && heartbeat !== null) {
-					clearInterval(heartbeat);
-					heartbeat = null;
-				}
-				return stream.close();
-			}
-		};
-		streams.add(open);
-		heartbeat ??= setInterval(beat, HEARTBEAT_MS).unref();
-		response.once("close", () => {
-			open.close();
-		});
-		closers.push(session.onEnd(() => {
-			open.close();
-		}), stop.add("streams", open.close));
-	};
-	return { routes: [route({
-		method: "GET",
-		path: "/api/events",
-		audience: "pc-and-phone",
-		body: noBody,
-		handle: ({ reply, session }) => {
-			if (streams.size >= MOST_STREAMS) throw new Problem(429, "too-many-streams", "The dashboard is open in too many places. Close one of them, then try again.");
-			reply.hijack();
-			reply.raw.writeHead(200, {
-				...headersOf(reply.getHeaders()),
-				"content-type": "text/event-stream; charset=utf-8"
-			});
-			start(reply.raw, session);
-		}
-	})] };
-}
-function toText(event) {
-	return `data: ${JSON.stringify(event)}\n\n`;
-}
-const READY = toText({ event: "ready" });
-const HEARTBEAT = toText({ event: "heartbeat" });
-function headersOf(headers) {
-	return Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => value === void 0 ? [] : [[name, value]]));
-}
-
-// server/activity/index.ts
-var import_fastify = /* @__PURE__ */ __toESM(require_fastify(), 1);
-const MINUTE$8 = 6e4;
-const SILENCE = 15 * MINUTE$8;
-const LONGER_THAN_USUAL = 3;
-const FEWEST_GAPS = 3;
-const CURRENT = 60 * MINUTE$8;
-const MOST_REPORTS = 20;
-function isQuiet(reports, now) {
-	const last = reports.at(-1);
-	const gaps = reports.slice(1).map((at, index) => at - (reports[index] ?? at)).sort((a, b) => a - b);
-	if (last === void 0 || gaps.length < FEWEST_GAPS) return false;
-	const silence = now - last;
-	return silence > SILENCE && silence > LONGER_THAN_USUAL * median(gaps) && silence <= CURRENT;
-}
-function median(sorted) {
-	const middle = sorted.slice(Math.ceil(sorted.length / 2) - 1, Math.floor(sorted.length / 2) + 1);
-	return middle.reduce((sum, value) => sum + value, 0) / middle.length;
-}
-const rowSchema$1 = object({
-	attempt: string(),
-	at: int()
-});
-var ActivityLog = class {
-	#database;
-	constructor(database) {
-		this.#database = database;
-	}
-	record(project, reports) {
-		const known = this.#read(project);
-		const added = reports.filter((report) => known.get(attemptOf(report))?.includes(report.at) !== true);
-		const running = new Set(reports.map(attemptOf));
-		const ended = [...known.keys()].filter((attempt) => !running.has(attempt));
-		if (added.length === 0 && ended.length === 0) return;
-		this.#database.write("activity", (sql) => {
-			const remove = sql.prepare("DELETE FROM reports WHERE project = ? AND attempt = ?");
-			for (const attempt of ended) remove.run(project, attempt);
-			const insert = sql.prepare("INSERT OR IGNORE INTO reports (project, attempt, at) VALUES (?, ?, ?)");
-			const trim = sql.prepare(`DELETE FROM reports WHERE project = ?1 AND attempt = ?2 AND at NOT IN
-        (SELECT at FROM reports WHERE project = ?1 AND attempt = ?2 ORDER BY at DESC LIMIT ${String(MOST_REPORTS)})`);
-			for (const report of added) {
-				insert.run(project, attemptOf(report), report.at);
-				trim.run(project, attemptOf(report));
-			}
-		});
-	}
-	quietTasks(project, now) {
-		return new Map([...this.#read(project)].flatMap(([attempt, times]) => {
-			const [task = ""] = attempt.split(" ");
-			const last = times.at(-1);
-			return last !== void 0 && isQuiet(times, now) ? [[task, last]] : [];
-		}));
-	}
-	keepOnly(projects) {
-		const gone = this.#database.read((sql) => array$1(object({ project: string() })).parse(sql.prepare("SELECT DISTINCT project FROM reports").all())).filter(({ project }) => !projects.includes(project));
-		if (gone.length === 0) return;
-		this.#database.write("activity", (sql) => {
-			for (const { project } of gone) sql.prepare("DELETE FROM reports WHERE project = ?").run(project);
-		});
-	}
-	#read(project) {
-		const rows = this.#database.read((sql) => array$1(rowSchema$1).parse(sql.prepare("SELECT attempt, at FROM reports WHERE project = ? ORDER BY attempt, at").all(project)));
-		const times = /* @__PURE__ */ new Map();
-		for (const { attempt, at } of rows) times.set(attempt, [...times.get(attempt) ?? [], at]);
-		return times;
-	}
-};
-function attemptOf({ taskId, attemptId }) {
-	return `${taskId} ${attemptId}`;
-}
-
 // server/quota/programs.ts
 const PASSED_ON = [
 	"PATH",
@@ -1989,12 +3323,12 @@ function parseJson$1(text) {
 }
 
 // server/quota/reading.ts
-const MINUTE$7 = 6e4;
-const HOUR$2 = 60 * MINUTE$7;
+const MINUTE$8 = 6e4;
+const HOUR$2 = 60 * MINUTE$8;
 const SESSION = 5 * HOUR$2;
 const WEEK = 168 * HOUR$2;
 function canReset(resetAt, { observedAt, length }) {
-	return resetAt > observedAt && resetAt - observedAt <= length + 5 * MINUTE$7;
+	return resetAt > observedAt && resetAt - observedAt <= length + 5 * MINUTE$8;
 }
 const momentSchema = int().min(0).max(Date.UTC(9999, 0));
 const readingSchema = object({
@@ -2009,7 +3343,12 @@ const readingSchema = object({
 			remaining: number$1().min(0).max(100),
 			resetAt: momentSchema.nullable()
 		})).min(1)
-	})).min(1)
+	})).min(1),
+	shareWindows: array$1(strictObject({
+		pool: string(),
+		window: string(),
+		generation: uuid$1()
+	})).optional()
 });
 const identitySchema$2 = object({
 	name: string(),
@@ -2025,7 +3364,7 @@ function poolOf$1(id, { windows, canSpendCredits }) {
 }
 
 // server/quota/store.ts
-const MINUTE$6 = 6e4;
+const MINUTE$7 = 6e4;
 const CLAIM = 3e4;
 const PAUSES = [
 	1,
@@ -2033,15 +3372,15 @@ const PAUSES = [
 	4,
 	8,
 	15
-].map((minutes) => minutes * MINUTE$6);
+].map((minutes) => minutes * MINUTE$7);
 const MOST_UNPROVEN = 3;
 const CREDITS_COUNT_FOR = {
 	codex: 0,
-	claude: 30 * (1440 * MINUTE$6),
-	antigravity: 60 * MINUTE$6
+	claude: 30 * (1440 * MINUTE$7),
+	antigravity: 60 * MINUTE$7
 };
 const time = momentSchema.nullable().catch(null);
-const rowSchema = object({
+const rowSchema$1 = object({
 	provider: readerProviderSchema,
 	state: quotaReaderSchema.shape.state,
 	scope: string(),
@@ -2054,13 +3393,24 @@ const rowSchema = object({
 	run_until: time,
 	reading: string().transform(parseJson$1).pipe(readingSchema).nullable().catch(null)
 });
+function storedReading(reading, last) {
+	const prior = new Map(last?.shareWindows?.map((row) => [JSON.stringify([row.pool, row.window]), row.generation]));
+	return {
+		...reading,
+		shareWindows: reading.pools.flatMap((pool) => pool.windows.map(({ window }) => ({
+			pool: pool.id,
+			window,
+			generation: prior.get(JSON.stringify([pool.id, window])) ?? randomUUID()
+		})))
+	};
+}
 var ReaderStore = class {
 	#database;
 	constructor(database) {
 		this.#database = database;
 	}
 	list() {
-		const rows = this.#database === null ? [] : this.#database.read((sql) => sql.prepare("SELECT * FROM quota_readers").all()).flatMap((row) => rowSchema.safeParse(row).data ?? []);
+		const rows = this.#database === null ? [] : this.#database.read((sql) => sql.prepare("SELECT * FROM quota_readers").all()).flatMap((row) => rowSchema$1.safeParse(row).data ?? []);
 		return READER_PROVIDERS.map((provider) => {
 			const row = rows.find((one) => one.provider === provider);
 			if (row === void 0) return {
@@ -2096,7 +3446,9 @@ var ReaderStore = class {
 	enable(provider, { scope, canSpendCredits }, now) {
 		this.#write((sql) => {
 			sql.prepare(`INSERT INTO quota_readers (provider, state, scope) VALUES (?1, 'on', ?2) ON CONFLICT (provider) DO UPDATE SET
-        state = 'on', reading = CASE WHEN scope = ?2 THEN reading END, credits = CASE WHEN scope = ?2 THEN credits END, scope = ?2,
+        state = 'on', reading = CASE WHEN scope <> ?2 THEN NULL WHEN state = 'on' THEN reading
+          WHEN json_valid(reading) THEN json_remove(reading, '$.shareWindows') ELSE reading END,
+        credits = CASE WHEN scope = ?2 THEN credits END, scope = ?2,
         problem = NULL, needs = NULL, failures = 0, unproven = 0, tried_at = NULL, run = NULL, run_until = NULL`).run(provider, scope);
 			if (canSpendCredits !== void 0) sql.prepare("UPDATE quota_readers SET credits = ?, credits_at = ? WHERE provider = ?").run(canSpendCredits ? 1 : 0, now, provider);
 		});
@@ -2126,7 +3478,10 @@ var ReaderStore = class {
 				sql.prepare(`UPDATE quota_readers SET credits = ?, credits_at = ? ${mine}`).run(...credits, provider, run);
 			}
 			if ("reading" in outcome) {
-				sql.prepare(`UPDATE quota_readers SET reading = ?, problem = NULL, needs = NULL, failures = 0, unproven = 0, tried_at = ?, run = NULL, run_until = NULL ${mine}`).run(JSON.stringify(outcome.reading), now, provider, run);
+				const previous = rowSchema$1.safeParse(sql.prepare(`SELECT * FROM quota_readers ${mine}`).get(provider, run));
+				if (!previous.success || previous.data.state !== "on") return;
+				const reading = storedReading(outcome.reading, previous.data.reading);
+				sql.prepare(`UPDATE quota_readers SET reading = ?, problem = NULL, needs = NULL, failures = 0, unproven = 0, tried_at = ?, run = NULL, run_until = NULL ${mine}`).run(JSON.stringify(reading), now, provider, run);
 				return;
 			}
 			const { problem, needs = null, stop = false, unproven = false } = outcome;
@@ -2288,7 +3643,7 @@ function isClaudeFamily(id) {
 	return /^claude-subscription:[^:]+:[^:]+$/.test(id);
 }
 function routeOf({ provider, model }, { pools, costs }, scope) {
-	const poolIds = scope === null ? [] : poolsFor$1({
+	const poolIds = scope === null ? [] : poolsFor({
 		provider,
 		model
 	}, scope, pools.map(({ id }) => id));
@@ -2300,7 +3655,7 @@ function routeOf({ provider, model }, { pools, costs }, scope) {
 		cost: all.length === 0 || all.includes(null) ? null : all.find((one) => one?.kind === "metered") ?? { kind: "included" }
 	};
 }
-function poolsFor$1({ provider, model }, scope, known) {
+function poolsFor({ provider, model }, scope, known) {
 	switch (provider) {
 		case "codex": return [`codex-chatgpt:${scope}:codex`];
 		case "claude": {
@@ -2435,7 +3790,7 @@ const MONTHS = [
 	"Nov",
 	"Dec"
 ];
-const MINUTE$5 = 6e4;
+const MINUTE$6 = 6e4;
 const LENGTHS = {
 	five_hour: SESSION,
 	seven_day: WEEK
@@ -2488,7 +3843,7 @@ function readReset(text, now, length) {
 	for (const candidate of candidates) {
 		const at = momentOf(Date.UTC(candidate.year, monthIndex, candidate.day, hour, Number(minutes)), zone);
 		if (month !== void 0 && (monthIndex < 0 || wallClock(at, zone)?.day !== Number(day))) return null;
-		if (month === void 0 && at <= now && now - at < 2 * MINUTE$5) return null;
+		if (month === void 0 && at <= now && now - at < 2 * MINUTE$6) return null;
 		if (at > now) return canReset(at, {
 			observedAt: now,
 			length
@@ -2659,7 +4014,7 @@ const answerSchema$1 = object({
 	error: unknown().optional()
 });
 const accountSchema = object({ account: looseObject$1({ type: string() }).nullable() });
-const MINUTE$4 = 6e4;
+const MINUTE$5 = 6e4;
 const windowSchema = object({
 	usedPercent: number$1().min(0).max(100),
 	windowDurationMins: int().positive().max(527040),
@@ -2738,7 +4093,7 @@ function limitsOf({ given, observedAt }, scope) {
 	const buckets = [limits.rateLimits, ...Object.values(limits.rateLimitsByLimitId ?? {})];
 	if (!buckets.flatMap(({ primary, secondary }) => [primary ?? [], secondary ?? []].flat()).every(({ resetsAt, windowDurationMins }) => !resetsAt || canReset(resetsAt * 1e3, {
 		observedAt,
-		length: windowDurationMins * MINUTE$4
+		length: windowDurationMins * MINUTE$5
 	}))) return { problem: "unknown-reply" };
 	const { pools, observations } = evidenceSchema.parse(codexRoutingEvidence({
 		version: 1,
@@ -2770,7 +4125,7 @@ const READERS = {
 
 // server/quota/quota.ts
 const SECOND = 1e3;
-const MINUTE$3 = 60 * SECOND;
+const MINUTE$4 = 60 * SECOND;
 const LOOK$1 = 5 * SECOND;
 const DEADLINE = 20 * SECOND;
 const LOOK_AGAIN = 200;
@@ -2844,7 +4199,7 @@ var Quota = class {
 		const look = () => {
 			try {
 				const now = this.#options.now();
-				const interval = isBusy() ? MINUTE$3 : 5 * MINUTE$3;
+				const interval = isBusy() ? MINUTE$4 : 5 * MINUTE$4;
 				for (const record of this.#store.list()) if (isDue(record, now, interval)) this.#run(record.provider).catch(failed);
 			} catch (error) {
 				failed(error);
@@ -3036,6 +4391,239 @@ function timeOf$1(at) {
 	return at === null ? null : new Date(at).toISOString();
 }
 
+// server/events/stream.ts
+const MOST_BEHIND = 1048576;
+var EventStream = class {
+	#response;
+	#first;
+	#waiting = [];
+	#behind = 0;
+	#isFull = false;
+	constructor(response, first) {
+		this.#response = response;
+		this.#first = [...first];
+		this.#write();
+	}
+	send(text) {
+		this.#waiting.push(text);
+		this.#behind += Buffer.byteLength(text);
+		this.#write();
+		return this.#behind <= MOST_BEHIND;
+	}
+	async close() {
+		if (this.#response.destroyed || this.#response.closed) return;
+		const closed = once(this.#response, "close");
+		if (this.#isFull) this.#response.destroy();
+		else this.#response.end();
+		await closed;
+	}
+	#write() {
+		while (!this.#isFull && this.#response.writable) {
+			const text = this.#first.shift()?.() ?? this.#next();
+			if (text === void 0) return;
+			if (this.#response.write(text)) continue;
+			this.#isFull = true;
+			this.#response.once("drain", () => {
+				this.#isFull = false;
+				this.#write();
+			});
+		}
+	}
+	#next() {
+		const text = this.#waiting.shift();
+		if (text !== void 0) this.#behind -= Buffer.byteLength(text);
+		return text;
+	}
+};
+
+// server/events/index.ts
+const HEARTBEAT_MS = 15e3;
+const MOST_STREAMS = 20;
+function openEvents({ data, log, stop, run, build, workspaceKeys }) {
+	const streams = /* @__PURE__ */ new Set();
+	let heartbeat = null;
+	const texts = /* @__PURE__ */ new WeakMap();
+	const textOf = (section) => {
+		const text = texts.get(section) ?? toText({
+			event: "section",
+			section
+		});
+		texts.set(section, text);
+		return text;
+	};
+	const send = (open, text) => {
+		if (open.stream.send(text)) return;
+		log("stream-behind");
+		open.close();
+	};
+	const beat = () => {
+		for (const open of streams) if (open.session.isOpen()) send(open, HEARTBEAT);
+		else open.close();
+	};
+	function workspaceOf(session) {
+		try {
+			return session.deviceId === void 0 || !session.isOpen() ? [] : workspaceKeys?.(session.deviceId) ?? [];
+		} catch {
+			return [];
+		}
+	}
+	const start = (response, session) => {
+		const first = data.sections.list(session.audience).map((section) => () => textOf(section));
+		const hello = toText({
+			event: "hello",
+			runId: run,
+			build,
+			now: new Date(data.now()).toISOString(),
+			isDemo: data.isDemo
+		});
+		const stream = new EventStream(response, [
+			() => hello,
+			...first,
+			() => READY
+		]);
+		const closers = [data.sections.subscribe((section) => {
+			if (maySee(session.audience, section.name)) send(open, textOf(section));
+		})];
+		const open = {
+			stream,
+			session,
+			workspace: JSON.stringify(workspaceOf(session)),
+			close: () => {
+				streams.delete(open);
+				for (const close of closers.splice(0)) close();
+				if (streams.size === 0 && heartbeat !== null) {
+					clearInterval(heartbeat);
+					heartbeat = null;
+				}
+				return stream.close();
+			}
+		};
+		streams.add(open);
+		heartbeat ??= setInterval(beat, HEARTBEAT_MS).unref();
+		response.once("close", () => {
+			open.close();
+		});
+		closers.push(session.onEnd(() => {
+			open.close();
+		}), stop.add("streams", open.close));
+	};
+	return {
+		disconnect: () => {
+			for (const open of streams) open.close();
+		},
+		refreshWorkspace: () => {
+			if (!workspaceKeys) return;
+			const byViewer = /* @__PURE__ */ new Map();
+			for (const open of streams) {
+				if (open.session.deviceId === void 0 || !open.session.isOpen()) continue;
+				const visible = byViewer.get(open.session.deviceId) ?? workspaceOf(open.session);
+				byViewer.set(open.session.deviceId, visible);
+				const signature = JSON.stringify(visible);
+				if (open.workspace === signature) continue;
+				open.workspace = signature;
+				send(open, toText({
+					event: "workspace",
+					visible
+				}));
+			}
+		},
+		routes: [route({
+			method: "GET",
+			path: "/api/events",
+			audience: "pc-and-phone",
+			body: noBody,
+			handle: ({ reply, session }) => {
+				if (streams.size >= MOST_STREAMS) throw new Problem(429, "too-many-streams", "The dashboard is open in too many places. Close one of them, then try again.");
+				reply.hijack();
+				reply.raw.writeHead(200, {
+					...headersOf(reply.getHeaders()),
+					"content-type": "text/event-stream; charset=utf-8"
+				});
+				start(reply.raw, session);
+			}
+		})]
+	};
+}
+function toText(event) {
+	return `data: ${JSON.stringify(event)}\n\n`;
+}
+const READY = toText({ event: "ready" });
+const HEARTBEAT = toText({ event: "heartbeat" });
+function headersOf(headers) {
+	return Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => value === void 0 ? [] : [[name, value]]));
+}
+
+// server/activity/index.ts
+var import_fastify = /* @__PURE__ */ __toESM(require_fastify(), 1);
+const MINUTE$3 = 6e4;
+const SILENCE = 15 * MINUTE$3;
+const LONGER_THAN_USUAL = 3;
+const FEWEST_GAPS = 3;
+const CURRENT = 60 * MINUTE$3;
+const MOST_REPORTS = 20;
+function isQuiet(reports, now) {
+	const last = reports.at(-1);
+	const gaps = reports.slice(1).map((at, index) => at - (reports[index] ?? at)).sort((a, b) => a - b);
+	if (last === void 0 || gaps.length < FEWEST_GAPS) return false;
+	const silence = now - last;
+	return silence > SILENCE && silence > LONGER_THAN_USUAL * median(gaps) && silence <= CURRENT;
+}
+function median(sorted) {
+	const middle = sorted.slice(Math.ceil(sorted.length / 2) - 1, Math.floor(sorted.length / 2) + 1);
+	return middle.reduce((sum, value) => sum + value, 0) / middle.length;
+}
+const rowSchema = object({
+	attempt: string(),
+	at: int()
+});
+var ActivityLog = class {
+	#database;
+	constructor(database) {
+		this.#database = database;
+	}
+	record(project, reports) {
+		const known = this.#read(project);
+		const added = reports.filter((report) => known.get(attemptOf(report))?.includes(report.at) !== true);
+		const running = new Set(reports.map(attemptOf));
+		const ended = [...known.keys()].filter((attempt) => !running.has(attempt));
+		if (added.length === 0 && ended.length === 0) return;
+		this.#database.write("activity", (sql) => {
+			const remove = sql.prepare("DELETE FROM reports WHERE project = ? AND attempt = ?");
+			for (const attempt of ended) remove.run(project, attempt);
+			const insert = sql.prepare("INSERT OR IGNORE INTO reports (project, attempt, at) VALUES (?, ?, ?)");
+			const trim = sql.prepare(`DELETE FROM reports WHERE project = ?1 AND attempt = ?2 AND at NOT IN
+        (SELECT at FROM reports WHERE project = ?1 AND attempt = ?2 ORDER BY at DESC LIMIT ${String(MOST_REPORTS)})`);
+			for (const report of added) {
+				insert.run(project, attemptOf(report), report.at);
+				trim.run(project, attemptOf(report));
+			}
+		});
+	}
+	quietTasks(project, now) {
+		return new Map([...this.#read(project)].flatMap(([attempt, times]) => {
+			const [task = ""] = attempt.split(" ");
+			const last = times.at(-1);
+			return last !== void 0 && isQuiet(times, now) ? [[task, last]] : [];
+		}));
+	}
+	keepOnly(projects) {
+		const gone = this.#database.read((sql) => array$1(object({ project: string() })).parse(sql.prepare("SELECT DISTINCT project FROM reports").all())).filter(({ project }) => !projects.includes(project));
+		if (gone.length === 0) return;
+		this.#database.write("activity", (sql) => {
+			for (const { project } of gone) sql.prepare("DELETE FROM reports WHERE project = ?").run(project);
+		});
+	}
+	#read(project) {
+		const rows = this.#database.read((sql) => array$1(rowSchema).parse(sql.prepare("SELECT attempt, at FROM reports WHERE project = ? ORDER BY attempt, at").all(project)));
+		const times = /* @__PURE__ */ new Map();
+		for (const { attempt, at } of rows) times.set(attempt, [...times.get(attempt) ?? [], at]);
+		return times;
+	}
+};
+function attemptOf({ taskId, attemptId }) {
+	return `${taskId} ${attemptId}`;
+}
+
 // server/sections/index.ts
 var SectionStore = class {
 	#now;
@@ -3215,7 +4803,7 @@ const pending = /* @__PURE__ */ new Set([
 	"queued",
 	"starting"
 ]);
-const active$1 = /* @__PURE__ */ new Set([
+const active = /* @__PURE__ */ new Set([
 	...pending,
 	"running",
 	"waiting"
@@ -3245,7 +4833,7 @@ async function listThreads(cli, target, signal) {
 		if (inactive.has(item.status) && item.activeRunId) throw new Error("Contradictory run.");
 		if (item.projectId !== rows[0]?.projectId || keys.has(item.threadId)) throw new Error("Ambiguous list.");
 		keys.add(item.threadId);
-		return !foreignDelegation(item, local) || item.environmentId === local && active$1.has(item.status);
+		return !foreignDelegation(item, local) || item.environmentId === local && active.has(item.status);
 	});
 	for (const item of eligible) {
 		if (inactive.has(item.status) || foreignDelegation(item, local)) continue;
@@ -3257,10 +4845,11 @@ async function listThreads(cli, target, signal) {
 		local,
 		key: t3SessionKey(item.threadId),
 		inactive: inactive.has(item.status),
-		candidate: active$1.has(item.status),
+		candidate: active.has(item.status),
 		parent: parents.has(item.threadId)
 	}));
 }
+var RejectedCheckout = class extends Error {};
 function waitingOnWorkers(item) {
 	return item.blockedOnThreadWait === true || item.pendingBackgroundTasks?.some((task) => task.kind === "subagent") === true;
 }
@@ -3271,13 +4860,17 @@ async function showThread(cli, target, { item, local, parent }, signal, now) {
 	if ((thread.environmentId ?? local) !== local || foreignDelegation(thread, local) !== crossEnvironmentParent || crossEnvironmentParent && (thread.environmentId !== local || thread.delegatedFrom?.threadId !== item.delegatedFrom?.threadId || thread.delegatedFrom?.environmentId !== item.delegatedFrom?.environmentId)) throw new Error("Different environment.");
 	if (local !== result.local || environmentId !== local || thread.projectId !== item.projectId || thread.threadId !== item.threadId) throw new Error("Unrelated thread.");
 	if (inactive.has(thread.status) && thread.activeRunId === null) return null;
-	if (!active$1.has(thread.status) || !thread.activeRunId || thread.latestRunId !== thread.activeRunId || item.activeRunId && item.activeRunId !== thread.activeRunId || thread.latestRunId !== item.latestRunId) throw new Error("Unconfirmed run.");
+	if (!active.has(thread.status) || !thread.activeRunId || thread.latestRunId !== thread.activeRunId || item.activeRunId && item.activeRunId !== thread.activeRunId || thread.latestRunId !== item.latestRunId) throw new Error("Unconfirmed run.");
 	if (thread.status === "waiting" && (parent || !thread.pendingBackgroundTasks || waitingOnWorkers(item) || waitingOnWorkers(thread))) return null;
 	const path = thread.worktreePath ?? target.root;
-	if (!isLocalPath(path)) throw new Error("Not local.");
-	const top = process.platform === "win32" ? canonicalPath(localWindowsPath(path)) : canonicalPath(path);
+	let top;
+	try {
+		if (!isLocalPath(path)) throw new Error("Not local.");
+		top = process.platform === "win32" ? canonicalPath(localWindowsPath(path)) : canonicalPath(path);
+	} catch {
+		throw new RejectedCheckout("Checkout unavailable.");
+	}
 	const checkout = createHash("sha256").update(top).digest("hex");
-	if (!target.checkouts.includes(checkout)) throw new Error("Different checkout.");
 	return {
 		sessionKey: t3SessionKey(thread.threadId),
 		attemptId: t3AttemptId(thread.threadId, thread.activeRunId),
@@ -3293,7 +4886,6 @@ async function showThread(cli, target, { item, local, parent }, signal, now) {
 const FILE = "t3-sync";
 const PERIOD = 3e4;
 const MAX_ROOTS = 4;
-const MAX_SHOWS = 4;
 function consent(home, change) {
 	const folder = openPrivateFolder(home, { create: change !== void 0 });
 	if (change !== void 0) folder?.write(FILE, change ? "enabled" : "disabled");
@@ -3355,11 +4947,7 @@ var T3Sync = class {
 				this.#set(id, []);
 				this.#offsets.delete(id);
 				this.#health.delete(id);
-			} else {
-				before.checkouts = target.checkouts;
-				roots.set(id, before);
-				this.#set(id, (this.#samples.get(id) ?? []).filter((sample) => target.checkouts.includes(sample.checkout)));
-			}
+			} else roots.set(id, before);
 		}
 		this.#roots = roots;
 		const first = !this.#ready;
@@ -3467,7 +5055,7 @@ var T3Sync = class {
 				const before = new Map(this.#samples.get(id)?.map((sample) => [sample.sessionKey, sample]));
 				for (const row of rows) if (row.inactive) before.delete(row.key);
 				const offset = this.#offsets.get(id) ?? 0;
-				const candidates = select(rows.filter((row) => row.candidate), (row) => before.get(row.key)?.observedAt, offset, MAX_SHOWS);
+				const candidates = select(rows.filter((row) => row.candidate), (row) => before.get(row.key)?.observedAt, offset, 4);
 				this.#offsets.set(id, offset + 1);
 				for (const candidate of candidates) {
 					if (this.#cancelled(signal)) return false;
@@ -3476,7 +5064,8 @@ var T3Sync = class {
 						const sample = await showThread(this.#cli, target, candidate, signal, this.#options.now);
 						if (sample) before.set(sample.sessionKey, sample);
 						else before.delete(candidate.key);
-					} catch {
+					} catch (error) {
+						if (error instanceof RejectedCheckout) before.delete(candidate.key);
 						if (this.#roots.get(id) === target) complete = false;
 					}
 				}
@@ -3487,7 +5076,7 @@ var T3Sync = class {
 					at: now,
 					ok: complete
 				});
-				this.#set(id, [...before.values()].filter((s) => now - s.observedAt < PERIOD * 2 && target.checkouts.includes(s.checkout)).sort((a, b) => a.observedAt - b.observedAt));
+				this.#set(id, [...before.values()].filter((s) => now - s.observedAt < PERIOD * 2).sort((a, b) => a.observedAt - b.observedAt));
 			} catch {
 				if (this.#roots.get(id) === target && this.#enabled) {
 					complete = false;
@@ -3504,7 +5093,6 @@ var T3Sync = class {
 };
 
 // server/snapshots/client.ts
-const DEADLINE_MS = 3e4;
 var NoAnswer = class extends Error {
 	reason;
 	constructor(reason) {
@@ -3555,7 +5143,7 @@ var SnapshotClient = class {
 		};
 		const deadline = setTimeout(() => {
 			this.#replace(worker, "timeout");
-		}, DEADLINE_MS);
+		}, SNAPSHOT_DEADLINE_MS);
 		worker.postMessage({
 			number,
 			request
@@ -3842,16 +5430,33 @@ function projectActivity(project, activity, combined, now, desktop) {
 		receiver: destination ?? null,
 		waits,
 		localWaitsProjected: true,
-		sources: sources.map(({ grant, name, status, lastContact }) => {
+		sources: sources.map(({ grant, name, status, lastContact, authenticatedAt, lastRead }) => {
 			const current = remote.get(grant);
-			return {
+			const expiresAt = current ? Math.ceil(now + MINUTE$1 - reportAge(current, now, tick)) : void 0;
+			if (desktop) return {
 				name,
 				lastContact,
-				expiresAt: current ? Math.ceil(now + MINUTE$1 - reportAge(current, now, tick)) : void 0,
+				expiresAt,
 				status: current ? health(current.snapshot) : status
+			};
+			const off = [
+				"sender revoked",
+				"grant revoked",
+				"grant required",
+				"pairing required",
+				"pending",
+				"consent required"
+			].includes(status);
+			return {
+				name: status === "sender revoked" ? "Expected sender" : name,
+				lastContact: authenticatedAt ?? null,
+				lastRead,
+				expiresAt,
+				status: current ? health(current.snapshot) === "current" ? "current" : "incomplete report" : off ? "sharing off" : "no report"
 			};
 		})
 	};
+	if (!desktop) sharing.activityCoverage = receiverActivityCoverage(sharing.sources);
 	if (local && health(local.report) !== "current") sharing.sources.unshift({
 		name: localName,
 		status: health(local.report),
@@ -3868,7 +5473,7 @@ function projectActivity(project, activity, combined, now, desktop) {
 		const slice = slices.find((slice) => slice.ref === sliceRef);
 		if (slice && (slice.state === "merged" || isClosed(slice))) return [];
 		const existingId = row.source === LOCAL_ID ? ids.get(row.key) : void 0;
-		return [taskOf$1(row, existingId !== void 0 && localMatches.get(existingId)?.length === 1 ? localById.get(existingId) : void 0, slice?.title)];
+		return [taskOf(row, existingId !== void 0 && localMatches.get(existingId)?.length === 1 ? localById.get(existingId) : void 0, slice?.title)];
 	});
 	const tasks = [...existing.flatMap((row) => {
 		if (owned.has(row.id) && row.active) return [];
@@ -3885,8 +5490,8 @@ function projectActivity(project, activity, combined, now, desktop) {
 		sharing,
 		tasks
 	};
-	const coverage = !desktop ? sharing.sources.length > 0 && sharing.sources.every((row) => row.status === "current") ? "complete" : "incomplete" : local && sharing.sources.every((row) => row.status === "current") && (project.activeCount.coverage === "complete" || project.sources.assignments === "available" && !project.sources.assignmentsReadFailed) ? "complete" : project.activeCount.coverage === "complete" && !sources.length ? "complete" : "incomplete";
-	const seen = Math.max(0, ...sharing.sources.map((source) => source.lastContact ?? 0));
+	const coverage = !desktop ? sharing.activityCoverage === "complete" ? "complete" : "incomplete" : local && sharing.sources.every((row) => row.status === "current") && (project.activeCount.coverage === "complete" || project.sources.assignments === "available" && !project.sources.assignmentsReadFailed) ? "complete" : project.activeCount.coverage === "complete" && !sources.length ? "complete" : "incomplete";
+	const seen = Math.max(0, ...sharing.sources.map((source) => source.lastRead ?? 0));
 	const freshness = input.length > 0 ? coverage === "complete" ? "available" : "partial" : seen > 0 ? "stale" : "unavailable";
 	return {
 		...project,
@@ -3921,9 +5526,9 @@ function localWaits(project, now, machine) {
 	});
 }
 function health(report) {
-	if (report.readHealth === "partial") return "incomplete report";
 	if (report.sampleHealth === "failed") return "T3 read failed";
 	if (report.sampleHealth === "unread") return "T3 read pending";
+	if (report.readHealth === "partial") return "incomplete report";
 	return "current";
 }
 const ROLE = {
@@ -3932,7 +5537,7 @@ const ROLE = {
 	planning: "Planning",
 	session: "Session"
 };
-function taskOf$1(row, local, sliceTitle) {
+function taskOf(row, local, sliceTitle) {
 	const reference = row.reference.kind === "project" ? null : row.reference.key;
 	const role = ROLE[row.role];
 	return {
@@ -4005,6 +5610,9 @@ function watchFolders(changed) {
 const CHECK_MS = 5e3;
 const REBUILD_MS = 6e4;
 const BURST_MS = 100;
+function sameRun(a, b) {
+	return a.sessionKey === b.sessionKey && a.attemptId === b.attemptId && a.checkout === b.checkout && a.executionEnvironment === b.executionEnvironment && a.crossEnvironmentParent === b.crossEnvironmentParent;
+}
 var Snapshots = class {
 	sync;
 	#scan;
@@ -4021,6 +5629,7 @@ var Snapshots = class {
 	#rebuildWanted = true;
 	#rebuiltAt = 0;
 	#closed = false;
+	#sampleExpiry;
 	constructor(options) {
 		this.#options = options;
 		this.sync = new T3Sync({
@@ -4030,14 +5639,15 @@ var Snapshots = class {
 			changed: (id, samples) => {
 				const held = this.#projects.get(id);
 				if (!held || this.#closed) return;
-				const removed = held.samples.some((old) => !samples.some((one) => one.attemptId === old.attemptId));
 				held.samples = samples;
+				held.accepted = held.accepted.filter((old) => samples.some((sample) => sameRun(old, sample)));
+				for (const sample of held.proofs.keys()) if (!samples.includes(sample)) held.proofs.delete(sample);
 				held.fingerprint = "";
-				if (removed && held.stored) {
-					held.live = held.stored;
+				if (held.stored) {
 					this.#publishProject(id, held);
 					if (this.#scan) this.#publishOverview(this.#scan);
 				}
+				this.#scheduleSampleExpiry();
 				this.#look();
 			}
 		});
@@ -4060,15 +5670,44 @@ var Snapshots = class {
 	localActivity(projectId, grantId, correlationKey) {
 		const held = this.#projects.get(projectId);
 		const now = this.#options.now();
+		const activity = this.#sampledActivity(projectId, held, now);
 		return readLocalActivity({
 			projectId,
 			grantId,
 			correlationKey,
 			now,
 			store: storeFolder(this.#options.home),
-			checkouts: held?.target?.checkouts ?? [],
-			...this.sync.activity(projectId, now)
+			checkouts: activity.samples.map((sample) => sample.checkout),
+			discoveryComplete: held?.discoveryComplete === true && !activity.uncovered,
+			samples: activity.samples,
+			sampleHealth: activity.sampleHealth
 		});
+	}
+	#sampledActivity(id, held, now) {
+		const raw = this.sync.activity(id, now);
+		const samples = (held?.accepted ?? []).filter((old) => old.observedAt <= now && now - old.observedAt < 6e4 && raw.samples.some((sample) => sameRun(old, sample)));
+		return {
+			samples,
+			uncovered: raw.samples.some((sample) => !samples.some((old) => sameRun(old, sample))),
+			sampleHealth: raw.sampleHealth
+		};
+	}
+	#scheduleSampleExpiry() {
+		clearTimeout(this.#sampleExpiry);
+		if (this.#closed) return;
+		const next = Math.min(...[...this.#projects.values()].flatMap((held) => held.accepted.map((sample) => sample.observedAt + SAMPLE_FRESH_MS)));
+		if (!Number.isFinite(next)) return;
+		this.#sampleExpiry = setTimeout(() => {
+			const now = this.#options.now();
+			for (const [id, held] of this.#projects) {
+				const current = held.accepted.filter((sample) => now - sample.observedAt < SAMPLE_FRESH_MS);
+				if (current.length === held.accepted.length) continue;
+				held.accepted = current;
+				this.#publishProject(id, held);
+			}
+			if (this.#scan) this.#publishOverview(this.#scan);
+			this.#scheduleSampleExpiry();
+		}, Math.max(1, next - this.#options.now())).unref();
 	}
 	#publishActivity() {
 		if (!this.#machines || this.#closed) return;
@@ -4080,7 +5719,15 @@ var Snapshots = class {
 		const { sections, now } = this.#options;
 		const name = `project:${id}`;
 		const before = sections.get(name);
-		let data = held.live;
+		const { uncovered, samples } = this.#sampledActivity(id, held, now());
+		let data = this.#currentProject(held.live, held, samples);
+		if (data.state === "available" && uncovered) data = {
+			...data,
+			activeCount: {
+				...data.activeCount,
+				coverage: "incomplete"
+			}
+		};
 		if (this.#machines) try {
 			held.combined ??= new CombinedActivity();
 			data = sharedProject(data, this.#machines, held.combined, now(), (grant, key) => this.localActivity(id, grant, key));
@@ -4122,6 +5769,27 @@ var Snapshots = class {
 			data
 		});
 	}
+	#currentProject(live, held, samples) {
+		const stored = held.stored;
+		if (live.state !== "available" || stored?.state !== "available" || live === stored) return live;
+		const removed = held.projected?.filter((sample) => !samples.includes(sample)) ?? [];
+		if (!removed.length) return live;
+		if (!samples.length) return stored;
+		const tasks = live.tasks.filter((task) => !removed.some((sample) => task.id === "t3-" + sample.sessionKey.slice(0, 16) && task.reportedAt === new Date(sample.observedAt).toISOString()));
+		const represented = new Set(tasks.map((task) => task.id));
+		for (const task of stored.tasks) {
+			if (represented.has(task.id) || held.suppressions?.get(task.id)?.some((sample) => samples.includes(sample))) continue;
+			tasks.push(task);
+		}
+		return {
+			...live,
+			tasks,
+			activeCount: {
+				coverage: "incomplete",
+				verified: tasks.filter((task) => task.active && task.evidence === "current").length
+			}
+		};
+	}
 	refresh() {
 		this.#rebuildWanted = true;
 		this.#publishActivity();
@@ -4157,6 +5825,7 @@ var Snapshots = class {
 	}
 	async close() {
 		this.#closed = true;
+		clearTimeout(this.#sampleExpiry);
 		this.sync.close();
 		clearInterval(this.#check);
 		if (this.#burst !== null) clearTimeout(this.#burst);
@@ -4201,6 +5870,8 @@ var Snapshots = class {
 			const held = this.#projects.get(id) ?? {
 				fingerprint: "",
 				samples: [],
+				accepted: [],
+				proofs: /* @__PURE__ */ new Map(),
 				contents: /* @__PURE__ */ new Map(),
 				pools: []
 			};
@@ -4230,15 +5901,37 @@ var Snapshots = class {
 		const { sections } = this.#options;
 		const { samples } = held;
 		try {
+			const sampleProofs = samples.flatMap((sample, index) => {
+				const proof = held.proofs.get(sample);
+				return proof === void 0 ? [] : [{
+					index,
+					proof
+				}];
+			});
 			const built = await this.#client.project({
 				now: at,
 				id,
 				fresh,
 				known: [...held.contents.keys()],
-				samples
+				samples,
+				sampleProofs
 			});
 			if (this.#isClosed() || held.samples !== samples) return;
 			held.target = built.target;
+			held.discoveryComplete = built.discoveryComplete === true;
+			held.accepted = (built.sampleIndexes ?? []).flatMap((index) => {
+				const sample = samples[index];
+				return sample ? [sample] : [];
+			});
+			held.projected = held.accepted;
+			held.suppressions = new Map((built.liveSuppressions ?? []).map(({ taskId, sampleIndexes }) => [taskId, sampleIndexes.flatMap((index) => {
+				const sample = samples[index];
+				return sample ? [sample] : [];
+			})]));
+			for (const { index, proof } of built.sampleProofs ?? []) {
+				const sample = samples[index];
+				if (sample) held.proofs.set(sample, proof);
+			}
 			const section = built.section.state === "available" ? this.#withQuietTasks(built.section, built.reports, at) : built.section;
 			for (const content of built.contents) held.contents.set(versionKey(content), content);
 			const versions = new Set(section.state === "available" ? section.planVersions.map(versionKey) : []);
@@ -4258,9 +5951,11 @@ var Snapshots = class {
 					verified: tasks.filter((task) => task.active && task.evidence === "current").length
 				}
 			} : section;
+			this.#scheduleSampleExpiry();
 			this.#publishProject(id, held);
 		} catch (error) {
 			if (this.#isClosed() || held.samples !== samples) return;
+			held.discoveryComplete = false;
 			if (samples.length) held.fingerprint = "";
 			if (this.#section(id)?.state === "available") sections.markStale(`project:${id}`, reasonOf$1(error));
 			else {
@@ -4331,1330 +6026,13 @@ function attempt(work) {
 	} catch {}
 }
 
-// demo/describe.ts
-function task(model, provider, role, from, to = 0, more = {}) {
-	return {
-		model,
-		provider,
-		role,
-		from,
-		to,
-		...more
-	};
-}
-function merged$1(title, pr, to, length = 70) {
-	return {
-		title,
-		state: "merged",
-		pr,
-		from: to - length,
-		to,
-		tasks: [task("Sol", "codex", "Implementation", to - length, to - 22)]
-	};
-}
-function planText({ title, state, body, slices }) {
-	return [
-		`# ${title}`,
-		`**Status:** ${state}`,
-		body.trim(),
-		"## Slices",
-		...slices.flatMap(sliceText)
-	].join("\n\n") + "\n";
-}
-function sliceText(slice, index) {
-	const { title, merge, dependsOn = [], text = `${title}.`, done = [] } = slice;
-	const fields = [
-		`- **Status:** ${statusOf(slice)}`,
-		...merge === void 0 ? [] : [`- **Merge:** ${merge}`],
-		...dependsOn.length === 0 ? [] : [`- **Depends on:** ${dependsOn.map((id) => `Slice ${String(id)}`).join(", ")}`]
-	];
-	return [
-		`### Slice ${String(index + 1)}: ${title}`,
-		fields.join("\n"),
-		text,
-		...done.length === 0 ? [] : ["#### Done when", done.map((item) => `- ${item}`).join("\n")]
-	];
-}
-function statusOf({ state, pr = 0 }) {
-	return {
-		merged: `merged in #${String(pr)}`,
-		active: "in progress",
-		authorized: "authorized on Dec 17, 2026",
-		proposed: "proposed"
-	}[state];
-}
-function indexText(plans) {
-	return ["# Plans", [
-		"| Plan | Read it when working on |",
-		"| --- | --- |",
-		...plans.map(({ name, title }) => `| [${title}](plans/${name}.md) | ${title} |`)
-	].join("\n")].join("\n\n") + "\n";
-}
-
-// demo/phone-plans.ts
-const CONFLICT_RULES = "Defines what happens for each kind of conflict. Field against field uses the later change. Edit against delete is not decided yet and waits for an answer.";
-const EARLIER_CONFLICT_RULES = "Defines what happens for each kind of conflict.";
-const BADGES = "The header shows one sync state for the whole app. Each record shows a small badge while it is saved here only or sending.";
-const RETRY_LIMIT = "Retries stop 24 hours after the first attempt, not after a fixed number of tries.";
-const RETRY_SCHEDULE = "A worker picks up failed deliveries and tries again on a growing schedule: 30 seconds, 2 minutes, 10 minutes, then every hour until the 24 hour limit.";
-function syncPlan(conflictRules) {
-	return {
-		name: "sync",
-		title: "Offline sync and conflict handling",
-		state: "active",
-		body: `## Goal
-
-Atlas should keep working with no connection. Changes made offline are saved on the device, sent when the connection returns, and merged without losing anyone's work.
-
-## Decisions
-
-- Every change is stored as an entry in a local log and sent in order.
-- When two devices change the same field, the later change wins.
-- People always see whether a record is saved here only, sending, or synced.
-
-## Out of scope
-
-- Live editing by two people at once.
-- Syncing attachments larger than 25 MB.`,
-		slices: [
-			{
-				...merged$1("Local change log and outbox queue", 212, -300, 80),
-				text: "A local log records each change, and an outbox sends entries in order when a connection is available."
-			},
-			{
-				title: "Conflict detection on reconnect",
-				state: "active",
-				from: -150,
-				dependsOn: [1],
-				merge: "after testing",
-				tasks: [task("Sol", "codex", "Implementation", -150, -26), task("Sonnet 5.5", "claude", "Review", -26, 0, { said: [-2, "Reading the diff for missed conflict cases"] })],
-				text: "On reconnect, the server compares incoming entries with what changed since the device was last seen and marks each one clean or in conflict.",
-				done: ["Conflicts are found for edits to the same field and for edits to a deleted record.", "Clean entries apply without any prompt."]
-			},
-			{
-				title: "Merge rules for records edited and deleted at once",
-				state: "active",
-				from: -70,
-				dependsOn: [2],
-				merge: "after testing",
-				tasks: [task("Opus 5.5", "claude", "Planning", -70, -58), task("Opus 5.5", "claude", "Implementation", -58, 0, {
-					said: [-23, "Stopped before the rule for edit against delete"],
-					rationale: "The rules touch every record type, so the strongest model writes them."
-				})],
-				text: conflictRules,
-				done: ["Every conflict kind has one rule and a test.", "No rule drops a change without leaving a way to get it back."]
-			},
-			{
-				title: "Sync status in the header and per-record badges",
-				state: "active",
-				from: -44,
-				dependsOn: [1],
-				merge: "on green",
-				tasks: [task("Gemini 3", "antigravity", "Implementation", -44, 0, { said: [-1, "Wiring the per-record badge states"] })],
-				text: BADGES,
-				done: ["The header state is correct after going offline and back.", "Badges clear within a second of a successful sync."]
-			},
-			{
-				title: "Background retry with backoff and battery limits",
-				state: "authorized",
-				dependsOn: [3],
-				merge: "after testing",
-				text: "Failed sends are retried with growing gaps. Retries pause on low battery and resume when charging."
-			}
-		]
-	};
-}
-function cartsPlan(quiet) {
-	return {
-		name: "carts",
-		title: "Saved carts and express checkout",
-		state: "active",
-		body: "## Goal\n\nPeople can save a cart, come back later and pay in two taps.",
-		slices: [
-			merged$1("Cart model and persistence", 198, -900),
-			merged$1("Save for later and restore", 203, -700),
-			merged$1("Express checkout button and sheet", 219, -420),
-			merged$1("Address and payment prefill", 224, -190),
-			{
-				title: "Saved cart expiry and cleanup",
-				state: quiet ? "merged" : "active",
-				from: -160,
-				...quiet ? { to: -20 } : {},
-				pr: 231,
-				dependsOn: [1],
-				merge: "after testing",
-				tasks: [task("Sol", "codex", "Implementation", -160, -48), task("Sonnet 5.5", "claude", "Review", -48, -40)],
-				text: "Saved carts are removed after a set time, with a nightly cleanup job."
-			}
-		]
-	};
-}
-const MEDIA = {
-	name: "media",
-	title: "Media library uploads",
-	state: "active",
-	body: "## Goal\n\nTeams upload images to a shared library with clear limits.",
-	slices: [
-		merged$1("Upload endpoint and storage layout", 228, -200, 60),
-		{
-			title: "Upload limits and quota messages",
-			state: "active",
-			from: -66,
-			dependsOn: [1],
-			merge: "on green",
-			tasks: [task("Sol", "codex", "Implementation", -66, 0, { said: [-9, "Asked about the limit for video too"] })],
-			text: "Uploads over the limit are refused with a message that says what the limit is."
-		},
-		{
-			title: "Video uploads and thumbnails",
-			state: "authorized",
-			dependsOn: [2],
-			merge: "after testing"
-		}
-	]
-};
-const SEARCH = {
-	name: "search",
-	title: "Search index rebuild without downtime",
-	state: "active",
-	body: `## Goal
-
-Rebuild the search index on a new layout while search stays up.
-
-## Steps
-
-1. Write every change to both indexes.
-2. Copy the existing documents, shard by shard:
-   - A shard ends with a checkpoint, so a stop costs *one shard* at most.
-   - The copy slows down when search gets slower.
-3. Switch reads to the new index. The [cutover slice](#slice-3-cutover-switch-and-rollback-check) holds the steps.
-
-| Index | Shards | Size |
-| --- | ---: | ---: |
-| Old | 4 | 38 GB |
-| New | 8 | 31 GB |
-
-The job can be stopped and started again:
-
-\`\`\`text
-grove index backfill --from-checkpoint
-\`\`\`
-
-The [layout notes](https://example.com/grove/index-layout) explain the fields.`,
-	slices: [
-		merged$1("Shadow index and dual writes", 87, -420, 80),
-		{
-			title: "Backfill job with checkpoints",
-			state: "active",
-			from: -131,
-			dependsOn: [1],
-			merge: "on green",
-			tasks: [task("Sol", "codex", "Implementation", -131, 0, {
-				said: [-48, "Backfilled 3 of 8 shards"],
-				quiet: true
-			})],
-			text: "Copies existing documents into the new index in batches, saving a checkpoint after each shard."
-		},
-		{
-			title: "Cutover switch and rollback check",
-			state: "active",
-			from: -62,
-			dependsOn: [2],
-			merge: "after testing",
-			tasks: [task("Opus 5.5", "claude", "Planning", -62, -35)],
-			text: "Switches reads to the new index and checks that the old one can be restored."
-		},
-		{
-			title: "Remove the old index",
-			state: "authorized",
-			dependsOn: [3],
-			merge: "after testing"
-		}
-	]
-};
-const ONBOARD = {
-	name: "onboard",
-	title: "Onboarding checklist",
-	state: "active",
-	body: "## Goal\n\nA short checklist walks new teams through setup.",
-	slices: [
-		{
-			title: "Checklist model and progress API",
-			state: "active",
-			from: -31,
-			merge: "on green",
-			tasks: [task("Sonnet 5.5", "claude", "Implementation", -31, 0, { said: [-9, "Asked what a finished checklist does"] })],
-			text: "Stores checklist steps and each team's progress."
-		},
-		{
-			title: "Checklist panel on the home screen",
-			state: "authorized",
-			dependsOn: [1],
-			merge: "after testing"
-		},
-		{
-			title: "Nudges for unfinished steps",
-			state: "proposed",
-			dependsOn: [2],
-			merge: "after testing"
-		}
-	]
-};
-const KEYS = {
-	name: "keys",
-	title: "Scoped API keys",
-	state: "active",
-	body: "## Goal\n\nAPI keys carry only the permissions their owner chooses.",
-	slices: [
-		merged$1("Key scopes and permission checks", 54, -240, 60),
-		{
-			title: "Key rotation with an overlap window",
-			state: "active",
-			from: -52,
-			reports: [[-62, "queued"]],
-			dependsOn: [1],
-			merge: "after testing",
-			tasks: [task("Sol", "codex", "Implementation", -52, 0, { said: [-3, "Writing the overlap expiry test"] })],
-			text: "A new key can be issued while the old one keeps working for a set time."
-		},
-		{
-			title: "Usage log per key",
-			state: "active",
-			from: -15,
-			reports: [[-15, "queued"]],
-			dependsOn: [1],
-			merge: "on green"
-		}
-	]
-};
-const KEY_TEST = {
-	title: "Test key scopes before slice 2 goes on",
-	detail: "Slice 1 is merged and runs in the preview. The overlap window builds on it.",
-	checklist: ["Create a key that can only read.", "Try to write with it. It should be refused."]
-};
-const HOOKS = {
-	name: "hooks",
-	title: "Webhook delivery retries",
-	state: "proposed",
-	body: `## Goal
-
-When a customer's server is down, Relay tries a webhook once and then gives up, so the event is lost. This plan adds retries with growing gaps, a place to see what failed, and a way to send a delivery again by hand.
-
-## Why now
-
-Three of the last five support threads were about missing events. Scoped API keys ships first, so retries can sign with the new keys from day one.
-
-## Decisions
-
-- ${RETRY_LIMIT}
-- Gaps grow from 30 seconds to 1 hour, with a little randomness so retries do not arrive in bursts.
-- An endpoint that fails for the full 24 hours is paused, and its owner is told once.
-- Every attempt is recorded: time, status code, and how long it took.
-
-## Out of scope
-
-- Changing the payload format.
-- Delivery order. Events can still arrive out of order.
-- Email alerts. Owners see paused endpoints in Relay only.`,
-	slices: [
-		{
-			title: "Attempt log and delivery states",
-			state: "proposed",
-			merge: "on green",
-			text: "Adds a record for each delivery attempt and gives every delivery a state: pending, delivered, retrying or failed. Nothing retries yet. This slice only makes failures visible.",
-			done: [
-				"Each attempt stores its time, status code and duration.",
-				"A delivery's state can be read through the API.",
-				"Existing deliveries are migrated as delivered or failed."
-			]
-		},
-		{
-			title: "Retry schedule with backoff",
-			state: "proposed",
-			dependsOn: [1],
-			merge: "after testing",
-			text: `${RETRY_SCHEDULE}\n\nEach retry is signed with the key that is current when it is sent, so a rotated key does not break older deliveries.`,
-			done: [
-				"A failed delivery is retried on the schedule without manual action.",
-				"Retries stop at 24 hours and the delivery is marked failed.",
-				"Two workers never send the same retry."
-			]
-		},
-		{
-			title: "Endpoint pause and owner notice",
-			state: "proposed",
-			dependsOn: [2],
-			merge: "after testing",
-			text: "When every retry for an endpoint has failed for 24 hours, Relay stops sending to it and shows the owner a notice with the last error. The owner turns it back on with one action.",
-			done: ["A paused endpoint receives nothing until it is resumed.", "The notice appears once, not once per event."]
-		},
-		{
-			title: "Failed deliveries view and manual resend",
-			state: "proposed",
-			dependsOn: [1],
-			merge: "after testing",
-			text: "A list of failed deliveries with their attempts, filtered by endpoint and time. Any delivery can be sent again by hand, and that attempt is recorded like the others.",
-			done: ["An owner can find a failed delivery and read why it failed.", "Resend works for one delivery and for a selected group."]
-		}
-	]
-};
-function atlasPlans(quiet) {
-	return [
-		syncPlan(CONFLICT_RULES),
-		cartsPlan(quiet),
-		MEDIA
-	];
-}
-const GROVE_PLANS = [SEARCH, ONBOARD];
-const RELAY_PLANS = [KEYS];
-
-// demo/project.ts
-function timeAt(now) {
-	return (minutes) => new Date(now + minutes * 6e4).toISOString();
-}
-function idOf(number) {
-	return number.toString(16).padStart(4, "0").repeat(16);
-}
-function demoProject({ number, name, now, plans, worktreePlans = [], sessions = [], decision = null }, reader) {
-	const at = timeAt(now);
-	const id = idOf(number);
-	const index = indexText(plans);
-	const set = reader.set(index, plans.map(fileOf));
-	const described = new Map(plans.flatMap((plan) => plan.slices.map((slice, position) => [`${plan.name}/${String(position + 1)}`, slice])));
-	const slices = set.slices.map((slice) => {
-		const { from, to, pr, state } = described.get(slice.ref) ?? {};
-		return {
-			...slice,
-			authorizedAt: state === "proposed" ? null : at((from ?? -1440) - 180),
-			startedAt: from === void 0 ? null : at(from),
-			mergedAt: to === void 0 ? null : at(to),
-			mergePr: state === "merged" ? pr ?? null : null
-		};
-	});
-	const tasks = [...[...described].flatMap(([ref, slice]) => (slice.tasks ?? []).map((one, position) => taskOf(one, at, {
-		id: `${ref.replace("/", "-")}-${String(position + 1)}`,
-		sliceRef: ref,
-		title: one.title ?? slice.title,
-		...slice.state === "active" && slice.pr !== void 0 ? {
-			prOpenedAt: at(one.to - 8),
-			ciGreenAt: at(one.to)
-		} : {}
-	}))), ...sessions.map((one, position) => taskOf(one, at, {
-		id: `session-${String(position + 1)}`,
-		source: "claude-hook"
-	}))];
-	const running = tasks.filter(({ active }) => active);
-	const worktreeId = (position) => idOf(number * 256 + position);
-	const documentOf = (plan, source) => ({
-		...reader.content(fileOf(plan), index),
-		projectId: id,
-		source
-	});
-	const documents = [...plans.map((plan) => documentOf(plan, { kind: "default" })), ...worktreePlans.map(({ plan, branch }, position) => documentOf(plan, {
-		kind: "worktree",
-		id: worktreeId(position),
-		branch
-	}))];
-	const worktrees = [...worktreePlans.map(({ branch }, position) => worktreeOf(worktreeId(position), branch, { ahead: 1 })), ...running.filter(({ sliceRef }) => sliceRef !== null).map(({ id: branch }, position) => worktreeOf(worktreeId(128 + position), branch, {
-		dirty: position % 2 === 0,
-		ahead: position,
-		behind: position * 2,
-		locked: position === 1
-	}))];
-	const count = (state) => slices.filter((slice) => slice.state === state).length;
-	return {
-		documents,
-		section: {
-			id,
-			name,
-			state: "available",
-			...set,
-			slices,
-			tasks,
-			worktrees,
-			reports: [...described].flatMap(([sliceRef, slice]) => (slice.reports ?? []).map(([when, state]) => ({
-				sliceRef,
-				state,
-				at: Date.parse(at(when))
-			}))),
-			plans: set.plans.map((plan) => ({
-				...plan,
-				startedAt: slices.find((slice) => slice.plan === plan.name)?.startedAt ?? null
-			})),
-			planVersions: documents.map(({ plan, source, title, state, hash }) => ({
-				plan,
-				source,
-				title,
-				state,
-				hash
-			})),
-			progress: {
-				completed: count("merged"),
-				total: slices.length,
-				inProgress: count("in progress")
-			},
-			activeCount: {
-				coverage: "complete",
-				verified: running.length
-			},
-			decision,
-			sources: {
-				plans: "available",
-				assignments: "available",
-				worktrees: "available",
-				assignmentsObservedAt: at(-1),
-				noPlans: false,
-				plansRef: null,
-				plansBehindRef: null,
-				plansCheckoutBehind: null,
-				worktreesTotal: worktrees.length
-			},
-			milestones: slices.flatMap(({ ref, plan, title, mergedAt, mergePr }) => mergedAt === null ? [] : [{
-				kind: "pr-merged",
-				at: mergedAt,
-				plan,
-				sliceRef: ref,
-				prNumber: mergePr,
-				label: title
-			}]),
-			poolIds: [...new Set(tasks.flatMap(({ poolIds }) => poolIds))]
-		}
-	};
-}
-function fileOf(plan) {
-	return {
-		name: `${plan.name}.md`,
-		text: planText(plan)
-	};
-}
-function poolsFor({ provider, model }) {
-	if (provider === "claude") return model.startsWith("Opus") ? ["claude", "claude-opus"] : ["claude"];
-	return provider === "codex" ? ["codex"] : ["antigravity-a"];
-}
-function taskOf(task, at, more) {
-	const { from, to, said, quiet = false, rationale = null, role, model, provider, title = model } = task;
-	const active = to === 0;
-	const reported = active ? said?.[0] ?? -1 : to;
-	return {
-		title,
-		role,
-		rationale,
-		model,
-		source: null,
-		sliceRef: null,
-		state: active ? "started" : "completed",
-		active,
-		evidence: reported > -60 ? "current" : "stale",
-		reportedAt: at(reported),
-		note: said?.[1] ?? null,
-		noteAt: said === void 0 ? null : at(said[0]),
-		quietSince: quiet ? at(reported) : null,
-		startedAt: at(from),
-		endedAt: active ? null : at(to),
-		prOpenedAt: null,
-		ciGreenAt: null,
-		harness: provider,
-		subscription: provider === "claude" ? "Max" : null,
-		learning: null,
-		poolIds: poolsFor(task),
-		...more
-	};
-}
-function worktreeOf(id, branch, state) {
-	return {
-		id,
-		label: branch,
-		branch,
-		head: id.slice(0, 40),
-		detached: false,
-		locked: false,
-		prunable: false,
-		dirty: false,
-		ahead: 0,
-		behind: 0,
-		...state
-	};
-}
-
-// demo/inbox.ts
-function uuid(kind, number) {
-	return `00000000-0000-4000-8000-${{
-		question: "1",
-		reply: "2",
-		answer: "3"
-	}[kind]}${String(number).padStart(11, "0")}`;
-}
-const QUESTIONS = [
-	{
-		number: 1,
-		ref: "sync/3",
-		provider: "claude",
-		asked: -23,
-		suggested: 0,
-		text: "A record was edited on one device and deleted on another. Which change wins?",
-		detail: "The plan says the later change wins, but a delete has no content to compare. I stopped before writing the rule because the choice changes what people see after they reconnect.",
-		options: [
-			["Keep the edit", "The record comes back on the device that deleted it. Nothing is lost."],
-			["Keep the delete", "The edit is dropped. The record stays in Recently deleted for 30 days."],
-			["Ask the person", "They choose the next time they open the record. Adds one screen and about a day of work."]
-		]
-	},
-	{
-		number: 5,
-		ref: "media/2",
-		provider: "codex",
-		asked: -41,
-		suggested: 1,
-		text: "What is the largest upload we accept, and should video have a higher limit?",
-		detail: "I need the numbers to write the limit check and the message people see when a file is refused.",
-		options: [
-			["25 MB for everything", "Simplest. Most video will be refused until slice 3 changes it."],
-			["25 MB images, 200 MB video", "Two limits and two messages. Fits what slice 3 plans."],
-			["25 MB images, no video yet", "Video is refused with a message that it is coming."]
-		]
-	},
-	{
-		number: 2,
-		ref: "search/3",
-		provider: "claude",
-		asked: -35,
-		suggested: 0,
-		text: "The cutover needs search to be read-only for about 40 minutes. When should it run?",
-		detail: "Nothing happens until the backfill finishes. I need the window now so I can write the cutover steps and the rollback check.",
-		options: [
-			["Tonight after 22:00", "Lowest traffic. I schedule it and write the rollback check."],
-			["As soon as the backfill finishes", "Could land during working hours."],
-			["Two shorter windows", "Two 20-minute windows on different days. Needs one more slice."]
-		]
-	},
-	{
-		number: 6,
-		ref: "onboard/1",
-		provider: "claude",
-		asked: -9,
-		text: "Should a finished checklist hide itself or stay with a done mark?",
-		detail: "The plan does not say. It changes one field in the progress API.",
-		options: [["Hide it"], ["Stay, with a done mark"]]
-	},
-	{
-		number: 3,
-		ref: "keys/2",
-		provider: "codex",
-		asked: -27,
-		more: { state: "answered" },
-		text: "Should old keys keep working during rotation?",
-		detail: "If they stop at once, anything still using the old key fails until it is updated.",
-		options: [
-			["Yes, for 24 hours"],
-			["Yes, until the owner turns them off"],
-			["No, switch at once"]
-		]
-	},
-	{
-		number: 4,
-		ref: "carts/5",
-		provider: "codex",
-		asked: -95,
-		more: { state: "answered" },
-		text: "How long should a saved cart be kept?",
-		detail: "The plan says saved carts expire but gives no time.",
-		options: [
-			["30 days"],
-			["90 days"],
-			["Until the person removes it"]
-		]
-	},
-	{
-		number: 7,
-		ref: "carts/5",
-		provider: "codex",
-		asked: -40,
-		more: {
-			answerIn: "chat",
-			allowText: false
-		},
-		text: "Saved cart expiry is ready for your test. Shall I merge it?",
-		detail: "The test steps are in the chat of this session. A merge needs your answer there.",
-		options: []
-	},
-	{
-		number: 8,
-		ref: "search/2",
-		provider: "codex",
-		asked: -125,
-		more: { state: "withdrawn" },
-		text: "May the backfill use four workers?",
-		detail: "Two were fast enough in the end.",
-		options: [["Yes"], ["No"]]
-	},
-	{
-		number: 9,
-		ref: "media/1",
-		provider: "codex",
-		asked: -230,
-		more: { state: "dismissed" },
-		text: "Should uploads keep their original file name?",
-		detail: "The session that asked this has ended.",
-		options: [["Yes"], ["No"]]
-	}
-];
-function busyInbox({ now, documents, projectOf, conflictRules }) {
-	const at = timeAt(now);
-	const questions = QUESTIONS.map(({ number, ref, provider, asked, text, detail, options, suggested, more }) => {
-		const plan = `${ref.split("/")[0] ?? ""}.md`;
-		return {
-			id: uuid("question", number),
-			projectId: projectOf(plan),
-			plan,
-			sliceRef: ref,
-			provider,
-			text,
-			detail,
-			options: options.map(([label, effect = null], index) => ({
-				id: "abc".charAt(index),
-				label,
-				effect,
-				suggested: index === suggested
-			})),
-			allowText: true,
-			revision: 1,
-			previous: null,
-			askedAt: at(asked),
-			answerIn: "dashboard",
-			state: "open",
-			...number === 5 ? {
-				revision: 2,
-				previous: {
-					text: "What is the largest upload we accept?",
-					reason: "Slice 3 adds video. One limit will not fit both, so I widened the question before going on.",
-					changedAt: at(-9)
-				}
-			} : {},
-			...more
-		};
-	});
-	const reply = (number, sent, more) => ({
-		id: uuid("reply", number),
-		version: 1,
-		state: "waiting",
-		from: {
-			kind: "device",
-			name: "Pocket phone"
-		},
-		delivery: "checkpoint",
-		sentAt: at(sent),
-		pickedUpAt: null,
-		pickedUpBy: null,
-		doneAt: null,
-		outdatedAt: null,
-		result: null,
-		...more
-	});
-	const toQuestion = (number) => ({
-		kind: "question",
-		questionId: uuid("question", number),
-		revision: 1
-	});
-	const choice = (number, option, text = null) => {
-		const label = questions.find(({ id }) => id === uuid("question", number))?.options.find(({ id }) => id === option)?.label;
-		if (label === void 0) throw new Error(`The demo's question ${String(number)} has no option ${option}.`);
-		return {
-			body: {
-				option,
-				note: text
-			},
-			optionLabel: label
-		};
-	};
-	const note = (text) => ({
-		option: null,
-		note: text
-	});
-	return {
-		questions,
-		replies: [
-			reply(6, -4, {
-				target: toQuestion(6),
-				...choice(6, "b")
-			}),
-			reply(3, -21, {
-				target: toQuestion(3),
-				...choice(3, "a", "Show the time left on the key list."),
-				version: 2,
-				state: "picked-up",
-				pickedUpAt: at(-6),
-				pickedUpBy: "codex"
-			}),
-			reply(4, -90, {
-				target: toQuestion(4),
-				...choice(4, "a"),
-				from: { kind: "pc" },
-				state: "done",
-				pickedUpAt: at(-78),
-				pickedUpBy: "codex",
-				doneAt: at(-72),
-				result: "Used 30 days. Added a nightly cleanup job and a test for it. The slice is ready for you to test."
-			}),
-			reply(5, -27, {
-				target: toQuestion(5),
-				body: note("25 MB"),
-				state: "outdated",
-				outdatedAt: at(-9),
-				outdatedBecause: "question-changed"
-			}),
-			reply(11, -58, {
-				target: paragraphIn(find(documents, "hooks.md"), RETRY_LIMIT),
-				from: { kind: "pc" },
-				body: note("A fixed count is hard to explain to customers. Can retries stop after a time limit instead?"),
-				state: "done",
-				pickedUpAt: at(-52),
-				pickedUpBy: "claude",
-				doneAt: at(-41),
-				result: "Changed. Retries now stop 24 hours after the first attempt. Slices 2 and 3 use the same limit."
-			}),
-			reply(12, -12, {
-				target: paragraphIn(find(documents, "hooks.md"), RETRY_SCHEDULE),
-				body: note("Hourly for a day is a lot of attempts against a dead endpoint. Can the gap keep growing to 4 hours?")
-			}),
-			reply(13, -30, {
-				target: paragraphIn(find(documents, "sync.md"), BADGES),
-				body: note("Use the same colors for badges as the header state."),
-				state: "picked-up",
-				pickedUpAt: at(-12),
-				pickedUpBy: "antigravity"
-			}),
-			reply(14, -75, {
-				target: paragraphIn(conflictRules.document, conflictRules.text),
-				body: note("Keep it simple here: the later change wins."),
-				state: "outdated",
-				outdatedAt: at(-23),
-				outdatedBecause: "paragraph-changed"
-			})
-		],
-		readPlans: []
-	};
-}
-function quietInbox(options) {
-	const at = timeAt(options.now);
-	const { questions, replies } = busyInbox(options);
-	const finish = (reply) => reply.state === "done" ? reply : {
-		...reply,
-		state: "done",
-		outdatedAt: null,
-		outdatedBecause: void 0,
-		pickedUpAt: reply.pickedUpAt ?? at(-3),
-		pickedUpBy: reply.pickedUpBy ?? "claude",
-		doneAt: at(-2),
-		result: "Done. The text follows your comment now."
-	};
-	const open = questions.filter(({ state }) => state === "open");
-	return {
-		questions: questions.map((question) => question.state === "open" ? {
-			...question,
-			state: "answered",
-			revision: 1,
-			previous: null
-		} : question),
-		replies: [...open.filter(({ answerIn }) => answerIn === "dashboard").map((question, index) => ({
-			id: uuid("answer", index + 1),
-			target: {
-				kind: "question",
-				questionId: question.id,
-				revision: 1
-			},
-			...chosen(question.options.find(({ suggested }) => suggested) ?? question.options[0]),
-			version: 1,
-			state: "done",
-			from: { kind: "pc" },
-			delivery: "checkpoint",
-			sentAt: at(-5),
-			pickedUpAt: at(-4),
-			pickedUpBy: question.provider,
-			doneAt: at(-2),
-			outdatedAt: null,
-			result: "Used your reply and went on with the slice."
-		})), ...replies.filter(({ target }) => target.kind === "paragraph" || !open.some(({ id }) => id === target.questionId)).map(finish)],
-		readPlans: options.documents.filter(({ state }) => state === "proposed").map(({ projectId, plan, hash }) => ({
-			projectId,
-			plan,
-			hash,
-			readAt: at(-3)
-		}))
-	};
-}
-function chosen(option) {
-	return option === void 0 ? { body: {
-		option: null,
-		note: "Yes"
-	} } : {
-		body: {
-			option: option.id,
-			note: null
-		},
-		optionLabel: option.label
-	};
-}
-function find(documents, plan) {
-	const found = documents.find((document) => document.plan === plan);
-	if (found === void 0) throw new Error(`The demo has no plan ${plan}.`);
-	return found;
-}
-function paragraphIn({ projectId, plan, source, blocks }, text) {
-	const block = blocks.find((one) => (one.type === "paragraph" || one.type === "item") && plainText(one.text) === text);
-	if (block === void 0) throw new Error(`The demo plan ${plan} has no paragraph "${text}".`);
-	return {
-		kind: "paragraph",
-		projectId,
-		plan,
-		source,
-		paragraph: block.paragraph,
-		excerpt: text
-	};
-}
-function plainText(nodes) {
-	return nodes.map((node) => "children" in node ? plainText(node.children) : "text" in node ? node.text : " ").join("");
-}
-
-// demo/quota.ts
-const DAY = 1440;
-function pool(now, id, provider, name, windows) {
-	const at = timeAt(now);
-	return {
-		id,
-		provider,
-		name,
-		subscription: provider === "claude" ? "Max" : null,
-		windows: windows.map(({ window, left, resets, staleFor }) => ({
-			window,
-			remaining: left,
-			reserved: null,
-			available: left,
-			unit: left === null ? null : "percent",
-			observedAt: left === null ? null : at(-(staleFor ?? 4)),
-			resetAt: resets === void 0 ? null : at(resets),
-			stale: staleFor !== void 0
-		}))
-	};
-}
-function phoneQuota(now) {
-	const monday = 3418;
-	return {
-		coverage: "partial",
-		pools: [
-			pool(now, "claude", "claude", "All models", [{
-				window: "session",
-				left: 78,
-				resets: 130
-			}, {
-				window: "weekly",
-				left: 41,
-				resets: monday
-			}]),
-			pool(now, "claude-opus", "claude", "Opus only", [{
-				window: "weekly",
-				left: 12,
-				resets: monday
-			}]),
-			pool(now, "codex", "codex", "All models", [{
-				window: "weekly",
-				left: 64,
-				resets: 4558
-			}]),
-			pool(now, "antigravity-a", "antigravity", "Group A: Pro models", [{
-				window: "session",
-				left: 100,
-				resets: 185
-			}, {
-				window: "weekly",
-				left: 0,
-				resets: 1808
-			}]),
-			pool(now, "antigravity-b", "antigravity", "Group B: Fast models", [{
-				window: "session",
-				left: 55,
-				resets: 80,
-				staleFor: 52
-			}, {
-				window: "weekly",
-				left: null
-			}])
-		]
-	};
-}
-function timelineQuota(now) {
-	return {
-		coverage: "partial",
-		pools: [
-			pool(now, "claude", "claude", "All models", [{
-				window: "session",
-				left: 62,
-				resets: 142
-			}, {
-				window: "weekly",
-				left: 81,
-				resets: 4 * DAY
-			}]),
-			pool(now, "codex", "codex", "All models", [{
-				window: "session",
-				left: 36,
-				resets: 180,
-				staleFor: 47
-			}]),
-			pool(now, "antigravity-a", "antigravity", "Group A: Pro models", [])
-		],
-		readers: [
-			{
-				provider: "codex",
-				state: "on",
-				problem: "too-slow",
-				needs: null,
-				triedAt: timeAt(now)(-1),
-				readAt: timeAt(now)(-47)
-			},
-			{
-				provider: "claude",
-				state: "on",
-				problem: null,
-				needs: null,
-				triedAt: timeAt(now)(-1),
-				readAt: timeAt(now)(-1)
-			},
-			{
-				provider: "antigravity",
-				state: "off",
-				problem: null,
-				needs: null,
-				triedAt: null,
-				readAt: null
-			}
-		]
-	};
-}
-function pairedDevices(now) {
-	const at = timeAt(now);
-	return { devices: [
-		{
-			id: idOf(209),
-			name: "Pocket phone",
-			kind: "phone",
-			pairedAt: at(-7 * DAY),
-			seenAt: at(0)
-		},
-		{
-			id: idOf(210),
-			name: "Kitchen tablet",
-			kind: "tablet",
-			pairedAt: at(-16 * DAY),
-			seenAt: at(-1038)
-		},
-		{
-			id: idOf(211),
-			name: "Old phone",
-			kind: "phone",
-			pairedAt: at(-31 * DAY),
-			seenAt: at(-22 * DAY)
-		}
-	] };
-}
-
-// demo/timeline-plans.ts
-const TITLES = [
-	"Schema and migration scaffolding",
-	"Read path and cache keys",
-	"Write path with idempotent retries",
-	"Settings surface and defaults",
-	"Empty and error states",
-	"Audit events and admin view"
-];
-function earlier(count, offset) {
-	return Array.from({ length: count }, (_, index) => {
-		const title = TITLES[(index + offset / 7) % TITLES.length] ?? "";
-		return merged$1(title, 180 + index + offset, -(150 + offset + (count - 1 - index) * 205), 110);
-	});
-}
-const active = (title, from, tasks, more = {}) => ({
-	title,
-	state: "active",
-	from,
-	tasks,
-	...more
-});
-const waiting = (title, dependsOn) => ({
-	title,
-	state: "authorized",
-	dependsOn
-});
-const goal = (text) => `## Goal\n\n${text}`;
-const TIMELINE_PLANS = [
-	{
-		name: "checkout",
-		title: "Saved carts & express checkout",
-		state: "active",
-		body: goal("People can save a cart and pay in two taps."),
-		slices: [...earlier(6, 0), active("Wallet tokenization fallback and retry ledger", -99, [task("Opus 5.5", "claude", "Implementation", -99)], { reports: [[-109, "queued"]] })]
-	},
-	{
-		name: "media",
-		title: "Media library uploads & theme kit",
-		state: "active",
-		body: goal("Projects share images and one theme."),
-		slices: [
-			...earlier(1, 35),
-			active("Content-addressed asset store and upload endpoints", -111, [task("Opus 5.5", "claude", "Planning", -111, -99), task("Opus 5.5", "claude", "Implementation", -99)], {
-				dependsOn: [1],
-				text: "Saved projects get content-addressed asset storage with authenticated upload, list, fetch and delete routes, strict quota, and reference-in-use enforcement."
-			}),
-			active("Theme kit token editor with live preview", -64, [task("Sol", "codex", "Implementation", -64, -14), task("Sonnet 5.5", "claude", "Review", -14)]),
-			active("Asset propagation across duplicate and template flows", -50, [task("Gemini 3", "antigravity", "Implementation", -50, -22)], {
-				dependsOn: [2],
-				reports: [[-22, "ci"]]
-			}),
-			active("Admin storage telemetry dashboard", -20, [], { reports: [[-20, "queued"]] }),
-			active("Bulk import from archive", -20, [])
-		]
-	},
-	{
-		name: "playtest",
-		title: "Playtest harness & drop animations",
-		state: "active",
-		body: goal("A recorded playtest shows whether a drop still feels right."),
-		slices: [
-			active("Cascade drop animation timing verifier", -14, [task("Sol", "codex", "Implementation", -10)]),
-			active("Recorded playtest replays in CI", -9, [task("Gemini 3", "antigravity", "Implementation", -9)]),
-			waiting("Flake triage report", [2])
-		]
-	},
-	{
-		name: "engine",
-		title: "Parallel engine execution and fast-path acceleration",
-		state: "active",
-		body: goal("Discovery uses every core without a different result."),
-		slices: [
-			{
-				...merged$1("Work-stealing scheduler behind a feature flag", 212, -21, 129),
-				tasks: [task("Opus 5.5", "claude", "Implementation", -150, -52)]
-			},
-			active("Fast-screened discovery with checkpoint restore", -99, [task("Opus 5.5", "claude", "Implementation", -99, 0, { title: "Discovery screen and checkpoint restore" }), task("Gemini 3", "antigravity", "Implementation", -41, 0, { title: "Discovery replay tests" })], { dependsOn: [1] }),
-			active("Optimizer evolution with chunked holdout confirmation", -99, [task("Opus 5.5", "claude", "Implementation", -99)], { dependsOn: [1] }),
-			active("Bounded compute pool and worker telemetry", -6, [task("Opus 5.5", "claude", "Planning", -6)])
-		]
-	},
-	{
-		name: "sound",
-		title: "Global sound & studio preferences",
-		state: "active",
-		body: goal("Sound settings follow a person between projects."),
-		slices: [...earlier(3, 70), active("Per-device volume profiles and mute persistence", -99, [task("Sol", "codex", "Implementation", -99, -31), task("Opus 5.5", "claude", "Review", -31)])]
-	}
-];
-const SESSIONS = [
-	[-27, -24],
-	[-12, -11],
-	[-83, -71],
-	[-200, -170],
-	[-410, -380],
-	[-700, -640]
-].map(([from, to]) => task("Sonnet 5.5", "claude", "Session", from, to, { title: "Ad-hoc session" }));
-
-// demo/index.ts
-const PHONE_NOW = Date.UTC(2026, 11, 19, 14, 32);
-const TIMELINE_NOW = Date.UTC(2026, 11, 19, 0, 48);
-const EMPTY_INBOX = {
-	name: "inbox",
-	data: {
-		questions: [],
-		replies: [],
-		readPlans: []
-	}
-};
-const NO_DEVICES = {
-	name: "devices",
-	data: { devices: [] }
-};
-function buildDemo(scenario, reader) {
-	switch (scenario) {
-		case "combined": return phoneDemo(false, reader, true);
-		case "busy":
-		case "quiet": return phoneDemo(scenario === "quiet", reader);
-		case "timeline": {
-			const { section, documents } = demoProject({
-				number: 161,
-				name: "Atlas",
-				now: TIMELINE_NOW,
-				plans: TIMELINE_PLANS,
-				sessions: SESSIONS
-			}, reader);
-			return demoOf(TIMELINE_NOW, [section], documents, [
-				{
-					name: "quota",
-					data: timelineQuota(TIMELINE_NOW)
-				},
-				EMPTY_INBOX,
-				NO_DEVICES
-			]);
-		}
-		case "trouble": {
-			const { now, sections, documents } = phoneDemo(false, reader);
-			const projects = sections.flatMap(({ data }) => "state" in data ? [data] : []).map((project) => project.name === "Relay" ? {
-				id: project.id,
-				name: project.name,
-				state: "unavailable",
-				reason: "invalid-data"
-			} : project);
-			return {
-				...demoOf(now, projects, documents, sections.filter(({ name }) => name !== "overview" && !name.startsWith("project:"))),
-				stale: projects.filter(({ name }) => name === "Grove").map(({ id }) => `project:${id}`)
-			};
-		}
-		case "empty": return demoOf(PHONE_NOW, [], [], [
-			{
-				name: "quota",
-				data: {
-					coverage: "unavailable",
-					pools: []
-				}
-			},
-			EMPTY_INBOX,
-			NO_DEVICES
-		]);
-	}
-}
-function phoneDemo(quiet, reader, combined = false) {
-	const now = PHONE_NOW;
-	const decided = syncPlan("Defines what happens for each kind of conflict. The later change wins, and an edit brings a deleted record back.");
-	const atlas = demoProject({
-		number: 161,
-		name: "Atlas",
-		now,
-		plans: atlasPlans(quiet),
-		worktreePlans: [{
-			plan: decided,
-			branch: "sync-3"
-		}]
-	}, reader);
-	const projects = [
-		atlas,
-		demoProject({
-			number: 162,
-			name: "Grove",
-			now,
-			plans: GROVE_PLANS
-		}, reader),
-		demoProject({
-			number: 163,
-			name: "Relay",
-			now,
-			plans: RELAY_PLANS,
-			worktreePlans: [{
-				plan: HOOKS,
-				branch: "plan-hooks"
-			}],
-			decision: quiet ? null : KEY_TEST
-		}, reader)
-	];
-	const documents = projects.flatMap((project) => project.documents);
-	const seen = quiet ? CONFLICT_RULES : EARLIER_CONFLICT_RULES;
-	const earlierSync = reader.content(fileOf(syncPlan(seen)), indexText(atlasPlans(quiet)));
-	const inbox = (quiet ? quietInbox : busyInbox)({
-		now,
-		documents,
-		projectOf: (plan) => documents.find((document) => document.plan === plan)?.projectId ?? "",
-		conflictRules: {
-			document: {
-				...earlierSync,
-				projectId: atlas.section.id,
-				source: { kind: "default" }
-			},
-			text: seen
-		}
-	});
-	return demoOf(now, projects.map(({ section }) => combined && section.name === "Atlas" ? machinesDemo(section, now) : section), documents, [
-		{
-			name: "quota",
-			data: phoneQuota(now)
-		},
-		{
-			name: "inbox",
-			data: inbox
-		},
-		{
-			name: "devices",
-			data: pairedDevices(now)
-		}
-	]);
-}
-function demoOf(now, projects, documents, others) {
-	return {
-		now,
-		documents,
-		stale: [],
-		sections: [
-			...projects.map((data) => ({
-				name: `project:${data.id}`,
-				data
-			})),
-			{
-				name: "overview",
-				data: overviewOf(projects)
-			},
-			...others
-		]
-	};
-}
-function machinesDemo(section, now) {
-	const expiresAt = now + 6e4;
-	const tasks = section.tasks.map((task) => isRunning(task) ? {
-		...task,
-		machine: "Desktop",
-		expiresAt
-	} : task);
-	const current = tasks.find((task) => task.sliceRef !== null && isRunning(task) && task.quietSince === null);
-	if (current) tasks.push({
-		...current,
-		id: "demo-laptop-review",
-		role: "Review",
-		machine: "Laptop",
-		note: null,
-		noteAt: null
-	});
-	return {
-		...section,
-		tasks,
-		sharing: {
-			localOnly: false,
-			receiver: null,
-			waits: [{
-				id: "demo-laptop-wait",
-				machine: "Laptop",
-				sliceRef: "worker-sync/28",
-				state: "ci",
-				at: now - 2e4,
-				expiresAt
-			}],
-			sources: [{
-				name: "Laptop",
-				status: "current",
-				lastContact: now,
-				expiresAt: now + 6e4
-			}, {
-				name: "Spare PC",
-				status: "offline",
-				lastContact: now - 12e4
-			}]
-		},
-		activeCount: {
-			...section.activeCount,
-			coverage: "incomplete"
-		}
-	};
-}
-
 // server/data/demo.ts
-function openDemoCore({ home, build, version, runId = randomUUID(), scenario = "combined" }) {
-	const demo = buildDemo(scenario, {
+function openDemoCore({ home, build, version, runId = randomUUID(), scenario = "combined", receiverDemo }) {
+	const reader = {
 		content: readPlan,
 		set: readPlanSet
-	});
+	};
+	const demo = receiverDemo === void 0 ? buildDemo(scenario, reader) : buildReceiverDemo(receiverDemo, reader);
 	let now = demo.now - STALE_FOR;
 	const sections = new SectionStore(() => now);
 	for (const content of demo.sections) sections.set(content);
@@ -5676,6 +6054,7 @@ function openDemoCore({ home, build, version, runId = randomUUID(), scenario = "
 	return {
 		home,
 		isDemo: true,
+		...receiverDemo === void 0 ? {} : { receiverDemo },
 		sections,
 		database,
 		plan: (projectId, plan, source) => demo.documents.find((one) => one.projectId === projectId && one.plan === plan && isSameSource(one.source, source)) ?? null,
@@ -6934,6 +7313,35 @@ function timer(limit) {
 	};
 }
 
+// server/listener/demo.ts
+const LOSS_DELAY = 3e3;
+function addReceiverDemo(server, scenario, context) {
+	const events = openEvents(context);
+	let offline = false;
+	let loss;
+	context.stop.add("streams", () => {
+		clearTimeout(loss);
+	});
+	server.get("/demo", { config: { access: "page" } }, async (_request, reply) => reply.redirect(`/#${TICKET_NAME}=${context.sessions.createTicket()}`));
+	server.addHook("preHandler", (request, _reply, done) => {
+		if (offline && (request.routeOptions.url === "/api/receiver/workspace" || request.routeOptions.url === "/api/events")) done(new Problem(503, "receiver-unreachable", "The demo receiver is unreachable."));
+		else done();
+	});
+	addRoutes(server, [...events.routes, route({
+		method: "GET",
+		path: WORKSPACE_PATH,
+		body: noBody,
+		handle: ({ session }) => {
+			if (session.deviceId === void 0 || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
+			if (scenario === "lost") loss ??= setTimeout(() => {
+				offline = true;
+				events.disconnect();
+			}, LOSS_DELAY).unref();
+			return receiverDemoWorkspace(scenario, context.data.now());
+		}
+	})]);
+}
+
 // server/listener/index.ts
 const BODY_LIMIT = 65536;
 const REQUEST_DEADLINE = 3e4;
@@ -6986,12 +7394,22 @@ function createServer(changes) {
 		}
 	});
 	const admin = changes.listener === "receiver-admin";
-	const page = addPages(server, parts.folder, info, admin ? "receiver-admin" : phone?.receiver ? "receiver" : parts.listener === "phone" ? "phone" : "pc");
+	const receiverDemo = !phone && !admin && parts.data.isDemo ? parts.data.receiverDemo : void 0;
+	const page = addPages(server, parts.folder, info, receiverDemo !== void 0 ? "receiver-demo" : admin ? "receiver-admin" : phone?.receiver ? "receiver" : parts.listener === "phone" ? "phone" : "pc");
 	const sendPage = admin ? (_request, reply) => reply.code(404).send() : page;
+	const demoSessions = { find: (token) => {
+		const session = parts.sessions.find(token);
+		return typeof session === "string" ? session : {
+			...session,
+			audience: "phone",
+			device: "Demo viewer",
+			deviceId: "demo-viewer"
+		};
+	} };
 	addChecks(server, {
 		address,
 		...phone ? { phone } : {},
-		sessions: admin ? changes.adminSessions : phone?.paired ?? parts.sessions,
+		sessions: receiverDemo !== void 0 ? demoSessions : admin ? changes.adminSessions : phone?.paired ?? parts.sessions,
 		control: parts.control,
 		stopping: () => parts.stop.stopping,
 		sendPage,
@@ -7017,7 +7435,13 @@ function createServer(changes) {
 			})
 		]);
 	} else if (changes.listener === "receiver-admin") addRoutes(server, [proof(parts, address), ...changes.routes]);
-	else addRoutes(server, routesOf(parts, address, info));
+	else if (receiverDemo !== void 0) {
+		addReceiverDemo(server, receiverDemo, {
+			...parts,
+			build: info.build
+		});
+		addRoutes(server, signIn(parts, address, info).routes);
+	} else addRoutes(server, routesOf(parts, address, info));
 	return server;
 }
 function routesOf(parts, address, info) {
@@ -7168,7 +7592,11 @@ async function startServer(options = {}) {
 			version,
 			runId: run
 		};
-		data = isDemo ? openDemoCore(about) : openDataCore({
+		const receiverDemo = isDemo ? readReceiverDemo(home) : void 0;
+		data = isDemo ? openDemoCore({
+			...about,
+			...receiverDemo === void 0 ? {} : { receiverDemo }
+		}) : openDataCore({
 			...about,
 			workerFile: options.workerFile ?? join(built, "worker.mjs"),
 			now
@@ -7240,4 +7668,4 @@ async function startServer(options = {}) {
 	}
 }
 
-export { isDemoHome as $, Identity as A, changeState as B, openLog as C, HOST as D, openDatabase as E, judge as F, nameOf as G, readState as H, removeInstalled as I, hasServerRecord as J, readBuild as K, messagesOf as L, randomText as M, readIdentity as N, isAnswered as O, installBuild as P, createDemoHome as Q, tryEach as R, noLog as S, DatabaseRefused as T, buildOf as U, hasFailed as V, hasCopy as W, receiverConfigured as X, readRecord as Y, writeRecord as Z, emptyBody as _, CombinedActivity as a, routeWithoutSession as b, SectionStore as c, findCheckout as d, removeDemoHome as et, planReader as f, storageRefusal as g, Refused as h, receivedProject as i, openIdentity as j, listenOnFreePort as k, Quota as l, checkAnswerable as m, startServer as n, consent as o, Inbox as p, RECEIVER_FILE as q, CleanStop as r, syncStatus as s, createServer as t, openEvents as u, noBody as v, Problem as w, codeOf as x, route as y, END_REASONS as z };
+export { createDemoHome as $, listenOnFreePort as A, END_REASONS as B, noLog as C, openDatabase as D, DatabaseRefused as E, installBuild as F, hasCopy as G, hasFailed as H, judge as I, RECEIVER_FILE as J, nameOf as K, removeInstalled as L, openIdentity as M, randomText as N, HOST as O, readIdentity as P, writeRecord as Q, messagesOf as R, codeOf as S, Problem as T, readState as U, changeState as V, buildOf as W, readRecord as X, hasServerRecord as Y, receiverConfigured as Z, storageRefusal as _, CombinedActivity as a, route as b, SectionStore as c, ReaderStore as d, isDemoHome as et, findCheckout as f, Refused as g, checkAnswerable as h, receivedProject as i, Identity as j, isAnswered as k, openEvents as l, Inbox as m, startServer as n, RECEIVER_DEMOS as nt, consent as o, planReader as p, readBuild as q, CleanStop as r, receiverDemoOf as rt, syncStatus as s, createServer as t, removeDemoHome as tt, Quota as u, emptyBody as v, openLog as w, routeWithoutSession as x, noBody as y, tryEach as z };

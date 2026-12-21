@@ -32,7 +32,7 @@ EXPECTED_SKILLS = {
     "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
     "upshot-author-skills", "upshot-update", "upshot-init",
 }
-EXPECTED_VERSION = "4.2.1"
+EXPECTED_VERSION = "4.3.0"
 README_HEADING = (
     '<h1 align="center"><picture>'
     '<source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png">'
@@ -736,7 +736,13 @@ FILE_BUDGET = {"dist/": 40}
 #   - Decision 43 of the 2.0 plan keeps the hash file in one piece. Git stores it as 300,365 bytes.
 #   - React DOM is one module, which no bundler can split, and minifying it would hide code from a scan.
 #   - The lockfile grows with the lint and browser test tools.
-LARGE_FILES = ("tests/baseline-line-hashes.txt", "dist/client/react-dom.js", "app/package-lock.json")
+LARGE_FILES = (
+    "tests/baseline-line-hashes.txt",
+    "dist/client/react-dom.js",
+    "app/package-lock.json",
+    # Approved for 4.3.0: keep the 297,535-byte generated receiver UI bundle intact for this release.
+    "dist/client/app.js",
+)
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 

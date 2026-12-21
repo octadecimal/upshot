@@ -1,14 +1,993 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as Popover, A as useIsConnected, At as isInside, B as useServer, Bt as phaseOf, Cn as describeReaderProblem, Ct as windowOf, Dn as windowName, Dt as earliestIn, E as useDataTime, F as useOverview, Fn as findVersion, Ft as workIn, G as Choice, Gt as isSession, H as clockTime, Hn as installWorker, Ht as DAY, I as useProgress, It as foldedTask, J as EmptyState, Jt as providerOf, K as Tab, Kt as lastNote, L as useProject, Lt as showsTasks, M as useLastContact, Mt as runningNow, N as useNow, Nt as timelineOf, O as useGeneral, Ot as flatSlices, P as useOldProjects, Pt as viewOf, Q as SaveStatus, Qt as waitingLabel, R as useProjects, Rt as isLongWait, S as startSignIn, Sn as bindingWindow, St as ticksIn, T as useConnection, Tt as rightNow, U as longDuration, Ut as MINUTE, Vn as PAGE, Vt as waitedFor, W as shortDuration, Wt as isRunning, X as Loading, Xt as timeOf, Y as ErrorState, Yt as spanOf, Zt as openQuestions, _ as useParameters, an as hasNoResult, at as ReplyMark, b as SignInGate, bt as concurrencyIn, c as Screen, ct as providerName, d as ConnectionButton, dt as Button, en as cluster, et as Dialog, f as ConnectionSheet, ft as IconButton, g as useIsPhone, gt as ConnectionProblem, h as linkTo, ht as Icon, i as sendWords, in as dismissRequestSchema, it as ProviderMark, j as useIsDemo, jt as previewLanes, k as useInbox, kt as isAtWork, l as ProjectFilter, m as PARENTS, mt as iconButtonClass, n as isSame, nn as CLOSED_BY_PERSON, nt as LiveDot, on as replyBodySchema, ot as StageMark, p as ConnectionStatus, pt as buttonClass, q as Tabs, qt as modelName, r as post, rn as closeRequestSchema, rt as Meter, sn as replySchema, st as isLow, t as needsYou, tn as milestonesIn, tt as Sheet, u as useFirstView, ut as Field, v as usePath, wn as poolState, wt as zoomedTo, xt as panned, yt as taskMachineLabel, z as useQuota, zt as phaseDuration } from "./base.js";
+import { $ as ErrorState, $t as providerOf, A as useGeneral, An as bindingWindow, At as rightNow, B as useProjects, Bt as workIn, C as startSignIn, Ct as taskMachineLabel, D as useConnection, Dt as ticksIn, Et as panned, F as useNow, Fn as windowName, Ft as isInside, Gt as phaseOf, H as useReceiverWorkspace, Ht as showsTasks, I as useOldProjects, It as previewLanes, J as shortDuration, Jn as sliceStateSchema, Jt as MINUTE, K as clockTime, Kt as waitedFor, L as useOverview, Lt as runningNow, M as useIsConnected, Mn as poolState, Mt as earliestIn, N as useIsDemo, Nt as flatSlices, O as useDataTime, Ot as windowOf, P as useLastContact, Pt as isAtWork, Q as EmptyState, Qt as modelName, R as useProgress, Rt as timelineOf, S as SignInGate, T as useReceiverSummaries, Tt as concurrencyIn, U as useServer, Un as findVersion, Ut as isLongWait, V as useQuota, Vt as foldedTask, Wt as phaseDuration, X as Tab, Xn as PAGE, Xt as isSession, Y as Choice, Yt as isRunning, Z as Tabs, Zn as installWorker, Zt as lastNote, _ as useIsPhone, _t as buttonClass, an as cluster, at as Sheet, bt as ConnectionProblem, c as Screen, cn as closeRequestSchema, ct as ProviderMark, d as ConnectionButton, dn as replyBodySchema, dt as isLow, en as spanOf, et as Loading, f as ConnectionSheet, fn as replySchema, ft as providerName, g as linkTo, gt as IconButton, h as isCompanionPath, ht as Button, i as sendWords, it as Dialog, j as useInbox, jn as describeReaderProblem, kt as zoomedTo, l as ProjectFilter, ln as dismissRequestSchema, lt as ReplyMark, m as RECEIVER_PARENTS, mt as Field, n as isSame, nn as openQuestions, nt as SaveStatus, on as milestonesIn, ot as LiveDot, p as ConnectionStatus, q as longDuration, qt as DAY, r as post, rn as waitingLabel, rt as Popover, sn as CLOSED_BY_PERSON, st as Meter, t as needsYou, tn as timeOf, u as useFirstView, un as hasNoResult, ut as StageMark, v as useParameters, vt as iconButtonClass, wt as RANGES$2, x as OpenCommand, y as usePath, yt as Icon, z as useProject, zt as viewOf } from "./base.js";
 import { r as require_react, t as require_client } from "./react-dom.js";
 import { a as Navigate, c as useLocation, d as Action, i as useSearchParams, l as useNavigate, n as ScrollRestoration, o as Outlet, r as createBrowserRouter, s as RouterProvider, t as Link, u as useNavigationType } from "./router.js";
 import { a as ReceiverAdmin, i as useCachedTime, n as RunningScreen, o as SettingsScreen, r as RunningTabs, t as RunningPanel } from "./settings.js";
-import { a as PlanScreen, i as BoardScreen, n as ListScreen, o as InsightsScreen, r as GraphScreen, t as PlansScreen } from "./plans.js";
 import { S as uuid, h as object, i as require_jsx_runtime, n as hookstate, r as useHookstate, s as array, u as int, v as string } from "./vendor.js";
-// client/needs-you/parts.tsx
-var import_client = require_client();
+import { a as PlanScreen, i as BoardScreen, n as ListScreen, o as InsightsScreen, r as GraphScreen, t as PlansScreen } from "./plans.js";
+// client/companion/activity.ts
 var import_react = __toESM(require_react(), 1);
+var import_client = require_client();
+function companionActivity(projects) {
+	const groups = projects.map((project) => ({
+		project,
+		tasks: project.tasks?.filter(isRunning) ?? [],
+		waits: project.sharing?.waits ?? [],
+		complete: project.state === "available" && project.activeCount.coverage === "complete"
+	}));
+	const reports = projects.flatMap((project) => project.sharing?.sources ?? []);
+	const sources = Array.from(Map.groupBy(reports, (row) => row.name).values(), (rows) => {
+		const newest = rows.reduce((latest, row) => (row.lastContact ?? 0) > (latest.lastContact ?? 0) ? row : latest);
+		const status = rows.every((row) => row.status === newest.status) ? newest.status : "partial coverage";
+		const lastRead = rows.reduce((latest, row) => Math.max(latest ?? 0, row.lastRead ?? 0) || null, null);
+		return {
+			...newest,
+			status,
+			lastRead
+		};
+	});
+	const complete = groups.length > 0 && groups.every((group) => group.complete);
+	return {
+		groups,
+		sources,
+		complete,
+		current: projects.some((project) => project.sharing?.activityCoverage === "complete" || project.sharing?.activityCoverage === "partial"),
+		count: complete ? groups.reduce((count, row) => count + row.tasks.length, 0) : null,
+		off: reports.length > 0 && reports.every((row) => row.status === "sharing off")
+	};
+}
+// client/companion/cards.tsx
 var import_jsx_runtime = require_jsx_runtime();
+var FEEDS = [
+	"plans",
+	"questions",
+	"quota"
+];
+var FEED_NAV = {
+	plans: {
+		path: "/companion/plans",
+		name: "Plans",
+		icon: "document"
+	},
+	questions: {
+		path: "/companion/needs-you",
+		name: "Needs you",
+		icon: "inbox"
+	},
+	quota: {
+		path: "/companion/quota",
+		name: "Quota",
+		icon: "gauge"
+	}
+};
+var EMPTY_FEED = {
+	plans: ["Plan summaries", "No shared plan summaries are available for this selection."],
+	questions: ["Questions", "No unexpired question snapshot is available. Current questions are unknown."],
+	quota: ["Quota readings", "No unexpired quota readings are available. Current capacity is unknown."]
+};
+function Jump({ to, project, children }) {
+	return import_jsx_runtime.jsxs(Link, {
+		className: "comp-jump",
+		to: linkTo(to, { project }),
+		children: [children, import_jsx_runtime.jsx(Icon, { name: "forward" })]
+	});
+}
+function FeedHeading({ feed, project, count }) {
+	const { path, name, icon } = FEED_NAV[feed];
+	return import_jsx_runtime.jsx("h2", { children: import_jsx_runtime.jsxs(Link, {
+		className: "comp-card-link",
+		to: linkTo(path, { project }),
+		children: [import_jsx_runtime.jsxs("span", {
+			className: "comp-line",
+			children: [
+				import_jsx_runtime.jsx(Icon, { name: icon }),
+				name,
+				count === void 0 || count === 0 ? null : import_jsx_runtime.jsx("span", {
+					className: "comp-badge",
+					children: count
+				})
+			]
+		}), import_jsx_runtime.jsx(Icon, { name: "forward" })]
+	}) });
+}
+function ReadOnly({ children, project }) {
+	return import_jsx_runtime.jsxs("aside", {
+		className: "comp-card comp-pad",
+		children: [
+			import_jsx_runtime.jsxs("h2", {
+				className: "comp-line",
+				children: [import_jsx_runtime.jsx(Icon, { name: "lock" }), "Read-only view"]
+			}),
+			import_jsx_runtime.jsx("p", {
+				className: "mt-2",
+				children
+			}),
+			import_jsx_runtime.jsx(Jump, {
+				to: "/companion/receiver",
+				project,
+				children: "View sharing status"
+			})
+		]
+	});
+}
+function Blank({ icon, title, children }) {
+	return import_jsx_runtime.jsxs("section", {
+		className: "comp-card comp-blank",
+		children: [
+			import_jsx_runtime.jsx(Icon, { name: icon }),
+			import_jsx_runtime.jsx("h2", { children: title }),
+			import_jsx_runtime.jsx("p", { children })
+		]
+	});
+}
+function Notice({ icon = "clock", title, children }) {
+	return import_jsx_runtime.jsxs("section", {
+		className: "comp-notice",
+		children: [import_jsx_runtime.jsx(Icon, { name: icon }), import_jsx_runtime.jsxs("div", { children: [import_jsx_runtime.jsx("h2", { children: title }), import_jsx_runtime.jsx("p", { children })] })]
+	});
+}
+function FeedEmpty({ feed, workspace, project }) {
+	const [name, message] = EMPTY_FEED[feed];
+	const off = workspace?.availability[feed] === "off";
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Blank, {
+		icon: off ? "lock" : FEED_NAV[feed].icon,
+		title: off ? `${name} are not shared` : `${name} unavailable`,
+		children: off ? "This feed requires its own permission. No saved copy is available to this viewer." : workspace === null ? "The receiver has not verified access to this feed." : message
+	}), import_jsx_runtime.jsx(Jump, {
+		to: "/companion/receiver",
+		project,
+		children: "View sharing status"
+	})] });
+}
+function SourceTime({ source, at, saved, now, refresh }) {
+	return import_jsx_runtime.jsxs("p", {
+		className: `comp-source ${saved ? "text-amber" : ""}`,
+		children: [import_jsx_runtime.jsx(Icon, { name: "clock" }), import_jsx_runtime.jsxs("span", { children: [
+			import_jsx_runtime.jsx("bdi", { children: source }),
+			" · ",
+			saved ? "Last known at" : "Read at",
+			" ",
+			clockTime(at, now),
+			refresh === "unknown" ? " · Refresh unknown" : null
+		] })]
+	});
+}
+function Questions({ reports, project, now, overview = false, badge }) {
+	return import_jsx_runtime.jsxs("section", {
+		className: "comp-card",
+		children: [overview ? import_jsx_runtime.jsx(FeedHeading, {
+			feed: "questions",
+			project,
+			count: badge
+		}) : null, import_jsx_runtime.jsx("div", {
+			className: overview ? "comp-sidebody" : "comp-pad",
+			children: import_jsx_runtime.jsx("div", {
+				className: "comp-divided",
+				children: reports.map(({ snapshot, name }, index) => import_jsx_runtime.jsxs("div", {
+					className: "comp-reading",
+					children: [
+						snapshot.questions.length === 0 ? import_jsx_runtime.jsx("p", { children: "No open questions in this snapshot." }) : import_jsx_runtime.jsx("ul", {
+							className: "comp-divided",
+							children: snapshot.questions.map((question) => import_jsx_runtime.jsxs("li", {
+								className: "comp-reading",
+								children: [
+									import_jsx_runtime.jsxs("p", {
+										className: "comp-small text-amber",
+										children: ["Open at last report · ", import_jsx_runtime.jsx("bdi", { children: name })]
+									}),
+									import_jsx_runtime.jsx("p", {
+										className: "comp-question",
+										children: question.text
+									}),
+									!overview && question.deadline !== null ? import_jsx_runtime.jsxs("p", {
+										className: "comp-small",
+										children: ["Due ", clockTime(question.deadline, now)]
+									}) : null
+								]
+							}, question.id))
+						}),
+						import_jsx_runtime.jsx(SourceTime, {
+							source: snapshot.source,
+							at: snapshot.lastRead,
+							saved: true,
+							now,
+							refresh: snapshot.refresh
+						}),
+						!overview && snapshot.questions.length > 0 ? import_jsx_runtime.jsxs("p", {
+							className: "comp-note",
+							children: [
+								"Open the original conversation on ",
+								import_jsx_runtime.jsx("bdi", { children: snapshot.source }),
+								" to check and reply."
+							]
+						}) : null
+					]
+				}, index))
+			})
+		})]
+	});
+}
+function Quota({ rows, project, overview = false, now }) {
+	const first = rows[0];
+	const commonSource = overview && first !== void 0 && rows.every((row) => row.source === first.source && row.lastRead === first.lastRead && row.refresh === first.refresh) ? first : null;
+	const commonWindow = first !== void 0 && rows.every((row) => row.window === first.window) ? first.window : null;
+	return import_jsx_runtime.jsxs("section", {
+		className: "comp-card",
+		children: [overview ? import_jsx_runtime.jsx(FeedHeading, {
+			feed: "quota",
+			project
+		}) : null, import_jsx_runtime.jsxs("div", {
+			className: overview ? "comp-sidebody" : "comp-pad",
+			children: [
+				import_jsx_runtime.jsxs("div", {
+					className: "comp-between label mb-3.5",
+					children: [import_jsx_runtime.jsxs("span", { children: ["Last known", commonWindow === null ? null : ` · ${commonWindow}`] }), import_jsx_runtime.jsx("span", { children: "Remaining" })]
+				}),
+				import_jsx_runtime.jsx("div", {
+					className: "comp-pools",
+					children: rows.map((row) => {
+						const provider = providerName(row.reading.provider);
+						const remaining = row.reading.remainingPercent;
+						return import_jsx_runtime.jsxs("div", {
+							className: "comp-pool",
+							children: [
+								import_jsx_runtime.jsxs("div", {
+									className: "comp-between",
+									children: [import_jsx_runtime.jsxs("b", { children: [provider, commonWindow !== null ? "" : ` · ${row.window}`] }), import_jsx_runtime.jsxs("span", {
+										className: "font-mono text-amber",
+										children: [remaining, "%"]
+									})]
+								}),
+								import_jsx_runtime.jsx("progress", {
+									className: "comp-meter",
+									"aria-label": `${provider} · ${row.window} remaining at last report`,
+									max: 100,
+									value: remaining
+								}),
+								!overview || row.reading.resetAt === null ? import_jsx_runtime.jsx("p", {
+									className: "comp-small",
+									children: row.reading.resetAt === null ? "Reset unknown" : `Reported reset · ${clockTime(row.reading.resetAt, now)}`
+								}) : null,
+								commonSource === null ? import_jsx_runtime.jsx(SourceTime, {
+									source: row.source,
+									at: row.lastRead,
+									saved: true,
+									now,
+									refresh: row.refresh
+								}) : null
+							]
+						}, `${row.pool}/${row.window}`);
+					})
+				}),
+				commonSource === null ? null : import_jsx_runtime.jsx("div", {
+					className: "mt-4",
+					children: import_jsx_runtime.jsx(SourceTime, {
+						source: commonSource.source,
+						at: commonSource.lastRead,
+						saved: true,
+						now,
+						refresh: commonSource.refresh
+					})
+				})
+			]
+		})]
+	});
+}
+// client/companion/index.tsx
+var RUNNING = {
+	path: "/companion",
+	name: "Running",
+	icon: "pulse"
+};
+var NAV = [RUNNING, ...Object.values(FEED_NAV)];
+var HEALTH = "/companion/receiver";
+var ROLE = {
+	Implementation: {
+		name: "Building",
+		icon: "build",
+		color: "text-mint"
+	},
+	Review: {
+		name: "Reviewing",
+		icon: "review",
+		color: "text-sky"
+	},
+	Planning: {
+		name: "Planning",
+		icon: "pencil",
+		color: "text-sub"
+	},
+	Session: {
+		name: "Session",
+		icon: "pulse",
+		color: "text-sub"
+	}
+};
+var WAIT = {
+	ci: "Waiting for CI",
+	approval: "Waiting for approval",
+	dependency: "Waiting for a dependency"
+};
+function Companion() {
+	const path = usePath();
+	const { project } = useParameters();
+	const view = path === HEALTH ? HEALTH : NAV.find((tab) => tab.path === path)?.path ?? RUNNING.path;
+	const connected = useIsConnected();
+	const connection = useConnection();
+	const overview = useOverview();
+	const projects = useProjects();
+	const summaries = useReceiverSummaries();
+	const workspace = useReceiverWorkspace();
+	const now = useNow();
+	const compact = useIsPhone();
+	const navigate = useNavigate();
+	const heading = import_react.useRef(null);
+	const main = import_react.useRef(null);
+	const previousView = import_react.useRef(view);
+	import_react.useEffect(() => {
+		if (previousView.current === view) return;
+		previousView.current = view;
+		main.current?.scrollTo(0, 0);
+		heading.current?.focus({ preventScroll: true });
+	}, [view]);
+	const ready = connected && overview !== null;
+	const listed = ready ? projects : [];
+	const chosen = listed.filter((row) => project === null || row.id === project);
+	const activity = companionActivity(chosen);
+	const allActivity = project === null ? activity : companionActivity(listed);
+	const unavailableSelection = ready && project !== null && !overview.data.projects.some((row) => row.id === project);
+	const snapshots = ready ? workspace?.snapshots ?? [] : [];
+	const plans = ready ? summaries.filter((row) => chosen.some((one) => one.id === row.project.id)) : [];
+	const questions = snapshots.flatMap((snapshot) => {
+		if (snapshot.kind !== "questions") return [];
+		const owner = chosen.find((row) => row.id === snapshot.project);
+		return owner === void 0 ? [] : [{
+			snapshot,
+			name: owner.name
+		}];
+	});
+	const quota = snapshots.filter((row) => row.kind === "quota");
+	const questionCount = questions.reduce((total, row) => total + row.snapshot.questions.length, 0);
+	const badge = activity.complete ? questionCount : void 0;
+	const prioritize = compact && !allActivity.current && questionCount > 0;
+	const offFeeds = FEEDS.filter((feed) => workspace?.availability[feed] === "off" && (feed !== "plans" || plans.every((row) => row.source === null)));
+	const activityOff = allActivity.off || listed.length === 0 && offFeeds.length === FEEDS.length;
+	const allOff = activityOff && offFeeds.length === FEEDS.length;
+	const full = linkTo("/plans", { project: ready && !unavailableSelection ? project : null });
+	const status = connected ? "Receiver online" : connection === "unreachable" ? "Receiver unreachable" : connection === "sign-in-needed" || connection === "signed-out" ? "Signed out" : connection === "connecting" || connection === "reconnecting" ? "Connecting to receiver" : "Receiver unavailable";
+	const title = view === HEALTH ? "Receiver" : NAV.find((tab) => tab.path === view)?.name ?? "Running";
+	const projectPicker = ready && !allOff && !unavailableSelection && (view === RUNNING.path && (activity.current || project !== null) || view === FEED_NAV.plans.path && (plans.some((row) => row.source !== null) || project !== null));
+	const subtitles = {
+		"/companion/plans": "Shared plan keys, slice IDs and states.",
+		"/companion/needs-you": "Questions shared by your computers.",
+		"/companion/quota": "Shared allowances and their observation times.",
+		"/companion/receiver": "Private connection · Paired viewer"
+	};
+	const nav = (compactNav) => import_jsx_runtime.jsx("nav", {
+		className: compactNav ? "comp-bottom" : "comp-upper",
+		"aria-label": "Workspace",
+		children: NAV.map((tab) => import_jsx_runtime.jsxs(Link, {
+			"aria-current": tab.path === view ? "page" : void 0,
+			to: linkTo(tab.path, { project }),
+			children: [
+				import_jsx_runtime.jsx(Icon, { name: tab.icon }),
+				tab.name,
+				tab.path === FEED_NAV.questions.path && badge ? import_jsx_runtime.jsx("span", {
+					className: "comp-badge",
+					"aria-label": `${String(badge)} shared ${badge === 1 ? "question" : "questions"}`,
+					children: badge
+				}) : null
+			]
+		}, tab.path))
+	});
+	let body;
+	if (!connected) {
+		const pending = connection === "connecting" || connection === "reconnecting";
+		body = import_jsx_runtime.jsx("div", {
+			className: "comp-offline",
+			children: import_jsx_runtime.jsx(Blank, {
+				icon: pending ? "clock" : "offline",
+				title: pending ? "Verifying viewer access" : connection === "unreachable" ? "Cannot reach the receiver" : status,
+				children: pending ? "Workspace data will appear after the receiver verifies this browser." : "Check your private connection. Computer status and saved workspace data cannot be verified from this browser."
+			})
+		});
+	} else if (!ready) body = import_jsx_runtime.jsx(Blank, {
+		icon: "clock",
+		title: "Waiting for reports",
+		children: "The receiver has connected. Workspace coverage is still unknown."
+	});
+	else if (view === HEALTH) body = import_jsx_runtime.jsx(ReceiverHealth, {
+		activity: allActivity,
+		activityOff,
+		offFeeds,
+		now,
+		workspace,
+		hasPlanSummary: summaries.some((row) => row.source !== null)
+	});
+	else if (allOff) body = import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Blank, {
+		icon: "lock",
+		title: "Sharing is off",
+		children: "The receiver is reachable. No activity or snapshots are shared with this viewer."
+	}), import_jsx_runtime.jsx("div", {
+		className: "comp-centered",
+		children: import_jsx_runtime.jsx(Jump, {
+			to: HEALTH,
+			project: null,
+			children: "View sharing status"
+		})
+	})] });
+	else if (unavailableSelection && view !== FEED_NAV.quota.path) body = import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Blank, {
+		icon: "document",
+		title: "Project unavailable",
+		children: "This project is no longer listed on the receiver."
+	}), import_jsx_runtime.jsx(Jump, {
+		to: view,
+		project: null,
+		children: "All projects"
+	})] });
+	else if (view === RUNNING.path) body = import_jsx_runtime.jsxs("div", {
+		className: "comp-grid",
+		children: [import_jsx_runtime.jsxs("div", {
+			className: "comp-column",
+			children: [
+				!activity.current ? import_jsx_runtime.jsx(Notice, {
+					icon: activity.off ? "lock" : "offline",
+					title: activity.off ? "Activity sharing is off" : "Current activity unknown",
+					children: activity.off ? "No activity is shared for this selection." : "No sources are reporting current activity for this selection. The receiver is online."
+				}) : import_jsx_runtime.jsx(Running$1, {
+					activity,
+					now
+				}),
+				prioritize ? import_jsx_runtime.jsx(Questions, {
+					reports: questions.filter((row) => row.snapshot.questions.length > 0),
+					project,
+					now,
+					overview: true
+				}) : null,
+				!activity.current && plans.some((row) => row.saved && row.plans.length > 0) ? import_jsx_runtime.jsxs("section", {
+					className: "comp-group",
+					children: [import_jsx_runtime.jsxs("div", {
+						className: "comp-between",
+						children: [import_jsx_runtime.jsx("h2", {
+							className: "label",
+							children: "Last known plans"
+						}), import_jsx_runtime.jsx(Jump, {
+							to: "/companion/plans",
+							project,
+							children: "View all slices"
+						})]
+					}), import_jsx_runtime.jsx(PlanCards, {
+						rows: plans.filter((row) => row.saved),
+						now,
+						overview: true
+					})]
+				}) : null
+			]
+		}), import_jsx_runtime.jsxs("aside", {
+			className: "comp-side",
+			"aria-label": "Workspace overview",
+			children: [
+				!prioritize && questions.length > 0 ? import_jsx_runtime.jsx(Questions, {
+					reports: questions,
+					project,
+					now,
+					overview: true,
+					...badge === void 0 ? {} : { badge }
+				}) : null,
+				!prioritize && questions.length === 0 && workspace?.availability.questions === "unknown" ? import_jsx_runtime.jsxs("section", {
+					className: "comp-card",
+					children: [import_jsx_runtime.jsx(FeedHeading, {
+						feed: "questions",
+						project
+					}), import_jsx_runtime.jsx("p", {
+						className: "comp-sidebody",
+						children: "No unexpired question snapshot is available. Current questions are unknown."
+					})]
+				}) : null,
+				quota.length > 0 ? import_jsx_runtime.jsx(Quota, {
+					rows: quota,
+					project,
+					now,
+					overview: true
+				}) : null,
+				offFeeds.length === 0 ? null : import_jsx_runtime.jsxs("section", {
+					className: "comp-card comp-pad",
+					children: [
+						import_jsx_runtime.jsxs("h2", {
+							className: "comp-line",
+							children: [import_jsx_runtime.jsx(Icon, { name: "lock" }), "Sharing off"]
+						}),
+						import_jsx_runtime.jsx("p", {
+							className: "mt-2",
+							children: offFeeds.map((feed) => FEED_NAV[feed].name).join(" · ")
+						}),
+						import_jsx_runtime.jsx("p", {
+							className: "comp-small mt-2",
+							children: "Each feed needs separate permission to save a copy on the receiver."
+						}),
+						import_jsx_runtime.jsx(Jump, {
+							to: HEALTH,
+							project,
+							children: "View sharing status"
+						})
+					]
+				})
+			]
+		})]
+	});
+	else if (view === FEED_NAV.plans.path) {
+		const hasSummary = plans.some((row) => row.status === "available");
+		const unavailable = plans.filter((row) => row.status === "read-failed" || hasSummary && row.status === "unavailable");
+		body = !hasSummary && unavailable.length === 0 ? import_jsx_runtime.jsx(FeedEmpty, {
+			feed: "plans",
+			workspace,
+			project
+		}) : import_jsx_runtime.jsxs("div", {
+			className: "comp-grid",
+			children: [import_jsx_runtime.jsxs("div", {
+				className: "comp-column",
+				children: [
+					hasSummary && plans.every((row) => row.status !== "available" || row.saved) ? import_jsx_runtime.jsx(Notice, {
+						title: "Last known plans",
+						children: "Plan states may have changed since the times shown."
+					}) : null,
+					import_jsx_runtime.jsx(PlanCards, {
+						rows: plans,
+						now
+					}),
+					unavailable.map(({ project, label }) => import_jsx_runtime.jsxs("section", {
+						className: "comp-card comp-pad",
+						children: [import_jsx_runtime.jsx(ProjectTitle, { project }), import_jsx_runtime.jsx("p", {
+							className: "comp-small",
+							children: label
+						})]
+					}, project.id)),
+					hasSummary && plans.every((row) => row.plans.length === 0) ? import_jsx_runtime.jsx(Blank, {
+						icon: "document",
+						title: "No shared plan keys",
+						children: "The available summaries contain no plan keys for this selection."
+					}) : null
+				]
+			}), import_jsx_runtime.jsx(ReadOnly, {
+				project,
+				children: "Only plan keys, slice IDs and states are shared. A slice marked in progress may have no running worker."
+			})]
+		});
+	} else if (view === FEED_NAV.questions.path) body = questions.length === 0 ? import_jsx_runtime.jsx(FeedEmpty, {
+		feed: "questions",
+		workspace,
+		project
+	}) : import_jsx_runtime.jsxs("div", {
+		className: "comp-grid",
+		children: [import_jsx_runtime.jsxs("div", {
+			className: "comp-column",
+			children: [!activity.current && questionCount > 0 ? import_jsx_runtime.jsx(Notice, {
+				title: "Last known questions",
+				children: "These questions may already have been answered."
+			}) : null, import_jsx_runtime.jsx(Questions, {
+				reports: questions,
+				project,
+				now
+			})]
+		}), import_jsx_runtime.jsx(ReadOnly, {
+			project,
+			children: "Only shared questions appear here. A wait for CI or approval alone does not create a question."
+		})]
+	});
+	else body = quota.length === 0 ? import_jsx_runtime.jsx(FeedEmpty, {
+		feed: "quota",
+		workspace,
+		project
+	}) : import_jsx_runtime.jsxs("div", {
+		className: "comp-grid",
+		children: [import_jsx_runtime.jsxs("div", {
+			className: "comp-column",
+			children: [!activity.current ? import_jsx_runtime.jsx(Notice, {
+				title: "Last known quota",
+				children: "These percentages may have changed. Current capacity is unknown."
+			}) : null, import_jsx_runtime.jsx(Quota, {
+				rows: quota,
+				project,
+				now
+			})]
+		}), import_jsx_runtime.jsx(ReadOnly, {
+			project,
+			children: "Each allowance shows its source and observation time. Provider settings stay on the source computer."
+		})]
+	});
+	return import_jsx_runtime.jsxs("div", {
+		className: "companion",
+		children: [
+			import_jsx_runtime.jsx("a", {
+				href: "#companion-title",
+				className: "comp-skip",
+				children: "Skip to the content"
+			}),
+			import_jsx_runtime.jsx("header", {
+				className: "comp-header",
+				children: import_jsx_runtime.jsxs("div", {
+					className: "comp-bar",
+					children: [
+						import_jsx_runtime.jsxs(Link, {
+							className: "comp-brand",
+							to: full,
+							"aria-label": "Upshot, full dashboard",
+							children: [import_jsx_runtime.jsxs("svg", {
+								"aria-hidden": "true",
+								viewBox: "0 0 512 512",
+								children: [import_jsx_runtime.jsx("path", {
+									d: "M152 214V306a104 104 0 0 0 208 0V236",
+									fill: "none",
+									stroke: "currentColor",
+									strokeWidth: "48",
+									strokeLinecap: "round"
+								}), import_jsx_runtime.jsx("circle", {
+									className: "fill-amber",
+									cx: "360",
+									cy: "132",
+									r: "54"
+								})]
+							}), "Upshot"]
+						}),
+						nav(false),
+						import_jsx_runtime.jsxs(Link, {
+							className: "comp-status",
+							"aria-current": view === HEALTH ? "page" : void 0,
+							to: linkTo(HEALTH, { project }),
+							children: [
+								import_jsx_runtime.jsx("span", {
+									className: `comp-dot ${connected ? "text-mint" : "text-rose"}`,
+									"aria-hidden": "true"
+								}),
+								status,
+								import_jsx_runtime.jsx(Icon, { name: "forward" })
+							]
+						})
+					]
+				})
+			}),
+			import_jsx_runtime.jsxs("main", {
+				className: "comp-main",
+				ref: main,
+				children: [
+					import_jsx_runtime.jsxs("div", {
+						className: "comp-heading",
+						children: [
+							import_jsx_runtime.jsxs("div", {
+								className: "comp-line",
+								children: [import_jsx_runtime.jsx("h1", {
+									id: "companion-title",
+									tabIndex: -1,
+									ref: heading,
+									children: title
+								}), view === RUNNING.path && activity.count !== null ? import_jsx_runtime.jsx("span", {
+									className: "comp-count",
+									"aria-label": `${String(activity.count)} running`,
+									children: activity.count
+								}) : null]
+							}),
+							projectPicker ? import_jsx_runtime.jsxs("select", {
+								className: "comp-filter",
+								"aria-label": "Filter by project",
+								value: project ?? "",
+								onChange: (event) => {
+									navigate(linkTo(view, { project: event.target.value || null }));
+								},
+								children: [import_jsx_runtime.jsx("option", {
+									value: "",
+									children: "All projects"
+								}), listed.map((row) => import_jsx_runtime.jsx("option", {
+									value: row.id,
+									children: row.name
+								}, row.id))]
+							}) : null,
+							ready && !allOff && !unavailableSelection ? view === RUNNING.path ? import_jsx_runtime.jsx(SourceSummary, {
+								sources: activity.sources,
+								now,
+								current: activity.current
+							}) : import_jsx_runtime.jsx("p", {
+								className: "comp-subtitle",
+								children: subtitles[view]
+							}) : null
+						]
+					}),
+					body,
+					import_jsx_runtime.jsxs("footer", {
+						className: "comp-footer",
+						children: [import_jsx_runtime.jsxs("span", {
+							className: "comp-line",
+							children: [import_jsx_runtime.jsx(Icon, { name: "lock" }), "Paired viewer · Read only"]
+						}), import_jsx_runtime.jsx(Jump, {
+							to: "/plans",
+							project: ready && !unavailableSelection ? project : null,
+							children: "Full dashboard"
+						})]
+					})
+				]
+			}),
+			nav(true)
+		]
+	});
+}
+function Machine({ name }) {
+	return import_jsx_runtime.jsxs("span", {
+		className: "comp-line comp-machine",
+		children: [import_jsx_runtime.jsx(Icon, { name: "computer" }), import_jsx_runtime.jsx("bdi", { children: name })]
+	});
+}
+function sourceStatus(source, now) {
+	if (source.status === "sharing off") return "Sharing off";
+	if (source.status === "current" || source.status === "incomplete report" || source.status === "partial coverage") {
+		const report = source.lastRead ?? source.lastContact;
+		const prefix = source.status === "current" ? "" : "Partial · ";
+		if (report === null) return `${prefix}Reporting`;
+		const age = Math.max(0, now - report);
+		const elapsed = age < 6e4 ? `${String(Math.floor(age / 1e3))}s` : shortDuration(age);
+		return `${prefix}${source.lastRead == null ? "Contact" : "Read"} ${elapsed} ago`;
+	}
+	return source.lastContact === null ? "No report" : `Last contact ${clockTime(source.lastContact, now)}`;
+}
+function SourceSummary({ sources, now, current }) {
+	const shown = sources.filter((row) => row.status !== "sharing off");
+	return shown.length === 0 ? null : import_jsx_runtime.jsxs("div", {
+		className: "comp-health",
+		children: [!current ? import_jsx_runtime.jsx("span", {
+			className: "comp-small comp-contact-label",
+			children: "Last contact"
+		}) : null, shown.map((row) => import_jsx_runtime.jsxs("div", {
+			className: "comp-computer",
+			children: [import_jsx_runtime.jsx(Machine, { name: row.name }), import_jsx_runtime.jsx("span", {
+				className: `comp-small ${current && row.status === "current" ? "" : "text-amber"}`,
+				children: !current && row.lastContact !== null ? clockTime(row.lastContact, now) : sourceStatus(row, now)
+			})]
+		}, row.name))]
+	});
+}
+function Running$1({ activity, now }) {
+	const waits = activity.groups.flatMap((row) => row.waits.map((wait) => ({
+		project: row.project,
+		wait
+	})));
+	const tasks = activity.groups.filter((row) => row.tasks.length > 0);
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		!activity.complete ? import_jsx_runtime.jsx(Notice, {
+			title: "Activity coverage is partial",
+			children: "The receiver shows verified reports. Some work may be missing."
+		}) : null,
+		tasks.length === 0 ? import_jsx_runtime.jsx(Blank, {
+			icon: "pulse",
+			title: activity.complete ? "Nothing is running" : "No running tasks were verified",
+			children: "Explicit waits appear separately."
+		}) : null,
+		tasks.map((row) => import_jsx_runtime.jsxs("section", {
+			className: "comp-card",
+			children: [import_jsx_runtime.jsxs("div", {
+				className: "comp-cap",
+				children: [import_jsx_runtime.jsx(ProjectTitle, { project: row.project }), row.complete ? import_jsx_runtime.jsxs("span", {
+					className: "comp-small",
+					children: [row.tasks.length, " running"]
+				}) : null]
+			}), import_jsx_runtime.jsx("ul", {
+				className: "comp-divided",
+				children: row.tasks.map((task) => import_jsx_runtime.jsx(WorkRow, {
+					task,
+					now
+				}, task.id))
+			})]
+		}, row.project.id)),
+		waits.length > 0 ? import_jsx_runtime.jsxs("section", {
+			className: "comp-group",
+			children: [import_jsx_runtime.jsxs("h2", {
+				className: "label",
+				children: ["Waiting", activity.complete ? ` · ${String(waits.length)}` : ""]
+			}), waits.map(({ project, wait }) => import_jsx_runtime.jsxs("div", {
+				className: "comp-card comp-wait",
+				children: [
+					import_jsx_runtime.jsx("span", {
+						className: "hatched",
+						"aria-hidden": "true"
+					}),
+					import_jsx_runtime.jsxs("div", { children: [import_jsx_runtime.jsxs("b", { children: [
+						import_jsx_runtime.jsx("bdi", { children: project.name }),
+						" · ",
+						import_jsx_runtime.jsx(Reference, { value: wait.sliceRef })
+					] }), import_jsx_runtime.jsx("p", {
+						className: "comp-small text-amber",
+						children: WAIT[wait.state]
+					})] }),
+					import_jsx_runtime.jsx(Machine, { name: wait.machine })
+				]
+			}, `${project.id}/${wait.id}`))]
+		}) : null
+	] });
+}
+function Reference({ value }) {
+	const split = value.lastIndexOf("/");
+	return split < 0 ? import_jsx_runtime.jsx("bdi", { children: value }) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("bdi", { children: value.slice(0, split) }), import_jsx_runtime.jsxs("span", {
+		className: "comp-ref",
+		children: ["#", value.slice(split + 1)]
+	})] });
+}
+function WorkRow({ task, now }) {
+	const role = ROLE[task.role];
+	const machine = taskMachineLabel(task);
+	return import_jsx_runtime.jsxs("li", {
+		className: "comp-row",
+		children: [
+			import_jsx_runtime.jsx("span", {
+				className: "comp-workname",
+				children: task.sliceRef === null ? import_jsx_runtime.jsx("bdi", { children: task.title }) : import_jsx_runtime.jsx(Reference, { value: task.sliceRef })
+			}),
+			import_jsx_runtime.jsxs("span", {
+				className: `comp-line comp-role ${role.color}`,
+				children: [import_jsx_runtime.jsx(Icon, { name: role.icon }), role.name]
+			}),
+			machine === null ? import_jsx_runtime.jsx("span", {
+				className: "comp-machine",
+				children: "Machine unknown"
+			}) : import_jsx_runtime.jsx(Machine, { name: machine }),
+			import_jsx_runtime.jsx("span", {
+				className: "comp-time",
+				children: task.startedAt === null ? "Start unknown" : shortDuration(Math.max(0, now - Date.parse(task.startedAt)))
+			})
+		]
+	});
+}
+function ProjectTitle({ project }) {
+	return import_jsx_runtime.jsxs("h2", {
+		className: "comp-line",
+		children: [import_jsx_runtime.jsx("span", {
+			className: "comp-symbol",
+			children: import_jsx_runtime.jsx(Icon, { name: "document" })
+		}), import_jsx_runtime.jsx("bdi", { children: project.name })]
+	});
+}
+function PlanCards({ rows, overview = false, now }) {
+	return rows.flatMap(({ project, plans, source, readAt, saved, refresh }) => plans.map((plan) => {
+		const merged = plan.slices.filter((row) => row.state === "merged").length;
+		const progress = plan.slices.filter((row) => row.state === "in progress").length;
+		const proposed = plan.slices.filter((row) => row.state === "proposed").length;
+		const tone = (state) => state === "merged" ? "text-mint" : state === "in progress" ? "text-sky" : "text-sub";
+		return import_jsx_runtime.jsxs("section", {
+			className: "comp-card comp-plan",
+			children: [
+				import_jsx_runtime.jsxs("div", {
+					className: "comp-between",
+					children: [import_jsx_runtime.jsx(ProjectTitle, { project }), import_jsx_runtime.jsxs("span", {
+						className: "comp-small",
+						children: [
+							merged,
+							" of ",
+							plan.slices.length,
+							" merged"
+						]
+					})]
+				}),
+				import_jsx_runtime.jsx("h3", { children: import_jsx_runtime.jsx("bdi", { children: plan.key }) }),
+				import_jsx_runtime.jsx("div", {
+					className: "comp-slice-bar",
+					"aria-hidden": "true",
+					children: plan.slices.map((slice) => import_jsx_runtime.jsx("i", { className: tone(slice.state) }, slice.id))
+				}),
+				import_jsx_runtime.jsxs("p", {
+					className: "comp-small",
+					children: [
+						progress,
+						" in progress · ",
+						proposed,
+						" proposed"
+					]
+				}),
+				source !== null && readAt !== null ? import_jsx_runtime.jsx(SourceTime, {
+					source,
+					at: readAt,
+					now,
+					saved,
+					refresh
+				}) : null,
+				!overview && plan.slices.length > 0 ? import_jsx_runtime.jsxs("details", { children: [import_jsx_runtime.jsx("summary", { children: "Slice states" }), import_jsx_runtime.jsx("ul", {
+					className: "comp-divided",
+					children: plan.slices.map((slice) => import_jsx_runtime.jsxs("li", {
+						className: "comp-between",
+						children: [import_jsx_runtime.jsxs("span", {
+							className: "font-mono",
+							children: ["#", slice.id]
+						}), import_jsx_runtime.jsx("span", {
+							className: `capitalize ${tone(slice.state)}`,
+							children: slice.state
+						})]
+					}, slice.id))
+				})] }) : null
+			]
+		}, `${project.id}/${plan.key}`);
+	}));
+}
+function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, hasPlanSummary }) {
+	const sources = activity.sources.filter((row) => row.status !== "sharing off");
+	return import_jsx_runtime.jsxs("div", {
+		className: "comp-grid",
+		children: [import_jsx_runtime.jsxs("div", {
+			className: "comp-column",
+			children: [
+				import_jsx_runtime.jsxs("section", {
+					className: "comp-card comp-pad",
+					children: [import_jsx_runtime.jsxs("h2", {
+						className: "comp-line",
+						children: [import_jsx_runtime.jsx(Icon, { name: "computer" }), "Private receiver"]
+					}), import_jsx_runtime.jsxs("dl", {
+						className: "comp-divided mt-2.5",
+						children: [
+							import_jsx_runtime.jsx(Status, {
+								label: "This browser",
+								children: import_jsx_runtime.jsx("span", {
+									className: "text-mint",
+									children: "Connected"
+								})
+							}),
+							import_jsx_runtime.jsx(Status, {
+								label: "Access",
+								children: "Read-only viewer"
+							}),
+							import_jsx_runtime.jsx(Status, {
+								label: "Network",
+								children: location.protocol === "https:" ? "Private HTTPS" : "Local HTTP"
+							})
+						]
+					})]
+				}),
+				import_jsx_runtime.jsxs("section", {
+					className: "comp-card comp-pad",
+					children: [import_jsx_runtime.jsx("h2", { children: "Source computers" }), sources.length === 0 ? import_jsx_runtime.jsx("p", {
+						className: "mt-2.5",
+						children: activityOff ? "Activity sharing is off." : "No source reports are available."
+					}) : import_jsx_runtime.jsx("dl", {
+						className: "comp-divided mt-2.5",
+						children: sources.map((row) => import_jsx_runtime.jsxs(Status, {
+							label: import_jsx_runtime.jsx(Machine, { name: row.name }),
+							children: [sourceStatus(row, now), row.lastRead != null && row.status !== "current" ? ` · Last read ${clockTime(row.lastRead, now)}` : ""]
+						}, row.name))
+					})]
+				}),
+				import_jsx_runtime.jsxs("section", {
+					className: "comp-card comp-pad",
+					children: [import_jsx_runtime.jsxs("h2", {
+						className: "comp-line",
+						children: [import_jsx_runtime.jsx(Icon, { name: "lock" }), "Receiver administration"]
+					}), import_jsx_runtime.jsx("p", {
+						className: "mt-2.5",
+						children: "Use the owner session through a verified SSH forward to manage paired viewers, machine grants and plan sources. Manage sharing on each PC in Settings → Machines."
+					})]
+				})
+			]
+		}), import_jsx_runtime.jsxs("aside", {
+			className: "comp-card comp-pad",
+			children: [
+				import_jsx_runtime.jsx("h2", { children: "Shared with this viewer" }),
+				import_jsx_runtime.jsxs("dl", {
+					className: "comp-divided mt-2.5",
+					children: [import_jsx_runtime.jsx(Status, {
+						label: "Activity",
+						children: activityOff ? "Off" : activity.complete ? "Live" : activity.current ? "Partial" : "No current reports"
+					}), FEEDS.map((feed) => import_jsx_runtime.jsx(Status, {
+						label: FEED_NAV[feed].name,
+						children: offFeeds.includes(feed) ? "Off" : workspace?.availability[feed] === "last-known" ? "Snapshot available" : feed === "plans" && hasPlanSummary ? "Summary available" : "Unknown"
+					}, feed))]
+				}),
+				import_jsx_runtime.jsx("p", {
+					className: "comp-note",
+					children: "Each optional feed has separate permission. Saved snapshots and live activity expire independently."
+				})
+			]
+		})]
+	});
+}
+function Status({ label, children }) {
+	return import_jsx_runtime.jsxs("div", {
+		className: "comp-between comp-info",
+		children: [import_jsx_runtime.jsx("dt", { children: label }), import_jsx_runtime.jsx("dd", { children })]
+	});
+}
+// client/needs-you/parts.tsx
 var HERE = PAGE.isPhoneListener ? {
 	server: "your PC",
 	place: "on this phone"
@@ -6069,6 +7048,278 @@ function SliceContent({ project, sliceRef }) {
 		})
 	] });
 }
+// client/timeline/receiver-rows.ts
+function receiverReports(project, snapshots, only) {
+	const live = project.state === "available" ? project.summary : void 0;
+	const saved = snapshots.find((row) => row.kind === "plans" && row.project === project.id);
+	const plans = live?.coverage === "available" ? live.plans : saved?.kind === "plans" ? saved.plans : [];
+	const planKeys = new Set(plans.map((plan) => plan.key));
+	const slices = new Set(plans.flatMap((plan) => plan.slices.map((slice) => plan.key + "/" + slice.id)));
+	const placement = (ref, planKey) => {
+		const plan = ref?.split("/")[0] ?? planKey?.slice(0, -3);
+		return {
+			plan: plan !== void 0 && planKeys.has(plan) ? plan : null,
+			slice: ref !== null && slices.has(ref) ? ref : null
+		};
+	};
+	const work = (project.tasks ?? []).filter((task) => task.active && task.evidence === "current").map((task) => {
+		const start = timeOf(task.startedAt);
+		const read = timeOf(task.reportedAt);
+		const at = isRunning(task) && start !== null && read !== null && start <= read ? start : null;
+		return {
+			kind: "work",
+			id: project.id + ":work:" + task.id,
+			task,
+			at,
+			...placement(task.sliceRef, task.planKey)
+		};
+	});
+	const waits = (project.sharing?.waits ?? []).map((wait) => ({
+		kind: "wait",
+		id: project.id + ":wait:" + wait.id,
+		wait,
+		at: wait.at,
+		...placement(wait.sliceRef, null)
+	}));
+	return [...work, ...waits].filter((row) => only === null || row.plan === null || row.plan === only);
+}
+// client/timeline/receiver.tsx
+var labels = {
+	"30m": "30 minutes",
+	"2h": "2 hours",
+	"6h": "6 hours",
+	"24h": "24 hours",
+	all: "All reported time"
+};
+var ranges = RANGES$2.map((value) => ({
+	value,
+	label: labels[value]
+}));
+function ReceiverReportTimeline() {
+	const { project, plan } = useParameters();
+	const projects = useProjects().filter((row) => project === null || row.id === project);
+	const overview = useOverview();
+	const connection = useConnection();
+	const workspace = useReceiverWorkspace();
+	const [selection, select] = useSelection();
+	const [range, setRange] = import_react.useState("30m");
+	const zone = useZone();
+	const isPhone = useIsPhone();
+	const panel = import_react.useRef(null);
+	const status = import_react.useRef(null);
+	const lastFocus = import_react.useRef(null);
+	const groups = projects.map((row) => ({
+		project: row,
+		reports: receiverReports(row, workspace?.snapshots ?? [], plan)
+	}));
+	const reports = groups.flatMap((row) => row.reports);
+	const selected = reports.find((row) => selection === `task:${row.id}`);
+	const canCheck = connection === "reconnecting" || connection === "unreachable" || overview?.data.projects.filter((row) => project === null || row.id === project).every((row) => projects.some((section) => section.id === row.id)) === true;
+	import_react.useEffect(() => {
+		if (canCheck && selection !== null && selected === void 0) {
+			if (document.activeElement === document.body && lastFocus.current?.isConnected === false) status.current?.focus();
+			select(null);
+		}
+	}, [
+		canCheck,
+		select,
+		selected,
+		selection
+	]);
+	const close = () => {
+		panel.current?.querySelector("button[data-report][aria-pressed=true]")?.focus();
+		select(null);
+	};
+	const coverage = projects.map((row) => row.sharing?.activityCoverage);
+	const activity = coverage.every((value) => value === void 0 || value === "unknown") ? "Activity unknown" : coverage.every((value) => value === "complete") ? "Current activity reports" : "Partial activity coverage";
+	const times = reports.flatMap((row) => row.at ?? []);
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex flex-col gap-3",
+		onFocusCapture: (event) => {
+			if (event.target instanceof HTMLElement) lastFocus.current = event.target;
+		},
+		children: [
+			import_jsx_runtime.jsxs("div", {
+				className: "flex flex-wrap items-baseline gap-x-3 gap-y-1",
+				children: [import_jsx_runtime.jsx("p", {
+					ref: status,
+					role: "status",
+					tabIndex: -1,
+					className: "font-semibold",
+					children: activity
+				}), import_jsx_runtime.jsx(Link, {
+					className: "text-sub underline underline-offset-2",
+					to: linkTo("/running", { project }),
+					children: "Running"
+				})]
+			}),
+			import_jsx_runtime.jsx("span", {
+				role: "status",
+				className: "sr-only",
+				children: selected === void 0 ? null : `${reportName(selected)} · ${machineOf(selected)}`
+			}),
+			reports.length === 0 ? import_jsx_runtime.jsx("p", {
+				className: "text-sub",
+				children: "No current work reports match this view."
+			}) : import_jsx_runtime.jsxs(MovingWindow, {
+				choice: {
+					range,
+					custom: null
+				},
+				starts: {
+					tasks: times,
+					others: []
+				},
+				className: "tl-beside",
+				children: [import_jsx_runtime.jsxs("section", {
+					ref: panel,
+					"aria-label": "Reported work",
+					className: "min-w-0 rounded-xl border border-edge bg-surface",
+					children: [
+						import_jsx_runtime.jsx("div", {
+							className: "border-b border-hair p-2",
+							children: import_jsx_runtime.jsx(Choice, {
+								label: "Range of time",
+								options: ranges,
+								value: range,
+								onChange: setRange
+							})
+						}),
+						import_jsx_runtime.jsx("div", {
+							className: "h-8 px-3",
+							children: import_jsx_runtime.jsx(AxisTimes, {
+								zone,
+								mostTicks: isPhone ? 4 : 8
+							})
+						}),
+						groups.filter((group) => group.reports.length > 0).map((group) => import_jsx_runtime.jsxs("section", {
+							className: "border-t border-hair px-3 py-2",
+							children: [import_jsx_runtime.jsx("h2", {
+								className: "break-words font-semibold",
+								children: group.project.name
+							}), [...Map.groupBy(group.reports, (row) => row.plan)].map(([name, rows]) => import_jsx_runtime.jsxs("div", {
+								className: "mt-2",
+								children: [import_jsx_runtime.jsx("h3", {
+									className: "break-all text-sm font-medium text-sub",
+									children: name ?? "Project-level reports"
+								}), [...Map.groupBy(rows, (row) => row.slice)].map(([slice, items]) => import_jsx_runtime.jsxs("div", { children: [slice === null ? null : import_jsx_runtime.jsx("h4", {
+									className: "mt-1 break-all text-compact text-sub",
+									children: slice
+								}), import_jsx_runtime.jsx("ul", { children: items.map((row) => import_jsx_runtime.jsx(ReportRow, {
+									row,
+									selected: row === selected,
+									onSelect: () => {
+										select(row === selected ? null : `task:${row.id}`);
+									}
+								}, row.id)) })] }, slice ?? ""))]
+							}, name ?? ""))]
+						}, group.project.id))
+					]
+				}), selected === void 0 ? null : import_jsx_runtime.jsx(ReportInspector, {
+					row: selected,
+					onClose: close
+				}, selected.id)]
+			})
+		]
+	});
+}
+function reportName(row) {
+	if (row.kind === "work") return row.task.title;
+	return row.wait.state === "ci" ? "Waiting for CI" : row.wait.state === "approval" ? "Waiting for approval" : "Waiting for a dependency";
+}
+function machineOf(row) {
+	return (row.kind === "wait" ? row.wait.machine : taskMachineLabel(row.task)) ?? "Reporting machine unknown";
+}
+function stateOf(row) {
+	if (row.kind === "wait") return "Reported wait";
+	if (isRunning(row.task)) return row.at === null ? "Running · Start time unknown" : "Running";
+	return row.task.state === "pending" || row.task.state === "reserved" ? "Queued" : "Reported activity";
+}
+function ReportRow({ row, selected, onSelect }) {
+	return import_jsx_runtime.jsxs("li", {
+		className: "border-b border-hair last:border-b-0",
+		children: [import_jsx_runtime.jsxs("button", {
+			className: "w-full min-h-11 rounded px-1 py-1 text-left hover:bg-panel aria-pressed:bg-panel",
+			type: "button",
+			"data-report": "",
+			"aria-pressed": selected,
+			onClick: onSelect,
+			children: [import_jsx_runtime.jsx("span", {
+				className: "block break-words text-sm font-medium",
+				children: reportName(row)
+			}), import_jsx_runtime.jsxs("span", {
+				className: "block break-words text-compact text-sub",
+				children: [
+					stateOf(row),
+					" · ",
+					import_jsx_runtime.jsx("bdi", { children: machineOf(row) })
+				]
+			})]
+		}), row.kind === "wait" ? import_jsx_runtime.jsx(WaitMark, { at: row.at }) : row.at === null ? null : import_jsx_runtime.jsx("div", {
+			className: "overflow-hidden",
+			children: import_jsx_runtime.jsx("div", {
+				className: "[&>.tl-lane]:h-5",
+				children: import_jsx_runtime.jsx(TaskLane, {
+					task: row.task,
+					mode: "status",
+					planColor: UNKNOWN_COLOR
+				})
+			})
+		})]
+	});
+}
+function WaitMark({ at }) {
+	const place = usePlace();
+	const inside = useMoving(({ window }) => at >= window.from && at <= window.to);
+	return import_jsx_runtime.jsx("div", {
+		"aria-hidden": "true",
+		className: "tl-lane h-5 overflow-hidden",
+		children: inside ? import_jsx_runtime.jsx("i", {
+			className: "tl-tick size-2 rounded-full bg-amber",
+			"data-wait-mark": "",
+			style: place.point(at)
+		}) : null
+	});
+}
+function ReportInspector({ row, onClose }) {
+	const rail = import_react.useRef(null);
+	const now = useNow();
+	const zone = useZone();
+	const read = row.kind === "work" ? timeOf(row.task.reportedAt) : null;
+	import_react.useEffect(() => {
+		rail.current?.focus();
+	}, []);
+	useEscape(rail, true, onClose);
+	return import_jsx_runtime.jsx("aside", {
+		ref: rail,
+		className: "tl-rail",
+		"aria-label": "Inspector",
+		tabIndex: -1,
+		children: import_jsx_runtime.jsx(Frame, {
+			title: reportName(row),
+			place: stateOf(row),
+			onClose,
+			children: import_jsx_runtime.jsxs(Facts, { children: [
+				import_jsx_runtime.jsx(Fact, {
+					name: "Machine",
+					children: import_jsx_runtime.jsx("bdi", { children: machineOf(row) })
+				}),
+				import_jsx_runtime.jsx(Fact, {
+					name: "Reference",
+					children: row.kind === "wait" ? row.wait.sliceRef : row.task.sliceRef ?? row.plan
+				}),
+				import_jsx_runtime.jsx(Fact, {
+					name: row.kind === "wait" ? "Wait reported at" : "Started",
+					children: row.at === null ? null : timeWords(row.at, now, zone)
+				}),
+				import_jsx_runtime.jsx(Fact, {
+					name: "Last read",
+					children: read === null ? null : timeWords(read, now, zone)
+				})
+			] })
+		})
+	});
+}
 // client/timeline/index.tsx
 function TimelineScreen() {
 	return useIsPhone() ? import_jsx_runtime.jsx(PhoneTimeline, {}) : import_jsx_runtime.jsx(Screen, {
@@ -6178,6 +7429,446 @@ function useRunningCount() {
 		isSome: verified > 0
 	};
 }
+// client/shell/receiver.tsx
+function OpenOnPC() {
+	const { project } = useParameters();
+	return import_jsx_runtime.jsx(Link, {
+		className: buttonClass("quiet") + " self-start",
+		to: linkTo("/open-on-pc", { project }),
+		children: "Open on this PC"
+	});
+}
+function OpenOnPCScreen() {
+	const { project } = useParameters();
+	return import_jsx_runtime.jsx(Screen, {
+		title: "Open on this PC",
+		children: import_jsx_runtime.jsxs("section", {
+			className: "max-w-3xl rounded-xl border border-edge bg-surface p-3.5",
+			children: [
+				import_jsx_runtime.jsx("h2", {
+					className: "font-semibold",
+					children: "Open the local dashboard"
+				}),
+				import_jsx_runtime.jsxs("p", {
+					className: "text-sub",
+					children: [
+						"On the PC that holds the original data, run ",
+						import_jsx_runtime.jsx(OpenCommand, {}),
+						". Select the project and view after the dashboard opens."
+					]
+				}),
+				import_jsx_runtime.jsx(Link, {
+					className: buttonClass("quiet") + " mt-2",
+					to: linkTo("/plans", { project }),
+					children: "Full dashboard"
+				})
+			]
+		})
+	});
+}
+function ReceiverTimeline() {
+	return import_jsx_runtime.jsx(Screen, {
+		title: "Timeline",
+		children: import_jsx_runtime.jsxs("div", {
+			className: "flex flex-col gap-3",
+			children: [import_jsx_runtime.jsxs("section", {
+				className: "flex flex-col items-start gap-1",
+				children: [
+					import_jsx_runtime.jsx("h2", {
+						className: "font-semibold",
+						children: "Timeline history is unavailable"
+					}),
+					import_jsx_runtime.jsx("p", {
+						className: "text-sub",
+						children: "See current reports and waits here. Open Timeline on the source PC for recorded history and milestones."
+					}),
+					import_jsx_runtime.jsx(OpenOnPC, {})
+				]
+			}), import_jsx_runtime.jsx(ReceiverReportTimeline, {})]
+		})
+	});
+}
+function ReceiverInsights() {
+	return import_jsx_runtime.jsx(Coverage, {
+		title: "Insights",
+		heading: "Insights are available on the source PC",
+		children: "Routing policy, learning and model history stay on the machine that recorded them."
+	});
+}
+function ReceiverSettings() {
+	const contact = useLastContact();
+	const now = useNow();
+	return import_jsx_runtime.jsxs(Coverage, {
+		title: "Settings",
+		heading: "Receiver health",
+		children: [
+			"Connected with read-only viewer access.",
+			contact === null ? null : ` Last contact ${clockTime(contact, now)}.`,
+			" Receiver administration uses the private owner channel."
+		]
+	});
+}
+function ReceiverNeedsYou() {
+	const { project } = useParameters();
+	const projects = useProjects();
+	const workspace = useReceiverWorkspace();
+	const now = useNow();
+	const snapshots = workspace?.snapshots.flatMap((row) => {
+		if (row.kind !== "questions" || project !== null && row.project !== project) return [];
+		const owner = projects.find((one) => one.id === row.project);
+		return owner ? [{
+			row,
+			owner
+		}] : [];
+	}) ?? [];
+	return import_jsx_runtime.jsx(Screen, {
+		title: "Needs you",
+		children: import_jsx_runtime.jsxs("div", {
+			className: "flex max-w-3xl flex-col gap-3",
+			children: [
+				snapshots.length === 0 ? import_jsx_runtime.jsx(EmptyState, {
+					icon: "inbox",
+					title: "No shared question reports",
+					children: availability(workspace?.availability.questions)
+				}) : null,
+				snapshots.map(({ row, owner }, index) => import_jsx_runtime.jsxs("section", {
+					className: "rounded-xl border border-edge bg-surface p-3.5",
+					children: [
+						import_jsx_runtime.jsx("h2", {
+							className: "font-semibold",
+							children: owner.name
+						}),
+						import_jsx_runtime.jsx(ReadAt, { row }),
+						row.questions.length === 0 ? import_jsx_runtime.jsx("p", {
+							className: "mt-1",
+							children: "No open questions in this snapshot."
+						}) : import_jsx_runtime.jsx("ul", {
+							className: "mt-1 space-y-2",
+							children: row.questions.map((question) => import_jsx_runtime.jsxs("li", {
+								className: "border-t border-hair pt-2",
+								children: [import_jsx_runtime.jsx("p", {
+									className: "break-words",
+									children: question.text
+								}), import_jsx_runtime.jsxs("p", {
+									className: "text-compact text-sub",
+									children: ["Open at last report", question.deadline === null ? null : ` · Due ${clockTime(question.deadline, now)}`]
+								})]
+							}, question.id))
+						})
+					]
+				}, index)),
+				import_jsx_runtime.jsx(OpenOnPC, {})
+			]
+		})
+	});
+}
+function ReceiverQuota() {
+	const workspace = useReceiverWorkspace();
+	const now = useNow();
+	const snapshots = workspace?.snapshots.filter((row) => row.kind === "quota") ?? [];
+	return import_jsx_runtime.jsx(Screen, {
+		title: "Quota",
+		children: import_jsx_runtime.jsxs("div", {
+			className: "flex max-w-3xl flex-col gap-3",
+			children: [
+				snapshots.length === 0 ? import_jsx_runtime.jsx(EmptyState, {
+					icon: "gauge",
+					title: "No shared quota readings",
+					children: availability(workspace?.availability.quota)
+				}) : null,
+				snapshots.map((row, index) => import_jsx_runtime.jsxs("section", {
+					className: "rounded-xl border border-edge bg-surface p-3.5",
+					children: [
+						import_jsx_runtime.jsxs("h2", {
+							className: "break-words font-semibold",
+							children: [
+								providerName(row.reading.provider),
+								" · ",
+								row.window
+							]
+						}),
+						import_jsx_runtime.jsxs("p", { children: [
+							import_jsx_runtime.jsxs("b", {
+								className: "font-mono",
+								children: [row.reading.remainingPercent, "%"]
+							}),
+							" left at last report · ",
+							import_jsx_runtime.jsx("span", { children: row.reading.resetAt === null ? "Reset unknown" : `Resets ${clockTime(row.reading.resetAt, now)}` })
+						] }),
+						import_jsx_runtime.jsx(ReadAt, { row })
+					]
+				}, index)),
+				import_jsx_runtime.jsx(OpenOnPC, {})
+			]
+		})
+	});
+}
+function ReadAt({ row }) {
+	const now = useNow();
+	return import_jsx_runtime.jsxs("p", {
+		className: "text-compact text-sub",
+		children: [
+			"Last known · ",
+			import_jsx_runtime.jsx("bdi", { children: row.source }),
+			" · Read ",
+			clockTime(row.lastRead, now),
+			row.refresh === "unknown" ? " · Refresh unknown" : null
+		]
+	});
+}
+function availability(state) {
+	if (state === "off") return "Sharing is off for this viewer.";
+	return "No permitted, unexpired data is available for this view.";
+}
+function Coverage({ title, heading, children }) {
+	return import_jsx_runtime.jsx(Screen, {
+		title,
+		children: import_jsx_runtime.jsxs("div", {
+			className: "flex max-w-3xl flex-col gap-3",
+			children: [import_jsx_runtime.jsx(EmptyState, {
+				icon: "computer",
+				title: heading,
+				children
+			}), import_jsx_runtime.jsx(OpenOnPC, {})]
+		})
+	});
+}
+// client/shell/receiver-plans.tsx
+function ReceiverPlanPicker({ buttonClass: picker, choiceClass }) {
+	const { project, plan, show, status } = useParameters();
+	const path = usePath();
+	const plans = useReceiverSummaries().find((row) => row.project.id === project)?.plans ?? [];
+	if (plans.length === 0) return import_jsx_runtime.jsx("span", {
+		className: "px-1.5 text-dim",
+		children: project === null ? "No project chosen" : "No shared plans"
+	});
+	const to = path === "/slice" || path === "/plans" ? "/plan" : path ?? "/plan";
+	const choices = [{
+		key: null,
+		label: "All plans"
+	}, ...plans.map((row) => ({
+		key: row.key,
+		label: row.key
+	}))];
+	return import_jsx_runtime.jsx(Popover, {
+		buttonClass: picker,
+		label: "Choose a plan",
+		button: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("span", {
+			className: "max-w-72 truncate compact:max-w-44",
+			children: plans.find((row) => row.key === plan)?.key ?? "All plans"
+		}), import_jsx_runtime.jsx(Icon, {
+			className: "size-3.5 text-dim",
+			name: "down"
+		})] }),
+		children: choices.map(({ key, label }) => import_jsx_runtime.jsx(Link, {
+			"aria-current": key === plan ? "true" : void 0,
+			className: choiceClass,
+			to: linkTo(to, {
+				project,
+				plan: key,
+				show,
+				status
+			}),
+			children: label
+		}, label))
+	});
+}
+var TITLES = new Map([
+	["/plans", "Plans"],
+	["/plan", "Plan"],
+	["/graph", "Graph"],
+	["/list", "List"],
+	["/board", "Board"],
+	["/slice", "Slice"]
+]);
+function ReceiverPlans() {
+	const path = usePath();
+	const { project, plan, slice, status, show } = useParameters();
+	const summaries = useReceiverSummaries().filter((row) => project === null || row.project.id === project);
+	const now = useNow();
+	const title = TITLES.get(path ?? "") ?? "Plans";
+	const selectedPlan = plan ?? (slice === null ? null : slice.split("/")[0] ?? null);
+	const matching = summaries.flatMap((summary) => summary.plans.filter((row) => selectedPlan === null || selectedPlan === row.key).map((row) => ({
+		...summary,
+		plan: row
+	})));
+	const slices = matching.flatMap(({ project: owner, plan: row }) => row.slices.map((item) => ({
+		owner,
+		plan: row.key,
+		slice: item,
+		sliceRef: `${row.key}/${item.id}`
+	})));
+	const inspected = path === "/slice" && project !== null ? slices.find((row) => row.sliceRef === slice) : void 0;
+	const isListing = path === "/list" || path === "/board";
+	const visible = slices.filter((row) => (status === null || row.slice.state === status) && (show === "merged" || status === "merged" || row.slice.state !== "merged"));
+	const states = path === "/board" ? sliceStateSchema.options.filter((state) => status === null || state === status) : [null];
+	return import_jsx_runtime.jsx(Screen, {
+		title,
+		children: import_jsx_runtime.jsxs("div", {
+			className: "flex max-w-5xl flex-col gap-3",
+			children: [
+				path === "/plan" ? import_jsx_runtime.jsx("p", {
+					className: "text-sub",
+					children: "The receiver has plan summaries. Open the local reader for plan text and comments."
+				}) : null,
+				path === "/graph" ? import_jsx_runtime.jsx("p", {
+					className: "text-sub",
+					children: "Dependency edges are unavailable here. Open Graph on the source PC."
+				}) : null,
+				summaries.map((row) => import_jsx_runtime.jsxs("p", {
+					className: "text-compact text-sub",
+					children: [
+						import_jsx_runtime.jsx("b", {
+							className: "text-ink",
+							children: row.project.name
+						}),
+						" · ",
+						row.label,
+						row.source === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" · ", import_jsx_runtime.jsx("bdi", { children: row.source })] }),
+						row.readAt === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" · Read ", clockTime(row.readAt, now)] })
+					]
+				}, row.project.id)),
+				isListing && matching.length > 0 ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(SliceFilters, {}), visible.length === 0 ? import_jsx_runtime.jsx("p", {
+					className: "text-sub",
+					children: "No shared slices match these filters."
+				}) : import_jsx_runtime.jsx("div", {
+					className: path === "/board" ? "flex gap-3 overflow-x-auto" : "",
+					children: states.map((state) => import_jsx_runtime.jsxs("section", {
+						className: path === "/board" ? "min-w-40 rounded-xl border border-edge bg-surface p-2.5" : "",
+						children: [state === null ? null : import_jsx_runtime.jsx("h2", {
+							className: "px-1 pb-2 font-semibold capitalize",
+							children: state
+						}), import_jsx_runtime.jsx("ul", {
+							className: "space-y-1",
+							children: visible.filter((row) => state === null || row.slice.state === state).map((row) => import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsx(SliceLink, { ...row }) }, row.owner.id + row.sliceRef))
+						})]
+					}, state ?? "all"))
+				})] }) : null,
+				path === "/slice" ? inspected === void 0 ? import_jsx_runtime.jsx(EmptyState, {
+					icon: "list",
+					title: "Slice summary unavailable",
+					children: "The selected slice has no current shared summary."
+				}) : import_jsx_runtime.jsx(SliceDetail, { ...inspected }) : null,
+				!isListing && path !== "/slice" ? matching.map((row) => import_jsx_runtime.jsxs("section", {
+					className: "rounded-xl border border-edge bg-surface p-3.5",
+					children: [
+						import_jsx_runtime.jsx("h2", {
+							className: "font-semibold",
+							children: import_jsx_runtime.jsx(Link, {
+								className: "break-all underline-offset-2 hover:underline",
+								to: linkTo("/list", {
+									project: row.project.id,
+									plan: row.plan.key
+								}),
+								children: row.plan.key
+							})
+						}),
+						import_jsx_runtime.jsxs("p", {
+							className: "text-compact text-sub",
+							children: [row.project.name, row.plan.state === null ? null : ` · ${row.plan.state}`]
+						}),
+						import_jsx_runtime.jsx("ul", {
+							className: "mt-2 space-y-1 empty:hidden",
+							children: row.plan.slices.map((item) => import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsx(SliceLink, {
+								owner: row.project,
+								plan: row.plan.key,
+								slice: item,
+								sliceRef: `${row.plan.key}/${item.id}`
+							}) }, item.id))
+						})
+					]
+				}, row.project.id + row.plan.key)) : null,
+				path !== "/slice" && matching.length === 0 ? import_jsx_runtime.jsx(EmptyState, {
+					icon: "document",
+					title: "No shared plans",
+					children: "The receiver has no plan summary for this selection."
+				}) : null,
+				import_jsx_runtime.jsx(OpenOnPC, {})
+			]
+		})
+	});
+}
+function SliceFilters() {
+	const { project, plan, show, status } = useParameters();
+	const path = usePath() === "/board" ? "/board" : "/list";
+	const choice = (selected) => buttonClass(selected ? "primary" : "quiet");
+	return import_jsx_runtime.jsxs("nav", {
+		"aria-label": "Slice filters",
+		className: "flex flex-wrap gap-1",
+		children: [[null, ...sliceStateSchema.options].map((state) => import_jsx_runtime.jsx(Link, {
+			"aria-current": status === state ? "true" : void 0,
+			className: `${choice(status === state)} capitalize`,
+			to: linkTo(path, {
+				project,
+				plan,
+				show,
+				status: state
+			}),
+			children: state ?? "All states"
+		}, state ?? "all")), import_jsx_runtime.jsx(Link, {
+			className: choice(show === "merged"),
+			to: linkTo(path, {
+				project,
+				plan,
+				show: show === "merged" ? "open" : "merged",
+				status
+			}),
+			children: show === "merged" ? "Hide merged" : "Include merged"
+		})]
+	});
+}
+function SliceLink({ owner, plan, slice, sliceRef }) {
+	return import_jsx_runtime.jsxs(Link, {
+		className: "flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-edge bg-panel px-2.5 py-2 hover:border-edge-strong",
+		to: linkTo("/slice", {
+			project: owner.id,
+			plan,
+			slice: sliceRef
+		}),
+		children: [import_jsx_runtime.jsx("span", {
+			className: "min-w-0 break-all font-mono text-sm",
+			children: sliceRef
+		}), import_jsx_runtime.jsx("span", {
+			className: "text-compact capitalize text-sub",
+			children: slice.state
+		})]
+	});
+}
+function SliceDetail({ owner, slice, sliceRef }) {
+	const tasks = owner.tasks?.filter((row) => row.sliceRef === sliceRef && isRunning(row)) ?? [];
+	const waits = owner.sharing?.waits.filter((row) => row.sliceRef === sliceRef) ?? [];
+	return import_jsx_runtime.jsxs("section", {
+		className: "rounded-xl border border-edge bg-surface p-3.5",
+		children: [
+			import_jsx_runtime.jsx("h2", {
+				className: "font-semibold",
+				children: sliceRef
+			}),
+			import_jsx_runtime.jsxs("p", {
+				className: "text-sub",
+				children: [
+					owner.name,
+					" · ",
+					slice.state
+				]
+			}),
+			import_jsx_runtime.jsxs("ul", {
+				className: "my-2 space-y-1 empty:hidden",
+				children: [tasks.map((task) => import_jsx_runtime.jsxs("li", { children: [task.title, taskMachineLabel(task) === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" · ", import_jsx_runtime.jsx("bdi", { children: taskMachineLabel(task) })] })] }, task.id)), waits.map((wait) => import_jsx_runtime.jsxs("li", { children: [
+					"Waiting for ",
+					wait.state === "dependency" ? "a dependency" : wait.state === "ci" ? "CI" : "approval",
+					" · ",
+					import_jsx_runtime.jsx("bdi", { children: wait.machine })
+				] }, wait.id))]
+			}),
+			import_jsx_runtime.jsx(Link, {
+				className: buttonClass("quiet"),
+				to: linkTo("/running", { project: owner.id }),
+				children: "View running work"
+			})
+		]
+	});
+}
 // client/shell/desktop-bar.tsx
 var VIEWS = [
 	["/plan", "Plan"],
@@ -6186,18 +7877,20 @@ var VIEWS = [
 	["/graph", "Graph"],
 	["/timeline", "Timeline"]
 ];
-function DesktopBar() {
+function DesktopBar({ hasCompanion }) {
 	const path = usePath();
 	const server = useServer();
 	const { project, plan, worktree, slice, show, status, item } = useParameters();
 	const place = {
 		project,
 		plan,
-		worktree,
+		worktree: PAGE.isReceiver ? null : worktree,
 		slice,
 		show,
 		status
 	};
+	const viewerLink = (to) => linkTo(to, { project });
+	const showPlanPicker = !PAGE.isReceiver || path === "/plans" || path === "/slice" || VIEWS.some(([view]) => view === path);
 	return import_jsx_runtime.jsxs("header", {
 		className: "flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-surface px-3.5 py-1.5 compact:gap-x-1 compact:px-2.5",
 		children: [
@@ -6241,15 +7934,14 @@ function DesktopBar() {
 			import_jsx_runtime.jsxs("nav", {
 				"aria-label": "Project and plan",
 				className: "flex min-w-0 items-center gap-1",
-				children: [
-					import_jsx_runtime.jsx(ProjectPicker, {}),
-					import_jsx_runtime.jsx("span", {
-						"aria-hidden": "true",
-						className: "text-dim",
-						children: "/"
-					}),
-					import_jsx_runtime.jsx(PlanPicker, {})
-				]
+				children: [import_jsx_runtime.jsx(ProjectPicker, {}), showPlanPicker ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("span", {
+					"aria-hidden": "true",
+					className: "text-dim",
+					children: "/"
+				}), PAGE.isReceiver ? import_jsx_runtime.jsx(ReceiverPlanPicker, {
+					buttonClass: picker,
+					choiceClass: choice
+				}) : import_jsx_runtime.jsx(PlanPicker, {})] }) : null]
 			}),
 			import_jsx_runtime.jsx(Tabs, {
 				label: "Views",
@@ -6265,16 +7957,39 @@ function DesktopBar() {
 			import_jsx_runtime.jsxs("div", {
 				className: "ml-auto flex flex-wrap items-center gap-2 compact:gap-1",
 				children: [
-					import_jsx_runtime.jsx(NeedsYouLink, { isCurrent: path === "/needs-you" }),
-					import_jsx_runtime.jsx(Running, {}),
-					import_jsx_runtime.jsx(Capacity, {}),
+					PAGE.isReceiver ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+						import_jsx_runtime.jsx(Tab, {
+							isCurrent: path === "/needs-you",
+							to: viewerLink("/needs-you"),
+							children: "Needs you"
+						}),
+						import_jsx_runtime.jsx(Tab, {
+							isCurrent: path === "/running",
+							to: viewerLink("/running"),
+							children: "Running"
+						}),
+						import_jsx_runtime.jsx(Tab, {
+							isCurrent: path === "/quota",
+							to: viewerLink("/quota"),
+							children: "Quota"
+						}),
+						hasCompanion ? import_jsx_runtime.jsx(Tab, {
+							isCurrent: false,
+							to: viewerLink("/companion"),
+							children: "Companion"
+						}) : null
+					] }) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+						import_jsx_runtime.jsx(NeedsYouLink, { isCurrent: path === "/needs-you" }),
+						import_jsx_runtime.jsx(Running, {}),
+						import_jsx_runtime.jsx(Capacity, {})
+					] }),
 					import_jsx_runtime.jsx(ConnectionButton, {}),
 					import_jsx_runtime.jsx(Link, {
 						"aria-current": path === "/insights" ? "page" : void 0,
 						"aria-label": "Insights",
 						className: iconButtonClass,
 						title: "Insights",
-						to: "/insights",
+						to: PAGE.isReceiver ? viewerLink("/insights") : "/insights",
 						children: import_jsx_runtime.jsx(Icon, { name: "insights" })
 					}),
 					import_jsx_runtime.jsx(Link, {
@@ -6282,7 +7997,7 @@ function DesktopBar() {
 						"aria-label": "Settings",
 						className: iconButtonClass,
 						title: "Settings",
-						to: "/settings",
+						to: PAGE.isReceiver ? viewerLink("/settings") : "/settings",
 						children: import_jsx_runtime.jsx(Icon, { name: "settings" })
 					})
 				]
@@ -6295,11 +8010,13 @@ var picker = "inline-flex min-h-7.5 min-w-0 items-center gap-1 rounded-lg border
 var choice = "flex min-h-8 items-center gap-2 rounded-lg px-2 text-compact text-sub hover:bg-hover hover:text-ink aria-[current=true]:bg-mint/10 aria-[current=true]:font-semibold aria-[current=true]:text-mint";
 function ProjectPicker() {
 	const overview = useOverview();
+	const path = usePath();
 	const view = useView();
 	const first = useFirstView();
-	const { project } = useParameters();
+	const { project, show, status } = useParameters();
 	const projects = overview?.data.projects ?? [];
 	const name = projects.find(({ id }) => id === project)?.name ?? "All projects";
+	const destination = PAGE.isReceiver ? path === "/slice" ? "/list" : path ?? "/plans" : view ?? first;
 	return import_jsx_runtime.jsxs(Popover, {
 		button: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 			import_jsx_runtime.jsx("span", {
@@ -6321,12 +8038,19 @@ function ProjectPicker() {
 		children: [import_jsx_runtime.jsx(Link, {
 			"aria-current": project === null ? "true" : void 0,
 			className: choice,
-			to: "/plans",
+			to: PAGE.isReceiver ? linkTo(destination, {
+				show,
+				status
+			}) : "/plans",
 			children: "All projects"
 		}), projects.map(({ id, name: one }) => import_jsx_runtime.jsx(Link, {
 			"aria-current": id === project ? "true" : void 0,
 			className: choice,
-			to: linkTo(view ?? first, { project: id }),
+			to: linkTo(destination, PAGE.isReceiver ? {
+				project: id,
+				show,
+				status
+			} : { project: id }),
 			children: one
 		}, id))]
 	});
@@ -6484,7 +8208,7 @@ function PhoneTabs() {
 	const quota = useQuota();
 	const needs = inbox === null ? 0 : needsYou(inbox.data, projects).count;
 	const isUsedUp = quota?.data.pools.some((pool) => bindingWindow(pool)?.remaining === 0) ?? false;
-	if (path === null || PARENTS[path] !== null) return null;
+	if (path === null || RECEIVER_PARENTS[path] !== null) return null;
 	return import_jsx_runtime.jsxs("nav", {
 		"aria-label": "Main",
 		className: "sticky bottom-0 z-10 grid grid-cols-4 border-t border-edge bg-surface pb-[env(safe-area-inset-bottom)]",
@@ -6557,6 +8281,44 @@ function Badge({ className, children }) {
 		children
 	});
 }
+// client/shell/index.tsx
+var SCREENS = {
+	"/needs-you": NeedsYouScreen,
+	"/question": QuestionScreen,
+	"/replies": RepliesScreen,
+	"/running": RunningScreen,
+	"/timeline": TimelineScreen,
+	"/plans": PlansScreen,
+	"/plan": PlanScreen,
+	"/slice": SliceScreen,
+	"/list": ListScreen,
+	"/board": BoardScreen,
+	"/graph": GraphScreen,
+	"/quota": QuotaScreen,
+	"/insights": InsightsScreen,
+	"/settings": SettingsScreen
+};
+var RECEIVER_SCREENS = {
+	"/needs-you": ReceiverNeedsYou,
+	"/running": RunningScreen,
+	"/timeline": ReceiverTimeline,
+	"/plans": ReceiverPlans,
+	"/plan": ReceiverPlans,
+	"/slice": ReceiverPlans,
+	"/list": ReceiverPlans,
+	"/board": ReceiverPlans,
+	"/graph": ReceiverPlans,
+	"/quota": ReceiverQuota,
+	"/insights": ReceiverInsights,
+	"/settings": ReceiverSettings,
+	"/open-on-pc": OpenOnPCScreen,
+	"/companion": Companion,
+	"/companion/running": Companion,
+	"/companion/plans": Companion,
+	"/companion/needs-you": Companion,
+	"/companion/quota": Companion,
+	"/companion/receiver": Companion
+};
 var routes = [{
 	path: "/",
 	Component: Shell,
@@ -6566,22 +8328,10 @@ var routes = [{
 			index: true,
 			Component: FirstScreen
 		},
-		...Object.entries({
-			"/needs-you": NeedsYouScreen,
-			"/question": QuestionScreen,
-			"/replies": RepliesScreen,
-			"/running": RunningScreen,
-			"/timeline": TimelineScreen,
-			"/plans": PlansScreen,
-			"/plan": PlanScreen,
-			"/slice": SliceScreen,
-			"/list": ListScreen,
-			"/board": BoardScreen,
-			"/graph": GraphScreen,
-			"/quota": QuotaScreen,
-			"/insights": InsightsScreen,
-			"/settings": SettingsScreen
-		}).map(([path, Component]) => ({
+		...PAGE.isReceiver ? Object.keys(RECEIVER_PARENTS).map((path) => ({
+			path,
+			Component: BoundReceiverScreen
+		})) : Object.entries(SCREENS).map(([path, Component]) => ({
 			path,
 			Component
 		})),
@@ -6591,31 +8341,41 @@ var routes = [{
 		}
 	]
 }];
+function BoundReceiverScreen() {
+	const path = usePath();
+	if (path === null) return import_jsx_runtime.jsx(UnknownAddress, {});
+	const Component = RECEIVER_SCREENS[path];
+	if (Component) return import_jsx_runtime.jsx(Component, {});
+	return import_jsx_runtime.jsx(OpenOnPCScreen, {});
+}
 function Shell() {
 	const isPhone = useIsPhone();
+	const path = usePath();
 	const rememberLink = useFocusAfterNavigation();
-	return import_jsx_runtime.jsxs("div", {
-		className: "flex min-h-dvh flex-col",
-		onClickCapture: rememberLink,
-		children: [
-			isPhone || PAGE.isReceiver ? null : import_jsx_runtime.jsx(DesktopBar, {}),
-			import_jsx_runtime.jsx(Content, {}),
-			isPhone ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [PAGE.isReceiver ? null : import_jsx_runtime.jsx(PhoneTabs, {}), import_jsx_runtime.jsx(ConnectionSheet, {})] }) : null,
-			import_jsx_runtime.jsx(ConnectionStatus, {}),
-			import_jsx_runtime.jsx(ScrollRestoration, { storageKey: "upshot.scroll" })
-		]
+	const companion = PAGE.isReceiver && isCompanionPath(path);
+	const showBar = PAGE.isReceiver ? !companion : !isPhone;
+	return import_jsx_runtime.jsx(SignInGate, {
+		keepReceiverShell: companion,
+		children: import_jsx_runtime.jsxs("div", {
+			className: "flex min-h-dvh flex-col",
+			onClickCapture: rememberLink,
+			children: [
+				showBar ? import_jsx_runtime.jsx(DesktopBar, { hasCompanion: PAGE.isReceiver }) : null,
+				import_jsx_runtime.jsx(Content, {}),
+				isPhone ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [PAGE.isReceiver ? null : import_jsx_runtime.jsx(PhoneTabs, {}), import_jsx_runtime.jsx(ConnectionSheet, {})] }) : null,
+				import_jsx_runtime.jsx(ConnectionStatus, {}),
+				import_jsx_runtime.jsx(ScrollRestoration, { storageKey: "upshot.scroll" })
+			]
+		})
 	});
 }
 function Content() {
 	const progress = useProgress();
 	const overview = useOverview();
 	const { project } = useParameters();
+	const path = usePath();
 	const { pathname } = useLocation();
-	if (PAGE.isReceiver && pathname !== "/running") return import_jsx_runtime.jsx(Navigate, {
-		replace: true,
-		to: "/running"
-	});
-	if (pathname === "/") return import_jsx_runtime.jsx(Outlet, {});
+	if (pathname === "/" || PAGE.isReceiver && isCompanionPath(path)) return import_jsx_runtime.jsx(Outlet, {});
 	if (progress === "loading") return import_jsx_runtime.jsxs("main", {
 		className: "flex-1",
 		children: [import_jsx_runtime.jsx("h1", {
@@ -6638,9 +8398,16 @@ function Content() {
 	return import_jsx_runtime.jsx(Outlet, {});
 }
 function FirstScreen() {
+	const isPhone = useIsPhone();
+	const { search, hash } = useLocation();
+	const pathname = PAGE.isReceiver ? "/plans" : isPhone ? "/needs-you" : "/plans";
 	return import_jsx_runtime.jsx(Navigate, {
 		replace: true,
-		to: useIsPhone() ? "/needs-you" : "/plans"
+		to: PAGE.isReceiver ? {
+			pathname,
+			search,
+			hash
+		} : pathname
 	});
 }
 function UnknownAddress() {
@@ -6688,5 +8455,5 @@ else {
 	startSignIn();
 	installWorker();
 	const router = createBrowserRouter(routes);
-	app.render(import_jsx_runtime.jsx(import_react.StrictMode, { children: import_jsx_runtime.jsx(SignInGate, { children: import_jsx_runtime.jsx(RouterProvider, { router }) }) }));
+	app.render(import_jsx_runtime.jsx(import_react.StrictMode, { children: import_jsx_runtime.jsx(RouterProvider, { router }) }));
 }
