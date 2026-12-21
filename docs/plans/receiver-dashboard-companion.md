@@ -16,15 +16,15 @@ read and what is missing.
 ## Why
 
 [Cross-machine activity](cross-machine-activity.md) already combines reports.
-The [receiver view](../../app/server/receiver/view.ts) starts without a
+The `app/server/receiver/view.ts` starts without a
 checkout, plan versions, dependency edges or milestones. It joins current
-work and waits, plus an optional summary. The [shell](../../app/client/shell/index.tsx)
+work and waits, plus an optional summary. The `app/client/shell/index.tsx`
 hides the desktop bar on this listener and redirects every route to Running.
 Pointing another name at it today would still lose the route to Timeline.
 
-The [summary contract](../../app/shared/plan-summary.ts) permits keys and
+The `app/shared/plan-summary.ts` permits keys and
 states for one selected source. Its in-memory tree clears on a failed read
-or after one minute. [Activity](../../app/shared/activity-report.ts) can
+or after one minute. `app/shared/activity-report.ts` can
 supply a current assignment with a start time, or a sample without one.
 Neither feed supplies a historical task log, question text or quota windows.
 A desktop layout alone cannot close those gaps.
@@ -200,7 +200,7 @@ deadlines and reasons for missing data (Decisions 4–7).
   contact. Enforce the original deadline meanwhile. Clear viewer state on
   sign-out or removal without deleting another viewer's authorized data.
 - Enforce a receiver-specific exclusion in
-  [saved.ts](../../app/client/data/saved.ts). Its `listData` filter strips
+  `app/client/data/saved.ts`. Its `listData` filter strips
   short summaries but otherwise permits project, inbox and quota data in
   `localStorage`. Skip both restoration and saving of receiver workspace
   data, delete legacy receiver copies of `upshot.last-data` before first
@@ -427,8 +427,8 @@ Slice 1's viewer contract with synthetic sources and a controlled clock
 and choose a receiver example from the demo. Keep the existing combined
 PC example available.
 
-- Extend [demo scenarios](../../app/demo/index.ts) and the
-  [demo server](../../app/server/data/demo.ts) with a demo-only selector.
+- Extend `app/demo/index.ts` and the
+  `app/server/data/demo.ts` with a demo-only selector.
   Supply a synthetic paired viewer and the same read-only rendering mode,
   stream states and expiry semantics as the private receiver. Never select
   this mode from an untrusted URL on a live server.
@@ -454,7 +454,7 @@ show current reports and their time coverage (Decisions 1, 4 and 5).
 reported work. The page identifies missing history and points to the
 appropriate PC for fuller records.
 
-- Use [combined evidence](../../app/server/snapshots/sharing.ts) and the
+- Use `app/server/snapshots/sharing.ts` and the
   existing Timeline selection, time window and inspector components. Group by
   exact project, plan and slice where possible. Keep unmatched work visible
   at project level. Preserve concurrent workers and separate explicit waits.
