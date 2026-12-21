@@ -8,6 +8,7 @@ All notable changes to Upshot are documented in this file.
 
 - **Cross-machine activity (#302, #303, #304, #306).** Combine live work on paired machines, manage sharing in Machines settings, and revoke access when needed.
 - **Private receiver hosting and plan summaries (#305, #309, #311).** Host combined activity on a private VPS, opt in to sharing plan summaries, and manage viewers and plan sources.
+- **Private receiver setup with systemd (#308).** Install the receiver as a socket-activated service under a dedicated account. The [setup and rollback guide](docs/receiver-systemd.md) documents the isolated Linux acceptance checks, including a cold boot of the same guest.
 - **Live activity and Timeline queues (#295, #296).** Follow independent local T3 sessions and distinguish queued slices from verified running work.
 - **Shared slice pull requests (#310).** Repositories can opt into one pull request for eligible slices that need to be verified and reverted together. Each slice keeps its own acceptance checks and approval requirements.
 
