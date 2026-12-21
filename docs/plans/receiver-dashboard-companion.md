@@ -166,7 +166,10 @@ fake clocks, synthetic identities and stubbed external calls throughout.
 
 ### Slice 1: Distinguish live coverage from last-known data
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** The sender and receiver can exchange bounded, versioned snapshots
 and serve a viewer-specific description of coverage, with independent
@@ -222,8 +225,11 @@ publication and reading.
 
 ### Slice 1a: Approve and withdraw snapshot sharing
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** Owners can review and withdraw each independent permission
 through the existing authenticated management surfaces (Decisions 4, 5 and 7).
@@ -260,8 +266,11 @@ offline withdrawal and restart. Reject all owner operations by a viewer.
 
 ### Slice 1b: Retain approved plan summaries
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** The selected source can publish a separately authorized
 last-known plan tree through Slice 1's authenticated snapshot interface
@@ -288,8 +297,11 @@ activity coverage.
 
 ### Slice 1c: Share outstanding questions
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** The source can publish its current open questions for one
 approved project through Slice 1's scoped replacement interface
@@ -317,8 +329,11 @@ actions even for questions answerable locally.
 
 ### Slice 1d: Share individual quota windows
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** A PC can publish permitted windows from its existing quota
 readers through Slice 1's authenticated interface (Decisions 4, 5 and 7).
@@ -348,8 +363,11 @@ Prove a project grant alone yields no quota.
 
 ### Slice 1e: Connect owner approval to the live feeds
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1a, Slice 1b, Slice 1c, Slice 1d
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** Both owners can approve an individual feed in the installed
 product. Either owner can withdraw it independently (Decisions 4–7).
@@ -377,8 +395,11 @@ replay rejection and continued activity. Test with no UI left open.
 
 ### Slice 2: Open the full dashboard from desktop shortcuts
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** A paired desktop viewer lands in the full dashboard and can
 use its existing navigation at any width. Slice 1's viewer channel supplies
@@ -416,8 +437,11 @@ desktop navigation still work while the VPS is unavailable.
 
 ### Slice 2a: Add a synthetic receiver demo
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** The existing demo command can serve receiver cases through
 Slice 1's viewer contract with synthetic sources and a controlled clock
@@ -444,8 +468,11 @@ network access. Slice 6 verifies navigation through the finished views.
 
 ### Slice 3: Show supported work on receiver Timeline
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** Timeline uses Slice 2's guarded route and selection context to
 show current reports and their time coverage (Decisions 1, 4 and 5).
@@ -480,8 +507,11 @@ and the link to local Timeline. Missing history must never appear as zero work.
 
 ### Slice 4: Offer the responsive companion
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2, Slice 2a
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 Mockup: [Receiver workspace R2, wide and compact](mockups/receiver-dashboard-companion/4.html)
 
@@ -519,7 +549,10 @@ explain any necessary differences.
 
 ### Slice 5: Define private shortcuts and optional standalone launch
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** An operator gets a deployable redirect-only HTTPS configuration,
 an offline validator and an acceptance and rollback procedure. The fixed
@@ -565,8 +598,11 @@ Do not edit real DNS, Serve rules, certificates or services.
 
 ### Slice 6: Prove the combined experience and document operation
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1e, Slice 3, Slice 4, Slice 5
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-20.
 
 **Outcome** A repeatable two-PC and phone journey verifies the actual routes,
 coverage, Timeline and companion together. It needs the working opt-ins
