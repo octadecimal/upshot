@@ -1,10 +1,10 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for snapshot approval records,
-synthetic receiver examples, maintainer dashboard rollout and its operator
-recovery handoff, private receiver dashboard routes, Timeline reports and
-workspace coverage,
-browser retention, separately authorized plan retention, quota windows and
+Last changed: December 21, 2026 (UTC), for the responsive receiver companion,
+snapshot approval records, synthetic receiver examples, maintainer dashboard
+rollout and its operator recovery handoff, private receiver dashboard routes,
+Timeline reports and workspace coverage, browser retention,
+separately authorized plan retention, quota windows and
 outstanding questions on the snapshot channel,
 optional private receiver shortcuts, sampled Git worktree verification,
 SSH-forwarded receiver administration,
@@ -619,7 +619,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   plans, 24 hours for questions, and the next reset or 24 hours for each quota
   window. The deadline starts at the successful read. The receiver checks the
   viewer again on every read. The full receiver dashboard uses the same
-  viewer channel and exposes no PC write or settings APIs. Receiver tabs
+  viewer channel as the read-only companion. Neither exposes PC write or
+  settings APIs. Receiver tabs
   remove older saved list data and discard workspace data when the connection
   or sign-in ends. The browser's bookmarks and address history may include
   selected project and plan keys or an ID for the inspected report or wait. The

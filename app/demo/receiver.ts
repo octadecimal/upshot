@@ -47,7 +47,9 @@ function project(number: number, name: string, live: boolean, tasks: Task[], rea
     sources: { ...section.sources, plans: "unavailable", assignments: "unavailable", worktrees: "unavailable",
       assignmentsObservedAt: null, worktreesTotal: null },
     activeCount: { coverage: live ? "complete" : "incomplete", verified: live ? tasks.length : 0 },
-    sharing: { localOnly: false, receiver: null, waits: [], sources, activityCoverage: live ? "complete" : "unknown" },
+    sharing: { localOnly: false, receiver: null, waits: live && section.id === ATLAS ? [{
+      id: "atlas-ci", machine: MACHINES[0], sliceRef: "offline-maps/5", state: "ci", at: NOW - 20 * SECOND, expiresAt: NOW + 54 * SECOND,
+    }] : [], sources, activityCoverage: live ? "complete" : "unknown" },
   };
 }
 

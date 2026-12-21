@@ -34,15 +34,6 @@ export function ReceiverTimeline() {
   </Screen>;
 }
 
-export function CompanionUnavailable() {
-  const { project } = useParameters();
-  return <Screen title="Companion">
-    <EmptyState icon="computer" title="Companion is unavailable" action={<Link className={buttonClass()} to={linkTo("/plans", { project })}>Full dashboard</Link>}>
-      Open the full dashboard to browse shared data.
-    </EmptyState>
-  </Screen>;
-}
-
 export function ReceiverInsights() {
   return <Coverage title="Insights" heading="Insights are available on the source PC">
     Routing policy, learning and model history stay on the machine that recorded them.

@@ -314,7 +314,8 @@ export class LiveData {
     if (this.#standsAt !== null) return this.#standsAt;
     const { server, tick } = this.#clockAnchor;
     const now = Math.max(this.#now(), Math.floor(server + performance.now() - tick));
-    if (!this.#source.workspace) return now;
+    // Before the first receiver clock sample, the browser's wall clock cannot set deadlines.
+    if (!this.#source.workspace || server === 0) return now;
     this.#receiverTime = Math.max(this.#receiverTime, now);
     return Math.floor(this.#receiverTime);
   }

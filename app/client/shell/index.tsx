@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration, useLocation } from "react-router";
 
+import { Companion } from "../companion/index.tsx";
 import { useOverview, useProgress } from "../data/index.ts";
 import { ConnectionSheet, ConnectionStatus, isCompanionPath, linkTo, PARENTS, type Path, RECEIVER_PARENTS, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
 import { InsightsScreen } from "../insights/index.tsx";
@@ -11,12 +12,13 @@ import { BoardScreen, GraphScreen, ListScreen, PlansScreen } from "../plans/inde
 import { QuotaScreen } from "../quota/index.tsx";
 import { RunningScreen } from "../running/index.tsx";
 import { SettingsScreen } from "../settings/index.tsx";
+import { SignInGate } from "../sign-in/index.tsx";
 import { SliceScreen, TimelineScreen } from "../timeline/index.tsx";
 import { buttonClass, EmptyState, ErrorState, Loading } from "../ui/index.ts";
 import { DesktopBar } from "./desktop-bar.tsx";
 import { useFocusAfterNavigation } from "./focus.ts";
 import { PhoneTabs } from "./phone-tabs.tsx";
-import { CompanionUnavailable, ReceiverInsights, ReceiverNeedsYou, ReceiverQuota, ReceiverSettings, ReceiverTimeline, OpenOnPCScreen } from "./receiver.tsx";
+import { ReceiverInsights, ReceiverNeedsYou, ReceiverQuota, ReceiverSettings, ReceiverTimeline, OpenOnPCScreen } from "./receiver.tsx";
 import { ReceiverPlans } from "./receiver-plans.tsx";
 
 /** Every screen, under its address. The type asks for one component for each. */
@@ -37,7 +39,7 @@ const SCREENS: Readonly<Record<keyof typeof PARENTS, ComponentType>> = {
   "/settings": SettingsScreen,
 };
 
-// Only these bindings are used on the viewer listener. Register the companion here when its screen is available.
+// Only these bindings are used on the viewer listener.
 const RECEIVER_SCREENS: Readonly<Partial<Record<Path, ComponentType>>> = {
   "/needs-you": ReceiverNeedsYou,
   "/running": RunningScreen,
@@ -52,6 +54,12 @@ const RECEIVER_SCREENS: Readonly<Partial<Record<Path, ComponentType>>> = {
   "/insights": ReceiverInsights,
   "/settings": ReceiverSettings,
   "/open-on-pc": OpenOnPCScreen,
+  "/companion": Companion,
+  "/companion/running": Companion,
+  "/companion/plans": Companion,
+  "/companion/needs-you": Companion,
+  "/companion/quota": Companion,
+  "/companion/receiver": Companion,
 };
 
 export const routes: RouteObject[] = [
@@ -73,7 +81,6 @@ function BoundReceiverScreen() {
   if (path === null) return <UnknownAddress />;
   const Component = RECEIVER_SCREENS[path];
   if (Component) return <Component />;
-  if (isCompanionPath(path)) return <CompanionUnavailable />;
   return <OpenOnPCScreen />;
 }
 
@@ -81,16 +88,18 @@ function Shell() {
   const isPhone = useIsPhone();
   const path = usePath();
   const rememberLink = useFocusAfterNavigation();
-  const hasCompanion = RECEIVER_SCREENS["/companion"] !== undefined;
-  const showBar = PAGE.isReceiver ? !hasCompanion || !isCompanionPath(path) : !isPhone;
+  const companion = PAGE.isReceiver && isCompanionPath(path);
+  const showBar = PAGE.isReceiver ? !companion : !isPhone;
   return (
-    <div className="flex min-h-dvh flex-col" onClickCapture={rememberLink}>
-      {showBar ? <DesktopBar hasCompanion={PAGE.isReceiver && hasCompanion} /> : null}
-      <Content />
-      {isPhone ? <>{PAGE.isReceiver ? null : <PhoneTabs />}<ConnectionSheet /></> : null}
-      <ConnectionStatus />
-      <ScrollRestoration storageKey="upshot.scroll" />
-    </div>
+    <SignInGate keepReceiverShell={companion}>
+      <div className="flex min-h-dvh flex-col" onClickCapture={rememberLink}>
+        {showBar ? <DesktopBar hasCompanion={PAGE.isReceiver} /> : null}
+        <Content />
+        {isPhone ? <>{PAGE.isReceiver ? null : <PhoneTabs />}<ConnectionSheet /></> : null}
+        <ConnectionStatus />
+        <ScrollRestoration storageKey="upshot.scroll" />
+      </div>
+    </SignInGate>
   );
 }
 
@@ -98,9 +107,10 @@ function Content() {
   const progress = useProgress();
   const overview = useOverview();
   const { project } = useParameters();
+  const path = usePath();
   const { pathname } = useLocation();
   // The first address only leads on to a screen. It does so at once, so that the tabs are there if the projects are not.
-  if (pathname === "/") return <Outlet />;
+  if (pathname === "/" || (PAGE.isReceiver && isCompanionPath(path))) return <Outlet />;
   if (progress === "loading") {
     // Not a `Screen`: its header would go with it, under the finger of a person who was about to press something there.
     return <main className="flex-1"><h1 className="sr-only" tabIndex={-1}>Upshot</h1><Loading>Loading your projects</Loading></main>;
