@@ -715,7 +715,13 @@ project picker at desktop or phone width. A removed project offers a return
 to All projects.
 
 Plan, List, Board, Graph and slice detail use shared plan keys, slice IDs
-and states. Timeline explains the limits of the receiver's time coverage.
+and states. Timeline shows the receiver's current work and explicit waits.
+It groups reports by matching project, plan and slice keys and keeps
+unmatched work under its project. Only verified starts and reported wait
+transitions appear on the time axis. Queued work and reports with unknown
+start times stay visible without a mark. Expired reports disappear and
+their inspectors close.
+
 Needs you and Quota show only separately permitted, unexpired snapshots,
 with source and read time. A quota window with no reported reset shows
 **Reset unknown**. Use **Open on this PC** for plan text, dependencies,

@@ -363,42 +363,22 @@ Rules:
 
 ### Slice 3: Show supported work on receiver Timeline
 
-- **Status:** in progress
+- **Status:** merged in #333
 - **Depends on:** Slice 2
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
+Receiver Timeline shows verified current work and explicit waits. The
+local dashboard link leads to recorded history and Git milestones.
 
-**Outcome** Timeline uses Slice 2's guarded route and selection context to
-show current reports and their time coverage (Decisions 1, 4 and 5).
+Rules:
 
-**Changes for members** Open Timeline from the dashboard to inspect current
-reported work. The page identifies missing history and points to the
-appropriate PC for fuller records.
-
-- Use `app/server/snapshots/sharing.ts` and the
-  existing Timeline selection, time window and inspector components. Group by
-  exact project, plan and slice where possible. Keep unmatched work visible
-  at project level. Preserve concurrent workers and separate explicit waits.
-- Draw a current span only with a verified start and current started evidence.
-  Show untimed samples as such. Pending work, a plan state, a last-known
-  question or a missing report supplies no start, finish or duration.
-  Never infer a merge timestamp from a merged state.
-- Place an explicit CI, approval or dependency wait at its reported
-  transition time only while both the report and wait remain valid.
-  Respect resets for the owning source and run. Other transitions inform
-  reconciliation only. A current report lacks a complete event sequence
-  from which to reconstruct historical phases or milestones.
-- Remove expired contributions and stale selections. Do not accumulate
-  reports into history. Keep the path to local Timeline visible even when
-  every source is silent.
-
-**Verify** Test two workers on one slice, a sample without a start, a timed
-wait, reset, partial discovery, missing summary and staggered expiry.
-Compare Running and Timeline against the same clock. Run existing local
-desktop and phone Timeline journeys for selection, zoom, filters, inspection,
-milestones and history. In the receiver, verify the missing-history explanation
-and the link to local Timeline. Missing history must never appear as zero work.
+- Match current reports by exact project, plan and slice keys. Keep
+  unmatched reports at project level and concurrent workers in separate rows.
+- Draw spans only for currently started work with verified starts. Mark
+  explicit waits at their reported transitions. Leave queued and untimed
+  reports unplaced.
+- Clear expired reports and their selections. Use existing report
+  reconciliation and keep no receiver Timeline history.
 
 ### Slice 4: Offer the responsive companion
 

@@ -2,7 +2,8 @@
 
 Last changed: December 21, 2026 (UTC), for snapshot approval records,
 synthetic receiver examples, maintainer dashboard rollout and its operator
-recovery handoff, private receiver dashboard routes and workspace coverage,
+recovery handoff, private receiver dashboard routes, Timeline reports and
+workspace coverage,
 browser retention, separately authorized plan retention, quota windows and
 outstanding questions on the snapshot channel,
 optional private receiver shortcuts, sampled Git worktree verification,
@@ -620,9 +621,12 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   viewer again on every read. The full receiver dashboard uses the same
   viewer channel and exposes no PC write or settings APIs. Receiver tabs
   remove older saved list data and discard workspace data when the connection
-  or sign-in ends. Bookmarks may include selected project and plan keys. The
+  or sign-in ends. The browser's bookmarks and address history may include
+  selected project and plan keys or an ID for the inspected report or wait. The
   service worker caches only app files. The local dashboard instructions
-  make no network request to the PC.
+  make no network request to the PC. Receiver Timeline draws only current
+  verified work and explicit waits from the same read channel. It clears
+  expired rows and their selections and keeps no activity history.
   Plan text, titles, links, paths, branch names, PR details and worktree
   versions stay on the source.
   Saved plans require the selected source's current short-summary permission

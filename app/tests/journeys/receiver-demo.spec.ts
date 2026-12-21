@@ -7,6 +7,56 @@ import { startServer } from "../../server/index.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { BUILD } from "./built-server.ts";
 
+test("receiver Timeline shows concurrent reports and keeps the local Timeline link", async ({ page }) => {
+  const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
+  assert.ok(listener);
+  try {
+    await page.goto(listener.address + "/demo");
+    await expect(page).toHaveURL(listener.address + "/plans");
+    await page.getByRole("link", { name: "Timeline", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open on this PC" })).toHaveAttribute("href", "/open-on-pc");
+    const reports = page.getByRole("region", { name: "Reported work" });
+    const desktop = reports.getByRole("button", { name: /offline-maps\/4.*Desktop/ });
+    const laptop = reports.getByRole("button", { name: /offline-maps\/4.*Laptop/ });
+    await expect(desktop).toBeVisible();
+    await expect(laptop).toBeVisible();
+    await desktop.click();
+    const inspector = page.getByRole("complementary", { name: "Inspector" });
+    await expect(inspector).toContainText("Desktop");
+    await expect(inspector).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: "offline-maps/4 · Desktop" })).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(inspector).toHaveCount(0);
+    await expect(desktop).toBeFocused();
+    await laptop.click();
+    await inspector.getByRole("button", { name: "Close" }).click();
+    await expect(laptop).toBeFocused();
+
+    const group = page.getByRole("group", { name: "Range of time" });
+    const initial = group.getByRole("button", { name: "30 minutes", exact: true });
+    const longer = group.getByRole("button", { name: "2 hours", exact: true });
+    await expect(initial).toHaveAttribute("aria-pressed", "true");
+    await expect(longer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await longer.click();
+    await page.mouse.move(0, 0);
+    await expect(longer).toHaveAttribute("aria-pressed", "true");
+    await expect(initial).toHaveAttribute("aria-pressed", "false");
+    await expect(longer).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    const address = new URL(page.url());
+    address.searchParams.set("plan", "color-tools");
+    address.searchParams.set("item", "task:expired");
+    await page.goto(address.href);
+    await expect(page).not.toHaveURL(/[?&]item=/);
+    await expect(desktop).toHaveCount(0);
+    await expect(reports.getByRole("button", { name: /color-tools\/3.*Laptop/ })).toBeVisible();
+    await expect(inspector).toHaveCount(0);
+  } finally {
+    await page.close();
+    await listener.stop();
+  }
+});
+
 test("the receiver demo clears its verified viewer data on connection loss @smoke", async ({ page }) => {
   const listener = await startServer({ home: createDemoHome("lost"), folder: BUILD });
   assert.ok(listener);

@@ -212,6 +212,7 @@ export class LiveData {
   }
 
   #workspaceNow(): number {
+    if (this.#standsAt !== null) return this.#standsAt;
     const { server, tick, wall } = this.#workspaceClock;
     if (server === 0) return this.#activityNow();
     this.#receiverTime = Math.max(this.#activityNow(), server + Math.max(performance.now() - tick, Date.now() - wall));
@@ -310,8 +311,9 @@ export class LiveData {
   }
 
   #activityNow(): number {
+    if (this.#standsAt !== null) return this.#standsAt;
     const { server, tick } = this.#clockAnchor;
-    const now = this.#standsAt ?? Math.max(this.#now(), Math.floor(server + performance.now() - tick));
+    const now = Math.max(this.#now(), Math.floor(server + performance.now() - tick));
     if (!this.#source.workspace) return now;
     this.#receiverTime = Math.max(this.#receiverTime, now);
     return Math.floor(this.#receiverTime);
