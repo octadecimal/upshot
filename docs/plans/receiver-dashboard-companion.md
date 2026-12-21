@@ -191,44 +191,27 @@ Rules:
 
 ### Slice 1a: Approve and withdraw snapshot sharing
 
-- **Status:** in progress
+- **Status:** merged in #330
 - **Depends on:** Slice 1
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
+The source's Machines settings and the SSH-backed receiver owner page show
+snapshot permissions, approved audiences and retention. Either owner can
+withdraw a permission in the page or terminal. Live feeds stay disabled
+until Slice 1e connects negotiation.
 
-**Outcome** Owners can review and withdraw each independent permission
-through the existing authenticated management surfaces (Decisions 4, 5 and 7).
+Rules:
 
-**Changes for members** Settings → Machines on the source PC and the
-SSH-backed receiver owner page show the fields, destination, source,
-eligible viewers, retention and consequences of withdrawal. Preserve the
-terminal recovery path. Keep unavailable feeds disabled until connected.
-
-- Implement Slice 1's approval interface and scope types in one durable,
-  versioned, default-off store on each end. Own generation issuance,
-  invalidation and withdrawal acknowledgements here. Require the source
-  offer, receiver selection and source confirmation described above.
-  Show pending, active, incompatible and withdrawal-pending states. Check
-  the reviewed settings revision on writes. An old peer, stale selection
-  or changed disclosure cannot silently inherit approval.
-- Record approved viewer identities per scope. New and re-paired browsers
-  start outside that audience. Explain the audience at both ends.
-  Let the receiver owner map approved offers to an allowance and choose
-  one authoritative source per pool and window. Compare the previous
-  generation when switching. Retire the old source and clear its reading
-  atomically. Never fail over to another PC without approval.
-- Let either owner revoke independently. Stop local publication immediately,
-  persist offline withdrawals until acknowledged and reject older revisions
-  after restart. Receiver withdrawal invalidates the affected permission
-  immediately. Retire approvals on relevant source, grant or machine
-  replacement. Removing one viewer leaves other viewers' access intact.
-  Do not allow unsupported downgrades to restore retired permissions.
-
-**Verify** Exercise the real owner controls against disposable stores with
-stub peers. Test upgrade with old grants, one-sided consent, concurrent
-edits, independent toggles, changed disclosure, removal and re-pairing,
-offline withdrawal and restart. Reject all owner operations by a viewer.
+- Start each feed off. Persist the source offer, receiver selection and
+  source confirmation in the versioned machine settings. Require the
+  reviewed revision and disclosure version before saving an approval.
+- Rotate the generation and audience when scope changes. After browser
+  removal, remaining approved browsers can still see the prior copy through
+  its original deadline. Pairing again requires a fresh approval.
+- Select one source per quota allowance and window. Compare the previous
+  generation and retire its permission in the same write as its replacement.
+- Invalidate affected permissions on withdrawal or source replacement. Keep
+  offline withdrawals across restart until the pinned peer acknowledges them.
 
 ### Slice 1b: Retain approved plan summaries
 
