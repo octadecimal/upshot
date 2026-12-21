@@ -27,7 +27,7 @@ The receiver already showed activity from both machines.
 ### Slice 1: Verify active linked checkouts beyond the first 32
 
 - **Status:** merged in #321
-- **Merge:** after testing
+- **Merge:** on green
 
 Verified active T3 sessions beyond the worktree display limit now appear in
 local and shared Running. The sender checks only sampled extra checkouts and
