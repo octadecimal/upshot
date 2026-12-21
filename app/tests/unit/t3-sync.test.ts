@@ -677,6 +677,57 @@ test("a waiting thread needs reliable detail and no unresolved or active childre
   assert.deepEqual(await poll(), []);
 });
 
+test("only a confirmed monitor-only wait without an active run leaves the project poll healthy", async t => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
+  const home = temporaryFolder();
+  consent(home, true);
+  const listed = {
+    ...thread, status: "waiting", activeRunId: undefined, pendingBackgroundTasks: [{ kind: "monitor" }],
+  };
+  const shown = { ...listed, activeRunId: null };
+  const sibling = { ...thread, threadId: "sibling", latestRunId: "sibling-run", activeRunId: "sibling-run" };
+  const mixedTasks = [{ kind: "monitor" }, { kind: "subagent" }];
+  let list: unknown = listed;
+  let detail: unknown = shown;
+  let samples: Sample[] = [];
+  const sync = new T3Sync({
+    home, now: Date.now, changed: (_, next) => { samples = next; },
+    cli: query => Promise.resolve(reply("list" in query ? [list, sibling]
+      : { thread: query.show === sibling.threadId ? sibling : detail })),
+  });
+  t.after(() => { sync.close(); });
+  sync.follow(targets(home));
+  await turn();
+
+  assert.equal(sync.status().failed, false);
+  assert.equal(sync.status().lastSuccess, first);
+  assert.deepEqual(samples.map(sample => sample.sessionKey), [hash("t3:sibling")]);
+
+  for (const [label, listRow, showRow] of [
+    ["unrelated detail", listed, { ...shown, threadId: "other" }],
+    ["different project", listed, { ...shown, projectId: "other" }],
+    ["different environment", listed, { ...shown, environmentId: "other" }],
+    ["different status", listed, { ...shown, status: "running" }],
+    ["running without an active run", { ...listed, status: "running" }, { ...shown, status: "running" }],
+    ["running with a conflicting active run", thread, { ...thread, activeRunId: "other" }],
+    ["different latest run", listed, { ...shown, latestRunId: "other" }],
+    ["missing latest run", { ...listed, latestRunId: null }, { ...shown, latestRunId: null }],
+    ["list has an active run", { ...listed, activeRunId: thread.activeRunId }, shown],
+    ["show omits the active run field", listed, listed],
+    ["missing list tasks", { ...listed, pendingBackgroundTasks: undefined }, shown],
+    ["empty show tasks", listed, { ...shown, pendingBackgroundTasks: [] }],
+    ["mixed list tasks", { ...listed, pendingBackgroundTasks: mixedTasks }, shown],
+    ["mixed show tasks", listed, { ...shown, pendingBackgroundTasks: mixedTasks }],
+    ["blocked wait", listed, { ...shown, blockedOnThreadWait: true }],
+  ] as const) {
+    list = listRow;
+    detail = showRow;
+    t.mock.timers.tick(30_000);
+    await turn();
+    assert.equal(sync.status().failed, true, label);
+  }
+});
+
 test("removing roots during list and show leaves the rest of the poll intact", async t => {
   const home = temporaryFolder();
   consent(home, true);
