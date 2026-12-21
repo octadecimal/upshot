@@ -232,34 +232,25 @@ offline withdrawal and restart. Reject all owner operations by a viewer.
 
 ### Slice 1b: Retain approved plan summaries
 
-- **Status:** in progress
+- **Status:** merged in #327
 - **Depends on:** Slice 1
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
-
-**Outcome** The selected source can publish a separately authorized
-last-known plan tree through Slice 1's authenticated snapshot interface
-(Decisions 4, 5 and 7).
+The selected source can publish a fresh, separately approved plan tree.
+The receiver keeps it for approved viewers after the short summary expires.
 
 **Changes for members** An approved project can keep showing its last
 successful plan read after the short-lived summary disappears.
 
-- Reuse the selected source's verified default-branch read and summary
-  allowlist. Require the existing summary permissions plus explicit
-  retention consent. Start with a successful read after activation. Never
-  promote a prior short-lived tree. Keep titles, text, paths, links,
-  branches, worktrees and dependency edges local.
-- Project the latest complete keys and states with source, original read
-  time and expiry. Distinguish a failed refresh from a successful empty
-  tree. On a source switch or withdrawal of base summary permission,
-  remove the retained tree. Withdrawing only retention leaves permitted
-  short summaries intact.
+Rules:
 
-**Verify** Feed synthetic Git reads through the source and receiver. Check
-one-minute expiry with and without retention, failure, empty replacement,
-the 72-hour boundary, late messages from a replaced source and independent
-activity coverage.
+- Publish only complete keys and states from a fresh, verified default-branch
+  read after separate retention approval and current short-summary consent.
+- Replace the entire saved tree on success, including an empty result. Keep
+  the original 72-hour deadline after a failed refresh.
+- Clear saved plans when the selected source changes or base consent is
+  withdrawn. Retention withdrawal preserves the permitted short summary.
+- Serialize publication on the shared sender workspace channel.
 
 ### Slice 1c: Share outstanding questions
 

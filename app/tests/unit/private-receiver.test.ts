@@ -583,6 +583,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.deepEqual((await active()).summary?.plans.map(plan => plan.key), ["laptop-only"]);
   } finally {
     onDesktopUpdate = undefined;
+    onRetainedUpdate = undefined;
     resumeSummary.resolve(undefined);
     resumeRetained.resolve(undefined);
     await Promise.all([delayedSummary, delayedRetention]);
