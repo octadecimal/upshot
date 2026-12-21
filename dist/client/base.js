@@ -1,14 +1,17 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { C as config, S as uuid, _ as strictObject, a as datetime, b as union, c as boolean, d as json, f as lazy, g as record, h as object, i as useHookstate, l as discriminatedUnion, m as number, n as require_jsx_runtime, o as _enum, p as literal, r as hookstate, s as array, u as int, v as string, x as url, y as templateLiteral } from "./vendor.js";
-import { n as require_react } from "./react-dom.js";
+import { C as config, S as uuid, _ as strictObject, a as datetime, b as union, c as boolean, d as json, f as lazy, g as record, h as object, i as require_jsx_runtime, l as discriminatedUnion, m as number, n as hookstate, o as _enum, p as literal, r as useHookstate, s as array, u as int, v as string, x as url, y as templateLiteral } from "./vendor.js";
+import { r as require_react } from "./react-dom.js";
 import { c as useLocation, i as useSearchParams, l as useNavigate, t as Link } from "./router.js";
 // client/setup.ts
 config({ jitless: true });
 // client/page/index.ts
 var import_react = __toESM(require_react(), 1);
+var listener = fact("upshot-listener");
 var PAGE = {
 	build: fact("upshot-build"),
-	isPhoneListener: fact("upshot-listener") === "phone"
+	isPhoneListener: listener === "phone" || listener === "receiver",
+	isReceiver: listener === "receiver",
+	isReceiverAdmin: listener === "receiver-admin"
 };
 var WORKER = "/sw.js";
 var LONGEST_UPDATE = 1e4;
@@ -46,6 +49,7 @@ var hashSchema = string().regex(/^[0-9a-f]{64}$/);
 var planNameSchema = string().max(200).regex(/^[^\\/\p{Cc}]+\.md$/u);
 var sliceRefSchema = string().max(300).regex(/^[^\s\\/]+\/[^\s\\/]+$/);
 var tokenSchema = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/);
+string().max(1024).regex(/^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/);
 var providerSchema = _enum([
 	"claude",
 	"codex",
@@ -238,322 +242,210 @@ var planReadSchema = object({
 	hash: hashSchema,
 	readAt: timeSchema
 });
-// shared/inbox.ts
-var idSchema = uuid();
-var optionSchema = object({
-	id: lineSchema(40),
-	label: lineSchema(120),
-	effect: textSchema(400).nullable(),
-	suggested: boolean()
+// shared/plan-summary.ts
+var summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Plan text, titles, paths, branches and PR details stay on this PC.";
+var key = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+var slice = strictObject({
+	id: string().regex(/^[a-z0-9][a-z0-9.-]{0,63}$/),
+	state: sliceStateSchema
 });
-var questionTextSchema = object({
-	text: textSchema(500),
-	detail: textSchema(2e3).nullable(),
-	options: array(optionSchema).max(6).refine((options) => new Set(options.map(({ id }) => id)).size === options.length, "Give each option its own id."),
-	allowText: boolean()
-});
-var questionSchema = object({
-	id: idSchema,
-	projectId: hashSchema,
-	plan: planNameSchema.nullable(),
-	sliceRef: sliceRefSchema.nullable(),
-	provider: providerSchema,
-	...questionTextSchema.shape,
-	revision: int().positive(),
-	previous: object({
-		text: textSchema(500),
-		reason: textSchema(400).nullable(),
-		changedAt: timeSchema
-	}).nullable(),
-	askedAt: timeSchema,
-	answerIn: _enum(["dashboard", "chat"]),
-	state: _enum([
-		"open",
-		"answered",
-		"withdrawn",
-		"dismissed"
-	]),
-	closedAt: timeSchema.optional()
-});
-var replyBodySchema = object({
-	option: lineSchema(40).nullable(),
-	note: textSchema(4e3).nullable()
-}).refine(({ option, note }) => option !== null || note !== null, "Choose an option or write a note.");
-var replyTargetSchema = discriminatedUnion("kind", [object({
-	kind: literal("question"),
-	questionId: idSchema,
-	revision: int().positive()
-}), object({
-	kind: literal("paragraph"),
-	projectId: hashSchema,
-	plan: planNameSchema,
-	source: planSourceSchema,
-	paragraph: paragraphSchema,
-	excerpt: string().max(400)
-})]);
-var outdatedReasonSchema = _enum([
-	"question-changed",
-	"answered-in-chat",
-	"withdrawn",
-	"dismissed",
-	"paragraph-changed",
-	"version-gone"
-]);
-var replySchema = object({
-	id: idSchema,
-	target: replyTargetSchema,
-	body: replyBodySchema,
-	optionLabel: lineSchema(120).optional(),
-	version: int().positive(),
-	state: _enum([
-		"waiting",
-		"picked-up",
-		"done",
-		"outdated"
-	]),
-	from: discriminatedUnion("kind", [object({ kind: literal("pc") }), object({
-		kind: literal("device"),
-		name: lineSchema(60)
-	})]),
-	delivery: literal("checkpoint"),
-	sentAt: timeSchema,
-	pickedUpAt: timeSchema.nullable(),
-	pickedUpBy: providerSchema.nullable(),
-	doneAt: timeSchema.nullable(),
-	outdatedAt: timeSchema.nullable(),
-	outdatedBecause: outdatedReasonSchema.optional(),
-	result: lineSchema(400).nullable()
-});
-var inboxSectionSchema = object({
-	questions: array(questionSchema),
-	replies: array(replySchema),
-	readPlans: array(planReadSchema)
-});
-var CLOSED_BY_PERSON = "Closed by you";
-var NO_RESULT_AFTER = 72e5;
-function hasNoResult({ state, pickedUpAt }, now) {
-	return state === "picked-up" && pickedUpAt !== null && now - Date.parse(pickedUpAt) > NO_RESULT_AFTER;
-}
-var paragraphPlaceSchema = strictObject({
-	kind: literal("paragraph"),
-	projectId: hashSchema,
-	plan: planNameSchema,
-	source: planSourceSchema,
-	paragraph: paragraphSchema
-});
-strictObject({
-	id: idSchema,
-	target: discriminatedUnion("kind", [strictObject({
-		kind: literal("question"),
-		questionId: idSchema,
-		revision: int().positive()
-	}), paragraphPlaceSchema]),
-	body: replyBodySchema
-});
-strictObject({
-	id: idSchema,
-	version: int().positive(),
-	body: replyBodySchema
-});
-var closeRequestSchema = strictObject({ id: idSchema });
-var dismissRequestSchema = strictObject({ questionId: idSchema });
-planReadSchema.omit({ readAt: true }).strict();
-_enum([
-	"picked-up",
-	"edited",
-	"question-changed",
-	"question-closed",
-	"already-replied",
-	"outdated",
-	"finished",
-	"paragraph-changed",
-	"version-gone",
-	"plan-changed",
-	"chat-only",
-	"invalid-body",
-	"too-early",
-	"not-found",
-	"disk-full",
-	"busy"
-]);
-// shared/project.ts
-var time = timeSchema.nullable();
-var line = string().nullable();
-var taskStateSchema = _enum([
-	"reserved",
-	"pending",
-	"started",
-	"completed",
-	"cancelled",
-	"failed"
-]);
-var taskSchema = object({
-	id: tokenSchema,
-	title: string(),
-	role: _enum([
-		"Planning",
-		"Implementation",
-		"Review",
-		"Session"
-	]),
-	source: _enum([
-		"t3",
-		"claude-hook",
-		"antigravity-hook",
-		"codex-hook"
-	]).nullable(),
-	sliceRef: sliceRefSchema.nullable(),
-	state: taskStateSchema,
-	active: boolean(),
-	evidence: _enum([
-		"current",
-		"stale",
-		"unverified"
-	]),
-	reportedAt: time,
-	note: line,
-	noteAt: time,
-	quietSince: time,
-	startedAt: time,
-	endedAt: time,
-	prOpenedAt: time,
-	ciGreenAt: time,
-	harness: line,
-	model: line,
-	subscription: line,
-	rationale: line,
-	learning: object({
-		summary: string(),
-		detail: line
-	}).nullable(),
-	poolIds: array(string())
-});
-var sliceSchema = object({
-	...planSliceSchema.shape,
-	plan: planNameSchema,
-	summary: string(),
-	dependsOn: array(object({
-		text: string(),
-		resolved: boolean(),
-		target: sliceRefSchema.nullable()
-	})),
-	url: url().nullable(),
-	prs: array(object({
-		number: countSchema,
-		url: url().nullable()
-	})),
-	ready: boolean(),
-	authorizedAt: time,
-	startedAt: time,
-	mergedAt: time,
-	mergePr: countSchema.nullable()
-});
-var planSchema = object({
-	name: planNameSchema,
-	title: string(),
+var plan = strictObject({
+	key,
 	state: planStateSchema.nullable(),
-	startedAt: time,
-	completedAt: time
+	slices: array(slice).max(512)
 });
-var graphSchema = object({
-	columns: array(array(sliceRefSchema)),
-	independent: array(sliceRefSchema),
-	edges: array(object({
-		from: sliceRefSchema,
-		to: sliceRefSchema,
-		resolved: boolean()
-	})),
-	cycles: array(array(sliceRefSchema))
-});
-var milestoneSchema = object({
-	kind: _enum([
-		"pr-opened",
-		"ci-green",
-		"pr-merged",
-		"plan-finished"
-	]),
-	at: timeSchema,
-	plan: planNameSchema.nullable(),
-	sliceRef: sliceRefSchema.nullable(),
-	prNumber: countSchema.nullable(),
-	label: string()
-});
-var worktreeSchema = object({
-	id: hashSchema,
-	label: string(),
-	branch: line,
-	head: line,
-	detached: boolean(),
-	locked: boolean(),
-	prunable: boolean(),
-	dirty: boolean().nullable(),
-	ahead: countSchema.nullable(),
-	behind: countSchema.nullable()
-});
-var coverage = _enum([
-	"available",
-	"partial",
-	"stale",
-	"unavailable"
-]);
-var sourcesSchema = object({
-	plans: coverage,
-	noPlans: boolean(),
-	assignments: coverage,
-	worktrees: coverage,
-	assignmentsObservedAt: time,
-	plansRef: line,
-	plansBehindRef: line,
-	plansCheckoutBehind: countSchema.nullable(),
-	worktreesTotal: countSchema.nullable()
-});
-var activeCountSchema = object({
-	coverage: _enum(["complete", "incomplete"]),
-	verified: countSchema
-});
-var progressSchema = object({
-	completed: countSchema,
-	total: countSchema,
-	inProgress: countSchema
-});
-var identity = {
-	id: hashSchema,
-	name: string()
-};
-var projectSectionSchema = discriminatedUnion("state", [object({
-	...identity,
-	state: literal("available"),
-	progress: progressSchema.nullable(),
-	activeCount: activeCountSchema,
-	decision: object({
-		title: string(),
-		detail: line,
-		checklist: array(string())
-	}).nullable(),
-	sources: sourcesSchema,
-	plans: array(planSchema),
-	planVersions: array(planVersionSchema),
-	slices: array(sliceSchema),
-	problems: array(string()),
-	graph: graphSchema,
-	tasks: array(taskSchema),
-	milestones: array(milestoneSchema),
-	worktrees: array(worktreeSchema),
-	poolIds: array(string())
-}), object({
-	...identity,
-	state: literal("unavailable"),
-	reason: _enum(["invalid-data", "no-answer"])
+var plans = array(plan).max(128).refine((rows) => new Set(rows.map((row) => row.key)).size === rows.length && rows.reduce((sum, row) => sum + row.slices.length, 0) <= 512 && rows.every((row) => new Set(row.slices.map((one) => one.id)).size === row.slices.length), "Invalid plan or slice set");
+discriminatedUnion("coverage", [strictObject({
+	coverage: literal("available"),
+	readAt: countSchema,
+	revision: hashSchema,
+	plans
+}), strictObject({
+	coverage: literal("unavailable"),
+	readAt: countSchema
 })]);
-var overviewSectionSchema = object({
-	projects: array(object({
-		...identity,
-		state: _enum(["available", "unavailable"]),
-		progress: progressSchema.nullable(),
-		activeCount: activeCountSchema
-	})),
-	activeCount: activeCountSchema
+var summaryView = strictObject({
+	coverage: _enum([
+		"off",
+		"unavailable",
+		"stale",
+		"available",
+		"consent-required"
+	]),
+	source: string().max(64).nullable(),
+	lastRead: countSchema.nullable(),
+	expiresAt: countSchema.nullable(),
+	plans
 });
+// shared/machines.ts
+var machineSettingsPath = "/api/settings/machines";
+var machineMode = _enum([
+	"standalone",
+	"host",
+	"send"
+]);
+var machineLabel = string().trim().min(1).max(64).regex(/^[^\p{C}]+$/u);
+var machineOrigin = string().max(263).regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net:8443$/);
+var machineCode = string().regex(/^[\w-]{1,1024}$/);
+var machineConsent = "A guessed repository name can be checked against its fingerprint. Upshot shares this machine’s chosen name, the project fingerprint and opaque registration identifiers with the named receiver. Activity includes plan and slice references, roles, states and times, run correlation keys, read health and, if separately enabled, verified local T3 activity. The receiver’s operator, paired browsers and host administrators can see activity. Reports and short-lived completion evidence stay in memory.";
+var revision$1 = { revision: hashSchema };
+var projectConsent = {
+	project: hashSchema,
+	fingerprint: hashSchema,
+	consentVersion: literal(1),
+	...revision$1
+};
+discriminatedUnion("action", [
+	strictObject({
+		action: literal("mode"),
+		mode: machineMode,
+		...revision$1
+	}),
+	strictObject({
+		action: literal("invite"),
+		label: machineLabel,
+		...revision$1
+	}),
+	strictObject({
+		action: literal("cancel"),
+		invitation: uuid()
+	}),
+	strictObject({
+		action: literal("inspect-code"),
+		code: machineCode
+	}),
+	strictObject({
+		action: literal("pair"),
+		code: machineCode,
+		identity: hashSchema,
+		label: machineLabel,
+		...revision$1
+	}),
+	strictObject({
+		action: literal("inspect-project"),
+		project: hashSchema
+	}),
+	strictObject({
+		action: literal("offer"),
+		receiver: hashSchema,
+		...projectConsent
+	}),
+	strictObject({
+		action: literal("approve"),
+		grant: uuid(),
+		...projectConsent
+	}),
+	strictObject({
+		action: literal("revoke"),
+		id: union([hashSchema, uuid()]),
+		...revision$1
+	}),
+	strictObject({
+		action: literal("summary-enable"),
+		grant: uuid(),
+		consentVersion: literal(1),
+		...revision$1
+	}),
+	strictObject({
+		action: literal("summary-revoke"),
+		grant: uuid(),
+		...revision$1
+	})
+]);
+var invitationInfo = strictObject({
+	id: uuid(),
+	expiresAt: countSchema
+});
+var senderSummaryStatus = _enum([
+	"update-required",
+	"awaiting-selection",
+	"selected",
+	"offline",
+	"off",
+	"consent-required",
+	"grant-inactive",
+	"project-unavailable",
+	"summary-unsupported",
+	"summary-unavailable",
+	"withdrawal-pending"
+]);
+var machineGrant = strictObject({
+	id: uuid(),
+	project: string().nullable(),
+	fingerprint: hashSchema,
+	state: _enum([
+		"awaiting-contact",
+		"approve-here",
+		"receiver-approval",
+		"approved",
+		"renew-approval",
+		"project-unavailable",
+		"update-required",
+		"revoked"
+	]),
+	notify: boolean(),
+	activity: _enum([
+		"idle",
+		"active",
+		"read-incomplete",
+		"awaiting-report"
+	]),
+	summary: strictObject({
+		allowed: boolean(),
+		status: senderSummaryStatus
+	}).optional()
+});
+var machinePeer = strictObject({
+	id: hashSchema,
+	label: machineLabel,
+	destination: machineOrigin.nullable(),
+	lastContact: countSchema.nullable(),
+	health: _enum([
+		"first-contact",
+		"since-restart",
+		"connected",
+		"retrying",
+		"offline",
+		"lost-trust",
+		"update-required",
+		"revoked"
+	]),
+	notify: boolean(),
+	grants: array(machineGrant)
+});
+var machineSettings = strictObject({
+	...revision$1,
+	mode: machineMode,
+	label: machineLabel.nullable(),
+	identity: hashSchema,
+	canHost: boolean(),
+	demo: boolean(),
+	invitation: invitationInfo.nullable(),
+	otherPendingRemovals: countSchema,
+	projects: array(strictObject({
+		id: hashSchema,
+		name: string()
+	})),
+	receiver: machinePeer.nullable(),
+	peers: array(machinePeer)
+});
+var machineAnswer = discriminatedUnion("kind", [
+	strictObject({ kind: literal("ok") }),
+	strictObject({
+		kind: literal("invitation"),
+		code: machineCode,
+		invitation: invitationInfo
+	}),
+	strictObject({
+		kind: literal("identity"),
+		identity: hashSchema,
+		origin: machineOrigin
+	}),
+	strictObject({
+		kind: literal("project"),
+		fingerprint: hashSchema
+	})
+]);
 // shared/quota.ts
 var quotaWindowSchema = object({
 	window: string().nullable(),
@@ -860,6 +752,1407 @@ var devicesSectionSchema = object({
 		seenAt: timeSchema.nullable()
 	}))
 });
+// shared/sign-in.ts
+var randomTextSchema = string().regex(/^[A-Za-z0-9_-]{43}$/);
+var base64url = string().regex(/^[A-Za-z0-9_-]{1,512}$/);
+var TICKET_NAME = "ticket";
+strictObject({ challenge: randomTextSchema });
+var proofSchema = object({
+	run: uuid(),
+	signature: base64url
+});
+function proofText(address, run, challenge) {
+	return `upshot dashboard proof 1\n${address}\n${run}\n${challenge}`;
+}
+strictObject({ ticket: randomTextSchema });
+var signInSchema = object({
+	token: randomTextSchema,
+	publicKey: base64url
+});
+object({
+	build: string(),
+	version: string(),
+	ready: boolean()
+});
+var problemSchema = object({ error: object({
+	code: string(),
+	message: string()
+}) });
+// shared/receiver-admin.ts
+var receiverMachinesPath = "/api/receiver-admin/machines";
+var receiverViewersPath = "/api/receiver-admin/viewers";
+var receiverTicketPath = "/api/receiver-admin/sign-in";
+var receiverSessionPath = "/api/receiver-admin/session";
+var receiverSignIn = signInSchema.extend({ run: uuid() }).strict();
+strictObject({ ticket: randomTextSchema });
+var receiverHeartbeat = 3e3;
+var revision = { revision: hashSchema };
+var senders = array(hashSchema).min(1).max(32);
+var project = { project: hashSchema };
+discriminatedUnion("action", [
+	strictObject({
+		action: literal("invite"),
+		label: machineLabel,
+		...revision
+	}),
+	strictObject({
+		action: literal("invite-cancel"),
+		invitation: uuid()
+	}),
+	strictObject({
+		action: literal("revoke"),
+		id: union([hashSchema, uuid()]),
+		...revision
+	}),
+	strictObject({
+		action: literal("project-add"),
+		label: machineLabel,
+		fingerprint: hashSchema,
+		senders,
+		...revision
+	}),
+	strictObject({
+		action: literal("project-expect"),
+		id: hashSchema,
+		senders,
+		...revision
+	}),
+	strictObject({
+		action: literal("project-remove"),
+		id: hashSchema,
+		...revision
+	}),
+	strictObject({
+		action: literal("approve"),
+		grant: uuid(),
+		...project,
+		fingerprint: hashSchema,
+		consentVersion: literal(1),
+		...revision
+	}),
+	strictObject({
+		action: literal("summary-select"),
+		grant: uuid(),
+		...project,
+		previous: uuid().nullable(),
+		consentVersion: literal(1),
+		...revision
+	}),
+	strictObject({
+		action: literal("summary-revoke"),
+		...project,
+		previous: uuid(),
+		...revision
+	})
+]);
+discriminatedUnion("action", [
+	strictObject({
+		action: literal("viewer-code"),
+		revision: countSchema
+	}),
+	strictObject({
+		action: literal("viewer-cancel"),
+		revision: countSchema
+	}),
+	strictObject({
+		action: literal("viewer-revoke"),
+		id: hashSchema
+	})
+]);
+var invitation = strictObject({
+	id: uuid(),
+	expiresAt: countSchema
+});
+var receiverMachines = strictObject({
+	...revision,
+	label: machineLabel.nullable(),
+	identity: hashSchema,
+	invitation: invitation.nullable(),
+	access: strictObject({
+		enabled: boolean(),
+		address: string().nullable(),
+		problem: string().nullable(),
+		cleanup: string().nullable()
+	}),
+	peers: array(strictObject({
+		id: hashSchema,
+		label: machineLabel,
+		revoked: boolean(),
+		notify: boolean(),
+		lastContact: countSchema.nullable(),
+		health: _enum([
+			"waiting",
+			"connected",
+			"offline",
+			"removed"
+		]),
+		grants: array(machineGrant.extend({ summaryConsent: boolean() }))
+	})),
+	projects: array(strictObject({
+		id: hashSchema,
+		label: machineLabel,
+		fingerprint: hashSchema,
+		senders,
+		eligible: array(uuid()),
+		source: strictObject({
+			grant: uuid(),
+			generation: uuid()
+		}).nullable(),
+		summary: summaryView.omit({ plans: true })
+	}))
+});
+var receiverViewers = strictObject({
+	address: string().nullable(),
+	revision: countSchema,
+	expiresAt: countSchema.nullable(),
+	viewers: devicesSectionSchema.shape.devices
+});
+var receiverMachineResult = strictObject({
+	code: machineCode.optional(),
+	invitation: invitation.optional()
+});
+var receiverViewerResult = strictObject({
+	code: string().optional(),
+	revision: countSchema.optional(),
+	expiresAt: countSchema.optional()
+});
+// shared/inbox.ts
+var idSchema = uuid();
+var optionSchema = object({
+	id: lineSchema(40),
+	label: lineSchema(120),
+	effect: textSchema(400).nullable(),
+	suggested: boolean()
+});
+var questionTextSchema = object({
+	text: textSchema(500),
+	detail: textSchema(2e3).nullable(),
+	options: array(optionSchema).max(6).refine((options) => new Set(options.map(({ id }) => id)).size === options.length, "Give each option its own id."),
+	allowText: boolean()
+});
+var questionSchema = object({
+	id: idSchema,
+	projectId: hashSchema,
+	plan: planNameSchema.nullable(),
+	sliceRef: sliceRefSchema.nullable(),
+	provider: providerSchema,
+	...questionTextSchema.shape,
+	revision: int().positive(),
+	previous: object({
+		text: textSchema(500),
+		reason: textSchema(400).nullable(),
+		changedAt: timeSchema
+	}).nullable(),
+	askedAt: timeSchema,
+	answerIn: _enum(["dashboard", "chat"]),
+	state: _enum([
+		"open",
+		"answered",
+		"withdrawn",
+		"dismissed"
+	]),
+	closedAt: timeSchema.optional()
+});
+var replyBodySchema = object({
+	option: lineSchema(40).nullable(),
+	note: textSchema(4e3).nullable()
+}).refine(({ option, note }) => option !== null || note !== null, "Choose an option or write a note.");
+var replyTargetSchema = discriminatedUnion("kind", [object({
+	kind: literal("question"),
+	questionId: idSchema,
+	revision: int().positive()
+}), object({
+	kind: literal("paragraph"),
+	projectId: hashSchema,
+	plan: planNameSchema,
+	source: planSourceSchema,
+	paragraph: paragraphSchema,
+	excerpt: string().max(400)
+})]);
+var outdatedReasonSchema = _enum([
+	"question-changed",
+	"answered-in-chat",
+	"withdrawn",
+	"dismissed",
+	"paragraph-changed",
+	"version-gone"
+]);
+var replySchema = object({
+	id: idSchema,
+	target: replyTargetSchema,
+	body: replyBodySchema,
+	optionLabel: lineSchema(120).optional(),
+	version: int().positive(),
+	state: _enum([
+		"waiting",
+		"picked-up",
+		"done",
+		"outdated"
+	]),
+	from: discriminatedUnion("kind", [object({ kind: literal("pc") }), object({
+		kind: literal("device"),
+		name: lineSchema(60)
+	})]),
+	delivery: literal("checkpoint"),
+	sentAt: timeSchema,
+	pickedUpAt: timeSchema.nullable(),
+	pickedUpBy: providerSchema.nullable(),
+	doneAt: timeSchema.nullable(),
+	outdatedAt: timeSchema.nullable(),
+	outdatedBecause: outdatedReasonSchema.optional(),
+	result: lineSchema(400).nullable()
+});
+var inboxSectionSchema = object({
+	questions: array(questionSchema),
+	replies: array(replySchema),
+	readPlans: array(planReadSchema)
+});
+var CLOSED_BY_PERSON = "Closed by you";
+var NO_RESULT_AFTER = 72e5;
+function hasNoResult({ state, pickedUpAt }, now) {
+	return state === "picked-up" && pickedUpAt !== null && now - Date.parse(pickedUpAt) > NO_RESULT_AFTER;
+}
+var paragraphPlaceSchema = strictObject({
+	kind: literal("paragraph"),
+	projectId: hashSchema,
+	plan: planNameSchema,
+	source: planSourceSchema,
+	paragraph: paragraphSchema
+});
+strictObject({
+	id: idSchema,
+	target: discriminatedUnion("kind", [strictObject({
+		kind: literal("question"),
+		questionId: idSchema,
+		revision: int().positive()
+	}), paragraphPlaceSchema]),
+	body: replyBodySchema
+});
+strictObject({
+	id: idSchema,
+	version: int().positive(),
+	body: replyBodySchema
+});
+var closeRequestSchema = strictObject({ id: idSchema });
+var dismissRequestSchema = strictObject({ questionId: idSchema });
+planReadSchema.omit({ readAt: true }).strict();
+_enum([
+	"picked-up",
+	"edited",
+	"question-changed",
+	"question-closed",
+	"already-replied",
+	"outdated",
+	"finished",
+	"paragraph-changed",
+	"version-gone",
+	"plan-changed",
+	"chat-only",
+	"invalid-body",
+	"too-early",
+	"not-found",
+	"disk-full",
+	"busy"
+]);
+// shared/timeline/milestones.ts
+var KINDS = [
+	"pr-opened",
+	"ci-green",
+	"pr-merged",
+	"plan-finished"
+];
+var TOO_CLOSE = .025;
+function idOf({ kind, at, plan, sliceRef, prNumber }) {
+	return [
+		kind,
+		Date.parse(at),
+		sliceRef ?? plan ?? "",
+		prNumber ?? ""
+	].join(" ");
+}
+function milestonesIn(milestones, window, plan) {
+	return milestones.filter((milestone) => plan === null || milestone.plan === plan).map((milestone) => ({
+		...milestone,
+		id: idOf(milestone),
+		time: Date.parse(milestone.at)
+	})).filter(({ time }) => time >= window.from && time <= window.to).sort((a, b) => a.time - b.time || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.id.localeCompare(b.id));
+}
+function cluster(pins, { from, to }) {
+	const groups = [];
+	for (const pin of pins) {
+		const group = groups.at(-1);
+		const last = group?.at(-1);
+		if (group !== void 0 && last !== void 0 && pin.time - last.time <= (to - from) * TOO_CLOSE) group.push(pin);
+		else groups.push([pin]);
+	}
+	return groups.flatMap((items) => {
+		const [first] = items;
+		if (first === void 0) return [];
+		return [{
+			items,
+			primary: items.reduce((best, pin) => KINDS.indexOf(pin.kind) >= KINDS.indexOf(best.kind) ? pin : best, first),
+			time: items.reduce((sum, { time }) => sum + time, 0) / items.length
+		}];
+	});
+}
+// shared/timeline/questions.ts
+function answeredBy(inbox) {
+	return repliesWith(inbox, (state) => state !== "outdated");
+}
+function repliesWith(inbox, wants) {
+	return new Set(inbox?.replies.flatMap(({ state, target }) => target.kind === "question" && wants(state) ? [target.questionId] : []));
+}
+var ORDER$1 = [
+	"answer",
+	"answer-again",
+	"chat",
+	"wait"
+];
+function openQuestions(inbox, projectId, sliceRef) {
+	const replied = answeredBy(inbox);
+	const outdated = repliesWith(inbox, (state) => state === "outdated");
+	const nextOf = ({ id, answerIn }) => {
+		if (replied.has(id)) return "wait";
+		if (answerIn === "chat") return "chat";
+		return outdated.has(id) ? "answer-again" : "answer";
+	};
+	return (inbox?.questions ?? []).filter((question) => question.state === "open" && question.projectId === projectId && question.sliceRef === sliceRef).map((question) => ({
+		question,
+		next: nextOf(question)
+	})).sort((a, b) => ORDER$1.indexOf(a.next) - ORDER$1.indexOf(b.next) || Date.parse(a.question.askedAt) - Date.parse(b.question.askedAt));
+}
+function waitingLabel(on) {
+	return on === "you" ? "Waiting on you" : "Reply not read yet";
+}
+function waitingOn(inbox, projectId, slice) {
+	if (slice.state === "merged" || slice.state === "superseded" || slice.state === "not kept") return null;
+	const first = openQuestions(inbox, projectId, slice.ref)[0];
+	return first === void 0 ? null : {
+		id: first.question.id,
+		label: waitingLabel(first.next === "wait" ? "reply" : "you")
+	};
+}
+// shared/timeline/work.ts
+var MINUTE$1 = 6e4;
+var HOUR$1 = 60 * MINUTE$1;
+var DAY$1 = 24 * HOUR$1;
+function timeOf(text) {
+	return text === null || text === void 0 ? null : Date.parse(text);
+}
+function isSession(task) {
+	return task.role === "Session";
+}
+function isRunning(task) {
+	return task.state === "started" && task.active && task.evidence === "current";
+}
+function spanOf(task) {
+	if (task.state === "reserved" || task.state === "pending") return null;
+	const from = timeOf(task.startedAt);
+	if (from === null) return null;
+	const open = isRunning(task) ? 1e400 : task.evidence === "unverified" ? null : timeOf(task.reportedAt);
+	const to = timeOf(task.endedAt) ?? open;
+	return to === null || to < from ? null : {
+		from,
+		to
+	};
+}
+function before(span, end) {
+	return span.from >= end ? null : {
+		from: span.from,
+		to: Math.min(span.to, end)
+	};
+}
+function lastNote(tasks) {
+	const said = tasks.filter(({ note }) => note !== null);
+	const when = ({ noteAt }) => timeOf(noteAt) ?? -1e400;
+	return said.reduce((last, task) => last === null || when(task) > when(last) ? task : last, null);
+}
+var PROVIDERS$1 = [
+	["codex", /\b(?:codex|openai|chatgpt|astra|terra|luna|sol)\b|gpt[-_ ]?\d/i],
+	["claude", /\b(?:claude|anthropic|opus|sonnet|haiku|fable)\b/i],
+	["antigravity", /\b(?:antigravity|gemini|google|neon|hydrogen|carbon)\b/i]
+];
+function providerOf({ poolIds, harness, subscription, model, source }) {
+	for (const text of [
+		...poolIds,
+		harness,
+		subscription,
+		model,
+		source
+	]) {
+		const found = PROVIDERS$1.find(([, pattern]) => text !== null && pattern.test(text));
+		if (found !== void 0) return found[0];
+	}
+	return "other";
+}
+function modelName(raw) {
+	const name = raw.trim().replace(/^(?:openai|anthropic|google|codex|claude|antigravity):/i, "");
+	if (!/[-_]/.test(name)) return name === name.toLowerCase() ? capitalized(name) : name;
+	return name.replace(/[-_]\d{8}$/, "").replace(/(?<=\b\d+)[-_](?=\d+(?:[-_]|$))/g, ".").replace(/^gpt[-_](?=\d)/i, "GPT:").split(/[-_]+/).map(capitalized).join(" ").replace(/^GPT:/, "GPT-");
+}
+function capitalized(word) {
+	return word === "gpt" ? "GPT" : word.charAt(0).toUpperCase() + word.slice(1);
+}
+// shared/timeline/segments.ts
+var RANK = {
+	waiting: 6,
+	implementation: 5,
+	review: 4,
+	planning: 3,
+	queued: 2,
+	failed: 1,
+	merged: 1
+};
+var LONG_WAIT = 15 * MINUTE$1;
+function waitsOf(inbox, projectId) {
+	const waits = new Map();
+	const replied = answeredBy(inbox);
+	for (const question of inbox?.questions ?? []) {
+		const { sliceRef, state } = question;
+		if (question.projectId !== projectId || sliceRef === null) continue;
+		const isOpen = state === "open";
+		const to = isOpen ? 1e400 : timeOf(question.closedAt);
+		if (to === null) continue;
+		const waitsFor = !isOpen ? null : replied.has(question.id) ? "reply" : "you";
+		waits.set(sliceRef, [...waits.get(sliceRef) ?? [], {
+			from: Date.parse(question.askedAt),
+			to,
+			waitsFor
+		}]);
+	}
+	return waits;
+}
+function isClosed({ state }) {
+	return state === "not kept" || state === "superseded";
+}
+function mergeTime(slice) {
+	return slice.state === "merged" ? timeOf(slice.mergedAt) : null;
+}
+function phaseOf({ state, role }) {
+	if (state === "failed" || state === "cancelled") return "failed";
+	if (role === "Review") return "review";
+	return role === "Planning" ? "planning" : "implementation";
+}
+function sliceSegments(slice, linked, waits = [], reports = []) {
+	const mergedAt = mergeTime(slice);
+	const end = mergedAt ?? 1e400;
+	const isOver = isClosed(slice) || slice.state === "merged";
+	const tasks = linked.filter((task) => !isSession(task));
+	const part = (span, phase, more = {}) => {
+		const inside = span === null || span.to <= span.from ? null : before(span, end);
+		return inside === null ? [] : [{
+			...inside,
+			phase,
+			waitsFor: null,
+			rank: RANK[phase],
+			task: null,
+			...more
+		}];
+	};
+	const work = tasks.flatMap((task) => {
+		const span = spanOf(task);
+		if (span?.to === 1e400 && isOver && mergedAt === null) {
+			const to = timeOf(task.reportedAt);
+			return to === null ? [] : part({
+				from: span.from,
+				to
+			}, phaseOf(task));
+		}
+		return part(span, phaseOf(task), { task });
+	});
+	const asked = waits.flatMap((wait) => wait.to === 1e400 && isOver && mergedAt === null ? [] : part(wait, "waiting", {
+		waitsFor: wait.waitsFor,
+		rank: rankOf(wait)
+	}));
+	const reported = reports.flatMap(({ at: from, state }, i) => {
+		let to = reports[i + 1]?.at ?? 1e400;
+		if (state === "queued") for (const task of tasks) {
+			if (task.evidence === "unverified" || task.state === "reserved" || task.state === "pending") continue;
+			const stop = timeOf(task.startedAt) ?? (task.state === "started" || task.state === "failed" || task.state === "cancelled" ? timeOf(task.endedAt ?? task.reportedAt) : null);
+			if (stop !== null && stop >= from) to = Math.min(to, stop);
+		}
+		if (to === 1e400 && mergedAt === null && (isOver || slice.state === "proposed")) return [];
+		if (state === "queued") return part({
+			from,
+			to
+		}, "queued");
+		if (state === "dependency" || state === "ci" || state === "approval") return part({
+			from,
+			to
+		}, "waiting", { waitsFor: state });
+		return [];
+	});
+	const reservations = tasks.flatMap((task) => {
+		if (task.evidence === "unverified") return [];
+		const prestart = task.state === "reserved" || task.state === "pending";
+		const from = timeOf(task.queuedAt ?? (prestart ? task.reportedAt : null));
+		if (from === null) return [];
+		const last = prestart && task.active && task.evidence === "current" && !isOver ? 1e400 : timeOf(task.endedAt ?? task.reportedAt);
+		const to = prestart ? last : timeOf(task.startedAt) ?? last;
+		if (to === null) return [];
+		const transition = reports.find((report) => report.at >= from && (report.state === "cancelled" || report.state === "reset"));
+		return part({
+			from,
+			to: Math.min(to, transition?.at ?? 1e400)
+		}, "queued");
+	});
+	const parts = [
+		...work,
+		...asked,
+		...reported,
+		...reservations
+	];
+	const from = timeOf(slice.startedAt);
+	if (!parts.length && mergedAt !== null && from !== null) return joined(part({
+		from,
+		to: mergedAt
+	}, "merged"));
+	return joined(parts);
+}
+function rankOf({ waitsFor }) {
+	return RANK.waiting + (waitsFor === "you" ? 2 : waitsFor === "reply" ? 1 : 0);
+}
+function joined(parts) {
+	const moments = [...new Set(parts.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a < b ? -1 : 1);
+	const segments = [];
+	for (const [index, from] of moments.entries()) {
+		const to = moments[index + 1];
+		if (to === void 0) break;
+		const here = parts.filter((part) => part.from <= from && part.to >= to);
+		const [first, ...others] = here;
+		if (first === void 0) continue;
+		const shown = others.reduce((best, part) => part.rank > best.rank || part.rank === best.rank && part.from > best.from ? part : best, first);
+		const running = here.flatMap(({ phase, task }) => phase === shown.phase && task !== null && isRunning(task) ? [task] : []);
+		add(segments, {
+			from,
+			to,
+			phase: shown.phase,
+			waitsFor: shown.waitsFor,
+			isGrowing: to === 1e400 && running.length > 0,
+			isQuiet: to === 1e400 && running.length > 0 && running.every(({ quietSince }) => quietSince !== null),
+			runs: shown.task === null ? [] : [{
+				from,
+				to,
+				provider: providerOf(shown.task),
+				model: shown.task.model,
+				taskIds: [shown.task.id]
+			}]
+		});
+	}
+	return segments;
+}
+function add(segments, next) {
+	const last = segments.at(-1);
+	if (last?.to !== next.from || last.phase !== next.phase || last.waitsFor !== next.waitsFor) {
+		segments.push(next);
+		return;
+	}
+	Object.assign(last, {
+		to: next.to,
+		isGrowing: next.isGrowing,
+		isQuiet: next.isQuiet
+	});
+	const run = last.runs.at(-1);
+	for (const later of next.runs) if (run?.provider === later.provider && run.model === later.model) Object.assign(run, {
+		to: later.to,
+		taskIds: [...new Set([...run.taskIds, ...later.taskIds])]
+	});
+	else last.runs.push(later);
+}
+function phaseDuration(segments, at, phase) {
+	return segments.some((segment) => segment.phase === phase) ? lasted(segments, at, (segment) => segment.phase === phase) : null;
+}
+function lasted(segments, at, counts) {
+	return segments.filter(counts).reduce((sum, { from, to }) => sum + Math.max(0, Math.min(to, at) - from), 0);
+}
+function workedFor(segments, at) {
+	return lasted(segments, at, ({ phase }) => phase === "planning" || phase === "implementation" || phase === "review");
+}
+function waitedFor(segments, at) {
+	return lasted(segments.slice(-1), at, ({ phase }) => phase === "waiting");
+}
+function isLongWait(segments, at) {
+	const waited = waitedFor(segments, at);
+	const worked = workedFor(segments, at);
+	return waited >= LONG_WAIT || worked > 0 && waited > worked;
+}
+// shared/timeline/stage.ts
+var ORDER = [
+	"implementation",
+	"review",
+	"planning"
+];
+function stageOf(slice, tasks, segments, reports = []) {
+	const only = (stage) => ({
+		stage,
+		since: null,
+		waitsFor: null
+	});
+	if (slice.state === "merged") return only("merged");
+	if (isClosed(slice)) return only("closed");
+	const last = segments.at(-1);
+	const open = last?.to === 1e400 ? last : void 0;
+	if (open?.phase === "waiting") return {
+		stage: "waiting",
+		since: open.from,
+		waitsFor: open.waitsFor
+	};
+	const running = new Set(tasks.filter((task) => isRunning(task) && !isSession(task)).map(phaseOf));
+	const phase = ORDER.find((role) => running.has(role));
+	if (phase !== void 0) return {
+		...only(phase),
+		since: open?.phase === phase ? open.from : null
+	};
+	if (slice.state === "proposed") return only("not-started");
+	if (open?.phase === "queued") return {
+		...only("queued"),
+		since: open.from
+	};
+	const transition = reports.at(-1);
+	let latest = transition?.at ?? -1e400;
+	let failure = !tasks.length && last?.phase === "failed" ? last.to : -1e400;
+	for (const task of tasks) {
+		if (isSession(task)) continue;
+		const at = timeOf(task.endedAt ?? task.reportedAt ?? task.startedAt);
+		if (at === null) continue;
+		if (task.state === "failed") failure = Math.max(failure, at);
+		else latest = Math.max(latest, at);
+	}
+	if (failure > latest) return {
+		...only("failed"),
+		since: failure
+	};
+	if (transition?.state === "reset" && latest === transition.at) return only("not-started");
+	return only(slice.state === "in progress" || segments.length > 0 ? "unknown" : "not-started");
+}
+function showsTasks({ title }, tasks) {
+	const own = tasks.filter((task) => !isSession(task));
+	return own.length > 1 || own.some((task) => task.title !== title);
+}
+function foldedTask(slice, tasks) {
+	return showsTasks(slice, tasks) ? null : tasks[0] ?? null;
+}
+// shared/timeline/plans.ts
+function timelineOf(project, inbox) {
+	const known = new Set(project.slices.map(({ ref }) => ref));
+	const isLinked = (task) => !isSession(task) && task.sliceRef !== null && known.has(task.sliceRef);
+	const tasks = Map.groupBy(sorted(project.tasks), (task) => isLinked(task) ? task.sliceRef : null);
+	const past = Map.groupBy(project.history ?? [], (task) => task.sliceRef);
+	const transitions = Map.groupBy(project.reports ?? [], (report) => report.sliceRef);
+	const waits = waitsOf(inbox, project.id);
+	const slices = Map.groupBy(project.slices, ({ plan }) => plan);
+	const nodeOf = (slice) => {
+		const own = tasks.get(slice.ref) ?? [];
+		const history = past.get(slice.ref) ?? [];
+		const reports = transitions.get(slice.ref) ?? [];
+		const reportedAt = reports.at(-1)?.at ?? null;
+		const segments = sliceSegments(slice, [...history, ...own], waits.get(slice.ref), reports);
+		const times = [
+			reportedAt,
+			...own.map(latestOf),
+			timeOf(slice.mergedAt),
+			timeOf(slice.startedAt),
+			timeOf(slice.authorizedAt)
+		];
+		const machineWaits = project.sharing?.waits.filter((wait) => wait.sliceRef === slice.ref && slice.state !== "merged" && !isClosed(slice));
+		return {
+			slice,
+			tasks: own,
+			history,
+			...machineWaits && { machineWaits },
+			reportedAt,
+			segments,
+			mergedAt: mergeTime(slice),
+			isRunning: !isClosed(slice) && slice.state !== "merged" && own.some(isRunning),
+			latest: latest(times),
+			...stageOfProject(project, slice, own, segments, reports)
+		};
+	};
+	return {
+		plans: project.plans.map((plan) => {
+			const own = slices.get(plan.name) ?? [];
+			const nodes = own.map(nodeOf);
+			const counts = {};
+			for (const { stage } of nodes) counts[stage] = (counts[stage] ?? 0) + 1;
+			const isComplete = isPlanComplete(plan, own);
+			return {
+				name: plan.name,
+				plan,
+				slices: nodes,
+				counts,
+				isComplete,
+				isRunning: nodes.some((node) => node.isRunning) || project.tasks.some((task) => task.planKey === plan.name && isRunning(task)),
+				completedAt: isComplete ? timeOf(plan.completedAt) : null,
+				merged: own.filter(({ state }) => state === "merged").length
+			};
+		}),
+		others: othersOf(tasks.get(null) ?? [])
+	};
+}
+function othersOf(tasks) {
+	if (tasks.length === 0) return null;
+	const sessions = tasks.filter(isSession).length;
+	const last = latest(tasks.map((task) => spanOf(task)?.to ?? null).filter((to) => to !== 1e400));
+	return {
+		tasks,
+		sessions,
+		unlinked: tasks.length - sessions,
+		running: tasks.filter(isRunning).length,
+		providers: [...new Set(tasks.map(providerOf))],
+		lastAt: last === -1e400 ? null : last
+	};
+}
+function isPlanComplete({ state }, slices) {
+	if (state === "complete" || state === "superseded") return state === "complete";
+	const wanted = slices.filter((slice) => !isClosed(slice));
+	return wanted.length > 0 && wanted.every((slice) => slice.state === "merged");
+}
+function latest(times) {
+	return Math.max(-1e400, ...times.filter((time) => time !== null));
+}
+function latestOf(task) {
+	const start = timeOf(task.startedAt);
+	return (isRunning(task) ? start : timeOf(task.endedAt) ?? start) ?? timeOf(task.reportedAt) ?? -1e400;
+}
+function by(...values) {
+	return (a, b) => {
+		for (const value of values) {
+			const [first, second] = [value(a), value(b)];
+			if (first !== second) return first < second ? -1 : 1;
+		}
+		return 0;
+	};
+}
+function sorted(tasks) {
+	return tasks.toSorted(by((task) => isRunning(task) ? 0 : 1, (task) => -latestOf(task)));
+}
+function sliceGroup({ slice, isRunning: runs }) {
+	if (runs) return -1;
+	if (slice.state === "in progress") return 0;
+	return slice.state === "merged" || isClosed(slice) ? 2 : 1;
+}
+function planGroup({ plan, isRunning: runs, isComplete, slices }) {
+	if (runs) return -1;
+	if (slices.some(({ slice }) => slice.state === "in progress")) return 0;
+	return isComplete || plan.state === "superseded" ? 2 : 1;
+}
+function planLatest(node) {
+	if (planGroup(node) <= 0) return 1e400;
+	return latest([
+		...node.slices.map((slice) => slice.latest),
+		node.completedAt,
+		timeOf(node.plan.startedAt)
+	]);
+}
+function viewOf({ plans, others }, { plan, showsMerged, keep }) {
+	const chosen = plans.filter(({ name }) => plan === null || name === plan);
+	const isKept = ({ slice }) => slice.ref === keep?.slice;
+	return {
+		plans: chosen.filter((node) => showsMerged || !node.isComplete || node.name === keep?.plan || node.slices.some(isKept)).toSorted(by(planGroup, (node) => -planLatest(node))).map((node) => ({
+			node,
+			slices: node.slices.filter((slice) => showsMerged || slice.stage !== "merged" || isKept(slice)).toSorted(by(sliceGroup, (slice) => -slice.latest))
+		})),
+		mergedSlices: chosen.reduce((sum, { merged }) => sum + merged, 0),
+		others: plan === null ? others : null
+	};
+}
+var IDLE = new Set([
+	"not-started",
+	"merged",
+	"closed"
+]);
+function currentStage(project, slice) {
+	const tasks = project.tasks.filter((task) => !isSession(task) && task.sliceRef === slice.ref);
+	const reports = project.reports?.filter((report) => report.sliceRef === slice.ref);
+	return stageOfProject(project, slice, tasks, sliceSegments(slice, [...project.history?.filter((task) => task.sliceRef === slice.ref) ?? [], ...tasks], [], reports), reports);
+}
+function stageOfProject(project, slice, tasks, segments, reports) {
+	const stage = stageOf(slice, tasks, segments, reports);
+	if (!project.sharing || project.sharing.localOnly || stage.stage === "closed" || stage.stage === "merged" || stage.waitsFor === "you" || stage.waitsFor === "reply") return stage;
+	const phases = [
+		"implementation",
+		"review",
+		"planning"
+	];
+	const waits = project.sharing.waits.filter((wait) => wait.sliceRef === slice.ref);
+	const states = [...Map.groupBy(tasks, ({ machineGroup }) => machineGroup)].map(([id, work]) => {
+		if (id === void 0) return stageOf(slice, work, sliceSegments(slice, work));
+		const own = waits.find((wait) => wait.id === id);
+		const transition = own ? [{
+			sliceRef: own.sliceRef,
+			at: own.at,
+			state: own.state
+		}] : [];
+		return stageOf(slice, work, sliceSegments(slice, work, [], transition), transition);
+	});
+	for (const phase of phases) {
+		const active = states.find((state) => state.stage === phase);
+		if (active) return active;
+	}
+	const outstanding = waits.toSorted((a, b) => a.at - b.at)[0];
+	if (outstanding) return {
+		stage: "waiting",
+		since: outstanding.at,
+		waitsFor: outstanding.state
+	};
+	return stage.stage === "waiting" && project.sharing.localWaitsProjected === true ? {
+		stage: "unknown",
+		since: null,
+		waitsFor: null
+	} : stage;
+}
+function flatSlices({ plans }) {
+	return plans.flatMap(({ slices }) => slices).filter(({ stage, segments }) => stage !== "not-started" && (stage !== "closed" || segments.length > 0)).toSorted(by((node) => node.isRunning ? 0 : 1, (node) => -node.latest));
+}
+function isInside({ from, to }, window, at) {
+	return Math.min(to, at) > Math.max(from, window.from) && from < window.to;
+}
+var MOST_LANES = 6;
+function isAtWork({ stage, mergedAt }, { from, to }) {
+	return stage === "merged" ? mergedAt !== null && mergedAt >= from && mergedAt <= to : !IDLE.has(stage);
+}
+function previewLanes(slices, window, at) {
+	const all = slices.toSorted(by(sliceGroup)).filter(({ stage, segments }) => (stage === "merged" || !IDLE.has(stage)) && segments.some((segment) => isInside(segment, window, at)));
+	return {
+		lanes: all.slice(0, MOST_LANES),
+		left: Math.max(0, all.length - MOST_LANES)
+	};
+}
+function runningNow({ activeCount, slices, tasks }, plan) {
+	const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
+	const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && (task.planKey === plan || task.sliceRef !== null && refs.has(task.sliceRef))).length;
+	return {
+		count: plan === null ? tasks.filter(isRunning).length : inPlan(),
+		isComplete: activeCount.coverage === "complete"
+	};
+}
+function summaryOf({ plans }) {
+	const slices = plans.flatMap((plan) => plan.slices);
+	const longest = (stage) => slices.filter((node) => node.stage === stage).toSorted(by(({ since }) => since ?? 1e400));
+	const [waiting, inReview] = [longest("waiting"), longest("review")];
+	return {
+		counts: {
+			waiting: waiting.length,
+			inReview: inReview.length,
+			merged: slices.filter(({ stage }) => stage === "merged").length
+		},
+		needsAttention: [...waiting, ...inReview],
+		latestMerges: slices.filter(({ mergedAt }) => mergedAt !== null).toSorted(by(({ mergedAt }) => -(mergedAt ?? 0))).slice(0, 3)
+	};
+}
+function tasksOf({ plans, others }) {
+	return [...plans.flatMap(({ slices }) => slices.flatMap(({ tasks, history }) => [...tasks, ...history])), ...others?.tasks ?? []];
+}
+function workIn(shown) {
+	return tasksOf(shown).flatMap((task) => task.evidence === "unverified" ? [] : spanOf(task) ?? []);
+}
+function earliestIn({ milestones }, shown, { plan }) {
+	const known = (times) => times.flatMap((time) => timeOf(time) ?? []);
+	return {
+		tasks: [...known(tasksOf(shown).map(({ startedAt }) => startedAt)), ...shown.plans.flatMap(({ slices }) => slices.flatMap(({ segments }) => segments.filter((part) => part.phase === "queued").map((part) => part.from)))],
+		others: known([...shown.plans.flatMap(({ node, slices }) => [
+			node.plan.startedAt,
+			node.plan.completedAt,
+			...slices.flatMap(({ slice }) => [
+				slice.authorizedAt,
+				slice.startedAt,
+				slice.mergedAt
+			])
+		]), ...milestones.filter((milestone) => plan === null || milestone.plan === plan).map(({ at }) => at)])
+	};
+}
+// shared/timeline/overview.ts
+var RESTS_ON = {
+	running: ["tasks"],
+	waiting: [
+		"plans",
+		"tasks",
+		"questions"
+	],
+	inReview: ["plans", "tasks"],
+	merged: ["plans"]
+};
+function gapsOf({ sources: { plans, noPlans, assignments }, activeCount }, inbox) {
+	const tasks = assignments === "available" && activeCount.coverage === "incomplete" ? "partial" : assignments;
+	return [
+		...plans === "available" || noPlans ? [] : [{
+			what: "plans",
+			state: plans
+		}],
+		...tasks === "available" ? [] : [{
+			what: "tasks",
+			state: tasks
+		}],
+		...inbox === null ? [{
+			what: "questions",
+			state: "unavailable"
+		}] : []
+	];
+}
+function rightNow(project, timeline, inbox, plan) {
+	const { counts, ...lists } = summaryOf({
+		...timeline,
+		plans: timeline.plans.filter(({ name }) => plan === null || name === plan)
+	});
+	const gaps = gapsOf(project, inbox);
+	const countOf = (name, count) => {
+		const missing = gaps.filter(({ what }) => RESTS_ON[name].includes(what));
+		return count === 0 && missing.some(({ state }) => state === "unavailable") ? null : {
+			count,
+			isAtLeast: missing.length > 0
+		};
+	};
+	return {
+		...lists,
+		gaps,
+		counts: {
+			running: countOf("running", runningNow(project, plan).count),
+			waiting: countOf("waiting", counts.waiting),
+			inReview: countOf("inReview", counts.inReview),
+			merged: countOf("merged", counts.merged)
+		}
+	};
+}
+// shared/timeline/window.ts
+var LENGTHS = {
+	"30m": 30 * MINUTE$1,
+	"2h": 2 * HOUR$1,
+	"6h": 6 * HOUR$1,
+	"24h": DAY$1
+};
+var LONGEST = 30 * DAY$1;
+var SHORTEST = MINUTE$1;
+var LEAD = .045;
+function windowOf({ range, custom }, now, starts) {
+	if (custom !== null) return {
+		from: custom.from,
+		to: custom.to,
+		isLive: false,
+		notice: null
+	};
+	const { from, notice } = range === "all" ? wholeTime(now, starts) : {
+		from: now - LENGTHS[range],
+		notice: null
+	};
+	return {
+		from,
+		to: now + (now - from) * LEAD,
+		isLive: true,
+		notice
+	};
+}
+function wholeTime(now, { tasks, others }) {
+	const known = [...tasks, ...others].filter((time) => time <= now);
+	if (known.length === 0) return {
+		from: now - LENGTHS["30m"],
+		notice: "Nothing here has a known time, so this shows the last 30 minutes."
+	};
+	const earliest = known.reduce((a, b) => Math.min(a, b));
+	const from = now - LONGEST;
+	if (earliest >= from) return {
+		from: Math.min(earliest, now - SHORTEST),
+		notice: null
+	};
+	const older = tasks.filter((time) => time < from).length;
+	return {
+		from,
+		notice: `This shows the last 30 days. ${older === 0 ? "Plans and slices" : older === 1 ? "1 older task" : `${String(older)} older tasks`} began before them.`
+	};
+}
+function panned(choice, now, starts, direction) {
+	const window = windowOf(choice, now, starts);
+	const to = window.isLive ? now : window.to;
+	const length = to - window.from;
+	const shift = direction * length / 2;
+	return to + shift >= now - length * .045 ? null : {
+		from: window.from + shift,
+		to: to + shift
+	};
+}
+function zoomedTo(window, start, end, now) {
+	const last = Math.min(window.to, now);
+	const inside = (time) => Math.min(last, Math.max(window.from, time));
+	const [a, b] = [inside(Math.min(start, end)), inside(Math.max(start, end))];
+	const length = Math.min(last - window.from, Math.max(SHORTEST, b - a));
+	const from = Math.max(window.from, Math.min(last - length, Math.round((a + b - length) / 2)));
+	return {
+		from,
+		to: from + length
+	};
+}
+var SECOND$1 = 1e3;
+var STEPS = [
+	10 * SECOND$1,
+	30 * SECOND$1,
+	MINUTE$1,
+	2 * MINUTE$1,
+	5 * MINUTE$1,
+	10 * MINUTE$1,
+	15 * MINUTE$1,
+	30 * MINUTE$1,
+	HOUR$1,
+	3 * HOUR$1,
+	6 * HOUR$1,
+	12 * HOUR$1,
+	DAY$1,
+	2 * DAY$1,
+	4 * DAY$1
+];
+var MOST_TICKS = 8;
+function ticksIn({ from, to }, offsetAt, most = MOST_TICKS) {
+	const step = STEPS.find((length) => (to - from) / length <= most * 1.045) ?? 3456e5;
+	const ticks = [];
+	for (let clock = Math.ceil((from + offsetAt(from)) / step) * step;; clock += step) {
+		const time = clock - offsetAt(clock - offsetAt(from));
+		if (time > to) return ticks;
+		if (time >= from) ticks.push({
+			time,
+			isMidnight: clock % DAY$1 === 0
+		});
+	}
+}
+function concurrencyIn(work, window, at, steps = 48) {
+	const end = Math.min(window.to, at);
+	const length = (end - window.from) / steps;
+	if (length <= 0) return {
+		counts: Array(steps).fill(0),
+		peak: 0
+	};
+	const changes = work.map(({ from, to }) => ({
+		from: Math.max(from, window.from),
+		to: Math.min(to, end)
+	})).filter(({ from, to }) => to > from).flatMap(({ from, to }) => [{
+		time: from,
+		change: 1
+	}, {
+		time: to,
+		change: -1
+	}]).sort((a, b) => a.time - b.time || a.change - b.change);
+	let running = 0;
+	let next = 0;
+	const counts = Array.from({ length: steps }, (_, step) => {
+		const start = window.from + step * length;
+		let most = null;
+		for (let item = changes[next]; item !== void 0 && (item.time <= start || item.time < start + length); item = changes[next]) {
+			if (item.time > start) most = Math.max(most ?? 0, running);
+			running += item.change;
+			next += 1;
+		}
+		return Math.max(most ?? 0, running);
+	});
+	return {
+		counts,
+		peak: Math.max(...counts)
+	};
+}
+// shared/project.ts
+var sliceReportSchema = object({
+	sliceRef: sliceRefSchema,
+	at: countSchema,
+	state: _enum([
+		"queued",
+		"dependency",
+		"ci",
+		"approval",
+		"resumed",
+		"cancelled",
+		"reset"
+	])
+});
+var time = timeSchema.nullable();
+var line = string().nullable();
+var taskStateSchema = _enum([
+	"reserved",
+	"pending",
+	"started",
+	"completed",
+	"cancelled",
+	"failed"
+]);
+var taskSchema = object({
+	id: tokenSchema,
+	title: string(),
+	role: _enum([
+		"Planning",
+		"Implementation",
+		"Review",
+		"Session"
+	]),
+	source: _enum([
+		"t3",
+		"claude-hook",
+		"antigravity-hook",
+		"codex-hook"
+	]).nullable(),
+	sliceRef: sliceRefSchema.nullable(),
+	state: taskStateSchema,
+	active: boolean(),
+	evidence: _enum([
+		"current",
+		"stale",
+		"unverified"
+	]),
+	reportedAt: time,
+	queuedAt: time.optional(),
+	note: line,
+	noteAt: time,
+	quietSince: time,
+	startedAt: time,
+	endedAt: time,
+	prOpenedAt: time,
+	ciGreenAt: time,
+	harness: line,
+	model: line,
+	subscription: line,
+	rationale: line,
+	learning: object({
+		summary: string(),
+		detail: line
+	}).nullable(),
+	poolIds: array(string()),
+	machine: string().nullable().optional(),
+	reporter: string().optional(),
+	machineGroup: string().optional(),
+	machineExpiresAt: countSchema.optional(),
+	expiresAt: countSchema.optional(),
+	planKey: planNameSchema.optional()
+});
+function taskMachineLabel(task) {
+	if (task.machine === void 0) return null;
+	return task.machine ?? (task.reporter ? `Machine unverified (reported by ${task.reporter})` : "Machine unverified");
+}
+var sliceSchema = object({
+	...planSliceSchema.shape,
+	plan: planNameSchema,
+	summary: string(),
+	dependsOn: array(object({
+		text: string(),
+		resolved: boolean(),
+		target: sliceRefSchema.nullable()
+	})),
+	url: url().nullable(),
+	prs: array(object({
+		number: countSchema,
+		url: url().nullable()
+	})),
+	ready: boolean(),
+	authorizedAt: time,
+	startedAt: time,
+	mergedAt: time,
+	mergePr: countSchema.nullable()
+});
+var planSchema = object({
+	name: planNameSchema,
+	title: string(),
+	state: planStateSchema.nullable(),
+	startedAt: time,
+	completedAt: time
+});
+var graphSchema = object({
+	columns: array(array(sliceRefSchema)),
+	independent: array(sliceRefSchema),
+	edges: array(object({
+		from: sliceRefSchema,
+		to: sliceRefSchema,
+		resolved: boolean()
+	})),
+	cycles: array(array(sliceRefSchema))
+});
+var milestoneSchema = object({
+	kind: _enum([
+		"pr-opened",
+		"ci-green",
+		"pr-merged",
+		"plan-finished"
+	]),
+	at: timeSchema,
+	plan: planNameSchema.nullable(),
+	sliceRef: sliceRefSchema.nullable(),
+	prNumber: countSchema.nullable(),
+	label: string()
+});
+var worktreeSchema = object({
+	id: hashSchema,
+	label: string(),
+	branch: line,
+	head: line,
+	detached: boolean(),
+	locked: boolean(),
+	prunable: boolean(),
+	dirty: boolean().nullable(),
+	ahead: countSchema.nullable(),
+	behind: countSchema.nullable()
+});
+var coverage = _enum([
+	"available",
+	"partial",
+	"stale",
+	"unavailable"
+]);
+var sourcesSchema = object({
+	plans: coverage,
+	noPlans: boolean(),
+	assignments: coverage,
+	assignmentsReadFailed: boolean().optional(),
+	worktrees: coverage,
+	assignmentsObservedAt: time,
+	plansRef: line,
+	plansBehindRef: line,
+	plansCheckoutBehind: countSchema.nullable(),
+	worktreesTotal: countSchema.nullable()
+});
+var activeCountSchema = object({
+	coverage: _enum(["complete", "incomplete"]),
+	verified: countSchema
+});
+var progressSchema = object({
+	completed: countSchema,
+	total: countSchema,
+	inProgress: countSchema
+});
+var machineWaitSchema = object({
+	id: string(),
+	machine: string(),
+	sliceRef: sliceRefSchema,
+	state: _enum([
+		"ci",
+		"approval",
+		"dependency"
+	]),
+	at: countSchema,
+	expiresAt: countSchema
+});
+var sharingSchema = object({
+	sources: array(object({
+		name: string(),
+		status: string(),
+		lastContact: countSchema.nullable(),
+		expiresAt: countSchema.optional()
+	})),
+	waits: array(machineWaitSchema),
+	localOnly: boolean(),
+	localWaitsProjected: boolean().optional(),
+	receiver: object({
+		origin: string().regex(/^https:\/\/[a-z0-9.-]+\.ts\.net:8443$/),
+		expiresAt: countSchema
+	}).nullable()
+});
+var identity = {
+	id: hashSchema,
+	name: string()
+};
+var projectSectionSchema = discriminatedUnion("state", [object({
+	...identity,
+	state: literal("available"),
+	sharing: sharingSchema.optional(),
+	summary: summaryView.optional(),
+	progress: progressSchema.nullable(),
+	activeCount: activeCountSchema,
+	decision: object({
+		title: string(),
+		detail: line,
+		checklist: array(string())
+	}).nullable(),
+	sources: sourcesSchema,
+	plans: array(planSchema),
+	planVersions: array(planVersionSchema),
+	slices: array(sliceSchema),
+	problems: array(string()),
+	graph: graphSchema,
+	tasks: array(taskSchema),
+	history: array(taskSchema).optional(),
+	reports: array(sliceReportSchema).optional(),
+	milestones: array(milestoneSchema),
+	worktrees: array(worktreeSchema),
+	poolIds: array(string())
+}), object({
+	...identity,
+	state: literal("unavailable"),
+	reason: _enum(["invalid-data", "no-answer"]),
+	sharing: sharingSchema.optional(),
+	tasks: array(taskSchema).optional()
+})]);
+var overviewSectionSchema = object({
+	projects: array(object({
+		...identity,
+		state: _enum(["available", "unavailable"]),
+		progress: progressSchema.nullable(),
+		activeCount: activeCountSchema
+	})),
+	activeCount: activeCountSchema
+});
+function overviewOf(projects) {
+	const rows = projects.map((project) => project.state === "available" ? {
+		id: project.id,
+		name: project.name,
+		state: project.state,
+		progress: project.progress,
+		activeCount: {
+			coverage: project.activeCount.coverage,
+			verified: runningNow(project, null).count
+		}
+	} : {
+		id: project.id,
+		name: project.name,
+		state: project.state,
+		progress: null,
+		activeCount: {
+			coverage: "incomplete",
+			verified: project.tasks?.filter(isRunning).length ?? 0
+		}
+	});
+	return {
+		projects: rows,
+		activeCount: {
+			coverage: rows.length > 0 && rows.every((row) => row.activeCount.coverage === "complete") ? "complete" : "incomplete",
+			verified: rows.reduce((sum, row) => sum + row.activeCount.verified, 0)
+		}
+	};
+}
+function expireProjectActivity(project, now) {
+	if (project.state === "available" && project.summary?.expiresAt != null && project.summary.expiresAt <= now) project = {
+		...project,
+		summary: {
+			...project.summary,
+			coverage: "stale",
+			expiresAt: null,
+			plans: []
+		}
+	};
+	const sharing = project.sharing;
+	if (!sharing) return project;
+	const previous = project.tasks ?? [];
+	const tasks = previous.filter((row) => row.expiresAt === void 0 || row.expiresAt > now).map((row) => row.machineExpiresAt !== void 0 && row.machineExpiresAt <= now && row.machine !== null ? {
+		...row,
+		machine: null
+	} : row);
+	const waits = sharing.waits.filter((row) => row.expiresAt > now);
+	const sources = sharing.sources.map((row) => row.expiresAt !== void 0 && row.expiresAt <= now && row.status !== "offline" ? {
+		...row,
+		status: "offline"
+	} : row);
+	const receiver = sharing.receiver && sharing.receiver.expiresAt > now ? sharing.receiver : null;
+	if (tasks.length === previous.length && tasks.every((row, i) => row === previous[i]) && waits.length === sharing.waits.length && receiver === sharing.receiver && sources.every((row, i) => row === sharing.sources[i])) return project;
+	const next = {
+		...sharing,
+		waits,
+		receiver,
+		sources
+	};
+	return project.state === "available" ? {
+		...project,
+		sharing: next,
+		tasks,
+		activeCount: {
+			verified: tasks.filter(isRunning).length,
+			coverage: sources.every((row) => row.status === "current") ? project.activeCount.coverage : "incomplete"
+		}
+	} : {
+		...project,
+		sharing: next,
+		tasks
+	};
+}
 // shared/sections.ts
 var envelope = {
 	revision: int().positive(),
@@ -920,32 +2213,6 @@ var streamEventSchema = discriminatedUnion("event", [
 	object({ event: literal("ready") }),
 	object({ event: literal("heartbeat") })
 ]);
-// shared/sign-in.ts
-var randomTextSchema = string().regex(/^[A-Za-z0-9_-]{43}$/);
-var base64url = string().regex(/^[A-Za-z0-9_-]{1,512}$/);
-var TICKET_NAME = "ticket";
-strictObject({ challenge: randomTextSchema });
-var proofSchema = object({
-	run: uuid(),
-	signature: base64url
-});
-function proofText(address, run, challenge) {
-	return `upshot dashboard proof 1\n${address}\n${run}\n${challenge}`;
-}
-strictObject({ ticket: randomTextSchema });
-var signInSchema = object({
-	token: randomTextSchema,
-	publicKey: base64url
-});
-object({
-	build: string(),
-	version: string(),
-	ready: boolean()
-});
-var problemSchema = object({ error: object({
-	code: string(),
-	message: string()
-}) });
 // client/connection/index.ts
 var SAVED = "upshot.";
 var SIGN_IN = `${SAVED}sign-in`;
@@ -1093,7 +2360,7 @@ function removeLateSave(event) {
 	if (isSignedIn()) removeEventListener("storage", removeLateSave);
 	else if (key !== SIGN_IN) localStorage.removeItem(key);
 }
-async function prove({ publicKey }, deadline) {
+async function prove({ publicKey }, deadline, run) {
 	const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
 	const response = await send("POST", "/api/proof", {
 		body: { challenge },
@@ -1101,7 +2368,7 @@ async function prove({ publicKey }, deadline) {
 	});
 	if (response.status === 503) throw new ConnectionProblem("unreachable");
 	const answer = proofSchema.safeParse(await response.json().catch(() => null));
-	if (!answer.success) throw new ConnectionProblem("different-server");
+	if (!answer.success || run !== void 0 && run !== answer.data.run) throw new ConnectionProblem("different-server");
 	const text = new TextEncoder().encode(proofText(location.origin, answer.data.run, challenge));
 	const algorithm = {
 		name: "ECDSA",
@@ -1109,6 +2376,84 @@ async function prove({ publicKey }, deadline) {
 		hash: "SHA-256"
 	};
 	if (!await crypto.subtle.importKey("spki", toBytes(publicKey), algorithm, false, ["verify"]).then((key) => crypto.subtle.verify(algorithm, key, toBytes(answer.data.signature), text)).catch(() => false)) throw new ConnectionProblem("different-server");
+}
+async function enterReceiverAdmin(ticket, leave) {
+	const startup = AbortSignal.any([leave.signal, AbortSignal.timeout(DEADLINE)]);
+	const auth = receiverSignIn.safeParse(await readAnswer(await send("POST", receiverTicketPath, {
+		body: { ticket },
+		deadline: startup
+	})));
+	if (!auth.success) throw new ConnectionProblem("unreadable");
+	const { token, run } = auth.data;
+	const connected = async (method, path, deadline, body) => {
+		await prove(auth.data, deadline, run);
+		deadline.throwIfAborted();
+		return send(method, path, {
+			body,
+			token,
+			deadline
+		});
+	};
+	let timer = setTimeout(() => {
+		leave.abort();
+	}, DEADLINE);
+	try {
+		await prove(auth.data, startup, run);
+		const response = await send("GET", receiverSessionPath, {
+			token,
+			deadline: leave.signal
+		});
+		if (!response.ok) await readAnswer(response);
+		const reader = response.body?.getReader();
+		if (!reader || (await reader.read()).done) throw new ConnectionProblem("unreachable");
+		clearTimeout(timer);
+		const watch = async () => {
+			try {
+				for (;;) {
+					timer = setTimeout(() => {
+						leave.abort();
+					}, receiverHeartbeat * 3);
+					const { done } = await reader.read();
+					clearTimeout(timer);
+					if (done) return;
+				}
+			} catch {} finally {
+				clearTimeout(timer);
+				leave.abort();
+			}
+		};
+		const lost = watch();
+		const ask = async (method, path, schema, body) => {
+			const deadline = AbortSignal.any([leave.signal, AbortSignal.timeout(DEADLINE)]);
+			try {
+				const response = await connected(method, path, deadline, body);
+				if (response.status === 401) throw new ConnectionProblem("sign-in-needed");
+				const result = schema.safeParse(await readAnswer(response));
+				if (!result.success) throw new ConnectionProblem("unreadable");
+				return result.data;
+			} catch (error) {
+				if (!(error instanceof ConnectionProblem) || error.reason !== "refused") leave.abort();
+				throw error;
+			}
+		};
+		return {
+			connection: {
+				ask,
+				async signOut() {
+					try {
+						await connected("POST", "/api/sign-out", AbortSignal.timeout(DEADLINE), {});
+					} finally {
+						leave.abort();
+					}
+				}
+			},
+			lost
+		};
+	} catch (error) {
+		clearTimeout(timer);
+		leave.abort();
+		throw error;
+	}
 }
 async function send(method, path, { body, token, deadline }) {
 	try {
@@ -1143,542 +2488,6 @@ function toText(bytes) {
 }
 function toBytes(text) {
 	return Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (character) => character.charCodeAt(0));
-}
-// client/zone/index.ts
-var chosen;
-function showTimesIn(zone) {
-	chosen = zone === "utc" ? "UTC" : void 0;
-}
-function shownZone() {
-	return chosen;
-}
-// client/data/store.ts
-var nothing = (stream) => ({
-	stream,
-	isDemo: false,
-	isUpdated: false,
-	refusal: null,
-	now: 0,
-	contactAt: null,
-	sections: {}
-});
-var held = hookstate(nothing("connecting"));
-function currentData() {
-	return held.get({ noproxy: true });
-}
-function show(changes) {
-	held.merge(changes);
-}
-function replaceAll(sections) {
-	const server = sections.find(({ name }) => name === "server");
-	if (server !== void 0) applyZone(server);
-	held.sections.set(Object.fromEntries(sections.map((section) => [section.name, section])));
-}
-function replaceOne(section) {
-	if (section.name !== "overview") {
-		applyZone(section);
-		held.sections.merge({ [section.name]: section });
-		return;
-	}
-	const listed = new Set(section.data.projects.map(({ id }) => `project:${id}`));
-	replaceAll([...currentSections().filter(({ name }) => name !== "overview" && (!name.startsWith("project:") || listed.has(name))), section]);
-}
-function applyZone(section) {
-	if (section.name === "server") showTimesIn(section.data.settings?.general.timeZone ?? DEFAULT_GENERAL.timeZone);
-}
-function currentSections() {
-	return Object.values(currentData().sections).filter((section) => section !== void 0);
-}
-function clear(stream) {
-	held.set({
-		...nothing(stream),
-		isDemo: currentData().isDemo
-	});
-}
-function useConnection() {
-	const stream = useHookstate(held.stream).get();
-	const isDemo = useHookstate(held.isDemo).get();
-	const isUpdated = useHookstate(held.isUpdated).get();
-	if (stream === "unreadable") return "updated";
-	if (stream !== "live") return stream;
-	if (isUpdated) return "updated";
-	return isDemo ? "demo" : "live";
-}
-function useIsConnected() {
-	return useHookstate(held.stream).get() === "live";
-}
-function useIsDemo() {
-	return useHookstate(held.isDemo).get();
-}
-function useRefusal() {
-	return useHookstate(held.refusal).get();
-}
-function useNow() {
-	useGeneral();
-	return useHookstate(held.now).get();
-}
-function useLastContact() {
-	return useHookstate(held.contactAt).get();
-}
-function useDataTime() {
-	const now = useNow();
-	const contact = useLastContact();
-	return useIsConnected() || contact === null ? now : contact;
-}
-function useHasData() {
-	return useHookstate(held.sections).keys.length > 0;
-}
-function useProgress() {
-	const overview = useOverview();
-	const server = useServer();
-	if (overview !== null) return "ready";
-	return server?.data.ready === true ? "failed" : "loading";
-}
-function useSection(name) {
-	return useHookstate(held.sections).nested(name).get({ noproxy: true }) ?? null;
-}
-function useOverview() {
-	const section = useSection("overview");
-	return section?.name === "overview" ? section : null;
-}
-function useQuota() {
-	const section = useSection("quota");
-	return section?.name === "quota" ? section : null;
-}
-function useInbox() {
-	const section = useSection("inbox");
-	return section?.name === "inbox" ? section : null;
-}
-function useDevices() {
-	const section = useSection("devices");
-	return section?.name === "devices" ? section : null;
-}
-function useServer() {
-	const section = useSection("server");
-	return section?.name === "server" ? section : null;
-}
-function useGeneral() {
-	return useServer()?.data.settings?.general ?? DEFAULT_GENERAL;
-}
-function useSettingsVersion() {
-	return useServer()?.data.settings?.changes ?? 0;
-}
-function useProject(id) {
-	const section = useSection(`project:${id ?? ""}`);
-	return section !== null && isProject(section) ? section : null;
-}
-function useProjects() {
-	const overview = useOverview();
-	const sections = useHookstate(held.sections);
-	return (overview?.data.projects ?? []).flatMap(({ id }) => {
-		const section = sections.nested(`project:${id}`).get({ noproxy: true });
-		return section !== void 0 && isProject(section) ? [section.data] : [];
-	});
-}
-function useOldProjects() {
-	const overview = useOverview();
-	const sections = useHookstate(held.sections);
-	return (overview?.data.projects ?? []).flatMap(({ id, name }) => {
-		const stale = sections.nested(`project:${id}`).get({ noproxy: true })?.stale ?? null;
-		return stale === null ? [] : [{
-			id,
-			name,
-			since: stale.since
-		}];
-	});
-}
-function isProject(section) {
-	return section.name.startsWith("project:");
-}
-// client/data/answer.ts
-function useAnswer(path, schema, version) {
-	const isConnected = useIsConnected();
-	const [held, setHeld] = import_react.useState({
-		data: null,
-		problem: null
-	});
-	const asked = import_react.useRef(0);
-	const reload = import_react.useCallback(async () => {
-		asked.current += 1;
-		const own = asked.current;
-		try {
-			const data = await ask("GET", path, schema);
-			if (own === asked.current) setHeld({
-				data,
-				problem: null
-			});
-			return data;
-		} catch (error) {
-			if (!(error instanceof ConnectionProblem)) throw error;
-			if (own === asked.current) setHeld(({ data }) => ({
-				data,
-				problem: error
-			}));
-			return null;
-		}
-	}, [path, schema]);
-	const accept = import_react.useCallback((data) => {
-		asked.current += 1;
-		setHeld({
-			data,
-			problem: null
-		});
-	}, []);
-	import_react.useEffect(() => {
-		if (isConnected) reload();
-	}, [
-		isConnected,
-		reload,
-		version
-	]);
-	return {
-		...held,
-		reload,
-		accept
-	};
-}
-// client/data/saved.ts
-var NAME = "upshot.last-data";
-var KEPT_FOR = 864e5;
-var copySchema = object({
-	heardAt: number(),
-	contactAt: number(),
-	isDemo: boolean(),
-	sections: array(sectionSchema)
-});
-var SavedData = class {
-	#storage;
-	#isSignedIn;
-	constructor(storage, isSignedIn) {
-		this.#storage = storage;
-		this.#isSignedIn = isSignedIn;
-	}
-	read(now) {
-		const text = this.#storage.getItem(NAME);
-		if (text === null) return null;
-		const copy = this.#isSignedIn() ? parse(text) : null;
-		if (copy !== null && isKept(copy.heardAt, now)) return copy;
-		this.delete();
-		return null;
-	}
-	write(copy) {
-		if (!this.#isSignedIn()) return;
-		try {
-			this.#storage.setItem(NAME, JSON.stringify({
-				...copy,
-				sections: copy.sections.flatMap((section) => listData(section) ?? [])
-			}));
-		} catch {
-			this.delete();
-		}
-	}
-	delete() {
-		this.#storage.removeItem(NAME);
-	}
-};
-function isKept(heardAt, now) {
-	return Math.abs(now - heardAt) < KEPT_FOR;
-}
-function parse(text) {
-	try {
-		const value = JSON.parse(text);
-		return copySchema.parse(value);
-	} catch {
-		return null;
-	}
-}
-function listData(section) {
-	if (section.name === "inbox") {
-		const replies = section.data.replies.map((reply) => reply.target.kind === "paragraph" ? {
-			...reply,
-			target: {
-				...reply.target,
-				excerpt: ""
-			}
-		} : reply);
-		return {
-			...section,
-			data: {
-				...section.data,
-				replies
-			}
-		};
-	}
-	return section.name === "overview" || section.name === "quota" || section.name === "server" || section.name.startsWith("project:") ? section : null;
-}
-// client/data/live.ts
-var SECOND$1 = 1e3;
-var SILENCE = 40 * SECOND$1;
-var FRESH = 20 * SECOND$1;
-var LONGEST_PAUSE = 30 * SECOND$1;
-var HIDDEN_FOR = 60 * SECOND$1;
-var CLOCK_STEP = 10 * SECOND$1;
-var SAVE_AFTER = 5 * SECOND$1;
-var SAVE_AGAIN = 60 * SECOND$1;
-var RESTING = new Set(["sign-in-needed", "signed-out"]);
-var LiveData = class {
-	#source;
-	#attempt = null;
-	#answered = () => void 0;
-	#answer = Promise.resolve(void 0);
-	#failures = 0;
-	#isAsleep = false;
-	#revisions = new Map();
-	#signAt = 0;
-	#heardAt = null;
-	#savedAt = 0;
-	#ahead = 0;
-	#standsAt = null;
-	#clock;
-	#retry;
-	#silence;
-	#hiding;
-	#saving;
-	constructor(source) {
-		this.#source = source;
-	}
-	start() {
-		const copy = this.#source.saved.read(Date.now());
-		if (copy !== null) {
-			const { heardAt, contactAt, isDemo, sections } = copy;
-			this.#heardAt = heardAt;
-			this.#setClock(contactAt, heardAt, isDemo);
-			show({
-				contactAt,
-				isDemo
-			});
-			replaceAll(sections);
-		}
-		this.#tick();
-		this.connect();
-	}
-	connect() {
-		return this.#attempt === null ? this.#open() : this.#answer;
-	}
-	report(reason) {
-		if (reason === "sign-in-needed" || reason === "signed-out") {
-			if (!RESTING.has(currentData().stream)) this.#lose(reason);
-		} else if (reason !== "refused" && currentData().stream === "live") {
-			this.#turn(reason);
-			this.#open();
-		}
-	}
-	setVisible(isVisible) {
-		clearTimeout(this.#hiding);
-		if (isVisible) {
-			this.#isAsleep = false;
-			this.#look();
-		} else {
-			this.#save();
-			this.#hiding = setTimeout(() => {
-				this.#sleep();
-			}, HIDDEN_FOR);
-		}
-	}
-	wake() {
-		if (!this.#isAsleep) this.#look();
-	}
-	forget() {
-		this.#close();
-		clearInterval(this.#clock);
-		clearTimeout(this.#hiding);
-		clearTimeout(this.#saving);
-		this.#clock = this.#saving = void 0;
-		this.#failures = 0;
-		this.#heardAt = null;
-		clear("signed-out");
-		this.#source.saved.delete();
-	}
-	#open() {
-		this.#close();
-		const attempt = new AbortController();
-		this.#attempt = attempt;
-		({promise: this.#answer, resolve: this.#answered} = Promise.withResolvers());
-		if (RESTING.has(currentData().stream)) show({ stream: "connecting" });
-		this.#clock ??= setInterval(() => {
-			this.#tick();
-		}, CLOCK_STEP);
-		this.#expectMore();
-		this.#read(attempt);
-		return this.#answer;
-	}
-	#close() {
-		const attempt = this.#attempt;
-		this.#attempt = null;
-		clearTimeout(this.#retry);
-		clearTimeout(this.#silence);
-		attempt?.abort();
-		this.#answered(void 0);
-	}
-	async #read(attempt) {
-		let problem = new ConnectionProblem("unreachable");
-		try {
-			const first = [];
-			let hello = null;
-			for await (const event of this.#source.events(attempt.signal)) {
-				if (this.#attempt !== attempt) return;
-				this.#hear();
-				if (event.event === "hello") {
-					hello = event;
-					this.#revisions = new Map();
-					this.#setClock(Date.parse(event.now), Date.now(), event.isDemo);
-				} else if (event.event === "section") {
-					if (!this.#isNext(event.section)) break;
-					if (currentData().stream === "live") this.#change(event.section);
-					else first.push(event.section);
-				} else if (event.event === "ready" && hello !== null) this.#goLive(first, hello.isDemo, hello.build);
-				else if (event.event === "heartbeat") {
-					this.#failures = 0;
-					if (Date.now() - this.#savedAt >= SAVE_AGAIN) this.#save();
-				}
-			}
-		} catch (error) {
-			if (error instanceof ConnectionProblem) problem = error;
-		}
-		if (this.#attempt === attempt) this.#lose(problem.reason, problem);
-	}
-	#isNext({ name, revision }) {
-		const known = this.#revisions.get(name);
-		this.#revisions.set(name, revision);
-		return known === void 0 || revision === known + 1;
-	}
-	#goLive(sections, isDemo, build) {
-		replaceAll(sections);
-		show({
-			stream: "live",
-			isDemo,
-			isUpdated: this.#source.build !== null && build !== this.#source.build,
-			refusal: null,
-			contactAt: this.#now(),
-			now: this.#now()
-		});
-		this.#saveSoon();
-		this.#answered(void 0);
-	}
-	#change(section) {
-		replaceOne(section);
-		this.#saveSoon();
-	}
-	#hear() {
-		this.#heardAt = Date.now();
-		this.#expectMore();
-		if (currentData().stream === "live") show({ contactAt: this.#now() });
-	}
-	#expectMore() {
-		this.#signAt = Date.now();
-		clearTimeout(this.#silence);
-		this.#silence = setTimeout(() => {
-			this.#turn("unreachable");
-			this.#lose("unreachable");
-		}, SILENCE);
-	}
-	#turn(stream, refusal = null) {
-		this.#save();
-		show({
-			stream,
-			refusal
-		});
-	}
-	#lose(reason, { message } = {}) {
-		const wasLive = currentData().stream === "live";
-		this.#close();
-		if (reason === "signed-out") {
-			this.forget();
-			return;
-		}
-		if (wasLive && reason === "unreachable") this.#turn("reconnecting");
-		else {
-			this.#turn(reason === "refused" ? "unreachable" : reason, reason === "refused" ? message ?? null : null);
-			this.#failures = Math.max(this.#failures, 1);
-		}
-		if (reason === "sign-in-needed" || this.#isAsleep) return;
-		const pause = this.#failures === 0 ? 0 : Math.min(LONGEST_PAUSE, SECOND$1 * 2 ** (this.#failures - 1));
-		this.#failures += 1;
-		if (pause === 0) this.#open();
-		else this.#retry = setTimeout(() => {
-			this.#open();
-		}, pause);
-	}
-	#look() {
-		this.#tick();
-		if (RESTING.has(currentData().stream)) return;
-		if (this.#attempt !== null && Date.now() - this.#signAt < FRESH) return;
-		if (currentData().stream === "live") this.#turn("reconnecting");
-		this.#failures = 0;
-		this.#open();
-	}
-	#sleep() {
-		this.#isAsleep = true;
-		if (currentData().stream === "live") this.#turn("reconnecting");
-		this.#close();
-	}
-	#setClock(serverTime, at, isDemo) {
-		this.#ahead = serverTime - at;
-		this.#standsAt = isDemo ? serverTime : null;
-	}
-	#now() {
-		return this.#standsAt ?? Date.now() + this.#ahead;
-	}
-	#tick() {
-		show({ now: this.#now() });
-		if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;
-		this.#heardAt = null;
-		replaceAll([]);
-		this.#source.saved.delete();
-	}
-	#saveSoon() {
-		this.#saving ??= setTimeout(() => {
-			this.#save();
-		}, SAVE_AFTER);
-	}
-	#save() {
-		clearTimeout(this.#saving);
-		this.#saving = void 0;
-		const { stream, isDemo, contactAt } = currentData();
-		const sections = currentSections();
-		if (stream !== "live" || this.#heardAt === null || contactAt === null || !sections.some(({ name }) => name === "overview")) return;
-		this.#savedAt = Date.now();
-		this.#source.saved.write({
-			heardAt: this.#heardAt,
-			contactAt,
-			isDemo,
-			sections
-		});
-	}
-};
-// client/data/start.ts
-var live = new LiveData({
-	events,
-	build: PAGE.build,
-	saved: new SavedData(localStorage, isSignedIn)
-});
-var isStarted = false;
-function startLive() {
-	if (isStarted) {
-		live.connect();
-		return;
-	}
-	isStarted = true;
-	onTrouble((reason) => {
-		live.report(reason);
-	});
-	document.addEventListener("visibilitychange", () => {
-		live.setVisible(!document.hidden);
-	});
-	addEventListener("online", () => {
-		live.wake();
-	});
-	live.start();
-	if (document.hidden) live.setVisible(false);
-}
-function endData() {
-	live.report("sign-in-needed");
-}
-function tryAgain() {
-	return live.connect();
-}
-function forgetData() {
-	live.forget();
 }
 // client/ui/icon.tsx
 var import_jsx_runtime = require_jsx_runtime();
@@ -1825,7 +2634,7 @@ function Field({ label, isLabelHidden = false, hint = null, error = null, childr
 var control = `w-full rounded-lg border border-control bg-bg px-3 py-2 text-ink placeholder:text-dim focus:border-mint
   aria-invalid:border-rose disabled:text-dim phone:min-h-12 phone:rounded-xl phone:px-3.5 phone:text-base`;
 // client/ui/marks.tsx
-var PROVIDERS$1 = {
+var PROVIDERS = {
 	claude: {
 		name: "Claude",
 		color: "text-amber",
@@ -1878,10 +2687,10 @@ var PROVIDERS$1 = {
 	}
 };
 function providerName(provider) {
-	return PROVIDERS$1[provider].name;
+	return PROVIDERS[provider].name;
 }
 function ProviderMark({ provider }) {
-	const { name, color, shape } = PROVIDERS$1[provider];
+	const { name, color, shape } = PROVIDERS[provider];
 	return import_jsx_runtime.jsx("svg", {
 		"aria-label": name,
 		className: `inline-block size-3 flex-none phone:size-[0.9375rem] ${color}`,
@@ -1896,19 +2705,34 @@ var STAGES = {
 		color: "text-dim",
 		look: ""
 	},
+	queued: {
+		name: "Queued",
+		color: "text-sub",
+		look: "border-dashed"
+	},
+	unknown: {
+		name: "Unknown",
+		color: "text-dim",
+		look: ""
+	},
+	failed: {
+		name: "Failed",
+		color: "text-rose",
+		look: ""
+	},
 	planning: {
 		name: "Planning",
-		color: "text-sky",
+		color: "text-silver",
 		look: "bg-conic from-current from-25% to-transparent to-0%"
 	},
 	implementation: {
-		name: "Implementation",
+		name: "Building",
 		color: "text-mint",
 		look: "bg-conic from-current from-50% to-transparent to-0%"
 	},
 	review: {
-		name: "Review",
-		color: "text-violet",
+		name: "Reviewing",
+		color: "text-sky",
 		look: "bg-conic from-current from-75% to-transparent to-0%"
 	},
 	waiting: {
@@ -1924,6 +2748,9 @@ var STAGES = {
 };
 var circle = "inline-grid size-3.25 flex-none place-items-center rounded-full border-[1.5px] border-current phone:size-[0.9375rem]";
 var tick = import_jsx_runtime.jsx("span", { className: "h-[3px] w-1.5 -translate-y-px -rotate-45 border-b-[1.5px] border-l-[1.5px] border-bg" });
+function stageName(stage) {
+	return STAGES[stage].name;
+}
 function StageMark({ stage }) {
 	const { name, color, look } = STAGES[stage];
 	return import_jsx_runtime.jsx("span", {
@@ -2233,21 +3060,29 @@ function Choice({ label, options, value, onChange }) {
 		}, option.value))
 	});
 }
+// client/zone/index.ts
+var chosen;
+function showTimesIn(zone) {
+	chosen = zone === "utc" ? "UTC" : void 0;
+}
+function shownZone() {
+	return chosen;
+}
 // shared/duration.ts
-var MINUTE$1 = 6e4;
-var HOUR$1 = 60 * MINUTE$1;
-var DAY$1 = 24 * HOUR$1;
+var MINUTE = 6e4;
+var HOUR = 60 * MINUTE;
+var DAY = 24 * HOUR;
 function shortDuration(milliseconds) {
-	if (milliseconds < MINUTE$1) return "less than a minute";
-	if (milliseconds < HOUR$1) return `${String(Math.floor(milliseconds / MINUTE$1))}m`;
-	if (milliseconds < DAY$1) return `${String(Math.floor(milliseconds / HOUR$1))}h`;
-	return `${String(Math.floor(milliseconds / DAY$1))}d`;
+	if (milliseconds < MINUTE) return "less than a minute";
+	if (milliseconds < HOUR) return `${String(Math.floor(milliseconds / MINUTE))}m`;
+	if (milliseconds < DAY) return `${String(Math.floor(milliseconds / HOUR))}h`;
+	return `${String(Math.floor(milliseconds / DAY))}d`;
 }
 function longDuration(milliseconds, brief = false) {
-	if (brief && milliseconds < MINUTE$1) return "<1m";
-	if (milliseconds < HOUR$1) return shortDuration(milliseconds);
-	if (milliseconds < DAY$1) return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % HOUR$1 / MINUTE$1)).padStart(2, "0")}m`;
-	return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % DAY$1 / HOUR$1))}h`;
+	if (brief && milliseconds < MINUTE) return "<1m";
+	if (milliseconds < HOUR) return shortDuration(milliseconds);
+	if (milliseconds < DAY) return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % HOUR / MINUTE)).padStart(2, "0")}m`;
+	return `${shortDuration(milliseconds)} ${String(Math.floor(milliseconds % DAY / HOUR))}h`;
 }
 // client/ui/time.ts
 function clockTime(time, now) {
@@ -2268,6 +3103,604 @@ function clockTime(time, now) {
 }
 function dayOf(moment) {
 	return moment.toLocaleDateString("en-GB", { timeZone: shownZone() });
+}
+// client/data/store.ts
+var nothing = (stream) => ({
+	stream,
+	isDemo: false,
+	isUpdated: false,
+	refusal: null,
+	now: 0,
+	activityNow: 0,
+	contactAt: null,
+	sections: {}
+});
+var held = hookstate(nothing("connecting"));
+function currentData() {
+	return held.get({ noproxy: true });
+}
+function show(changes) {
+	held.merge(changes);
+}
+function replaceAll(sections) {
+	const server = sections.find(({ name }) => name === "server");
+	if (server !== void 0) applyZone(server);
+	held.sections.set(Object.fromEntries(sections.map((section) => [section.name, section])));
+}
+function replaceOne(section) {
+	if (section.name !== "overview") {
+		applyZone(section);
+		held.sections.merge({ [section.name]: section });
+		return;
+	}
+	const listed = new Set(section.data.projects.map(({ id }) => `project:${id}`));
+	replaceAll([...currentSections().filter(({ name }) => name !== "overview" && (!name.startsWith("project:") || listed.has(name))), section]);
+}
+function applyZone(section) {
+	if (section.name === "server") showTimesIn(section.data.settings?.general.timeZone ?? DEFAULT_GENERAL.timeZone);
+}
+function currentSections() {
+	return Object.values(currentData().sections).filter((section) => section !== void 0);
+}
+function clear(stream) {
+	held.set({
+		...nothing(stream),
+		isDemo: currentData().isDemo
+	});
+}
+function useConnection() {
+	const stream = useHookstate(held.stream).get();
+	const isDemo = useHookstate(held.isDemo).get();
+	const isUpdated = useHookstate(held.isUpdated).get();
+	if (stream === "unreadable") return "updated";
+	if (stream !== "live") return stream;
+	if (isUpdated) return "updated";
+	return isDemo ? "demo" : "live";
+}
+function useIsConnected() {
+	return useHookstate(held.stream).get() === "live";
+}
+function useIsDemo() {
+	return useHookstate(held.isDemo).get();
+}
+function useRefusal() {
+	return useHookstate(held.refusal).get();
+}
+function useNow() {
+	useGeneral();
+	return useHookstate(held.now).get();
+}
+function useLastContact() {
+	return useHookstate(held.contactAt).get();
+}
+function useDataTime() {
+	const now = useNow();
+	const contact = useLastContact();
+	return useIsConnected() || contact === null ? now : contact;
+}
+function useHasData() {
+	return useHookstate(held.sections).keys.length > 0;
+}
+function useProgress() {
+	const overview = useOverview();
+	const server = useServer();
+	if (overview !== null) return "ready";
+	return server?.data.ready === true ? "failed" : "loading";
+}
+function useSection(name) {
+	return useHookstate(held.sections).nested(name).get({ noproxy: true }) ?? null;
+}
+function useOverview() {
+	const section = useSection("overview");
+	const sections = useHookstate(held.sections);
+	const now = useHookstate(held.activityNow).get();
+	if (section?.name !== "overview") return null;
+	const projects = section.data.projects.flatMap(({ id }) => {
+		const one = sections.nested(`project:${id}`).get({ noproxy: true });
+		return one && isProject(one) ? [one.data] : [];
+	});
+	const current = projects.map((project) => expireProjectActivity(project, now));
+	return current.length === section.data.projects.length && current.some((project, i) => project !== projects[i]) ? {
+		...section,
+		data: overviewOf(current)
+	} : section;
+}
+function useQuota() {
+	const section = useSection("quota");
+	return section?.name === "quota" ? section : null;
+}
+function useInbox() {
+	const section = useSection("inbox");
+	return section?.name === "inbox" ? section : null;
+}
+function useDevices() {
+	const section = useSection("devices");
+	return section?.name === "devices" ? section : null;
+}
+function useServer() {
+	const section = useSection("server");
+	return section?.name === "server" ? section : null;
+}
+function useGeneral() {
+	return useServer()?.data.settings?.general ?? DEFAULT_GENERAL;
+}
+function useSettingsVersion() {
+	return useServer()?.data.settings?.changes ?? 0;
+}
+function useProject(id) {
+	const section = useSection(`project:${id ?? ""}`);
+	const now = useHookstate(held.activityNow).get();
+	if (section === null || !isProject(section)) return null;
+	const data = expireProjectActivity(section.data, now);
+	return data === section.data ? section : {
+		...section,
+		data
+	};
+}
+function useProjects() {
+	const overview = useOverview();
+	const sections = useHookstate(held.sections);
+	const now = useHookstate(held.activityNow).get();
+	return (overview?.data.projects ?? []).flatMap(({ id }) => {
+		const section = sections.nested(`project:${id}`).get({ noproxy: true });
+		return section !== void 0 && isProject(section) ? [expireProjectActivity(section.data, now)] : [];
+	});
+}
+function useOldProjects() {
+	const overview = useOverview();
+	const sections = useHookstate(held.sections);
+	return (overview?.data.projects ?? []).flatMap(({ id, name }) => {
+		const stale = sections.nested(`project:${id}`).get({ noproxy: true })?.stale ?? null;
+		return stale === null ? [] : [{
+			id,
+			name,
+			since: stale.since
+		}];
+	});
+}
+function isProject(section) {
+	return section.name.startsWith("project:");
+}
+// client/data/answer.ts
+function useAnswer(path, schema, version) {
+	const isConnected = useIsConnected();
+	const [held, setHeld] = import_react.useState({
+		data: null,
+		problem: null
+	});
+	const asked = import_react.useRef(0);
+	const reload = import_react.useCallback(async () => {
+		asked.current += 1;
+		const own = asked.current;
+		try {
+			const data = await ask("GET", path, schema);
+			if (own === asked.current) setHeld({
+				data,
+				problem: null
+			});
+			return data;
+		} catch (error) {
+			if (!(error instanceof ConnectionProblem)) throw error;
+			if (own === asked.current) setHeld(({ data }) => ({
+				data,
+				problem: error
+			}));
+			return null;
+		}
+	}, [path, schema]);
+	const accept = import_react.useCallback((data) => {
+		asked.current += 1;
+		setHeld({
+			data,
+			problem: null
+		});
+	}, []);
+	import_react.useEffect(() => {
+		if (isConnected) reload();
+	}, [
+		isConnected,
+		reload,
+		version
+	]);
+	return {
+		...held,
+		reload,
+		accept
+	};
+}
+// client/data/saved.ts
+var NAME = "upshot.last-data";
+var KEPT_FOR = 864e5;
+var copySchema = object({
+	heardAt: number(),
+	contactAt: number(),
+	isDemo: boolean(),
+	sections: array(sectionSchema)
+});
+var SavedData = class {
+	#storage;
+	#isSignedIn;
+	constructor(storage, isSignedIn) {
+		this.#storage = storage;
+		this.#isSignedIn = isSignedIn;
+	}
+	read(now) {
+		const text = this.#storage.getItem(NAME);
+		if (text === null) return null;
+		const copy = this.#isSignedIn() ? parse(text) : null;
+		if (copy !== null && isKept(copy.heardAt, now)) return copy;
+		this.delete();
+		return null;
+	}
+	write(copy) {
+		if (!this.#isSignedIn()) return;
+		try {
+			this.#storage.setItem(NAME, JSON.stringify({
+				...copy,
+				sections: copy.sections.flatMap((section) => listData(section) ?? [])
+			}));
+		} catch {
+			this.delete();
+		}
+	}
+	delete() {
+		this.#storage.removeItem(NAME);
+	}
+};
+function isKept(heardAt, now) {
+	return Math.abs(now - heardAt) < KEPT_FOR;
+}
+function parse(text) {
+	try {
+		const value = JSON.parse(text);
+		return copySchema.parse(value);
+	} catch {
+		return null;
+	}
+}
+function listData(section) {
+	if (section.name === "inbox") {
+		const replies = section.data.replies.map((reply) => reply.target.kind === "paragraph" ? {
+			...reply,
+			target: {
+				...reply.target,
+				excerpt: ""
+			}
+		} : reply);
+		return {
+			...section,
+			data: {
+				...section.data,
+				replies
+			}
+		};
+	}
+	if ("summary" in section.data && section.data.summary) {
+		const data = { ...section.data };
+		delete data.summary;
+		return {
+			...section,
+			name: `project:${data.id}`,
+			data
+		};
+	}
+	return section.name === "overview" || section.name === "quota" || section.name === "server" || section.name.startsWith("project:") ? section : null;
+}
+// client/data/live.ts
+var SECOND = 1e3;
+var SILENCE = 40 * SECOND;
+var FRESH = 20 * SECOND;
+var LONGEST_PAUSE = 30 * SECOND;
+var HIDDEN_FOR = 60 * SECOND;
+var CLOCK_STEP = 10 * SECOND;
+var SAVE_AFTER = 5 * SECOND;
+var SAVE_AGAIN = 60 * SECOND;
+var RESTING = new Set(["sign-in-needed", "signed-out"]);
+var LiveData = class {
+	#source;
+	#attempt = null;
+	#answered = () => void 0;
+	#answer = Promise.resolve(void 0);
+	#failures = 0;
+	#isAsleep = false;
+	#revisions = new Map();
+	#signAt = 0;
+	#heardAt = null;
+	#savedAt = 0;
+	#ahead = 0;
+	#clockAnchor = {
+		server: 0,
+		tick: 0
+	};
+	#expiry;
+	#standsAt = null;
+	#clock;
+	#retry;
+	#silence;
+	#hiding;
+	#saving;
+	constructor(source) {
+		this.#source = source;
+	}
+	start() {
+		const copy = this.#source.saved.read(Date.now());
+		if (copy !== null) {
+			const { heardAt, contactAt, isDemo, sections } = copy;
+			this.#heardAt = heardAt;
+			this.#setClock(contactAt, heardAt, isDemo);
+			show({
+				contactAt,
+				isDemo
+			});
+			replaceAll(sections);
+		}
+		this.#tick();
+		this.connect();
+	}
+	connect() {
+		return this.#attempt === null ? this.#open() : this.#answer;
+	}
+	report(reason) {
+		if (reason === "sign-in-needed" || reason === "signed-out") {
+			if (!RESTING.has(currentData().stream)) this.#lose(reason);
+		} else if (reason !== "refused" && currentData().stream === "live") {
+			this.#turn(reason);
+			this.#open();
+		}
+	}
+	setVisible(isVisible) {
+		clearTimeout(this.#hiding);
+		if (isVisible) {
+			this.#isAsleep = false;
+			this.#look();
+		} else {
+			this.#save();
+			this.#hiding = setTimeout(() => {
+				this.#sleep();
+			}, HIDDEN_FOR);
+		}
+	}
+	wake() {
+		if (!this.#isAsleep) this.#look();
+	}
+	forget() {
+		this.#close();
+		clearInterval(this.#clock);
+		clearTimeout(this.#expiry);
+		clearTimeout(this.#hiding);
+		clearTimeout(this.#saving);
+		this.#clock = this.#saving = void 0;
+		this.#failures = 0;
+		this.#heardAt = null;
+		clear("signed-out");
+		this.#source.saved.delete();
+	}
+	#open() {
+		this.#close();
+		const attempt = new AbortController();
+		this.#attempt = attempt;
+		({promise: this.#answer, resolve: this.#answered} = Promise.withResolvers());
+		if (RESTING.has(currentData().stream)) show({ stream: "connecting" });
+		this.#clock ??= setInterval(() => {
+			this.#tick();
+		}, CLOCK_STEP);
+		this.#expectMore();
+		this.#read(attempt);
+		return this.#answer;
+	}
+	#close() {
+		const attempt = this.#attempt;
+		this.#attempt = null;
+		clearTimeout(this.#retry);
+		clearTimeout(this.#silence);
+		attempt?.abort();
+		this.#answered(void 0);
+	}
+	async #read(attempt) {
+		let problem = new ConnectionProblem("unreachable");
+		try {
+			const first = [];
+			let hello = null;
+			for await (const event of this.#source.events(attempt.signal)) {
+				if (this.#attempt !== attempt) return;
+				this.#hear();
+				if (event.event === "hello") {
+					hello = event;
+					this.#revisions = new Map();
+					this.#setClock(Date.parse(event.now), Date.now(), event.isDemo);
+				} else if (event.event === "section") {
+					if (!this.#isNext(event.section)) break;
+					if (currentData().stream === "live") this.#change(event.section);
+					else first.push(event.section);
+				} else if (event.event === "ready" && hello !== null) this.#goLive(first, hello.isDemo, hello.build);
+				else if (event.event === "heartbeat") {
+					this.#failures = 0;
+					if (Date.now() - this.#savedAt >= SAVE_AGAIN) this.#save();
+				}
+			}
+		} catch (error) {
+			if (error instanceof ConnectionProblem) problem = error;
+		}
+		if (this.#attempt === attempt) this.#lose(problem.reason, problem);
+	}
+	#isNext({ name, revision }) {
+		const known = this.#revisions.get(name);
+		this.#revisions.set(name, revision);
+		return known === void 0 || revision === known + 1;
+	}
+	#goLive(sections, isDemo, build) {
+		replaceAll(sections);
+		show({
+			stream: "live",
+			isDemo,
+			isUpdated: this.#source.build !== null && build !== this.#source.build,
+			refusal: null,
+			contactAt: this.#now(),
+			now: this.#now(),
+			activityNow: this.#activityNow()
+		});
+		this.#scheduleExpiry();
+		this.#saveSoon();
+		this.#answered(void 0);
+	}
+	#change(section) {
+		replaceOne(section);
+		this.#scheduleExpiry();
+		this.#saveSoon();
+	}
+	#hear() {
+		this.#heardAt = Date.now();
+		this.#expectMore();
+		if (currentData().stream === "live") show({ contactAt: this.#now() });
+	}
+	#expectMore() {
+		this.#signAt = Date.now();
+		clearTimeout(this.#silence);
+		this.#silence = setTimeout(() => {
+			this.#turn("unreachable");
+			this.#lose("unreachable");
+		}, SILENCE);
+	}
+	#turn(stream, refusal = null) {
+		this.#save();
+		show({
+			stream,
+			refusal
+		});
+	}
+	#lose(reason, { message } = {}) {
+		const wasLive = currentData().stream === "live";
+		this.#close();
+		if (reason === "signed-out") {
+			this.forget();
+			return;
+		}
+		if (wasLive && reason === "unreachable") this.#turn("reconnecting");
+		else {
+			this.#turn(reason === "refused" ? "unreachable" : reason, reason === "refused" ? message ?? null : null);
+			this.#failures = Math.max(this.#failures, 1);
+		}
+		if (reason === "sign-in-needed" || this.#isAsleep) return;
+		const pause = this.#failures === 0 ? 0 : Math.min(LONGEST_PAUSE, SECOND * 2 ** (this.#failures - 1));
+		this.#failures += 1;
+		if (pause === 0) this.#open();
+		else this.#retry = setTimeout(() => {
+			this.#open();
+		}, pause);
+	}
+	#look() {
+		this.#tick();
+		if (RESTING.has(currentData().stream)) return;
+		if (this.#attempt !== null && Date.now() - this.#signAt < FRESH) return;
+		if (currentData().stream === "live") this.#turn("reconnecting");
+		this.#failures = 0;
+		this.#open();
+	}
+	#sleep() {
+		this.#isAsleep = true;
+		if (currentData().stream === "live") this.#turn("reconnecting");
+		this.#close();
+	}
+	#setClock(serverTime, at, isDemo) {
+		this.#ahead = serverTime - at;
+		this.#clockAnchor = {
+			server: serverTime,
+			tick: performance.now()
+		};
+		this.#standsAt = isDemo ? serverTime : null;
+	}
+	#now() {
+		return this.#standsAt ?? Date.now() + this.#ahead;
+	}
+	#activityNow() {
+		const { server, tick } = this.#clockAnchor;
+		return this.#standsAt ?? Math.max(this.#now(), Math.floor(server + performance.now() - tick));
+	}
+	#scheduleExpiry() {
+		clearTimeout(this.#expiry);
+		if (this.#standsAt !== null) return;
+		const now = this.#activityNow();
+		let next = 1e400;
+		for (const { data } of currentSections()) {
+			if ("summary" in data && data.summary?.expiresAt != null && data.summary.expiresAt > now) next = Math.min(next, data.summary.expiresAt);
+			if (!("sharing" in data) || !data.sharing) continue;
+			const { waits, sources, receiver } = data.sharing;
+			for (const row of data.tasks ?? []) if (row.machineExpiresAt !== void 0 && row.machineExpiresAt > now) next = Math.min(next, row.machineExpiresAt);
+			for (const value of [
+				...waits,
+				...sources,
+				...data.tasks ?? [],
+				...receiver ? [receiver] : []
+			]) if (value.expiresAt !== void 0 && value.expiresAt > now) next = Math.min(next, value.expiresAt);
+		}
+		if (Number.isFinite(next)) this.#expiry = setTimeout(() => {
+			this.#tick();
+		}, Math.max(1, next - now));
+	}
+	#tick() {
+		show({
+			now: this.#now(),
+			activityNow: this.#activityNow()
+		});
+		this.#scheduleExpiry();
+		if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;
+		this.#heardAt = null;
+		replaceAll([]);
+		this.#source.saved.delete();
+	}
+	#saveSoon() {
+		this.#saving ??= setTimeout(() => {
+			this.#save();
+		}, SAVE_AFTER);
+	}
+	#save() {
+		clearTimeout(this.#saving);
+		this.#saving = void 0;
+		const { stream, isDemo, contactAt } = currentData();
+		const sections = currentSections();
+		if (stream !== "live" || this.#heardAt === null || contactAt === null || !sections.some(({ name }) => name === "overview")) return;
+		this.#savedAt = Date.now();
+		this.#source.saved.write({
+			heardAt: this.#heardAt,
+			contactAt,
+			isDemo,
+			sections
+		});
+	}
+};
+// client/data/start.ts
+var live = new LiveData({
+	events,
+	build: PAGE.build,
+	saved: new SavedData(localStorage, isSignedIn)
+});
+var isStarted = false;
+function startLive() {
+	if (isStarted) {
+		live.connect();
+		return;
+	}
+	isStarted = true;
+	onTrouble((reason) => {
+		live.report(reason);
+	});
+	document.addEventListener("visibilitychange", () => {
+		live.setVisible(!document.hidden);
+	});
+	addEventListener("online", () => {
+		live.wake();
+	});
+	live.start();
+	if (document.hidden) live.setVisible(false);
+}
+function endData() {
+	live.report("sign-in-needed");
+}
+function tryAgain() {
+	return live.connect();
+}
+function forgetData() {
+	live.forget();
 }
 // client/frame/answered.tsx
 function Answered({ answer, title, children }) {
@@ -2299,7 +3732,7 @@ function Answered({ answer, title, children }) {
 	});
 }
 // client/sign-in/pair.tsx
-var STEPS$1 = [
+var PC_STEPS = [
 	import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		"On your PC, open Upshot and go to ",
 		import_jsx_runtime.jsx("b", {
@@ -2318,25 +3751,28 @@ var STEPS$1 = [
 	] }),
 	import_jsx_runtime.jsx(import_jsx_runtime.Fragment, { children: "Enter it here. It works once and lasts 2 minutes." })
 ];
+var RECEIVER_STEPS = [import_jsx_runtime.jsx(import_jsx_runtime.Fragment, { children: "Ask the receiver operator to issue a browser code from the private terminal." }), import_jsx_runtime.jsx(import_jsx_runtime.Fragment, { children: "Enter the code here within 2 minutes. Each code pairs one browser." })];
 function PairPhone() {
 	const [code, setCode] = import_react.useState("");
-	const [name, setName] = import_react.useState("My phone");
+	const [name, setName] = import_react.useState(PAGE.isReceiver ? "" : "My phone");
 	const [busy, setBusy] = import_react.useState(false);
 	const [error, setError] = import_react.useState("");
 	const pair = async () => {
 		if (busy) return;
 		if (code.length !== 6) {
-			setError("Enter all six characters shown on the PC.");
+			setError(PAGE.isReceiver ? "Enter all six characters from the private terminal." : "Enter all six characters shown on the PC.");
 			return;
 		}
 		setBusy(true);
 		setError("");
 		try {
-			await pairPhone(code, name.trim() || "My phone");
+			await pairPhone(code, name.trim() || (PAGE.isReceiver ? "Browser" : "My phone"));
 			startLive();
 		} catch (problem) {
-			if (problem instanceof ConnectionProblem && problem.reason === "refused") setError(problem.code === "not-found" ? "That code expired or was used. Ask for a new code on your PC." : problem.message);
-			else setError("Can’t reach your PC. Check Tailscale and try again.");
+			if (problem instanceof ConnectionProblem && problem.reason === "refused") {
+				const newCode = PAGE.isReceiver ? "Ask the receiver operator for a new code." : "Ask for a new code on your PC.";
+				setError(problem.code === "not-found" ? "That code expired or was used. " + newCode : problem.message);
+			} else setError("Can’t reach your PC. Check Tailscale and try again.");
 			setBusy(false);
 		}
 	};
@@ -2349,11 +3785,11 @@ function PairPhone() {
 			}),
 			import_jsx_runtime.jsx("h1", {
 				className: "text-[1.6875rem] leading-tight font-bold tracking-tight",
-				children: "Pair with your PC"
+				children: PAGE.isReceiver ? "Pair with the private receiver" : "Pair with your PC"
 			}),
 			import_jsx_runtime.jsx("ol", {
 				className: "grid gap-2.5 text-sub",
-				children: STEPS$1.map((step, index) => import_jsx_runtime.jsxs("li", {
+				children: (PAGE.isReceiver ? RECEIVER_STEPS : PC_STEPS).map((step, index) => import_jsx_runtime.jsxs("li", {
 					className: "flex items-start gap-3",
 					children: [import_jsx_runtime.jsx("span", {
 						className: "grid size-6 shrink-0 place-items-center rounded-full border border-edge-strong font-mono text-xs font-semibold text-ink",
@@ -2390,7 +3826,7 @@ function PairPhone() {
 						children: error
 					}) : null,
 					import_jsx_runtime.jsx(Field, {
-						label: "Name for this phone",
+						label: PAGE.isReceiver ? "Name for this browser" : "Name for this phone",
 						children: (control) => import_jsx_runtime.jsx("input", {
 							...control,
 							maxLength: 60,
@@ -2403,7 +3839,7 @@ function PairPhone() {
 					}),
 					import_jsx_runtime.jsx("p", {
 						className: "text-compact text-sub",
-						children: "Pairing works on your private network only. This phone can read, comment and answer. Devices, providers and settings stay on the PC, where you can remove this phone at any time."
+						children: PAGE.isReceiver ? "This browser can view shared activity over your private network." : "Pairing works on your private network only. This phone can read, comment and answer. Devices, providers and settings stay on the PC, where you can remove this phone at any time."
 					}),
 					import_jsx_runtime.jsx("p", {
 						className: "text-compact text-sub",
@@ -2483,7 +3919,7 @@ function SignInGate({ children }) {
 		title: "The dashboard is not answering",
 		onRetry: tryAgain,
 		children: [
-			PAGE.isPhoneListener ? "Your PC may be asleep, switched off, or off the private network." : "Its server may have stopped.",
+			PAGE.isReceiver ? "Check your private network connection." : PAGE.isPhoneListener ? "Your PC may be asleep, switched off, or off the private network." : "Its server may have stopped.",
 			" ",
 			import_jsx_runtime.jsx(HowToOpen, {})
 		]
@@ -2540,6 +3976,7 @@ function Alone({ children }) {
 	});
 }
 function HowToOpen() {
+	if (PAGE.isReceiver) return "Ask the receiver operator if you need a new pairing code.";
 	if (PAGE.isPhoneListener) return "Open it again from the dashboard on your PC.";
 	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		"On this PC, run ",
@@ -2955,6 +4392,7 @@ function Screen({ title, place = null, actions = null, top = null, bottom = null
 				tabIndex: -1,
 				children: title
 			}),
+			import_jsx_runtime.jsx(LocalOnly, {}),
 			top,
 			import_jsx_runtime.jsx("div", {
 				className: "flex-1",
@@ -2975,6 +4413,7 @@ function Screen({ title, place = null, actions = null, top = null, bottom = null
 						place,
 						title
 					}),
+					import_jsx_runtime.jsx(LocalOnly, {}),
 					top === null ? null : import_jsx_runtime.jsx("div", {
 						className: "px-4 pb-2",
 						children: top
@@ -3024,6 +4463,20 @@ function PhoneTitle({ title, place, actions }) {
 			}),
 			actions
 		]
+	});
+}
+function LocalOnly() {
+	const projects = useProjects();
+	const connected = useIsConnected();
+	const sender = projects.find((project) => project.sharing?.localOnly)?.sharing;
+	if (!sender) return null;
+	return import_jsx_runtime.jsxs("p", {
+		className: "px-2 py-1 text-compact text-sub phone:px-4",
+		children: [import_jsx_runtime.jsx("b", { children: "Local only" }), connected && sender.receiver ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" · ", import_jsx_runtime.jsx("a", {
+			className: "underline underline-offset-2",
+			href: sender.receiver.origin,
+			children: "Open combined dashboard"
+		})] }) : null]
 	});
 }
 // shared/insights.ts
@@ -3116,760 +4569,6 @@ var insightsSchema = object({
 	policy: policySchema,
 	profiles: array(profileSchema)
 });
-// shared/timeline/milestones.ts
-var KINDS = [
-	"pr-opened",
-	"ci-green",
-	"pr-merged",
-	"plan-finished"
-];
-var TOO_CLOSE = .025;
-function idOf({ kind, at, plan, sliceRef, prNumber }) {
-	return [
-		kind,
-		Date.parse(at),
-		sliceRef ?? plan ?? "",
-		prNumber ?? ""
-	].join(" ");
-}
-function milestonesIn(milestones, window, plan) {
-	return milestones.filter((milestone) => plan === null || milestone.plan === plan).map((milestone) => ({
-		...milestone,
-		id: idOf(milestone),
-		time: Date.parse(milestone.at)
-	})).filter(({ time }) => time >= window.from && time <= window.to).sort((a, b) => a.time - b.time || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.id.localeCompare(b.id));
-}
-function cluster(pins, { from, to }) {
-	const groups = [];
-	for (const pin of pins) {
-		const group = groups.at(-1);
-		const last = group?.at(-1);
-		if (group !== void 0 && last !== void 0 && pin.time - last.time <= (to - from) * TOO_CLOSE) group.push(pin);
-		else groups.push([pin]);
-	}
-	return groups.flatMap((items) => {
-		const [first] = items;
-		if (first === void 0) return [];
-		return [{
-			items,
-			primary: items.reduce((best, pin) => KINDS.indexOf(pin.kind) >= KINDS.indexOf(best.kind) ? pin : best, first),
-			time: items.reduce((sum, { time }) => sum + time, 0) / items.length
-		}];
-	});
-}
-// shared/timeline/questions.ts
-function answeredBy(inbox) {
-	return repliesWith(inbox, (state) => state !== "outdated");
-}
-function repliesWith(inbox, wants) {
-	return new Set(inbox?.replies.flatMap(({ state, target }) => target.kind === "question" && wants(state) ? [target.questionId] : []));
-}
-var ORDER$1 = [
-	"answer",
-	"answer-again",
-	"chat",
-	"wait"
-];
-function openQuestions(inbox, projectId, sliceRef) {
-	const replied = answeredBy(inbox);
-	const outdated = repliesWith(inbox, (state) => state === "outdated");
-	const nextOf = ({ id, answerIn }) => {
-		if (replied.has(id)) return "wait";
-		if (answerIn === "chat") return "chat";
-		return outdated.has(id) ? "answer-again" : "answer";
-	};
-	return (inbox?.questions ?? []).filter((question) => question.state === "open" && question.projectId === projectId && question.sliceRef === sliceRef).map((question) => ({
-		question,
-		next: nextOf(question)
-	})).sort((a, b) => ORDER$1.indexOf(a.next) - ORDER$1.indexOf(b.next) || Date.parse(a.question.askedAt) - Date.parse(b.question.askedAt));
-}
-function waitingLabel(on) {
-	return on === "you" ? "Waiting on you" : "Reply not read yet";
-}
-function waitingOn(inbox, projectId, slice) {
-	if (slice.state === "merged" || slice.state === "superseded" || slice.state === "not kept") return null;
-	const first = openQuestions(inbox, projectId, slice.ref)[0];
-	return first === void 0 ? null : {
-		id: first.question.id,
-		label: waitingLabel(first.next === "wait" ? "reply" : "you")
-	};
-}
-// shared/timeline/work.ts
-var MINUTE = 6e4;
-var HOUR = 60 * MINUTE;
-var DAY = 24 * HOUR;
-function timeOf(text) {
-	return text === null || text === void 0 ? null : Date.parse(text);
-}
-function isSession(task) {
-	return task.role === "Session";
-}
-function isRunning(task) {
-	return task.active && task.evidence === "current";
-}
-function spanOf(task) {
-	const from = timeOf(task.startedAt);
-	if (from === null) return null;
-	const open = isRunning(task) ? 1e400 : task.evidence === "unverified" ? null : timeOf(task.reportedAt);
-	const to = timeOf(task.endedAt) ?? open;
-	return to === null || to < from ? null : {
-		from,
-		to
-	};
-}
-function before(span, end) {
-	return span.from >= end ? null : {
-		from: span.from,
-		to: Math.min(span.to, end)
-	};
-}
-function lastNote(tasks) {
-	const said = tasks.filter(({ note }) => note !== null);
-	const when = ({ noteAt }) => timeOf(noteAt) ?? -1e400;
-	return said.reduce((last, task) => last === null || when(task) > when(last) ? task : last, null);
-}
-var PROVIDERS = [
-	["codex", /\b(?:codex|openai|chatgpt|astra|terra|luna|sol)\b|gpt[-_ ]?\d/i],
-	["claude", /\b(?:claude|anthropic|opus|sonnet|haiku|fable)\b/i],
-	["antigravity", /\b(?:antigravity|gemini|google|neon|hydrogen|carbon)\b/i]
-];
-function providerOf({ poolIds, harness, subscription, model, source }) {
-	for (const text of [
-		...poolIds,
-		harness,
-		subscription,
-		model,
-		source
-	]) {
-		const found = PROVIDERS.find(([, pattern]) => text !== null && pattern.test(text));
-		if (found !== void 0) return found[0];
-	}
-	return "other";
-}
-function modelName(raw) {
-	const name = raw.trim().replace(/^(?:openai|anthropic|google|codex|claude|antigravity):/i, "");
-	if (!/[-_]/.test(name)) return name === name.toLowerCase() ? capitalized(name) : name;
-	return name.replace(/[-_]\d{8}$/, "").replace(/(?<=\b\d+)[-_](?=\d+(?:[-_]|$))/g, ".").replace(/^gpt[-_](?=\d)/i, "GPT:").split(/[-_]+/).map(capitalized).join(" ").replace(/^GPT:/, "GPT-");
-}
-function capitalized(word) {
-	return word === "gpt" ? "GPT" : word.charAt(0).toUpperCase() + word.slice(1);
-}
-// shared/timeline/segments.ts
-var RANK = {
-	waiting: 6,
-	review: 5,
-	implementation: 4,
-	planning: 3,
-	failed: 2,
-	"in-progress": 1,
-	merged: 1
-};
-var LONG_WAIT = 15 * MINUTE;
-function waitsOf(inbox, projectId) {
-	const waits = new Map();
-	const replied = answeredBy(inbox);
-	for (const question of inbox?.questions ?? []) {
-		const { sliceRef, state } = question;
-		if (question.projectId !== projectId || sliceRef === null) continue;
-		const isOpen = state === "open";
-		const to = isOpen ? 1e400 : timeOf(question.closedAt);
-		if (to === null) continue;
-		const waitsFor = !isOpen ? null : replied.has(question.id) ? "reply" : "you";
-		waits.set(sliceRef, [...waits.get(sliceRef) ?? [], {
-			from: Date.parse(question.askedAt),
-			to,
-			waitsFor
-		}]);
-	}
-	return waits;
-}
-function isClosed({ state }) {
-	return state === "not kept" || state === "superseded";
-}
-function mergeTime(slice) {
-	return slice.state === "merged" ? timeOf(slice.mergedAt) : null;
-}
-function phaseOf({ state, role }) {
-	if (state === "failed" || state === "cancelled") return "failed";
-	if (role === "Review") return "review";
-	return role === "Planning" ? "planning" : "implementation";
-}
-function sliceSegments(slice, linked, assignments, waits = []) {
-	const mergedAt = mergeTime(slice);
-	const end = mergedAt ?? 1e400;
-	const isOver = isClosed(slice) || slice.state === "merged";
-	const tasks = linked.filter((task) => !isSession(task));
-	const part = (span, phase, more = {}) => {
-		const inside = span === null ? null : before(span, end);
-		return inside === null ? [] : [{
-			...inside,
-			phase,
-			waitsFor: null,
-			rank: RANK[phase],
-			task: null,
-			...more
-		}];
-	};
-	const work = tasks.flatMap((task) => part(spanOf(task), phaseOf(task), { task }));
-	const asked = waits.flatMap((wait) => wait.to === 1e400 && isOver && mergedAt === null ? [] : part(wait, "waiting", {
-		waitsFor: wait.waitsFor,
-		rank: rankOf(wait)
-	}));
-	const known = work.length > 0 ? part(gapAfter(slice, tasks, assignments), "waiting", { rank: 0 }) : recorded(slice, mergedAt).flatMap(({ phase, ...span }) => part(span, phase));
-	return joined([
-		...work,
-		...asked,
-		...known
-	]);
-}
-function rankOf({ waitsFor }) {
-	return RANK.waiting + (waitsFor === "you" ? 2 : waitsFor === "reply" ? 1 : 0);
-}
-function recorded(slice, mergedAt) {
-	const from = timeOf(slice.startedAt);
-	if (from === null) return [];
-	if (mergedAt !== null) return [{
-		phase: "merged",
-		from,
-		to: mergedAt
-	}];
-	return slice.state === "in progress" ? [{
-		phase: "in-progress",
-		from,
-		to: 1e400
-	}] : [];
-}
-function gapAfter(slice, tasks, assignments) {
-	const mergedAt = mergeTime(slice);
-	if (assignments === "stale" || assignments === "unavailable" || slice.state === "proposed" || isClosed(slice)) return null;
-	if (slice.state === "merged" && mergedAt === null) return null;
-	if (tasks.some(({ active }) => active)) return null;
-	const end = mergedAt ?? 1e400;
-	const started = tasks.filter(({ startedAt }) => (timeOf(startedAt) ?? -1e400) < end);
-	const finished = started.flatMap((task) => {
-		const span = task.state === "completed" ? spanOf(task) : null;
-		return span === null ? [] : [{
-			task,
-			to: Math.min(span.to, end)
-		}];
-	});
-	if (finished.length === 0) return null;
-	const last = Math.max(...finished.map(({ to }) => to));
-	const isCertain = finished.every(({ task, to }) => to < last || task.endedAt !== null && task.evidence === "current");
-	const isFailed = started.some((task) => phaseOf(task) === "failed" && stopOf(task) >= last);
-	return isCertain && !isFailed && end > last ? {
-		from: last,
-		to: end
-	} : null;
-	function stopOf(task) {
-		const known = [timeOf(task.startedAt), timeOf(task.endedAt) ?? spanOf(task)?.to ?? null].filter((time) => time !== null);
-		return known.length === 0 ? 1e400 : Math.min(Math.max(...known), end);
-	}
-}
-function joined(parts) {
-	const moments = [...new Set(parts.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a < b ? -1 : 1);
-	const segments = [];
-	for (const [index, from] of moments.entries()) {
-		const to = moments[index + 1];
-		if (to === void 0) break;
-		const here = parts.filter((part) => part.from <= from && part.to >= to);
-		const [first, ...others] = here;
-		if (first === void 0) continue;
-		const shown = others.reduce((best, part) => part.rank > best.rank || part.rank === best.rank && part.from > best.from ? part : best, first);
-		const running = here.flatMap(({ phase, task }) => phase === shown.phase && task !== null && isRunning(task) ? [task] : []);
-		add(segments, {
-			from,
-			to,
-			phase: shown.phase,
-			waitsFor: shown.waitsFor,
-			isGrowing: to === 1e400 && running.length > 0,
-			isQuiet: to === 1e400 && running.length > 0 && running.every(({ quietSince }) => quietSince !== null),
-			runs: shown.task === null ? [] : [{
-				from,
-				to,
-				provider: providerOf(shown.task),
-				model: shown.task.model,
-				taskIds: [shown.task.id]
-			}]
-		});
-	}
-	return segments;
-}
-function add(segments, next) {
-	const last = segments.at(-1);
-	if (last?.to !== next.from || last.phase !== next.phase || last.waitsFor !== next.waitsFor) {
-		segments.push(next);
-		return;
-	}
-	Object.assign(last, {
-		to: next.to,
-		isGrowing: next.isGrowing,
-		isQuiet: next.isQuiet
-	});
-	const run = last.runs.at(-1);
-	for (const later of next.runs) if (run?.provider === later.provider && run.model === later.model) Object.assign(run, {
-		to: later.to,
-		taskIds: [...new Set([...run.taskIds, ...later.taskIds])]
-	});
-	else last.runs.push(later);
-}
-function lasted(segments, at, counts) {
-	return segments.filter(counts).reduce((sum, { from, to }) => sum + Math.max(0, Math.min(to, at) - from), 0);
-}
-function workedFor(segments, at) {
-	return lasted(segments, at, ({ phase }) => phase === "planning" || phase === "implementation" || phase === "review");
-}
-function waitedFor(segments, at) {
-	return lasted(segments.slice(-1), at, ({ phase }) => phase === "waiting");
-}
-function isLongWait(segments, at) {
-	const waited = waitedFor(segments, at);
-	const worked = workedFor(segments, at);
-	return waited >= LONG_WAIT || worked > 0 && waited > worked;
-}
-// shared/timeline/stage.ts
-var ORDER = [
-	"review",
-	"implementation",
-	"planning"
-];
-function stageOf(slice, tasks, segments) {
-	const only = (stage) => ({
-		stage,
-		since: null,
-		waitsFor: null
-	});
-	if (slice.state === "merged") return only("merged");
-	if (isClosed(slice)) return only("closed");
-	const last = segments.at(-1);
-	if (last?.to === 1e400 && last.phase !== "merged") return {
-		stage: last.phase,
-		since: last.from,
-		waitsFor: last.waitsFor
-	};
-	const running = new Set(tasks.filter((task) => isRunning(task) && !isSession(task)).map(phaseOf));
-	const untimed = ORDER.find((phase) => running.has(phase));
-	if (untimed !== void 0) return only(untimed);
-	if (slice.state === "proposed") return only("not-started");
-	if (last?.phase === "failed") return only("failed");
-	return only(slice.state === "in progress" || segments.length > 0 ? "in-progress" : "not-started");
-}
-function showsTasks({ title }, tasks) {
-	const own = tasks.filter((task) => !isSession(task));
-	return own.length > 1 || own.some((task) => task.title !== title);
-}
-function foldedTask(slice, tasks) {
-	return showsTasks(slice, tasks) ? null : tasks[0] ?? null;
-}
-// shared/timeline/plans.ts
-function timelineOf(project, inbox) {
-	const known = new Set(project.slices.map(({ ref }) => ref));
-	const isLinked = (task) => !isSession(task) && task.sliceRef !== null && known.has(task.sliceRef);
-	const tasks = Map.groupBy(sorted(project.tasks), (task) => isLinked(task) ? task.sliceRef : null);
-	const waits = waitsOf(inbox, project.id);
-	const slices = Map.groupBy(project.slices, ({ plan }) => plan);
-	const nodeOf = (slice) => {
-		const own = tasks.get(slice.ref) ?? [];
-		const segments = sliceSegments(slice, own, project.sources.assignments, waits.get(slice.ref));
-		const times = [
-			...own.map(latestOf),
-			timeOf(slice.mergedAt),
-			timeOf(slice.startedAt),
-			timeOf(slice.authorizedAt)
-		];
-		return {
-			slice,
-			tasks: own,
-			segments,
-			mergedAt: mergeTime(slice),
-			isRunning: own.some(isRunning),
-			latest: latest(times),
-			...stageOf(slice, own, segments)
-		};
-	};
-	return {
-		plans: project.plans.map((plan) => {
-			const own = slices.get(plan.name) ?? [];
-			const nodes = own.map(nodeOf);
-			const isComplete = isPlanComplete(plan, own);
-			return {
-				name: plan.name,
-				plan,
-				slices: nodes,
-				isComplete,
-				isRunning: nodes.some((node) => node.isRunning),
-				completedAt: isComplete ? timeOf(plan.completedAt) : null,
-				merged: own.filter(({ state }) => state === "merged").length
-			};
-		}),
-		others: othersOf(tasks.get(null) ?? [])
-	};
-}
-function othersOf(tasks) {
-	if (tasks.length === 0) return null;
-	const sessions = tasks.filter(isSession).length;
-	const last = latest(tasks.map((task) => spanOf(task)?.to ?? null).filter((to) => to !== 1e400));
-	return {
-		tasks,
-		sessions,
-		unlinked: tasks.length - sessions,
-		running: tasks.filter(isRunning).length,
-		providers: [...new Set(tasks.map(providerOf))],
-		lastAt: last === -1e400 ? null : last
-	};
-}
-function isPlanComplete({ state }, slices) {
-	if (state === "complete" || state === "superseded") return state === "complete";
-	const wanted = slices.filter((slice) => !isClosed(slice));
-	return wanted.length > 0 && wanted.every((slice) => slice.state === "merged");
-}
-function latest(times) {
-	return Math.max(-1e400, ...times.filter((time) => time !== null));
-}
-function latestOf(task) {
-	const start = timeOf(task.startedAt);
-	return (isRunning(task) ? start : timeOf(task.endedAt) ?? start) ?? timeOf(task.reportedAt) ?? -1e400;
-}
-function by(...values) {
-	return (a, b) => {
-		for (const value of values) {
-			const [first, second] = [value(a), value(b)];
-			if (first !== second) return first < second ? -1 : 1;
-		}
-		return 0;
-	};
-}
-function sorted(tasks) {
-	return tasks.toSorted(by((task) => isRunning(task) ? 0 : 1, (task) => -latestOf(task)));
-}
-function sliceGroup({ slice, isRunning: runs }) {
-	if (runs || slice.state === "in progress") return 0;
-	return slice.state === "merged" || isClosed(slice) ? 2 : 1;
-}
-function planGroup({ plan, isRunning: runs, isComplete, slices }) {
-	if (runs || slices.some(({ slice }) => slice.state === "in progress")) return 0;
-	return isComplete || plan.state === "superseded" ? 2 : 1;
-}
-function planLatest(node) {
-	if (planGroup(node) === 0) return 1e400;
-	return latest([
-		...node.slices.map((slice) => slice.latest),
-		node.completedAt,
-		timeOf(node.plan.startedAt)
-	]);
-}
-function viewOf({ plans, others }, { plan, showsMerged, keep }) {
-	const chosen = plans.filter(({ name }) => plan === null || name === plan);
-	const isKept = ({ slice }) => slice.ref === keep?.slice;
-	return {
-		plans: chosen.filter((node) => showsMerged || !node.isComplete || node.name === keep?.plan || node.slices.some(isKept)).toSorted(by(planGroup, (node) => -planLatest(node))).map((node) => ({
-			node,
-			slices: node.slices.filter((slice) => showsMerged || slice.stage !== "merged" || isKept(slice)).toSorted(by(sliceGroup, (slice) => -slice.latest))
-		})),
-		mergedSlices: chosen.reduce((sum, { merged }) => sum + merged, 0),
-		others: plan === null ? others : null
-	};
-}
-var IDLE = new Set([
-	"not-started",
-	"merged",
-	"closed"
-]);
-function activeSlices({ slices }) {
-	return slices.filter(({ stage }) => !IDLE.has(stage)).length;
-}
-function flatSlices({ plans }) {
-	return plans.flatMap(({ slices }) => slices).filter(({ stage, segments }) => stage !== "not-started" && (stage !== "closed" || segments.length > 0)).toSorted(by((node) => node.isRunning ? 0 : 1, (node) => -node.latest));
-}
-function isInside({ from, to }, window, at) {
-	return Math.min(to, at) > Math.max(from, window.from) && from < window.to;
-}
-var MOST_LANES = 6;
-function isAtWork({ stage, mergedAt }, { from, to }) {
-	return stage === "merged" ? mergedAt !== null && mergedAt >= from && mergedAt <= to : !IDLE.has(stage);
-}
-function previewLanes(slices, window, at) {
-	const all = slices.filter(({ stage, segments }) => (stage === "merged" || !IDLE.has(stage)) && segments.some((segment) => isInside(segment, window, at)));
-	return {
-		lanes: all.slice(0, MOST_LANES),
-		left: Math.max(0, all.length - MOST_LANES)
-	};
-}
-function runningNow({ activeCount, slices, tasks }, plan) {
-	const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
-	const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && task.sliceRef !== null && refs.has(task.sliceRef)).length;
-	return {
-		count: plan === null ? activeCount.verified : inPlan(),
-		isComplete: activeCount.coverage === "complete"
-	};
-}
-function summaryOf({ plans }) {
-	const slices = plans.flatMap((plan) => plan.slices);
-	const longest = (stage) => slices.filter((node) => node.stage === stage).toSorted(by(({ since }) => since ?? 1e400));
-	const [waiting, inReview] = [longest("waiting"), longest("review")];
-	return {
-		counts: {
-			waiting: waiting.length,
-			inReview: inReview.length,
-			merged: slices.filter(({ stage }) => stage === "merged").length
-		},
-		needsAttention: [...waiting, ...inReview],
-		latestMerges: slices.filter(({ mergedAt }) => mergedAt !== null).toSorted(by(({ mergedAt }) => -(mergedAt ?? 0))).slice(0, 3)
-	};
-}
-function tasksOf({ plans, others }) {
-	return [...plans.flatMap(({ slices }) => slices.flatMap(({ tasks }) => tasks)), ...others?.tasks ?? []];
-}
-function workIn(shown) {
-	return tasksOf(shown).flatMap((task) => task.evidence === "unverified" ? [] : spanOf(task) ?? []);
-}
-function earliestIn({ milestones }, shown, { plan }) {
-	const known = (times) => times.flatMap((time) => timeOf(time) ?? []);
-	return {
-		tasks: known(tasksOf(shown).map(({ startedAt }) => startedAt)),
-		others: known([...shown.plans.flatMap(({ node, slices }) => [
-			node.plan.startedAt,
-			node.plan.completedAt,
-			...slices.flatMap(({ slice }) => [
-				slice.authorizedAt,
-				slice.startedAt,
-				slice.mergedAt
-			])
-		]), ...milestones.filter((milestone) => plan === null || milestone.plan === plan).map(({ at }) => at)])
-	};
-}
-// shared/timeline/overview.ts
-var RESTS_ON = {
-	running: ["tasks"],
-	waiting: [
-		"plans",
-		"tasks",
-		"questions"
-	],
-	inReview: ["plans", "tasks"],
-	merged: ["plans"]
-};
-function gapsOf({ sources: { plans, noPlans, assignments }, activeCount }, inbox) {
-	const tasks = assignments === "available" && activeCount.coverage === "incomplete" ? "partial" : assignments;
-	return [
-		...plans === "available" || noPlans ? [] : [{
-			what: "plans",
-			state: plans
-		}],
-		...tasks === "available" ? [] : [{
-			what: "tasks",
-			state: tasks
-		}],
-		...inbox === null ? [{
-			what: "questions",
-			state: "unavailable"
-		}] : []
-	];
-}
-function rightNow(project, timeline, inbox, plan) {
-	const { counts, ...lists } = summaryOf({
-		...timeline,
-		plans: timeline.plans.filter(({ name }) => plan === null || name === plan)
-	});
-	const gaps = gapsOf(project, inbox);
-	const countOf = (name, count) => {
-		const missing = gaps.filter(({ what }) => RESTS_ON[name].includes(what));
-		return count === 0 && missing.some(({ state }) => state === "unavailable") ? null : {
-			count,
-			isAtLeast: missing.length > 0
-		};
-	};
-	return {
-		...lists,
-		gaps,
-		counts: {
-			running: countOf("running", runningNow(project, plan).count),
-			waiting: countOf("waiting", counts.waiting),
-			inReview: countOf("inReview", counts.inReview),
-			merged: countOf("merged", counts.merged)
-		}
-	};
-}
-// shared/timeline/window.ts
-var LENGTHS = {
-	"30m": 30 * MINUTE,
-	"2h": 2 * HOUR,
-	"6h": 6 * HOUR,
-	"24h": DAY
-};
-var LONGEST = 30 * DAY;
-var SHORTEST = MINUTE;
-var LEAD = .045;
-function windowOf({ range, custom }, now, starts) {
-	if (custom !== null) return {
-		from: custom.from,
-		to: custom.to,
-		isLive: false,
-		notice: null
-	};
-	const { from, notice } = range === "all" ? wholeTime(now, starts) : {
-		from: now - LENGTHS[range],
-		notice: null
-	};
-	return {
-		from,
-		to: now + (now - from) * LEAD,
-		isLive: true,
-		notice
-	};
-}
-function wholeTime(now, { tasks, others }) {
-	const known = [...tasks, ...others].filter((time) => time <= now);
-	if (known.length === 0) return {
-		from: now - LENGTHS["30m"],
-		notice: "Nothing here has a known time, so this shows the last 30 minutes."
-	};
-	const earliest = known.reduce((a, b) => Math.min(a, b));
-	const from = now - LONGEST;
-	if (earliest >= from) return {
-		from: Math.min(earliest, now - SHORTEST),
-		notice: null
-	};
-	const older = tasks.filter((time) => time < from).length;
-	return {
-		from,
-		notice: `This shows the last 30 days. ${older === 0 ? "Plans and slices" : older === 1 ? "1 older task" : `${String(older)} older tasks`} began before them.`
-	};
-}
-function panned(choice, now, starts, direction) {
-	const window = windowOf(choice, now, starts);
-	const to = window.isLive ? now : window.to;
-	const length = to - window.from;
-	const shift = direction * length / 2;
-	return to + shift >= now - length * .045 ? null : {
-		from: window.from + shift,
-		to: to + shift
-	};
-}
-function zoomedTo(window, start, end, now) {
-	const last = Math.min(window.to, now);
-	const inside = (time) => Math.min(last, Math.max(window.from, time));
-	const [a, b] = [inside(Math.min(start, end)), inside(Math.max(start, end))];
-	const length = Math.min(last - window.from, Math.max(SHORTEST, b - a));
-	const from = Math.max(window.from, Math.min(last - length, Math.round((a + b - length) / 2)));
-	return {
-		from,
-		to: from + length
-	};
-}
-var SECOND = 1e3;
-var STEPS = [
-	10 * SECOND,
-	30 * SECOND,
-	MINUTE,
-	2 * MINUTE,
-	5 * MINUTE,
-	10 * MINUTE,
-	15 * MINUTE,
-	30 * MINUTE,
-	HOUR,
-	3 * HOUR,
-	6 * HOUR,
-	12 * HOUR,
-	DAY,
-	2 * DAY,
-	4 * DAY
-];
-var MOST_TICKS = 8;
-function ticksIn({ from, to }, offsetAt, most = MOST_TICKS) {
-	const step = STEPS.find((length) => (to - from) / length <= most * 1.045) ?? 3456e5;
-	const ticks = [];
-	for (let clock = Math.ceil((from + offsetAt(from)) / step) * step;; clock += step) {
-		const time = clock - offsetAt(clock - offsetAt(from));
-		if (time > to) return ticks;
-		if (time >= from) ticks.push({
-			time,
-			isMidnight: clock % DAY === 0
-		});
-	}
-}
-function concurrencyIn(work, window, at, steps = 48) {
-	const end = Math.min(window.to, at);
-	const length = (end - window.from) / steps;
-	if (length <= 0) return {
-		counts: Array(steps).fill(0),
-		peak: 0
-	};
-	const changes = work.map(({ from, to }) => ({
-		from: Math.max(from, window.from),
-		to: Math.min(to, end)
-	})).filter(({ from, to }) => to > from).flatMap(({ from, to }) => [{
-		time: from,
-		change: 1
-	}, {
-		time: to,
-		change: -1
-	}]).sort((a, b) => a.time - b.time || a.change - b.change);
-	let running = 0;
-	let next = 0;
-	const counts = Array.from({ length: steps }, (_, step) => {
-		const start = window.from + step * length;
-		let most = null;
-		for (let item = changes[next]; item !== void 0 && (item.time <= start || item.time < start + length); item = changes[next]) {
-			if (item.time > start) most = Math.max(most ?? 0, running);
-			running += item.change;
-			next += 1;
-		}
-		return Math.max(most ?? 0, running);
-	});
-	return {
-		counts,
-		peak: Math.max(...counts)
-	};
-}
-// client/sending/index.ts
-var post = (name, schema, body) => ask("POST", `/api/inbox/${name}`, schema, body);
-function isSame(a, b) {
-	return a.option === b.option && a.note === b.note;
-}
-async function sendWords(post, target, { id, version, body, sent }) {
-	let known = version;
-	if (known === null) {
-		const saved = await post("send", replySchema, {
-			id,
-			target,
-			body
-		});
-		if (isSame(saved.body, body)) return;
-		if (!sent.some((one) => isSame(one, saved.body))) throw new ConnectionProblem("refused", "edited", "This was edited somewhere else. Your text was not sent.");
-		known = saved.version;
-	}
-	await post("edit", replySchema, {
-		id,
-		version: known,
-		body
-	});
-}
-// shared/attention.ts
-function needsYou(inbox, projects, projectId = null) {
-	const wanted = (id) => projectId === null || id === projectId;
-	const replied = new Set(inbox.replies.flatMap(({ state, target }) => state !== "outdated" && target.kind === "question" ? [target.questionId] : []));
-	const open = inbox.questions.filter((question) => question.state === "open" && wanted(question.projectId));
-	const questions = open.filter(({ answerIn, id }) => answerIn === "dashboard" && !replied.has(id));
-	const read = new Set(inbox.readPlans.map(planKey));
-	const plans = projects.flatMap((project) => project.state === "available" && wanted(project.id) ? project.planVersions.filter(({ state, textOnDefaultBranch }) => state === "proposed" && textOnDefaultBranch !== true).map((version) => ({
-		...version,
-		projectId: project.id
-	})) : []).filter((version) => !read.has(planKey(version)));
-	return {
-		questions,
-		plans,
-		chat: open.filter(({ answerIn }) => answerIn === "chat"),
-		count: questions.length + plans.length
-	};
-}
-function planKey({ projectId, plan, hash }) {
-	return JSON.stringify([
-		projectId,
-		plan,
-		hash
-	]);
-}
 // shared/build-info.ts
 var sha256 = string().regex(/^[0-9a-f]{64}$/);
 object({
@@ -3922,4 +4621,52 @@ var startupSchema = object({
 	}).nullable()
 });
 strictObject({ login: _enum(["on", "off"]) });
-export { usePath as $, allowanceSchema as $t, isRunning as A, Icon as At, cluster as B, useNow as Bt, foldedTask as C, isLow as Ct, waitedFor as D, IconButton as Dt, phaseOf as E, Button as Et, spanOf as F, useGeneral as Ft, useFirstView as G, useProjects as Gt, insightsSchema as H, useOverview as Ht, timeOf as I, useInbox as It, ConnectionStatus as J, useSettingsVersion as Jt, ConnectionButton as K, useQuota as Kt, openQuestions as L, useIsConnected as Lt, lastNote as M, useConnection as Mt, modelName as N, useDataTime as Nt, DAY as O, buttonClass as Ot, providerOf as P, useDevices as Pt, useParameters as Q, LIMITS as Qt, waitingLabel as R, useIsDemo as Rt, workIn as S, installWorker as Sn, StageMark as St, isLongWait as T, Field as Tt, Screen as U, useProgress as Ut, milestonesIn as V, useOldProjects as Vt, ProjectFilter as W, useProject as Wt, linkTo as X, ask as Xt, PARENTS as Y, ConnectionProblem as Yt, useIsPhone as Z, phoneStatus as Zt, isInside as _, isSameSource as _n, Sheet as _t, post as a, describeReaderProblem as an, longDuration as at, timelineOf as b, planDocumentSchema as bn, ProviderMark as bt, panned as c, scopeSchema as cn, Tab as ct, zoomedTo as d, closeRequestSchema as dn, ErrorState as dt, deletedSchema as en, useSheet as et, rightNow as f, dismissRequestSchema as fn, Loading as ft, isAtWork as g, findVersion as gn, Dialog as gt, flatSlices as h, replySchema as hn, Popover as ht, isSame as i, bindingWindow as in, clockTime as it, isSession as j, useAnswer as jt, MINUTE as k, iconButtonClass as kt, ticksIn as l, windowName as ln, Tabs as lt, earliestIn as m, replyBodySchema as mn, SaveStatus as mt, describeBuild as n, readingsSchema as nn, startSignIn as nt, sendWords as o, poolState as on, shortDuration as ot, activeSlices as p, hasNoResult as pn, Notice as pt, ConnectionSheet as q, useServer as qt, needsYou as r, routingAnswerSchema as rn, Answered as rt, concurrencyIn as s, readerSettingsSchema as sn, Choice as st, startupSchema as t, generalAnswerSchema as tn, SignInGate as tt, windowOf as u, CLOSED_BY_PERSON as un, EmptyState as ut, previewLanes as v, paragraphKey as vn, LiveDot as vt, showsTasks as w, providerName as wt, viewOf as x, PAGE as xn, ReplyMark as xt, runningNow as y, plainText as yn, Meter as yt, waitingOn as z, useLastContact as zt };
+// client/sending/index.ts
+var post = (name, schema, body) => ask("POST", `/api/inbox/${name}`, schema, body);
+function isSame(a, b) {
+	return a.option === b.option && a.note === b.note;
+}
+async function sendWords(post, target, { id, version, body, sent }) {
+	let known = version;
+	if (known === null) {
+		const saved = await post("send", replySchema, {
+			id,
+			target,
+			body
+		});
+		if (isSame(saved.body, body)) return;
+		if (!sent.some((one) => isSame(one, saved.body))) throw new ConnectionProblem("refused", "edited", "This was edited somewhere else. Your text was not sent.");
+		known = saved.version;
+	}
+	await post("edit", replySchema, {
+		id,
+		version: known,
+		body
+	});
+}
+// shared/attention.ts
+function needsYou(inbox, projects, projectId = null) {
+	const wanted = (id) => projectId === null || id === projectId;
+	const replied = new Set(inbox.replies.flatMap(({ state, target }) => state !== "outdated" && target.kind === "question" ? [target.questionId] : []));
+	const open = inbox.questions.filter((question) => question.state === "open" && wanted(question.projectId));
+	const questions = open.filter(({ answerIn, id }) => answerIn === "dashboard" && !replied.has(id));
+	const read = new Set(inbox.readPlans.map(planKey));
+	const plans = projects.flatMap((project) => project.state === "available" && wanted(project.id) ? project.planVersions.filter(({ state, textOnDefaultBranch }) => state === "proposed" && textOnDefaultBranch !== true).map((version) => ({
+		...version,
+		projectId: project.id
+	})) : []).filter((version) => !read.has(planKey(version)));
+	return {
+		questions,
+		plans,
+		chat: open.filter(({ answerIn }) => answerIn === "chat"),
+		count: questions.length + plans.length
+	};
+}
+function planKey({ projectId, plan, hash }) {
+	return JSON.stringify([
+		projectId,
+		plan,
+		hash
+	]);
+}
+export { Popover as $, waitingOn as $t, useIsConnected as A, machineConsent as An, isInside as At, useServer as B, hashSchema as Bn, phaseOf as Bt, Answered as C, describeReaderProblem as Cn, windowOf as Ct, useDevices as D, windowName as Dn, earliestIn as Dt, useDataTime as E, scopeSchema as En, currentStage as Et, useOverview as F, findVersion as Fn, workIn as Ft, Choice as G, isSession as Gt, clockTime as H, installWorker as Hn, DAY$1 as Ht, useProgress as I, isSameSource as In, foldedTask as It, EmptyState as J, providerOf as Jt, Tab as K, lastNote as Kt, useProject as L, paragraphKey as Ln, showsTasks as Lt, useLastContact as M, machineSettings as Mn, runningNow as Mt, useNow as N, machineSettingsPath as Nn, timelineOf as Nt, useGeneral as O, machineAnswer as On, flatSlices as Ot, useOldProjects as P, summaryDisclosure as Pn, viewOf as Pt, SaveStatus as Q, waitingLabel as Qt, useProjects as R, plainText as Rn, isLongWait as Rt, startSignIn as S, bindingWindow as Sn, ticksIn as St, useConnection as T, readerSettingsSchema as Tn, rightNow as Tt, longDuration as U, MINUTE$1 as Ut, useSettingsVersion as V, PAGE as Vn, waitedFor as Vt, shortDuration as W, isRunning as Wt, Loading as X, timeOf as Xt, ErrorState as Y, spanOf as Yt, Notice as Z, openQuestions as Zt, useParameters as _, allowanceSchema as _n, ask as _t, startupSchema as a, hasNoResult as an, ReplyMark as at, SignInGate as b, readingsSchema as bn, concurrencyIn as bt, Screen as c, receiverMachineResult as cn, providerName as ct, ConnectionButton as d, receiverViewerResult as dn, Button as dt, cluster as en, Dialog as et, ConnectionSheet as f, receiverViewers as fn, IconButton as ft, useIsPhone as g, LIMITS as gn, ConnectionProblem as gt, linkTo as h, phoneStatus as hn, Icon as ht, sendWords as i, dismissRequestSchema as in, ProviderMark as it, useIsDemo as j, machineLabel as jn, previewLanes as jt, useInbox as k, machineCode as kn, isAtWork as kt, ProjectFilter as l, receiverMachines as ln, stageName as lt, PARENTS as m, randomTextSchema as mn, iconButtonClass as mt, isSame as n, CLOSED_BY_PERSON as nn, LiveDot as nt, describeBuild as o, replyBodySchema as on, StageMark as ot, ConnectionStatus as p, receiverViewersPath as pn, buttonClass as pt, Tabs as q, modelName as qt, post as r, closeRequestSchema as rn, Meter as rt, insightsSchema as s, replySchema as sn, isLow as st, needsYou as t, milestonesIn as tn, Sheet as tt, useFirstView as u, receiverMachinesPath as un, Field as ut, usePath as v, deletedSchema as vn, enterReceiverAdmin as vt, useAnswer as w, poolState as wn, zoomedTo as wt, endSignIn as x, routingAnswerSchema as xn, panned as xt, useSheet as y, generalAnswerSchema as yn, taskMachineLabel as yt, useQuota as z, planDocumentSchema as zn, phaseDuration as zt };

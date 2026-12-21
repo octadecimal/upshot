@@ -2,6 +2,23 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [4.2.0] - 2026-12-20
+
+### Added
+
+- **Cross-machine activity (#302, #303, #304, #306).** Combine live work on paired machines, manage sharing in Machines settings, and revoke access when needed.
+- **Private receiver hosting and plan summaries (#305, #309, #311).** Host combined activity on a private VPS, opt in to sharing plan summaries, and manage viewers and plan sources.
+- **Live activity and Timeline queues (#295, #296).** Follow independent local T3 sessions and distinguish queued slices from verified running work.
+- **Shared slice pull requests (#310).** Repositories can opt into one pull request for eligible slices that need to be verified and reverted together. Each slice keeps its own acceptance checks and approval requirements.
+
+### Fixed
+
+- **Dashboard freshness (#294, #300).** Explain gaps in Running and read upstream plans when local plan files are absent.
+
+### Documentation
+
+- **Build and plan records (#297, #298, #299, #301).** Record the Timeline queue, activity freshness, and cross-machine activity work.
+
 ## [4.1.0] - 2026-12-20
 
 ### Added
@@ -170,6 +187,8 @@ All notable changes to Upshot are documented in this file.
 - **Zero-install plan CLI (#9, #13).** Added `tools/upshot.mjs` (`plans check|status|ready`) runnable via pinned `npx github:octadecimal/upshot#<sha>`.
 - **Out-of-the-box validation and packaging (#37, #40, #43, #54, #55).** Restricted runtime helpers to Node.js, Python, and Git standard libraries, moved diagrams to Mermaid, hardened preview launcher ownership checks, documented CI and merge-queue completion rules, added plugin directory packaging, and published `README.md`, `docs/`, `PRIVACY.md`, and `TERMS.md`.
 
+[4.2.0]: https://github.com/octadecimal/upshot/compare/v4.1.0...v4.2.0
+[4.1.0]: https://github.com/octadecimal/upshot/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/octadecimal/upshot/compare/v3.5.0...v4.0.0
 [3.5.0]: https://github.com/octadecimal/upshot/compare/v3.4.1...v3.5.0
 [3.4.1]: https://github.com/octadecimal/upshot/compare/v3.4.0...v3.4.1

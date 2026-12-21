@@ -33,8 +33,8 @@ export default defineConfig({
               base: [
                 "shared/", "client/setup.ts", "client/connection/", "client/data/", "client/frame/", "client/page/", "client/sending/", "client/sign-in/", "client/ui/", "client/zone/",
               ],
-              // Insights and Settings are here too, because the entry file would pass 256 KiB with them, and `dist/` has no room for one more file.
-              plans: ["client/plans/", "client/plan-reader/", "client/insights/", "client/settings/"],
+              plans: ["client/plans/", "client/plan-reader/", "client/insights/"],
+              settings: ["client/settings/", "client/receiver-admin/", "client/running/"],
             }),
           ],
         },

@@ -1,19 +1,21 @@
 import "./rolldown-runtime.mjs";
 import { C as object, E as string, M as uuid, N as ZodError, O as tuple, S as number, T as strictObject, f as array, g as int, h as discriminatedUnion, p as boolean, u as _enum, y as literal } from "./zod.mjs";
 import { homedir, tmpdir } from "node:os";
-import { At as readerProviderSchema, Ct as describeReaderProblem, F as isLocalPath, Ft as lineSchema, Ht as describeBuild, It as planNameSchema, Lt as providerSchema, Mt as windowName, Rt as sliceRefSchema, St as READER_PROVIDERS, T as parseWorktreePorcelainZ, Vt as readBuildInfo, jt as scopeSchema, r as pathCleaner, s as isRegistered, zt as textSchema } from "./builder.mjs";
+import { A as parseWorktreePorcelainZ, ft as openPrivateFolder, gt as readBuildInfo, i as isRegistered, mt as removeFile, pt as readLegacyServer, r as pathCleaner, ut as takeLock } from "./builder.mjs";
+import { $ as summaryDisclosure, An as sliceRefSchema, Bn as proofSchema, Cn as windowName, D as optionSchema, Dn as lineSchema, Hn as randomTextSchema, Kn as describeBuild, Ln as TICKET_NAME, On as planNameSchema, Pn as SERVER_STOPPING, Qt as phoneStatus, Rn as problemSchema, Sn as scopeSchema, Un as sessionSchema, _ as machineConsent, f as receiverTicket, fn as READER_PROVIDERS, it as openOwnershipLedger, jn as textSchema, k as questionTextSchema, kn as providerSchema, pn as describeReaderProblem, xn as readerProviderSchema } from "./library.mjs";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, opendirSync, readSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
-import { A as optionSchema, At as isDemoHome, Ct as nameOf$1, Dt as takeLock, E as noLog, I as phoneStatus, Mt as openPrivateFolder, N as openDatabase, Nt as readLegacyServer, Pt as removeFile, Q as isAnswered, St as buildOf, Tt as readRecord, _ as storageRefusal, _t as messagesOf, bt as hasFailed, c as Quota, ct as problemSchema, dt as randomTextSchema, f as findCheckout, ft as sessionSchema, g as Refused, gt as removeInstalled, h as checkAnswerable, ht as judge, i as turnOn, it as SERVER_STOPPING, j as questionTextSchema, jt as removeDemoHome, kt as createDemoHome, m as Inbox, mt as installBuild, n as loginEntry, nt as randomText, p as planReader, r as readStartup, rt as readIdentity, st as TICKET_NAME, t as describeUnavailable, ut as proofSchema, vt as tryEach, wt as readBuild, xt as readState, yt as changeState } from "./login.mjs";
+import { $ as isDemoHome, B as changeState, E as openDatabase, F as judge, G as nameOf$1, H as readState, I as removeInstalled, K as readBuild, L as messagesOf, M as randomText, N as readIdentity, O as isAnswered, P as installBuild, Q as createDemoHome, R as tryEach, S as noLog, U as buildOf, V as hasFailed, X as receiverConfigured, Y as readRecord, d as findCheckout, et as removeDemoHome, f as planReader, g as storageRefusal, h as Refused, l as Quota, m as checkAnswerable, o as consent, p as Inbox, q as RECEIVER_FILE, s as syncStatus } from "./listener.mjs";
 import { isDeepStrictEqual, parseArgs } from "node:util";
-import { c as startServerProcess, i as runGitText, n as openBrowser, u as EXIT_CODES } from "./programs.mjs";
+import { c as startServerProcess, i as runGitText, n as openBrowser, p as EXIT_CODES } from "./programs.mjs";
 import { basename, dirname, isAbsolute, join, parse as parse$1, posix, relative, resolve, sep } from "node:path";
 import { Agent, request as request$1 } from "node:http";
 import { Duplex } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { stderr, stdin as stdin$1, stdout } from "node:process";
+import { C as projectFingerprint, N as isLocalPath, a as accessRequest, b as MachineStore, c as describeUnavailable, d as turnOn, g as adminResult, h as admin, i as startReceiver, l as loginEntry, n as receiverResult, o as accessStatus, r as receiverStatus, s as ports, t as receiverCommandBody, u as readStartup, w as invitation, x as peerId } from "./machines.mjs";
 import { DatabaseSync } from "node:sqlite";
-import { s as openOwnershipLedger } from "./library.mjs";
 
 // cli/command/index.ts
 function succeeded(stdout) {
@@ -446,6 +448,8 @@ function openWith(args, context) {
 	}, noOpen === true ? () => Promise.resolve(false) : openBrowser);
 }
 async function open$1(context, force, show) {
+	const folder = openPrivateFolder(context.home, { create: false });
+	if (folder && receiverConfigured(folder)) return failed("This home is configured for the private receiver. Use dashboard receiver status.");
 	const problem = await stopLegacy(context.home);
 	if (problem !== null) return failed(problem);
 	const ready = await bringUp(context, {
@@ -1083,6 +1087,375 @@ async function readInput(file) {
 	return input;
 }
 
+// cli/machines/index.ts
+async function send(home, command) {
+	const found = await findServer(home);
+	if (found.state !== "running") throw new Error("Open the local dashboard before pairing machines or approving projects.");
+	const result = await found.server.tell("/api/command/machines", adminResult, command);
+	if (result.kind === "error") throw new Error(result.message);
+	return result;
+}
+async function current(home) {
+	const found = await findServer(home);
+	if (found.state === "running") {
+		const result = await found.server.tell("/api/command/machines", adminResult, { action: "status" });
+		if (result.kind === "error") throw new Error(result.message);
+		if (result.kind === "status") return result.state;
+	}
+	const folder = openPrivateFolder(home, { create: false });
+	const identity = folder ? readIdentity(folder) : null;
+	return {
+		...new MachineStore(home).status(),
+		identity: identity ? peerId(identity.publicKey) : null
+	};
+}
+function show({ identity, label, peers }) {
+	const lines = [identity ? "Local machine identity: " + identity : "The local dashboard has no installation identity."];
+	if (label) lines.push("Local machine: " + label);
+	if (!peers.some((peer) => !peer.revoked)) lines.push("Machine sharing is off.");
+	for (const peer of peers) {
+		lines.push([
+			peer.label,
+			peer.id,
+			peer.origin,
+			peer.revoked ? peer.notify ? "revoked, notification pending" : "revoked" : [
+				peer.role,
+				peer.problem,
+				peer.contact == null ? "no verified contact" : "last contact " + new Date(peer.contact).toISOString()
+			].filter(Boolean).join(", ")
+		].join(" | "));
+		for (const grant of peer.grants) {
+			const state = grant.revoked ? grant.notify ? "revoked, notification pending" : "revoked" : grant.status ?? (grant.receiver ? "approved | receiver project " + grant.receiver.id : "pending approval");
+			const summary = grant.summaryStatus ?? (grant.summaryConsent ? "awaiting contact" : "off");
+			lines.push("  " + [
+				grant.id,
+				state,
+				"fingerprint " + grant.sender.fingerprint,
+				"plan summaries " + summary
+			].join(" | "));
+		}
+	}
+	return lines.join("\n");
+}
+function prompt(message, max) {
+	if (!stdin$1.isTTY || !stderr.isTTY) throw new Error("Use a private interactive terminal for machine pairing and approval.");
+	stderr.write(message);
+	return new Promise((resolve, reject) => {
+		let input = "";
+		const wasRaw = stdin$1.isRaw;
+		const wasPaused = stdin$1.isPaused();
+		const finish = (error) => {
+			stdin$1.off("data", read);
+			stdin$1.off("end", end);
+			stdin$1.off("error", end);
+			stdin$1.setRawMode(wasRaw);
+			if (wasPaused) stdin$1.pause();
+			stderr.write("\n");
+			if (error) reject(error);
+			else resolve(input);
+		};
+		const end = () => {
+			finish(/* @__PURE__ */ new Error("The private prompt closed."));
+		};
+		const read = (data) => {
+			for (const byte of data) {
+				if (byte === 3 || byte === 4 || byte === 27) {
+					finish(/* @__PURE__ */ new Error("Machine prompt cancelled."));
+					return;
+				}
+				if (byte === 13 || byte === 10) {
+					finish();
+					return;
+				}
+				if (byte === 8 || byte === 127) input = input.slice(0, -1);
+				else if (byte >= 33 && byte <= 126 && input.length < max) input += String.fromCharCode(byte);
+				else {
+					finish(/* @__PURE__ */ new Error("The private prompt refused that input."));
+					return;
+				}
+			}
+		};
+		stdin$1.setRawMode(true);
+		stdin$1.on("data", read);
+		stdin$1.once("end", end);
+		stdin$1.once("error", end);
+		stdin$1.resume();
+	});
+}
+async function confirmMachineChange(message) {
+	if (await prompt(message + "\nType yes to confirm: ", 3) !== "yes") throw new Error("Machine sharing change cancelled.");
+}
+const machinesCommand = (args, context) => configure(args, context);
+async function configure(args, { home }) {
+	const folder = openPrivateFolder(home, { create: false });
+	if (folder && receiverConfigured(folder)) return failed("Use dashboard receiver to administer this private receiver.");
+	const [action, first, second] = args;
+	if (args.length === 1 && action === "status") return succeeded(show(await current(home)));
+	if (args.length === 2 && first && action === "fingerprint") return succeeded(projectFingerprint(home, first));
+	if (args.length === 2 && first && action === "invite") {
+		if (!stdin$1.isTTY || !process.stdout.isTTY) return failed("Generate the invitation in a private interactive terminal.");
+		const result = await send(home, admin.parse({
+			action,
+			label: first
+		}));
+		if (result.kind !== "invitation") return failed("The receiver did not issue an invitation.");
+		return succeeded("Compare the receiver identity on both PCs before pairing.\n" + result.identity + "\nTransfer this invitation privately to the sender's hidden prompt within two minutes.\n" + result.code);
+	}
+	if (args.length === 2 && first && action === "pair") {
+		const code = await prompt("Paste the private machine invitation and press Enter: ", 1024);
+		const parsed = invitation.safeParse(decode(code));
+		if (!parsed.success) return failed("The invitation is invalid. Generate a fresh one on the receiver.");
+		const { origin, key } = parsed.data;
+		const local = await current(home);
+		await confirmMachineChange("Receiver: " + origin + "\nReceiver identity: " + peerId(key) + "\nSender identity: " + (local.identity ?? "unknown"));
+		await send(home, admin.parse({
+			action,
+			code,
+			label: first
+		}));
+		return succeeded("Machine paired. Approve each project on both PCs before any activity can be sent.");
+	}
+	if (args.length === 2 && first && action === "offer") {
+		const { peers } = await current(home);
+		const receiver = peers.find((peer) => peer.role === "send" && !peer.revoked);
+		if (!receiver) return failed("Pair this PC with a receiver first.");
+		const fingerprint = projectFingerprint(home, first);
+		await confirmMachineChange(machineConsent + "\nDestination: " + receiver.label + " at " + receiver.origin + "\nProject fingerprint: " + fingerprint);
+		const result = await send(home, admin.parse({
+			action,
+			receiver: receiver.id,
+			project: first,
+			fingerprint,
+			consentVersion: 1
+		}));
+		return result.kind === "offer" ? succeeded("Waiting for receiver approval of grant " + result.grant + ".") : failed("The project offer was refused.");
+	}
+	if (args.length === 3 && first && second && action === "approve") {
+		const { peers } = await current(home);
+		const sender = peers.find((peer) => peer.role === "receive" && !peer.revoked && peer.grants.some((grant) => grant.id === first && !grant.revoked));
+		const grant = sender?.grants.find((grant) => grant.id === first);
+		if (!sender || !grant) return failed("Choose a pending grant from machine sharing status.");
+		const fingerprint = projectFingerprint(home, second);
+		if (fingerprint !== grant.sender.fingerprint) return failed("The origin fingerprints differ. Check both origin URLs and request fresh approval.");
+		await confirmMachineChange(machineConsent + "\nSender: " + sender.label + "\nSender identity: " + sender.id + "\nMatching project fingerprint: " + fingerprint);
+		await send(home, admin.parse({
+			action,
+			grant: first,
+			project: second,
+			consentVersion: 1
+		}));
+		return succeeded("Project grant approved.");
+	}
+	if (args.length === 2 && first && action === "revoke") {
+		const parsed = admin.parse({
+			action,
+			id: first
+		});
+		new MachineStore(home).revoke(first);
+		const found = await findServer(home).catch(() => null);
+		if (found?.state === "running") await found.server.tell("/api/command/machines", adminResult, parsed).catch(() => null);
+		return succeeded("Revoked locally. The pinned peer will be notified on contact.");
+	}
+	if (args.length === 2 && first && action === "summary-enable") {
+		const receiver = (await current(home)).peers.find((peer) => peer.role === "send" && !peer.revoked);
+		const grant = receiver?.grants.find((one) => one.id === first && !one.revoked && one.receiver);
+		if (!receiver || !grant) return failed("Choose an approved grant on this source PC.");
+		await confirmMachineChange(summaryDisclosure + "\nDestination: " + receiver.label + " at " + receiver.origin + "\nReceiver identity: " + receiver.id + "\nProject fingerprint: " + grant.sender.fingerprint);
+		await send(home, admin.parse({
+			action,
+			grant: first,
+			consentVersion: 1
+		}));
+		return succeeded("Plan summary consent saved. Select this source on the private receiver.");
+	}
+	if (args.length === 2 && first && action === "summary-revoke") {
+		const parsed = admin.parse({
+			action,
+			grant: first
+		});
+		new MachineStore(home).summaryConsent(first, false);
+		const found = await findServer(home).catch(() => null);
+		if (found?.state === "running") await found.server.tell("/api/command/machines", adminResult, parsed).catch(() => null);
+		return succeeded("Plan summary permission revoked locally. The receiver will be notified on contact.");
+	}
+	if (action === "reset" && first === "--confirm" && args.length === 2) {
+		new MachineStore(home).reset();
+		return succeeded("Identity and registration generations rotated. Pair machines and devices again, and revoke this PC's old identity on its peers.");
+	}
+	return failed("Use upshot dashboard machines status, fingerprint PROJECT, invite NAME, pair NAME, offer PROJECT, approve GRANT PROJECT, revoke ID, summary-enable GRANT, summary-revoke GRANT or reset --confirm.", 2);
+}
+function decode(code) {
+	try {
+		return JSON.parse(Buffer.from(code, "base64url").toString("utf8"));
+	} catch {
+		return null;
+	}
+}
+
+// cli/receiver/index.ts
+const privateReceiver = (args, context) => execute(args, context);
+const SUMMARY_HELP = "Use dashboard receiver summary-select PROJECT GRANT or summary-revoke PROJECT.";
+const ADMIN_HELP = "Use dashboard receiver admin-ticket in a private terminal on the receiver.";
+async function issueReceiverAdminTicket(home, configuration, terminal) {
+	if (!terminal.input || !terminal.output) return failed(ADMIN_HELP);
+	let saved;
+	try {
+		saved = JSON.parse(configuration ?? "null");
+	} catch {
+		return failed("The private receiver port configuration is unreadable.");
+	}
+	const configured = object(ports.shape).safeParse(saved);
+	if (!configured.success) return failed("The private receiver port configuration is unreadable.");
+	const found = await findServer(home);
+	if (found.state !== "running") return failed("The command could not verify the running private receiver. Check its status before issuing a ticket.");
+	const { server } = found;
+	if (server.address !== `http://127.0.0.1:${String(configured.data.adminPort)}`) return failed("The running command listener does not match the configured receiver admin port.");
+	const { ticket } = await server.tell("/api/command/receiver-admin-ticket", receiverTicket);
+	return succeeded(`Receiver admin at ${server.address}/ through the verified SSH forward. Enter this ticket within 30 seconds:\n${ticket}`);
+}
+async function execute(args, { home, folder }) {
+	const [action, first, second, third, fourth] = args;
+	if (action === "serve") {
+		const { values } = parseArgs({
+			args: args.slice(1),
+			options: {
+				"admin-port": { type: "string" },
+				"device-port": { type: "string" }
+			}
+		});
+		const requested = ports.safeParse({
+			adminPort: Number(values["admin-port"]),
+			devicePort: Number(values["device-port"])
+		});
+		if (!requested.success) return failed("Choose an admin port from 1024–65535 except 8443 and a device port from 1–1023.", 2);
+		const live = await startReceiver({
+			home,
+			built: folder,
+			...requested.data
+		});
+		const stop = () => {
+			live.stop();
+		};
+		process.on("SIGINT", stop);
+		process.on("SIGTERM", stop);
+		try {
+			await live.stopped;
+		} finally {
+			process.off("SIGINT", stop);
+			process.off("SIGTERM", stop);
+		}
+		return succeeded("The private receiver stopped.");
+	}
+	const privateFolder = openPrivateFolder(home, { create: false });
+	if (!privateFolder || !receiverConfigured(privateFolder)) return failed("This home has no private receiver configuration.");
+	if (action === "admin-ticket" && args.length === 1) return issueReceiverAdminTicket(home, privateFolder.read(RECEIVER_FILE), {
+		input: stdin$1.isTTY,
+		output: stdout.isTTY
+	});
+	if (action === "reset" && first === "--confirm" && args.length === 2) {
+		new MachineStore(home).reset();
+		return succeeded("The receiver identity, projects, machine grants and viewer pairings were reset. Revoke the old identity on its peers and pair afresh.");
+	}
+	const found = await findServer(home);
+	if (found.state !== "running") return action === "status" && args.length === 1 ? succeeded("The private receiver is stopped or unreachable.") : failed("Start the private receiver before using its admin commands.");
+	const { server } = found;
+	const status = () => server.get("/api/command/receiver", receiverStatus);
+	if (action === "status" && args.length === 1) {
+		const { access, machines, projects } = await status();
+		const verified = await findServer(home);
+		if (verified.state !== "running" || verified.server.pid !== server.pid) return failed("The receiver changed during the status check.");
+		const running = await verified.server.get("/api/command/status", statusSchema);
+		return succeeded([
+			`${describeBuild(running)} command listener at ${server.address} (PID ${String(server.pid)})`,
+			...describeAccess(access),
+			"Local receiver identity: " + (machines.identity ?? "unknown"),
+			...projects.flatMap((project) => [`Project ${project.label} | ${project.id} | fingerprint ${project.fingerprint} | expected senders ${project.senders.join(", ")}`, `  Plan summaries ${project.summary?.coverage ?? "off"}${project.summary?.source ? " | " + project.summary.source : ""}` + (project.summary?.lastRead == null ? "" : " | last read " + new Date(project.summary.lastRead).toISOString())]),
+			...machines.peers.flatMap((peer) => [`Sender ${peer.label} | ${peer.id}${peer.revoked ? " | revoked" : ""}`, ...peer.grants.map((grant) => `  ${grant.id} | ${grant.revoked ? "revoked" : grant.receiver ? "approved" : "pending"} | fingerprint ${grant.sender.fingerprint}` + (grant.summaryConsent ? " | PC consented to plan summaries" : ""))])
+		].join("\n"));
+	}
+	if (action === "stop" && args.length === 1) {
+		await server.tell("/api/command/stop", nothing);
+		return await hasStopped(home) ? succeeded("The private receiver stopped.") : failed("The private receiver has not finished stopping.");
+	}
+	const setup = accessRequest.safeParse(action === "preview" && second === "--acknowledge-outbound" && args.length === 3 ? {
+		action,
+		owner: first,
+		acknowledged: true
+	} : args.length === 1 ? { action } : null);
+	if (setup.success) {
+		const access = await server.tell("/api/command/receiver-access", accessStatus, setup.data);
+		const lines = describeAccess(access);
+		if (setup.data.action === "preview") {
+			lines.unshift("Other VPS processes may reach tailnet services as this owner. Review outbound restrictions before enabling access.");
+			if (access.change) lines.push("An administrator must recheck availability and apply only the displayed rule, then run dashboard receiver confirm.");
+		}
+		return access.problem ? failed(lines.join("\n")) : succeeded(lines.join("\n"));
+	}
+	if (action === "preview") return failed("Review outbound restrictions. Other VPS processes may reach tailnet services as its owner. Then use dashboard receiver preview OWNER --acknowledge-outbound.", 2);
+	if (action === "summary-select" || action === "summary-revoke") {
+		if (!first || (action === "summary-select" ? args.length !== 3 : args.length !== 2)) return failed(SUMMARY_HELP, 2);
+		const { projects, machines } = await status();
+		const project = projects.find((one) => one.id === first);
+		if (!project) return failed("Choose a project from receiver status.");
+		const previous = project.summarySource?.generation ?? null;
+		if (action === "summary-select") {
+			const peer = machines.peers.find((one) => !one.revoked && one.grants.some((grant) => grant.id === second && !grant.revoked && grant.receiver?.id === first && grant.summaryConsent));
+			if (!peer) return failed("Choose an approved grant with plan summary consent on its PC.");
+			await confirmMachineChange(summaryDisclosure + "\nSource: " + peer.label + "\nSender identity: " + peer.id + "\nProject fingerprint: " + project.fingerprint + (previous ? "\nThe current source and its summary will be removed." : ""));
+		} else if (!previous) return succeeded("Plan summaries are off for this project.");
+		const body = receiverCommandBody.parse(action === "summary-select" ? {
+			action,
+			project: first,
+			grant: second,
+			previous,
+			consentVersion: 1
+		} : {
+			action,
+			project: first,
+			previous
+		});
+		const result = await server.tell("/api/command/receiver", receiverResult, body);
+		return result.error ? failed(result.error) : succeeded("The private receiver accepted the plan summary change.");
+	}
+	const command = receiverCommandBody.safeParse(action === "project-add" ? {
+		action,
+		label: first,
+		fingerprint: second,
+		senders: args.slice(3)
+	} : action === "project-expect" ? {
+		action,
+		id: first,
+		senders: args.slice(2)
+	} : action === "approve" && fourth === "--confirm-consent" && args.length === 5 ? {
+		action,
+		grant: first,
+		project: second,
+		fingerprint: third,
+		consentVersion: 1
+	} : args.length === 1 ? { action } : args.length === 2 ? {
+		action,
+		...action === "invite" ? { label: first } : { id: first }
+	} : null);
+	if (!command.success) return failed((action === "approve" ? machineConsent + "\n" : "") + "Use dashboard receiver serve --admin-port PORT --device-port PORT, status, stop, reset --confirm, preview OWNER --acknowledge-outbound, confirm, off, viewer-code, viewer-cancel, viewer-list, viewer-revoke ID, invite NAME, invite-cancel, revoke ID, project-add LABEL FINGERPRINT SENDER_ID..., project-expect PROJECT_ID SENDER_ID..., project-remove ID or approve GRANT PROJECT FINGERPRINT --confirm-consent.\nUse dashboard receiver summary-select PROJECT GRANT or summary-revoke PROJECT.\nUse dashboard receiver admin-ticket in a private terminal on the receiver.", 2);
+	if ((command.data.action === "viewer-code" || command.data.action === "invite") && (!stdin$1.isTTY || !stdout.isTTY)) return failed("Issue codes only in a private interactive terminal.");
+	const result = await server.tell("/api/command/receiver", receiverResult, command.data);
+	if (result.error) return failed(result.error);
+	if (result.code) return succeeded(result.identity ? `Verify the receiver identity on the sender: ${result.identity}\n${result.code}` : result.code);
+	if (result.viewers) return succeeded(result.viewers.map((viewer) => `${viewer.name} | ${viewer.id} | last seen ${viewer.seenAt ?? "unknown"}`).join("\n") || "No paired viewers.");
+	return succeeded(result.project ? `Project added: ${result.project}` : "The private receiver accepted the change.");
+}
+function describeAccess(access) {
+	return [
+		access.address ? `Private viewer address: ${access.address}` : access.enabled ? "Private access is blocked pending verification." : "Private access is off.",
+		...access.keyExpiry ? [`Tailscale node key expires at ${access.keyExpiry}.`] : [],
+		...[
+			access.change,
+			access.cleanup,
+			access.problem
+		].filter((line) => line !== null)
+	];
+}
+
 // cli/quota/index.ts
 const SECOND = 1e3;
 const USAGE = `Usage: upshot quota status
@@ -1269,6 +1642,28 @@ async function read(quota, { "max-age": maxAge, route: routes }) {
 		}))
 	}, null, 2));
 }
+
+// cli/t3-sync/index.ts
+const NOTICE = "On Windows this reads local T3 runtime and environment metadata and lists threads for registered Git projects every 30 seconds. It requests zero messages and keeps only live activity in memory.";
+const t3SyncCommand = async (args, { home }) => {
+	const [action] = args;
+	if (args.length !== 1 || action !== "status" && action !== "enable" && action !== "disable") return failed(NOTICE + "\nUse dashboard t3-sync status, enable or disable.", 2);
+	if (isDemoHome(home)) return failed("T3 sync is unavailable in the demo.");
+	try {
+		const enabled = consent(home, action === "status" ? void 0 : action === "enable");
+		const found = await findServer(home);
+		if (found.state === "running") {
+			const status = await found.server.tell("/api/command/t3-sync", syncStatus);
+			if (!status.enabled) return succeeded("T3 sync disabled. " + NOTICE);
+			const last = status.lastSuccess === null ? "No successful poll yet." : "Last successful poll " + new Date(status.lastSuccess).toISOString() + ".";
+			return succeeded("T3 sync enabled. " + last + (status.failed ? " Poll failed. Check the local T3 installation and running server." : ""));
+		}
+		if (found.state === "silent") return failed("Dashboard server did not respond. Check t3-sync status again.");
+		return succeeded(enabled ? "T3 sync enabled. Dashboard server stopped." : "T3 sync disabled. " + NOTICE);
+	} catch {
+		return failed("Could not confirm T3 sync. Check the private dashboard folder and server version.");
+	}
+};
 
 // cli/startup/index.ts
 const startupCommand = (args, context) => {
@@ -2730,9 +3125,12 @@ async function dashboard(args, context) {
 }
 const COMMANDS = [
 	["dashboard --version", version],
+	["dashboard t3-sync", t3SyncCommand],
 	["dashboard quota", quotaCommand],
 	["dashboard startup", startupCommand],
+	["dashboard receiver", privateReceiver],
 	["dashboard phone", devicesCommand],
+	["dashboard machines", machinesCommand],
 	["dashboard", dashboard],
 	["inbox", inboxCommand],
 	["quota", quotaCommand],

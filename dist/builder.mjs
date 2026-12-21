@@ -1,26 +1,15 @@
-import { A as unknown, C as object, E as string, O as tuple, S as number, T as strictObject, f as array, g as int, h as discriminatedUnion, j as url, l as datetime, m as custom, p as boolean, u as _enum, v as lazy, w as record, y as literal } from "./zod.mjs";
-import { i as runGitText, r as runGitBuffer, t as gitRegistrationRoot } from "./programs.mjs";
-import { A as claudeRoutingEvidence, N as codexCapacity, V as capacityEvidence$1, _ as PROJECT_PREFERENCES_FILE, a as parsePlans, b as parseRoutingPreferences, f as PROFILES, i as checkPlanDocs, k as antigravityRoutingEvidence, n as loadPlans, o as sliceFields, r as statusSlices, t as sliceViewCode, y as mergeRoutingPreferences, z as openLearningStore } from "./library.mjs";
-import { t as Ir } from "./marked.mjs";
+import { A as unknown, C as object, E as string, M as uuid, O as tuple, S as number, T as strictObject, f as array, h as discriminatedUnion, l as datetime, m as custom, p as boolean, u as _enum, y as literal } from "./zod.mjs";
+import { At as codexCapacity, B as activityReportSchema, Dt as claudeRoutingEvidence, En as hashSchema, Et as antigravityRoutingEvidence, F as statusSlices, G as planSchema, Gn as buildInfoSchema, H as graphSchema, I as checkPlanDocs, It as openLearningStore, J as sliceSchema, Jt as planStateSchema, K as projectSectionSchema, L as parsePlans, Mn as timeSchema, N as sliceViewCode, On as planNameSchema, P as loadPlans, R as sliceFields, Rt as capacityEvidence$1, Tn as executionEnvironmentSchema, U as milestoneSchema, Ut as plainText, V as sampleHealthSchema, Wt as planContentSchema, X as taskSchema$1, Y as sourcesSchema, Z as worktreeSchema, _t as parseRoutingPreferences, gn as quotaPoolSchema, gt as mergeRoutingPreferences, lt as PROFILES, mt as PROJECT_PREFERENCES_FILE, q as sliceReportSchema, qt as planSliceSchema, vn as quotaSectionSchema, wn as countSchema, yn as quotaWindowSchema, z as activityPlanSchema } from "./library.mjs";
+import { i as runGitText, t as gitRegistrationRoot } from "./programs.mjs";
+import { A as readPlanHistory, B as revListCounts, D as parseAuthorizedOnUtc, F as readDefaultPlanTexts, I as resolveCommit, L as resolveDefaultRef, M as inspectLocalGitRoot, N as isLocalPath, P as loadProjectPlans, R as resolveDisabledFilterConfigArgs, V as safePlanSource, j as COMMIT_OID, k as prSetKey, z as resolveRemoteCommit } from "./machines.mjs";
+import { a as Ir } from "./vendor.mjs";
 import { homedir } from "node:os";
 import fs, { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, normalize, posix, resolve, sep } from "node:path";
-import { createHash, randomUUID } from "node:crypto";
+import { basename, dirname, join, normalize, posix, resolve, sep } from "node:path";
+import { setTimeout } from "node:timers/promises";
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
-
-// shared/build-info.ts
-const sha256$3 = string().regex(/^[0-9a-f]{64}$/);
-const buildInfoSchema = object({
-	build: string().regex(/^[0-9a-f]{12}$/),
-	version: string().min(1),
-	ready: boolean(),
-	source: sha256$3,
-	files: record(string(), sha256$3)
-});
-function describeBuild(info) {
-	const preview = info.ready ? "" : ", a preview";
-	return `Upshot dashboard ${info.version} (build ${info.build}${preview})`;
-}
 
 // server/build-info/index.ts
 function readBuildInfo$1(folder) {
@@ -28,309 +17,138 @@ function readBuildInfo$1(folder) {
 	return buildInfoSchema.parse(record);
 }
 
-// shared/values.ts
-const timeSchema = datetime();
-const countSchema = int().nonnegative();
-const hashSchema = string().regex(/^[0-9a-f]{64}$/);
-const planNameSchema = string().max(200).regex(/^[^\\/\p{Cc}]+\.md$/u);
-const sliceRefSchema = string().max(300).regex(/^[^\s\\/]+\/[^\s\\/]+$/);
-const tokenSchema = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/);
-const providerSchema = _enum([
-	"claude",
-	"codex",
-	"antigravity",
-	"other"
-]);
-function lineSchema(longest) {
-	return string().trim().min(1).max(longest).regex(/^\P{Cc}*$/u);
+// server/private-folder/index.ts
+const PARTS = [".upshot-dashboard", "app"];
+const ONLY_THE_OWNER = 63;
+const isWindows = process.platform === "win32";
+const ATTEMPT_PAUSE = 5;
+const MOST_ATTEMPTS = 200;
+const pauseCell = new Int32Array(new SharedArrayBuffer(4));
+function openPrivateFolder(home, { create }) {
+	let path = fs.realpathSync.native(home);
+	for (const part of PARTS) {
+		path = join(path, part);
+		if (!privateDirectory$1(path, create)) return null;
+	}
+	const file = (name) => join(path, name);
+	return {
+		path,
+		file,
+		read(name) {
+			return patiently(() => isPrivateFile(file(name)) ? fs.readFileSync(file(name), "utf8") : null);
+		},
+		write(name, text) {
+			isPrivateFile(file(name));
+			const pending = file(`${name}.${randomUUID()}.tmp`);
+			try {
+				fs.writeFileSync(pending, text, {
+					mode: 384,
+					flag: "wx"
+				});
+				replace(pending, file(name));
+			} finally {
+				removeFile(pending);
+			}
+		},
+		ensure(name) {
+			try {
+				fs.writeFileSync(file(name), "", {
+					mode: 384,
+					flag: "wx"
+				});
+			} catch (error) {
+				if (!isPrivateFile(file(name))) throw error;
+			}
+		},
+		emptyFolder() {
+			const folder = file("empty");
+			privateDirectory$1(folder, true);
+			return folder;
+		}
+	};
 }
-function textSchema(longest) {
-	return string().trim().min(1).max(longest).regex(/^(?:\P{Cc}|[\t\n\r])*$/u);
+function readLegacyServer(home) {
+	let folder = fs.realpathSync.native(home);
+	for (const name of [
+		".upshot-dashboard",
+		"preview",
+		"state"
+	]) {
+		folder = join(folder, name);
+		if (!privateDirectory$1(folder, false)) return null;
+	}
+	const path = join(folder, "server-info");
+	if (!isPrivateFile(path)) return null;
+	if (fs.lstatSync(path).size > 65536) throw new Error("Oversized server record.");
+	return fs.readFileSync(path, "utf8");
 }
-
-// shared/quota.ts
-const quotaWindowSchema = object({
-	window: string().nullable(),
-	remaining: number().nullable(),
-	reserved: number().nullable(),
-	available: number().nullable(),
-	unit: string().nullable(),
-	observedAt: timeSchema.nullable(),
-	resetAt: timeSchema.nullable(),
-	stale: boolean()
-});
-const WINDOWS = /* @__PURE__ */ new Map([
-	["five_hour", "session"],
-	["300 min", "session"],
-	["seven_day", "week"],
-	["10080 min", "week"],
-	["weekly", "week"]
-]);
-function windowName(window) {
-	return window === null ? "limit" : WINDOWS.get(window) ?? window;
+function privateDirectory$1(path, create) {
+	if (create) fs.mkdirSync(path, {
+		mode: 448,
+		recursive: true
+	});
+	const status = fs.lstatSync(path, { throwIfNoEntry: false });
+	if (status === void 0) return false;
+	if (!status.isDirectory() || openToOthers(status)) throw new Error(`${path} must be a folder that only you can use.`);
+	return true;
 }
-const quotaPoolSchema = object({
-	id: string(),
-	provider: providerSchema,
-	name: string().nullable(),
-	subscription: string().nullable(),
-	windows: array(quotaWindowSchema)
-});
-const readerProviderSchema = _enum([
-	"codex",
-	"claude",
-	"antigravity"
-]);
-const READER_PROVIDERS = readerProviderSchema.options;
-const readerProblemSchema = _enum([
-	"not-installed",
-	"unsupported-install",
-	"unknown-version",
-	"old-version",
-	"signed-out",
-	"no-subscription",
-	"too-slow",
-	"failed",
-	"unknown-reply",
-	"spent",
-	"unproven"
-]);
-const quotaReaderSchema = object({
-	provider: readerProviderSchema,
-	state: _enum([
-		"off",
-		"on",
-		"stopped"
-	]),
-	problem: readerProblemSchema.nullable(),
-	needs: string().nullable(),
-	triedAt: timeSchema.nullable(),
-	readAt: timeSchema.nullable()
-});
-const quotaSectionSchema = object({
-	coverage: _enum([
-		"available",
-		"partial",
-		"unavailable"
-	]),
-	pools: array(quotaPoolSchema),
-	readers: array(quotaReaderSchema).optional()
-});
-const scopeSchema = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/);
-const enableReaderSchema = strictObject({
-	provider: readerProviderSchema,
-	scope: scopeSchema.optional(),
-	canSpendCredits: boolean().optional()
-}).refine(({ provider, canSpendCredits }) => provider === "claude" || canSpendCredits === void 0);
-const disableReaderSchema = strictObject({ provider: readerProviderSchema });
-const readerSettingsSchema = object({ readers: array(object({
-	...quotaReaderSchema.shape,
-	scope: string().nullable(),
-	scopes: array(string()),
-	credits: object({
-		canSpend: boolean(),
-		at: timeSchema,
-		until: timeSchema
-	}).nullable()
-})) });
-const PROGRAMS = {
-	codex: "Codex",
-	claude: "Claude Code",
-	antigravity: "The Antigravity CLI"
-};
-function describeReaderProblem({ provider, problem, needs }) {
-	const program = PROGRAMS[provider];
-	switch (problem) {
-		case "not-installed": return `${program} was not found on this PC's search path.`;
-		case "unsupported-install": return `${program} is installed in a way that Upshot cannot start without a shell.`;
-		case "unknown-version": return `${program} gave no version that Upshot can read, so it was not asked.`;
-		case "old-version": return `${program} needs version ${needs ?? "unknown"} or later. Update it, then turn the reader on again.`;
-		case "signed-out": return `${program} is not signed in.`;
-		case "no-subscription": return `${program} is signed in without a subscription, so it has no limits to read.`;
-		case "too-slow": return `${program} took too long and was ended.`;
-		case "failed": return `${program} ended with an error. It may need a new sign-in.`;
-		case "unknown-reply": return `${program} gave a reply in a form that Upshot does not know, so nothing was read from it.`;
-		case "spent": return `${program} used the model to answer, which costs quota or money. The reader turned itself off.`;
-		case "unproven": return `${program} did not show that its answer was free. The reader turned itself off.`;
+function isPrivateFile(path) {
+	const status = fs.lstatSync(path, { throwIfNoEntry: false });
+	if (status === void 0) return false;
+	if (!status.isFile() || status.nlink !== 1 || openToOthers(status)) throw new Error(`${path} must be a file that only you can use.`);
+	return true;
+}
+function openToOthers(status) {
+	return !isWindows && ((status.mode & ONLY_THE_OWNER) !== 0 || status.uid !== process.getuid?.());
+}
+function replace(from, to) {
+	patiently(() => {
+		fs.renameSync(from, to);
+	});
+}
+function removeFile(path) {
+	patiently(() => {
+		try {
+			fs.unlinkSync(path);
+		} catch (error) {
+			if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+		}
+	});
+}
+function patiently(action) {
+	for (let attempt = 1;; attempt += 1) try {
+		return action();
+	} catch (error) {
+		if (!(isWindows && error instanceof Error && "code" in error && (error.code === "EPERM" || error.code === "EBUSY" || error.code === "EACCES")) || attempt === MOST_ATTEMPTS) throw error;
+		Atomics.wait(pauseCell, 0, 0, ATTEMPT_PAUSE);
 	}
 }
 
-// shared/plan.ts
-const planStateSchema = _enum([
-	"proposed",
-	"active",
-	"complete",
-	"superseded"
-]);
-const sliceStateSchema = _enum([
-	"proposed",
-	"authorized",
-	"in progress",
-	"merged",
-	"not kept",
-	"superseded"
-]);
-const planSourceSchema = discriminatedUnion("kind", [object({ kind: literal("default") }), object({
-	kind: literal("worktree"),
-	id: hashSchema,
-	branch: string().nullable()
-})]);
-function isSameSource(a, b) {
-	return a.kind === "worktree" ? b.kind === "worktree" && a.id === b.id : b.kind === "default";
+// server/lock/index.ts
+const SQLITE_BUSY = 5;
+const LOOK_AGAIN = 50;
+function takeLock(folder, name = "server.lock") {
+	folder.ensure(name);
+	const database = new DatabaseSync(folder.file(name));
+	try {
+		database.exec("BEGIN EXCLUSIVE");
+	} catch (error) {
+		database.close();
+		if (error instanceof Error && "errcode" in error && error.errcode === SQLITE_BUSY) return null;
+		throw error;
+	}
+	return () => {
+		database.close();
+	};
 }
-const planVersionSchema = object({
-	plan: planNameSchema,
-	source: planSourceSchema,
-	title: string(),
-	state: planStateSchema.nullable(),
-	hash: hashSchema,
-	textOnDefaultBranch: boolean().optional()
-});
-const paragraphSchema = object({
-	headings: array(string()).max(6),
-	heading: countSchema,
-	hash: hashSchema,
-	copy: countSchema
-});
-function paragraphKey({ headings, heading, hash, copy }) {
-	return JSON.stringify([
-		headings,
-		heading,
-		hash,
-		copy
-	]);
+async function waitForLock(folder, name, limit) {
+	const end = performance.now() + limit;
+	for (;;) {
+		const release = takeLock(folder, name);
+		if (release !== null || performance.now() >= end) return release;
+		await setTimeout(LOOK_AGAIN);
+	}
 }
-const linkTargetSchema = discriminatedUnion("to", [
-	object({
-		to: literal("web"),
-		url: url({ protocol: /^https$/ }),
-		host: string()
-	}),
-	object({
-		to: literal("plan"),
-		plan: planNameSchema,
-		anchor: string().nullable()
-	}),
-	object({
-		to: literal("file"),
-		name: string()
-	}),
-	object({ to: literal("nowhere") })
-]);
-const inlineSchema = lazy(() => discriminatedUnion("type", [
-	object({
-		type: _enum([
-			"text",
-			"code",
-			"image"
-		]),
-		text: string()
-	}),
-	object({ type: literal("break") }),
-	object({
-		type: _enum([
-			"strong",
-			"emphasis",
-			"deleted"
-		]),
-		children: array(inlineSchema)
-	}),
-	object({
-		type: literal("link"),
-		target: linkTargetSchema,
-		children: array(inlineSchema)
-	})
-]));
-const place = {
-	paragraph: paragraphSchema,
-	depth: countSchema,
-	quote: countSchema
-};
-const cellsSchema = array(array(inlineSchema));
-const blockSchema = discriminatedUnion("type", [
-	object({
-		...place,
-		type: literal("heading"),
-		level: int().min(1).max(6),
-		anchor: string(),
-		slice: sliceRefSchema.nullable(),
-		text: array(inlineSchema)
-	}),
-	object({
-		...place,
-		type: literal("paragraph"),
-		text: array(inlineSchema)
-	}),
-	object({
-		...place,
-		type: literal("item"),
-		number: countSchema.nullable(),
-		first: boolean(),
-		checked: boolean().nullable(),
-		text: array(inlineSchema)
-	}),
-	object({
-		...place,
-		type: literal("code"),
-		language: string().nullable(),
-		text: string()
-	}),
-	object({
-		...place,
-		type: literal("table"),
-		align: array(_enum([
-			"left",
-			"center",
-			"right"
-		]).nullable()),
-		header: cellsSchema,
-		rows: array(cellsSchema)
-	}),
-	object({
-		...place,
-		type: literal("html"),
-		text: string()
-	}),
-	object({
-		...place,
-		type: literal("rule")
-	})
-]);
-const planSliceSchema = object({
-	id: string(),
-	ref: sliceRefSchema,
-	title: string(),
-	state: sliceStateSchema,
-	authorizedOn: string().nullable(),
-	merge: _enum(["on green", "after testing"]).nullable(),
-	gates: string().nullable(),
-	anchor: string(),
-	dependsOn: array(string())
-});
-const planContentSchema = object({
-	...planVersionSchema.omit({ source: true }).shape,
-	blocks: array(blockSchema),
-	slices: array(planSliceSchema)
-});
-const planDocumentSchema = object({
-	...planContentSchema.shape,
-	projectId: hashSchema,
-	source: planSourceSchema
-});
-const planTextQuerySchema = strictObject({
-	project: hashSchema,
-	plan: planNameSchema,
-	worktree: hashSchema.optional()
-});
-function plainText(nodes) {
-	return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
-}
-const planReadSchema = object({
-	projectId: hashSchema,
-	plan: planNameSchema,
-	hash: hashSchema,
-	readAt: timeSchema
-});
 
 // server/library/input.ts
 const recordSchema = custom((value) => value !== null && typeof value === "object" && !Array.isArray(value));
@@ -353,7 +171,8 @@ const registrationSchema$1 = object({
 	version: literal(1),
 	id: string(),
 	path: string(),
-	name: string()
+	name: string(),
+	generation: uuid().optional()
 });
 const entryName = /^[a-f0-9]{64}\.json$/;
 const idFor = (path) => createHash("sha256").update(path).digest("hex");
@@ -472,20 +291,32 @@ function repositoryRoot(input) {
 function openRegistry(home = homedir()) {
 	const store = join(canonicalPath(home), ".upshot-dashboard");
 	const directory = join(store, "projects");
-	function list() {
+	function record(name) {
+		const input = readLocalJson(join(directory, name));
+		if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
+		const entry = registrationSchema$1.safeParse(input).data;
+		if (!entry?.path || resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + ".json") throw new Error("Invalid dashboard registration.");
+		return entry;
+	}
+	function records() {
 		if (!privateDirectory(store) || !privateDirectory(directory)) return [];
-		return readdirSync(directory).filter((name) => entryName.test(name)).sort().map((name) => {
-			const input = readLocalJson(join(directory, name));
-			if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
-			const entry = registrationSchema$1.safeParse(input).data;
-			if (entry === void 0) throw new Error("Invalid dashboard registration.");
-			if (resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + ".json") throw new Error("Invalid dashboard registration.");
-			return {
-				id: entry.id,
-				path: entry.path,
-				name: entry.name
-			};
-		});
+		return readdirSync(directory).filter((name) => entryName.test(name)).sort().map(record);
+	}
+	function list() {
+		return records().map(({ id, path, name }) => ({
+			id,
+			path,
+			name
+		}));
+	}
+	function change(action) {
+		const release = takeLock(openPrivateFolder(home, { create: true }), "registrations.lock");
+		if (release === null) throw new Error("Registrations are changing. Try again.");
+		try {
+			return action();
+		} finally {
+			release();
+		}
 	}
 	function find(input, entries = list()) {
 		const requested = resolve(input);
@@ -503,21 +334,59 @@ function openRegistry(home = homedir()) {
 	}
 	function register(input, name) {
 		const path = repositoryRoot(input);
-		const existing = list().find((entry) => entry.path === path);
-		if (existing) return existing;
-		const label = name?.trim();
-		const entry = {
-			id: idFor(path),
-			path,
-			name: label === "" || label === void 0 ? basename(path) : label
+		return change(() => {
+			const existing = list().find((entry) => entry.path === path);
+			if (existing) return existing;
+			const label = name?.trim();
+			const entry = {
+				id: idFor(path),
+				path,
+				name: label === "" || label === void 0 ? basename(path) : label
+			};
+			privateDirectory(directory, true);
+			writePrivate(join(directory, entry.id + ".json"), JSON.stringify({
+				version: 1,
+				...entry,
+				generation: randomUUID()
+			}));
+			return entry;
+		});
+	}
+	function sharingProject(input, approve = false) {
+		const read = () => {
+			const entries = records();
+			const { id, path } = find(input, entries);
+			const entry = entries.find((one) => one.id === id);
+			if (!entry) throw new Error("The registered Git repository is unavailable.");
+			const url = sharingOrigin(path);
+			if (url === null) throw new Error("Choose one fetch URL for origin before approving sharing.");
+			const generation = entry.generation ?? (approve ? randomUUID() : void 0);
+			if (approve && !entry.generation) writePrivate(join(directory, id + ".json"), JSON.stringify({
+				...entry,
+				generation
+			}));
+			return {
+				id,
+				generation,
+				url
+			};
 		};
-		privateDirectory(store, true);
-		privateDirectory(directory, true);
-		writePrivate(join(directory, entry.id + ".json"), JSON.stringify({
-			version: 1,
-			...entry
-		}));
-		return entry;
+		return approve ? change(read) : read();
+	}
+	function inspectSharing(id, generation) {
+		const name = id + ".json";
+		if (!entryName.test(name) || !privateDirectory(store) || !privateDirectory(directory)) throw new Error("Registrations are unavailable.");
+		if (!statIfPresent(join(directory, name))) return null;
+		const entry = record(name);
+		return entry.generation === generation ? sharingOrigin(entry.path) : null;
+	}
+	function rotateGenerations() {
+		change(() => {
+			for (const entry of records()) writePrivate(join(directory, entry.id + ".json"), JSON.stringify({
+				...entry,
+				generation: randomUUID()
+			}));
+		});
 	}
 	function resolveProject(input = process.cwd()) {
 		const target = gitPaths(input);
@@ -636,9 +505,11 @@ function openRegistry(home = homedir()) {
 		return result.ok ? result.worktreeKey : void 0;
 	}
 	function remove(input) {
-		const entry = find(input);
-		unlinkSync(join(directory, entry.id + ".json"));
-		return entry;
+		return change(() => {
+			const entry = find(input);
+			unlinkSync(join(directory, entry.id + ".json"));
+			return entry;
+		});
 	}
 	return {
 		store,
@@ -648,8 +519,30 @@ function openRegistry(home = homedir()) {
 		inspectWorktree,
 		linkedWorktreeKey,
 		register,
-		remove
+		remove,
+		sharingProject,
+		inspectSharing,
+		rotateGenerations
 	};
+}
+function sharingOrigin(path) {
+	if (gitPaths(path)?.top !== path) throw new Error("The registered Git repository is unavailable.");
+	let text;
+	try {
+		text = runGitText(path, [
+			"config",
+			"--includes",
+			"--null",
+			"--get-all",
+			"remote.origin.url"
+		], [], { maxBuffer: 16384 });
+	} catch (error) {
+		if (error instanceof Error && "status" in error && error.status === 1) return null;
+		throw error;
+	}
+	const urls = text.split("\0");
+	const [url, end] = urls;
+	return url && end === "" && urls.length === 2 ? url : null;
 }
 function linkedWorktreeKey(input, expectedProjectId, registryOrHome = homedir()) {
 	if (typeof input !== "string" || !input.trim() || isUncPath$1(input)) return void 0;
@@ -1932,6 +1825,8 @@ const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
 const tokenPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+const t3AttemptPattern = /^t3-[a-f0-9]{24}$/;
+const ASSIGNMENT_FRESH_MS = 36e5;
 const sha256Pattern$1 = /^[a-f0-9]{64}$/;
 const sessionSources$1 = /* @__PURE__ */ new Set([
 	"t3",
@@ -2020,6 +1915,9 @@ const CARRY_FORWARD_FIELDS = [
 	"kind",
 	"source",
 	"sessionKey",
+	"t3AttemptId",
+	"executionEnvironment",
+	"planKey",
 	"worktreeKey",
 	"sliceRef",
 	"title",
@@ -2069,6 +1967,7 @@ function sanitizeAttempt(input, observedAt, now) {
 	};
 	if (record["kind"] === "plan" || record["kind"] === "review" || record["kind"] === "session") attempt.kind = record["kind"];
 	if (attempt.kind === "session" && typeof record["source"] === "string" && sessionSources$1.has(record["source"])) attempt.source = record["source"];
+	if (matches(record["t3AttemptId"], t3AttemptPattern)) attempt.t3AttemptId = record["t3AttemptId"];
 	if (matches(record["sessionKey"], sha256Pattern$1)) attempt.sessionKey = record["sessionKey"];
 	if (matches(record["worktreeKey"], sha256Pattern$1)) attempt.worktreeKey = record["worktreeKey"];
 	if (typeof record["sequence"] === "number" && Number.isSafeInteger(record["sequence"]) && record["sequence"] >= 0) attempt.sequence = record["sequence"];
@@ -2081,6 +1980,16 @@ function sanitizeAttempt(input, observedAt, now) {
 		if (matches(value, tokenPattern)) attempt[field] = value;
 	}
 	if (matches(record["sliceRef"], sliceRefPattern)) attempt.sliceRef = record["sliceRef"];
+	if (record["executionEnvironment"] !== void 0) {
+		const environment = executionEnvironmentSchema.safeParse(record["executionEnvironment"]).data;
+		if (attempt.kind === "session" || environment === void 0) throw new Error("Invalid dashboard executionEnvironment.");
+		attempt.executionEnvironment = environment;
+	}
+	if (record["planKey"] !== void 0) {
+		const planKey = activityPlanSchema.safeParse(record["planKey"]).data;
+		if (attempt.kind !== "plan" || record["sliceRef"] !== void 0 || planKey === void 0) throw new Error("Invalid dashboard planKey. Supply a plan key only for planning without a slice.");
+		attempt.planKey = planKey;
+	}
 	if (typeof record["title"] === "string" && record["title"].length <= 160 && !/[\x00-\x1f\x7f]/.test(record["title"])) attempt.title = record["title"];
 	const subscription = printableField(record["subscription"], 80);
 	if (subscription !== void 0) attempt.subscription = subscription;
@@ -2113,7 +2022,16 @@ function sanitizeAttempt(input, observedAt, now) {
 	}
 	const poolIds = arraySchema.safeParse(record["poolIds"]).data;
 	if (poolIds) attempt.poolIds = poolIds.filter((id) => matches(id, tokenPattern));
+	const queuedAt = record["queuedAt"];
+	if (isTime(queuedAt, observedAt)) attempt.queuedAt = queuedAt;
+	else if (attempt.state === "reserved" || attempt.state === "pending") attempt.queuedAt = observedAt;
 	return attempt;
+}
+function reportsOf$1(value, now) {
+	if (value === void 0) return [];
+	const reports = array(sliceReportSchema.strict()).parse(value);
+	if (reports.some((report) => !sliceRefPattern.test(report.sliceRef) || report.at > now)) throw new Error("Invalid slice report.");
+	return reports;
 }
 function readRun(path, projectId, runId, now) {
 	const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -2126,14 +2044,19 @@ function readRun(path, projectId, runId, now) {
 	const assignments = records.map((value) => {
 		const record = recordSchema.safeParse(value).data;
 		if (!isTime(record?.["observedAt"], observedAt) || !isTime(record["firstObservedAt"], record["observedAt"])) throw new Error("Invalid stored assignment time.");
+		const attempt = sanitizeAttempt(record, record["observedAt"], now);
+		if (record["kind"] !== attempt.kind || record["sliceRef"] !== attempt.sliceRef || record["t3AttemptId"] !== attempt.t3AttemptId) throw new Error("Invalid stored dashboard assignment binding.");
 		return {
-			...sanitizeAttempt(record, record["observedAt"], now),
+			...attempt,
 			firstObservedAt: record["firstObservedAt"]
 		};
 	});
+	if (new Set(assignments.map((record) => record.attemptId)).size !== assignments.length) throw new Error("Duplicate dashboard attempt in a run.");
 	return {
-		observedAt: input["observedAt"],
-		assignments
+		runId,
+		observedAt,
+		assignments,
+		reports: reportsOf$1(input["reports"], now)
 	};
 }
 function earliestEpochMs$1(a, b) {
@@ -2159,6 +2082,8 @@ function mergeAttempt(attempts, next) {
 		}
 		for (const field of CARRY_FORWARD_FIELDS) carry(field, previous[field]);
 	}
+	const queuedAt = earliestEpochMs$1(previous.queuedAt, next.queuedAt);
+	if (queuedAt !== void 0 && queuedAt <= merged.observedAt) merged.queuedAt = queuedAt;
 	merged.firstObservedAt = Math.min(previous.firstObservedAt, next.firstObservedAt);
 	for (const field of ["prOpenedAt", "ciGreenAt"]) {
 		const preserved = earliestEpochMs$1(previous[field], next[field]);
@@ -2238,6 +2163,7 @@ function publishObservation(registry, value, now = Date.now(), options = {}) {
 	const project = registry.list().find((entry) => entry.id === input["projectId"]);
 	if (!project) throw new Error("Dashboard publication requires a registered project ID.");
 	const { runId, observedAt: publicationAt } = input;
+	const reports = reportsOf$1(input["reports"], publicationAt);
 	const updates = records.map((value) => {
 		const record = recordSchema.safeParse(value).data;
 		if (!record) throw new Error("Invalid dashboard assignment identity or state.");
@@ -2245,6 +2171,7 @@ function publishObservation(registry, value, now = Date.now(), options = {}) {
 		if (!isTime(recordObservedAt, publicationAt)) throw new Error("Invalid dashboard assignment time.");
 		const recordFirstObservedAt = record["firstObservedAt"] === void 0 ? recordObservedAt : record["firstObservedAt"];
 		if (!isTime(recordFirstObservedAt, recordObservedAt)) throw new Error("Invalid dashboard assignment time.");
+		if (record["t3AttemptId"] !== void 0 && !matches(record["t3AttemptId"], t3AttemptPattern)) throw new Error("Invalid dashboard t3AttemptId.");
 		return {
 			...sanitizeAttempt(record, recordObservedAt, now),
 			firstObservedAt: recordFirstObservedAt
@@ -2275,6 +2202,16 @@ function publishObservation(registry, value, now = Date.now(), options = {}) {
 			written: false
 		};
 		for (const update of updates) {
+			const before = attempts.get(update.attemptId);
+			if (before) {
+				if (before.kind === "session" && update.kind !== "session" || update.kind !== void 0 && update.kind !== before.kind || [
+					"executionEnvironment",
+					"t3AttemptId",
+					"sliceRef",
+					"planKey"
+				].some((field) => before[field] !== void 0 && update[field] !== void 0 && before[field] !== update[field]) || before.planKey !== void 0 && update.sliceRef !== void 0 || before.sliceRef !== void 0 && update.planKey !== void 0) throw new Error("Conflicting dashboard assignment identity. Publish a new attempt for new work.");
+			}
+			if (update.kind !== "session" && update.t3AttemptId !== void 0 && [...attempts.values()].some((existing) => existing.kind !== "session" && existing.attemptId !== update.attemptId && existing.t3AttemptId === update.t3AttemptId)) throw new Error("A dashboard T3 run already belongs to another attempt.");
 			mergeAttempt(attempts, update);
 			let merged = attempts.get(update.attemptId);
 			if (defaultStartedAt && merged?.state === "started" && merged.startedAt === void 0) {
@@ -2290,19 +2227,23 @@ function publishObservation(registry, value, now = Date.now(), options = {}) {
 				if (effectiveStart !== void 0 && effectiveEnd !== void 0 && effectiveEnd < effectiveStart) throw new Error("Invalid --ended-at: cannot be earlier than startedAt.");
 			}
 		}
-		const observedAt = Math.max(publicationAt, previous?.observedAt ?? 0);
+		const reportOnly = reports.length > 0 && updates.length === 0;
+		const observedAt = reportOnly ? previous?.observedAt ?? 0 : Math.max(publicationAt, previous?.observedAt ?? 0);
+		const history = previous?.reports ?? [];
+		for (const report of reports) if (!history.some((old) => old.sliceRef === report.sliceRef && old.at === report.at && old.state === report.state)) history.push(report);
 		const assignments = boundSessionAttempts([...attempts.values()], now);
 		writePrivate(path, JSON.stringify({
 			version: 1,
 			projectId: project.id,
 			runId,
 			observedAt,
-			assignments
+			assignments,
+			...history.length ? { reports: history } : {}
 		}));
 		const result = {
 			projectId: project.id,
 			runId,
-			observedAt
+			observedAt: reportOnly ? publicationAt : observedAt
 		};
 		if (config.removeAttemptIds || skipIfNoop) {
 			result.removed = removed;
@@ -2311,28 +2252,71 @@ function publishObservation(registry, value, now = Date.now(), options = {}) {
 		return result;
 	}, lockTimeoutMs);
 }
+function readObservationRuns(store, projectId, now) {
+	const runs = [];
+	let directory;
+	let names;
+	try {
+		const path = projectDirectory(store, projectId);
+		if (path === null) return {
+			runs,
+			assignmentsReadFailed: false
+		};
+		directory = path;
+		names = readdirSync(directory).sort();
+	} catch {
+		return {
+			runs,
+			assignmentsReadFailed: true
+		};
+	}
+	let assignmentsReadFailed = false;
+	for (const name of names) {
+		const [runId, lock, reclaimId, extension] = name.split(".");
+		const reclaimedLock = runId !== void 0 && runIdPattern.test(runId) && lock === "lock" && reclaimId !== void 0 && runIdPattern.test(reclaimId) && extension === "stale" && name === `${runId}.lock.${reclaimId}.stale`;
+		if (name.endsWith(".lock") || name.endsWith(".tmp") || reclaimedLock) continue;
+		try {
+			const run = filePattern.test(name) ? readRun(join(directory, name), projectId, name.slice(0, -5), now) : void 0;
+			if (run) runs.push(run);
+			else assignmentsReadFailed = true;
+		} catch {
+			assignmentsReadFailed = true;
+		}
+	}
+	return {
+		runs,
+		assignmentsReadFailed
+	};
+}
 function readProject$1(store, projectId, now) {
-	const directory = projectDirectory(store, projectId);
-	if (!directory) return void 0;
+	const evidence = readObservationRuns(store, projectId, now);
+	let { assignmentsReadFailed } = evidence;
 	const attempts = /* @__PURE__ */ new Map();
-	let observedAt;
-	for (const name of readdirSync(directory).filter((name) => filePattern.test(name)).sort()) try {
-		const run = readRun(join(directory, name), projectId, name.slice(0, -5), now);
-		if (!run) continue;
-		if (run.assignments.some((record) => {
-			const previous = attempts.get(record.attemptId);
-			return previous !== void 0 && previous.id !== record.id;
-		})) continue;
+	const histories = /* @__PURE__ */ new Map();
+	let observedAt = null;
+	for (const run of evidence.runs) {
+		if (run.assignments.some(({ attemptId, id }) => (attempts.get(attemptId)?.id ?? id) !== id)) {
+			assignmentsReadFailed = true;
+			continue;
+		}
 		for (const record of run.assignments) mergeAttempt(attempts, record);
+		for (const [ref, events] of Map.groupBy(run.reports, (report) => report.sliceRef)) histories.set(ref, [...histories.get(ref) ?? [], events.sort((a, b) => a.at - b.at)]);
 		observedAt = Math.max(observedAt ?? 0, run.observedAt);
-	} catch {}
-	if (observedAt === void 0) return void 0;
+	}
+	if (observedAt === null && !assignmentsReadFailed) return void 0;
 	const assignments = [...attempts.values()].sort(compareAttempts);
+	const reports = [...histories.values()].flatMap((runs) => {
+		runs.sort((a, b) => (a[0]?.at ?? 0) - (b[0]?.at ?? 0));
+		return runs.flatMap((events, i) => events.filter((event) => event.at < (runs[i + 1]?.[0]?.at ?? 1e400)));
+	});
+	if (observedAt === 0 && assignments.length === 0) observedAt = null;
 	return {
 		id: projectId,
 		observedAt,
 		assignments,
-		assignmentsComplete: false
+		assignmentsComplete: false,
+		assignmentsReadFailed,
+		...reports.length ? { reports } : {}
 	};
 }
 function readObservations(store, entries, now) {
@@ -2340,990 +2324,6 @@ function readObservations(store, entries, now) {
 		version: 1,
 		projects: entries.map((entry) => readProject$1(store, entry.id, now)).filter((project) => project !== void 0)
 	};
-}
-
-// server/library/plan-source.ts
-const DEFAULT_BRANCH_NAMES = /* @__PURE__ */ new Set(["main", "master"]);
-const COMMIT_OID = /^[0-9a-f]{40,64}$/;
-const REGULAR_BLOB_MODES$1 = /* @__PURE__ */ new Set(["100644", "100755"]);
-const DISALLOWED_MODES = /* @__PURE__ */ new Set(["120000", "160000"]);
-const isLocalPath = (value) => typeof value === "string" && value.length > 0 && isAbsolute(value) && !/^[\\/]{2}/.test(value);
-function isValidRemoteRef(ref) {
-	if (typeof ref !== "string" || !ref.startsWith("refs/remotes/")) return false;
-	if (ref.includes("..") || ref.includes("@{") || /[\s\x00-\x1f\x7f-\x9f~^:?*[\\]/.test(ref)) return false;
-	const rest = ref.slice(13);
-	if (!rest || rest.startsWith("/") || rest.endsWith("/") || rest.includes("//")) return false;
-	const parts = rest.split("/");
-	if (parts.length < 2) return false;
-	return !parts.some((part) => !part || part === "." || part.startsWith(".") || part.endsWith(".") || part.endsWith(".lock"));
-}
-function shortRemoteRef(ref) {
-	return ref.slice(13);
-}
-function remoteBranchName(ref) {
-	const rest = shortRemoteRef(ref);
-	const slash = rest.indexOf("/");
-	return slash > 0 ? rest.slice(slash + 1) : "";
-}
-function resolveCommit(root, rev, options = {}) {
-	try {
-		const oid = runGitText(root, [
-			"rev-parse",
-			"--verify",
-			"--quiet",
-			`${rev}^{commit}`
-		], [], options).replace(/\r?\n$/, "");
-		return COMMIT_OID.test(oid) ? oid : null;
-	} catch {
-		return null;
-	}
-}
-function resolveRemoteCommit(root, ref, options = {}) {
-	if (!isValidRemoteRef(ref)) return null;
-	return resolveCommit(root, ref, options);
-}
-function revListCounts(root, left, right, options = {}) {
-	try {
-		const out = runGitText(root, [
-			"rev-list",
-			"--left-right",
-			"--count",
-			`${left}...${right}`
-		], [], options).trim();
-		const match = /^(\d+)\s+(\d+)$/.exec(out);
-		if (!match) return null;
-		const leftCount = Number(match[1]);
-		const rightCount = Number(match[2]);
-		if (!Number.isSafeInteger(leftCount) || !Number.isSafeInteger(rightCount)) return null;
-		return {
-			left: leftCount,
-			right: rightCount
-		};
-	} catch {
-		return null;
-	}
-}
-function inspectLocalGitRoot(root, options = {}) {
-	if (!isLocalPath(root)) return null;
-	try {
-		if (canonicalPath(root) !== root) return null;
-		if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return null;
-		if (!lstatSync(join(root, ".git"), { throwIfNoEntry: false })) return null;
-		const lines = runGitText(root, [
-			"rev-parse",
-			"--path-format=absolute",
-			"--show-toplevel",
-			"--git-dir",
-			"--git-common-dir",
-			"--revs-only",
-			"HEAD^{commit}"
-		], [], options).trimEnd().split(/\r?\n/);
-		if (lines.length !== 3 && lines.length !== 4) return null;
-		const [rawTop, rawGitDir, rawCommonDir, rawHead] = lines;
-		if (!isLocalPath(rawTop) || !isLocalPath(rawGitDir) || !isLocalPath(rawCommonDir)) return null;
-		const top = canonicalPath(rawTop);
-		const gitDir = canonicalPath(rawGitDir);
-		const commonDir = canonicalPath(rawCommonDir);
-		if (!isLocalPath(top) || !isLocalPath(gitDir) || !isLocalPath(commonDir) || top !== root) return null;
-		return {
-			top,
-			gitDir,
-			commonDir,
-			headOid: rawHead && COMMIT_OID.test(rawHead) ? rawHead : null
-		};
-	} catch {
-		return null;
-	}
-}
-function verifyRootAndHead(root) {
-	return inspectLocalGitRoot(root)?.headOid ?? null;
-}
-function readOptionalGitLine(root, args, options = {}) {
-	try {
-		return runGitText(root, args, [], options).replace(/\r?\n$/, "");
-	} catch {
-		return "";
-	}
-}
-function resolveDefaultRef(root, headOid, options = {}) {
-	const originHeadRaw = readOptionalGitLine(root, [
-		"symbolic-ref",
-		"--quiet",
-		"refs/remotes/origin/HEAD"
-	], options);
-	const originHeadOid = resolveRemoteCommit(root, originHeadRaw, options);
-	const validOriginHead = originHeadOid ? originHeadRaw : null;
-	const currentBranch = readOptionalGitLine(root, [
-		"symbolic-ref",
-		"--quiet",
-		"--short",
-		"HEAD"
-	], options);
-	if (!validOriginHead && !DEFAULT_BRANCH_NAMES.has(currentBranch)) return null;
-	const upstreamRaw = currentBranch ? readOptionalGitLine(root, [
-		"rev-parse",
-		"--symbolic-full-name",
-		"@{u}"
-	], options) : "";
-	const upstreamOid = resolveRemoteCommit(root, upstreamRaw, options);
-	const validUpstream = upstreamOid ? upstreamRaw : null;
-	let defaultRef = null;
-	let defaultOid = null;
-	if (validOriginHead && originHeadOid) {
-		defaultRef = validOriginHead;
-		defaultOid = originHeadOid;
-		const expectedOriginRef = DEFAULT_BRANCH_NAMES.has(currentBranch) ? `refs/remotes/origin/${currentBranch}` : null;
-		if (expectedOriginRef && upstreamOid && validUpstream === expectedOriginRef && validUpstream !== validOriginHead) {
-			const vsUpstream = revListCounts(root, headOid, upstreamOid, options);
-			const vsOriginHead = revListCounts(root, headOid, originHeadOid, options);
-			const originHeadBranch = remoteBranchName(validOriginHead);
-			const originVsUpstream = DEFAULT_BRANCH_NAMES.has(originHeadBranch) ? revListCounts(root, originHeadOid, upstreamOid, options) : null;
-			const headCleanlyOnUpstream = vsUpstream?.left === 0 && vsOriginHead?.right === 0;
-			const originHeadIsOlderRenamed = originHeadBranch !== currentBranch && originVsUpstream?.left === 0 && originVsUpstream.right >= 0;
-			if (headCleanlyOnUpstream || originHeadIsOlderRenamed) {
-				defaultRef = validUpstream;
-				defaultOid = upstreamOid;
-			}
-		}
-	} else if (DEFAULT_BRANCH_NAMES.has(currentBranch)) {
-		const expectedOriginRef = `refs/remotes/origin/${currentBranch}`;
-		if (validUpstream === expectedOriginRef) {
-			defaultRef = validUpstream;
-			defaultOid = upstreamOid;
-		} else {
-			const fallbackOid = resolveRemoteCommit(root, expectedOriginRef, options);
-			if (fallbackOid) {
-				defaultRef = expectedOriginRef;
-				defaultOid = fallbackOid;
-			}
-		}
-	}
-	if (!defaultRef || !defaultOid) return null;
-	const defaultBranchName = remoteBranchName(defaultRef);
-	const onDefaultBranch = currentBranch !== "" && currentBranch === defaultBranchName;
-	return {
-		headOid,
-		defaultRef,
-		defaultOid,
-		shortRef: shortRemoteRef(defaultRef),
-		onDefaultBranch
-	};
-}
-function resolveDisabledFilterConfigArgs(root, options = {}) {
-	let raw;
-	try {
-		raw = runGitText(root, [
-			"config",
-			"--name-only",
-			"--get-regexp",
-			"^filter\\..*\\.(clean|process|smudge|required)$"
-		], [], options);
-	} catch (error) {
-		if (error instanceof Error && "status" in error && error.status === 1 && (!("signal" in error) || !error.signal) && (!("code" in error) || !error.code)) return {
-			ok: true,
-			args: []
-		};
-		return {
-			ok: false,
-			args: []
-		};
-	}
-	const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-	const keys = [];
-	const seen = /* @__PURE__ */ new Set();
-	for (const line of lines) {
-		if (!/^filter\..+\.(?:clean|process|smudge|required)$/i.test(line)) continue;
-		if (line.includes("=")) return {
-			ok: false,
-			args: []
-		};
-		if (!seen.has(line)) {
-			seen.add(line);
-			keys.push(line);
-		}
-	}
-	const args = [];
-	for (const key of keys) args.push("-c", key.toLowerCase().endsWith(".required") ? `${key}=false` : `${key}=`);
-	return {
-		ok: true,
-		args
-	};
-}
-function isPlansTreeClean(root) {
-	try {
-		const filters = resolveDisabledFilterConfigArgs(root);
-		if (!filters.ok) return false;
-		const statusConfig = [
-			"-c",
-			"diff.external=",
-			...filters.args
-		];
-		if (runGitText(root, [
-			"status",
-			"--porcelain",
-			"--untracked-files=all",
-			"--ignored=matching",
-			"--",
-			"docs/plans.md",
-			"docs/plans"
-		], statusConfig).length > 0) return false;
-		if (runGitText(root, [
-			"ls-files",
-			"-v",
-			"--",
-			"docs/plans.md",
-			"docs/plans"
-		]).split(/\r?\n/).some((line) => /^[Ssh]\s/.test(line))) return false;
-		return true;
-	} catch {
-		return false;
-	}
-}
-function parseLsTree(buffer) {
-	const text = buffer.toString("utf8");
-	if (!text) return [];
-	const trimmed = text.endsWith("\0") ? text.slice(0, -1) : text;
-	if (!trimmed) return [];
-	const entries = [];
-	for (const record of trimmed.split("\0")) {
-		if (!record) continue;
-		const tab = record.indexOf("	");
-		if (tab < 0) return null;
-		const meta = record.slice(0, tab);
-		const path = record.slice(tab + 1);
-		const [, mode, type, oid] = /^([0-7]{6}) (blob|tree|commit) ([0-9a-f]{40,64})$/.exec(meta) ?? [];
-		if (!mode || !type || !oid || !path) return null;
-		entries.push({
-			mode,
-			type,
-			oid,
-			path
-		});
-	}
-	return entries;
-}
-function inspectPathEntry(root, commitOid, targetPath) {
-	const entries = parseLsTree(runGitBuffer(root, [
-		"ls-tree",
-		"-z",
-		commitOid,
-		"--",
-		targetPath
-	]));
-	if (entries === null) return { error: true };
-	return {
-		error: false,
-		entry: entries.find((entry) => entry.path === targetPath) ?? null
-	};
-}
-function readBlobs(root, uniqueOids) {
-	if (uniqueOids.length === 0) return /* @__PURE__ */ new Map();
-	const input = Buffer.from(uniqueOids.join("\n") + "\n", "utf8");
-	const buf = runGitBuffer(root, ["cat-file", "--batch"], input);
-	const blobs = /* @__PURE__ */ new Map();
-	let offset = 0;
-	for (const expectedOid of uniqueOids) {
-		const nl = buf.indexOf(10, offset);
-		if (nl < 0) return null;
-		const header = buf.subarray(offset, nl).toString("utf8");
-		const match = /^([0-9a-f]{40,64}) blob (\d+)$/.exec(header);
-		if (match?.[1] !== expectedOid) return null;
-		const size = Number(match[2]);
-		if (!Number.isSafeInteger(size) || size < 0) return null;
-		const contentStart = nl + 1;
-		const contentEnd = contentStart + size;
-		if (contentEnd >= buf.length || buf[contentEnd] !== 10) return null;
-		blobs.set(expectedOid, buf.subarray(contentStart, contentEnd).toString("utf8"));
-		offset = contentEnd + 1;
-	}
-	if (offset !== buf.length) return null;
-	return blobs;
-}
-function readDefaultPlanTexts(root, historyAnchor) {
-	let commitOid = historyAnchor?.commitOid ?? null;
-	if (!commitOid && readOptionalGitLine(root, ["remote"]) === "") commitOid = resolveCommit(root, "refs/heads/main") ?? resolveCommit(root, "refs/heads/master");
-	if (!commitOid) return null;
-	const remote = readRemoteRefPlans(root, commitOid);
-	return remote.status === "ok" ? remote.loaded : null;
-}
-function readRemoteRefPlans(root, commitOid) {
-	let entries;
-	try {
-		entries = parseLsTree(runGitBuffer(root, [
-			"ls-tree",
-			"-z",
-			commitOid,
-			"--",
-			"docs/plans.md",
-			"docs/plans/"
-		]));
-	} catch {
-		return { status: "error" };
-	}
-	if (entries === null) return { status: "error" };
-	let indexEntry = null;
-	let hasPlansDir = false;
-	const planEntries = [];
-	for (const item of entries) {
-		if (item.path === "docs/plans.md") {
-			if (DISALLOWED_MODES.has(item.mode) || item.type !== "blob" || !REGULAR_BLOB_MODES$1.has(item.mode)) return { status: "refused" };
-			indexEntry = item;
-			continue;
-		}
-		if (item.path.startsWith("docs/plans/")) {
-			hasPlansDir = true;
-			const relName = item.path.slice(11);
-			if (relName.includes("/") || !relName.endsWith(".md")) continue;
-			if (DISALLOWED_MODES.has(item.mode) || item.type !== "blob" || !REGULAR_BLOB_MODES$1.has(item.mode)) return { status: "refused" };
-			planEntries.push({
-				name: relName,
-				oid: item.oid
-			});
-		}
-	}
-	if (!indexEntry || !hasPlansDir) {
-		try {
-			const docsCheck = inspectPathEntry(root, commitOid, "docs");
-			if (docsCheck.error) return { status: "error" };
-			if (docsCheck.entry && (DISALLOWED_MODES.has(docsCheck.entry.mode) || docsCheck.entry.type !== "tree")) return { status: "refused" };
-			const plansDirCheck = inspectPathEntry(root, commitOid, "docs/plans");
-			if (plansDirCheck.error) return { status: "error" };
-			if (plansDirCheck.entry && (DISALLOWED_MODES.has(plansDirCheck.entry.mode) || plansDirCheck.entry.type !== "tree")) return { status: "refused" };
-			if (!hasPlansDir && plansDirCheck.entry?.type === "tree") hasPlansDir = true;
-		} catch {
-			return { status: "error" };
-		}
-		if (!indexEntry || !hasPlansDir) return { status: "missing" };
-	}
-	planEntries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-	const uniqueOids = [.../* @__PURE__ */ new Set([indexEntry.oid, ...planEntries.map((entry) => entry.oid)])];
-	let blobs;
-	try {
-		blobs = readBlobs(root, uniqueOids);
-	} catch {
-		return { status: "error" };
-	}
-	if (!blobs) return { status: "error" };
-	const indexText = blobs.get(indexEntry.oid);
-	if (typeof indexText !== "string") return { status: "error" };
-	const plans = [];
-	for (const entry of planEntries) {
-		const text = blobs.get(entry.oid);
-		if (typeof text !== "string") return { status: "error" };
-		plans.push({
-			name: entry.name,
-			text
-		});
-	}
-	return {
-		status: "ok",
-		loaded: {
-			indexText,
-			plans
-		}
-	};
-}
-function safePlanSource(path) {
-	if (!isLocalPath(path) || canonicalPath(path) !== path) return false;
-	for (const components of [["docs"], ["docs", "plans"]]) if (!lstatSync(join(path, ...components)).isDirectory()) return false;
-	return [join(path, "docs", "plans.md"), ...readdirSync(join(path, "docs", "plans")).filter((name) => name.endsWith(".md")).map((name) => join(path, "docs", "plans", name))].every((file) => {
-		const stat = lstatSync(file);
-		return stat.isFile() && stat.nlink === 1;
-	});
-}
-function loadWorkingTreePlans(root) {
-	try {
-		if (!safePlanSource(root)) return null;
-		const loaded = loadPlans(root);
-		if ("error" in loaded) return null;
-		return loaded;
-	} catch {
-		return null;
-	}
-}
-function resolveLocalHistoryAnchor(root, headOid) {
-	if (readOptionalGitLine(root, [
-		"for-each-ref",
-		"--count=1",
-		"--format=%(refname)",
-		"refs/remotes"
-	]).length > 0) return null;
-	const currentBranch = readOptionalGitLine(root, [
-		"symbolic-ref",
-		"--quiet",
-		"--short",
-		"HEAD"
-	]);
-	if (!DEFAULT_BRANCH_NAMES.has(currentBranch)) return null;
-	if (!isPlansTreeClean(root)) return null;
-	return {
-		commitOid: headOid,
-		source: currentBranch
-	};
-}
-function loadProjectPlans(root, { gitRoot } = {}) {
-	if (!isLocalPath(root)) return {
-		loaded: null,
-		sources: {},
-		historyAnchor: null
-	};
-	try {
-		if (canonicalPath(root) !== root) return {
-			loaded: null,
-			sources: {},
-			historyAnchor: null
-		};
-	} catch {
-		return {
-			loaded: null,
-			sources: {},
-			historyAnchor: null
-		};
-	}
-	const headOid = gitRoot !== void 0 ? gitRoot?.top === root ? gitRoot.headOid : null : verifyRootAndHead(root);
-	if (!headOid) return {
-		loaded: loadWorkingTreePlans(root),
-		sources: {},
-		historyAnchor: null
-	};
-	const resolved = resolveDefaultRef(root, headOid);
-	if (!resolved) return {
-		loaded: loadWorkingTreePlans(root),
-		sources: {},
-		historyAnchor: resolveLocalHistoryAnchor(root, headOid)
-	};
-	const remoteHistoryAnchor = {
-		commitOid: resolved.defaultOid,
-		source: resolved.shortRef
-	};
-	const counts = revListCounts(root, resolved.headOid, resolved.defaultOid);
-	if (!counts || counts.right === 0) return {
-		loaded: loadWorkingTreePlans(root),
-		sources: {},
-		historyAnchor: remoteHistoryAnchor
-	};
-	const ahead = counts.left;
-	const behind = counts.right;
-	if (!resolved.onDefaultBranch || ahead > 0 || !isPlansTreeClean(root)) return {
-		loaded: loadWorkingTreePlans(root),
-		sources: {
-			plansCheckoutBehind: behind,
-			plansBehindRef: resolved.shortRef
-		},
-		historyAnchor: remoteHistoryAnchor
-	};
-	const remote = readRemoteRefPlans(root, resolved.defaultOid);
-	if (remote.status === "ok") return {
-		loaded: remote.loaded,
-		sources: {
-			plansRef: resolved.shortRef,
-			plansCheckoutBehind: behind
-		},
-		historyAnchor: remoteHistoryAnchor
-	};
-	if (remote.status === "refused") return {
-		loaded: null,
-		sources: {},
-		historyAnchor: null
-	};
-	if (remote.status === "missing") return {
-		loaded: null,
-		sources: {
-			plansRef: resolved.shortRef,
-			plansCheckoutBehind: behind
-		},
-		historyAnchor: remoteHistoryAnchor
-	};
-	return {
-		loaded: loadWorkingTreePlans(root),
-		sources: {
-			plansCheckoutBehind: behind,
-			plansBehindRef: resolved.shortRef
-		},
-		historyAnchor: remoteHistoryAnchor
-	};
-}
-
-// server/library/plan-history.ts
-const MAX_HISTORY_CACHE = 32;
-const MAX_HISTORY_COMMITS = 500;
-const MAX_HISTORY_BLOBS = 2e3;
-const MAX_BLOB_BYTES = 1048576;
-const MAX_TOTAL_BLOB_BYTES = 16777216;
-const HISTORY_TIMEOUT_MS = 3e3;
-const HISTORY_MAX_BUFFER = 16777216;
-const REGULAR_BLOB_MODES = /* @__PURE__ */ new Set(["100644", "100755"]);
-const ZERO_MODE = "000000";
-const ZERO_OID$1 = /^0{40,64}$/;
-const RAW_ENTRY_PATTERN = /^:([0-7]{6}) ([0-7]{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])(\d*)$/;
-const MONTH_INDEX = {
-	Jan: 0,
-	Feb: 1,
-	Mar: 2,
-	Apr: 3,
-	May: 4,
-	Jun: 5,
-	Jul: 6,
-	Aug: 7,
-	Sep: 8,
-	Oct: 9,
-	Nov: 10,
-	Dec: 11
-};
-const historyCache = /* @__PURE__ */ new Map();
-const historyCacheStats = {
-	hits: 0,
-	misses: 0
-};
-function emptyPlanHistory() {
-	return { plans: /* @__PURE__ */ new Map() };
-}
-function clearPlanHistoryCache() {
-	historyCache.clear();
-	historyCacheStats.hits = 0;
-	historyCacheStats.misses = 0;
-}
-function getPlanHistoryCacheStats() {
-	return {
-		hits: historyCacheStats.hits,
-		misses: historyCacheStats.misses,
-		size: historyCache.size
-	};
-}
-function prSetKey(prs) {
-	const values = arraySchema.safeParse(prs).data;
-	if (!values || values.length === 0) return "";
-	return [...new Set(values.filter((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0))].sort((a, b) => a - b).join(",");
-}
-function parseAuthorizedOnUtc(value) {
-	if (typeof value !== "string") return null;
-	const match = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4})$/.exec(value.trim());
-	if (!match) return null;
-	const month = MONTH_INDEX[match[1] ?? ""];
-	if (month === void 0) return null;
-	const day = Number(match[2]);
-	const year = Number(match[3]);
-	if (!Number.isInteger(day) || day < 1 || day > 31 || !Number.isInteger(year)) return null;
-	const date = new Date(Date.UTC(year, month, day, 0, 0, 0, 0));
-	if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month || date.getUTCDate() !== day) return null;
-	return date.toISOString();
-}
-function normalizeCommitTimestamp(raw) {
-	if (typeof raw !== "string" || !raw.trim()) return null;
-	const ms = Date.parse(raw.trim());
-	if (!Number.isFinite(ms) || Math.abs(ms) > 864e13) return null;
-	return new Date(ms).toISOString();
-}
-function latestIso$1(values) {
-	let bestMs = -1e400;
-	let bestIso = null;
-	for (const value of values) {
-		if (typeof value !== "string" || !value) continue;
-		const ms = Date.parse(value);
-		if (!Number.isFinite(ms)) continue;
-		if (ms > bestMs) {
-			bestMs = ms;
-			bestIso = new Date(ms).toISOString();
-		}
-	}
-	return bestIso;
-}
-function extractH1Title(text) {
-	if (typeof text !== "string" || !text) return "";
-	for (const line of text.split(/\r?\n/)) if (line.startsWith("# ")) return line.slice(2).trim();
-	return "";
-}
-function topLevelPlanName(path) {
-	if (typeof path !== "string" || !path.startsWith("docs/plans/")) return null;
-	const rel = path.slice(11);
-	if (!rel || rel.includes("/") || !rel.endsWith(".md")) return null;
-	return rel;
-}
-function parseGitLogRawZ(buffer) {
-	const text = Buffer.isBuffer(buffer) ? buffer.toString("utf8") : formatValue(buffer ?? "");
-	if (!text) return [];
-	const tokens = text.split("\0");
-	const commits = [];
-	let current = null;
-	for (let i = 0; i < tokens.length; i += 1) {
-		const raw = tokens[i];
-		if (!raw) continue;
-		const trimmed = raw.replace(/^[\r\n]+/, "");
-		if (!trimmed) continue;
-		if (trimmed.startsWith("")) {
-			const parts = trimmed.slice(1).split("");
-			const oid = parts[0] ?? "";
-			const timestamp = normalizeCommitTimestamp(parts[1] ?? "");
-			if (COMMIT_OID.test(oid) && timestamp !== null) {
-				current = {
-					oid,
-					timestamp,
-					entries: []
-				};
-				commits.push(current);
-			} else current = null;
-			continue;
-		}
-		if (trimmed.startsWith(":") && current) {
-			const match = RAW_ENTRY_PATTERN.exec(trimmed);
-			if (!match) continue;
-			const [, oldMode, newMode, oldOid, newOid, status] = match;
-			if (!oldMode || !newMode || !oldOid || !newOid || !status) continue;
-			const pathToken = tokens[i + 1];
-			if (pathToken === void 0) break;
-			i += 1;
-			let targetPath = pathToken;
-			if (status === "R" || status === "C") {
-				const destToken = tokens[i + 1];
-				if (destToken === void 0) break;
-				i += 1;
-				targetPath = destToken;
-			}
-			const planName = topLevelPlanName(targetPath);
-			if (!planName) continue;
-			current.entries.push({
-				planName,
-				status,
-				oldMode,
-				newMode,
-				oldOid,
-				newOid
-			});
-		}
-	}
-	return commits;
-}
-function readRegularBlobs(root, uniqueOids, extraConfigArgs, gitOptions, runBufferImpl) {
-	if (uniqueOids.length === 0) return /* @__PURE__ */ new Map();
-	const buf = runBufferImpl(root, ["cat-file", "--batch"], Buffer.from(uniqueOids.join("\n") + "\n", "utf8"), extraConfigArgs, gitOptions);
-	const blobs = /* @__PURE__ */ new Map();
-	let offset = 0;
-	let totalBytes = 0;
-	for (const expectedOid of uniqueOids) {
-		const nl = buf.indexOf(10, offset);
-		if (nl < 0) return null;
-		const header = buf.subarray(offset, nl).toString("utf8");
-		if (header === `${expectedOid} missing` || header === `${expectedOid} ambiguous`) {
-			offset = nl + 1;
-			continue;
-		}
-		const match = /^([0-9a-f]{40,64}) (blob|tree|commit|tag) (\d+)$/.exec(header);
-		if (match?.[1] !== expectedOid) return null;
-		const size = Number(match[3]);
-		if (!Number.isSafeInteger(size) || size < 0) return null;
-		const contentStart = nl + 1;
-		const contentEnd = contentStart + size;
-		if (contentEnd >= buf.length || buf[contentEnd] !== 10) return null;
-		if (match[2] === "blob" && size <= 1048576 && totalBytes + size <= 16777216) {
-			totalBytes += size;
-			blobs.set(expectedOid, buf.subarray(contentStart, contentEnd).toString("utf8"));
-		}
-		offset = contentEnd + 1;
-	}
-	if (offset !== buf.length) return null;
-	return blobs;
-}
-function normalizeDeclaredFields(fields) {
-	if (!fields || typeof fields !== "object" || Array.isArray(fields)) return {
-		parseOptions: void 0,
-		key: ""
-	};
-	const names = Object.keys(fields).sort();
-	if (names.length === 0) return {
-		parseOptions: void 0,
-		key: ""
-	};
-	return {
-		parseOptions: { fields: Object.fromEntries(names.map((name) => [name, {}])) },
-		key: JSON.stringify(names)
-	};
-}
-function getOrCreatePlanRecord(plansMap, planName) {
-	let rec = plansMap.get(planName);
-	if (!rec) {
-		rec = {
-			createdAt: null,
-			completedAt: null,
-			anchorState: null,
-			anchorAllMergedAt: null,
-			slices: /* @__PURE__ */ new Map()
-		};
-		plansMap.set(planName, rec);
-	}
-	return rec;
-}
-function getOrCreateSliceRecord(planRec, sliceId) {
-	let rec = planRec.slices.get(sliceId);
-	if (!rec) {
-		rec = {
-			authorizedAt: null,
-			startedAt: null,
-			mergedByPrSet: /* @__PURE__ */ new Map()
-		};
-		planRec.slices.set(sliceId, rec);
-	}
-	return rec;
-}
-function indexSlicesById(planInfo) {
-	const map = /* @__PURE__ */ new Map();
-	if (!planInfo || !Array.isArray(planInfo.slices)) return map;
-	for (const slice of planInfo.slices) if (!map.has(slice.id)) map.set(slice.id, slice);
-	return map;
-}
-function invalidateAnchorCompletion(plansMap, planName) {
-	const existing = plansMap.get(planName);
-	if (!existing) return;
-	existing.completedAt = null;
-	existing.anchorState = null;
-	existing.anchorAllMergedAt = null;
-}
-function computeAnchorAllMergedAt(afterInfo, afterSlices, planRec) {
-	if (afterInfo.state === "superseded") return null;
-	const afterSliceList = [...afterSlices.values()];
-	const mergedSlices = afterSliceList.filter((slice) => slice.state === "merged");
-	if (mergedSlices.length === 0) return null;
-	if (afterSliceList.filter((slice) => slice.state !== "not kept" && slice.state !== "superseded").length !== mergedSlices.length) return null;
-	const mergedTimes = [];
-	for (const slice of mergedSlices) {
-		const key = prSetKey(Array.isArray(slice.prs) ? slice.prs.filter((n) => Number.isSafeInteger(n) && n > 0) : []);
-		const mergedAt = key ? planRec.slices.get(slice.id)?.mergedByPrSet.get(key) ?? null : null;
-		if (!mergedAt) return null;
-		mergedTimes.push(mergedAt);
-	}
-	return latestIso$1(mergedTimes);
-}
-function slicesOverlapForRename(beforeSlice, afterSlice) {
-	if (beforeSlice.heading === afterSlice.heading) return true;
-	if (beforeSlice.state === "merged" && afterSlice.state === "merged" && Array.isArray(beforeSlice.prs) && Array.isArray(afterSlice.prs)) {
-		const beforePrs = new Set(beforeSlice.prs.filter((n) => Number.isSafeInteger(n) && n > 0));
-		if (beforePrs.size > 0 && afterSlice.prs.some((n) => beforePrs.has(n))) return true;
-	}
-	return false;
-}
-function findRenamedSource(addEntry, afterInfo, deletedInCommit, blobs) {
-	for (const candidate of deletedInCommit) {
-		if (candidate.matched) continue;
-		if (candidate.entry.oldOid === addEntry.newOid) {
-			candidate.matched = true;
-			return candidate;
-		}
-	}
-	const afterSlices = indexSlicesById(afterInfo);
-	const afterTitle = extractH1Title(blobs.get(addEntry.newOid));
-	let best = null;
-	let bestScore = -1;
-	let bestTitleMatch = false;
-	for (const candidate of deletedInCommit) {
-		if (candidate.matched || !candidate.beforeInfo) continue;
-		const beforeSlices = indexSlicesById(candidate.beforeInfo);
-		const beforeTitle = extractH1Title(blobs.get(candidate.entry.oldOid));
-		const sameH1 = Boolean(beforeTitle && afterTitle && beforeTitle === afterTitle);
-		let matchedSlices = 0;
-		for (const [sliceId, afterSlice] of afterSlices) {
-			const beforeSlice = beforeSlices.get(sliceId);
-			if (beforeSlice && slicesOverlapForRename(beforeSlice, afterSlice)) matchedSlices += 1;
-		}
-		const minSlices = Math.min(beforeSlices.size, afterSlices.size);
-		if (!(minSlices > 0 ? matchedSlices > 0 && matchedSlices >= Math.ceil(minSlices / 2) : beforeSlices.size === 0 && afterSlices.size === 0 && sameH1)) continue;
-		if (matchedSlices > bestScore || matchedSlices === bestScore && sameH1 && !bestTitleMatch) {
-			best = candidate;
-			bestScore = matchedSlices;
-			bestTitleMatch = sameH1;
-		}
-	}
-	if (best) best.matched = true;
-	return best;
-}
-function applyPlanTransition(planRec, beforeInfo, afterInfo, commitTimestamp, isAdded) {
-	if (isAdded && planRec.createdAt === null) planRec.createdAt = commitTimestamp;
-	if (afterInfo.state === "complete") {
-		if (beforeInfo?.state !== "complete") planRec.completedAt = commitTimestamp;
-	} else planRec.completedAt = null;
-	planRec.anchorState = afterInfo.state ?? null;
-	const beforeSlices = indexSlicesById(beforeInfo);
-	const afterSlices = indexSlicesById(afterInfo);
-	for (const [sliceId, afterSlice] of afterSlices) {
-		const beforeSlice = beforeSlices.get(sliceId) ?? null;
-		const sliceRec = getOrCreateSliceRecord(planRec, sliceId);
-		if (beforeSlice?.state !== "authorized" && afterSlice.state === "authorized") sliceRec.authorizedAt ??= commitTimestamp;
-		if (beforeSlice?.state !== "in progress" && afterSlice.state === "in progress") sliceRec.startedAt ??= commitTimestamp;
-		if (afterSlice.state === "merged" && Array.isArray(afterSlice.prs) && afterSlice.prs.length > 0) {
-			const afterKey = prSetKey(afterSlice.prs);
-			const beforeKey = beforeSlice?.state === "merged" ? prSetKey(beforeSlice.prs) : "";
-			if (afterKey && afterKey !== beforeKey) {
-				if (beforeSlice !== null || !sliceRec.mergedByPrSet.has(afterKey)) sliceRec.mergedByPrSet.set(afterKey, commitTimestamp);
-			}
-		}
-	}
-	planRec.anchorAllMergedAt = computeAnchorAllMergedAt(afterInfo, afterSlices, planRec);
-}
-function buildHistoryFromCommits(commits, blobs, parseOptions) {
-	const plansMap = /* @__PURE__ */ new Map();
-	const parsedCache = /* @__PURE__ */ new Map();
-	const parseBlob = (planName, oid) => {
-		const cacheKey = `${planName}\0${oid}`;
-		if (parsedCache.has(cacheKey)) return parsedCache.get(cacheKey);
-		const text = blobs.get(oid);
-		if (typeof text !== "string") return void 0;
-		const [info] = parsePlans([{
-			name: planName,
-			text
-		}], parseOptions);
-		parsedCache.set(cacheKey, info ?? null);
-		return info ?? null;
-	};
-	for (let i = commits.length - 1; i >= 0; i -= 1) {
-		const commit = commits[i];
-		if (!commit) continue;
-		const deleteEntries = [];
-		const addEntries = [];
-		const otherEntries = [];
-		for (const entry of commit.entries) {
-			const { status, oldMode, newMode, newOid } = entry;
-			if (status === "D") deleteEntries.push(entry);
-			else if (status === "A" && oldMode === ZERO_MODE && REGULAR_BLOB_MODES.has(newMode) && COMMIT_OID.test(newOid) && !ZERO_OID$1.test(newOid)) addEntries.push(entry);
-			else otherEntries.push(entry);
-		}
-		const deletedInCommit = [];
-		for (const entry of deleteEntries) {
-			const existing = plansMap.get(entry.planName) ?? null;
-			plansMap.delete(entry.planName);
-			if (addEntries.length > 0 && entry.newMode === ZERO_MODE && REGULAR_BLOB_MODES.has(entry.oldMode) && COMMIT_OID.test(entry.oldOid) && !ZERO_OID$1.test(entry.oldOid)) deletedInCommit.push({
-				entry,
-				planRec: existing,
-				beforeInfo: parseBlob(entry.planName, entry.oldOid) ?? null,
-				matched: false
-			});
-		}
-		for (const entry of addEntries) {
-			const afterInfo = parseBlob(entry.planName, entry.newOid);
-			if (!afterInfo) {
-				invalidateAnchorCompletion(plansMap, entry.planName);
-				continue;
-			}
-			const renamed = deletedInCommit.length > 0 ? findRenamedSource(entry, afterInfo, deletedInCommit, blobs) : null;
-			if (renamed) {
-				const planRec = renamed.planRec ?? getOrCreatePlanRecord(plansMap, entry.planName);
-				plansMap.set(entry.planName, planRec);
-				applyPlanTransition(planRec, renamed.beforeInfo ?? afterInfo, afterInfo, commit.timestamp, false);
-			} else applyPlanTransition(getOrCreatePlanRecord(plansMap, entry.planName), null, afterInfo, commit.timestamp, true);
-		}
-		for (const entry of otherEntries) {
-			const { planName, status, oldMode, newMode, oldOid, newOid } = entry;
-			if (!(status === "M" && REGULAR_BLOB_MODES.has(oldMode) && REGULAR_BLOB_MODES.has(newMode) && COMMIT_OID.test(oldOid) && !ZERO_OID$1.test(oldOid) && COMMIT_OID.test(newOid) && !ZERO_OID$1.test(newOid))) {
-				invalidateAnchorCompletion(plansMap, planName);
-				continue;
-			}
-			const afterInfo = parseBlob(planName, newOid);
-			const beforeInfo = parseBlob(planName, oldOid);
-			if (!afterInfo || !beforeInfo) {
-				invalidateAnchorCompletion(plansMap, planName);
-				continue;
-			}
-			applyPlanTransition(getOrCreatePlanRecord(plansMap, planName), beforeInfo, afterInfo, commit.timestamp, false);
-		}
-	}
-	return { plans: plansMap };
-}
-function storeInCache(key, value) {
-	if (historyCache.has(key)) historyCache.delete(key);
-	historyCache.set(key, value);
-	while (historyCache.size > 32) {
-		const oldestKey = historyCache.keys().next().value;
-		if (oldestKey === void 0) break;
-		historyCache.delete(oldestKey);
-	}
-}
-function readPlanHistory(root, commitOid, options = {}) {
-	if (!isLocalPath(root) || typeof commitOid !== "string" || !COMMIT_OID.test(commitOid)) return emptyPlanHistory();
-	let canonicalRoot;
-	try {
-		canonicalRoot = canonicalPath(root);
-	} catch {
-		return emptyPlanHistory();
-	}
-	if (!isLocalPath(canonicalRoot)) return emptyPlanHistory();
-	const { parseOptions, key: fieldsKey } = normalizeDeclaredFields(options.fields);
-	const cacheKey = fieldsKey ? `${canonicalRoot}::${commitOid}::${fieldsKey}` : `${canonicalRoot}::${commitOid}`;
-	const useCache = options.bypassCache !== true && options.runGitTextImpl === void 0 && options.runGitBufferImpl === void 0;
-	const hit = useCache ? historyCache.get(cacheKey) : void 0;
-	if (hit !== void 0) {
-		historyCacheStats.hits += 1;
-		historyCache.delete(cacheKey);
-		historyCache.set(cacheKey, hit);
-		return hit;
-	}
-	if (useCache) historyCacheStats.misses += 1;
-	const runTextImpl = options.runGitTextImpl ?? runGitText;
-	const runBufferImpl = options.runGitBufferImpl ?? runGitBuffer;
-	const gitOptions = {
-		timeout: options.timeoutMs !== void 0 && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : HISTORY_TIMEOUT_MS,
-		maxBuffer: options.maxBuffer !== void 0 && Number.isFinite(options.maxBuffer) && options.maxBuffer > 0 ? options.maxBuffer : HISTORY_MAX_BUFFER
-	};
-	try {
-		if (runTextImpl(canonicalRoot, ["rev-parse", "--is-shallow-repository"], [], gitOptions).trim() === "true") return emptyPlanHistory();
-		const filters = options.runGitTextImpl ? {
-			ok: true,
-			args: []
-		} : resolveDisabledFilterConfigArgs(canonicalRoot, gitOptions);
-		if (!filters.ok) return emptyPlanHistory();
-		const extraConfigArgs = [
-			"-c",
-			"diff.external=",
-			"-c",
-			"diff.orderFile=/dev/null",
-			"-c",
-			"log.showSignature=false",
-			"-c",
-			"log.showRoot=true",
-			...filters.args
-		];
-		const commits = parseGitLogRawZ(runBufferImpl(canonicalRoot, [
-			"log",
-			"-m",
-			"--first-parent",
-			`--max-count=${String(500)}`,
-			"--format=%x1e%H%x1f%cI%x1f",
-			"--raw",
-			"-z",
-			"--no-abbrev",
-			"--no-renames",
-			"--no-textconv",
-			"--no-ext-diff",
-			commitOid,
-			"--",
-			":(glob)docs/plans/*.md"
-		], void 0, extraConfigArgs, gitOptions));
-		if (commits.length === 0) {
-			const empty = emptyPlanHistory();
-			if (useCache) storeInCache(cacheKey, empty);
-			return empty;
-		}
-		const uniqueOids = [];
-		const seenOids = /* @__PURE__ */ new Set();
-		const addBlobOid = (mode, oid) => {
-			if (!REGULAR_BLOB_MODES.has(mode)) return;
-			if (!COMMIT_OID.test(oid) || ZERO_OID$1.test(oid)) return;
-			if (seenOids.has(oid) || uniqueOids.length >= 2e3) return;
-			seenOids.add(oid);
-			uniqueOids.push(oid);
-		};
-		for (const commit of commits) {
-			const hasRegularAdd = commit.entries.some((entry) => entry.status === "A" && entry.oldMode === ZERO_MODE && REGULAR_BLOB_MODES.has(entry.newMode));
-			for (const entry of commit.entries) if (entry.status === "A" && entry.oldMode === ZERO_MODE) addBlobOid(entry.newMode, entry.newOid);
-			else if (entry.status === "M" && REGULAR_BLOB_MODES.has(entry.oldMode) && REGULAR_BLOB_MODES.has(entry.newMode)) {
-				addBlobOid(entry.newMode, entry.newOid);
-				addBlobOid(entry.oldMode, entry.oldOid);
-			} else if (hasRegularAdd && entry.status === "D" && entry.newMode === ZERO_MODE && REGULAR_BLOB_MODES.has(entry.oldMode)) addBlobOid(entry.oldMode, entry.oldOid);
-		}
-		const blobs = readRegularBlobs(canonicalRoot, uniqueOids, extraConfigArgs, gitOptions, runBufferImpl);
-		if (!blobs) return emptyPlanHistory();
-		const history = buildHistoryFromCommits(commits, blobs, parseOptions);
-		if (useCache) storeInCache(cacheKey, history);
-		return history;
-	} catch {
-		return emptyPlanHistory();
-	}
 }
 
 // server/library/slice-browser.ts
@@ -4029,7 +3029,6 @@ const runtimeHookSources = /* @__PURE__ */ new Set([
 	"codex-hook"
 ]);
 const sha256Pattern = /^[a-f0-9]{64}$/;
-const ageLimit = 36e5;
 const MIN_LEARNING_SAMPLES = 10;
 const WILSON_Z_95 = 1.96;
 const list$1 = (value) => arraySchema.safeParse(value).data ?? [];
@@ -4168,7 +3167,7 @@ function pendingDecision(value) {
 }
 function evidenceAt(value, now) {
 	if (typeof value !== "number" || iso(value) === null || value > now) return "unverified";
-	return now - value >= ageLimit ? "stale" : "current";
+	return now - value >= 36e5 ? "stale" : "current";
 }
 function extractLearning(value) {
 	const source = recordOf(value);
@@ -4370,12 +3369,14 @@ function describeProject(entry, source, now, { taskDetails, onPlans, onWorktree,
 	}
 	const milestones = deduplicateAndSortMilestones(collectedMilestones);
 	const current = deduplicateRecords([...keyed(records, "id").values()].map(assignment).filter((record) => record !== void 0), details, source?.["observedAt"], now);
-	const observedAt = iso(source?.["observedAt"]);
+	const observedAt = records.length === 0 && source?.["observedAt"] === 0 ? null : iso(source?.["observedAt"]);
+	const noWorkers = records.length === 0 && observedAt === null;
 	const projectEvidence = evidenceAt(source?.["observedAt"], now);
 	const hasSessionRecord = records.some((record) => recordOf(record)?.["kind"] === "session");
-	const assignmentSource = !Array.isArray(source?.["assignments"]) ? "unavailable" : projectEvidence === "stale" ? "stale" : projectEvidence !== "current" || source["assignmentsComplete"] === false || hasSessionRecord || records.some((record) => !assignment(record)) ? "partial" : "available";
-	const tasks = current.map((record) => {
-		const task = details.get(record.id) ?? record;
+	const assignmentsReadFailed = source?.["assignmentsReadFailed"] === true;
+	const assignmentSource = noWorkers || !Array.isArray(source?.["assignments"]) ? "unavailable" : projectEvidence === "stale" ? "stale" : projectEvidence !== "current" || source["assignmentsComplete"] === false || hasSessionRecord || assignmentsReadFailed || records.some((record) => !assignment(record)) ? "partial" : "available";
+	const describeTask = (record, historical = false) => {
+		const task = historical ? record : details.get(record.id) ?? record;
 		const candidate = candidates.get(record["routeId"]);
 		const reason = reasons.get(record.id);
 		const rawSliceRef = task["sliceRef"] !== void 0 ? task["sliceRef"] : record["sliceRef"];
@@ -4393,6 +3394,7 @@ function describeProject(entry, source, now, { taskDetails, onPlans, onWorktree,
 				kind: "session"
 			} : {},
 			...taskDetails ? {
+				queuedAt: iso(record["queuedAt"]),
 				id: record.id,
 				attemptId: nonempty(record["attemptId"]),
 				note: nonempty(record["note"]),
@@ -4401,7 +3403,7 @@ function describeProject(entry, source, now, { taskDetails, onPlans, onWorktree,
 			title: slice?.title ?? nonempty(task["title"]) ?? "Assignment",
 			sliceRef,
 			status: record.state,
-			active: activeStates.has(record.state),
+			active: !historical && activeStates.has(record.state),
 			activityEvidence: evidenceAt(record["observedAt"] ?? source?.["observedAt"], now),
 			assignmentObservedAt: iso(record["observedAt"]) ?? void 0,
 			startedAt: iso(task["startedAt"]),
@@ -4417,7 +3419,11 @@ function describeProject(entry, source, now, { taskDetails, onPlans, onWorktree,
 			learning,
 			poolIds: poolIds(record["poolIds"])
 		};
-	});
+	};
+	const tasks = current.map((record) => describeTask(record));
+	const latestById = new Map(validRecords.map((record) => [record.id, record]));
+	const previousTasks = taskDetails ? validRecords.filter((record) => record["kind"] !== "session" && latestById.get(record.id) !== record).map((record) => describeTask(record, true)) : [];
+	const reports = array(sliceReportSchema).safeParse(source?.["reports"]).data;
 	const progress = slices && {
 		completed: slices.slices.filter((slice) => slice.state === "merged").length,
 		total: slices.slices.length,
@@ -4429,6 +3435,8 @@ function describeProject(entry, source, now, { taskDetails, onPlans, onWorktree,
 			name: entry.name,
 			tasks,
 			progress,
+			...previousTasks.length ? { history: previousTasks } : {},
+			...reports?.length ? { reports } : {},
 			activeCount: {
 				coverage: assignmentSource === "available" ? "complete" : "incomplete",
 				verified: tasks.filter((task) => task.active && task.activityEvidence === "current").length
@@ -4439,6 +3447,7 @@ function describeProject(entry, source, now, { taskDetails, onPlans, onWorktree,
 				...planSources,
 				...worktreeSources,
 				assignments: assignmentSource,
+				assignmentsReadFailed,
 				assignmentsObservedAt: observedAt
 			},
 			worktrees,
@@ -4843,7 +3852,7 @@ const terminal = /* @__PURE__ */ new Map([
 const controlChars = /[\x00-\x1f\x7f-\x9f]/;
 const MAX_GIT_BUFFER = 1048576;
 const opaque = (value) => typeof value === "string" && value.length > 0;
-const time$1 = (value) => typeof value === "string" ? Date.parse(value) : NaN;
+const time = (value) => typeof value === "string" ? Date.parse(value) : NaN;
 const sha256$1 = (value) => createHash("sha256").update(value).digest("hex");
 const t3SessionKey = (threadId) => sha256$1("t3:" + threadId);
 const t3SessionId = (threadId) => "t3-" + t3SessionKey(threadId).slice(0, 16);
@@ -4913,7 +3922,7 @@ const delegationSchema = object({
 	environmentId: unknown().optional(),
 	threadId: unknown().optional()
 });
-const taskSchema$1 = object({
+const taskSchema = object({
 	kind: unknown().optional(),
 	childThreadId: unknown().optional()
 });
@@ -4984,6 +3993,20 @@ function synthesizeT3Title(info, branchFor) {
 	}
 	return "T3 session";
 }
+function sampledSession(sessionKey, top, linked, branch) {
+	return {
+		id: "t3-" + sessionKey.slice(0, 16),
+		kind: "session",
+		source: "t3",
+		sessionKey,
+		harness: "T3",
+		...linked ? { worktreeKey: sha256$1(top) } : {},
+		title: synthesizeT3Title({
+			top,
+			isLinkedWorktree: linked
+		}, () => branch ?? void 0)
+	};
+}
 function uniqueIndex(items, keyFor) {
 	const result = /* @__PURE__ */ new Map();
 	for (const item of items) {
@@ -5007,21 +4030,21 @@ function isOwned(parent, child, environmentId) {
 	if (delegation?.environmentId && delegation.environmentId !== environmentId) return false;
 	const source = delegation?.threadId;
 	if (source && source !== parent.threadId || child.parentThreadId && child.parentThreadId !== parent.threadId || child.relationshipToParent === "fork") return false;
-	return source === parent.threadId || child.parentThreadId === parent.threadId && child.relationshipToParent === "subagent" || parseRows(parent.pendingBackgroundTasks, taskSchema$1).some((task) => task.kind === "subagent" && task.childThreadId === child.threadId);
+	return source === parent.threadId || child.parentThreadId === parent.threadId && child.relationshipToParent === "subagent" || parseRows(parent.pendingBackgroundTasks, taskSchema).some((task) => task.kind === "subagent" && task.childThreadId === child.threadId);
 }
 function pendingSubagentIds(thread) {
 	const ids = [];
-	for (const task of parseRows(thread.pendingBackgroundTasks, taskSchema$1)) if (task.kind === "subagent" && opaque(task.childThreadId) && task.childThreadId !== thread.threadId) ids.push(task.childThreadId);
+	for (const task of parseRows(thread.pendingBackgroundTasks, taskSchema)) if (task.kind === "subagent" && opaque(task.childThreadId) && task.childThreadId !== thread.threadId) ids.push(task.childThreadId);
 	return ids;
 }
 function runState(thread, run, observedAt) {
 	if (typeof run.status !== "string" || thread.latestRunId !== run.runId || thread.status !== run.status) return;
 	if (terminal.has(run.status)) {
-		const endedAt = time$1(run.completedAt);
+		const endedAt = time(run.completedAt);
 		if (thread.activeRunId === null && endedAt >= 0 && endedAt <= observedAt) return terminal.get(run.status);
 	} else if (run.completedAt === null) {
 		if (pending.includes(run.status) && (thread.activeRunId === null || thread.activeRunId === run.runId)) return "pending";
-		const startedAt = time$1(run.startedAt);
+		const startedAt = time(run.startedAt);
 		if (active.includes(run.status) && thread.activeRunId === run.runId && startedAt >= 0 && startedAt <= observedAt) return "started";
 	}
 }
@@ -5086,7 +4109,7 @@ function analyzeT3Evidence(registry, input, now, { includeUnbound }) {
 		if (!run) continue;
 		const observedAt = child.checkedAt;
 		const state = runState(child.thread, run, observedAt);
-		const requestedAt = time$1(run.requestedAt);
+		const requestedAt = time(run.requestedAt);
 		if (!state || !(requestedAt >= 0 && requestedAt <= observedAt)) continue;
 		const project = projects.get(entry.id) ?? {
 			id: entry.id,
@@ -5104,6 +4127,7 @@ function analyzeT3Evidence(registry, input, now, { includeUnbound }) {
 				...previous,
 				id: binding.id,
 				attemptId: binding.attemptId,
+				t3AttemptId: t3AttemptId(binding.childThreadId, binding.childRunId),
 				state,
 				kind: boundKind,
 				sliceRef: previous?.sliceRef ?? binding.sliceRef,
@@ -5112,8 +4136,8 @@ function analyzeT3Evidence(registry, input, now, { includeUnbound }) {
 				harness: previous?.harness ?? "T3",
 				modelId: previous?.modelId ?? run.model,
 				actualModelId: run.executedModel ?? previous?.actualModelId,
-				startedAt: time$1(run.startedAt),
-				endedAt: time$1(run.completedAt)
+				startedAt: time(run.startedAt),
+				endedAt: time(run.completedAt)
 			}, observedAt, observedAt);
 		} catch {
 			continue;
@@ -5122,7 +4146,7 @@ function analyzeT3Evidence(registry, input, now, { includeUnbound }) {
 			...record,
 			firstObservedAt: previous?.firstObservedAt ?? requestedAt
 		});
-		project.observedAt = Math.max(project.observedAt, observedAt);
+		project.observedAt = Math.max(project.observedAt ?? 0, observedAt);
 		projects.set(entry.id, project);
 		let boundChildren = reconciledBoundChildrenByProject.get(entry.id);
 		if (!boundChildren) {
@@ -5151,7 +4175,7 @@ function analyzeT3Evidence(registry, input, now, { includeUnbound }) {
 			if (!run) continue;
 			const observedAt = read.checkedAt;
 			const state = runState(thread, run, observedAt);
-			const requestedAt = time$1(run.requestedAt);
+			const requestedAt = time(run.requestedAt);
 			if (!state || !(requestedAt >= 0 && requestedAt <= observedAt)) continue;
 			let list = candidatesByProject.get(entry.id);
 			if (!list) {
@@ -5227,8 +4251,8 @@ function analyzeT3Evidence(registry, input, now, { includeUnbound }) {
 						harness: "T3",
 						modelId: previous?.modelId ?? run.model,
 						actualModelId: run.executedModel ?? previous?.actualModelId,
-						startedAt: time$1(run.startedAt),
-						endedAt: time$1(run.completedAt)
+						startedAt: time(run.startedAt),
+						endedAt: time(run.completedAt)
 					}, observedAt, observedAt);
 				} catch {
 					continue;
@@ -5274,16 +4298,18 @@ function reconcileT3Observations(registry, value, now = Date.now(), options = {}
 				attempts: /* @__PURE__ */ new Map()
 			};
 			mergeAttempt(project.attempts, record);
-			project.observedAt = Math.max(project.observedAt, record.observedAt);
+			project.observedAt = Math.max(project.observedAt ?? 0, record.observedAt);
 			projects.set(projectId, project);
 		}
 	}
 	return {
 		version: 1,
-		projects: [...projects.values()].map(({ id, observedAt, attempts }) => ({
+		projects: [...projects.values()].map(({ id, observedAt, assignmentsReadFailed, attempts, reports }) => ({
+			...reports ? { reports } : {},
 			id,
 			observedAt,
 			assignmentsComplete: false,
+			...assignmentsReadFailed === true ? { assignmentsReadFailed } : {},
 			assignments: [...attempts.values()].sort((a, b) => a.firstObservedAt - b.firstObservedAt || (a.sequence ?? 0) - (b.sequence ?? 0))
 		}))
 	};
@@ -5348,8 +4374,9 @@ const usage = [
 	"       upshot dashboard list",
 	"       upshot dashboard resolve [PATH]",
 	"       upshot dashboard remove ID_OR_ROOT",
+	"       upshot dashboard publish --run RUN_UUID --slice PLAN/ID --report queued|dependency|ci|approval|resumed|cancelled|reset [--observed-at MS] [--project ID | --project-path PATH]",
 	"       upshot dashboard publish FILE [--worktree PATH]",
-	"       upshot dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--note TEXT] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...",
+	"       upshot dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID | --plan PLAN] [--execution-environment ID] [--t3-attempt DIGEST] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--note TEXT] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...",
 	"       upshot dashboard t3-publish FILE",
 	"       upshot dashboard capacity save --provider <codex|claude|antigravity|manual> FILE",
 	"       upshot dashboard capacity list",
@@ -5368,12 +4395,16 @@ const options = {
 	publish: {
 		project: { type: "string" },
 		"project-path": { type: "string" },
+		report: { type: "string" },
 		run: { type: "string" },
 		id: { type: "string" },
 		attempt: { type: "string" },
 		state: { type: "string" },
 		kind: { type: "string" },
 		slice: { type: "string" },
+		plan: { type: "string" },
+		"execution-environment": { type: "string" },
+		"t3-attempt": { type: "string" },
 		title: { type: "string" },
 		model: { type: "string" },
 		"actual-model": { type: "string" },
@@ -5423,6 +4454,7 @@ const valuesSchema = object({
 	synthetic: boolean().optional(),
 	insights: boolean().optional(),
 	stage: boolean().optional(),
+	report: string().optional(),
 	run: string().optional(),
 	id: string().optional(),
 	attempt: string().optional(),
@@ -5431,6 +4463,9 @@ const valuesSchema = object({
 	slice: string().optional(),
 	title: string().optional(),
 	model: string().optional(),
+	plan: string().optional(),
+	"execution-environment": string().optional(),
+	"t3-attempt": string().optional(),
 	"actual-model": string().optional(),
 	harness: string().optional(),
 	worktree: string().optional(),
@@ -5484,12 +4519,16 @@ function runHooks(registry, [action, ...rest]) {
 const PUBLISH_FLAG_KEYS = [
 	"project",
 	"project-path",
+	"report",
 	"run",
 	"id",
 	"attempt",
 	"state",
 	"kind",
 	"slice",
+	"plan",
+	"execution-environment",
+	"t3-attempt",
 	"title",
 	"model",
 	"actual-model",
@@ -5507,6 +4546,29 @@ function parseTimestampFlag(raw, flagName, maxBound) {
 	const value = Number(raw);
 	if (!Number.isSafeInteger(value) || value < 0 || value > maxBound) throw new Error(`Invalid ${flagName}: timestamp must be between 0 and now.`);
 	return value;
+}
+function publishProject(registry, values) {
+	if (values["project-path"] !== void 0) {
+		const projectPath = values["project-path"];
+		if (!projectPath.trim() || projectPath.startsWith("\\\\") || /^[\\/]{2}/.test(projectPath)) throw new Error("Invalid --project-path: expected a local non-UNC path.");
+	}
+	if (values.worktree !== void 0) {
+		const precheck = registry.inspectWorktree(values.worktree);
+		if (!precheck.ok) throw new Error(precheck.reason === "unc" ? "Invalid --worktree: expected a local non-UNC path." : "Invalid --worktree: expected an existing local Git checkout.");
+	}
+	let projectId;
+	if (values.project !== void 0) {
+		if (!values.project.trim()) throw new Error("Invalid --project: expected a registered project ID.");
+		const entry = registry.list().find((item) => item.id === values.project);
+		if (!entry) throw new Error("Invalid --project: project is not registered.");
+		projectId = entry.id;
+	} else {
+		const resolved = registry.resolve(values["project-path"] ?? values.worktree ?? process.cwd());
+		if (resolved.ambiguous) throw new Error("Ambiguous dashboard project registration for path; pass --project ID explicitly.");
+		if (!resolved.registered || !resolved.project) return null;
+		projectId = resolved.project.id;
+	}
+	return projectId;
 }
 function runPublish(registry, values, positionals, now) {
 	if (positionals.length > 1) throw new Error("Invalid dashboard publish command.");
@@ -5530,11 +4592,50 @@ function runPublish(registry, values, positionals, now) {
 		return publishObservation(registry, payload, now);
 	}
 	if (typeof values.run !== "string" || !runIdPattern.test(values.run)) throw new Error("Invalid --run: expected a lowercase UUID.");
+	const observedAt = values["observed-at"] !== void 0 ? parseTimestampFlag(values["observed-at"], "--observed-at", now) : now;
+	const unregistered = {
+		published: false,
+		skipped: true,
+		reason: "unregistered"
+	};
+	if (values.report !== void 0) {
+		const allowed = /* @__PURE__ */ new Set([
+			"project",
+			"project-path",
+			"run",
+			"report",
+			"slice",
+			"observed-at"
+		]);
+		if (Object.keys(values).some((key) => !allowed.has(key)) || !values.slice || !sliceRefPattern.test(values.slice)) throw new Error("A --report requires --slice and cannot include assignment flags.");
+		if (!sliceReportSchema.shape.state.safeParse(values.report).success) throw new Error("Invalid --report.");
+		const projectId = publishProject(registry, values);
+		if (!projectId) return unregistered;
+		const reports = [{
+			sliceRef: values.slice,
+			at: observedAt,
+			state: values.report
+		}];
+		return {
+			published: true,
+			...publishObservation(registry, {
+				version: 1,
+				projectId,
+				runId: values.run,
+				observedAt,
+				assignments: [],
+				reports
+			}, now)
+		};
+	}
 	if (typeof values.id !== "string" || !tokenPattern.test(values.id)) throw new Error("Invalid --id: expected a valid token.");
 	if (typeof values.attempt !== "string" || !tokenPattern.test(values.attempt)) throw new Error("Invalid --attempt: expected a valid token.");
 	if (typeof values.state !== "string" || !assignmentStates$1.includes(values.state)) throw new Error(`Invalid --state: expected one of ${assignmentStates$1.join(", ")}.`);
 	if (values.kind !== void 0 && values.kind !== "plan" && values.kind !== "review") throw new Error("Invalid --kind: expected \"plan\" or \"review\" (omit for implementation).");
 	if (values.slice !== void 0 && !sliceRefPattern.test(values.slice)) throw new Error("Invalid --slice: expected <plan>/<id>.");
+	if (values.plan !== void 0 && (values.kind !== "plan" || values.slice !== void 0 || !activityPlanSchema.safeParse(values.plan).success)) throw new Error("Invalid --plan: expected a plan key with --kind plan and no --slice.");
+	if (values["execution-environment"] !== void 0 && !executionEnvironmentSchema.safeParse(values["execution-environment"]).success) throw new Error("Invalid --execution-environment: expected a verified environment ID.");
+	if (values["t3-attempt"] !== void 0 && !t3AttemptPattern.test(values["t3-attempt"])) throw new Error("Invalid --t3-attempt: expected the T3 thread/run digest.");
 	if (values.title !== void 0 && printableField(values.title, 160) === void 0) throw new Error("Invalid --title: expected printable text (1-160 chars, no control characters).");
 	if (values.model !== void 0 && !tokenPattern.test(values.model)) throw new Error("Invalid --model: expected a valid token.");
 	if (values["actual-model"] !== void 0 && !tokenPattern.test(values["actual-model"])) throw new Error("Invalid --actual-model: expected a valid token.");
@@ -5545,35 +4646,12 @@ function runPublish(registry, values, positionals, now) {
 	if (values.pool !== void 0) {
 		for (const poolId of values.pool) if (!tokenPattern.test(poolId)) throw new Error("Invalid --pool: expected valid pool token(s).");
 	}
-	const observedAt = values["observed-at"] !== void 0 ? parseTimestampFlag(values["observed-at"], "--observed-at", now) : now;
 	const startedAt = values["started-at"] !== void 0 ? parseTimestampFlag(values["started-at"], "--started-at", now) : void 0;
 	const isTerminal = assignmentStates$1.indexOf(values.state) >= 3;
 	const endedAt = values["ended-at"] !== void 0 ? parseTimestampFlag(values["ended-at"], "--ended-at", now) : isTerminal ? observedAt : void 0;
 	if (startedAt !== void 0 && endedAt !== void 0 && endedAt < startedAt) throw new Error("Invalid --ended-at: cannot be earlier than --started-at.");
-	if (values["project-path"] !== void 0) {
-		const projectPath = values["project-path"];
-		if (!projectPath.trim() || projectPath.startsWith("\\\\") || /^[\\/]{2}/.test(projectPath)) throw new Error("Invalid --project-path: expected a local non-UNC path.");
-	}
-	if (values.worktree !== void 0) {
-		const precheck = registry.inspectWorktree(values.worktree);
-		if (!precheck.ok) throw new Error(precheck.reason === "unc" ? "Invalid --worktree: expected a local non-UNC path." : "Invalid --worktree: expected an existing local Git checkout.");
-	}
-	let projectId;
-	if (values.project !== void 0) {
-		if (!values.project.trim()) throw new Error("Invalid --project: expected a registered project ID.");
-		const entry = registry.list().find((item) => item.id === values.project);
-		if (!entry) throw new Error("Invalid --project: project is not registered.");
-		projectId = entry.id;
-	} else {
-		const resolved = registry.resolve(values["project-path"] ?? values.worktree ?? process.cwd());
-		if (resolved.ambiguous) throw new Error("Ambiguous dashboard project registration for path; pass --project ID explicitly.");
-		if (!resolved.registered || !resolved.project) return {
-			published: false,
-			skipped: true,
-			reason: "unregistered"
-		};
-		projectId = resolved.project.id;
-	}
+	const projectId = publishProject(registry, values);
+	if (!projectId) return unregistered;
 	let worktreeKey;
 	if (values.worktree !== void 0) {
 		const inspected = registry.inspectWorktree(values.worktree, projectId);
@@ -5588,6 +4666,9 @@ function runPublish(registry, values, positionals, now) {
 	};
 	if (values.kind !== void 0) assignment.kind = values.kind;
 	if (values.slice !== void 0) assignment.sliceRef = values.slice;
+	if (values.plan !== void 0) assignment.planKey = values.plan;
+	if (values["execution-environment"] !== void 0) assignment.executionEnvironment = values["execution-environment"];
+	if (values["t3-attempt"] !== void 0) assignment.t3AttemptId = values["t3-attempt"];
 	if (values.title !== void 0) assignment.title = values.title;
 	if (values.model !== void 0) assignment.modelId = values.model;
 	if (values["actual-model"] !== void 0) assignment.actualModelId = values["actual-model"];
@@ -6344,6 +5425,251 @@ function readIfPresent(path) {
 	}
 }
 
+// server/protocol/index.ts
+const sampleSchema = strictObject({
+	sessionKey: hashSchema,
+	attemptId: string().regex(/^t3-[a-f0-9]{24}$/),
+	checkout: hashSchema,
+	observedAt: countSchema,
+	state: _enum(["pending", "started"]),
+	executionEnvironment: executionEnvironmentSchema.optional(),
+	crossEnvironmentParent: literal(true).optional()
+});
+const targetSchema = object({
+	common: hashSchema,
+	checkouts: array(hashSchema)
+});
+const requestSchema = discriminatedUnion("ask", [object({
+	ask: literal("scan"),
+	now: countSchema
+}), object({
+	ask: literal("project"),
+	now: countSchema,
+	id: hashSchema,
+	fresh: boolean(),
+	known: array(string()),
+	samples: array(sampleSchema).max(64).optional()
+})]);
+const scanSchema = object({
+	projects: array(object({
+		id: hashSchema,
+		name: string(),
+		root: string().nullable(),
+		fingerprint: string()
+	})),
+	quota: quotaSectionSchema,
+	watch: array(string())
+});
+const reportSchema = object({
+	taskId: string(),
+	attemptId: string(),
+	at: countSchema
+});
+const builtProjectSchema = object({
+	section: projectSectionSchema,
+	target: targetSchema.optional(),
+	liveTasks: array(taskSchema$1).optional(),
+	reports: array(reportSchema),
+	contents: array(planContentSchema),
+	pools: array(quotaPoolSchema)
+});
+const messageSchema = discriminatedUnion("type", [
+	object({
+		type: literal("ready"),
+		build: string()
+	}),
+	object({
+		type: literal("answer"),
+		number: countSchema,
+		answer: unknown()
+	}),
+	object({
+		type: literal("failed"),
+		number: countSchema
+	})
+]);
+const questionSchema = object({
+	number: countSchema,
+	request: requestSchema
+});
+const workerDataSchema = object({ home: string() });
+
+// server/builder/activity-report.ts
+const SAMPLE_FRESH_MS = 6e4;
+const BINDING_AFTER_EXPIRY_MS = 36e5;
+const CORRELATION_BYTES = 32;
+function activityKey(key, ...parts) {
+	if (key.byteLength !== CORRELATION_BYTES) throw new Error("Invalid activity correlation key.");
+	const [type, ...fields] = parts;
+	const hmac = createHmac("sha256", key);
+	for (const field of [`upshot/activity/v1/${type}`, ...fields]) {
+		const bytes = Buffer.from(field, "utf8");
+		const length = Buffer.alloc(4);
+		length.writeUInt32BE(bytes.length);
+		hmac.update(length).update(bytes);
+	}
+	return hmac.digest("hex");
+}
+function currentActivitySamples(samples, checkouts, now) {
+	const verified = new Set(checkouts);
+	return samples.filter(({ observedAt, checkout }) => observedAt <= now && now - observedAt < SAMPLE_FRESH_MS && verified.has(checkout));
+}
+function scopeOf({ sliceRef, kind, planKey }) {
+	if (sliceRef !== void 0) return {
+		kind: "slice",
+		key: sliceRef
+	};
+	if (kind === "plan" && planKey !== void 0) return {
+		kind: "plan",
+		key: planKey
+	};
+	return { kind: "project" };
+}
+function assignmentOf(key, run, record, reset, now) {
+	const { id, attemptId, observedAt, firstObservedAt, startedAt, state } = record;
+	if (record.kind === "session") return void 0;
+	const age = now - observedAt;
+	if (age >= 36e5 + BINDING_AFTER_EXPIRY_MS) return void 0;
+	const assignmentKey = activityKey(key, "assignment", run, id, attemptId);
+	const t3Key = record.t3AttemptId === void 0 ? void 0 : activityKey(key, "t3-attempt", record.t3AttemptId);
+	const execution = record.executionEnvironment === void 0 ? { source: "unknown" } : {
+		source: "environment",
+		key: activityKey(key, "environment", record.executionEnvironment)
+	};
+	const match = {
+		assignmentKey,
+		runKey: activityKey(key, "coordinator-run", run),
+		...t3Key === void 0 ? {} : { t3Key },
+		execution,
+		observedAt
+	};
+	if (state === "completed" || state === "cancelled" || state === "failed") {
+		const ended = record.endedAt ?? observedAt;
+		return now - ended < BINDING_AFTER_EXPIRY_MS ? {
+			kind: "suppression",
+			...match,
+			observedAt: ended
+		} : void 0;
+	}
+	const retired = reset !== void 0 && firstObservedAt <= reset;
+	if (state !== "reserved" && state !== "pending" && state !== "started") return void 0;
+	const reference = scopeOf(record);
+	const role = record.kind === "plan" ? "planning" : record.kind === "review" ? "review" : "implementation";
+	if (!retired && age < 36e5) return {
+		kind: "current",
+		...match,
+		reference,
+		role,
+		state,
+		firstObservedAt,
+		...startedAt !== void 0 && startedAt <= observedAt ? { startedAt } : {}
+	};
+	if (state === "started" && t3Key !== void 0 && reference.kind !== "project") return {
+		kind: "binding",
+		...match,
+		t3Key,
+		reference,
+		role,
+		firstObservedAt
+	};
+}
+function matchesSample(execution, local) {
+	return execution.source !== "environment" || local.source === "environment" && execution.key === local.key;
+}
+function joinSamples(assignments, samples) {
+	const candidates = Map.groupBy(assignments, (row) => row.t3Key);
+	const executions = Map.groupBy(samples, (row) => row.t3Key);
+	return samples.filter((sample) => {
+		const matches = candidates.get(sample.t3Key)?.filter((row) => matchesSample(row.execution, sample.execution)) ?? [];
+		if (matches.length !== 1) return true;
+		const [match] = matches;
+		if (match?.kind !== "current" && match?.kind !== "suppression") return true;
+		const owned = match;
+		if (owned.execution.source === "unknown") {
+			if (executions.get(sample.t3Key)?.length !== 1) return true;
+			owned.execution = sample.execution;
+		}
+		return false;
+	});
+}
+function readLocalActivity(input) {
+	const { store, grantId, correlationKey: key } = input;
+	const now = countSchema.parse(input.now);
+	if (key.byteLength !== CORRELATION_BYTES) throw new Error("Invalid activity correlation key.");
+	const projectId = hashSchema.parse(input.projectId);
+	const sampleHealth = sampleHealthSchema.parse(input.sampleHealth);
+	const project = readObservationRuns(store, projectId, now);
+	const assignments = [];
+	const transitions = [];
+	const ids = /* @__PURE__ */ new Map();
+	for (const run of project.runs) {
+		const resets = /* @__PURE__ */ new Map();
+		const runKey = activityKey(key, "coordinator-run", run.runId);
+		for (const [sliceRef, events] of Map.groupBy(run.reports, (row) => row.sliceRef)) {
+			const latest = events.toSorted((a, b) => a.at - b.at || Number(a.state === "reset") - Number(b.state === "reset")).at(-1);
+			if (!latest) continue;
+			const lastReset = events.reduce((last, event) => event.state === "reset" ? Math.max(last ?? 0, event.at) : last, void 0);
+			if (lastReset !== void 0) resets.set(sliceRef, lastReset);
+			transitions.push({
+				runKey,
+				...latest,
+				...lastReset !== void 0 && { lastResetAt: lastReset }
+			});
+		}
+		for (const record of run.assignments) {
+			const reset = record.sliceRef === void 0 ? void 0 : resets.get(record.sliceRef);
+			const row = assignmentOf(key, run.runId, record, reset, now);
+			if (row) {
+				assignments.push(row);
+				ids.set(row.assignmentKey, record.id);
+			}
+		}
+	}
+	const samples = /* @__PURE__ */ new Map();
+	const suppliedSamples = sampleHealth === "ok" || sampleHealth === "failed" ? input.samples : [];
+	const checkedSamples = suppliedSamples.flatMap((row) => {
+		const checked = sampleSchema.safeParse(row).data;
+		return checked ? [checked] : [];
+	});
+	const environments = /* @__PURE__ */ new Map();
+	for (const { attemptId, observedAt, state, executionEnvironment, crossEnvironmentParent, sessionKey } of currentActivitySamples(checkedSamples, input.checkouts, now)) {
+		const t3Key = activityKey(key, "t3-attempt", attemptId);
+		if (executionEnvironment !== void 0) {
+			const environment = activityKey(key, "environment", executionEnvironment);
+			environments.set(environment, Math.max(observedAt, environments.get(environment) ?? 0));
+		}
+		if (!crossEnvironmentParent) ids.set(t3Key, "t3-" + sessionKey.slice(0, 16));
+		const execution = executionEnvironment === void 0 ? { source: "reporter" } : {
+			source: "environment",
+			key: activityKey(key, "environment", executionEnvironment)
+		};
+		const identity = JSON.stringify([t3Key, execution]);
+		if (observedAt > (samples.get(identity)?.observedAt ?? -1)) samples.set(identity, {
+			t3Key,
+			execution,
+			observedAt,
+			state,
+			...crossEnvironmentParent && { boundOnly: true }
+		});
+	}
+	return {
+		report: activityReportSchema.parse({
+			version: 1,
+			grantId,
+			assignments,
+			transitions,
+			environments: [...environments].map(([key, observedAt]) => ({
+				key,
+				observedAt
+			})),
+			samples: joinSamples(assignments, [...samples.values()]),
+			readHealth: project.assignmentsReadFailed ? "partial" : "ok",
+			sampleHealth: suppliedSamples.length === checkedSamples.length ? sampleHealth : "failed"
+		}),
+		ids
+	};
+}
+
 // server/builder/registrations.ts
 const registrationSchema = object({
 	version: literal(1),
@@ -6459,211 +5785,15 @@ function describeFile(path) {
 	}
 }
 
-// shared/project.ts
-const time = timeSchema.nullable();
-const line = string().nullable();
-const taskStateSchema = _enum([
-	"reserved",
-	"pending",
-	"started",
-	"completed",
-	"cancelled",
-	"failed"
-]);
-const taskSchema = object({
-	id: tokenSchema,
-	title: string(),
-	role: _enum([
-		"Planning",
-		"Implementation",
-		"Review",
-		"Session"
-	]),
-	source: _enum([
-		"t3",
-		"claude-hook",
-		"antigravity-hook",
-		"codex-hook"
-	]).nullable(),
-	sliceRef: sliceRefSchema.nullable(),
-	state: taskStateSchema,
-	active: boolean(),
-	evidence: _enum([
-		"current",
-		"stale",
-		"unverified"
-	]),
-	reportedAt: time,
-	note: line,
-	noteAt: time,
-	quietSince: time,
-	startedAt: time,
-	endedAt: time,
-	prOpenedAt: time,
-	ciGreenAt: time,
-	harness: line,
-	model: line,
-	subscription: line,
-	rationale: line,
-	learning: object({
-		summary: string(),
-		detail: line
-	}).nullable(),
-	poolIds: array(string())
-});
-const sliceSchema = object({
-	...planSliceSchema.shape,
-	plan: planNameSchema,
-	summary: string(),
-	dependsOn: array(object({
-		text: string(),
-		resolved: boolean(),
-		target: sliceRefSchema.nullable()
-	})),
-	url: url().nullable(),
-	prs: array(object({
-		number: countSchema,
-		url: url().nullable()
-	})),
-	ready: boolean(),
-	authorizedAt: time,
-	startedAt: time,
-	mergedAt: time,
-	mergePr: countSchema.nullable()
-});
-const planSchema = object({
-	name: planNameSchema,
-	title: string(),
-	state: planStateSchema.nullable(),
-	startedAt: time,
-	completedAt: time
-});
-const graphSchema = object({
-	columns: array(array(sliceRefSchema)),
-	independent: array(sliceRefSchema),
-	edges: array(object({
-		from: sliceRefSchema,
-		to: sliceRefSchema,
-		resolved: boolean()
-	})),
-	cycles: array(array(sliceRefSchema))
-});
-const milestoneSchema = object({
-	kind: _enum([
-		"pr-opened",
-		"ci-green",
-		"pr-merged",
-		"plan-finished"
-	]),
-	at: timeSchema,
-	plan: planNameSchema.nullable(),
-	sliceRef: sliceRefSchema.nullable(),
-	prNumber: countSchema.nullable(),
-	label: string()
-});
-const worktreeSchema = object({
-	id: hashSchema,
-	label: string(),
-	branch: line,
-	head: line,
-	detached: boolean(),
-	locked: boolean(),
-	prunable: boolean(),
-	dirty: boolean().nullable(),
-	ahead: countSchema.nullable(),
-	behind: countSchema.nullable()
-});
-const coverage = _enum([
-	"available",
-	"partial",
-	"stale",
-	"unavailable"
-]);
-const sourcesSchema = object({
-	plans: coverage,
-	noPlans: boolean(),
-	assignments: coverage,
-	worktrees: coverage,
-	assignmentsObservedAt: time,
-	plansRef: line,
-	plansBehindRef: line,
-	plansCheckoutBehind: countSchema.nullable(),
-	worktreesTotal: countSchema.nullable()
-});
-const activeCountSchema = object({
-	coverage: _enum(["complete", "incomplete"]),
-	verified: countSchema
-});
-const progressSchema = object({
-	completed: countSchema,
-	total: countSchema,
-	inProgress: countSchema
-});
-const identity = {
-	id: hashSchema,
-	name: string()
-};
-const projectSectionSchema = discriminatedUnion("state", [object({
-	...identity,
-	state: literal("available"),
-	progress: progressSchema.nullable(),
-	activeCount: activeCountSchema,
-	decision: object({
-		title: string(),
-		detail: line,
-		checklist: array(string())
-	}).nullable(),
-	sources: sourcesSchema,
-	plans: array(planSchema),
-	planVersions: array(planVersionSchema),
-	slices: array(sliceSchema),
-	problems: array(string()),
-	graph: graphSchema,
-	tasks: array(taskSchema),
-	milestones: array(milestoneSchema),
-	worktrees: array(worktreeSchema),
-	poolIds: array(string())
-}), object({
-	...identity,
-	state: literal("unavailable"),
-	reason: _enum(["invalid-data", "no-answer"])
-})]);
-const overviewSectionSchema = object({
-	projects: array(object({
-		...identity,
-		state: _enum(["available", "unavailable"]),
-		progress: progressSchema.nullable(),
-		activeCount: activeCountSchema
-	})),
-	activeCount: activeCountSchema
-});
-function overviewOf(projects) {
-	const rows = projects.map((project) => project.state === "available" ? {
-		id: project.id,
-		name: project.name,
-		state: project.state,
-		progress: project.progress,
-		activeCount: project.activeCount
-	} : {
-		id: project.id,
-		name: project.name,
-		state: project.state,
-		progress: null,
-		activeCount: {
-			coverage: "incomplete",
-			verified: 0
-		}
-	});
-	return {
-		projects: rows,
-		activeCount: {
-			coverage: rows.length > 0 && rows.every((row) => row.activeCount.coverage === "complete") ? "complete" : "incomplete",
-			verified: rows.reduce((sum, row) => sum + row.activeCount.verified, 0)
-		}
-	};
-}
-
 // server/builder/projection.ts
+const storedTaskSchema = taskSchema$1.omit({
+	machine: true,
+	reporter: true,
+	machineGroup: true,
+	machineExpiresAt: true,
+	expiresAt: true,
+	planKey: true
+});
 function pick(schema, fields) {
 	return schema.parse(Object.fromEntries(Object.keys(schema.shape).map((name) => [name, fields[name] ?? null])));
 }
@@ -6673,14 +5803,25 @@ function projectOf(snapshot, { id, name, planVersions, noPlansFolder, folders })
 	const clean = pathRemover(folders);
 	const groups = new Map(pools.map((pool) => [pool.id, pool.groupId]));
 	const poolIds = (ids) => [...new Set(ids.map((pool) => groups.get(pool) ?? pool))];
-	const tasks = project.tasks.map((task) => pick(taskSchema, {
+	const projectTask = (task) => pick(storedTaskSchema, {
 		...clean(task, "title", "subscription", "rationale", "note"),
 		learning: task.learning === void 0 ? null : filled(clean(task.learning, "summary", "detail"), "detail"),
 		state: task.status,
 		evidence: task.activityEvidence,
 		reportedAt: task.assignmentObservedAt,
 		poolIds: poolIds(task.poolIds)
-	}));
+	});
+	const resets = new Map(project.reports?.filter((report) => report.state === "reset").map((report) => [report.sliceRef, report.at]));
+	const history = project.history?.map(projectTask) ?? [];
+	const tasks = project.tasks.filter((record) => {
+		const reset = typeof record.sliceRef === "string" && record.role !== "Session" ? resets.get(record.sliceRef) : void 0;
+		if (reset === void 0 || record.assignmentObservedAt && Date.parse(record.assignmentObservedAt) > reset) return true;
+		history.push({
+			...projectTask(record),
+			active: false
+		});
+		return false;
+	});
 	const decision = project.decision === void 0 ? null : filled(clean(project.decision, "title", "detail"), "detail");
 	const section = projectSectionSchema.parse({
 		id,
@@ -6705,7 +5846,9 @@ function projectOf(snapshot, { id, name, planVersions, noPlansFolder, folders })
 				cycles: []
 			}
 		}),
-		tasks,
+		tasks: tasks.map(projectTask),
+		history: history.length ? history : void 0,
+		reports: project.reports,
 		milestones: project.milestones.map((milestone) => pick(milestoneSchema, clean({ ...milestone }, "label"))),
 		worktrees: project.worktrees.map((worktree) => pick(worktreeSchema, worktree)),
 		poolIds: poolIds(project.poolIds)
@@ -6713,7 +5856,7 @@ function projectOf(snapshot, { id, name, planVersions, noPlansFolder, folders })
 	if (section.state !== "available") throw new Error("A project that was built is available.");
 	return {
 		section,
-		reports: reportsOf(project.tasks),
+		reports: reportsOf(tasks),
 		pools: poolsOf(pools)
 	};
 }
@@ -6738,6 +5881,7 @@ function reportsOf(tasks) {
 	const reportSchema = object({
 		id: string(),
 		attemptId: string(),
+		status: literal("started"),
 		active: literal(true),
 		assignmentObservedAt: datetime()
 	});
@@ -6806,7 +5950,8 @@ function answer(home, request) {
 		registration,
 		now: request.now,
 		fresh: request.fresh,
-		known: request.known
+		known: request.known,
+		samples: request.samples
 	});
 }
 function readPlanSet(indexText, plans) {
@@ -6823,6 +5968,7 @@ function scan(home, now) {
 		projects: registrations.map(({ id, name, path }, index) => ({
 			id,
 			name,
+			root: path,
 			fingerprint: JSON.stringify([
 				name,
 				path,
@@ -6883,7 +6029,7 @@ function readProject(request) {
 		};
 	}
 }
-function buildProject({ home, registration, now, fresh, known }, path) {
+function buildProject({ home, registration, now, fresh, known, samples = [] }, path) {
 	const { id, name } = registration;
 	const entry = {
 		id,
@@ -6902,10 +6048,11 @@ function buildProject({ home, registration, now, fresh, known }, path) {
 	};
 	const store = storeFolder(home);
 	const { projects } = readObservations(store, [entry], now);
-	const snapshot = buildDashboardSnapshot([entry], {
-		...capacityEvidence(store, now),
+	const capacity = capacityEvidence(store, now);
+	const build = (evidence) => buildDashboardSnapshot([entry], {
+		...capacity,
 		workspacePoolIds: [],
-		projects
+		projects: evidence
 	}, id, now, {
 		buildInfo: BUILD_INFO,
 		taskDetails: true,
@@ -6926,6 +6073,7 @@ function buildProject({ home, registration, now, fresh, known }, path) {
 			return value === void 0 ? read() : structuredClone(value);
 		}
 	});
+	const snapshot = build(projects);
 	const sent = before?.contents;
 	const { versions, contents } = readVersions(loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees, loadedPlansSchema.nullable().parse(facts.defaultPlans));
 	const folders = [
@@ -6933,17 +6081,44 @@ function buildProject({ home, registration, now, fresh, known }, path) {
 		home,
 		...facts.worktrees.map((worktree) => worktree.path)
 	];
-	const { section, reports, pools } = projectOf(snapshot, {
+	const projection = {
 		id,
 		name,
 		planVersions: versions,
 		noPlansFolder: hasNoPlansFolder(path),
 		folders
+	};
+	const { section, reports, pools } = projectOf(snapshot, projection);
+	const root = facts.parts.root;
+	const target = root ? {
+		common: createHash("sha256").update(root.commonDir).digest("hex"),
+		checkouts: [id, ...facts.worktrees.map((tree) => tree.id)]
+	} : void 0;
+	const [stored] = projects;
+	const records = stored?.assignments ?? [];
+	const sessions = (target === void 0 ? [] : currentActivitySamples(samples, target.checkouts, now)).flatMap(({ checkout, sessionKey, attemptId, observedAt, state, crossEnvironmentParent }) => {
+		if (!root || crossEnvironmentParent) return [];
+		const tree = facts.worktrees.find((one) => one.id === checkout);
+		if (records.some((record) => record.t3AttemptId === attemptId || record.attemptId === attemptId || record.sessionKey === sessionKey && Math.max(record.observedAt, record.endedAt ?? 0) >= observedAt)) return [];
+		return [{
+			...sampledSession(sessionKey, tree?.path ?? path, tree !== void 0 || root.gitDir !== root.commonDir, tree?.branch),
+			attemptId,
+			observedAt,
+			state
+		}];
 	});
+	const liveTasks = sessions.length === 0 ? void 0 : projectOf(build([{
+		id,
+		...stored,
+		assignmentsComplete: false,
+		assignments: [...records, ...sessions]
+	}]), projection).section.tasks;
 	facts.contents = contents;
 	remembered.set(id, facts);
 	return {
 		section,
+		target,
+		liveTasks,
 		reports,
 		contents: [...contents].filter(([key, content]) => !known.includes(key) || sent?.get(key) !== content).map(([, content]) => planContentSchema.parse(content)),
 		pools
@@ -6958,4 +6133,4 @@ function hasNoPlansFolder(path) {
 	}
 }
 
-export { CAPACITY_PRUNE_AGE_MS as $, getPlanHistoryCacheStats as A, readerProviderSchema as At, publishObservation as B, timeSchema as Bt, MAX_WORKTREES as C, describeReaderProblem as Ct, renderSliceBrowser as D, quotaReaderSchema as Dt, buildSliceSnapshot as E, quotaPoolSchema as Et, isLocalPath as F, lineSchema as Ft, resolveHooksStatus as G, sanitizeAttempt as H, describeBuild as Ht, loadProjectPlans as I, planNameSchema as It, CODEX_HOOK_EVENTS as J, setActivityHooks as K, resolveDisabledFilterConfigArgs as L, providerSchema as Lt, parseGitLogRawZ as M, windowName as Mt, prSetKey as N, countSchema as Nt, runSliceBrowser as O, quotaSectionSchema as Ot, readPlanHistory as P, hashSchema as Pt, registerCodexHooks as Q, safePlanSource as R, sliceRefSchema as Rt, summarizeLearningOutcomes as S, READER_PROVIDERS as St, parseWorktreePorcelainZ as T, enableReaderSchema as Tt, sanitizeMilestone as U, readObservations as V, readBuildInfo$1 as Vt, readHooksConfig as W, inspectCodexHooks as X, deregisterCodexHooks as Y, isUpshotCodexHookEntry as Z, runDashboard as _, planContentSchema as _t, overviewSectionSchema as a, readPersistedCapacity as at, buildDashboardInsights as b, planSourceSchema as bt, readRegistrations as c, linkedWorktreeKey as ct, versionKey as d, readLocalJson as dt, clearCapacity as et, readPlan as f, writePrivate as ft, writeUiPrefs as g, plainText as gt, validateUiPrefs as h, paragraphSchema as ht, overviewOf as i, normalizePoolId as it, parseAuthorizedOnUtc as j, scopeSchema as jt, clearPlanHistoryCache as k, readerProblemSchema as kt, storeFolder as l, openRegistry as lt, readUiPrefs as m, paragraphKey as mt, readPlanSet as n, listCapacity as nt, projectSectionSchema as o, saveCapacity as ot, DEFAULT_UI_PREFS as p, isSameSource as pt, setClaudeActivityHook as q, pathCleaner as r, mergeCapacityEvidence as rt, isRegistered as s, canonicalPath as st, answer as t, describePoolIdentity as tt, loadedPlansSchema as u, privateDirectory as ut, publishT3Sessions as v, planDocumentSchema as vt, inspectProjectWorktrees as w, disableReaderSchema as wt, buildDashboardSnapshot as x, planTextQuerySchema as xt, reconcileT3Observations as y, planReadSchema as yt, mergeAttempt as z, textSchema as zt };
+export { normalizePoolId as $, parseWorktreePorcelainZ as A, resolveHooksStatus as B, t3AttemptId as C, summarizeLearningOutcomes as D, buildDashboardSnapshot as E, publishObservation as F, inspectCodexHooks as G, setClaudeActivityHook as H, readObservations as I, CAPACITY_PRUNE_AGE_MS as J, isUpshotCodexHookEntry as K, sanitizeAttempt as L, renderSliceBrowser as M, runSliceBrowser as N, MAX_WORKTREES as O, mergeAttempt as P, mergeCapacityEvidence as Q, sanitizeMilestone as R, reconcileT3Observations as S, buildDashboardInsights as T, CODEX_HOOK_EVENTS as U, setActivityHooks as V, deregisterCodexHooks as W, describePoolIdentity as X, clearCapacity as Y, listCapacity as Z, readUiPrefs as _, readRegistrations as a, privateDirectory as at, runDashboard as b, builtProjectSchema as c, arraySchema as ct, scanSchema as d, waitForLock as dt, readPersistedCapacity as et, workerDataSchema as f, openPrivateFolder as ft, DEFAULT_UI_PREFS as g, readBuildInfo$1 as gt, readPlan as h, replace as ht, isRegistered as i, openRegistry as it, buildSliceSnapshot as j, inspectProjectWorktrees as k, messageSchema as l, formatValue as lt, versionKey as m, removeFile as mt, readPlanSet as n, canonicalPath as nt, storeFolder as o, readLocalJson as ot, loadedPlansSchema as p, readLegacyServer as pt, registerCodexHooks as q, pathCleaner as r, linkedWorktreeKey as rt, readLocalActivity as s, writePrivate as st, answer as t, saveCapacity as tt, questionSchema as u, takeLock as ut, validateUiPrefs as v, t3SessionKey as w, publishT3Sessions as x, writeUiPrefs as y, readHooksConfig as z };
