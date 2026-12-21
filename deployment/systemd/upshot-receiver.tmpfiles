@@ -1,0 +1,2 @@
+# Type Path Mode User Group Age Argument
+d /var/lib/upshot-receiver/home 0700 upshot-receiver upshot-receiver - -

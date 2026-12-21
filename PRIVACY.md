@@ -7,8 +7,8 @@ task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the
 built plan and routing tools, the local cross-machine activity report, and
 opt-in machine pairing, project grants, combined dashboard activity,
-local administration in Settings → Machines, the private VPS receiver and
-optional private plan summaries.
+local administration in Settings → Machines, the private VPS receiver,
+its optional systemd setup and optional private plan summaries.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -596,6 +596,12 @@ These actions may reach a network through your accounts or tools.
 The [live dashboard](#the-live-dashboard) describes optional quota readers
 and phone access. Opt-in machine sharing sends approved data to your
 private receiver as described under [Files on your machine](#files-on-your-machine).
+The optional [systemd setup](docs/receiver-systemd.md) runs the packaged
+receiver under a dedicated account. Its home holds the live state and
+private application log on a bounded filesystem. The units discard
+application stdout and stderr. Systemd records unit lifecycle events.
+Withdrawal and a failed start or restart exhaustion block both units
+locally. Tailscale Serve changes remain operator actions.
 
 1. **Your conversation.** What the agent
    reads while following a skill, such as your request, files, diffs, command
