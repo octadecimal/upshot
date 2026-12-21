@@ -36,3 +36,4 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [Activity freshness](plans/activity-freshness.md) | Keeping independent T3 sessions current and explaining gaps in Running |
 | [T3 activity beyond the worktree display limit](plans/t3-worktree-coverage.md) | Verifying active T3 checkouts beyond the first 32 linked worktrees for local and shared Running |
 | [Cross-machine activity](plans/cross-machine-activity.md) | Combining desktop and laptop work, identifying machines on plans and slices, managing pairing, project grants, plan sources and hosting in Settings → Machines, or preparing a shared Linux VPS for a private receiver |
+| [Receiver dashboard and companion](plans/receiver-dashboard-companion.md) | Opening the full dashboard and Timeline or the read-only companion through private HTTPS shortcuts, and distinguishing live work from last-known plans, questions and quota when PCs stop reporting |
