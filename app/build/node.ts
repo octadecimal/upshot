@@ -13,13 +13,21 @@ const BUILT_IN = new Set(builtinModules);
 /** The command, server and snapshot worker share these tools. */
 const LIBRARY = {
   name: "library",
-  test: /[\\/]server[\\/](?:routing[\\/]|plan-tools[\\/]|library[\\/]slice-view-code\.ts$)/,
+  test: /[\\/](?:shared[\\/]|server[\\/](?:routing[\\/]|plan-tools[\\/]|library[\\/]slice-view-code\.ts$))/,
   priority: 100,
   includeDependenciesRecursively: false,
 };
 
 /** Programs start from a module of their own, which the same test names. */
 const PROGRAMS = { name: "programs", test: /[\\/]server[\\/]programs[\\/]/, priority: 100 };
+
+/** Machine sharing, login, and plan-source handling used by the server and command. */
+const MACHINES = {
+  name: "machines",
+  test: /[\\/]server[\\/](?:(?:machines|receiver|devices|login)[\\/]|library[\\/]plan-(?:history|source)\.ts$)/,
+  priority: 100,
+  includeDependenciesRecursively: false,
+};
 
 /** Gives every built-in module its `node:` name, which is the form the package checks accept. */
 const builtIns: Plugin = {
@@ -94,7 +102,7 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
       ...OUTPUT,
       chunkFileNames: "[name].mjs",
       codeSplitting: {
-        groups: [PROGRAMS, LIBRARY, ...groupByPackage({
+        groups: [PROGRAMS, LIBRARY, MACHINES, ...groupByPackage({
           zod: ["zod"],
           uri: ["fast-uri"],
           ajv: ["ajv"],
@@ -103,7 +111,6 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
           routing: ["find-my-way", "semver", "ret", "safe-regex2", "fast-querystring"],
           requests: ["fastify/lib/config-validator.js", "light-my-request", "cookie", "set-cookie-parser", "avvio", "ipaddr.js", "secure-json-parse", "toad-cache"],
           fastify: ["fastify"],
-          marked: ["marked"],
         })],
       },
     },

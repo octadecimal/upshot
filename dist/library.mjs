@@ -1,10 +1,528 @@
-import { A as unknown, C as object, E as string, S as number, b as looseObject, f as array, m as custom, u as _enum, w as record, x as map, y as literal } from "./zod.mjs";
+import { A as unknown, C as object, D as templateLiteral, E as string, M as uuid, S as number, T as strictObject, _ as json, b as looseObject, f as array, g as int, h as discriminatedUnion, j as url, k as union, l as datetime, m as custom, p as boolean, u as _enum, v as lazy, w as record, x as map, y as literal } from "./zod.mjs";
 import { homedir } from "node:os";
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
+
+// shared/build-info.ts
+const sha256 = string().regex(/^[0-9a-f]{64}$/);
+const buildInfoSchema = object({
+	build: string().regex(/^[0-9a-f]{12}$/),
+	version: string().min(1),
+	ready: boolean(),
+	source: sha256,
+	files: record(string(), sha256)
+});
+function describeBuild(info) {
+	const preview = info.ready ? "" : ", a preview";
+	return `Upshot dashboard ${info.version} (build ${info.build}${preview})`;
+}
+
+// shared/sign-in.ts
+const randomTextSchema = string().regex(/^[A-Za-z0-9_-]{43}$/);
+const base64url = string().regex(/^[A-Za-z0-9_-]{1,512}$/);
+const TICKET_NAME = "ticket";
+const proofRequestSchema = strictObject({ challenge: randomTextSchema });
+const proofSchema = object({
+	run: uuid(),
+	signature: base64url
+});
+function proofText(address, run, challenge) {
+	return `upshot dashboard proof 1\n${address}\n${run}\n${challenge}`;
+}
+const signInRequestSchema = strictObject({ ticket: randomTextSchema });
+const signInSchema = object({
+	token: randomTextSchema,
+	publicKey: base64url
+});
+const sessionSchema = object({
+	build: string(),
+	version: string(),
+	ready: boolean()
+});
+const problemSchema = object({ error: object({
+	code: string(),
+	message: string()
+}) });
+const SESSION_ENDED = "session-ended";
+const SIGNED_OUT = "signed-out";
+const SERVER_STOPPING = "stopping";
+
+// shared/values.ts
+const timeSchema = datetime();
+const countSchema = int().nonnegative();
+const hashSchema = string().regex(/^[0-9a-f]{64}$/);
+const planNameSchema = string().max(200).regex(/^[^\\/\p{Cc}]+\.md$/u);
+const sliceRefSchema = string().max(300).regex(/^[^\s\\/]+\/[^\s\\/]+$/);
+const tokenSchema = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/);
+const executionEnvironmentSchema = string().max(1024).regex(/^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/);
+const providerSchema = _enum([
+	"claude",
+	"codex",
+	"antigravity",
+	"other"
+]);
+function lineSchema(longest) {
+	return string().trim().min(1).max(longest).regex(/^\P{Cc}*$/u);
+}
+function textSchema(longest) {
+	return string().trim().min(1).max(longest).regex(/^(?:\P{Cc}|[\t\n\r])*$/u);
+}
+
+// shared/quota.ts
+const quotaWindowSchema = object({
+	window: string().nullable(),
+	remaining: number().nullable(),
+	reserved: number().nullable(),
+	available: number().nullable(),
+	unit: string().nullable(),
+	observedAt: timeSchema.nullable(),
+	resetAt: timeSchema.nullable(),
+	stale: boolean()
+});
+const WINDOWS = /* @__PURE__ */ new Map([
+	["five_hour", "session"],
+	["300 min", "session"],
+	["seven_day", "week"],
+	["10080 min", "week"],
+	["weekly", "week"]
+]);
+function windowName(window) {
+	return window === null ? "limit" : WINDOWS.get(window) ?? window;
+}
+const quotaPoolSchema = object({
+	id: string(),
+	provider: providerSchema,
+	name: string().nullable(),
+	subscription: string().nullable(),
+	windows: array(quotaWindowSchema)
+});
+const readerProviderSchema = _enum([
+	"codex",
+	"claude",
+	"antigravity"
+]);
+const READER_PROVIDERS = readerProviderSchema.options;
+const readerProblemSchema = _enum([
+	"not-installed",
+	"unsupported-install",
+	"unknown-version",
+	"old-version",
+	"signed-out",
+	"no-subscription",
+	"too-slow",
+	"failed",
+	"unknown-reply",
+	"spent",
+	"unproven"
+]);
+const quotaReaderSchema = object({
+	provider: readerProviderSchema,
+	state: _enum([
+		"off",
+		"on",
+		"stopped"
+	]),
+	problem: readerProblemSchema.nullable(),
+	needs: string().nullable(),
+	triedAt: timeSchema.nullable(),
+	readAt: timeSchema.nullable()
+});
+const quotaSectionSchema = object({
+	coverage: _enum([
+		"available",
+		"partial",
+		"unavailable"
+	]),
+	pools: array(quotaPoolSchema),
+	readers: array(quotaReaderSchema).optional()
+});
+const scopeSchema = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/);
+const enableReaderSchema = strictObject({
+	provider: readerProviderSchema,
+	scope: scopeSchema.optional(),
+	canSpendCredits: boolean().optional()
+}).refine(({ provider, canSpendCredits }) => provider === "claude" || canSpendCredits === void 0);
+const disableReaderSchema = strictObject({ provider: readerProviderSchema });
+const readerSettingsSchema = object({ readers: array(object({
+	...quotaReaderSchema.shape,
+	scope: string().nullable(),
+	scopes: array(string()),
+	credits: object({
+		canSpend: boolean(),
+		at: timeSchema,
+		until: timeSchema
+	}).nullable()
+})) });
+const PROGRAMS = {
+	codex: "Codex",
+	claude: "Claude Code",
+	antigravity: "The Antigravity CLI"
+};
+function describeReaderProblem({ provider, problem, needs }) {
+	const program = PROGRAMS[provider];
+	switch (problem) {
+		case "not-installed": return `${program} was not found on this PC's search path.`;
+		case "unsupported-install": return `${program} is installed in a way that Upshot cannot start without a shell.`;
+		case "unknown-version": return `${program} gave no version that Upshot can read, so it was not asked.`;
+		case "old-version": return `${program} needs version ${needs ?? "unknown"} or later. Update it, then turn the reader on again.`;
+		case "signed-out": return `${program} is not signed in.`;
+		case "no-subscription": return `${program} is signed in without a subscription, so it has no limits to read.`;
+		case "too-slow": return `${program} took too long and was ended.`;
+		case "failed": return `${program} ended with an error. It may need a new sign-in.`;
+		case "unknown-reply": return `${program} gave a reply in a form that Upshot does not know, so nothing was read from it.`;
+		case "spent": return `${program} used the model to answer, which costs quota or money. The reader turned itself off.`;
+		case "unproven": return `${program} did not show that its answer was free. The reader turned itself off.`;
+	}
+}
+
+// shared/settings.ts
+const generalSchema = strictObject({
+	timeZone: _enum(["local", "utc"]),
+	openOnly: boolean(),
+	view: _enum([
+		"plan",
+		"list",
+		"board",
+		"graph",
+		"timeline"
+	])
+});
+const DEFAULT_GENERAL = {
+	timeZone: "local",
+	openOnly: true,
+	view: "timeline"
+};
+const revisionSchema$1 = hashSchema.nullable();
+const generalAnswerSchema = object({
+	general: generalSchema,
+	revision: revisionSchema$1,
+	problem: string().nullable()
+});
+const generalChangeSchema = strictObject({
+	general: generalSchema,
+	revision: revisionSchema$1
+});
+const rules$1 = {
+	strategy: string().nullable(),
+	pin: json(),
+	allow: json(),
+	prefer: json()
+};
+const routingValuesSchema = strictObject({
+	...rules$1,
+	allowMetered: boolean().nullable(),
+	maxCost: strictObject({
+		amount: union([number(), string()]),
+		currency: string()
+	}).nullable(),
+	override: strictObject({
+		...rules$1,
+		expiresAt: string().nullable()
+	}).nullable()
+});
+const routingAnswerSchema = object({
+	values: routingValuesSchema,
+	exists: boolean(),
+	revision: revisionSchema$1,
+	problem: string().nullable()
+});
+const routingCheckSchema = strictObject({ values: routingValuesSchema });
+const routingChangeSchema = strictObject({
+	values: routingValuesSchema,
+	revision: revisionSchema$1
+});
+const routingClearSchema = strictObject({ revision: revisionSchema$1 });
+const learningChangeSchema = strictObject({ enabled: boolean() });
+const learningForgetSchema = strictObject({ project: string().min(1).max(128) });
+const learningResetSchema = strictObject({ confirm: literal(true) });
+const deletedSchema = object({ deleted: countSchema });
+const allowanceSchema = discriminatedUnion("provider", [
+	strictObject({
+		provider: literal("codex"),
+		scope: scopeSchema,
+		limit: scopeSchema
+	}),
+	strictObject({
+		provider: literal("claude"),
+		scope: scopeSchema
+	}),
+	strictObject({
+		provider: literal("antigravity"),
+		scope: scopeSchema,
+		group: _enum(["gemini", "claude_gpt"])
+	})
+]);
+const readingChangeSchema = strictObject({
+	allowance: allowanceSchema,
+	windows: array(strictObject({
+		window: string(),
+		remaining: number().min(0).max(100),
+		resetAt: timeSchema.nullable()
+	})).min(1).max(2)
+});
+const readingsSchema = object({
+	readings: array(object({
+		source: _enum([
+			"codex",
+			"claude",
+			"antigravity",
+			"manual"
+		]),
+		scope: scopeSchema,
+		observedAt: timeSchema,
+		isStale: boolean(),
+		pools: array(object({
+			id: string(),
+			provider: providerSchema,
+			name: string().nullable(),
+			windows: array(object({
+				window: string(),
+				remaining: number(),
+				resetAt: timeSchema.nullable()
+			}))
+		}))
+	})),
+	problem: string().nullable()
+});
+const readingRemovalSchema = union([strictObject({
+	source: readingsSchema.shape.readings.element.shape.source,
+	scope: scopeSchema
+}), strictObject({ all: literal(true) })]);
+
+// shared/server.ts
+const serverSectionSchema = object({
+	runId: uuid(),
+	version: string().min(1),
+	build: string().regex(/^[0-9a-f]{12}$/),
+	ready: boolean(),
+	startedAt: timeSchema,
+	settings: object({
+		general: generalSchema,
+		changes: int().nonnegative()
+	}).optional()
+});
+const pairingSchema = discriminatedUnion("kind", [
+	object({
+		kind: literal("active"),
+		code: string().length(6),
+		expires: timeSchema
+	}),
+	object({
+		kind: literal("paired"),
+		name: lineSchema(60)
+	}),
+	object({ kind: _enum([
+		"idle",
+		"expired",
+		"cancelled"
+	]) })
+]);
+const pairRequest = strictObject({
+	name: lineSchema(60),
+	code: string().max(64)
+});
+const phoneStatus = object({
+	enabled: boolean(),
+	online: boolean(),
+	address: string().nullable(),
+	problem: string().nullable(),
+	change: string().nullable()
+});
+const devicesSectionSchema = object({
+	phone: phoneStatus.optional(),
+	pairing: pairingSchema.optional(),
+	devices: array(object({
+		id: hashSchema,
+		name: lineSchema(60),
+		kind: _enum([
+			"phone",
+			"tablet",
+			"computer"
+		]),
+		pairedAt: timeSchema,
+		seenAt: timeSchema.nullable()
+	}))
+});
+
+// shared/plan.ts
+const planStateSchema = _enum([
+	"proposed",
+	"active",
+	"complete",
+	"superseded"
+]);
+const sliceStateSchema = _enum([
+	"proposed",
+	"authorized",
+	"in progress",
+	"merged",
+	"not kept",
+	"superseded"
+]);
+const planSourceSchema = discriminatedUnion("kind", [object({ kind: literal("default") }), object({
+	kind: literal("worktree"),
+	id: hashSchema,
+	branch: string().nullable()
+})]);
+function isSameSource(a, b) {
+	return a.kind === "worktree" ? b.kind === "worktree" && a.id === b.id : b.kind === "default";
+}
+const planVersionSchema = object({
+	plan: planNameSchema,
+	source: planSourceSchema,
+	title: string(),
+	state: planStateSchema.nullable(),
+	hash: hashSchema,
+	textOnDefaultBranch: boolean().optional()
+});
+const paragraphSchema = object({
+	headings: array(string()).max(6),
+	heading: countSchema,
+	hash: hashSchema,
+	copy: countSchema
+});
+function paragraphKey({ headings, heading, hash, copy }) {
+	return JSON.stringify([
+		headings,
+		heading,
+		hash,
+		copy
+	]);
+}
+const linkTargetSchema = discriminatedUnion("to", [
+	object({
+		to: literal("web"),
+		url: url({ protocol: /^https$/ }),
+		host: string()
+	}),
+	object({
+		to: literal("plan"),
+		plan: planNameSchema,
+		anchor: string().nullable()
+	}),
+	object({
+		to: literal("file"),
+		name: string()
+	}),
+	object({ to: literal("nowhere") })
+]);
+const inlineSchema = lazy(() => discriminatedUnion("type", [
+	object({
+		type: _enum([
+			"text",
+			"code",
+			"image"
+		]),
+		text: string()
+	}),
+	object({ type: literal("break") }),
+	object({
+		type: _enum([
+			"strong",
+			"emphasis",
+			"deleted"
+		]),
+		children: array(inlineSchema)
+	}),
+	object({
+		type: literal("link"),
+		target: linkTargetSchema,
+		children: array(inlineSchema)
+	})
+]));
+const place = {
+	paragraph: paragraphSchema,
+	depth: countSchema,
+	quote: countSchema
+};
+const cellsSchema = array(array(inlineSchema));
+const blockSchema = discriminatedUnion("type", [
+	object({
+		...place,
+		type: literal("heading"),
+		level: int().min(1).max(6),
+		anchor: string(),
+		slice: sliceRefSchema.nullable(),
+		text: array(inlineSchema)
+	}),
+	object({
+		...place,
+		type: literal("paragraph"),
+		text: array(inlineSchema)
+	}),
+	object({
+		...place,
+		type: literal("item"),
+		number: countSchema.nullable(),
+		first: boolean(),
+		checked: boolean().nullable(),
+		text: array(inlineSchema)
+	}),
+	object({
+		...place,
+		type: literal("code"),
+		language: string().nullable(),
+		text: string()
+	}),
+	object({
+		...place,
+		type: literal("table"),
+		align: array(_enum([
+			"left",
+			"center",
+			"right"
+		]).nullable()),
+		header: cellsSchema,
+		rows: array(cellsSchema)
+	}),
+	object({
+		...place,
+		type: literal("html"),
+		text: string()
+	}),
+	object({
+		...place,
+		type: literal("rule")
+	})
+]);
+const planSliceSchema = object({
+	id: string(),
+	ref: sliceRefSchema,
+	title: string(),
+	state: sliceStateSchema,
+	authorizedOn: string().nullable(),
+	merge: _enum(["on green", "after testing"]).nullable(),
+	gates: string().nullable(),
+	anchor: string(),
+	dependsOn: array(string())
+});
+const planContentSchema = object({
+	...planVersionSchema.omit({ source: true }).shape,
+	blocks: array(blockSchema),
+	slices: array(planSliceSchema)
+});
+const planDocumentSchema = object({
+	...planContentSchema.shape,
+	projectId: hashSchema,
+	source: planSourceSchema
+});
+const planTextQuerySchema = strictObject({
+	project: hashSchema,
+	plan: planNameSchema,
+	worktree: hashSchema.optional()
+});
+function plainText(nodes) {
+	return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
+}
+const planReadSchema = object({
+	projectId: hashSchema,
+	plan: planNameSchema,
+	hash: hashSchema,
+	readAt: timeSchema
+});
 
 // server/routing/capacity.ts
 const BALANCE_SOURCES = [
@@ -1375,7 +1893,7 @@ function runLearning(args, home = homedir()) {
 
 // server/routing/preferences.ts
 const objectSchema = custom((value) => value !== null && typeof value === "object" && !Array.isArray(value));
-const filterSchema = record(string(), string());
+const filterSchema$1 = record(string(), string());
 const strategySchema = _enum([
 	"balanced",
 	"quality",
@@ -1455,7 +1973,7 @@ function checker(scope) {
 			if (!FILTER_FIELDS[scope].includes(key)) fail(`unknown field "${name}.${key}"`);
 			if (typeof field !== "string" || !field) fail(`${name}.${key} must be a nonempty string`);
 		}
-		return filterSchema.parse(value);
+		return filterSchema$1.parse(value);
 	};
 	const list = (value, name, empty) => {
 		if (!Array.isArray(value) || !empty && !value.length) return fail(`${name} must be ${empty ? "an array" : "a nonempty array"} of filters`);
@@ -2054,6 +2572,447 @@ function openOwnershipLedger(gitCommonDir) {
 	};
 }
 
+// shared/timeline/work.ts
+const MINUTE = 6e4;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+function isSession(task) {
+	return task.role === "Session";
+}
+function isRunning(task) {
+	return task.state === "started" && task.active && task.evidence === "current";
+}
+
+// shared/timeline/segments.ts
+function isClosed({ state }) {
+	return state === "not kept" || state === "superseded";
+}
+
+// shared/timeline/plans.ts
+function runningNow({ activeCount, slices, tasks }, plan) {
+	const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
+	const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && (task.planKey === plan || task.sliceRef !== null && refs.has(task.sliceRef))).length;
+	return {
+		count: plan === null ? tasks.filter(isRunning).length : inPlan(),
+		isComplete: activeCount.coverage === "complete"
+	};
+}
+
+// shared/timeline/window.ts
+const SECOND = 1e3;
+const STEPS = [
+	10 * SECOND,
+	30 * SECOND,
+	MINUTE,
+	2 * MINUTE,
+	5 * MINUTE,
+	10 * MINUTE,
+	15 * MINUTE,
+	30 * MINUTE,
+	HOUR,
+	3 * HOUR,
+	6 * HOUR,
+	12 * HOUR,
+	DAY,
+	2 * DAY,
+	4 * DAY
+];
+
+// shared/plan-summary.ts
+const summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Plan text, titles, paths, branches and PR details stay on this PC.";
+const SUMMARY_LIFETIME = 6e4;
+const key = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+const slice$1 = strictObject({
+	id: string().regex(/^[a-z0-9][a-z0-9.-]{0,63}$/),
+	state: sliceStateSchema
+});
+const plan = strictObject({
+	key,
+	state: planStateSchema.nullable(),
+	slices: array(slice$1).max(512)
+});
+const plans = array(plan).max(128).refine((rows) => new Set(rows.map((row) => row.key)).size === rows.length && rows.reduce((sum, row) => sum + row.slices.length, 0) <= 512 && rows.every((row) => new Set(row.slices.map((one) => one.id)).size === row.slices.length), "Invalid plan or slice set");
+const summarySnapshot = discriminatedUnion("coverage", [strictObject({
+	coverage: literal("available"),
+	readAt: countSchema,
+	revision: hashSchema,
+	plans
+}), strictObject({
+	coverage: literal("unavailable"),
+	readAt: countSchema
+})]);
+const summaryView = strictObject({
+	coverage: _enum([
+		"off",
+		"unavailable",
+		"stale",
+		"available",
+		"consent-required"
+	]),
+	source: string().max(64).nullable(),
+	lastRead: countSchema.nullable(),
+	expiresAt: countSchema.nullable(),
+	plans
+});
+
+// shared/project.ts
+const sliceReportSchema = object({
+	sliceRef: sliceRefSchema,
+	at: countSchema,
+	state: _enum([
+		"queued",
+		"dependency",
+		"ci",
+		"approval",
+		"resumed",
+		"cancelled",
+		"reset"
+	])
+});
+const time = timeSchema.nullable();
+const line = string().nullable();
+const taskStateSchema = _enum([
+	"reserved",
+	"pending",
+	"started",
+	"completed",
+	"cancelled",
+	"failed"
+]);
+const taskSchema = object({
+	id: tokenSchema,
+	title: string(),
+	role: _enum([
+		"Planning",
+		"Implementation",
+		"Review",
+		"Session"
+	]),
+	source: _enum([
+		"t3",
+		"claude-hook",
+		"antigravity-hook",
+		"codex-hook"
+	]).nullable(),
+	sliceRef: sliceRefSchema.nullable(),
+	state: taskStateSchema,
+	active: boolean(),
+	evidence: _enum([
+		"current",
+		"stale",
+		"unverified"
+	]),
+	reportedAt: time,
+	queuedAt: time.optional(),
+	note: line,
+	noteAt: time,
+	quietSince: time,
+	startedAt: time,
+	endedAt: time,
+	prOpenedAt: time,
+	ciGreenAt: time,
+	harness: line,
+	model: line,
+	subscription: line,
+	rationale: line,
+	learning: object({
+		summary: string(),
+		detail: line
+	}).nullable(),
+	poolIds: array(string()),
+	machine: string().nullable().optional(),
+	reporter: string().optional(),
+	machineGroup: string().optional(),
+	machineExpiresAt: countSchema.optional(),
+	expiresAt: countSchema.optional(),
+	planKey: planNameSchema.optional()
+});
+const sliceSchema = object({
+	...planSliceSchema.shape,
+	plan: planNameSchema,
+	summary: string(),
+	dependsOn: array(object({
+		text: string(),
+		resolved: boolean(),
+		target: sliceRefSchema.nullable()
+	})),
+	url: url().nullable(),
+	prs: array(object({
+		number: countSchema,
+		url: url().nullable()
+	})),
+	ready: boolean(),
+	authorizedAt: time,
+	startedAt: time,
+	mergedAt: time,
+	mergePr: countSchema.nullable()
+});
+const planSchema = object({
+	name: planNameSchema,
+	title: string(),
+	state: planStateSchema.nullable(),
+	startedAt: time,
+	completedAt: time
+});
+const graphSchema = object({
+	columns: array(array(sliceRefSchema)),
+	independent: array(sliceRefSchema),
+	edges: array(object({
+		from: sliceRefSchema,
+		to: sliceRefSchema,
+		resolved: boolean()
+	})),
+	cycles: array(array(sliceRefSchema))
+});
+const milestoneSchema = object({
+	kind: _enum([
+		"pr-opened",
+		"ci-green",
+		"pr-merged",
+		"plan-finished"
+	]),
+	at: timeSchema,
+	plan: planNameSchema.nullable(),
+	sliceRef: sliceRefSchema.nullable(),
+	prNumber: countSchema.nullable(),
+	label: string()
+});
+const worktreeSchema = object({
+	id: hashSchema,
+	label: string(),
+	branch: line,
+	head: line,
+	detached: boolean(),
+	locked: boolean(),
+	prunable: boolean(),
+	dirty: boolean().nullable(),
+	ahead: countSchema.nullable(),
+	behind: countSchema.nullable()
+});
+const coverage = _enum([
+	"available",
+	"partial",
+	"stale",
+	"unavailable"
+]);
+const sourcesSchema = object({
+	plans: coverage,
+	noPlans: boolean(),
+	assignments: coverage,
+	assignmentsReadFailed: boolean().optional(),
+	worktrees: coverage,
+	assignmentsObservedAt: time,
+	plansRef: line,
+	plansBehindRef: line,
+	plansCheckoutBehind: countSchema.nullable(),
+	worktreesTotal: countSchema.nullable()
+});
+const activeCountSchema = object({
+	coverage: _enum(["complete", "incomplete"]),
+	verified: countSchema
+});
+const progressSchema = object({
+	completed: countSchema,
+	total: countSchema,
+	inProgress: countSchema
+});
+const machineWaitSchema = object({
+	id: string(),
+	machine: string(),
+	sliceRef: sliceRefSchema,
+	state: _enum([
+		"ci",
+		"approval",
+		"dependency"
+	]),
+	at: countSchema,
+	expiresAt: countSchema
+});
+const sharingSchema = object({
+	sources: array(object({
+		name: string(),
+		status: string(),
+		lastContact: countSchema.nullable(),
+		expiresAt: countSchema.optional()
+	})),
+	waits: array(machineWaitSchema),
+	localOnly: boolean(),
+	localWaitsProjected: boolean().optional(),
+	receiver: object({
+		origin: string().regex(/^https:\/\/[a-z0-9.-]+\.ts\.net:8443$/),
+		expiresAt: countSchema
+	}).nullable()
+});
+const identity = {
+	id: hashSchema,
+	name: string()
+};
+const projectSectionSchema = discriminatedUnion("state", [object({
+	...identity,
+	state: literal("available"),
+	sharing: sharingSchema.optional(),
+	summary: summaryView.optional(),
+	progress: progressSchema.nullable(),
+	activeCount: activeCountSchema,
+	decision: object({
+		title: string(),
+		detail: line,
+		checklist: array(string())
+	}).nullable(),
+	sources: sourcesSchema,
+	plans: array(planSchema),
+	planVersions: array(planVersionSchema),
+	slices: array(sliceSchema),
+	problems: array(string()),
+	graph: graphSchema,
+	tasks: array(taskSchema),
+	history: array(taskSchema).optional(),
+	reports: array(sliceReportSchema).optional(),
+	milestones: array(milestoneSchema),
+	worktrees: array(worktreeSchema),
+	poolIds: array(string())
+}), object({
+	...identity,
+	state: literal("unavailable"),
+	reason: _enum(["invalid-data", "no-answer"]),
+	sharing: sharingSchema.optional(),
+	tasks: array(taskSchema).optional()
+})]);
+const overviewSectionSchema = object({
+	projects: array(object({
+		...identity,
+		state: _enum(["available", "unavailable"]),
+		progress: progressSchema.nullable(),
+		activeCount: activeCountSchema
+	})),
+	activeCount: activeCountSchema
+});
+function overviewOf(projects) {
+	const rows = projects.map((project) => project.state === "available" ? {
+		id: project.id,
+		name: project.name,
+		state: project.state,
+		progress: project.progress,
+		activeCount: {
+			coverage: project.activeCount.coverage,
+			verified: runningNow(project, null).count
+		}
+	} : {
+		id: project.id,
+		name: project.name,
+		state: project.state,
+		progress: null,
+		activeCount: {
+			coverage: "incomplete",
+			verified: project.tasks?.filter(isRunning).length ?? 0
+		}
+	});
+	return {
+		projects: rows,
+		activeCount: {
+			coverage: rows.length > 0 && rows.every((row) => row.activeCount.coverage === "complete") ? "complete" : "incomplete",
+			verified: rows.reduce((sum, row) => sum + row.activeCount.verified, 0)
+		}
+	};
+}
+
+// shared/activity-report.ts
+const activityPlanSchema = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+const slice = string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/);
+const grant = string().regex(/^[A-Za-z0-9_-]{16,128}$/);
+const reference = discriminatedUnion("kind", [
+	strictObject({ kind: literal("project") }),
+	strictObject({
+		kind: literal("plan"),
+		key: activityPlanSchema
+	}),
+	strictObject({
+		kind: literal("slice"),
+		key: slice
+	})
+]);
+const execution = discriminatedUnion("source", [
+	strictObject({ source: literal("unknown") }),
+	strictObject({ source: literal("reporter") }),
+	strictObject({
+		source: literal("environment"),
+		key: hashSchema
+	})
+]);
+const match = {
+	assignmentKey: hashSchema,
+	runKey: hashSchema,
+	t3Key: hashSchema.optional(),
+	execution,
+	observedAt: countSchema
+};
+const role = _enum([
+	"implementation",
+	"planning",
+	"review"
+]);
+const currentState = _enum([
+	"reserved",
+	"pending",
+	"started"
+]);
+const assignments = discriminatedUnion("kind", [
+	strictObject({
+		kind: literal("current"),
+		...match,
+		reference,
+		role,
+		state: currentState,
+		firstObservedAt: countSchema,
+		startedAt: countSchema.optional()
+	}),
+	strictObject({
+		kind: literal("binding"),
+		...match,
+		t3Key: hashSchema,
+		firstObservedAt: countSchema,
+		reference: union([reference.options[1], reference.options[2]]),
+		role
+	}),
+	strictObject({
+		kind: literal("suppression"),
+		...match
+	})
+]);
+const sample = strictObject({
+	t3Key: hashSchema,
+	observedAt: countSchema,
+	boundOnly: literal(true).optional(),
+	state: currentState.exclude(["reserved"]),
+	execution: union([execution.options[1], execution.options[2]])
+});
+const transition = strictObject({
+	runKey: hashSchema,
+	sliceRef: slice,
+	state: sliceReportSchema.shape.state,
+	at: countSchema,
+	lastResetAt: countSchema.optional()
+});
+const sampleHealthSchema = _enum([
+	"disabled",
+	"unread",
+	"ok",
+	"failed"
+]);
+const activityReportSchema = strictObject({
+	version: literal(1),
+	grantId: grant,
+	readHealth: _enum(["ok", "partial"]),
+	sampleHealth: sampleHealthSchema,
+	environments: array(strictObject({
+		key: hashSchema,
+		observedAt: countSchema
+	})),
+	assignments: array(assignments),
+	samples: array(sample),
+	transitions: array(transition)
+}).refine((report) => report.assignments.every((row) => row.kind === "suppression" || row.firstObservedAt <= row.observedAt && (row.kind !== "current" || row.startedAt === void 0 || row.startedAt <= row.observedAt)) && report.transitions.every((row) => row.lastResetAt === void 0 || row.lastResetAt <= row.at), "Invalid activity evidence time").refine((report) => report.sampleHealth === "ok" || report.sampleHealth === "failed" || report.samples.length === 0 && report.environments.length === 0, "Sampling must run before a report can include samples");
+
 // server/plan-tools/plan-status.ts
 const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
 const PLAN_EXPECTED = "Expected a line **Status:** <proposed | active | complete | superseded>.";
@@ -2575,4 +3534,648 @@ function loadPlans(root) {
 // server/library/slice-view-code.ts
 const sliceViewCode = "function object(value) {\n    if (!value || typeof value !== 'object')\n        return undefined;\n    return Object.fromEntries(Object.entries(value));\n}\nfunction array(value) {\n    return Array.isArray(value) ? value : [];\n}\nfunction string(value) {\n    return typeof value === 'string' ? value : undefined;\n}\nfunction nonempty(value) {\n    return typeof value === 'string' && value.length > 0 ? value : undefined;\n}\nfunction strings(value) {\n    return array(value).filter(value => typeof value === 'string');\n}\nconst SLICE_STATES = [\n    [\"in progress\", \"In progress\"],\n    [\"authorized\", \"Authorized\"],\n    [\"proposed\", \"Proposed\"],\n    [\"merged\", \"Merged\"],\n    [\"not kept\", \"Not kept\"],\n    [\"superseded\", \"Superseded\"],\n];\nconst STATE_LABELS = new Map(SLICE_STATES);\nconst ARCHIVED_STATES = new Set([\"not kept\", \"superseded\"]);\nconst VALID_VIEWS = new Set([\"list\", \"board\", \"graph\"]);\n/** Normalize a slices snapshot defensively so partial fixtures never throw. */\nexport function normalizeSliceSnapshot(value) {\n    const snapshot = object(value);\n    const planMap = new Map();\n    for (const input of array(snapshot?.['plans'])) {\n        const plan = object(input);\n        const name = string(plan?.['name']);\n        if (plan && name !== undefined)\n            planMap.set(name, { name, title: nonempty(plan['title']) ?? name });\n    }\n    const slices = [];\n    for (const input of array(snapshot?.['slices'])) {\n        const slice = object(input);\n        const ref = string(slice?.['ref']);\n        if (!slice || ref === undefined)\n            continue;\n        const plan = nonempty(slice['plan']) ?? 'default';\n        if (!planMap.has(plan))\n            planMap.set(plan, { name: plan, title: plan });\n        const prs = array(slice['prs']).flatMap(input => {\n            const pr = object(input);\n            const number = pr?.['number'];\n            return typeof number === 'number' ? [{ number, url: string(pr?.['url']) ?? null }] : [];\n        });\n        const dependsOn = array(slice['dependsOn']).flatMap(input => {\n            const dependency = object(input);\n            return dependency ? [{\n                    target: string(dependency['target']) ?? null,\n                    text: string(dependency['text']) ?? '',\n                    resolved: Boolean(dependency['resolved']),\n                }] : [];\n        });\n        slices.push({\n            ...slice,\n            ref,\n            plan,\n            title: nonempty(slice['title']) ?? ref,\n            summary: string(slice['summary']) ?? '',\n            state: string(slice['state']) ?? 'proposed',\n            ready: Boolean(slice['ready']),\n            prs,\n            dependsOn,\n            authorizedOn: string(slice['authorizedOn']),\n            gates: string(slice['gates']),\n            merge: string(slice['merge']),\n            planUrl: string(slice['planUrl']),\n            path: string(slice['path']),\n            anchor: string(slice['anchor']),\n        });\n    }\n    const rawGraph = object(snapshot?.['graph']);\n    const edges = array(rawGraph?.['edges']).flatMap(input => {\n        const edge = object(input);\n        const from = string(edge?.['from']);\n        const to = string(edge?.['to']);\n        return from && to ? [{ from, to, resolved: Boolean(edge?.['resolved']) }] : [];\n    });\n    const graph = {\n        columns: array(rawGraph?.['columns']).map(strings),\n        independent: strings(rawGraph?.['independent']),\n        edges,\n        cycles: array(rawGraph?.['cycles']).map(strings),\n    };\n    return {\n        project: string(snapshot?.['project']) ?? '',\n        plans: [...planMap.values()],\n        slices,\n        problems: array(snapshot?.['problems']).map(problem => String(problem)),\n        graph,\n    };\n}\n/** Return the Study 02 badge descriptor for a slice. */\nexport function describeSliceTag(slice) {\n    if (slice.state === \"in progress\")\n        return { label: \"In progress\", toneClass: \"t-prog\" };\n    if (slice.state === \"merged\")\n        return { label: \"Merged\", toneClass: \"t-merg\" };\n    if (slice.state === \"authorized\") {\n        return slice.ready\n            ? { label: \"Ready\", toneClass: \"t-auth\" }\n            : { label: \"Blocked\", toneClass: \"t-blk\" };\n    }\n    if (slice.state === \"not kept\")\n        return { label: \"Not kept\", toneClass: \"t-prop\" };\n    if (slice.state === \"superseded\")\n        return { label: \"Superseded\", toneClass: \"t-prop\" };\n    return { label: \"Proposed\", toneClass: \"t-prop\" };\n}\n/** Compute per-plan progress bars and summary labels from a slices snapshot. */\nexport function computePlanProgress(snapshot) {\n    const normalized = normalizeSliceSnapshot(snapshot);\n    const byPlan = new Map(normalized.plans.map((plan) => [plan.name, {\n            id: plan.name,\n            name: plan.name,\n            title: plan.title,\n            total: 0,\n            merged: 0,\n            inProgress: 0,\n            authorized: 0,\n            ready: 0,\n            blocked: 0,\n            proposed: 0,\n            archived: 0,\n            open: 0,\n        }]));\n    for (const slice of normalized.slices) {\n        const entry = byPlan.get(slice.plan);\n        if (!entry)\n            continue;\n        entry.total += 1;\n        if (slice.state === \"merged\") {\n            entry.merged += 1;\n        }\n        else {\n            entry.open += 1;\n            if (slice.state === \"in progress\")\n                entry.inProgress += 1;\n            else if (slice.state === \"authorized\") {\n                entry.authorized += 1;\n                if (slice.ready)\n                    entry.ready += 1;\n                else\n                    entry.blocked += 1;\n            }\n            else if (slice.state === \"proposed\")\n                entry.proposed += 1;\n            else if (ARCHIVED_STATES.has(slice.state))\n                entry.archived += 1;\n        }\n    }\n    const plans = [...byPlan.values()].map((entry) => {\n        const pct = entry.total > 0 ? Math.round((entry.merged / entry.total) * 100) : 0;\n        return {\n            ...entry,\n            pct,\n            optionLabel: entry.title + \" (\" + String(entry.merged) + \"/\" + String(entry.total) + \" merged)\",\n        };\n    });\n    const total = plans.reduce((sum, plan) => sum + plan.total, 0);\n    const merged = plans.reduce((sum, plan) => sum + plan.merged, 0);\n    const inProgress = plans.reduce((sum, plan) => sum + plan.inProgress, 0);\n    const blocked = plans.reduce((sum, plan) => sum + plan.blocked, 0);\n    const open = plans.reduce((sum, plan) => sum + plan.open, 0);\n    const openPlans = plans.filter((plan) => plan.open > 0).length;\n    const pct = total > 0 ? Math.round((merged / total) * 100) : 0;\n    const allOptionLabel = openPlans > 0\n        ? \"All plans (\" + String(openPlans) + \" open)\"\n        : \"All plans (\" + String(plans.length) + \")\";\n    return {\n        plans,\n        byPlan: new Map(plans.map((plan) => [plan.name, plan])),\n        summary: {\n            totalPlans: plans.length,\n            openPlans,\n            total,\n            merged,\n            inProgress,\n            blocked,\n            open,\n            pct,\n            allOptionLabel,\n        },\n    };\n}\n/** Check whether a slice matches a quick-search query across ref, title, summary, and plan title. */\nexport function matchesSliceQuery(slice, query, planTitle = \"\") {\n    const trimmed = typeof query === \"string\" ? query.trim().toLowerCase() : \"\";\n    if (!trimmed)\n        return true;\n    const haystack = [slice.ref, slice.title, slice.summary, planTitle].join(\" \").toLowerCase();\n    const tokens = trimmed.split(/\\s+/).filter(Boolean);\n    return tokens.every((token) => haystack.includes(token));\n}\nfunction matchesStatusFilter(slice, statusFilter) {\n    if (!statusFilter || statusFilter === \"all\")\n        return true;\n    if (statusFilter === \"blocked\")\n        return slice.state === \"authorized\" && !slice.ready;\n    return slice.state === statusFilter;\n}\n/** Filter slices by plan, Open-only toggle, status chip, and quick search. */\nexport function filterSlices(snapshot, { planFilter = \"all\", openOnly = true, statusFilter = \"all\", query = \"\", } = {}) {\n    const normalized = normalizeSliceSnapshot(snapshot);\n    const planTitles = new Map(normalized.plans.map((plan) => [plan.name, plan.title]));\n    const activePlan = planFilter && planFilter !== \"all\" && planTitles.has(planFilter) ? planFilter : \"all\";\n    const planScoped = activePlan === \"all\"\n        ? normalized.slices\n        : normalized.slices.filter((slice) => slice.plan === activePlan);\n    const scopeSlices = openOnly\n        ? planScoped.filter((slice) => slice.state !== \"merged\")\n        : planScoped;\n    const queryMatchedScope = scopeSlices.filter((slice) => matchesSliceQuery(slice, query, planTitles.get(slice.plan)));\n    const mergedInPlan = planScoped.filter((slice) => slice.state === \"merged\");\n    const mergedMatches = mergedInPlan.filter((slice) => matchesSliceQuery(slice, query, planTitles.get(slice.plan)));\n    const effectiveStatus = openOnly && statusFilter === \"merged\" ? \"all\" : (statusFilter || \"all\");\n    const slices = queryMatchedScope.filter((slice) => matchesStatusFilter(slice, effectiveStatus));\n    const counts = {\n        all: queryMatchedScope.length,\n        \"in progress\": 0,\n        authorized: 0,\n        blocked: 0,\n        proposed: 0,\n        merged: 0,\n        \"not kept\": 0,\n        superseded: 0,\n    };\n    for (const slice of queryMatchedScope) {\n        if (Object.hasOwn(counts, slice.state))\n            counts[slice.state] = (counts[slice.state] ?? 0) + 1;\n        if (slice.state === \"authorized\" && !slice.ready)\n            counts.blocked += 1;\n    }\n    const chips = [{ key: \"all\", label: \"All\", count: counts.all }];\n    const orderedChips = [\n        [\"in progress\", \"In progress\"],\n        [\"authorized\", \"Authorized\"],\n        [\"blocked\", \"Blocked\"],\n        [\"proposed\", \"Proposed\"],\n        [\"merged\", \"Merged\"],\n        [\"not kept\", \"Not kept\"],\n        [\"superseded\", \"Superseded\"],\n    ];\n    for (const [key, label] of orderedChips) {\n        if (key === \"merged\" && openOnly)\n            continue;\n        const count = counts[key] ?? 0;\n        if (count > 0 || key === effectiveStatus) {\n            chips.push({ key, label, count });\n        }\n    }\n    return {\n        planFilter: activePlan,\n        openOnly: openOnly,\n        statusFilter: effectiveStatus,\n        query: typeof query === \"string\" ? query : \"\",\n        planScoped,\n        scopeSlices,\n        slices,\n        mergedCount: mergedInPlan.length,\n        mergedMatches,\n        counts,\n        chips,\n    };\n}\n/** Group slices into Study 02 Board lanes with collapsible Merged lane and non-empty archived grouping. */\nexport function groupBoardLanes(snapshot, { planFilter = \"all\", openOnly = true, query = \"\", mergedExpanded, } = {}) {\n    const normalized = normalizeSliceSnapshot(snapshot);\n    const planTitles = new Map(normalized.plans.map((plan) => [plan.name, plan.title]));\n    const activePlan = planFilter && planFilter !== \"all\" && planTitles.has(planFilter) ? planFilter : \"all\";\n    const planScoped = activePlan === \"all\"\n        ? normalized.slices\n        : normalized.slices.filter((slice) => slice.plan === activePlan);\n    const queryMatched = planScoped.filter((slice) => matchesSliceQuery(slice, query, planTitles.get(slice.plan)));\n    const inProgress = [];\n    const authorized = [];\n    const proposed = [];\n    const notKept = [];\n    const superseded = [];\n    const merged = [];\n    for (const slice of queryMatched) {\n        if (slice.state === \"in progress\")\n            inProgress.push(slice);\n        else if (slice.state === \"authorized\")\n            authorized.push(slice);\n        else if (slice.state === \"proposed\")\n            proposed.push(slice);\n        else if (slice.state === \"not kept\")\n            notKept.push(slice);\n        else if (slice.state === \"superseded\")\n            superseded.push(slice);\n        else if (slice.state === \"merged\")\n            merged.push(slice);\n    }\n    const lanes = [\n        { id: \"in progress\", label: \"In progress\", tone: \"mint\", slices: inProgress },\n        { id: \"authorized\", label: \"Authorized\", tone: \"violet\", slices: authorized },\n        { id: \"proposed\", label: \"Proposed\", tone: \"sub\", slices: proposed },\n    ];\n    const archivedSlices = [...notKept, ...superseded];\n    if (archivedSlices.length > 0) {\n        const label = notKept.length > 0 && superseded.length > 0\n            ? \"Not kept / Superseded\"\n            : notKept.length > 0 ? \"Not kept\" : \"Superseded\";\n        lanes.push({ id: \"archived\", label, tone: \"dim\", slices: archivedSlices });\n    }\n    const totalMergedInPlan = planScoped.filter((slice) => slice.state === \"merged\").length;\n    const expanded = typeof mergedExpanded === \"boolean\" ? mergedExpanded : !openOnly;\n    return {\n        planFilter: activePlan,\n        lanes,\n        merged: {\n            count: merged.length,\n            totalInPlan: totalMergedInPlan,\n            expanded,\n            slices: merged,\n        },\n    };\n}\nfunction finishOrder(refs, adjacency) {\n    const seen = new Set();\n    const ordered = [];\n    for (const start of refs) {\n        if (seen.has(start))\n            continue;\n        seen.add(start);\n        const stack = [[start, (adjacency.get(start) ?? new Set()).values()]];\n        while (stack.length) {\n            const frame = stack.at(-1);\n            if (!frame)\n                break;\n            const [ref, next] = frame;\n            const step = next.next();\n            if (step.done) {\n                ordered.push(ref);\n                stack.pop();\n            }\n            else if (!seen.has(step.value)) {\n                seen.add(step.value);\n                stack.push([step.value, (adjacency.get(step.value) ?? new Set()).values()]);\n            }\n        }\n    }\n    return ordered;\n}\n/** Build a plan-scoped dependency graph with cross-plan external dependency badges and SCC-safe columns. */\nexport function buildScopedGraph(snapshot, { planFilter = \"all\", openOnly = true, } = {}) {\n    const normalized = normalizeSliceSnapshot(snapshot);\n    const progress = computePlanProgress(normalized);\n    const byRef = new Map(normalized.slices.map((slice) => [slice.ref, slice]));\n    const planTitles = new Map(normalized.plans.map((plan) => [plan.name, plan.title]));\n    const activePlan = planFilter && planFilter !== \"all\" && planTitles.has(planFilter) ? planFilter : \"all\";\n    let scopedSlices = [];\n    let scopeLabel = \"\";\n    let hiddenCompletedPlans = 0;\n    if (activePlan !== \"all\") {\n        scopedSlices = normalized.slices.filter((slice) => slice.plan === activePlan);\n        const planMeta = progress.byPlan.get(activePlan);\n        scopeLabel = planMeta ? planMeta.optionLabel : activePlan;\n    }\n    else if (openOnly) {\n        const activePlanIds = new Set(progress.plans.filter((plan) => plan.open > 0).map((plan) => plan.name));\n        hiddenCompletedPlans = progress.plans.length - activePlanIds.size;\n        scopedSlices = normalized.slices.filter((slice) => activePlanIds.has(slice.plan));\n        scopeLabel = activePlanIds.size > 0\n            ? \"All active plans (\" + String(activePlanIds.size) + \" open)\"\n            : \"No active plans\";\n    }\n    else {\n        scopedSlices = normalized.slices;\n        scopeLabel = progress.summary.allOptionLabel;\n    }\n    const refs = scopedSlices.map((slice) => slice.ref);\n    const scopedSet = new Set(refs);\n    const forward = new Map(refs.map((ref) => [ref, new Set()]));\n    const reverse = new Map(refs.map((ref) => [ref, new Set()]));\n    const edges = [];\n    const externalDepsByRef = new Map();\n    for (const slice of scopedSlices) {\n        const external = [];\n        for (const dep of slice.dependsOn) {\n            if (!dep.target)\n                continue;\n            if (scopedSet.has(dep.target)) {\n                if (!reverse.get(slice.ref)?.has(dep.target)) {\n                    forward.get(dep.target)?.add(slice.ref);\n                    reverse.get(slice.ref)?.add(dep.target);\n                    edges.push({ from: dep.target, to: slice.ref, resolved: dep.resolved });\n                }\n            }\n            else {\n                const targetSlice = byRef.get(dep.target);\n                external.push({\n                    target: dep.target,\n                    plan: targetSlice?.plan ?? dep.target.split(\"/\")[0] ?? \"\",\n                    planTitle: targetSlice ? (nonempty(planTitles.get(targetSlice.plan)) ?? targetSlice.plan) : \"\",\n                    title: targetSlice?.title ?? \"\",\n                    resolved: dep.resolved,\n                });\n            }\n        }\n        if (external.length > 0)\n            externalDepsByRef.set(slice.ref, external);\n    }\n    // Collapse cycles via Kosaraju SCC so depth assignment always terminates cleanly.\n    const owner = new Map();\n    const components = [];\n    for (const ref of finishOrder(refs, forward).reverse()) {\n        if (owner.has(ref))\n            continue;\n        const members = [ref];\n        const index = components.length;\n        components.push({ members, depth: 0 });\n        owner.set(ref, index);\n        for (const member of members) {\n            for (const prior of reverse.get(member) ?? []) {\n                if (owner.has(prior))\n                    continue;\n                owner.set(prior, index);\n                members.push(prior);\n            }\n        }\n    }\n    const cycles = [];\n    for (const [index, { members, depth }] of components.entries()) {\n        if (members.length > 1 || members.some(member => forward.get(member)?.has(member)))\n            cycles.push(members);\n        for (const ref of members) {\n            for (const next of forward.get(ref) ?? []) {\n                const target = owner.get(next);\n                const component = target === undefined ? undefined : components[target];\n                if (component && target !== index)\n                    component.depth = Math.max(component.depth, depth + 1);\n            }\n        }\n    }\n    const columns = [];\n    const independent = [];\n    const connected = new Set();\n    for (const slice of scopedSlices) {\n        const ref = slice.ref;\n        if (reverse.get(ref)?.size === 0 && forward.get(ref)?.size === 0) {\n            independent.push(ref);\n        }\n        else {\n            connected.add(ref);\n            const index = owner.get(ref);\n            const depth = index === undefined ? undefined : components[index]?.depth;\n            if (depth === undefined)\n                continue;\n            columns[depth] ??= [];\n            columns[depth].push(ref);\n        }\n    }\n    return {\n        planFilter: activePlan,\n        openOnly: openOnly,\n        scopeLabel,\n        hiddenCompletedPlans,\n        slices: scopedSlices,\n        scopedSet,\n        connected,\n        columns,\n        independent,\n        edges,\n        cycles,\n        externalDepsByRef,\n    };\n}\n/** Compute full transitive upstream and downstream dependency chains for a selected slice. */\nexport function computeDependencyChain(edges, selectedRef) {\n    const upstream = new Set();\n    const downstream = new Set();\n    const upstreamEdges = new Set();\n    const downstreamEdges = new Set();\n    if (!selectedRef) {\n        return {\n            selected: null,\n            upstream,\n            downstream,\n            chain: new Set(),\n            edges: new Set(),\n            upstreamEdges,\n            downstreamEdges,\n        };\n    }\n    const incoming = new Map();\n    const outgoing = new Map();\n    for (const edge of edges) {\n        if (!edge.from || !edge.to)\n            continue;\n        if (!incoming.has(edge.to))\n            incoming.set(edge.to, []);\n        incoming.get(edge.to)?.push(edge);\n        if (!outgoing.has(edge.from))\n            outgoing.set(edge.from, []);\n        outgoing.get(edge.from)?.push(edge);\n    }\n    const upVisited = new Set([selectedRef]);\n    const upQueue = [selectedRef];\n    while (upQueue.length) {\n        const current = upQueue.shift();\n        for (const edge of (current === undefined ? [] : incoming.get(current)) ?? []) {\n            upstreamEdges.add(edge.from + \"->\" + edge.to);\n            if (!upVisited.has(edge.from)) {\n                upVisited.add(edge.from);\n                upstream.add(edge.from);\n                upQueue.push(edge.from);\n            }\n        }\n    }\n    const downVisited = new Set([selectedRef]);\n    const downQueue = [selectedRef];\n    while (downQueue.length) {\n        const current = downQueue.shift();\n        for (const edge of (current === undefined ? [] : outgoing.get(current)) ?? []) {\n            downstreamEdges.add(edge.from + \"->\" + edge.to);\n            if (!downVisited.has(edge.to)) {\n                downVisited.add(edge.to);\n                downstream.add(edge.to);\n                downQueue.push(edge.to);\n            }\n        }\n    }\n    const chain = new Set([selectedRef, ...upstream, ...downstream]);\n    const chainEdges = new Set([...upstreamEdges, ...downstreamEdges]);\n    return {\n        selected: selectedRef,\n        upstream,\n        downstream,\n        chain,\n        edges: chainEdges,\n        upstreamEdges,\n        downstreamEdges,\n    };\n}\nfunction normalizeViewMode(mode) {\n    if (typeof mode !== \"string\")\n        return null;\n    const lower = mode.trim().toLowerCase();\n    return VALID_VIEWS.has(lower) ? lower : null;\n}\nfunction isNarrowViewport() {\n    return typeof globalThis.matchMedia === \"function\" && globalThis.matchMedia(\"(max-width: 820px)\").matches;\n}\n/** Mount the Study 02 plan-isolated List, Board, and Graph slice explorer. */\nexport function mountSliceView(root, initialSnapshot, initialOptions = {}) {\n    const doc = initialOptions.document ?? root.ownerDocument;\n    let currentOptions = { ...initialOptions };\n    let snapshot = normalizeSliceSnapshot(initialSnapshot);\n    let byRef = new Map();\n    let planNames = new Map();\n    let dependents = new Map();\n    let cycleByRef = new Map();\n    let planProgress = computePlanProgress(snapshot);\n    function reindexSnapshot(nextSnap) {\n        snapshot = normalizeSliceSnapshot(nextSnap);\n        byRef = new Map(snapshot.slices.map((slice) => [slice.ref, slice]));\n        planNames = new Map(snapshot.plans.map(({ name, title }) => [name, title]));\n        dependents = new Map(snapshot.slices.map(({ ref }) => [ref, []]));\n        for (const slice of snapshot.slices) {\n            for (const dep of slice.dependsOn) {\n                if (!dep.target || !dependents.has(dep.target))\n                    continue;\n                const list = dependents.get(dep.target);\n                if (list && !list.some((edge) => edge.to === slice.ref)) {\n                    list.push({ from: dep.target, to: slice.ref, resolved: dep.resolved });\n                }\n            }\n        }\n        cycleByRef = new Map(snapshot.graph.cycles.flatMap((cycle) => cycle.map((ref) => [ref, cycle])));\n        planProgress = computePlanProgress(snapshot);\n    }\n    reindexSnapshot(initialSnapshot);\n    let lastOptionOpenOnly = typeof currentOptions.openOnly === \"boolean\" ? currentOptions.openOnly : undefined;\n    let view = \"list\";\n    let planFilter = typeof currentOptions.planFilter === \"string\" ? (currentOptions.planFilter || \"all\") : \"all\";\n    let openOnly = lastOptionOpenOnly ?? true;\n    let boardMergedExpanded = !openOnly;\n    let statusFilter = \"all\";\n    let searchQuery = \"\";\n    let selected = null;\n    let standaloneSheetOpen = false;\n    let sliceNodes = new Map();\n    let graphState = null;\n    let edgeNodes = [];\n    let restoreToken = 0;\n    let pendingRafId = null;\n    function isPlanControlled() {\n        return typeof currentOptions.planFilter === \"string\";\n    }\n    function isOpenOnlyControlled() {\n        return typeof currentOptions.openOnly === \"boolean\";\n    }\n    function cancelPendingRestore() {\n        restoreToken += 1;\n        if (pendingRafId !== null && typeof globalThis.cancelAnimationFrame === \"function\") {\n            globalThis.cancelAnimationFrame(pendingRafId);\n            pendingRafId = null;\n        }\n    }\n    function pickDefaultSelection() {\n        const filtered = filterSlices(snapshot, { planFilter, openOnly, statusFilter, query: searchQuery });\n        const pool = filtered.slices.length ? filtered.slices\n            : filtered.planScoped.length ? filtered.planScoped\n                : snapshot.slices;\n        const candidate = pool.find((slice) => slice.state === \"in progress\")\n            ?? pool.find((slice) => slice.state === \"authorized\" && !slice.ready)\n            ?? pool.find((slice) => slice.state === \"authorized\")\n            ?? pool[0];\n        return candidate?.ref ?? null;\n    }\n    selected = pickDefaultSelection();\n    function make(tag, attributes = {}, text) {\n        const node = doc.createElement(tag);\n        for (const [name, value] of Object.entries(attributes)) {\n            if (value === undefined || value === null || name.toLowerCase() === \"style\")\n                continue;\n            node.setAttribute(name, String(value));\n        }\n        if (text !== undefined)\n            node.textContent = text;\n        return node;\n    }\n    function svgShape(tag, attributes = {}) {\n        const node = doc.createElementNS(\"http://www.w3.org/2000/svg\", tag);\n        for (const [name, value] of Object.entries(attributes)) {\n            if (value === undefined || value === null || name.toLowerCase() === \"style\")\n                continue;\n            node.setAttribute(name, String(value));\n        }\n        return node;\n    }\n    function button(text, attributes, action) {\n        const node = make(\"button\", { type: \"button\", ...attributes }, text);\n        if (action)\n            node.addEventListener(\"click\", action);\n        return node;\n    }\n    function externalLink(value, label) {\n        try {\n            const url = new URL(value);\n            if (url.origin !== \"https://github.com\" || url.username || url.password)\n                return label;\n            return make(\"a\", { href: url.href, target: \"_blank\", rel: \"noopener noreferrer\" }, label);\n        }\n        catch {\n            return label;\n        }\n    }\n    function countWord(number, word) {\n        return String(number) + \" \" + word + (number === 1 ? \"\" : \"s\");\n    }\n    function createTagNode(slice) {\n        const { label, toneClass } = describeSliceTag(slice);\n        return make(\"span\", { class: \"tag \" + toneClass }, label);\n    }\n    // Persistent DOM skeleton so in-place update() preserves search focus and scroll.\n    root.classList.add(\"upshot-slices\");\n    root.addEventListener(\"pointerdown\", cancelPendingRestore);\n    root.addEventListener(\"keydown\", (event) => {\n        cancelPendingRestore();\n        if (event.key === \"Escape\" && standaloneSheetOpen && !currentOptions.inspectorEl) {\n            closeStandaloneSheet();\n        }\n    });\n    const header = make(\"header\", { class: \"header\" });\n    const headerTitle = make(\"div\", { class: \"header-title\" });\n    const heading = make(\"h2\", {}, \"Slices\");\n    const counts = make(\"p\", { class: \"dim\" });\n    headerTitle.append(heading, counts);\n    const headerControls = make(\"div\", { class: \"header-controls\" });\n    const planWrap = make(\"div\", { class: \"sel-wrap slice-plan-wrap\" });\n    const planLabel = make(\"label\", { for: \"slice-plan-sel\" }, \"Plan\");\n    const planSelect = make(\"select\", { id: \"slice-plan-sel\", \"aria-label\": \"Filter by plan\" });\n    planSelect.addEventListener(\"change\", () => {\n        const nextPlan = planSelect.value || \"all\";\n        planFilter = nextPlan;\n        standaloneSheetOpen = false;\n        renderAll();\n    });\n    planWrap.append(planLabel, planSelect);\n    const modes = make(\"div\", { class: \"seg views\", role: \"group\", \"aria-label\": \"Slice view\" });\n    const views = [[\"list\", \"List\"], [\"board\", \"Board\"], [\"graph\", \"Graph\"]];\n    for (const [modeKey, modeLabel] of views) {\n        modes.append(button(modeLabel, { \"data-mode\": modeKey }, () => {\n            if (view === modeKey)\n                return;\n            view = modeKey;\n            standaloneSheetOpen = false;\n            renderAll();\n        }));\n    }\n    const standaloneScope = make(\"div\", { class: \"chips slice-scope-chips\", role: \"group\", \"aria-label\": \"Slice scope\" });\n    const scopeOpenBtn = button(\"Open only\", { class: \"chip\", \"data-scope\": \"open\" }, () => {\n        if (openOnly)\n            return;\n        openOnly = true;\n        boardMergedExpanded = false;\n        if (statusFilter === \"merged\")\n            statusFilter = \"all\";\n        renderAll();\n    });\n    const scopeAllBtn = button(\"Include merged\", { class: \"chip\", \"data-scope\": \"all\" }, () => {\n        if (!openOnly)\n            return;\n        openOnly = false;\n        boardMergedExpanded = true;\n        renderAll();\n    });\n    standaloneScope.append(scopeOpenBtn, scopeAllBtn);\n    headerControls.append(planWrap, modes, standaloneScope);\n    header.append(headerTitle, headerControls);\n    const notices = make(\"div\", { class: \"slice-notices\" });\n    // Persistent compact toolbar (status chips + quick search).\n    const toolbar = make(\"div\", { class: \"slice-toolbar\" });\n    const statusChipsEl = make(\"div\", { class: \"chips slice-status-chips\", role: \"group\", \"aria-label\": \"Filter by status\" });\n    const searchWrap = make(\"div\", { class: \"slice-search-wrap\" });\n    const searchInput = make(\"input\", {\n        type: \"search\",\n        class: \"slice-search\",\n        placeholder: \"Search ref, title, or summary…\",\n        \"aria-label\": \"Search slices\",\n        autocapitalize: \"none\",\n        autocorrect: \"off\",\n        spellcheck: \"false\",\n        enterkeyhint: \"search\",\n    });\n    const searchClearBtn = button(\"×\", {\n        class: \"slice-search-clear\",\n        \"aria-label\": \"Clear search\",\n        title: \"Clear search\",\n    }, () => {\n        if (!searchQuery)\n            return;\n        searchQuery = \"\";\n        searchInput.value = \"\";\n        syncSearchClear();\n        renderWorkspace({ preserveFocus: false });\n        focusNoScroll(searchInput);\n    });\n    searchClearBtn.hidden = true;\n    function syncSearchClear() {\n        searchClearBtn.hidden = !searchQuery;\n    }\n    searchInput.addEventListener(\"input\", () => {\n        searchQuery = searchInput.value;\n        syncSearchClear();\n        renderWorkspace();\n    });\n    searchInput.addEventListener(\"keydown\", (event) => {\n        if (event.key === \"Escape\" && searchQuery) {\n            searchQuery = \"\";\n            searchInput.value = \"\";\n            syncSearchClear();\n            renderWorkspace();\n        }\n    });\n    searchWrap.append(searchInput, searchClearBtn);\n    toolbar.append(statusChipsEl, searchWrap);\n    const layout = make(\"div\", { class: \"slice-layout\" });\n    const mainSurface = make(\"div\", { class: \"slice-surface\" });\n    const workspace = make(\"div\", { class: \"slice-workspace\" });\n    mainSurface.append(toolbar, workspace);\n    const standaloneBackdrop = make(\"div\", {\n        class: \"slice-sheet-backdrop\",\n        \"aria-hidden\": \"true\",\n    });\n    const standaloneSheet = make(\"div\", { class: \"slice-inspector-sheet\" });\n    const standaloneSheetHandle = make(\"span\", { class: \"slice-sheet-handle\", \"aria-hidden\": \"true\" });\n    const standaloneSheetTitle = make(\"span\", { class: \"slice-sheet-title\" }, \"Slice details\");\n    const standaloneCloseBtn = button(\"Close ×\", {\n        class: \"slice-sheet-close\",\n        \"aria-label\": \"Close slice details\",\n    }, () => closeStandaloneSheet());\n    const standaloneSheetRow = make(\"div\", { class: \"slice-sheet-bar-row\" });\n    standaloneSheetRow.append(standaloneSheetTitle, standaloneCloseBtn);\n    const standaloneSheetBar = make(\"div\", { class: \"slice-sheet-bar\" });\n    standaloneSheetBar.append(standaloneSheetHandle, standaloneSheetRow);\n    const standaloneInspector = make(\"aside\", {\n        class: \"inspector slice-inspector\",\n        \"aria-label\": \"Selected slice details\",\n    });\n    standaloneInspector.addEventListener(\"pointerdown\", cancelPendingRestore);\n    standaloneInspector.addEventListener(\"keydown\", cancelPendingRestore);\n    standaloneSheet.append(standaloneSheetBar, standaloneInspector);\n    standaloneBackdrop.addEventListener(\"click\", () => closeStandaloneSheet());\n    function syncStandaloneSheet() {\n        const open = standaloneSheetOpen && !currentOptions.inspectorEl;\n        standaloneSheet.classList.toggle(\"mobile-inspector-open\", open);\n        standaloneBackdrop.classList.toggle(\"mobile-inspector-open\", open);\n    }\n    function openStandaloneSheet() {\n        if (currentOptions.inspectorEl)\n            return;\n        standaloneSheetOpen = true;\n        standaloneInspector.scrollTop = 0;\n        syncStandaloneSheet();\n    }\n    function closeStandaloneSheet() {\n        if (!standaloneSheetOpen)\n            return;\n        standaloneSheetOpen = false;\n        syncStandaloneSheet();\n    }\n    layout.append(mainSurface);\n    root.replaceChildren(header, notices, layout);\n    function getInspectorTarget() {\n        return currentOptions.inspectorEl ?? standaloneInspector;\n    }\n    function syncLayoutChrome() {\n        const externalInspector = Boolean(currentOptions.inspectorEl);\n        layout.classList.toggle(\"slice-split\", !externalInspector);\n        if (externalInspector) {\n            standaloneSheetOpen = false;\n            if (standaloneBackdrop.parentNode === layout)\n                standaloneBackdrop.remove();\n            if (standaloneSheet.parentNode === layout)\n                standaloneSheet.remove();\n        }\n        else {\n            if (standaloneBackdrop.parentNode !== layout)\n                layout.append(standaloneBackdrop);\n            if (standaloneSheet.parentNode !== layout)\n                layout.append(standaloneSheet);\n        }\n        syncStandaloneSheet();\n        const controlledPlan = isPlanControlled();\n        planWrap.hidden = controlledPlan || planProgress.plans.length === 0;\n        const controlledOpenOnly = isOpenOnlyControlled();\n        standaloneScope.hidden = controlledOpenOnly;\n    }\n    function renderHeader() {\n        counts.textContent = [\n            countWord(planProgress.summary.totalPlans, \"plan\"),\n            countWord(planProgress.summary.total, \"slice\"),\n            String(planProgress.summary.inProgress) + \" in progress\",\n            String(planProgress.summary.blocked) + \" blocked\",\n        ].join(\" · \");\n        planSelect.replaceChildren();\n        const allOpt = make(\"option\", { value: \"all\" }, planProgress.summary.allOptionLabel);\n        if (planFilter === \"all\")\n            allOpt.selected = true;\n        planSelect.append(allOpt);\n        for (const plan of planProgress.plans) {\n            const opt = make(\"option\", { value: plan.name }, plan.optionLabel);\n            if (plan.name === planFilter)\n                opt.selected = true;\n            planSelect.append(opt);\n        }\n        planSelect.value = planFilter;\n        for (const control of modes.children) {\n            control.setAttribute(\"aria-pressed\", String(control.getAttribute(\"data-mode\") === view));\n        }\n        scopeOpenBtn.setAttribute(\"aria-pressed\", String(openOnly));\n        scopeAllBtn.setAttribute(\"aria-pressed\", String(!openOnly));\n    }\n    function renderNotices() {\n        notices.replaceChildren();\n        if (!snapshot.problems.length)\n            return;\n        const notice = make(\"details\", { class: \"panel notice\" });\n        const list = make(\"ul\", { class: \"notice-list\" });\n        for (const problem of snapshot.problems) {\n            list.append(make(\"li\", {}, problem));\n        }\n        notice.append(make(\"summary\", {}, countWord(snapshot.problems.length, \"plan issue\")), list);\n        notices.append(notice);\n    }\n    function renderStatusChips(filtered) {\n        statusChipsEl.replaceChildren();\n        if (view !== \"list\") {\n            statusChipsEl.hidden = true;\n            return;\n        }\n        statusChipsEl.hidden = false;\n        for (const chip of filtered.chips) {\n            const node = button(chip.label + \" \" + String(chip.count), {\n                class: \"chip\",\n                \"data-filter\": chip.key,\n                \"aria-pressed\": String(filtered.statusFilter === chip.key),\n            }, () => {\n                if (statusFilter === chip.key)\n                    return;\n                statusFilter = chip.key;\n                renderWorkspace();\n            });\n            statusChipsEl.append(node);\n        }\n    }\n    function focusNoScroll(node) {\n        const focus = node && 'focus' in node ? node.focus : undefined;\n        if (typeof focus !== 'function')\n            return;\n        try {\n            Reflect.apply(focus, node, [{ preventScroll: true }]);\n        }\n        catch {\n            Reflect.apply(focus, node, []);\n        }\n    }\n    function focusInspector() {\n        cancelPendingRestore();\n        focusNoScroll(getInspectorTarget().querySelector(\".insp-title\"));\n    }\n    function selectInternal(ref, { jump = false, notify = false, fromInspector = false } = {}) {\n        const slice = byRef.get(ref);\n        if (!slice)\n            return false;\n        const planControlled = isPlanControlled();\n        const openOnlyControlled = isOpenOnlyControlled();\n        const canRevealMerged = !openOnlyControlled || (!fromInspector && jump);\n        const canSwitchPlan = !planControlled;\n        let needsRender = false;\n        if (slice.state === \"merged\") {\n            if (openOnly && canRevealMerged) {\n                openOnly = false;\n                needsRender = true;\n            }\n            if (!boardMergedExpanded && (!openOnly || canRevealMerged)) {\n                boardMergedExpanded = true;\n                needsRender = true;\n            }\n        }\n        if (planFilter !== \"all\" && slice.plan !== planFilter && canSwitchPlan) {\n            planFilter = slice.plan;\n            needsRender = true;\n        }\n        const hiddenByControlledFilter = (planFilter !== \"all\" && slice.plan !== planFilter)\n            || (openOnly && slice.state === \"merged\");\n        if (!hiddenByControlledFilter) {\n            if (statusFilter !== \"all\" && !matchesStatusFilter(slice, statusFilter)) {\n                statusFilter = \"all\";\n                needsRender = true;\n            }\n            if (searchQuery && !matchesSliceQuery(slice, searchQuery, planNames.get(slice.plan))) {\n                searchQuery = \"\";\n                searchInput.value = \"\";\n                syncSearchClear();\n                needsRender = true;\n            }\n        }\n        selected = ref;\n        if (needsRender) {\n            renderAll({ preserveFocus: !jump });\n        }\n        else {\n            applySelectionHighlights();\n            renderInspector();\n        }\n        if (notify && typeof currentOptions.onSelect === \"function\") {\n            currentOptions.onSelect(ref);\n        }\n        if (notify && !currentOptions.inspectorEl) {\n            openStandaloneSheet();\n        }\n        if (jump)\n            focusInspector();\n        return true;\n    }\n    function renderPlanHeader(planMeta) {\n        const hdr = make(\"div\", { class: \"plan-hdr\" });\n        hdr.append(make(\"strong\", {}, planMeta.title));\n        const prog = make(\"span\", { class: \"plan-prog\" });\n        prog.append(make(\"span\", {}, String(planMeta.merged) + \"/\" + String(planMeta.total) + \" merged\"));\n        if (planMeta.inProgress > 0) {\n            prog.append(make(\"span\", { class: \"plan-prog-active\" }, \"· \" + String(planMeta.inProgress) + \" in progress\"));\n        }\n        const bar = make(\"span\", { class: \"prog-bar\", \"aria-hidden\": \"true\" });\n        const fill = make(\"i\");\n        fill.style.setProperty(\"--w\", String(planMeta.pct) + \"%\");\n        bar.append(fill);\n        prog.append(bar);\n        hdr.append(prog);\n        return hdr;\n    }\n    function renderSliceRow(slice) {\n        const node = button(undefined, {\n            class: \"slice-row\",\n            \"data-ref\": slice.ref,\n            \"data-slice\": slice.ref,\n            \"data-state\": slice.state,\n            \"aria-pressed\": String(slice.ref === selected),\n            title: slice.title,\n        }, () => selectInternal(slice.ref, { jump: isNarrowViewport(), notify: true }));\n        const textCol = make(\"span\", { class: \"slice-row-main\" });\n        textCol.append(make(\"span\", { class: \"ref\" }, slice.ref), make(\"span\", { class: \"stitle\" }, slice.title));\n        node.append(textCol, createTagNode(slice));\n        sliceNodes.set(slice.ref, node);\n        return node;\n    }\n    function renderBoardCard(slice, showTag = false) {\n        const node = button(undefined, {\n            class: \"card\",\n            \"data-ref\": slice.ref,\n            \"data-slice\": slice.ref,\n            \"data-state\": slice.state,\n            \"aria-pressed\": String(slice.ref === selected),\n            title: slice.title,\n        }, () => selectInternal(slice.ref, { jump: isNarrowViewport(), notify: true }));\n        node.append(make(\"span\", { class: \"ref\" }, slice.ref), make(\"span\", { class: \"stitle\" }, slice.title));\n        if (showTag || slice.state === \"authorized\" || ARCHIVED_STATES.has(slice.state)) {\n            const tagRow = make(\"div\", { class: \"card-tags\" });\n            tagRow.append(createTagNode(slice));\n            node.append(tagRow);\n        }\n        sliceNodes.set(slice.ref, node);\n        return node;\n    }\n    function renderListView(filtered) {\n        const container = make(\"div\", { class: \"list-view\" });\n        const grouped = new Map();\n        for (const slice of filtered.slices) {\n            if (!grouped.has(slice.plan))\n                grouped.set(slice.plan, []);\n            grouped.get(slice.plan)?.push(slice);\n        }\n        for (const planMeta of planProgress.plans) {\n            const list = grouped.get(planMeta.name);\n            if (!list?.length)\n                continue;\n            const group = make(\"section\", { class: \"plan-group\" });\n            group.append(renderPlanHeader(planMeta));\n            for (const slice of list)\n                group.append(renderSliceRow(slice));\n            container.append(group);\n        }\n        if (!filtered.slices.length) {\n            const empty = make(\"div\", { class: \"slice-empty\", role: \"status\" });\n            if (openOnly && filtered.mergedCount > 0 && !searchQuery) {\n                empty.append(make(\"p\", { class: \"dim\" }, \"All \" + String(filtered.mergedCount) + \" slices in this view are merged.\"));\n                if (isOpenOnlyControlled()) {\n                    empty.append(make(\"p\", { class: \"dim\" }, \"Switch to Include merged above to view them.\"));\n                }\n                else {\n                    empty.append(button(\"Include merged (\" + String(filtered.mergedCount) + \")\", { class: \"slice-action-btn\" }, () => {\n                        openOnly = false;\n                        boardMergedExpanded = true;\n                        renderAll();\n                    }));\n                }\n            }\n            else {\n                empty.append(make(\"p\", { class: \"dim\" }, \"No slices match this filter.\"));\n            }\n            container.append(empty);\n        }\n        return container;\n    }\n    function renderBoardView() {\n        const model = groupBoardLanes(snapshot, {\n            planFilter,\n            openOnly,\n            query: searchQuery,\n            mergedExpanded: boardMergedExpanded,\n        });\n        const wrap = make(\"div\", { class: \"board-view\" });\n        const board = make(\"div\", {\n            class: model.lanes.length > 3 ? \"board has-archived\" : \"board\",\n        });\n        for (const lane of model.lanes) {\n            const section = make(\"section\", { class: \"lane\", \"data-lane\": lane.id, \"data-tone\": lane.tone });\n            const headerRow = make(\"div\", { class: \"lane-h\" });\n            headerRow.append(make(\"span\", { class: \"lane-title\" }, lane.label), make(\"span\", { class: \"lane-count\" }, String(lane.slices.length)));\n            const list = make(\"div\", { class: \"lane-list\", \"data-lane\": lane.id });\n            if (lane.slices.length) {\n                for (const slice of lane.slices)\n                    list.append(renderBoardCard(slice));\n            }\n            else {\n                list.append(make(\"span\", { class: \"lane-empty\" }, \"None\"));\n            }\n            section.append(headerRow, list);\n            board.append(section);\n        }\n        wrap.append(board);\n        if (model.merged.totalInPlan > 0) {\n            const bannerCount = searchQuery\n                ? String(model.merged.count) + \"/\" + String(model.merged.totalInPlan)\n                : String(model.merged.count);\n            const bannerText = model.merged.expanded\n                ? \"Merged (\" + bannerCount + \")\"\n                : \"Merged (\" + bannerCount + \") collapsed — keeps lanes & sticky inspector crisp\";\n            const toggleText = model.merged.expanded ? \"Hide merged ▾\" : \"Show merged ▸\";\n            const banner = button(undefined, {\n                class: \"merged-banner\",\n                \"aria-expanded\": String(model.merged.expanded),\n                \"data-toggle-merged\": \"1\",\n            }, () => {\n                boardMergedExpanded = !boardMergedExpanded;\n                renderWorkspace();\n            });\n            banner.append(make(\"span\", {}, bannerText), make(\"span\", { class: \"merged-toggle\" }, toggleText));\n            wrap.append(banner);\n            if (model.merged.expanded) {\n                const mergedSection = make(\"section\", {\n                    class: \"lane merged-lane\",\n                    \"data-lane\": \"merged\",\n                    \"data-tone\": \"sky\",\n                });\n                const mergedList = make(\"div\", { class: \"lane-list merged-grid\", \"data-lane\": \"merged\" });\n                if (model.merged.slices.length) {\n                    for (const slice of model.merged.slices)\n                        mergedList.append(renderBoardCard(slice, true));\n                }\n                else {\n                    mergedList.append(make(\"span\", { class: \"lane-empty\" }, \"No merged slices match this search.\"));\n                }\n                mergedSection.append(mergedList);\n                wrap.append(mergedSection);\n            }\n        }\n        return wrap;\n    }\n    function renderGraphNode(slice, externalDeps, isSearchMatch) {\n        const classes = [\"g-node\"];\n        if (slice.state === \"merged\")\n            classes.push(\"merged\");\n        if (isSearchMatch)\n            classes.push(\"search-match\");\n        const node = button(undefined, {\n            class: classes.join(\" \"),\n            \"data-ref\": slice.ref,\n            \"data-slice\": slice.ref,\n            \"data-state\": slice.state,\n            \"aria-pressed\": String(slice.ref === selected),\n            title: slice.title,\n        }, () => selectInternal(slice.ref, { jump: isNarrowViewport(), notify: true }));\n        node.append(make(\"span\", { class: \"ref\" }, slice.ref), make(\"span\", { class: \"stitle\" }, slice.title));\n        const metaRow = make(\"div\", { class: \"g-node-meta\" });\n        metaRow.append(createTagNode(slice));\n        if (externalDeps?.length) {\n            for (const ext of externalDeps) {\n                const badge = make(\"span\", {\n                    class: \"ext-badge \" + (ext.resolved ? \"ext-resolved\" : \"ext-waiting\"),\n                    title: \"External prerequisite: \" + ext.target + (ext.resolved ? \" (Merged)\" : \" (Waiting)\"),\n                }, \"↗ \" + ext.target);\n                metaRow.append(badge);\n            }\n        }\n        node.append(metaRow);\n        sliceNodes.set(slice.ref, node);\n        return node;\n    }\n    function drawGraphEdges(image, edges, positions, width, height) {\n        for (const edge of edges) {\n            const source = positions.get(edge.from);\n            const target = positions.get(edge.to);\n            if (!source || !target)\n                continue;\n            const start = source.x + width;\n            const y = source.y + height / 2;\n            const ahead = target.x > source.x;\n            const end = ahead ? target.x : target.x + width;\n            const targetY = target.y + height / 2;\n            const bend = ahead ? (start + end) / 2 : start + 30;\n            const endY = edge.from === edge.to ? targetY + 20 : targetY;\n            const tip = ahead ? end - 8 : end + 8;\n            const group = svgShape(\"g\", {\n                class: edge.resolved ? \"edge\" : \"edge waiting\",\n                \"data-edge\": edge.from + \"->\" + edge.to,\n            });\n            group.append(svgShape(\"path\", {\n                d: `M${String(start)} ${String(y)} C${String(bend)} ${String(y)} ${String(bend)} ${String(endY)} ${String(tip)} ${String(endY)}`,\n            }), svgShape(\"polygon\", {\n                points: `${String(end)},${String(endY)} ${String(tip)},${String(endY - 5)} ${String(tip)},${String(endY + 5)}`,\n            }));\n            image.append(group);\n            edgeNodes.push([edge, group]);\n        }\n    }\n    function renderGraphView() {\n        graphState = buildScopedGraph(snapshot, { planFilter, openOnly });\n        const wrap = make(\"div\", { class: \"graph-wrap\" });\n        const bar = make(\"div\", { class: \"graph-bar\" });\n        const scopeEl = make(\"span\", { class: \"graph-scope\" }, \"Scoped to: \");\n        scopeEl.append(make(\"strong\", {}, graphState.scopeLabel));\n        if (graphState.hiddenCompletedPlans > 0) {\n            scopeEl.append(make(\"span\", { class: \"graph-note\" }, \" · \" + countWord(graphState.hiddenCompletedPlans, \"completed plan\") + \" hidden\"));\n        }\n        const legend = make(\"span\", { class: \"graph-legend\" });\n        const mergedLeg = make(\"span\", { class: \"graph-legend-item\" });\n        mergedLeg.append(make(\"i\", { class: \"graph-leg-line\", \"aria-hidden\": \"true\" }), \"Merged prereq\");\n        const waitLeg = make(\"span\", { class: \"graph-legend-item\" });\n        waitLeg.append(make(\"i\", { class: \"graph-leg-line dash\", \"aria-hidden\": \"true\" }), \"Waiting\");\n        legend.append(mergedLeg, waitLeg);\n        bar.append(scopeEl, legend);\n        wrap.append(bar);\n        if (!graphState.slices.length) {\n            const empty = make(\"div\", { class: \"slice-empty\", role: \"status\" });\n            if (openOnly && snapshot.slices.length > 0) {\n                empty.append(make(\"p\", { class: \"dim\" }, \"No active plans to graph in Open-only mode.\"));\n                if (isOpenOnlyControlled()) {\n                    empty.append(make(\"p\", { class: \"dim\" }, \"Switch to Include merged above to view completed plans.\"));\n                }\n                else {\n                    empty.append(button(\"Include merged plans\", { class: \"slice-action-btn\" }, () => {\n                        openOnly = false;\n                        boardMergedExpanded = true;\n                        renderAll();\n                    }));\n                }\n            }\n            else {\n                empty.append(make(\"p\", { class: \"dim\" }, \"No slices in this plan scope.\"));\n            }\n            wrap.append(empty);\n            return wrap;\n        }\n        const hasQuery = Boolean(searchQuery.trim());\n        const matchingRefs = new Set(graphState.slices\n            .filter((slice) => matchesSliceQuery(slice, searchQuery, planNames.get(slice.plan)))\n            .map((slice) => slice.ref));\n        if (hasQuery) {\n            scopeEl.append(make(\"span\", { class: \"graph-note\" }, \" · \" + (matchingRefs.size ? countWord(matchingRefs.size, \"match\").replace(\"matchs\", \"matches\") : \"No matches\")));\n        }\n        if (graphState.columns.length) {\n            const hasExternal = graphState.externalDepsByRef.size > 0;\n            const width = 196;\n            const height = hasExternal ? 104 : 90;\n            const gapX = 52;\n            const gapY = 12;\n            const viewport = make(\"div\", {\n                class: \"viewport\",\n                tabindex: \"0\",\n                role: \"region\",\n                \"aria-label\": \"Dependency graph\",\n            });\n            const chart = make(\"div\", { class: \"graph\" });\n            const positions = new Map();\n            const rows = Math.max(...graphState.columns.map((col) => col.length));\n            chart.style.gridTemplateColumns = \"repeat(\" + String(graphState.columns.length) + \", \" + String(width) + \"px)\";\n            chart.style.gridAutoRows = String(height) + \"px\";\n            chart.style.gap = String(gapY) + \"px \" + String(gapX) + \"px\";\n            chart.style.paddingRight = String(gapX / 2) + \"px\";\n            const image = svgShape(\"svg\", {\n                class: \"graph-svg\",\n                width: graphState.columns.length * (width + gapX) - gapX / 2,\n                height: rows * (height + gapY) - gapY,\n                \"aria-hidden\": \"true\",\n            });\n            chart.append(image);\n            graphState.columns.forEach((column, colIdx) => {\n                column.forEach((ref, rowIdx) => {\n                    const slice = byRef.get(ref);\n                    if (!slice)\n                        return;\n                    const node = renderGraphNode(slice, graphState?.externalDepsByRef.get(ref), hasQuery && matchingRefs.has(ref));\n                    positions.set(ref, { x: colIdx * (width + gapX), y: rowIdx * (height + gapY) });\n                    node.style.gridArea = String(rowIdx + 1) + \" / \" + String(colIdx + 1);\n                    node.style.height = String(height) + \"px\";\n                    chart.append(node);\n                });\n            });\n            drawGraphEdges(image, graphState.edges, positions, width, height);\n            viewport.append(chart);\n            wrap.append(viewport);\n        }\n        if (graphState.independent.length) {\n            const indHeading = make(\"h3\", { class: \"graph-foot\" }, graphState.columns.length ? \"Independent slices\" : \"Slices in scope (no intra-plan dependencies)\");\n            const grid = make(\"div\", { class: \"independent\" });\n            for (const ref of graphState.independent) {\n                const slice = byRef.get(ref);\n                if (!slice)\n                    continue;\n                grid.append(renderGraphNode(slice, graphState.externalDepsByRef.get(ref), hasQuery && matchingRefs.has(ref)));\n            }\n            wrap.append(indHeading, grid);\n        }\n        return wrap;\n    }\n    function applySelectionHighlights() {\n        for (const [ref, node] of sliceNodes) {\n            node.setAttribute(\"aria-pressed\", String(ref === selected));\n        }\n        if (view !== \"graph\" || !graphState)\n            return;\n        const hasConnectedSelection = Boolean(selected && graphState.connected.has(selected));\n        const hasQuery = Boolean(searchQuery.trim());\n        const chain = hasConnectedSelection\n            ? computeDependencyChain(graphState.edges, selected)\n            : null;\n        for (const [ref, node] of sliceNodes) {\n            if (chain) {\n                const inChain = chain.chain.has(ref);\n                node.classList.toggle(\"chain-upstream\", chain.upstream.has(ref));\n                node.classList.toggle(\"chain-downstream\", chain.downstream.has(ref));\n                node.classList.toggle(\"dimmed\", !inChain);\n            }\n            else {\n                node.classList.remove(\"chain-upstream\", \"chain-downstream\");\n                if (hasQuery) {\n                    node.classList.toggle(\"dimmed\", !node.classList.contains(\"search-match\"));\n                }\n                else {\n                    node.classList.remove(\"dimmed\");\n                }\n            }\n        }\n        for (const [edge, group] of edgeNodes) {\n            const key = edge.from + \"->\" + edge.to;\n            if (chain) {\n                const related = chain.edges.has(key);\n                group.classList.toggle(\"related\", related);\n                group.classList.toggle(\"dimmed\", !related);\n            }\n            else {\n                group.classList.remove(\"related\", \"dimmed\");\n            }\n        }\n    }\n    function addFact(facts, label, value) {\n        const row = make(\"div\", { class: \"fact-row\" });\n        const dt = make(\"dt\", {}, label);\n        const dd = make(\"dd\");\n        if (value !== null)\n            dd.append(value);\n        row.append(dt, dd);\n        facts.append(row);\n    }\n    function renderFactList(values, renderItem) {\n        if (!values.length)\n            return make(\"span\", { class: \"fact-none\" }, \"None\");\n        const list = make(\"ul\", { class: \"fact-list\" });\n        for (const value of values) {\n            const item = make(\"li\", { class: \"fact-item\" });\n            renderItem(item, value);\n            list.append(item);\n        }\n        return list;\n    }\n    function refButton(ref, currentPlan, section = \"\") {\n        const target = byRef.get(ref);\n        const label = target ? ref + \" · \" + target.title : ref;\n        const node = button(label, {\n            class: \"insp-link\",\n            \"data-insp-ref\": ref,\n            \"data-insp-section\": section || undefined,\n        }, () => selectInternal(ref, { jump: true, notify: true, fromInspector: true }));\n        if (target && currentPlan && target.plan !== currentPlan) {\n            node.setAttribute(\"data-cross-plan\", target.plan);\n        }\n        return node;\n    }\n    function renderInspector() {\n        const target = getInspectorTarget();\n        const slice = selected ? byRef.get(selected) : null;\n        if (!slice) {\n            const emptyHead = make(\"div\", { class: \"insp-head\" });\n            emptyHead.append(make(\"span\", {}, \"Slice\"), make(\"span\", { class: \"sticky-tag\" }, \"Sticky\"));\n            target.replaceChildren(emptyHead, make(\"p\", { class: \"insp-desc\" }, \"No slices available in this project.\"));\n            return;\n        }\n        const wrapper = make(\"div\", { class: \"slice-insp\", \"data-state\": slice.state });\n        const head = make(\"div\", { class: \"insp-head\" });\n        head.append(make(\"span\", {}, slice.ref), make(\"span\", { class: \"sticky-tag\" }, \"Sticky\"));\n        const titleNode = make(\"h4\", { class: \"insp-title\", tabindex: \"-1\" }, slice.title);\n        const planTitle = nonempty(planNames.get(slice.plan)) ?? slice.plan;\n        const statusRow = make(\"div\", { class: \"slice-insp-meta\" });\n        statusRow.append(createTagNode(slice), make(\"span\", { class: \"slice-insp-plan\" }, planTitle));\n        wrapper.append(head, titleNode, statusRow);\n        const hiddenByPlan = planFilter !== \"all\" && slice.plan !== planFilter;\n        const hiddenByOpenOnly = openOnly && slice.state === \"merged\" && (view === \"list\"\n            || (view === \"board\" && !boardMergedExpanded)\n            || (view === \"graph\" && (!graphState?.scopedSet.has(slice.ref))));\n        let filterNote = \"\";\n        if (hiddenByPlan && hiddenByOpenOnly) {\n            filterNote = \"In plan \" + planTitle + \" and hidden by current Open only filter (switch Plan and scope filters to view in list/board/graph)\";\n        }\n        else if (hiddenByPlan) {\n            filterNote = \"In plan \" + planTitle + \" (switch Plan filter to view in list/board/graph)\";\n        }\n        else if (hiddenByOpenOnly) {\n            filterNote = \"Hidden by current Open only filter\";\n        }\n        if (filterNote) {\n            wrapper.append(make(\"p\", { class: \"slice-insp-note\", role: \"status\" }, filterNote));\n        }\n        if (slice.summary) {\n            wrapper.append(make(\"p\", { class: \"insp-desc\" }, slice.summary));\n        }\n        const facts = make(\"dl\", { class: \"facts slice-facts\" });\n        addFact(facts, \"Status\", STATE_LABELS.get(slice.state) ?? slice.state);\n        if (slice.state === \"authorized\") {\n            addFact(facts, \"Readiness\", make(\"span\", { class: slice.ready ? \"ready\" : \"waiting\" }, slice.ready ? \"Ready to build\" : \"Blocked\"));\n        }\n        if (slice.authorizedOn)\n            addFact(facts, \"Authorized\", slice.authorizedOn);\n        if (slice.gates)\n            addFact(facts, \"Gates\", slice.gates);\n        if (slice.merge)\n            addFact(facts, \"Merge\", slice.merge);\n        const planValue = slice.planUrl\n            ? externalLink(slice.planUrl, \"Open plan section\")\n            : (slice.path ? slice.path + (slice.anchor ? \"#\" + slice.anchor : \"\") : slice.plan);\n        addFact(facts, \"Plan\", planValue);\n        if (slice.prs.length) {\n            addFact(facts, \"Delivered in\", renderFactList(slice.prs, (item, pr) => {\n                const label = \"PR #\" + String(pr.number);\n                item.append(pr.url ? externalLink(pr.url, label) : label);\n            }));\n        }\n        if (cycleByRef.has(slice.ref)) {\n            addFact(facts, \"Cycle\", renderFactList(cycleByRef.get(slice.ref) ?? [], (item, ref) => {\n                item.append(refButton(ref, slice.plan, \"cycle\"));\n            }));\n        }\n        addFact(facts, \"Depends on\", renderFactList(slice.dependsOn, (item, dependency) => {\n            if (!dependency.target) {\n                item.append(make(\"span\", {}, dependency.text || \"Unresolved\"), make(\"span\", { class: \"fact-status waiting\" }, \"Unresolved\"));\n            }\n            else {\n                item.append(refButton(dependency.target, slice.plan, \"depends\"), make(\"span\", { class: \"fact-status \" + (dependency.resolved ? \"ready\" : \"waiting\") }, dependency.resolved ? \"Merged\" : \"Waiting\"));\n            }\n        }));\n        const depsOut = dependents.get(slice.ref) ?? [];\n        addFact(facts, \"Dependents\", renderFactList(depsOut, (item, edge) => {\n            item.append(refButton(edge.to, slice.plan, \"dependents\"));\n        }));\n        wrapper.append(facts);\n        target.replaceChildren(wrapper);\n    }\n    function isNodeInside(container, target) {\n        if (!container || !target)\n            return false;\n        if (typeof container.contains === \"function\")\n            return container.contains(target);\n        let cursor = target;\n        while (cursor) {\n            if (cursor === container)\n                return true;\n            cursor = cursor.parentNode;\n        }\n        return false;\n    }\n    function canRestoreFocus() {\n        const active = doc.activeElement;\n        if (!active)\n            return true;\n        if (active === doc.body || active === doc.documentElement)\n            return true;\n        return isNodeInside(root, active) || isNodeInside(getInspectorTarget(), active);\n    }\n    function captureFocus() {\n        const active = doc.activeElement;\n        if (!active)\n            return null;\n        const inspTarget = getInspectorTarget();\n        const inRoot = isNodeInside(root, active);\n        const inInspector = isNodeInside(inspTarget, active);\n        if (!inRoot && !inInspector)\n            return null;\n        if (active === searchInput) {\n            return {\n                kind: \"search\",\n                start: Number.isInteger(searchInput.selectionStart) ? searchInput.selectionStart : null,\n                end: Number.isInteger(searchInput.selectionEnd) ? searchInput.selectionEnd : null,\n            };\n        }\n        if (active === planSelect)\n            return { kind: \"plan-select\" };\n        if (active === searchClearBtn)\n            return { kind: \"search-clear\" };\n        const filterKey = active.getAttribute(\"data-filter\");\n        if (filterKey)\n            return { kind: \"status-chip\", key: filterKey };\n        const scopeKey = active.getAttribute(\"data-scope\");\n        if (scopeKey)\n            return { kind: \"scope-chip\", key: scopeKey };\n        const modeKey = active.getAttribute(\"data-mode\");\n        if (modeKey)\n            return { kind: \"mode-btn\", key: modeKey };\n        if (active.getAttribute(\"data-toggle-merged\"))\n            return { kind: \"merged-banner\" };\n        const ref = active.getAttribute(\"data-ref\");\n        if (ref)\n            return { kind: \"slice-node\", ref, view };\n        if (inInspector) {\n            const inspRef = active.getAttribute(\"data-insp-ref\");\n            if (inspRef) {\n                return {\n                    kind: \"insp-link\",\n                    ref: inspRef,\n                    section: active.getAttribute(\"data-insp-section\") ?? \"\",\n                };\n            }\n            if (active.classList.contains(\"insp-title\"))\n                return { kind: \"insp-title\" };\n        }\n        return null;\n    }\n    function captureUiState(preserveFocus = true) {\n        const laneScroll = new Map();\n        for (const laneList of workspace.querySelectorAll(\".lane-list\")) {\n            const id = laneList.getAttribute(\"data-lane\");\n            if (id)\n                laneScroll.set(id, laneList.scrollTop || 0);\n        }\n        const viewport = workspace.querySelector(\".viewport\");\n        const graphScroll = viewport\n            ? { left: viewport.scrollLeft || 0, top: viewport.scrollTop || 0 }\n            : null;\n        return {\n            laneScroll,\n            graphScroll,\n            focus: preserveFocus ? captureFocus() : null,\n        };\n    }\n    function restoreScrollPositions({ laneScroll, graphScroll }) {\n        if (laneScroll.size) {\n            for (const laneList of workspace.querySelectorAll(\".lane-list\")) {\n                const id = laneList.getAttribute(\"data-lane\");\n                if (id && laneScroll.has(id))\n                    laneList.scrollTop = laneScroll.get(id) ?? 0;\n            }\n        }\n        if (graphScroll) {\n            const viewport = workspace.querySelector(\".viewport\");\n            if (viewport) {\n                viewport.scrollLeft = graphScroll.left;\n                viewport.scrollTop = graphScroll.top;\n            }\n        }\n    }\n    function findFocusTarget(focusInfo) {\n        if (!focusInfo)\n            return null;\n        if (focusInfo.kind === \"search\")\n            return searchInput;\n        if (focusInfo.kind === \"plan-select\")\n            return planWrap.hidden ? null : planSelect;\n        if (focusInfo.kind === \"search-clear\")\n            return searchClearBtn.hidden ? null : searchClearBtn;\n        if (focusInfo.kind === \"status-chip\") {\n            return [...statusChipsEl.children].find((node) => node.getAttribute(\"data-filter\") === focusInfo.key) ?? null;\n        }\n        if (focusInfo.kind === \"scope-chip\") {\n            return standaloneScope.hidden\n                ? null\n                : ([...standaloneScope.children].find((node) => node.getAttribute(\"data-scope\") === focusInfo.key) ?? null);\n        }\n        if (focusInfo.kind === \"mode-btn\") {\n            return [...modes.children].find((node) => node.getAttribute(\"data-mode\") === focusInfo.key) ?? null;\n        }\n        if (focusInfo.kind === \"merged-banner\") {\n            return workspace.querySelector(\".merged-banner\") ?? null;\n        }\n        if (focusInfo.kind === \"slice-node\") {\n            return focusInfo.view === view ? (sliceNodes.get(focusInfo.ref) ?? null) : null;\n        }\n        const inspTarget = getInspectorTarget();\n        if (focusInfo.kind === \"insp-link\") {\n            const links = [...inspTarget.querySelectorAll(\".insp-link\")];\n            return links.find((node) => (node.getAttribute(\"data-insp-ref\") === focusInfo.ref\n                && (!focusInfo.section || node.getAttribute(\"data-insp-section\") === focusInfo.section))) ?? links.find((node) => node.getAttribute(\"data-insp-ref\") === focusInfo.ref) ?? null;\n        }\n        return inspTarget.querySelector(\".insp-title\");\n    }\n    function restoreFocus(focusInfo) {\n        if (!focusInfo || !canRestoreFocus())\n            return;\n        const target = findFocusTarget(focusInfo);\n        if (!target)\n            return;\n        focusNoScroll(target);\n        if (focusInfo.kind === \"search\"\n            && target === searchInput\n            && typeof searchInput.setSelectionRange === \"function\"\n            && focusInfo.start !== null\n            && focusInfo.end !== null) {\n            try {\n                searchInput.setSelectionRange(focusInfo.start, focusInfo.end);\n            }\n            catch {\n                // Ignore selection range errors on non-selectable inputs.\n            }\n        }\n    }\n    function applyRestoredState(saved) {\n        restoreScrollPositions(saved);\n        restoreFocus(saved.focus);\n    }\n    function scheduleDeferredRestore(saved) {\n        cancelPendingRestore();\n        const token = restoreToken;\n        const hasScroll = (saved.graphScroll !== null && (saved.graphScroll.left > 0 || saved.graphScroll.top > 0))\n            || [...saved.laneScroll.values()].some((value) => value > 0);\n        if (!saved.focus && !hasScroll)\n            return;\n        const run = () => {\n            if (token !== restoreToken || !root.isConnected)\n                return;\n            applyRestoredState(saved);\n        };\n        if (typeof globalThis.queueMicrotask === \"function\") {\n            globalThis.queueMicrotask(run);\n        }\n        else {\n            void Promise.resolve().then(run);\n        }\n        if (typeof globalThis.requestAnimationFrame === \"function\") {\n            pendingRafId = globalThis.requestAnimationFrame(() => {\n                pendingRafId = null;\n                run();\n            });\n        }\n    }\n    function renderWorkspace({ saved, preserveFocus = true } = {}) {\n        const uiState = saved ?? captureUiState(preserveFocus);\n        sliceNodes = new Map();\n        edgeNodes = [];\n        graphState = null;\n        if (!snapshot.slices.length) {\n            statusChipsEl.replaceChildren();\n            statusChipsEl.hidden = true;\n            workspace.replaceChildren(make(\"p\", { class: \"panel dim\", role: \"status\" }, \"No slices in this project.\"));\n            renderInspector();\n            applyRestoredState(uiState);\n            scheduleDeferredRestore(uiState);\n            return;\n        }\n        const filtered = filterSlices(snapshot, {\n            planFilter,\n            openOnly,\n            statusFilter,\n            query: searchQuery,\n        });\n        renderStatusChips(filtered);\n        if (!selected || !byRef.has(selected)) {\n            selected = pickDefaultSelection();\n        }\n        let surface;\n        if (view === \"board\")\n            surface = renderBoardView();\n        else if (view === \"graph\")\n            surface = renderGraphView();\n        else\n            surface = renderListView(filtered);\n        workspace.replaceChildren(surface);\n        applySelectionHighlights();\n        renderInspector();\n        applyRestoredState(uiState);\n        scheduleDeferredRestore(uiState);\n    }\n    function renderAll({ preserveFocus = true } = {}) {\n        const saved = captureUiState(preserveFocus);\n        syncLayoutChrome();\n        renderHeader();\n        renderNotices();\n        renderWorkspace({ saved, preserveFocus });\n    }\n    function update(nextSnapshot, nextOptions) {\n        if (nextOptions && typeof nextOptions === \"object\") {\n            currentOptions = { ...currentOptions, ...nextOptions };\n            if (typeof nextOptions.planFilter === \"string\") {\n                planFilter = nextOptions.planFilter || \"all\";\n            }\n            if (typeof nextOptions.openOnly === \"boolean\") {\n                const openOnlyChanged = nextOptions.openOnly !== lastOptionOpenOnly;\n                openOnly = nextOptions.openOnly;\n                lastOptionOpenOnly = nextOptions.openOnly;\n                if (openOnlyChanged) {\n                    boardMergedExpanded = !openOnly;\n                }\n                if (openOnly && statusFilter === \"merged\")\n                    statusFilter = \"all\";\n            }\n        }\n        if (nextSnapshot !== undefined) {\n            reindexSnapshot(nextSnapshot);\n        }\n        if (planFilter !== \"all\" && !planNames.has(planFilter)) {\n            planFilter = \"all\";\n        }\n        if (selected && !byRef.has(selected)) {\n            selected = pickDefaultSelection();\n        }\n        renderAll();\n    }\n    function setView(mode) {\n        const next = normalizeViewMode(mode);\n        if (!next || next === view)\n            return false;\n        view = next;\n        renderAll();\n        return true;\n    }\n    function select(ref, jump = false) {\n        return selectInternal(ref, { jump, notify: false, fromInspector: false });\n    }\n    renderAll();\n    return {\n        update,\n        select,\n        setView,\n        renderInspector,\n    };\n}\n";
 
-export { claudeRoutingEvidence as A, sameDispatchedModel as B, readRoutingPreferences as C, antigravityGroupFor as D, allowanceCost as E, routeAssignments as F, estimateBuild as H, selectAssignment as I, EFFORT_SUFFIXES as L, codexBuckets as M, codexCapacity as N, antigravityQuestionGroups as O, reconcileAssignment as P, modelRevision as R, projectPreferencesPath as S, ANTIGRAVITY_GROUPS as T, interpretCapacity as U, capacityEvidence as V, PROJECT_PREFERENCES_FILE as _, parsePlans as a, parseRoutingPreferences as b, ownershipManifestSchema as c, MODEL_PROVIDERS as d, PROFILES as f, profileFor as g, modelFamily as h, checkPlanDocs as i, codexRoutingEvidence as j, antigravityRoutingEvidence as k, ownershipRecordSchema as l, attachProfile as m, loadPlans as n, sliceFields as o, PROFILE_KEYS as p, statusSlices as r, openOwnershipLedger as s, sliceViewCode as t, ownershipReleaseDigest as u, loadRoutingPreferences as v, runLearning as w, personalPreferencesPath as x, mergeRoutingPreferences as y, openLearningStore as z };
+// shared/inbox.ts
+const idSchema = uuid();
+const optionSchema = object({
+	id: lineSchema(40),
+	label: lineSchema(120),
+	effect: textSchema(400).nullable(),
+	suggested: boolean()
+});
+const questionTextSchema = object({
+	text: textSchema(500),
+	detail: textSchema(2e3).nullable(),
+	options: array(optionSchema).max(6).refine((options) => new Set(options.map(({ id }) => id)).size === options.length, "Give each option its own id."),
+	allowText: boolean()
+});
+const questionSchema = object({
+	id: idSchema,
+	projectId: hashSchema,
+	plan: planNameSchema.nullable(),
+	sliceRef: sliceRefSchema.nullable(),
+	provider: providerSchema,
+	...questionTextSchema.shape,
+	revision: int().positive(),
+	previous: object({
+		text: textSchema(500),
+		reason: textSchema(400).nullable(),
+		changedAt: timeSchema
+	}).nullable(),
+	askedAt: timeSchema,
+	answerIn: _enum(["dashboard", "chat"]),
+	state: _enum([
+		"open",
+		"answered",
+		"withdrawn",
+		"dismissed"
+	]),
+	closedAt: timeSchema.optional()
+});
+const replyBodySchema = object({
+	option: lineSchema(40).nullable(),
+	note: textSchema(4e3).nullable()
+}).refine(({ option, note }) => option !== null || note !== null, "Choose an option or write a note.");
+const replyTargetSchema = discriminatedUnion("kind", [object({
+	kind: literal("question"),
+	questionId: idSchema,
+	revision: int().positive()
+}), object({
+	kind: literal("paragraph"),
+	projectId: hashSchema,
+	plan: planNameSchema,
+	source: planSourceSchema,
+	paragraph: paragraphSchema,
+	excerpt: string().max(400)
+})]);
+const outdatedReasonSchema = _enum([
+	"question-changed",
+	"answered-in-chat",
+	"withdrawn",
+	"dismissed",
+	"paragraph-changed",
+	"version-gone"
+]);
+const replySchema = object({
+	id: idSchema,
+	target: replyTargetSchema,
+	body: replyBodySchema,
+	optionLabel: lineSchema(120).optional(),
+	version: int().positive(),
+	state: _enum([
+		"waiting",
+		"picked-up",
+		"done",
+		"outdated"
+	]),
+	from: discriminatedUnion("kind", [object({ kind: literal("pc") }), object({
+		kind: literal("device"),
+		name: lineSchema(60)
+	})]),
+	delivery: literal("checkpoint"),
+	sentAt: timeSchema,
+	pickedUpAt: timeSchema.nullable(),
+	pickedUpBy: providerSchema.nullable(),
+	doneAt: timeSchema.nullable(),
+	outdatedAt: timeSchema.nullable(),
+	outdatedBecause: outdatedReasonSchema.optional(),
+	result: lineSchema(400).nullable()
+});
+const inboxSectionSchema = object({
+	questions: array(questionSchema),
+	replies: array(replySchema),
+	readPlans: array(planReadSchema)
+});
+const CLOSED_BY_PERSON = "Closed by you";
+const NO_RESULT_AFTER = 72e5;
+function hasNoResult({ state, pickedUpAt }, now) {
+	return state === "picked-up" && pickedUpAt !== null && now - Date.parse(pickedUpAt) > NO_RESULT_AFTER;
+}
+const paragraphPlaceSchema = strictObject({
+	kind: literal("paragraph"),
+	projectId: hashSchema,
+	plan: planNameSchema,
+	source: planSourceSchema,
+	paragraph: paragraphSchema
+});
+const sendRequestSchema = strictObject({
+	id: idSchema,
+	target: discriminatedUnion("kind", [strictObject({
+		kind: literal("question"),
+		questionId: idSchema,
+		revision: int().positive()
+	}), paragraphPlaceSchema]),
+	body: replyBodySchema
+});
+const editRequestSchema = strictObject({
+	id: idSchema,
+	version: int().positive(),
+	body: replyBodySchema
+});
+const closeRequestSchema = strictObject({ id: idSchema });
+const dismissRequestSchema = strictObject({ questionId: idSchema });
+const readRequestSchema = planReadSchema.omit({ readAt: true }).strict();
+const inboxRefusalSchema = _enum([
+	"picked-up",
+	"edited",
+	"question-changed",
+	"question-closed",
+	"already-replied",
+	"outdated",
+	"finished",
+	"paragraph-changed",
+	"version-gone",
+	"plan-changed",
+	"chat-only",
+	"invalid-body",
+	"too-early",
+	"not-found",
+	"disk-full",
+	"busy"
+]);
+
+// shared/machines.ts
+const machineSettingsPath = "/api/settings/machines";
+const machineMode = _enum([
+	"standalone",
+	"host",
+	"send"
+]);
+const machineLabel = string().trim().min(1).max(64).regex(/^[^\p{C}]+$/u);
+const machineOrigin = string().max(263).regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net:8443$/);
+const machineCode = string().regex(/^[\w-]{1,1024}$/);
+const machineConsent = "A guessed repository name can be checked against its fingerprint. Upshot shares this machine’s chosen name, the project fingerprint and opaque registration identifiers with the named receiver. Activity includes plan and slice references, roles, states and times, run correlation keys, read health and, if separately enabled, verified local T3 activity. The receiver’s operator, paired browsers and host administrators can see activity. Reports and short-lived completion evidence stay in memory.";
+const machineConsentVersion = 1;
+const revision$1 = { revision: hashSchema };
+const projectConsent = {
+	project: hashSchema,
+	fingerprint: hashSchema,
+	consentVersion: literal(1),
+	...revision$1
+};
+const machineAction = discriminatedUnion("action", [
+	strictObject({
+		action: literal("mode"),
+		mode: machineMode,
+		...revision$1
+	}),
+	strictObject({
+		action: literal("invite"),
+		label: machineLabel,
+		...revision$1
+	}),
+	strictObject({
+		action: literal("cancel"),
+		invitation: uuid()
+	}),
+	strictObject({
+		action: literal("inspect-code"),
+		code: machineCode
+	}),
+	strictObject({
+		action: literal("pair"),
+		code: machineCode,
+		identity: hashSchema,
+		label: machineLabel,
+		...revision$1
+	}),
+	strictObject({
+		action: literal("inspect-project"),
+		project: hashSchema
+	}),
+	strictObject({
+		action: literal("offer"),
+		receiver: hashSchema,
+		...projectConsent
+	}),
+	strictObject({
+		action: literal("approve"),
+		grant: uuid(),
+		...projectConsent
+	}),
+	strictObject({
+		action: literal("revoke"),
+		id: union([hashSchema, uuid()]),
+		...revision$1
+	}),
+	strictObject({
+		action: literal("summary-enable"),
+		grant: uuid(),
+		consentVersion: literal(1),
+		...revision$1
+	}),
+	strictObject({
+		action: literal("summary-revoke"),
+		grant: uuid(),
+		...revision$1
+	})
+]);
+const invitationInfo = strictObject({
+	id: uuid(),
+	expiresAt: countSchema
+});
+const senderSummaryStatus = _enum([
+	"update-required",
+	"awaiting-selection",
+	"selected",
+	"offline",
+	"off",
+	"consent-required",
+	"grant-inactive",
+	"project-unavailable",
+	"summary-unsupported",
+	"summary-unavailable",
+	"withdrawal-pending"
+]);
+const machineGrant = strictObject({
+	id: uuid(),
+	project: string().nullable(),
+	fingerprint: hashSchema,
+	state: _enum([
+		"awaiting-contact",
+		"approve-here",
+		"receiver-approval",
+		"approved",
+		"renew-approval",
+		"project-unavailable",
+		"update-required",
+		"revoked"
+	]),
+	notify: boolean(),
+	activity: _enum([
+		"idle",
+		"active",
+		"read-incomplete",
+		"awaiting-report"
+	]),
+	summary: strictObject({
+		allowed: boolean(),
+		status: senderSummaryStatus
+	}).optional()
+});
+const machinePeer = strictObject({
+	id: hashSchema,
+	label: machineLabel,
+	destination: machineOrigin.nullable(),
+	lastContact: countSchema.nullable(),
+	health: _enum([
+		"first-contact",
+		"since-restart",
+		"connected",
+		"retrying",
+		"offline",
+		"lost-trust",
+		"update-required",
+		"revoked"
+	]),
+	notify: boolean(),
+	grants: array(machineGrant)
+});
+const machineSettings = strictObject({
+	...revision$1,
+	mode: machineMode,
+	label: machineLabel.nullable(),
+	identity: hashSchema,
+	canHost: boolean(),
+	demo: boolean(),
+	invitation: invitationInfo.nullable(),
+	otherPendingRemovals: countSchema,
+	projects: array(strictObject({
+		id: hashSchema,
+		name: string()
+	})),
+	receiver: machinePeer.nullable(),
+	peers: array(machinePeer)
+});
+const machineAnswer = discriminatedUnion("kind", [
+	strictObject({ kind: literal("ok") }),
+	strictObject({
+		kind: literal("invitation"),
+		code: machineCode,
+		invitation: invitationInfo
+	}),
+	strictObject({
+		kind: literal("identity"),
+		identity: hashSchema,
+		origin: machineOrigin
+	}),
+	strictObject({
+		kind: literal("project"),
+		fingerprint: hashSchema
+	})
+]);
+
+// shared/receiver-admin.ts
+const receiverMachinesPath = "/api/receiver-admin/machines";
+const receiverViewersPath = "/api/receiver-admin/viewers";
+const receiverTicketPath = "/api/receiver-admin/sign-in";
+const receiverSessionPath = "/api/receiver-admin/session";
+const receiverSignIn = signInSchema.extend({ run: uuid() }).strict();
+const receiverTicket = strictObject({ ticket: randomTextSchema });
+const receiverHeartbeat = 3e3;
+const revision = { revision: hashSchema };
+const senders = array(hashSchema).min(1).max(32);
+const project = { project: hashSchema };
+const receiverMachineAction = discriminatedUnion("action", [
+	strictObject({
+		action: literal("invite"),
+		label: machineLabel,
+		...revision
+	}),
+	strictObject({
+		action: literal("invite-cancel"),
+		invitation: uuid()
+	}),
+	strictObject({
+		action: literal("revoke"),
+		id: union([hashSchema, uuid()]),
+		...revision
+	}),
+	strictObject({
+		action: literal("project-add"),
+		label: machineLabel,
+		fingerprint: hashSchema,
+		senders,
+		...revision
+	}),
+	strictObject({
+		action: literal("project-expect"),
+		id: hashSchema,
+		senders,
+		...revision
+	}),
+	strictObject({
+		action: literal("project-remove"),
+		id: hashSchema,
+		...revision
+	}),
+	strictObject({
+		action: literal("approve"),
+		grant: uuid(),
+		...project,
+		fingerprint: hashSchema,
+		consentVersion: literal(1),
+		...revision
+	}),
+	strictObject({
+		action: literal("summary-select"),
+		grant: uuid(),
+		...project,
+		previous: uuid().nullable(),
+		consentVersion: literal(1),
+		...revision
+	}),
+	strictObject({
+		action: literal("summary-revoke"),
+		...project,
+		previous: uuid(),
+		...revision
+	})
+]);
+const receiverViewerAction = discriminatedUnion("action", [
+	strictObject({
+		action: literal("viewer-code"),
+		revision: countSchema
+	}),
+	strictObject({
+		action: literal("viewer-cancel"),
+		revision: countSchema
+	}),
+	strictObject({
+		action: literal("viewer-revoke"),
+		id: hashSchema
+	})
+]);
+const invitation = strictObject({
+	id: uuid(),
+	expiresAt: countSchema
+});
+const receiverMachines = strictObject({
+	...revision,
+	label: machineLabel.nullable(),
+	identity: hashSchema,
+	invitation: invitation.nullable(),
+	access: strictObject({
+		enabled: boolean(),
+		address: string().nullable(),
+		problem: string().nullable(),
+		cleanup: string().nullable()
+	}),
+	peers: array(strictObject({
+		id: hashSchema,
+		label: machineLabel,
+		revoked: boolean(),
+		notify: boolean(),
+		lastContact: countSchema.nullable(),
+		health: _enum([
+			"waiting",
+			"connected",
+			"offline",
+			"removed"
+		]),
+		grants: array(machineGrant.extend({ summaryConsent: boolean() }))
+	})),
+	projects: array(strictObject({
+		id: hashSchema,
+		label: machineLabel,
+		fingerprint: hashSchema,
+		senders,
+		eligible: array(uuid()),
+		source: strictObject({
+			grant: uuid(),
+			generation: uuid()
+		}).nullable(),
+		summary: summaryView.omit({ plans: true })
+	}))
+});
+const receiverViewers = strictObject({
+	address: string().nullable(),
+	revision: countSchema,
+	expiresAt: countSchema.nullable(),
+	viewers: devicesSectionSchema.shape.devices
+});
+const receiverMachineResult = strictObject({
+	code: machineCode.optional(),
+	invitation: invitation.optional()
+});
+const receiverViewerResult = strictObject({
+	code: string().optional(),
+	revision: countSchema.optional(),
+	expiresAt: countSchema.optional()
+});
+
+// shared/sections.ts
+const envelope = {
+	revision: int().positive(),
+	changedAt: timeSchema,
+	stale: object({
+		since: timeSchema,
+		reason: _enum([
+			"timeout",
+			"crash",
+			"error"
+		])
+	}).nullable()
+};
+const sectionSchema = union([
+	object({
+		...envelope,
+		name: templateLiteral(["project:", string().regex(/^[0-9a-f]{64}$/)]),
+		data: projectSectionSchema
+	}),
+	object({
+		...envelope,
+		name: literal("overview"),
+		data: overviewSectionSchema
+	}),
+	object({
+		...envelope,
+		name: literal("quota"),
+		data: quotaSectionSchema
+	}),
+	object({
+		...envelope,
+		name: literal("inbox"),
+		data: inboxSectionSchema
+	}),
+	object({
+		...envelope,
+		name: literal("devices"),
+		data: devicesSectionSchema
+	}),
+	object({
+		...envelope,
+		name: literal("server"),
+		data: serverSectionSchema
+	})
+]);
+function maySee(audience, name) {
+	return audience === "pc" || name !== "devices";
+}
+const streamEventSchema = discriminatedUnion("event", [
+	object({
+		event: literal("hello"),
+		runId: uuid(),
+		build: string(),
+		now: timeSchema,
+		isDemo: boolean()
+	}),
+	object({
+		event: literal("section"),
+		section: sectionSchema
+	}),
+	object({ event: literal("ready") }),
+	object({ event: literal("heartbeat") })
+]);
+
+// shared/insights.ts
+const shareSchema = number().min(0).max(1);
+const candidateSchema = object({
+	model: string(),
+	samples: countSchema,
+	accepted: countSchema,
+	cancelled: countSchema,
+	broken: countSchema,
+	interval: object({
+		lower: shareSchema,
+		upper: shareSchema
+	}).nullable()
+});
+const learningGroupSchema = object({
+	role: string(),
+	taskClass: string(),
+	difficulty: string(),
+	host: string().nullable(),
+	reason: _enum([
+		"disabled",
+		"fewer-than-two-candidates",
+		"insufficient-samples",
+		"overlapping-intervals",
+		"higher-first-pass-acceptance"
+	]),
+	preferred: string().nullable(),
+	candidates: array(candidateSchema)
+});
+const learningSchema = object({
+	enabled: boolean(),
+	chosen: boolean(),
+	total: countSchema,
+	minSamples: countSchema,
+	projects: array(object({
+		id: string(),
+		count: countSchema
+	})),
+	groups: array(learningGroupSchema),
+	problem: string().nullable()
+});
+const filterSchema = record(string(), string());
+const costSchema = object({
+	amount: number(),
+	currency: string()
+});
+const rules = {
+	strategy: string().nullable(),
+	pin: filterSchema.nullable(),
+	allow: array(filterSchema),
+	prefer: array(filterSchema)
+};
+const limitsSchema = object({
+	allowMetered: boolean().nullable(),
+	maxCost: costSchema.nullable()
+});
+const layerSchema = object({
+	...rules,
+	limits: limitsSchema,
+	override: object({
+		...rules,
+		expiresAt: timeSchema
+	}).nullable()
+});
+const fileSchema = object({
+	layer: layerSchema.nullable(),
+	problem: string().nullable()
+});
+const policySchema = object({
+	personal: fileSchema,
+	projects: array(object({
+		id: string(),
+		name: string(),
+		...fileSchema.shape,
+		limits: limitsSchema,
+		hasTwoCurrencies: boolean()
+	}))
+});
+const profileSchema = object({
+	host: string(),
+	provider: providerSchema,
+	family: string(),
+	role: string(),
+	quality: number(),
+	isDefault: boolean()
+});
+const insightsSchema = object({
+	learning: learningSchema,
+	policy: policySchema,
+	profiles: array(profileSchema)
+});
+
+// shared/startup.ts
+const startupSchema = object({
+	unavailable: _enum(["unsupported", "other-home"]).nullable(),
+	login: _enum([
+		"on",
+		"off",
+		"blocked",
+		"broken"
+	]),
+	problem: _enum([
+		"python-missing",
+		"node-missing",
+		"files-missing"
+	]).nullable(),
+	installed: object({
+		version: string(),
+		build: string()
+	}).nullable(),
+	restarts: boolean(),
+	lastCrash: object({
+		at: timeSchema,
+		build: string(),
+		reason: string()
+	}).nullable(),
+	failedBuilds: array(string()),
+	ended: object({
+		at: timeSchema,
+		reason: _enum([
+			"crashed",
+			"damaged",
+			"other-server",
+			"data-newer",
+			"data-unreadable",
+			"data-unsafe",
+			"unknown"
+		])
+	}).nullable()
+});
+const startupChangeSchema = strictObject({ login: _enum(["on", "off"]) });
+
+export { summaryDisclosure as $, DEFAULT_GENERAL as $t, readRequestSchema as A, sliceRefSchema as An, codexCapacity as At, activityReportSchema as B, proofSchema as Bn, interpretCapacity as Bt, closeRequestSchema as C, windowName as Cn, allowanceCost as Ct, optionSchema as D, lineSchema as Dn, claudeRoutingEvidence as Dt, hasNoResult as E, hashSchema as En, antigravityRoutingEvidence as Et, statusSlices as F, SESSION_ENDED as Fn, modelRevision as Ft, planSchema as G, buildInfoSchema as Gn, planDocumentSchema as Gt, graphSchema as H, randomTextSchema as Hn, paragraphKey as Ht, checkPlanDocs as I, SIGNED_OUT as In, openLearningStore as It, sliceSchema as J, planStateSchema as Jt, projectSectionSchema as K, describeBuild as Kn, planReadSchema as Kt, parsePlans as L, TICKET_NAME as Ln, sameDispatchedModel as Lt, sendRequestSchema as M, timeSchema as Mn, routeAssignments as Mt, sliceViewCode as N, tokenSchema as Nn, selectAssignment as Nt, questionSchema as O, planNameSchema as On, codexRoutingEvidence as Ot, loadPlans as P, SERVER_STOPPING as Pn, EFFORT_SUFFIXES as Pt, SUMMARY_LIFETIME as Q, phoneStatus as Qt, sliceFields as R, problemSchema as Rn, capacityEvidence as Rt, CLOSED_BY_PERSON as S, scopeSchema as Sn, ANTIGRAVITY_GROUPS as St, editRequestSchema as T, executionEnvironmentSchema as Tn, antigravityQuestionGroups as Tt, milestoneSchema as U, sessionSchema as Un, plainText as Ut, sampleHealthSchema as V, proofText as Vn, isSameSource as Vt, overviewOf as W, signInRequestSchema as Wn, planContentSchema as Wt, taskSchema as X, devicesSectionSchema as Xt, sourcesSchema as Y, planTextQuerySchema as Yt, worktreeSchema as Z, pairRequest as Zt, machineConsent as _, quotaReaderSchema as _n, parseRoutingPreferences as _t, learningGroupSchema as a, readingChangeSchema as an, ownershipManifestSchema as at, machineOrigin as b, readerProblemSchema as bn, readRoutingPreferences as bt, receiverHeartbeat as c, routingChangeSchema as cn, MODEL_PROVIDERS as ct, receiverSessionPath as d, routingValuesSchema as dn, attachProfile as dt, generalChangeSchema as en, summarySnapshot as et, receiverTicket as f, READER_PROVIDERS as fn, modelFamily as ft, machineAction as g, quotaPoolSchema as gn, mergeRoutingPreferences as gt, receiverViewersPath as h, enableReaderSchema as hn, loadRoutingPreferences as ht, insightsSchema as i, learningResetSchema as in, openOwnershipLedger as it, replySchema as j, textSchema as jn, reconcileAssignment as jt, questionTextSchema as k, providerSchema as kn, codexBuckets as kt, receiverMachineAction as l, routingCheckSchema as ln, PROFILES as lt, receiverViewerAction as m, disableReaderSchema as mn, PROJECT_PREFERENCES_FILE as mt, costSchema as n, learningChangeSchema as nn, isClosed as nt, maySee as o, readingRemovalSchema as on, ownershipRecordSchema as ot, receiverTicketPath as p, describeReaderProblem as pn, profileFor as pt, sliceReportSchema as q, planSliceSchema as qt, filterSchema as r, learningForgetSchema as rn, isRunning as rt, sectionSchema as s, readingsSchema as sn, ownershipReleaseDigest as st, startupChangeSchema as t, generalSchema as tn, summaryView as tt, receiverMachinesPath as u, routingClearSchema as un, PROFILE_KEYS as ut, machineLabel as v, quotaSectionSchema as vn, personalPreferencesPath as vt, dismissRequestSchema as w, countSchema as wn, antigravityGroupFor as wt, machineSettingsPath as x, readerProviderSchema as xn, runLearning as xt, machineMode as y, quotaWindowSchema as yn, projectPreferencesPath as yt, activityPlanSchema as z, proofRequestSchema as zn, estimateBuild as zt };

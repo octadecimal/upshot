@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { n as require_react } from "./react-dom.js";
+import { r as require_react } from "./react-dom.js";
 // node_modules/react-router/dist/production/lib/router/url.js
 var ABSOLUTE_URL_REGEX = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
 var PROTOCOL_RELATIVE_URL_REGEX = /^[\\/]{2}/;

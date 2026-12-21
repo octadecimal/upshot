@@ -1517,7 +1517,9 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
     '--title', 'Impl',
     '--observed-at', String(tBase),
   );
-  json(
+  const runFilePath = join(home, '.upshot-dashboard', 'observations', textValue(field(entry, "id")), runId + '.json');
+  const beforeConflict = readFileSync(runFilePath, 'utf8');
+  const conflictingUpdate = command(
     'publish',
     '--project', textValue(field(entry, "id")),
     '--run', runId,
@@ -1525,13 +1527,25 @@ test('mergeAttempt never backfills from losing stale updates and single-line pub
     '--attempt', 'impl-only-att-1',
     '--state', 'started',
     '--kind', 'review',
+    '--observed-at', String(tBase + 4_000),
+  );
+  assert.equal(conflictingUpdate.code, 2);
+  assert.match(conflictingUpdate.stderr, /Conflicting dashboard assignment identity/);
+  assert.equal(readFileSync(runFilePath, 'utf8'), beforeConflict);
+
+  json(
+    'publish',
+    '--project', textValue(field(entry, "id")),
+    '--run', runId,
+    '--id', 'impl-only',
+    '--attempt', 'impl-only-att-1',
+    '--state', 'started',
     '--slice', 'demo/9',
     '--model', 'stale-model',
     '--started-at', String(tBase + 4_000),
     '--observed-at', String(tBase + 4_000),
   );
 
-  const runFilePath = join(home, '.upshot-dashboard', 'observations', textValue(field(entry, "id")), runId + '.json');
   const storedAfterLate = decode(readFileSync(runFilePath, 'utf8'));
   const implRecord = list(field(storedAfterLate, "assignments")).find(a => field(a, "attemptId") === 'impl-only-att-1');
   assert.equal(field(implRecord, "state"), 'completed');
