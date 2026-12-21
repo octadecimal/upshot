@@ -71,7 +71,7 @@ export function setReady({ data: { sections } }: DemoServer, ready: boolean): vo
 }
 
 let generated: ReturnType<typeof generate> | undefined;
-function localCertificate() {
+export function localCertificate() {
   return generated ??= generate([{ name: "commonName", value: "127.0.0.1" }], {
     algorithm: "sha256", extensions: [{ name: "subjectAltName", altNames: [{ type: 7, ip: "127.0.0.1" }] }],
   });

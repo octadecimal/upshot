@@ -4,9 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
-import { receiverDemoWorkspace } from "../../demo/index.ts";
+import { receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
 import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
-import { BUILD } from "./built-server.ts";
+import { BUILD, Installation } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound } from "./checks.ts";
 
 const questionText = "Keep the last-used palette for this project?";
@@ -17,18 +17,38 @@ async function inCompanion(page: Page, address: string) {
   await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();
 }
 
-test("the companion keeps project selection across its guarded viewer routes @smoke", async ({ page }) => {
-  const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
-  assert.ok(listener);
+async function startExample(scenario: ReceiverDemo) {
+  const installation = new Installation();
+  const args = ["--demo", "--receiver=" + scenario];
+  const stop = async () => {
+    expect((await installation.next([...args, "stop"])).code).toBe(0);
+    await installation.remove();
+  };
+  try {
+    const result = await installation.next(["serve", ...args]);
+    expect(result.code, result.stderr).toBe(0);
+    const address = /http:\/\/127\.0\.0\.1:\d+/.exec(result.stdout)?.[0];
+    assert.ok(address, result.stdout);
+    return { address, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+test("the companion keeps project selection across its guarded viewer routes @smoke", async ({ page }, info) => {
+  const listener = await startExample("live");
   try {
     await inCompanion(page, listener.address);
     await expect(page.getByLabel("4 running")).toBeVisible();
     await expect(page.getByText("Waiting for CI")).toBeVisible();
+    await info.attach("R2 comparison, both sources reporting", { body: await page.screenshot(), contentType: "image/png" });
     const filter = page.getByRole("combobox", { name: "Filter by project" });
     await filter.selectOption({ label: "Mosaic" });
     const selection = new URL(page.url()).search;
     expect(selection).toMatch(/^\?project=/);
     await expect(page.getByLabel("2 running", { exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Workspace" }).getByLabel("1 shared question", { exact: true })).toBeVisible();
     await expect(page.getByText("Waiting for CI")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Atlas" })).toHaveCount(0);
 
@@ -61,9 +81,8 @@ test("the companion keeps project selection across its guarded viewer routes @sm
 });
 
 for (const scenario of ["sleep", "sleep-empty", "sleep-expired", "off"] as const) {
-  test(`the companion distinguishes the ${scenario} state`, async ({ page }) => {
-    const listener = await startServer({ home: createDemoHome(scenario), folder: BUILD });
-    assert.ok(listener);
+  test(`the companion distinguishes the ${scenario} state`, async ({ page }, info) => {
+    const listener = await startExample(scenario);
     try {
       await inCompanion(page, listener.address);
       if (scenario === "off") {
@@ -78,6 +97,7 @@ for (const scenario of ["sleep", "sleep-empty", "sleep-expired", "off"] as const
         const question = page.getByText(questionText, { exact: true });
         await expect(question).toHaveCount(1);
         await expect(page.getByText(/Open at last report/)).toBeVisible();
+        await info.attach("R2 comparison, neither source reporting", { body: await page.screenshot(), contentType: "image/png" });
         await expect(page.getByRole("navigation", { name: "Workspace" }).getByLabel(/shared questions/)).toHaveCount(0);
         for (const width of [701, 700, 390]) {
           await page.setViewportSize({ width, height: 844 });
@@ -131,8 +151,7 @@ for (const feed of ["plans", "questions", "quota"] as const) {
 }
 
 test("the companion clears names, cards and counts when the viewer stream is lost @smoke", async ({ page }) => {
-  const listener = await startServer({ home: createDemoHome("lost"), folder: BUILD });
-  assert.ok(listener);
+  const listener = await startExample("lost");
   try {
     await inCompanion(page, listener.address);
     await expect(page.getByLabel("4 running")).toBeVisible();

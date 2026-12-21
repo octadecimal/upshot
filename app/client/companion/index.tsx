@@ -54,6 +54,7 @@ export function Companion() {
   const unavailableSelection = ready && project !== null && !overview.data.projects.some(row => row.id === project);
   const snapshots = ready ? workspace?.snapshots ?? [] : [];
   const plans = ready ? summaries.filter(row => chosen.some(one => one.id === row.project.id)) : [];
+  const unavailablePlans = plans.filter(row => row.source === null && row.label === "Plan summary unavailable");
   const questions = snapshots.flatMap(snapshot => {
     if (snapshot.kind !== "questions") return [];
     const owner = chosen.find(row => row.id === snapshot.project);
@@ -86,7 +87,7 @@ export function Companion() {
   const nav = (compactNav: boolean) => <nav className={compactNav ? "comp-bottom" : "comp-upper"} aria-label="Workspace">
     {NAV.map(tab => <Link key={tab.path} aria-current={tab.path === view ? "page" : undefined} to={linkTo(tab.path, { project })}>
       <Icon name={tab.icon} />{tab.name}
-      {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={`${String(badge)} shared questions`}>{badge}</span> : null}
+      {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={`${String(badge)} shared ${badge === 1 ? "question" : "questions"}`}>{badge}</span> : null}
     </Link>)}
   </nav>;
 
@@ -137,11 +138,15 @@ export function Companion() {
       </aside>
     </div>;
   } else if (view === FEED_NAV.plans.path) {
-    body = plans.every(row => row.source === null) ? <FeedEmpty feed="plans" workspace={workspace} project={project} />
+    const hasSummary = plans.some(row => row.source !== null);
+    body = !hasSummary && unavailablePlans.length === 0 ? <FeedEmpty feed="plans" workspace={workspace} project={project} />
       : <div className="comp-grid"><div className="comp-column">
-        {plans.every(row => row.source === null || row.saved) ? <Notice title="Last known plans">Plan states may have changed since the times shown.</Notice> : null}
+        {hasSummary && plans.every(row => row.source === null || row.saved) ? <Notice title="Last known plans">Plan states may have changed since the times shown.</Notice> : null}
         <PlanCards rows={plans} now={now} />
-        {plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
+        {unavailablePlans.map(({ project, label }) => <section key={project.id} className="comp-card comp-pad">
+          <ProjectTitle project={project} /><p className="comp-small">{label}</p>
+        </section>)}
+        {hasSummary && plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
       </div><ReadOnly project={project}>Only plan keys, slice IDs and states are shared. A slice marked in progress may have no running worker.</ReadOnly></div>;
   } else if (view === FEED_NAV.questions.path) {
     body = questions.length === 0 ? <FeedEmpty feed="questions" workspace={workspace} project={project} />

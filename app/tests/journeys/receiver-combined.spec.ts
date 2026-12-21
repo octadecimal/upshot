@@ -1,0 +1,405 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { chromium, expect, type BrowserContext, type Page } from "@playwright/test";
+
+import { REPORT_CONSENT } from "../../server/machines/index.ts";
+import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
+import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { signInSchema } from "../../shared/sign-in.ts";
+import { receiverConsentPath, SNAPSHOT_DISCLOSURE } from "../../shared/snapshot-consent.ts";
+import { serveBrowser, test } from "./demo-site.ts";
+import { checkout, planPrivate, quotaPrivate, receiverFixture, receiverHost, receiverOrigin, report, sourceFixture } from "./receiver-fixture.ts";
+
+const minute = 60_000;
+const hour = 60 * minute;
+const day = 24 * hour;
+const question = "Should the synthetic survey use the north site?";
+const optionPrivate = "Synthetic private answer option";
+const dashboardAlias = "https://dashboard.example.test/";
+const personalAlias = "https://personal.example.test/";
+const companionAlias = "https://companion.example.test/";
+const unknown = "Current activity unknown";
+
+async function shortcuts(context: BrowserContext) {
+  for (const [alias, destination] of [[personalAlias, "/plans"], [dashboardAlias, "/plans"], [companionAlias, "/companion"]] as const) {
+    await context.route(alias, route => route.fulfill({ status: 302, headers: { location: receiverOrigin + destination } }));
+  }
+}
+
+async function pair(page: Page, receiver: Awaited<ReturnType<typeof receiverFixture>>, name: string, alias: string) {
+  const { code } = await receiver.command({ action: "viewer-code" });
+  assert.ok(code);
+  await page.goto(alias);
+  await page.getByLabel("Name for this browser").fill(name);
+  await page.getByLabel("Pairing code").fill(code);
+  const paired = page.waitForResponse(response => response.url() === receiverOrigin + "/api/pair" && response.ok());
+  await page.getByRole("button", { name: "Pair", exact: true }).click();
+  const { token } = signInSchema.parse(await (await paired).json());
+  return { token, code };
+}
+
+async function readWorkspace(page: Page, token: string) {
+  return workspaceView.parse(await page.evaluate(async ({ path, token }) => {
+    const response = await fetch(path, { headers: { authorization: "Bearer " + token } });
+    if (!response.ok) throw new Error("Fixture workspace read failed: " + String(response.status));
+    if (response.headers.get("cache-control") !== "no-store") throw new Error("Workspace is cacheable.");
+    return response.json();
+  }, { path: WORKSPACE_PATH, token }));
+}
+
+async function visitDestinations(page: Page) {
+  for (const shortcut of [personalAlias, dashboardAlias]) {
+    await page.goto(shortcut);
+    await expect(page).toHaveURL(receiverOrigin + "/plans");
+    await page.getByRole("link", { name: "Timeline", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
+    await page.getByRole("link", { name: "Companion", exact: true }).click();
+    await expect(page).toHaveURL(receiverOrigin + "/companion");
+    await page.getByRole("link", { name: "Full dashboard", exact: true }).click();
+    await expect(page).toHaveURL(receiverOrigin + "/plans");
+  }
+  await page.goto(companionAlias);
+  await expect(page).toHaveURL(receiverOrigin + "/companion");
+  await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();
+}
+
+test("two PCs and a phone share activity and only the approved last-known feeds", async ({ startDemo }, { project: viewport }) => {
+  test.skip(viewport.name !== "desktop", "This journey opens both widths in independent browser profiles.");
+  test.setTimeout(180_000);
+  const root = mkdtempSync(join(tmpdir(), "upshot-combined-receiver-"));
+  const home = join(root, "receiver");
+  mkdirSync(home);
+  let wall = Date.now();
+  const now = () => wall;
+  const receiver = await receiverFixture(home, now);
+  const sources: ReturnType<typeof sourceFixture>[] = [];
+  try {
+    await receiver.start();
+    const desktopApp = await startDemo({ scenario: "combined" });
+    const laptopApp = await startDemo({ scenario: "combined" });
+    const desktop = sourceFixture(desktopApp, receiver.transport, now, "Desktop");
+    const laptop = sourceFixture(laptopApp, receiver.transport, now, "Laptop");
+    sources.push(desktop, laptop);
+    const atlasDesktop = checkout(desktopApp.data.home, "atlas");
+    const atlasLaptop = checkout(laptopApp.data.home, "atlas");
+    const atlasLab = checkout(laptopApp.data.home, "atlas-lab");
+    const unresolved = checkout(desktopApp.data.home, "unresolved", false);
+    const silent = checkout(laptopApp.data.home, "silent");
+    const off = checkout(desktopApp.data.home, "off");
+    const identity = (await receiver.status()).machines.identity;
+    assert.ok(identity);
+    for (const source of sources) {
+      const { code } = await receiver.command({ action: "invite", label: "Fixture receiver" });
+      assert.ok(code);
+      await source.sender.pair(code, source.label);
+    }
+    const add = async (label: string, fingerprint: string, ...senders: typeof sources) => {
+      const { project } = await receiver.command({ action: "project-add", label, fingerprint, senders: senders.map(row => row.id) });
+      assert.ok(project);
+      return project;
+    };
+    const atlas = await add("Atlas", atlasDesktop.fingerprint, desktop, laptop);
+    const lab = await add("Atlas Lab", atlasLab.fingerprint, laptop);
+    const missing = await add("Unresolved", unresolved.fingerprint, desktop);
+    const silentProject = await add("Silent", silent.fingerprint, laptop);
+    const disabled = await add("Sharing disabled", off.fingerprint, desktop);
+    const grant = async (source: typeof desktop, checkout: typeof atlasDesktop, project: string) => {
+      const id = source.sender.offer(identity, checkout.project.id, checkout.fingerprint);
+      expect(await source.sender.poll()).toBe(true);
+      await receiver.command({ action: "approve", grant: id, project,
+        fingerprint: checkout.fingerprint, consentVersion: REPORT_CONSENT });
+      expect(await source.sender.poll()).toBe(true);
+      assert.ok(source.store.read().grants.find(row => row.id === id)?.approval);
+      return id;
+    };
+    const desktopGrant = await grant(desktop, atlasDesktop, atlas);
+    const laptopGrant = await grant(laptop, atlasLaptop, atlas);
+    const labGrant = await grant(laptop, atlasLab, lab);
+    const missingGrant = await grant(desktop, unresolved, missing);
+    await grant(laptop, silent, silentProject);
+    const disabledGrant = await grant(desktop, off, disabled);
+    await receiver.command({ action: "revoke", id: disabledGrant });
+    const send = async (source: typeof desktop, id: string, wait = false) => {
+      wall += 10;
+      expect(await source.sender.sendReport(id, report(id, source.label, now(), wait))).toBe(true);
+    };
+    const publishWork = () => Promise.all([send(desktop, desktopGrant, true), send(laptop, laptopGrant)]);
+    await publishWork();
+    await send(laptop, labGrant);
+    await send(desktop, missingGrant);
+    const selectSummary = async (source: typeof desktop, grant: string, project: string) => {
+      source.sender.summaryConsent(grant, true);
+      await source.sender.pollSummaries();
+      await receiver.command({ action: "summary-select", project, grant, previous: null, consentVersion: SUMMARY_CONSENT });
+      await source.sender.pollSummaries();
+    };
+    await selectSummary(desktop, desktopGrant, atlas);
+    await selectSummary(desktop, missingGrant, missing);
+
+    await serveBrowser({}, async ({ args }) => {
+      const edge = process.platform === "win32" && process.env["PLAYWRIGHT_BROWSERS_PATH"] === undefined;
+      const browser = await chromium.launch({ ...(edge ? { channel: "msedge" } : {}), args: [
+        ...args, "--host-resolver-rules=MAP " + receiverHost + " 127.0.0.1:" + String(receiver.browserPort),
+      ] });
+      try {
+        const admin = await browser.newPage();
+        const first = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+        const second = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+        admin.setDefaultTimeout(10_000);
+        first.setDefaultTimeout(10_000);
+        second.setDefaultTimeout(10_000);
+        await Promise.all([shortcuts(first), shortcuts(second)]);
+        const desktopPage = await first.newPage();
+        const laptopPage = await second.newPage();
+        const phone = await first.newPage();
+        await phone.setViewportSize({ width: 390, height: 844 });
+        const traces: string[] = [];
+        const workspaceReads: string[] = [];
+        for (const context of [first, second]) {
+          context.on("request", request => { traces.push(request.url()); });
+          context.on("response", async response => {
+            if (response.url() === receiverOrigin + WORKSPACE_PATH && response.ok()) {
+              try { workspaceReads.push(await response.text()); } catch { /* A navigation can cancel a read. */ }
+            }
+          });
+        }
+        const trusted = await pair(desktopPage, receiver, "Approved viewer", personalAlias);
+        const other = await pair(laptopPage, receiver, "Activity-only viewer", companionAlias);
+        await expect(desktopPage).toHaveURL(receiverOrigin + "/plans");
+        await expect(laptopPage).toHaveURL(receiverOrigin + "/companion");
+        await Promise.all([desktopPage, laptopPage, phone].map(visitDestinations));
+
+        const local = await browser.newPage();
+        for (const pc of [desktopApp, laptopApp]) {
+          await local.goto(pc.link());
+          await local.getByRole("link", { name: "Timeline", exact: true }).click();
+          await expect(local.getByRole("heading", { name: "Timeline history is unavailable" })).toHaveCount(0);
+          await local.getByRole("link", { name: "Settings", exact: true }).click();
+          await expect(local.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+        }
+        await local.close();
+
+        // The quiet project makes global coverage partial. Exact filters recover
+        // complete counts without pulling in the similarly named project.
+        const filter = desktopPage.getByRole("combobox", { name: "Filter by project" });
+        await filter.selectOption({ label: "Atlas" });
+        await expect(desktopPage.getByLabel("2 running", { exact: true })).toBeVisible();
+        await expect(desktopPage.getByText("Waiting for CI")).toBeVisible();
+        await expect(desktopPage).toHaveURL(receiverOrigin + "/companion?project=" + atlas);
+        await desktopPage.getByRole("link", { name: "Full dashboard", exact: true }).click();
+        await desktopPage.getByRole("link", { name: "Timeline", exact: true }).click();
+        await expect(desktopPage).toHaveURL(receiverOrigin + "/timeline?project=" + atlas);
+        await publishWork();
+        const reported = desktopPage.getByRole("region", { name: "Reported work" });
+        await expect(reported.getByRole("button", { name: /survey\/1.*Desktop/ })).toBeVisible();
+        await expect(reported.getByRole("button", { name: /survey\/1.*Laptop/ })).toBeVisible();
+        await expect(reported.getByRole("button", { name: /survey\/1/ })).toHaveCount(2);
+        await desktopPage.goto(receiverOrigin + "/timeline?project=" + lab);
+        await expect(reported.getByRole("button", { name: /survey\/1.*Laptop/ })).toBeVisible();
+        await expect(reported.getByRole("button", { name: /survey\/1.*Desktop/ })).toHaveCount(0);
+        await desktopPage.goto(receiverOrigin + "/companion/plans?project=" + missing);
+        await expect(desktopPage.getByRole("main")).toContainText("Plan summary unavailable");
+        await desktopPage.goto(receiverOrigin + "/companion?project=" + disabled);
+        await expect(desktopPage.getByRole("main")).toContainText(/sharing is off|no activity is shared/i);
+        await desktopPage.goto(receiverOrigin + "/companion?project=" + atlas.slice(0, -1));
+        await expect(desktopPage.getByRole("main")).toContainText(/project.*unavailable/i);
+
+        await desktop.stop();
+        wall += minute + 5000;
+        await send(laptop, laptopGrant);
+        const running = receiverOrigin + "/companion?project=" + atlas;
+        await phone.goto(running);
+        await expect(phone.getByRole("heading", { name: "Activity coverage is partial" })).toBeVisible();
+        await expect(phone.getByLabel(/\d running/)).toHaveCount(0);
+        await laptop.stop();
+        wall += minute + 5000;
+        await phone.reload();
+        await expect(phone.getByRole("heading", { name: unknown })).toBeVisible({ timeout: 12_000 });
+        for (const [page, token] of [[phone, trusted.token], [laptopPage, other.token]] as const) {
+          expect(await readWorkspace(page, token)).toMatchObject({ snapshots: [],
+            availability: { plans: "off", questions: "off", quota: "off" } });
+        }
+
+        desktop.start();
+        laptop.start();
+        await publishWork();
+        const advanceFeeds = async (rounds: number) => {
+          for (let i = 0; i < rounds; i++) {
+            wall += 2500;
+            await desktop.pollFeeds();
+          }
+        };
+        await advanceFeeds(1);
+        const openedQuestion = desktop.inbox.ask(desktop.agent, {
+          projectId: atlasDesktop.project.id, plan: "survey.md", sliceRef: "survey/1",
+          text: question, detail: null, options: [{ id: "site", label: optionPrivate, effect: null, suggested: true }],
+          allowText: true, answerIn: "dashboard",
+        });
+        const resetAt = now() + 4 * hour;
+        const quota = desktop.quota(resetAt);
+        const review = { disclosureVersion: SNAPSHOT_DISCLOSURE } as const;
+        for (const feed of ["plans", "questions"] as const) desktop.approvals.change({
+          action: "offer-project", feed, grant: desktopGrant, ...review, revision: desktop.approvals.settings().revision,
+        });
+        desktop.approvals.change({ action: "offer-quota", ...quota, ...review, revision: desktop.approvals.settings().revision });
+        await advanceFeeds(10);
+        await admin.goto(receiver.adminOrigin);
+        await admin.getByLabel("Receiver admin ticket").fill((await receiver.ticket()).ticket);
+        await admin.getByLabel("Receiver admin ticket").press("Enter");
+        const sharing = admin.getByRole("region", { name: "Snapshot sharing" });
+        for (const name of ["Saved plans", "Open questions", "Quota"]) {
+          const row = sharing.getByRole("article").filter({ has: admin.getByText(name, { exact: true }) });
+          await row.getByRole("checkbox", { name: /^Approved viewer\b/ }).check();
+          await row.getByRole("button", { name: "Review selection" }).click();
+          await expect(admin.getByRole("dialog")).toContainText("Approved viewer");
+          await admin.getByRole("button", { name: "Save permission" }).click();
+          await expect(row.getByText("Selected audience", { exact: true })).toBeVisible();
+        }
+        await advanceFeeds(4);
+        for (const row of desktop.approvals.settings().records) {
+          assert.ok(row.selection, `No selection for ${row.offer.target.feed}`);
+          desktop.approvals.change({ action: "confirm", id: row.offer.id, generation: row.selection.scope.generation,
+            ...review, revision: desktop.approvals.settings().revision });
+        }
+        await advanceFeeds(3);
+        desktop.quota(resetAt);
+        await advanceFeeds(15);
+        const snapshots = await readWorkspace(phone, trusted.token);
+        expect(snapshots.snapshots.map(row => row.kind).sort()).toEqual(["plans", "questions", "quota"]);
+        const plans = snapshots.snapshots.find(row => row.kind === "plans");
+        const questions = snapshots.snapshots.find(row => row.kind === "questions");
+        const allowance = snapshots.snapshots.find(row => row.kind === "quota");
+        assert.ok(plans && questions && allowance);
+        expect(plans.expiresAt).toBe(plans.lastRead + 3 * day);
+        expect(questions.expiresAt).toBe(questions.lastRead + day);
+        expect(allowance.expiresAt).toBe(resetAt);
+        expect(allowance.reading.remainingPercent).toBe(63);
+        expect(questions.questions.map(row => row.text)).toEqual([question]);
+        expect((await readWorkspace(laptopPage, other.token)).snapshots).toEqual([]);
+        await desktop.stop();
+        await laptop.stop();
+        wall += minute + 5000;
+        await phone.close();
+        const freshPhone = await first.newPage();
+        await freshPhone.setViewportSize({ width: 390, height: 844 });
+        await freshPhone.goto(running);
+        await expect(freshPhone.getByRole("heading", { name: unknown })).toBeVisible();
+        await expect(freshPhone.getByText(question, { exact: true })).toHaveCount(1);
+        await expect(freshPhone.getByText(/Open at last report/)).toBeVisible();
+        await expect(freshPhone.getByRole("heading", { name: "Last known plans" })).toBeVisible();
+        const main = (await freshPhone.getByRole("main").innerText()).toLowerCase();
+        expect(main.indexOf(question.toLowerCase())).toBeLessThan(main.indexOf("last known plans"));
+        expect((await readWorkspace(freshPhone, trusted.token)).snapshots).toEqual(snapshots.snapshots);
+        await laptopPage.goto(running);
+        await expect(laptopPage.getByRole("heading", { name: unknown })).toBeVisible();
+        await expect(laptopPage.getByText(question, { exact: true })).toHaveCount(0);
+        await expect(laptopPage.getByRole("heading", { name: "Last known plans" })).toHaveCount(0);
+        await expect(freshPhone.getByRole("button", { name: /reply|enqueue|start work|change sharing/i })).toHaveCount(0);
+
+        for (const [method, path] of [["POST", receiverConsentPath], ["POST", "/api/command/receiver"],
+          ["POST", "/api/inbox/send"], ["POST", "/api/settings/machines"], ["GET", "/api/plan-text"]] as const) {
+          expect(await freshPhone.evaluate(async ({ method, path, token }) => (await fetch(path, {
+            method, headers: { authorization: "Bearer " + token, ...(method === "POST" ? { "content-type": "application/json" } : {}) },
+            ...(method === "POST" ? { body: "{}" } : {}),
+          })).status, { method, path, token: trusted.token })).toBe(404);
+        }
+        const excluded = [planPrivate, quotaPrivate, optionPrivate, root];
+        const storage = await freshPhone.evaluate("JSON.stringify({ local: {...localStorage}, session: {...sessionStorage} })");
+        expect(await freshPhone.evaluate("Object.keys(localStorage)")).toEqual(["upshot.sign-in"]);
+        expect(await freshPhone.evaluate("Object.keys(sessionStorage)")).toEqual([]);
+        expect(JSON.stringify(storage)).not.toContain(question);
+        expect(workspaceReads.length).toBeGreaterThan(0);
+        for (const marker of excluded) expect(workspaceReads.join("\n")).not.toContain(marker);
+        expect(receiver.activityTrace).toContain('"event":"section"');
+        for (const marker of [...excluded, question, '"snapshots":', '"remainingPercent":']) {
+          expect(receiver.activityTrace).not.toContain(marker);
+        }
+        const cached: string[] = await freshPhone.evaluate("(async () => Promise.all((await caches.keys()).map(async key => "
+          + "(await (await caches.open(key)).keys()).map(request => request.url))).then(rows => rows.flat()))()");
+        expect(cached.every(url => !new URL(url).pathname.startsWith("/api/"))).toBe(true);
+        for (const value of [trusted.code, other.code, trusted.token, other.token, question]) {
+          expect(traces.some(url => url.includes(value))).toBe(false);
+        }
+        expect(traces.filter(url => new URL(url).pathname.startsWith("/api/"))
+          .every(url => new URL(url).origin === receiverOrigin)).toBe(true);
+
+        desktop.start();
+        desktop.inbox.withdraw(desktop.agent, openedQuestion.id, "answered-in-chat");
+        await advanceFeeds(10);
+        await desktop.stop();
+        const needs = receiverOrigin + "/companion/needs-you?project=" + atlas;
+        await freshPhone.goto(needs);
+        await expect(freshPhone.getByText("No open questions in this snapshot.")).toBeVisible();
+        const empty = (await readWorkspace(freshPhone, trusted.token)).snapshots.find(row => row.kind === "questions");
+        assert.ok(empty);
+        expect(empty.questions).toEqual([]);
+        wall = resetAt;
+        expect((await readWorkspace(freshPhone, trusted.token)).snapshots.some(row => row.kind === "quota")).toBe(false);
+        wall = empty.expiresAt;
+        await freshPhone.reload();
+        await expect(freshPhone.getByText(/no unexpired question snapshot/i)).toBeVisible();
+        expect((await readWorkspace(freshPhone, trusted.token)).snapshots.map(row => row.kind)).toEqual(["plans"]);
+
+        receiver.disconnect();
+        await expect(freshPhone.getByRole("heading", { name: "Cannot reach the receiver" })).toBeVisible({ timeout: 20_000 });
+        await expect(freshPhone.getByText("Atlas", { exact: true })).toHaveCount(0);
+        receiver.reconnect();
+        await freshPhone.goto(running);
+        await expect(freshPhone.getByRole("heading", { name: "Last known plans" })).toBeVisible();
+        const viewers = (await receiver.command({ action: "viewer-list" })).viewers;
+        const narrowed = viewers?.find(row => row.name === "Activity-only viewer");
+        assert.ok(narrowed);
+        await receiver.command({ action: "viewer-revoke", id: narrowed.id });
+        await expect(laptopPage.getByRole("heading", { name: /you are signed out/i })).toBeVisible();
+        const quotaApproval = desktop.approvals.settings().records.find(row => row.offer.target.feed === "quota");
+        assert.ok(quotaApproval);
+        desktop.approvals.change({ action: "withdraw", id: quotaApproval.offer.id, revision: desktop.approvals.settings().revision });
+        await receiver.stop();
+        await receiver.start();
+        expect((await receiver.status()).access.address).toBe(receiverOrigin);
+        await freshPhone.goto(running);
+        await expect(freshPhone.getByRole("heading", { name: unknown })).toBeVisible();
+        expect((await readWorkspace(freshPhone, trusted.token)).snapshots).toEqual([]);
+        desktop.start();
+        laptop.start();
+        await publishWork();
+        desktop.quota(now() + 4 * hour);
+        await advanceFeeds(13);
+        await expect(freshPhone.getByLabel("2 running", { exact: true })).toBeVisible();
+        const recovered = (await readWorkspace(freshPhone, trusted.token)).snapshots;
+        expect(recovered.map(row => row.kind).sort()).toEqual(["plans", "questions"]);
+        expect(recovered.every(row => row.lastRead > empty.lastRead)).toBe(true);
+        expect(recovered.find(row => row.kind === "questions")?.questions).toEqual([]);
+        await laptopPage.goto(companionAlias);
+        await expect(laptopPage.getByRole("heading", { name: "Pair with the private receiver" })).toBeVisible();
+        const questionApproval = desktop.approvals.settings().records.find(row => row.offer.target.feed === "questions");
+        assert.ok(questionApproval);
+        desktop.approvals.change({ action: "withdraw", id: questionApproval.offer.id, revision: desktop.approvals.settings().revision });
+        await advanceFeeds(3);
+        const afterWithdrawal = await readWorkspace(freshPhone, trusted.token);
+        expect(afterWithdrawal.availability.questions).toBe("off");
+        expect(afterWithdrawal.snapshots.map(row => row.kind)).toEqual(["plans"]);
+        const freshPlans = recovered.find(row => row.kind === "plans");
+        assert.ok(freshPlans);
+        await desktop.stop();
+        await laptop.stop();
+        wall = freshPlans.expiresAt;
+        expect((await readWorkspace(freshPhone, trusted.token)).snapshots).toEqual([]);
+      } finally {
+        await browser.close();
+      }
+    });
+    for (const file of readdirSync(join(home, ".upshot-dashboard", "app"), { withFileTypes: true, recursive: true })) {
+      if (!file.isFile()) continue;
+      const content = readFileSync(join(file.parentPath, file.name));
+      for (const text of [question, optionPrivate, planPrivate, quotaPrivate]) expect(content.includes(text)).toBe(false);
+    }
+  } finally {
+    await Promise.all(sources.map(source => source.stop()));
+    await receiver.close();
+    rmSync(root, { recursive: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

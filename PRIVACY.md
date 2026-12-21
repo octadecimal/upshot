@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for the responsive receiver companion,
+Last changed: December 21, 2026 (UTC), for combined receiver operation,
+the responsive receiver companion,
 live snapshot negotiation and approval records, synthetic receiver examples,
 maintainer dashboard rollout and its operator recovery handoff, private
 receiver dashboard routes, Timeline reports and workspace coverage, browser
@@ -614,7 +615,9 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
 - **Receiver workspace snapshots.** The private receiver distinguishes source
   contact from a successful activity read. The separate snapshot channel
   requires current source and receiver approval, including the browser
-  audience. Each feed starts off. When authorized,
+  audience. Each feed starts off. Viewer pairing alone gives no snapshot
+  permission. The full receiver dashboard and companion check the same
+  audience on each workspace read. When authorized,
   the latest successful copy stays in receiver memory for up to 72 hours for
   plans, 24 hours for questions, and the next reset or 24 hours for each quota
   window. The deadline starts at the successful read. The receiver checks the

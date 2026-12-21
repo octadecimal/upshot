@@ -722,6 +722,12 @@ and project through pairing and reload. Use the existing view tabs and
 project picker at desktop or phone width. A removed project offers a return
 to All projects.
 
+Open `/companion` for the quick overview on a PC or phone. Its **Full
+dashboard** link returns to the dashboard with the current project filter.
+The dashboard's **Companion** link switches back. Private HTTPS shortcuts
+can send browsers straight to either destination. Check the final origin
+and path before pairing. Follow the [shortcut operator guide](receiver-shortcuts.md).
+
 Plan, List, Board, Graph and slice detail use shared plan keys, slice IDs
 and states. Timeline shows the receiver's current work and explicit waits.
 It groups reports by matching project, plan and slice keys and keeps
@@ -819,6 +825,15 @@ receiver data while checking the connection again. A failed connection shows
 **Receiver unreachable**. The local PC dashboard still keeps its existing
 offline list copy.
 
+With both PCs off, a reachable receiver shows current activity as unknown.
+On a phone, Running puts an authorized open question ahead of saved plans
+and labels it **Open at last report**. A successful empty read means that
+the source had no open questions at that time. An expired read means the
+current questions are unknown. Both PCs can be off while the receiver
+serves fresh-enough saved copies to approved browsers. Restarting the
+receiver clears those copies and live reports. The saved permissions and
+withdrawals survive, and permitted data returns after fresh source reads.
+
 The private receiver has a separate channel for last-known plans, questions
 and quota. Sharing on this channel is off until both sides authorize each
 feed and its browser audience. Receiver workspace data stays out of browser
@@ -828,9 +843,11 @@ quota window at its next reset or 24 hours, whichever comes first.
 On the source PC, **Settings → Machines → Snapshot sharing** shows the fields
 and retention for each feed. The receiver's SSH-backed owner page shows
 eligible browser identities and offers from each source. Pairing a new browser
-does not give it access to earlier copies. Review the receiver's selection on
-the source PC before sharing. Both installations need compatible dashboard
-versions. If Machines reports lost trust, verify the receiver's identity
+does not give it access to earlier copies. Offer each feed on its source
+PC, select its paired browser audience on the owner page, then confirm
+that audience on the source PC. Saved plans also need the selected
+source's ordinary plan-summary consent. Both installations need compatible
+dashboard versions. If Machines reports lost trust, verify the receiver's identity
 before pairing again. Approved feeds refresh while the source dashboard
 server runs, including when the browser is closed.
 

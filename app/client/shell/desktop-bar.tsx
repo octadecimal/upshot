@@ -21,6 +21,7 @@ export function DesktopBar({ hasCompanion }: { hasCompanion: boolean }) {
   const { project, plan, worktree, slice, show, status, item } = useParameters();
   const place = { project, plan, worktree: PAGE.isReceiver ? null : worktree, slice, show, status };
   const viewerLink = (to: Path) => linkTo(to, { project });
+  const showPlanPicker = !PAGE.isReceiver || path === "/plans" || path === "/slice" || VIEWS.some(([view]) => view === path);
   return (
     <header className="flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-edge bg-surface px-3.5 py-1.5 compact:gap-x-1 compact:px-2.5">
       <button className="sr-only focus:not-sr-only focus:rounded-lg focus:bg-mint focus:px-3 focus:py-1.5 focus:font-semibold focus:text-on-fill" type="button" onClick={() => { document.querySelector("h1")?.focus(); }}>
@@ -36,8 +37,10 @@ export function DesktopBar({ hasCompanion }: { hasCompanion: boolean }) {
       </Link>
       <nav aria-label="Project and plan" className="flex min-w-0 items-center gap-1">
         <ProjectPicker />
-        <span aria-hidden="true" className="text-dim">/</span>
-        {PAGE.isReceiver ? <ReceiverPlanPicker buttonClass={picker} choiceClass={choice} /> : <PlanPicker />}
+        {showPlanPicker ? <>
+          <span aria-hidden="true" className="text-dim">/</span>
+          {PAGE.isReceiver ? <ReceiverPlanPicker buttonClass={picker} choiceClass={choice} /> : <PlanPicker />}
+        </> : null}
       </nav>
       <Tabs label="Views">
         {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, { ...place, item: to === "/timeline" ? item : null })}>{name}</Tab>)}
@@ -69,7 +72,7 @@ function ProjectPicker() {
   const { project, show, status } = useParameters();
   const projects = overview?.data.projects ?? [];
   const name = projects.find(({ id }) => id === project)?.name ?? "All projects";
-  const destination = PAGE.isReceiver ? path ?? "/plans" : view ?? first;
+  const destination = PAGE.isReceiver ? path === "/slice" ? "/list" : path ?? "/plans" : view ?? first;
   return (
     <Popover
       button={<><span className="label compact:sr-only">Project</span> <span className="max-w-56 truncate compact:max-w-40">{name}</span><Icon className="size-3.5 text-dim" name="down" /></>}
