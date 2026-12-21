@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
 import type { ActivityReport } from "../../shared/activity-report.ts";
+import type { ReceiverDemo } from "../../demo/index.ts";
 import type { PlanDocument, PlanSource } from "../../shared/plan.ts";
 import { ActivityLog } from "../activity/index.ts";
 import { isRegistered } from "../builder/index.ts";
@@ -32,6 +33,7 @@ export interface DataCore {
   home: string;
   /** Whether the data is invented. Nothing may then be read or started for it. */
   isDemo: boolean;
+  receiverDemo?: ReceiverDemo;
   sync?: T3Sync;
   activityReport?: (project: string, grant: string, key: Uint8Array) => ActivityReport;
   followMachines?: (machines: MachineActivity) => void;

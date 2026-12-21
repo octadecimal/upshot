@@ -1,10 +1,10 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for maintainer dashboard rollout and
-its operator recovery handoff, private receiver workspace coverage, browser
-retention, separately authorized plan retention, the snapshot channel,
-optional private receiver shortcuts, sampled Git worktree verification,
-SSH-forwarded receiver administration,
+Last changed: December 21, 2026 (UTC), for synthetic receiver examples,
+maintainer dashboard rollout and its operator recovery handoff, private
+receiver workspace coverage, browser retention, separately authorized plan
+retention, the snapshot channel, optional private receiver shortcuts, sampled
+Git worktree verification, SSH-forwarded receiver administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -436,6 +436,11 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   folder named `upshot-demo-…`, which is deleted when you run
   `upshot dashboard --demo stop` or the server ends normally.
   `~/.upshot-dashboard/app/demo-home` holds the path of that folder.
+  A receiver example uses a separate `demo-home-receiver-CASE` pointer.
+  Its read-only views use invented reports and saved copies in an isolated
+  demo. Its loopback `/demo` entry issues a short-lived ticket for those
+  fixtures. The example opens no pairing store, starts no device listener,
+  and skips the receiver's private network setup.
 - **Quota.** Off for each provider until you turn it on, with
   `upshot dashboard quota enable <provider>` or in the dashboard's settings, under
   Providers. Upshot then runs the provider's own program on your PC and reads the limits that it

@@ -3,16 +3,22 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
+import { receiverDemoOf, type ReceiverDemo } from "../../demo/index.ts";
 import { openPrivateFolder, removeFile } from "../private-folder/index.ts";
 
 const PREFIX = "upshot-demo-";
 const MARK = "demo";
 
 /** Makes a home folder for the demo, which a server started in it recognizes. It is away from the person's own data. */
-export function createDemoHome(): string {
+export function createDemoHome(receiver?: ReceiverDemo): string {
   const home = mkdtempSync(join(realpathSync.native(tmpdir()), PREFIX));
-  openPrivateFolder(home, { create: true }).write(MARK, "");
+  openPrivateFolder(home, { create: true }).write(MARK, receiver ?? "");
   return home;
+}
+
+export function readReceiverDemo(home: string): ReceiverDemo | undefined {
+  if (!isDemoHome(home)) return undefined;
+  return receiverDemoOf(openPrivateFolder(home, { create: false })?.read(MARK) ?? "");
 }
 
 /** Whether a home folder was made for the demo. Its place, its name and a mark inside must all say so, because it is deleted later. */

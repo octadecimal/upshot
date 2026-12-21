@@ -8,7 +8,7 @@ import { pairRequest } from "../../shared/server.ts";
 import { proofRequestSchema, signInRequestSchema } from "../../shared/sign-in.ts";
 import { readBuildInfo } from "../build-info/index.ts";
 import { type DataCore, openDataCore, openDemoCore } from "../data/index.ts";
-import { clearDemoHome, isDemoHome, removeDemoHome } from "../demo-home/index.ts";
+import { clearDemoHome, isDemoHome, readReceiverDemo, removeDemoHome } from "../demo-home/index.ts";
 import { type Network, openDevices, Pairing, type PhoneListener } from "../devices/index.ts";
 import { EXIT_CODES } from "../ending/index.ts";
 import { openEvents } from "../events/index.ts";
@@ -28,6 +28,7 @@ import { PcSessions } from "../sessions/index.ts";
 import { openSettings } from "../settings/index.ts";
 import { openStartup } from "../startup/index.ts";
 import { CleanStop } from "../stop/index.ts";
+import { addReceiverDemo } from "./demo.ts";
 
 const BODY_LIMIT = 64 * 1024;
 const REQUEST_DEADLINE = 30_000;
@@ -90,9 +91,16 @@ export function createServer(changes: Options): FastifyInstance {
     frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log }); },
   });
   const admin = changes.listener === "receiver-admin";
-  const page = addPages(server, parts.folder, info, admin ? "receiver-admin" : phone?.receiver ? "receiver" : parts.listener === "phone" ? "phone" : "pc");
+  const receiverDemo = !phone && !admin && parts.data.isDemo ? parts.data.receiverDemo : undefined;
+  const page = addPages(server, parts.folder, info, receiverDemo !== undefined ? "receiver-demo"
+    : admin ? "receiver-admin" : phone?.receiver ? "receiver" : parts.listener === "phone" ? "phone" : "pc");
   const sendPage: Parameters<typeof addChecks>[1]["sendPage"] = admin ? (_request, reply) => reply.code(404).send() : page;
-  addChecks(server, { address, ...(phone ? { phone } : {}), sessions: admin ? changes.adminSessions : phone?.paired ?? parts.sessions,
+  const demoSessions = { find: (token: string) => {
+    const session = parts.sessions.find(token);
+    return typeof session === "string" ? session : { ...session, audience: "phone" as const, device: "Demo viewer", deviceId: "demo-viewer" };
+  } };
+  addChecks(server, { address, ...(phone ? { phone } : {}), sessions: receiverDemo !== undefined ? demoSessions
+    : admin ? changes.adminSessions : phone?.paired ?? parts.sessions,
     control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
   if (phone) {
     const shared = phone.routes.filter(({ audience, path, access }) => audience === "pc-and-phone" && path !== "/api/proof" && access === "session");
@@ -103,6 +111,9 @@ export function createServer(changes: Options): FastifyInstance {
     })]);
   } else if (changes.listener === "receiver-admin") {
     addRoutes(server, [proof(parts, address), ...changes.routes]);
+  } else if (receiverDemo !== undefined) {
+    addReceiverDemo(server, receiverDemo, { ...parts, build: info.build });
+    addRoutes(server, signIn(parts, address, info).routes);
   } else {
     addRoutes(server, routesOf(parts, address, info));
   }
@@ -226,7 +237,9 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
     const isDemo = isDemoHome(home);
     if (isDemo) clearDemoHome(home);
     const about = { home, build, version, runId: run };
-    data = isDemo ? openDemoCore(about) : openDataCore({ ...about, workerFile: options.workerFile ?? join(built, "worker.mjs"), now });
+    const receiverDemo = isDemo ? readReceiverDemo(home) : undefined;
+    data = isDemo ? openDemoCore({ ...about, ...(receiverDemo === undefined ? {} : { receiverDemo }) })
+      : openDataCore({ ...about, workerFile: options.workerFile ?? join(built, "worker.mjs"), now });
     stop.add("database", data.close);
     const stopped = Promise.withResolvers<StopCode>();
     let stopping: Promise<void> | undefined;
