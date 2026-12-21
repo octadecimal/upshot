@@ -88,6 +88,12 @@ installation.
     escalated slice thread answers the user when they write to it, and asks
     them nothing about merging.
 
+For a shared slice pull request, extend the prompt to cover each slice's
+reference, authority, merge policy, specification, approved mockup, and
+verification. Use the recorded owner title with every member's reference.
+Give the owner the one assigned branch, PR scope, and merge order. The author delivers the whole group and reports one PR and head with
+evidence for each slice.
+
 ## Who merges
 
 Use exactly one. The first is the default.

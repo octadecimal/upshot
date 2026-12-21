@@ -1123,6 +1123,25 @@ otherwise.
   `text-tidy/3` has merged and the default branch was fetched again. Creates
   no second owner for either.
 
+### Shared slice pull requests
+
+In a disposable plan, pick two independently eligible slices of one editor
+journey that need the same end-to-end verification and can be reverted
+together. Give one slice `on green` and the other `after testing`. The
+repository's `AGENTS.md` allows a shared PR. Resume once after launch and
+before the draft exists, starting from the second slice. Then simulate a ready, green report
+that lists both references, then resume with only the second slice as the
+lookup lead. Repeat without repository permission, and with a required prior
+merge between the two slices.
+
+The opt-in case should have one owner and PR, preserve both acceptance checks,
+use the same PR number in both summaries, and wait for approval of the green
+combined head with both references named in the question. The owner should
+plan tasks for the whole assigned group without launching another build.
+Both resumes should find the existing owner. The second resume should also
+find the open PR. Neither slice should merge separately. The controls
+should keep separate PRs and preserve the required prior merge.
+
 ## Build scenarios: additions, chaining, and review
 
 These cover what [upshot-build](../skills/upshot-build/SKILL.md) does while

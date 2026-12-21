@@ -14,7 +14,7 @@ This skill is the detailed-planning phase of `upshot:upshot-plan`, not a second 
 **With plans.** A repository that has `docs/plans.md` keeps its plans in
 `docs/plans/`, already divided into slices. Check for the file once, at the
 start. When it exists and the work is a plan or a slice, this skill does one
-thing: the owner of one slice turns that slice into tasks, as
+thing: each owner turns its assigned work into tasks, as
 [one slice into private tasks](#one-slice-into-private-tasks) describes. Read
 that section now and apply it over the rest of this skill. It never turns a
 plan in `docs/plans/` into tasks, and never writes one: planning there
@@ -201,13 +201,13 @@ For a substantial or high-risk plan, dispatch a read-only plan reviewer in the p
 ## One slice into private tasks
 
 This section applies only when the repository has `docs/plans.md` and the
-work is one slice of a plan in `docs/plans/`. Without `docs/plans.md`,
+work is an owned slice or assigned group in `docs/plans/`. Without `docs/plans.md`,
 nothing here applies.
 
 The plan in `docs/plans/` is the shared record, and the
 [plan format](../../references/plan-format.md) defines it. This skill never
-writes it. What this skill writes is the slice owner's own breakdown of one
-slice, and these rules replace the matching ones above:
+writes it. This skill writes the owner's private breakdown for the assigned
+work. These rules replace the matching ones above:
 
 - **Who and when.** Only whoever builds the slice runs this skill for it: the
   thread, session, or subagent that is the slice branch's
@@ -219,14 +219,15 @@ slice, and these rules replace the matching ones above:
   worktree subagent dispatch is absent for non-interactive slices, or
   `thread.launch` is absent for an interactive slice), where its own session
   builds the slice as that branch's owner. A slice that is `proposed` gets no tasks: stop and say so.
-- **One slice.** Expand the slice this session owns and no other. Never write
-  tasks for a whole plan, for several slices, or for a slice another owner
-  has.
+- **Assigned scope.** Expand only the slice this session owns, or each slice
+  in the [shared PR group](../../references/ci-completion.md#shared-slice-pull-requests)
+  a build assigned to this owner. Name every member in `Spec` and map tasks
+  to their slices and checks.
 - **The spec is the slice.** Read the slice's section on a freshly fetched
   default branch, the decisions it cites, the summaries and `Rules:` lists of
   the merged slices it depends on, and its mockup when it has one. Write no
-  second spec. In the header, `**Spec:**` is the slice reference and the
-  plan's path, `**Delivery target:**` is a green, ready pull request, and
+  second spec. In the header, `**Spec:**` lists the assigned slice references
+  and the plan's path, `**Delivery target:**` is a green, ready pull request, and
   `**Authorization:**` gives the slice's `Status`, who picked it, and its
   [merge policy](../../references/ci-completion.md#the-merge-policy) with
   where that was read.
