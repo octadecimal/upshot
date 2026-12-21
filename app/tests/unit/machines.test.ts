@@ -15,11 +15,11 @@ import { Identity, openIdentity, randomText } from "../../server/identity/index.
 import { openRegistry, publishObservation, runGitText } from "../../server/library/index.ts";
 import { takeLock } from "../../server/lock/index.ts";
 import { noLog } from "../../server/log/index.ts";
-import { adminResult, MachineStore, openMachines, originFingerprint, paths, peerId, Receiver, registeredProject, Sender, type Transport } from "../../server/machines/index.ts";
+import { adminResult, MachineStore, machineSenderRoutes, openMachines, originFingerprint, paths, peerId, Receiver, registeredProject, Sender, type Transport } from "../../server/machines/index.ts";
 import { begin } from "../../server/machines/channel.ts";
 import { PairingUncertain } from "../../server/machines/sender.ts";
 import { GRANT_LIMIT, revisionOf } from "../../server/machines/state.ts";
-import { machineTransport, tailnetAddress, type Connect } from "../../server/machines/transport.ts";
+import { machineTransport, SummaryEndpointUnavailable, tailnetAddress, type Connect } from "../../server/machines/transport.ts";
 import { envelope, invitation, opening } from "../../server/machines/wire.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
@@ -269,10 +269,10 @@ function pairedFixture(t: TestContext, versions?: number[]) {
     assert.equal(address, destination);
     captured.push(body);
     if (offline) throw new Error("fixture disconnected");
-    if (path === paths.hello) return receiver.start(address, opening.parse(body));
+    if (path === paths.hello || path === paths.summaryHello) return receiver.start(address, opening.parse(body), path === paths.summaryHello);
     await pending?.(signal);
     signal.throwIfAborted();
-    return receiver.exchange(address, envelope.parse(body));
+    return receiver.exchange(address, envelope.parse(body), path === paths.summaryExchange);
   };
   let sender = new Sender(b, senderKey, transport, now, versions);
   t.after(() => sender.close());
@@ -650,6 +650,109 @@ test("HTTPS machine transport restricts destination, wire size, response and dea
   t.after(() => { clearTimeout(keepAlive); });
   await assert.rejects(machineTransport(connect, 10)(destination, paths.hello, {}, new AbortController().signal));
   assert.equal(closes, 6);
+});
+
+test("a legacy listener's sign-in response marks only summary negotiation as update required", async t => {
+  const legacy = Fastify();
+  t.after(() => legacy.close());
+  const hostStore = new MachineStore(newHome());
+  const host = new Identity();
+  const receiver = new Receiver(hostStore, host, Date.now);
+  const owner = "tester@example.test";
+  addChecks(legacy, { address: () => destination, sessions: new PcSessions(), control: randomText(),
+    phone: { owner, paired: { state: { kind: "idle" } }, ready: () => true, observe: () => undefined },
+    stopping: () => false, log: noLog, sendPage: (_request, reply) => reply.send() });
+  addRoutes(legacy, machineSenderRoutes(receiver, () => destination).filter(route => route.path === paths.hello || route.path === paths.exchange));
+  const connect: Connect = (url, origin, _length, _signal, events) => {
+    queueMicrotask(() => { events.secured("100.64.0.5"); });
+    return {
+      send(payload) {
+        void legacy.inject({ method: "POST", url: url.pathname, payload: payload.toString(),
+          headers: { origin, host: url.host, "content-type": "application/json", "tailscale-user-login": owner } }).then(reply => {
+          events.status(reply.statusCode);
+          events.data(Buffer.from(reply.body));
+          events.end();
+        }, () => events.error());
+      },
+      close: () => undefined,
+    };
+  };
+  const transport = machineTransport(connect);
+  const signal = new AbortController().signal;
+  await assert.rejects(transport(destination, paths.summaryHello, {}, signal), SummaryEndpointUnavailable);
+  await assert.rejects(transport(destination, paths.hello, {}, signal), error => !(error instanceof SummaryEndpointUnavailable));
+  await assert.rejects(transport(destination, paths.summaryExchange, {}, signal), error => !(error instanceof SummaryEndpointUnavailable));
+  const senderStore = new MachineStore(newHome());
+  const sender = new Sender(senderStore, new Identity(), transport, Date.now);
+  t.after(() => sender.close());
+  const local = openRegistry(hostStore.home).register(repository(hostStore.home, "atlas", ssh));
+  const remote = openRegistry(senderStore.home).register(repository(senderStore.home, "atlas", ssh));
+  await sender.pair(receiver.invite(destination, "Office"), "Laptop");
+  const grant = sender.offer(peerId(host.publicKey), remote.id, originFingerprint(ssh));
+  assert.equal(await sender.poll(), true);
+  receiver.approve(grant, local.id);
+  assert.equal(await sender.poll(), true);
+  sender.summaryConsent(grant, true);
+  await sender.pollSummaries();
+  assert.equal(sender.summaryStatus(grant), "update-required");
+  assert.equal(await sender.sendReport(grant, payload(grant)), true);
+});
+
+test("an incomplete summary exchange leaves room for another approved grant on the same sender", async t => {
+  const host = new Identity();
+  const key = new Identity();
+  const receiverStore = new MachineStore(newHome());
+  receiverStore.change(state => { state.receiverProjects = []; });
+  const receiver = new Receiver(receiverStore, host, Date.now);
+  const senderStore = new MachineStore(newHome());
+  const sender = new Sender(senderStore, key, async (address, route, body) => {
+    assert.equal(address, destination);
+    if (route === paths.hello || route === paths.summaryHello) {
+      return receiver.start(address, opening.parse(body), route === paths.summaryHello);
+    }
+    return receiver.exchange(address, envelope.parse(body), route === paths.summaryExchange);
+  }, Date.now);
+  t.after(() => sender.close());
+  await sender.pair(receiver.invite(destination, "Office"), "Laptop");
+  async function approve(name: string) {
+    const url = "https://code.example.test/Team/" + name;
+    const fingerprint = originFingerprint(url);
+    const receiverProject = receiver.addProject(name, fingerprint, [peerId(key.publicKey)]);
+    const source = openRegistry(senderStore.home).register(repository(senderStore.home, name, url));
+    const grant = sender.offer(peerId(host.publicKey), source.id, fingerprint);
+    assert.equal(await sender.poll(), true);
+    receiver.approve(grant, receiverProject, undefined, fingerprint);
+    assert.equal(await sender.poll(), true);
+    sender.summaryConsent(grant, true);
+    return { grant, receiverProject };
+  }
+  const first = await approve("Atlas");
+  const second = await approve("Grove");
+  await sender.pollSummaries();
+  receiver.summaries.select(second.receiverProject, second.grant, null);
+  const peer = senderStore.read().peers.find(one => one.role === "send");
+  assert.ok(peer);
+  const abandoned = await begin(key, destination, host.publicKey, { kind: "grant", id: first.grant, relationship: peer.relationship }, [1], [1]);
+  await receiver.start(destination, abandoned.opening, true);
+  await sender.pollSummaries();
+  assert.equal(sender.summaryStatus(second.grant), "selected");
+  assert.equal(await sender.sendReport(second.grant, payload(second.grant)), true);
+  receiverStore.change(state => { state.receiverProjects = []; });
+  await sender.pollSummaries();
+  assert.equal(sender.summaryStatus(second.grant), "project-unavailable");
+  receiverStore.revoke(second.grant);
+  await sender.pollSummaries();
+  assert.equal(sender.summaryStatus(second.grant), "grant-inactive");
+});
+
+test("a current desktop receiver reports unsupported summaries while accepting activity", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("atlas");
+  fixture.sender.summaryConsent(grant, true);
+  await fixture.sender.pollSummaries();
+  assert.equal(fixture.sender.summaryStatus(grant), "summary-unsupported");
+  assert.equal(await fixture.sender.sendReport(grant, payload(grant)), true);
 });
 
 test("current project approval delivers an activity snapshot and reports oversize as partial", async t => {

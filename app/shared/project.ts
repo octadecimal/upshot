@@ -2,6 +2,7 @@ import { isRunning, runningNow } from "./timeline/index.ts";
 import { z } from "zod";
 
 import { planSliceSchema, planStateSchema, planVersionSchema } from "./plan.ts";
+import { summaryView } from "./plan-summary.ts";
 import { countSchema, hashSchema, planNameSchema, sliceRefSchema, timeSchema, tokenSchema } from "./values.ts";
 
 export const sliceReportSchema = z.object({
@@ -156,6 +157,7 @@ export const projectSectionSchema = z.discriminatedUnion("state", [
     ...identity,
     state: z.literal("available"),
     sharing: sharingSchema.optional(),
+    summary: summaryView.optional(),
     progress: progressSchema.nullable(),
     activeCount: activeCountSchema,
     decision: z.object({ title: z.string(), detail: line, checklist: z.array(z.string()) }).nullable(),
@@ -210,6 +212,9 @@ export function overviewOf(projects: readonly ProjectSection[]): OverviewSection
 
 /** Cached activity keeps its original expiry, even when the stream is unavailable. */
 export function expireProjectActivity(project: ProjectSection, now: number): ProjectSection {
+  if (project.state === "available" && project.summary?.expiresAt != null && project.summary.expiresAt <= now) {
+    project = { ...project, summary: { ...project.summary, coverage: "stale", expiresAt: null, plans: [] } };
+  }
   const sharing = project.sharing;
   if (!sharing) return project;
   const previous = project.tasks ?? [];

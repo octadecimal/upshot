@@ -3,17 +3,20 @@ import { parseArgs } from "node:util";
 
 import type { z } from "zod";
 
+import { SUMMARY_CONSENT, summaryDisclosure } from "../../shared/plan-summary.ts";
 import { receiverConfigured } from "../../server/instance/index.ts";
 import { consent, MachineStore, REPORT_CONSENT } from "../../server/machines/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { accessRequest, accessStatus, ports, receiverCommandBody, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
 import { describeBuild } from "../../shared/build-info.ts";
 import { type Command, type CommandContext, failed, succeeded } from "../command/index.ts";
+import { confirmMachineChange } from "../machines/index.ts";
 import { findServer, hasStopped, nothing, statusSchema } from "../server/index.ts";
 
 export const privateReceiver: Command = (args, context) => execute(args, context);
 
 const HELP = "Use dashboard receiver serve --admin-port PORT --device-port PORT, status, stop, reset --confirm, preview OWNER --acknowledge-outbound, confirm, off, viewer-code, viewer-cancel, viewer-list, viewer-revoke ID, invite NAME, invite-cancel, revoke ID, project-add LABEL FINGERPRINT SENDER_ID..., project-expect PROJECT_ID SENDER_ID..., project-remove ID or approve GRANT PROJECT FINGERPRINT --confirm-consent.";
+const SUMMARY_HELP = "Use dashboard receiver summary-select PROJECT GRANT or summary-revoke PROJECT.";
 
 async function execute(args: readonly string[], { home, folder }: CommandContext) {
   const [action, first, second, third, fourth] = args;
@@ -52,10 +55,15 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
       `${describeBuild(running)} command listener at ${server.address} (PID ${String(server.pid)})`,
       ...describeAccess(access),
       "Local receiver identity: " + (machines.identity ?? "unknown"),
-      ...projects.map(project => `Project ${project.label} | ${project.id} | fingerprint ${project.fingerprint} | expected senders ${project.senders.join(", ")}`),
+      ...projects.flatMap(project => [
+        `Project ${project.label} | ${project.id} | fingerprint ${project.fingerprint} | expected senders ${project.senders.join(", ")}`,
+        `  Plan summaries ${project.summary?.coverage ?? "off"}${project.summary?.source ? " | " + project.summary.source : ""}`
+          + (project.summary?.lastRead == null ? "" : " | last read " + new Date(project.summary.lastRead).toISOString()),
+      ]),
       ...machines.peers.flatMap(peer => [
         `Sender ${peer.label} | ${peer.id}${peer.revoked ? " | revoked" : ""}`,
-        ...peer.grants.map(grant => `  ${grant.id} | ${grant.revoked ? "revoked" : grant.receiver ? "approved" : "pending"} | fingerprint ${grant.sender.fingerprint}`),
+        ...peer.grants.map(grant => `  ${grant.id} | ${grant.revoked ? "revoked" : grant.receiver ? "approved" : "pending"} | fingerprint ${grant.sender.fingerprint}`
+          + (grant.summaryConsent ? " | PC consented to plan summaries" : "")),
       ]),
     ].join("\n"));
   }
@@ -77,6 +85,25 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
     return access.problem ? failed(lines.join("\n")) : succeeded(lines.join("\n"));
   }
   if (action === "preview") return failed("Review outbound restrictions. Other VPS processes may reach tailnet services as its owner. Then use dashboard receiver preview OWNER --acknowledge-outbound.", 2);
+  if (action === "summary-select" || action === "summary-revoke") {
+    if (!first || (action === "summary-select" ? args.length !== 3 : args.length !== 2)) return failed(SUMMARY_HELP, 2);
+    const { projects, machines } = await status();
+    const project = projects.find(one => one.id === first);
+    if (!project) return failed("Choose a project from receiver status.");
+    const previous = project.summarySource?.generation ?? null;
+    if (action === "summary-select") {
+      const peer = machines.peers.find(one => !one.revoked && one.grants.some(grant =>
+        grant.id === second && !grant.revoked && grant.receiver?.id === first && grant.summaryConsent));
+      if (!peer) return failed("Choose an approved grant with plan summary consent on its PC.");
+      await confirmMachineChange(summaryDisclosure + "\nSource: " + peer.label + "\nSender identity: " + peer.id
+        + "\nProject fingerprint: " + project.fingerprint + (previous ? "\nThe current source and its summary will be removed." : ""));
+    } else if (!previous) return succeeded("Plan summaries are off for this project.");
+    const body = receiverCommandBody.parse(action === "summary-select"
+      ? { action, project: first, grant: second, previous, consentVersion: SUMMARY_CONSENT }
+      : { action, project: first, previous });
+    const result = await server.tell("/api/command/receiver", receiverResult, body);
+    return result.error ? failed(result.error) : succeeded("The private receiver accepted the plan summary change.");
+  }
   const command = receiverCommandBody.safeParse(
     action === "project-add" ? { action, label: first, fingerprint: second, senders: args.slice(3) }
       : action === "project-expect" ? { action, id: first, senders: args.slice(2) }
@@ -85,7 +112,7 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
         : args.length === 1 ? { action }
           : args.length === 2 ? { action, ...(action === "invite" ? { label: first } : { id: first }) } : null,
   );
-  if (!command.success) return failed(action === "approve" ? consent + "\n" + HELP : HELP, 2);
+  if (!command.success) return failed((action === "approve" ? consent + "\n" : "") + HELP + "\n" + SUMMARY_HELP, 2);
   const sendsCode = command.data.action === "viewer-code" || command.data.action === "invite";
   if (sendsCode && (!stdin.isTTY || !stdout.isTTY)) return failed("Issue codes only in a private interactive terminal.");
   const result = await server.tell("/api/command/receiver", receiverResult, command.data);
