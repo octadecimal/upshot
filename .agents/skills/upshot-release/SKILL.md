@@ -1,6 +1,6 @@
 ---
 name: upshot-release
-description: Use when the user asks to prepare, cut, or publish a release or beta, promote a beta to a final release, or follow up a published release.
+description: Use when the user asks to prepare, cut, publish, promote, or follow up an Upshot release or beta, including a dashboard rollout.
 ---
 
 # Upshot Release
@@ -18,16 +18,17 @@ stated there:
 4. **Follow up**, only after the host confirms the publication. Publishing
    Upshot also authorizes refreshing its existing installations on this
    machine and on every reachable linked machine, because the Publish prompt
-   says so. That refresh asks nothing more. A change in a downstream
-   repository still needs its own approval.
+   says so. That refresh asks nothing more. Updating dashboard servers
+   requires explicit selection of the server roles and actions. A change in
+   a downstream repository still needs its own approval.
 
 A release pull request never merges on green. It is not a slice pull request,
 a merge policy of `on green` does not apply to it, and no
 [merge exception](../../../references/ci-completion.md#merge-exceptions) covers
 it. Green CI, a merged pull request, or an earlier release's approval never
 authorizes a tag, a published release, an installation refresh, a deployment,
-or a change in another repository. Honor explicit local-only, no-push, and
-no-PR limits throughout.
+or a change in another repository. Honor check-only, local-only, no-push
+and no-PR limits throughout.
 
 ```mermaid
 flowchart TD
@@ -51,8 +52,11 @@ flowchart TD
     existing -- no --> release[Tag the merge commit and publish the release]
     release --> confirmed{Does the publication pass the host checks?}
     followup(Follow-up or retry of a published release) --> confirmed
-    confirmed -- no --> norefresh{{STOP: refresh nothing and report the host state}}
-    confirmed -- yes --> upshot{Does this Upshot release qualify for refresh?}
+    confirmed -- no --> norefresh{{STOP: report the host state}}
+    confirmed -- yes --> rollout{Canonical Latest final with selected servers in scope?}
+    rollout -- yes --> server[Verify rollout authority and follow the ordered server procedure]
+    rollout -- no --> upshot{Does this Upshot release qualify for refresh?}
+    server --> upshot
     upshot -- yes --> local[Refresh the existing installations on this machine]
     local --> linked{Is remote work allowed?}
     linked -- yes --> remote[Refresh each reachable linked machine once and record its outcome]
@@ -237,6 +241,14 @@ publishing: report the merge and ask for the publication authorization.
   reachable linked machine, without a second prompt. Say when this installs
   a beta and name any limit that narrows the refresh.
 
+For a canonical Upshot final intended as Latest, offer the Windows canary
+then second Windows machine, and a distinct private VPS deployment choice.
+Name the probes, restarts, withdrawal and restoration of receiver access,
+exact receiver version option and compatible recovery scope. A Windows
+restart can end a local browser session without unpairing a device. Carry
+the user's limits into the choices and [record the selection](references/dashboard-rollout.md#authority-and-limits).
+A bare “publish” selects no servers.
+
 The prompt also says that changes to downstream repositories are not included
 and, when in scope, will be asked about separately. Do only what the user
 authorizes. Before tagging, confirm that the merge commit holds the
@@ -270,12 +282,24 @@ After a final release, require Latest to be this tag. After a beta, require
 Latest to match the tag recorded before publication. On a beta follow-up or
 retry without that record, require Latest to be a final release. For any
 mismatch or missing publication, report what the host shows and stop before
-refresh.
+refresh. If a recorded server update is pending, use the
+[superseded update handoff](references/dashboard-rollout.md#recover-resume-and-report)
+without resuming rollout.
 
 A request to follow up or retry a release that is already published starts
 here. Without a recorded merge commit, take it from the merged release pull
 request on the host, never from the tag being checked. Never tag or publish
 again.
+
+### Roll out to existing dashboard servers
+
+For a canonical Upshot final with a rollout request or recorded selection,
+follow the [operator rollout procedure](references/dashboard-rollout.md).
+It repeats the host checks on every attempt, verifies scope and trust
+before target operations, and pins server packages to the release merge
+commit. A rollout stop holds later servers. After successful host checks,
+continue eligible installation refresh on machines verified outside the
+selected Windows roles.
 
 ### Refresh existing Upshot installations
 
@@ -294,6 +318,12 @@ contacting them. `no-push` and `no-PR` carry into every brief. A limit that
 rules out the refresh itself, such as `check-only` or a request to leave
 installations alone, stops it here.
 
+Defer refresh on selected or possibly selected Windows servers until the
+ordered checks conclude and the server is verified. Opening the dashboard
+can install the caller's plugin build.
+Use the [rollout refresh procedure](references/dashboard-rollout.md#coordinate-installation-refresh)
+to recheck the affected servers and resume after an interruption.
+
 **This machine.** Run [upshot-update](../../../skills/upshot-update/SKILL.md)
 in its `local-only` mode, from a neutral directory, with the
 [target check](#check-the-commit-on-each-target).
@@ -309,7 +339,8 @@ and of each other: continue after any failure.
    argument returns. If the local ID is unknown, hold the remote targets as
    blocked. Skip an expired or unreachable link and record which it was.
    Never relink one.
-3. For each remaining environment, call `t3_project_list` and
+3. Apply rollout refresh deferral before project or capability lookup.
+   For each eligible environment, call `t3_project_list` and
    `orchestrator_capabilities` with its `environmentId`, and read every page
    the project search needs. IDs from this machine or another target are not
    evidence.
@@ -394,5 +425,7 @@ each with its state: done, pending, declined, or not applicable. After a
 publication, add each installation target by machine and provider, with its
 [outcome](#record-each-outcome), reason, and verified commit, or `pending`.
 Say whether linked-machine discovery was empty, unavailable, or skipped. List
-downstream repositories apart from installations. Name the decision that the
-next step waits on.
+dashboard server outcomes by role under the
+[rollout reporting rules](references/dashboard-rollout.md#recover-resume-and-report).
+List downstream repositories apart from installations. Name the decision
+that the next step waits on.

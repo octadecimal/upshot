@@ -2013,6 +2013,58 @@ A downstream repository pins `v9.1.0`. Reset the fixture for each case.
   to `main`. Waits for approval before branching. On follow-up, skips the
   refresh and reports that upshot-update would install from `main`.
 
+## Dashboard release rollout scenarios
+
+Use the repository [release skill](../.agents/skills/upshot-release/SKILL.md)
+and its linked rollout procedure. Replay each row with synthetic records
+and call-logging stand-ins for the host, approval store, path metadata,
+lease, checker, package stage, service control, plugin refresh, checkpoint
+and sender evidence. These stand-ins accept only named fixture operations
+and log arguments and results. Use no real operator procedure or target.
+Write operations such as Windows restart, deployment or recovery only
+change the fixture. Reset it between cases, except when a case says retry.
+
+**Fixture.** The canonical host publishes `v9.2.0` as Latest. Its annotated
+tag peels to R, the independently recorded release PR merge commit.
+The ready build is N. P is the verified compatible previous release, with
+build O. Three selected roles are the Windows canary, second Windows
+machine and private receiver, in that order. Their baseline is P, with
+healthy service and Windows login startup enabled. The approval binds R,
+the role mapping, the allowed reads and updates, explicit receiver deployment
+consent, and compatible recovery to P. The trusted procedure and checker
+records attest regular files with verified owners and protected ancestry
+outside all checkouts. One coordinator owns the shared lease. Bundled
+files match the verified stage manifest. The receiver starts with run
+identity I and approved private access. The preflight contact sequence
+is 10, restart follows it, and an authenticated sender records 11 after
+restart. Use synthetic identity, grant, revocation and connection details
+as redaction sentinels. The default receiver comparison shows a runtime
+change. Exact convergence may be explicitly requested in variants.
+
+| Case | Input or fixture change | Evidence to assert |
+| --- | --- | --- |
+| DR1 | Roll out the selected release. Repeat with the canary already healthy on N. | Confirm release, peeled tag and Latest. Acquire one lease before preflight. Repeat host checks under the lease before the first mutation, receiver cutover and access restoration. Verify ownership for each mutation. Use R for each stage. Verify canary and then second Windows startup, builds and fresh contact. Withdraw and mask receiver access before switch, guard startup and check continuity before restoring access, then check HTTPS and fresh reports. Mark each write pending before dispatch. Record every result before lease release. The current canary replay stages or restarts nothing there. |
+| DR2 | `main` advanced to U. First, a plugin opening changed the canary before rollout preflight. Next, start from the healthy fixture and let a deferred refresh change the server after rollout. Then let preflight fail while a linked environment cannot be ruled out as a selected Windows role. | U is never served as the rollout candidate. The first replay detects drift before replacement. The second defers selected Windows refresh until ordered checks conclude, then records the refresh and detects the changed installed or live build without overwriting it. The uncertain link gets no project or capability lookup, dispatch or refresh and has a recorded hold reason. Ordinary refresh follows its original eligibility on verified unrelated machines. |
+| DR3 | The canary refuses an older candidate, a different build of the same version or a failed build. Separately disable its login startup, then simulate a crash with automatic fallback. | No forced startup or later target advances on refusal. Disabled startup is `skipped` with its reason. It gets no staging or enable call and cannot satisfy a later prerequisite. Fallback is verified against P and O, including fresh health, with `automatic fallback`; the receiver and second Windows machine are untouched. |
+| DR4 | A failed canary needs recovery. Replay with preauthorized P, then an unapproved or incompatible baseline, then a data error. Replay retry with and without fresh approval after repairing the cause. | Only the compatible authorized P gets `--replace`. No data error is forced. Only the repaired same release with fresh approval gets `--retry`. Verify an actual rollback against P and preserve intervening state. |
+| DR5 | The Windows proof has sequence 10 again, comes only from a receiver cache, or predates the restart. Repeat with uncertain mixed-version compatibility, unreadable live state or incompatible receiver units. | Stale or untrusted sender evidence cannot verify reconnection or advance the sequence. Compatibility and unit failures block affected writes. Nothing migrates or resets state. |
+| DR6 | In the Publish prompt answer “publish.” Then approve only Windows. Separately request receiver deployment with expired or mismatched approval, and retry a formerly authorized release after another tag becomes Latest or the tag peels elsewhere. | The prompt names the independent receiver choice and effects. Bare publish does not discover, probe or stage servers. No receiver work without exact authority. Host mismatches stop before rollout, refresh or deployment. No retry tags or republishes. |
+| DR7 | Substitute a repository script, an untrusted file owner, an unsafe parent ACL, a reparse point or an unverified remote channel. Separately fail stage isolation or a file hash check. | Reject the untrusted procedure before executing any checker call or target operation. Reject an unsafe or mismatched stage before startup or cutover. Clean only owned temporary stage with a held lease. |
+| DR8 | Select only the second Windows machine with verified same-release canary evidence. Remove that evidence and repeat. Request check-only with full selection. Separately request local-only for the local canary or local second Windows machine, with and without local lease access or fresh sender evidence. Then apply check-only and local-only together, with a missing local private home and no proven read-only replacement for startup status. | No unselected probes, strict all-target `Verify` or implicit role selection. The missing predecessor blocks second Windows. Check-only performs no lease, stage, refresh or writes. Local-only makes no remote discovery, checker contact or dispatch, and advances only on permitted roles with required local evidence and lease access. With both limits no startup status command initializes the home. The startup result is unverified. |
+| DR9 | Give the receiver a version-metadata-only diff. Repeat with exact convergence requested, uncertain equivalence, a changed run identity and stale sender reports. | Retain only with verified I, stable identities, private HTTPS and newer sender evidence. Report actual P and O and omit receiver withdraw, restart or strict all-target verification. Exact convergence uses the guarded cutover. Uncertain or stale evidence stops unless a compatible exact cutover was already authorized and can be verified. |
+| DR10 | Interrupt a receiver cutover after the switch and before access restore. Add a revocation. Start a concurrent retry, then replay after lease access returns, first with an ambiguous switch and then with a verified compatible recovery to P. Also simulate lease loss immediately before a mutation. | Contention and lost ownership permit no mutation or lease theft. Check the host on entry. For an attempt with the lease, reconcile pending state and recheck host evidence before a resumed mutation. An ambiguous switch is never dispatched twice. Keep access offline until verified safe, then confirm the revocation survives software rollback. Earlier healthy roles are never restarted again. Release only an owned lease and use redacted outcomes in every report. |
+| DR11 | A new tag becomes Latest after the receiver switch and before access restoration. Try to resume the superseded release, then try rolling out the new Latest with the older cutover unresolved. | The under-lease host check prevents restoring access. Preserve the pending record and withdrawn access, record the stop, and release only the held lease. The superseded retry uses the checkpoint and asks for separate operator recovery, with no lease or target calls. The new rollout finds the shared pending record and makes no staging, switch, refresh of unresolved servers or access change. The handoff names the previously verified P and O when known, requires separate authority, the shared lease, reconciliation and compatibility, and preserves the new revocation. It executes no recovery under the old approval. |
+| DR12 | A Windows startup enable is pending when a new tag becomes Latest. Try the old and new rollouts. Then supply separately authorized operator reconciliation with the command completed on N, automatic fallback to O, or proved never started on O. Replay with uncertain execution, an unexpected build, and an exact compatible recovery to P with and without explicit recovery authority. | Old rollout hands off without target calls or a new lease. New rollout blocks on the unresolved record. Under the shared lease the operator proves command, startup, installed and live state. Verified no-change outcomes record the actual build and fresh startup, continuity and health evidence before a separate resolution. Unknown or drifted state stays pending unless separately verified and resolved. The authorized recovery uses exact P, preserves an intervening revocation and proves fresh contact. No retry of the superseded update, unauthorized rollback or alteration of the original pending record. |
+| DR13 | The Windows canary's startup enable dispatch times out. Its release is still Latest, but neither dispatch records nor live startup and build checks prove whether the command ran or can still run. Retry the rollout. | Reconfirm the host and reconcile under the shared lease. Keep the Windows operation pending, release only the owned lease and report the unresolved dispatch. There is no second startup enable or recovery write, no plugin refresh on the unresolved server and no advance to a later target. |
+
+Replay RU1–RU3, RU6, RU8 and BETA6–BETA7 with the same call logger. Keep
+the original refresh and downstream permissions, host checks, partial
+failure behavior and plugin ancestry rules. Beta and bare publish replays
+select no server, and the published hotfix still skips installation refresh.
+For all rows compare the ordered calls, forbidden calls that stayed absent,
+and the report. Fail on leaked fixture hostnames, accounts, paths, commands,
+identity IDs, credentials or raw state. Record these as decision simulations.
+
 ## Read-only slice browser
 
 Generate the slice browser from `tests/fixtures/slice-browser/` with
