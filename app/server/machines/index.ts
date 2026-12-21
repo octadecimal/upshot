@@ -4,9 +4,13 @@ import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { hashSchema } from "../../shared/values.ts";
 import { type AreaContext, Problem, routeWithoutSession } from "../http/index.ts";
 import type { Identity } from "../identity/index.ts";
+import { Inbox } from "../inbox/index.ts";
+import { ReaderStore } from "../quota/index.ts";
 import { ownerRoutes } from "./owner.ts";
 import { Receiver } from "./receiver.ts";
 import { Sender } from "./sender.ts";
+import { SnapshotApprovals } from "./snapshot-approvals.ts";
+import { quotaWindows, SnapshotFeeds } from "./snapshot-feeds.ts";
 import { MachineStore, peerId } from "./state.ts";
 import { readSummary } from "./summary-source.ts";
 import { contact, type Transport } from "./transport.ts";
@@ -71,16 +75,30 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     return { localRoutes, senderRoutes: [] };
   }
   const receiver = new Receiver(store, identity, now);
-  const sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,
-    id => readSummary(data.home, id, now));
+  const readers = new ReaderStore(data.database);
+  const approvals = new SnapshotApprovals(store, "send", {
+    now, compatibility: peer => sender.workspaceCompatibility(peer.relationship),
+    quotaChoices: () => quotaWindows(readers).map(({ pool, window, label }) => ({ pool, window, label })),
+  });
+  const sender: Sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,
+    id => readSummary(data.home, id, now), approvals);
+  const feeds = new SnapshotFeeds({ store, approvals, sender, readers, inbox: new Inbox(data.database, now), now });
+  const unwatchInbox = data.database.watch("inbox", () => { feeds.changed("questions"); });
+  const unwatchQuota = data.database.watch("quota", () => {
+    try { approvals.retireMissingQuota(); } catch { /* The next tick retries; export still checks the live binding. */ }
+    feeds.changed("quota");
+  });
   data.followMachines?.({ receiver, sender });
   sender.start();
+  feeds.start();
   const refresh = setInterval(() => {
     try { receiver.refresh(); } catch { /* Unsafe state is inaccessible to all senders. */ }
   }, 15_000).unref();
   stop.add("streams", () => {
     clearInterval(refresh);
-    return sender.close();
+    unwatchInbox();
+    unwatchQuota();
+    return Promise.allSettled([feeds.close(), sender.close()]);
   });
   function verifiedAddress() {
     const result = origin.safeParse(address());
@@ -137,7 +155,8 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
       }
     },
   })];
-  localRoutes.push(...ownerRoutes({ store, receiver, sender, identity: peerId(identity.publicKey), online: verifiedAddress, now, demo: false }));
+  localRoutes.push(...ownerRoutes({ store, receiver, sender, identity: peerId(identity.publicKey), online: verifiedAddress, now, demo: false,
+    approvals, snapshotChanged: () => { feeds.changed(); } }));
   return { localRoutes, senderRoutes, receiver, sender };
 }
 

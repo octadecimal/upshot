@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
-import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { snapshotViewKey, WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { receiverConsentPath } from "../../shared/snapshot-consent.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
 import { hashSchema, lineSchema } from "../../shared/values.ts";
@@ -108,10 +108,16 @@ export async function startReceiver(options: Options) {
     const log = openLog(folder);
     const identity = openIdentity(folder);
     const sections = new SectionStore(now);
-    const receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority);
     const paired = new Pairing(database, now, () => undefined, "the receiver");
-    const approvals = options.snapshotOwners?.(store, paired) ?? new SnapshotApprovals(store, "receive", { now, viewers: () => paired.list() });
-    const refresh = combinedView(store, receiver, sections, now);
+    const approvals = options.snapshotOwners?.(store, paired) ?? new SnapshotApprovals(store, "receive", {
+      now, viewers: () => paired.list(), compatibility: peer => receiver.workspaceCompatibility(peer.relationship),
+    });
+    const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals);
+    const refreshActivity = combinedView(store, receiver, sections, now);
+    function refresh() {
+      refreshActivity();
+      events.refreshWorkspace();
+    }
     const access = new ExternalAccess(folder, config, { run, identity, paired, disconnect: () => {
       receiver.disconnect();
       refresh();
@@ -130,7 +136,7 @@ export async function startReceiver(options: Options) {
       folder: built, data, identity, run, control, stop, now, log,
       process: { home, built, launched: false, stop: () => { void stopOnce(); } },
     };
-    const events = openEvents({ ...shared, build });
+    const events = openEvents({ ...shared, build, workspaceKeys: viewer => receiver.workspace(viewer).snapshots.map(snapshotViewKey).sort() });
     const senderRoutes = machineSenderRoutes(receiver, online, refresh, true);
     device = createServer({ ...shared, listener: "phone", phone: {
       receiver: true, get owner() { return access.owner; }, get origin() { return access.origin; },

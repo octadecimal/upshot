@@ -9,15 +9,18 @@ import { type SnapshotPublication, type SnapshotScope, WORKSPACE_VERSION } from 
 import type { Identity } from "../identity/index.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { checkProject, registeredProject } from "./projects.ts";
+import type { SnapshotApprovals } from "./snapshot-approvals.ts";
 import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict } from "./state.ts";
 import { summaryRevision } from "./summary-source.ts";
 import { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
-import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, request, response, sameProject } from "./wire.ts";
+import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, request, response, sameProject,
+  WORKSPACE_CHANNEL_VERSION, type WorkspaceDecision } from "./wire.ts";
 import { approvedSnapshot, checkedPublication, type SnapshotAuthority } from "./workspace.ts";
 
 type Scope = z.infer<typeof hello>["scope"];
 type Request = z.infer<typeof request>;
 type Answer = z.infer<typeof response>;
+interface SummaryRead { generation: string; started: number; snapshot: SummarySnapshot }
 const CONTACT_INTERVAL = 20_000;
 
 export type LocalReports = (project: string, grant: string, key: Uint8Array) => ActivityReport;
@@ -48,6 +51,9 @@ export class Sender {
   readonly #keys = new Map<string, string>();
   readonly #summaryStatus = new Map<string, SummaryStatus>();
   readonly #summaryWork = new Map<string, AbortController>();
+  readonly #summaryLanes = new Map<string, Promise<unknown>>();
+  readonly #shortReads = new Map<string, Promise<SummaryRead | undefined>>();
+  #workspacePeer: { relationship: string; status: "ready" | "incompatible" } | undefined;
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
   #summaryTimer: NodeJS.Timeout | undefined;
@@ -104,6 +110,55 @@ export class Sender {
     return pending;
   }
 
+  workspaceCompatibility(relationship: string) {
+    return this.#workspacePeer?.relationship === relationship ? this.#workspacePeer.status : "unavailable";
+  }
+
+  syncWorkspaceDecisions(peer: Peer, decisions: WorkspaceDecision[], approvals: SnapshotApprovals): Promise<boolean> {
+    return this.#queueWorkspace(async () => {
+      const ready = () => this.#store.read().peers.some(one => one.key === peer.key && one.origin === peer.origin
+        && one.role === "send" && one.relationship === peer.relationship && !one.revoked);
+      if (!ready()) return false;
+      const scope = { kind: "workspace", relationship: peer.relationship } as const;
+      try {
+        const answer = await this.#exchange(peer, scope, { action: "workspace-decisions", decisions }, ready);
+        if (!ready()) return false;
+        if (answer.status !== "workspace-decisions") {
+          if (answer.status === "update-required" || answer.status === "revoked") this.#workspacePeer = { relationship: peer.relationship, status: "incompatible" };
+          return false;
+        }
+        if (answer.decisions.length !== decisions.length
+          || answer.decisions.some((result, index) => result.id !== decisions[index]?.offer.id)) return false;
+        this.#workspacePeer = { relationship: peer.relationship, status: "ready" };
+        for (const [index, result] of answer.decisions.entries()) {
+          const offered = decisions[index];
+          if (!offered) continue;
+          try {
+            if (result.kind === "ack" && result.token === offered.withdrawal) approvals.acknowledgeWithdrawal(peer.key, result.id, result.token);
+            else if (result.kind === "withdraw") approvals.receiveWithdrawal(peer.key, { offer: offered.offer, token: result.token });
+            else if (result.kind === "selection" && result.selection && !offered.withdrawal) approvals.receiveSelection(peer.key, result.id, result.selection);
+          } catch (error) {
+            if (!(error instanceof SharingConflict)) throw error;
+          }
+        }
+        return true;
+      } catch (error) {
+        if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+        else if (this.#workspacePeer?.relationship === peer.relationship && this.#workspacePeer.status === "ready") this.#workspacePeer = undefined;
+        return false;
+      }
+    });
+  }
+
+  #withSummary<T>(id: string, run: () => Promise<T>): Promise<T> {
+    const previous = this.#summaryLanes.get(id) ?? Promise.resolve();
+    const pending = previous.catch(() => undefined).then(run).finally(() => {
+      if (this.#summaryLanes.get(id) === pending) this.#summaryLanes.delete(id);
+    });
+    this.#summaryLanes.set(id, pending);
+    return pending;
+  }
+
   async #publishPlanSummary(scope: Extract<SnapshotScope, { feed: "plans" }>, signal: AbortSignal): Promise<boolean> {
     const state = this.#store.read();
     const peer = state.peers.find(one => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
@@ -114,7 +169,7 @@ export class Sender {
         || permission.consentVersion !== SUMMARY_CONSENT) return false;
     const binding = { project: grant.sender, receiver: grant.receiver, approval: grant.approval };
     const ready = () => {
-      if (signal.aborted || this.#stop.signal.aborted || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return false;
+      if (this.#stop.signal.aborted) return false;
       const current = this.#store.read();
       const active = current.grants.find(one => one.id === grant.id && one.peer === peer.key && !one.revoked);
       return active?.approval === binding.approval && active.consentVersion === REPORT_CONSENT
@@ -126,15 +181,23 @@ export class Sender {
           && one.role === "send" && !one.revoked)
         && checkProject(this.#store.home, active.sender) === "current";
     };
-    if (!ready()) return false;
-    const answer = await this.#exchange(peer, { kind: "grant", id: grant.id, relationship: scope.relationship },
-      { action: "summary-check", ...binding, permission }, ready, signal, undefined, true);
-    if (answer.status !== "summary-selection" || answer.generation !== scope.sourceGeneration || !ready()) return false;
+    if (signal.aborted || !ready() || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return false;
+    // Join an ordinary short read in flight. A retention withdrawal must never cancel that exchange.
+    const read = await (this.#shortReads.get(grant.id) ?? this.#withSummary(grant.id, async (): Promise<SummaryRead | undefined> => {
+      if (!ready() || signal.aborted || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return;
+      const answer = await this.#exchange(peer, { kind: "grant", id: grant.id, relationship: scope.relationship },
+        { action: "summary-check", ...binding, permission }, ready, this.#stop.signal, undefined, true);
+      signal.throwIfAborted();
+      if (answer.status !== "summary-selection" || answer.generation !== scope.sourceGeneration || !ready()) return;
+      const started = this.#now();
+      const parsed = summarySnapshot.safeParse(reader(grant.sender.id));
+      return { generation: answer.generation, started, snapshot: parsed.data ?? { coverage: "unavailable", readAt: started } };
+    }));
+    signal.throwIfAborted();
     const approval = approvedSnapshot(this.#snapshotAuthority, peer.key, scope);
-    const started = this.#now();
-    if (!approval || started < approval.readAfter) return false;
-    const read = summarySnapshot.safeParse(reader(grant.sender.id));
-    const snapshot = read.success && read.data.readAt >= started ? read.data : undefined;
+    if (!read || !approval || read.generation !== scope.sourceGeneration || read.started < approval.readAfter || !ready()) return false;
+    const { started } = read;
+    const snapshot = read.snapshot.readAt >= started ? read.snapshot : undefined;
     const failed = { kind: "failed", readAt: snapshot?.readAt ?? started } as const;
     const message = { action: "workspace-update", version: WORKSPACE_VERSION, scope, sentAt: this.#now(),
       result: snapshot?.coverage === "available" && snapshot.revision === summaryRevision(snapshot.plans)
@@ -163,7 +226,8 @@ export class Sender {
     try {
       const answer = await this.#exchange(peer, { kind: "workspace", relationship: scope.relationship }, message, ready, signal);
       return answer.status === "accepted" && ready();
-    } catch {
+    } catch (error) {
+      if (error instanceof PeerProofRefused) this.#lostTrust(peer);
       return false;
     }
   }
@@ -304,10 +368,15 @@ export class Sender {
     const grants = state.grants.filter(one => one.peer === peer?.key && !one.revoked && one.summaryPermission);
     for (const id of this.#summaryStatus.keys()) if (!grants.some(one => one.id === id)) this.#summaryStatus.delete(id);
     if (!peer) return;
-    await Promise.all(grants.filter(grant => !grant.summaryWithdrawalAcknowledged).map(grant => this.#sendSummary(peer, grant)));
+    await Promise.all(grants.filter(grant => !grant.summaryWithdrawalAcknowledged).map(grant => {
+      const read = this.#withSummary(grant.id, () => this.#sendSummary(peer, grant))
+        .finally(() => { this.#shortReads.delete(grant.id); });
+      this.#shortReads.set(grant.id, read);
+      return read;
+    }));
   }
 
-  async #sendSummary(peer: Peer, grant: Grant) {
+  async #sendSummary(peer: Peer, grant: Grant): Promise<SummaryRead | undefined> {
     const { receiver, approval, summaryPermission: permission } = grant;
     if (!permission) return;
     if (!receiver || !approval || grant.consentVersion !== REPORT_CONSENT) {
@@ -353,6 +422,7 @@ export class Sender {
       }
       this.#summaryStatus.set(grant.id, summaryStatusOf(answer, permission.enabled));
       if (!permission.enabled || !this.#readSummary || answer.status !== "summary-selection" || !answer.generation) return;
+      const started = this.#now();
       const parsed = summarySnapshot.safeParse(this.#readSummary(grant.sender.id));
       const message: Extract<Request, { action: "summary-update" }> = {
         action: "summary-update", ...binding, generation: answer.generation, permissionRevision: permission.revision,
@@ -361,7 +431,10 @@ export class Sender {
       const result = await exchange(Buffer.byteLength(JSON.stringify(message)) <= 35_000 ? message : {
         ...message, snapshot: { coverage: "unavailable", readAt: message.snapshot.readAt },
       });
-      if (ready()) this.#summaryStatus.set(grant.id, summaryStatusOf(result, true));
+      if (ready()) {
+        this.#summaryStatus.set(grant.id, summaryStatusOf(result, true));
+        if (result.status === "accepted") return { generation: answer.generation, started, snapshot: message.snapshot };
+      }
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof PeerProofRefused) this.#lostTrust(peer);
@@ -369,6 +442,7 @@ export class Sender {
     } finally {
       this.#summaryWork.delete(grant.id);
     }
+    return undefined;
   }
 
   activity(id: string) {
@@ -559,6 +633,7 @@ export class Sender {
   #lostTrust(peer: Peer): void {
     const id = peerId(peer.key);
     this.#contacts.set(id, { at: this.#contacts.get(id)?.at ?? null, status: "pairing required" });
+    this.#workspacePeer = { relationship: peer.relationship, status: "incompatible" };
   }
 
   async #confirmRevocation(peer: Peer, scope: Extract<Scope, { kind: "peer" | "grant" }>): Promise<void> {
@@ -575,14 +650,14 @@ export class Sender {
     ready = () => true, abort = this.#stop.signal, onDispatch?: () => void, summary = false): Promise<Answer> {
     const signal = AbortSignal.any([this.#stop.signal, abort, AbortSignal.timeout(DEADLINE)]);
     const workspace = scope.kind === "workspace";
-    const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, workspace ? [WORKSPACE_VERSION] : this.#versions, summary ? [1] : undefined);
+    const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, workspace ? [WORKSPACE_CHANNEL_VERSION] : this.#versions, summary ? [1] : undefined);
     const hello = await this.#transport(peer.origin, workspace ? paths.workspaceHello : summary ? paths.summaryHello : paths.hello, opening, signal);
     signal.throwIfAborted();
     const changed = changedProof.safeParse(hello);
     if (changed.success && changedIdentity(peer.origin, opening.hello, changed.data.key, changed.data.signature)) throw new PeerProofRefused();
     const channel = finish(hello);
     if (summary && (channel.summaryVersion !== 1 || channel.version === null)) return { status: "update-required" };
-    if (workspace && channel.version !== WORKSPACE_VERSION) return { status: "update-required" };
+    if (workspace && channel.version !== WORKSPACE_CHANNEL_VERSION) return { status: "update-required" };
     if (!ready()) throw new Error("Approval changed before sending.");
     const data = typeof message === "function" ? message(channel.version) : message;
     const sealed = await channel.seal("request", 1, data);
@@ -602,7 +677,8 @@ function summaryStatusOf(answer: Answer, enabled: boolean): SummaryStatus {
     case "revoked": case "pending": return "grant-inactive";
     case "consent-required": case "project-unavailable": case "update-required":
     case "summary-unsupported": case "summary-unavailable": return answer.status;
-    case "approved": case "paired": case "summary-withdrawn": case "workspace-denied": return enabled ? "offline" : "withdrawal-pending";
+    case "approved": case "paired": case "summary-withdrawn": case "workspace-denied": case "workspace-decisions":
+      return enabled ? "offline" : "withdrawal-pending";
   }
 }
 

@@ -10,19 +10,26 @@ import { findServer } from "../../cli/server/index.ts";
 import { openDatabase } from "../../server/database/index.ts";
 import { type Network } from "../../server/devices/index.ts";
 import { openIdentity } from "../../server/identity/index.ts";
+import { Inbox } from "../../server/inbox/index.ts";
 import { readRecord, RECEIVER_FILE, writeRecord } from "../../server/instance/index.ts";
 import { startServer } from "../../server/listener/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
-import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender, SummaryEndpointUnavailable, type SnapshotApproval, type Transport } from "../../server/machines/index.ts";
+import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender, SnapshotApprovals, SummaryEndpointUnavailable, type SnapshotApproval, type Transport } from "../../server/machines/index.ts";
+import { accept } from "../../server/machines/channel.ts";
+import { quotaWindows, SnapshotFeeds } from "../../server/machines/snapshot-feeds.ts";
 import { readSummary } from "../../server/machines/summary-source.ts";
+import { opening } from "../../server/machines/wire.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
+import { ReaderStore } from "../../server/quota/index.ts";
 import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
+import { receiverSessionPath, receiverSignIn, receiverTicket, receiverTicketPath } from "../../shared/receiver-admin.ts";
 import { type SnapshotPublication, WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { type Section, streamEventSchema } from "../../shared/sections.ts";
+import { receiverConsentPath, SNAPSHOT_DISCLOSURE, type SnapshotOwnerAction, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
 import { build, newHome } from "./fixtures.ts";
 
 const host = "receiver.example.ts.net:8443";
@@ -152,9 +159,11 @@ test("a private receiver keeps viewer, sender and command access separate and me
       return response.json();
     },
   };
-  const options = { home, built: build, adminPort, devicePort: 800, network, now, tick,
-    snapshotAuthority: { lookup: (peer: string) => fixtureApproval?.peer === peer ? fixtureApproval.approval : undefined },
+  const liveOptions = { home, built: build, adminPort, devicePort: 800, network, now, tick,
     socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
+  const options = { ...liveOptions,
+    snapshotAuthority: { lookup: (peer: string) => fixtureApproval?.peer === peer ? fixtureApproval.approval : undefined },
+  };
   site = await startReceiver(options);
   t.after(() => site.stop());
   await assert.rejects(startReceiver(options), /launcher/);
@@ -481,12 +490,18 @@ test("a private receiver keeps viewer, sender and command access separate and me
   let sourceConsent = false;
   let retainedRead: SummarySnapshot | undefined;
   let onRetainedUpdate: (() => Promise<void>) | undefined;
+  let onRetentionShort: (() => Promise<void>) | undefined;
+  let readForShort = false;
   const retentionTransport: Transport = async (...args) => {
     if (args[1] === paths.workspaceExchange) await onRetainedUpdate?.();
+    if (args[1] === paths.summaryExchange && readForShort) {
+      readForShort = false;
+      await onRetentionShort?.();
+    }
     return desktopGrant.transport(...args);
   };
   const retention = new Sender(desktopGrant.store, desktopGrant.key, retentionTransport, now, undefined, undefined,
-    () => { assert.ok(retainedRead); return retainedRead; }, {
+    () => { assert.ok(retainedRead); readForShort = onRetentionShort !== undefined; return retainedRead; }, {
       lookup: () => sourceConsent ? { scope: planScope, viewers: allowedViewers, readAfter } : undefined,
     });
   t.after(() => retention.close());
@@ -552,6 +567,26 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal((await active()).summary?.coverage, "stale");
   assert.equal((await active()).count.verified, 2);
   assert.deepEqual((await copies(desktopToken))[0], { ...savedTree, lastRead: readAfter, expiresAt: readAfter + 72 * 60 * 60_000 });
+  clock++;
+  retainedRead = retained(planTree);
+  const shortReady = Promise.withResolvers<undefined>();
+  const finishShort = Promise.withResolvers<undefined>();
+  onRetentionShort = () => { shortReady.resolve(undefined); return finishShort.promise; };
+  const ordinaryRead = retention.pollSummaries();
+  await shortReady.promise;
+  const overlappingRetention = retention.publishPlanSummary(planScope);
+  try {
+    await Promise.resolve();
+    sourceConsent = false;
+  } finally {
+    onRetentionShort = undefined;
+    finishShort.resolve(undefined);
+  }
+  await ordinaryRead;
+  assert.equal(await overlappingRetention, false);
+  assert.equal(retention.summaryStatus(desktopGrant.grant), "selected", "withdrawing plan retention leaves the in-flight short update running");
+  assert.equal((await active()).summary?.lastRead, clock);
+  sourceConsent = true;
   clock++;
   desktopOversized = true;
   await desktopGrant.sender.pollSummaries();
@@ -657,6 +692,173 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal(await publish(1, "sample"), true);
   assert.equal(await publish(0, "coordinator"), true);
   assert.equal((await active()).count.verified, 1);
+  await site.stop();
+  site = await startReceiver(liveOptions);
+  await status();
+  const adminOwner = await snapshotOwner(site, local, (await (await admin()).tell("/api/command/receiver-admin-ticket", receiverTicket)).ticket);
+  try {
+    const receiverKey = openIdentity(privateDir);
+    const legacy = new Sender(desktopGrant.store, desktopGrant.key, async (address, path, input) => {
+      assert.equal(path, paths.workspaceHello, "never send a decision or publication to a legacy workspace channel");
+      return (await accept(receiverKey, address, opening.parse(input), randomUUID(), [1])).answer;
+    }, now);
+    try {
+      assert.equal(await legacy.syncWorkspaceDecisions(fixturePeer, [], new SnapshotApprovals(desktopGrant.store, "send")), false);
+      assert.equal(legacy.workspaceCompatibility(fixturePeer.relationship), "incompatible");
+    } finally { await legacy.close(); }
+    const sources = [desktopGrant, laptopGrant].map(entry => {
+      const db = openDatabase(openPrivateFolder(entry.store.home, { create: true }).path);
+      const readers = new ReaderStore(db);
+      const inbox = new Inbox(db, now);
+      let offline = false;
+      const store = entry.store;
+      const approvals = new SnapshotApprovals(store, "send", { now,
+        compatibility: peer => sender.workspaceCompatibility(peer.relationship),
+        quotaChoices: () => quotaWindows(readers).map(({ pool, window, label }) => ({ pool, window, label })) });
+      const sender: Sender = new Sender(store, entry.key, (...args) => offline ? Promise.reject(new Error("Offline fixture")) : entry.transport(...args),
+        now, undefined, undefined, id => entry === desktopGrant ? retained(planTree) : readSummary(store.home, id, now), approvals);
+      let feeds = new SnapshotFeeds({ store, approvals, sender, inbox, readers, now, tick });
+      const unwatch = db.watch("quota", () => { approvals.retireMissingQuota(); });
+      const unwatchInbox = db.watch("inbox", () => { feeds.changed("questions"); });
+      t.after(async () => { await feeds.close(); await sender.close(); unwatch(); unwatchInbox(); db.close(); });
+      const readerScope = "fixture-reader-scope";
+      const window = "300 min";
+      const reading = (remaining: number) => {
+        const run = readers.claim("codex", now());
+        assert.ok(run);
+        readers.finish("codex", run, { reading: { observedAt: now(), pools: [{
+          id: "local-fixture-pool", name: "Fixture subscription", subscription: "", canSpendCredits: null,
+          windows: [{ window, remaining, resetAt: null }],
+        }] } }, now());
+      };
+      return {
+        approvals, reading, inbox, readingsOn: () => { readers.enable("codex", { scope: readerScope, canSpendCredits: undefined }, now()); },
+        readingsOff: () => { readers.disable("codex"); },
+        tick: () => feeds.poll(), changed: () => { feeds.changed(); }, offline: (value: boolean) => { offline = value; },
+        restartFeeds: async () => { await feeds.close(); feeds = new SnapshotFeeds({ store, approvals, sender, inbox, readers, now, tick }); },
+      };
+    });
+    const [first, second] = sources;
+    assert.ok(first && second);
+    async function cycle(amount = 1) {
+      for (let i = 0; i < amount; i++) {
+        clock += 2_501;
+        await Promise.all(sources.map(source => source.tick()));
+      }
+    }
+    const before = await copies(desktopToken);
+    await cycle();
+    assert.deepEqual(before, []);
+    assert.deepEqual(await copies(desktopToken), [], "an activity grant and an enabled reader give no quota access");
+    for (const source of sources) {
+      source.readingsOn();
+      source.reading(44);
+      const { quotaChoices, revision, compatibility } = source.approvals.settings();
+      assert.equal(compatibility, "ready");
+      const choice = quotaChoices?.[0];
+      assert.ok(choice);
+      source.approvals.change({ action: "offer-quota", pool: choice.pool, window: choice.window, revision, disclosureVersion: SNAPSHOT_DISCLOSURE });
+      source.changed();
+    }
+    const grant = desktopGrant.store.read().grants.find(row => row.id === desktopGrant.grant);
+    assert.ok(grant);
+    const session = { id: randomUUID(), provider: "other" } as const;
+    first.inbox.addSession(session, randomUUID());
+    const question = first.inbox.ask(session, { projectId: grant.sender.id, text: "Approve the synthetic sample?", detail: null, options: [],
+      allowText: true, plan: null, sliceRef: null, answerIn: "dashboard" });
+    for (const feed of ["questions", "plans"] as const) {
+      first.approvals.change({ action: "offer-project", feed, grant: grant.id, revision: first.approvals.settings().revision,
+        disclosureVersion: SNAPSHOT_DISCLOSURE });
+    }
+    await cycle(3);
+    const selectOffer = async (feed: "quota" | "questions" | "plans", source: string, viewers: string[], pool?: string, previous: string | null = null) => {
+      const state = await adminOwner.settings();
+      const row = state.records.find(row => row.offer.target.feed === feed && row.peer === source);
+      assert.ok(row, `waiting for ${source} / ${feed}, found ${state.records.map(row => row.peer + "/" + row.offer.target.feed).join(", ")}`);
+      await adminOwner.change({ action: "select", id: row.offer.id, viewers, revision: state.revision, disclosureVersion: SNAPSHOT_DISCLOSURE,
+        previous, ...(pool ? { pool } : {}) });
+      return row.offer.id;
+    };
+    const allowance = "b".repeat(64);
+    const quotaId = await selectOffer("quota", "Desktop", [desktopViewer.id], allowance);
+    const questionId = await selectOffer("questions", "Desktop", [desktopViewer.id, phoneViewer.id]);
+    const planId = await selectOffer("plans", "Desktop", [desktopViewer.id]);
+    first.changed();
+    await cycle();
+    first.reading(39);
+    await cycle(2);
+    assert.deepEqual(await copies(desktopToken), [], "the receiver selection alone does not publish data");
+    const confirm = (source: typeof first, id: string) => {
+      const { records, revision } = source.approvals.settings();
+      const row = records.find(row => row.offer.id === id);
+      assert.ok(row?.selection);
+      source.approvals.change({ action: "confirm", id, revision, disclosureVersion: SNAPSHOT_DISCLOSURE, generation: row.selection.scope.generation });
+      source.changed();
+      return row.selection.scope.generation;
+    };
+    const generation = confirm(first, quotaId);
+    confirm(first, questionId);
+    confirm(first, planId);
+    await cycle(3);
+    first.reading(34);
+    await cycle(9);
+    assert.deepEqual((await copies(desktopToken)).map(row => row.kind).sort(), ["plans", "questions", "quota"]);
+    assert.deepEqual((await copies(desktopToken)).find(row => row.kind === "plans")?.plans, planTree);
+    assert.equal((await copies(desktopToken)).find(row => row.kind === "questions")?.questions[0]?.text, question.text);
+    assert.deepEqual((await copies(token)).map(row => row.kind), ["questions"]);
+    assert.deepEqual(await copies(laptopToken), []);
+    const stream = await readStream(site, token);
+    try {
+      await selectOffer("questions", "Desktop", [desktopViewer.id], undefined,
+        (await adminOwner.settings()).records.find(row => row.offer.id === questionId)?.selection?.scope.generation);
+      await t.waitFor(() => assert.match(stream.wire.join(""), /"event":"workspace","visible":\[\]/));
+      assert.deepEqual(await copies(token), []);
+      assert.deepEqual((await copies(desktopToken)).map(row => row.kind).sort(), ["plans", "questions", "quota"]);
+    } finally { stream.close(); await stream.ended; }
+    const secondId = await selectOffer("quota", "Laptop", [desktopViewer.id], allowance, generation);
+    assert.deepEqual((await copies(desktopToken)).map(row => row.kind).sort(), ["plans", "questions"]);
+    second.changed();
+    await cycle();
+    confirm(second, secondId);
+    await cycle();
+    second.reading(61);
+    await cycle(3);
+    assert.equal((await copies(desktopToken)).find(row => row.kind === "quota")?.source, "Laptop");
+
+    second.offline(true);
+    second.readingsOff();
+    second.readingsOn();
+    second.reading(95);
+    await second.restartFeeds();
+    await cycle(2);
+    assert.equal(second.approvals.settings().records.find(row => row.offer.id === secondId)?.state, "withdrawal-pending");
+    assert.equal((await copies(desktopToken)).find(row => row.kind === "quota")?.source, "Laptop", "offline withdrawal preserves the deadline");
+    second.offline(false);
+    second.changed();
+    await cycle(3);
+    assert.deepEqual((await copies(desktopToken)).map(row => row.kind).sort(), ["plans", "questions"]);
+    assert.equal(second.approvals.settings().records.find(row => row.offer.id === secondId)?.state, "off");
+    const ownerState = await adminOwner.settings();
+    await adminOwner.change({ action: "withdraw", id: planId, revision: ownerState.revision });
+    assert.deepEqual((await copies(desktopToken)).map(row => row.kind), ["questions"]);
+    first.changed();
+    await cycle(4);
+    assert.equal(first.approvals.settings().records.find(row => row.offer.id === planId)?.state, "off");
+
+    await site.stop();
+    site = await startReceiver(liveOptions);
+    await status();
+    assert.deepEqual(await copies(desktopToken), []);
+    first.changed();
+    await cycle(9);
+    assert.deepEqual((await copies(desktopToken)).map(row => row.kind), ["questions"], "only a fresh approved read restores data after restart");
+    assert.deepEqual(await copies(token), []);
+    first.inbox.withdraw(session, question.id, "answered-in-chat");
+    await cycle(3);
+    assert.deepEqual((await copies(desktopToken)).find(row => row.kind === "questions")?.questions, [], "an inbox change clears the open set between periodic reads");
+  } finally { adminOwner.close(); }
+  assert.equal(await publish(1, "sample"), true);
+  assert.equal(await publish(0, "coordinator"), true);
   const left = grants[0];
   assert.ok(left);
   const arrived = Promise.withResolvers<undefined>();
@@ -793,6 +995,32 @@ function report(grantId: string, index: number, kind: "worker" | "coordinator" |
       ...(kind === "coordinator" ? { t3Key, execution: { source: "unknown" as const } } : { execution: { source: "reporter" as const } }),
     }],
     samples: kind === "sample" ? [{ t3Key, state: "started", observedAt: time, execution: { source: "reporter" } }] : [],
+  };
+}
+
+async function snapshotOwner(site: Awaited<ReturnType<typeof startReceiver>>, origin: string, ticket: string) {
+  const headers = { origin, host: new URL(origin).host };
+  const trade = await site.admin.inject({ method: "POST", url: receiverTicketPath, headers, payload: { ticket } });
+  assert.equal(trade.statusCode, 200, trade.body);
+  const auth = { ...headers, authorization: "Bearer " + receiverSignIn.parse(trade.json()).token };
+  const controller = new AbortController();
+  const tunnel = await fetch(origin + receiverSessionPath, { headers: auth, signal: controller.signal });
+  assert.equal(tunnel.status, 200);
+  const reader = tunnel.body?.getReader();
+  assert.ok(reader);
+  assert.equal((await reader.read()).done, false);
+  reader.releaseLock();
+  return {
+    close: () => controller.abort(),
+    settings: async () => {
+      const result = await site.admin.inject({ url: receiverConsentPath, headers: auth });
+      assert.equal(result.statusCode, 200, result.body);
+      return snapshotOwnerSettings.parse(result.json());
+    },
+    change: async (action: SnapshotOwnerAction) => {
+      const result = await site.admin.inject({ method: "POST", url: receiverConsentPath, headers: auth, payload: action });
+      assert.equal(result.statusCode, 200, result.body);
+    },
   };
 }
 

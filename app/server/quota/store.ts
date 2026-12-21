@@ -44,6 +44,13 @@ const rowSchema = z.object({
   reading: z.string().transform(parseJson).pipe(readingSchema).nullable().catch(null),
 });
 
+function storedReading(reading: Reading, last: Reading | null): Reading {
+  const prior = new Map(last?.shareWindows?.map(row => [JSON.stringify([row.pool, row.window]), row.generation]));
+  return { ...reading, shareWindows: reading.pools.flatMap(pool => pool.windows.map(({ window }) => ({
+    pool: pool.id, window, generation: prior.get(JSON.stringify([pool.id, window])) ?? randomUUID(),
+  }))) };
+}
+
 /** The readers' settings and their last readings, which the server and the commands share. */
 export class ReaderStore {
   readonly #database: Database | null;
@@ -76,7 +83,9 @@ export class ReaderStore {
   enable(provider: ReaderProvider, { scope, canSpendCredits }: { scope: string; canSpendCredits: boolean | undefined }, now: number): void {
     this.#write((sql) => {
       sql.prepare(`INSERT INTO quota_readers (provider, state, scope) VALUES (?1, 'on', ?2) ON CONFLICT (provider) DO UPDATE SET
-        state = 'on', reading = CASE WHEN scope = ?2 THEN reading END, credits = CASE WHEN scope = ?2 THEN credits END, scope = ?2,
+        state = 'on', reading = CASE WHEN scope <> ?2 THEN NULL WHEN state = 'on' THEN reading
+          WHEN json_valid(reading) THEN json_remove(reading, '$.shareWindows') ELSE reading END,
+        credits = CASE WHEN scope = ?2 THEN credits END, scope = ?2,
         problem = NULL, needs = NULL, failures = 0, unproven = 0, tried_at = NULL, run = NULL, run_until = NULL`).run(provider, scope);
       if (canSpendCredits !== undefined) {
         sql.prepare("UPDATE quota_readers SET credits = ?, credits_at = ? WHERE provider = ?").run(canSpendCredits ? 1 : 0, now, provider);
@@ -116,8 +125,11 @@ export class ReaderStore {
         sql.prepare(`UPDATE quota_readers SET credits = ?, credits_at = ? ${mine}`).run(...credits, provider, run);
       }
       if ("reading" in outcome) {
+        const previous = rowSchema.safeParse(sql.prepare(`SELECT * FROM quota_readers ${mine}`).get(provider, run));
+        if (!previous.success || previous.data.state !== "on") return;
+        const reading = storedReading(outcome.reading, previous.data.reading);
         sql.prepare(`UPDATE quota_readers SET reading = ?, problem = NULL, needs = NULL, failures = 0, unproven = 0, tried_at = ?, run = NULL, run_until = NULL ${mine}`)
-          .run(JSON.stringify(outcome.reading), now, provider, run);
+          .run(JSON.stringify(reading), now, provider, run);
         return;
       }
       const { problem, needs = null, stop = false, unproven = false } = outcome;

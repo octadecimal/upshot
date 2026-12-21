@@ -73,6 +73,12 @@ export const workspaceView = z.strictObject({
 });
 export type WorkspaceView = z.infer<typeof workspaceView>;
 
+export function snapshotViewKey(row: WorkspaceView["snapshots"][number]) {
+  return JSON.stringify(row.kind === "quota"
+    ? [row.kind, row.pool, row.window, row.source]
+    : [row.kind, row.project, row.source]);
+}
+
 export function currentSnapshots(rows: readonly SavedSnapshot[], now: number): SavedSnapshot[] {
   return rows.flatMap<SavedSnapshot>(row => row.expiresAt <= now ? [] : row.kind === "questions" ? [{
     ...row, questions: row.questions.filter(question => question.deadline === null || question.deadline > now),

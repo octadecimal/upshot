@@ -28,6 +28,8 @@ export const readingSchema = z.object({
     canSpendCredits: z.boolean().nullable(),
     windows: z.array(z.object({ window: z.string(), remaining: z.number().min(0).max(100), resetAt: momentSchema.nullable() })).min(1),
   })).min(1),
+  // Kept only in the reader database. A missing window loses its continuity.
+  shareWindows: z.array(z.strictObject({ pool: z.string(), window: z.string(), generation: z.uuid() })).optional(),
 });
 export type Reading = z.infer<typeof readingSchema>;
 export type PoolReading = Reading["pools"][number];

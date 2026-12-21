@@ -3,13 +3,13 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 import type { ActivityReport } from "../../shared/activity-report.ts";
-import { WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
 import { type Identity, randomText } from "../identity/index.ts";
 import { accept, authentic, type Channel, refusal } from "./channel.ts";
 import { PlanSummaries } from "./plan-summaries.ts";
 import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
 import { activeSummaryGrant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict, type State } from "./state.ts";
-import { envelope, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection } from "./wire.ts";
+import { envelope, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection, WORKSPACE_CHANNEL_VERSION } from "./wire.ts";
+import type { SnapshotApprovals } from "./snapshot-approvals.ts";
 import { type LiveSnapshotSource, ReceiverWorkspace, type SnapshotAuthority } from "./workspace.ts";
 
 const INVITE_MS = 120_000;
@@ -79,17 +79,24 @@ export class Receiver {
   readonly #tick: () => number;
   readonly summaries: PlanSummaries;
   readonly #workspace: ReceiverWorkspace;
+  readonly #snapshotOwners: SnapshotApprovals | undefined;
+  readonly #workspacePeers = new Set<string>();
   #epoch = 0;
 
   constructor(store: MachineStore, identity: Identity, now: () => number, versions?: number[], tick = () => performance.now(),
-    authority?: SnapshotAuthority) {
+    authority?: SnapshotAuthority, snapshotOwners?: SnapshotApprovals) {
     this.#store = store;
     this.#identity = identity;
     this.#now = now;
     this.#versions = versions;
     this.#tick = tick;
     this.summaries = new PlanSummaries(store, now, tick);
-    this.#workspace = new ReceiverWorkspace(now, tick, authority);
+    this.#snapshotOwners = snapshotOwners;
+    this.#workspace = new ReceiverWorkspace(now, tick, authority ?? snapshotOwners);
+  }
+
+  workspaceCompatibility(relationship: string) {
+    return this.#workspacePeers.has(relationship) ? "ready" : "unavailable";
   }
 
   disconnect(): void {
@@ -102,6 +109,7 @@ export class Receiver {
     this.#seen.clear();
     this.summaries.clear();
     this.#workspace.clear();
+    this.#workspacePeers.clear();
   }
 
   workspace(viewer: string | undefined) {
@@ -233,7 +241,7 @@ export class Receiver {
     const session: Session = { channel: null, client, scope: scopeKey, unverified: !known, origin: address, until: now + SESSION_MS, feed };
     this.#sessions.set(id, session);
     try {
-      const { answer, channel } = await accept(this.#identity, address, input, id, workspace ? [WORKSPACE_VERSION] : this.#versions);
+      const { answer, channel } = await accept(this.#identity, address, input, id, workspace ? [WORKSPACE_CHANNEL_VERSION] : this.#versions);
       if (this.#sessions.get(id) !== session) throw new Refused("Machine session expired.");
       session.channel = channel;
       return answer;
@@ -255,19 +263,9 @@ export class Receiver {
     if (input.sequence !== 1) throw new Refused("Machine sequence refused.");
     const message = request.parse(await channel.open("request", input));
     if (epoch !== this.#epoch || session.until <= this.#now()) throw new Refused("Machine session expired.");
-    const answer = this.#store.change(state => {
-      if (message.action === "workspace-update") {
-        if (feed !== "workspace" || channel.scope.kind !== "workspace" || channel.scope.relationship !== message.scope.relationship) {
-          throw new Refused("Machine feed refused.");
-        }
-        if (channel.version !== WORKSPACE_VERSION) return { status: "update-required" } as const;
-        const { relationship } = channel.scope;
-        const peer = state.peers.find(one => one.key === channel.peer && one.origin === address && one.role === "receive"
-          && one.relationship === relationship && !one.revoked);
-        if (!peer) return { status: "revoked" } as const;
-        this.#seen.set(peer.key, this.#now());
-        return { status: this.#workspace.accept(peer.key, message, this.#snapshotSource(state)) ? "accepted" : "workspace-denied" } as const;
-      }
+    const answer = message.action === "workspace-update" || message.action === "workspace-decisions"
+      ? this.#applyWorkspace(address, channel, feed, message)
+      : this.#store.change(state => {
       if (message.action === "summary-check" || message.action === "summary-update") {
         if (feed !== true || channel.scope.kind !== "grant") throw new Refused("Machine feed refused.");
         const { id, relationship } = channel.scope;
@@ -291,7 +289,28 @@ export class Receiver {
     return sealed;
   }
 
-  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "summary-check" | "summary-update" | "workspace-update" }>): Response {
+  #applyWorkspace(address: string, channel: Channel, feed: Feed,
+    message: Extract<Request, { action: "workspace-update" | "workspace-decisions" }>): Response {
+    if (feed !== "workspace" || channel.scope.kind !== "workspace") throw new Refused("Machine feed refused.");
+    if (channel.version !== WORKSPACE_CHANNEL_VERSION) return { status: "update-required" };
+    const { relationship } = channel.scope;
+    const state = this.#store.read();
+    const peer = state.peers.find(one => one.key === channel.peer && one.origin === address && one.role === "receive"
+      && one.relationship === relationship && !one.revoked);
+    if (!peer) return { status: "revoked" };
+    if (message.action === "workspace-decisions") {
+      const approvals = this.#snapshotOwners;
+      if (!approvals || !state.receiverProjects) return { status: "update-required" };
+      if (message.decisions.some(({ offer }) => offer.relationship !== relationship)) throw new Refused("Machine feed refused.");
+      this.#workspacePeers.add(relationship);
+      return { status: "workspace-decisions", decisions: message.decisions.map(decision => approvals.receiveDecision(peer.key, decision)) };
+    }
+    if (message.scope.relationship !== relationship) throw new Refused("Machine feed refused.");
+    this.#seen.set(peer.key, this.#now());
+    return { status: this.#workspace.accept(peer.key, message, this.#snapshotSource(state)) ? "accepted" : "workspace-denied" };
+  }
+
+  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "summary-check" | "summary-update" | "workspace-update" | "workspace-decisions" }>): Response {
     const { peer: key, scope } = channel;
     if (scope.kind === "pair" && message.action === "pair") {
       const invite = this.#invite;
@@ -435,6 +454,8 @@ export class Receiver {
   /** Local grants only. Called as part of live refresh and also before exposing the latest report. */
   refresh(): void {
     const saved = this.#store.read();
+    const relationships = new Set(saved.peers.filter(peer => peer.role === "receive" && !peer.revoked).map(peer => peer.relationship));
+    for (const relationship of this.#workspacePeers) if (!relationships.has(relationship)) this.#workspacePeers.delete(relationship);
     this.summaries.prune(saved);
     this.#workspace.prune(this.#snapshotSource(saved));
     if (!saved.correlations.length && !saved.peers.some(peer => peer.role === "receive" && !peer.revoked)) {

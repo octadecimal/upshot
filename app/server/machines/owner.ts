@@ -17,6 +17,7 @@ import { invitation, REPORT_CONSENT } from "./wire.ts";
 interface Services {
   store: MachineStore; receiver: Receiver; sender: Sender; identity: string;
   online: () => string | null; now: () => number; demo: boolean; approvals?: SnapshotApprovals;
+  snapshotChanged?: () => void;
 }
 
 function inspectCode(code: string) {
@@ -37,7 +38,7 @@ export function ownerRoutes(services: Services) {
     previousRelationships = new Set();
   }
   return [
-    ...snapshotOwnerRoutes(sourceConsentPath, services.approvals ?? new SnapshotApprovals(store, "send", { now: services.now })),
+    ...snapshotOwnerRoutes(sourceConsentPath, services.approvals ?? new SnapshotApprovals(store, "send", { now: services.now }), undefined, services.snapshotChanged),
     route({
       method: "GET", path: machineSettingsPath, body: noBody,
       handle: () => {

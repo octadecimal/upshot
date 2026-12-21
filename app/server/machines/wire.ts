@@ -5,6 +5,7 @@ import { machineConsent as consent, machineConsentVersion as REPORT_CONSENT, mac
 import { summarySnapshot } from "../../shared/plan-summary.ts";
 import { snapshotPublication } from "../../shared/receiver-workspace.ts";
 import { randomTextSchema as secret } from "../../shared/sign-in.ts";
+import { snapshotOffer, snapshotSelection } from "../../shared/snapshot-consent.ts";
 import { countSchema, hashSchema } from "../../shared/values.ts";
 
 export const publicKey = z.string().regex(/^[\w-]{40,128}$/);
@@ -24,6 +25,17 @@ export const paths = {
 export type Path = (typeof paths)[keyof typeof paths];
 export const versions = z.array(z.int().min(1).max(255)).max(16);
 export const supported = [1];
+// Version 2 requires the durable, two-owner decision exchange before publication.
+export const WORKSPACE_CHANNEL_VERSION = 2;
+const DECISIONS_PER_REQUEST = 2;
+const decision = z.strictObject({
+  offer: snapshotOffer, confirmation: z.uuid().nullable(), withdrawal: z.uuid().nullable(),
+});
+const decisionAnswer = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("ignored"), id: z.uuid() }),
+  z.strictObject({ kind: z.literal("selection"), id: z.uuid(), selection: snapshotSelection.nullable() }),
+  z.strictObject({ kind: z.enum(["withdraw", "ack"]), id: z.uuid(), token: z.uuid() }),
+]);
 const scope = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("pair") }),
   z.strictObject({ kind: z.literal("peer"), relationship: z.uuid() }),
@@ -59,6 +71,7 @@ export const request = z.union([z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("summary-check"), ...grantBinding, permission: summaryPermission }),
   z.strictObject({ action: z.literal("summary-update"), ...grantBinding, generation: z.uuid(), permissionRevision: countSchema,
     version: z.literal(1), sentAt: countSchema, snapshot: summarySnapshot }),
+  z.strictObject({ action: z.literal("workspace-decisions"), decisions: z.array(decision).max(DECISIONS_PER_REQUEST) }),
 ]), snapshotPublication]);
 export const response = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("paired"), label, relationship: z.uuid() }),
@@ -66,6 +79,11 @@ export const response = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("approved"), project: selection, approval: z.uuid(), correlation: secret }),
   z.strictObject({ status: z.literal("summary-selection"), generation: z.uuid().nullable() }),
   z.strictObject({ status: z.literal("summary-withdrawn"), revision: z.int().positive() }),
+  z.strictObject({ status: z.literal("workspace-decisions"), decisions: z.array(decisionAnswer).max(DECISIONS_PER_REQUEST) }),
 ]);
+
+export type WorkspaceDecision = z.infer<typeof decision>;
+export type WorkspaceDecisionAnswer = z.infer<typeof decisionAnswer>;
+export { DECISIONS_PER_REQUEST };
 
 export { consent, REPORT_CONSENT, label, origin };

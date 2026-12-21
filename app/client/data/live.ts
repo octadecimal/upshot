@@ -1,5 +1,5 @@
 import type { Section, StreamEvent } from "../../shared/sections.ts";
-import { currentSnapshots, type WorkspaceView } from "../../shared/receiver-workspace.ts";
+import { currentSnapshots, snapshotViewKey, type WorkspaceView } from "../../shared/receiver-workspace.ts";
 import { ConnectionProblem, type Reason } from "../connection/index.ts";
 import { isKept, type SavedData } from "./saved.ts";
 import { clear, currentData, currentSections, replaceAll, replaceOne, show, type StreamState } from "./store.ts";
@@ -56,6 +56,7 @@ export class LiveData {
   #hiding: Timer;
   #saving: Timer;
   #workspacePoll: Timer;
+  #workspaceRead: AbortController | undefined;
   #workspaceClock = { server: 0, tick: 0, wall: 0 };
   #receiverTime = 0;
 
@@ -142,6 +143,7 @@ export class LiveData {
     clearTimeout(this.#retry);
     clearTimeout(this.#silence);
     clearTimeout(this.#workspacePoll);
+    this.#workspaceRead?.abort();
     attempt?.abort();
     this.#answered(undefined);
   }
@@ -167,6 +169,13 @@ export class LiveData {
         } else if (event.event === "heartbeat") {
           this.#failures = 0;
           if (Date.now() - this.#savedAt >= SAVE_AGAIN) this.#save();
+        } else if (event.event === "workspace" && this.#source.workspace && currentData().stream === "live") {
+          const workspace = currentData().workspace;
+          if (workspace) {
+            const visible = new Set(event.visible);
+            show({ workspace: { ...workspace, snapshots: workspace.snapshots.filter(row => visible.has(snapshotViewKey(row))) } });
+          }
+          void this.#readWorkspace(attempt, this.#source.workspace);
         }
       }
     } catch (error) {
@@ -194,18 +203,22 @@ export class LiveData {
 
   async #readWorkspace(attempt: AbortController, read: NonNullable<Source["workspace"]>): Promise<void> {
     if (this.#attempt !== attempt || currentData().stream !== "live") return;
+    clearTimeout(this.#workspacePoll);
+    this.#workspaceRead?.abort();
+    const controller = this.#workspaceRead = new AbortController();
+    const active = () => this.#attempt === attempt && !controller.signal.aborted && currentData().stream === "live";
     const tick = performance.now();
     const wall = Date.now();
     try {
-      const answer = await read(attempt.signal);
-      if (this.#attempt !== attempt || currentData().stream !== "live") return;
+      const answer = await read(controller.signal);
+      if (!active()) return;
       const oldNow = this.#workspaceNow();
       const elapsed = Math.max(performance.now() - tick, Date.now() - wall);
       this.#workspaceClock = { server: Math.max(answer.now, oldNow - elapsed), tick, wall };
       show({ workspace: this.#expireWorkspace(answer) });
       this.#scheduleExpiry();
     } catch {
-      if (this.#attempt !== attempt || currentData().stream !== "live") return;
+      if (!active()) return;
       show({ workspace: null });
     }
     this.#workspacePoll = setTimeout(() => { void this.#readWorkspace(attempt, read); }, WORKSPACE_REFRESH);
