@@ -142,13 +142,21 @@ const machineWaitSchema = z.object({
 export type MachineWait = z.infer<typeof machineWaitSchema>;
 
 const sharingSchema = z.object({
-  sources: z.array(z.object({ name: z.string(), status: z.string(), lastContact: countSchema.nullable(), expiresAt: countSchema.optional() })),
+  sources: z.array(z.object({ name: z.string(), status: z.string(), lastContact: countSchema.nullable(),
+    lastRead: countSchema.nullable().optional(), expiresAt: countSchema.optional() })),
+  activityCoverage: z.enum(["complete", "partial", "unknown"]).optional(),
   waits: z.array(machineWaitSchema),
   localOnly: z.boolean(),
   localWaitsProjected: z.boolean().optional(),
   receiver: z.object({ origin: z.string().regex(/^https:\/\/[a-z0-9.-]+\.ts\.net:8443$/), expiresAt: countSchema }).nullable(),
 });
 export type ProjectSharing = z.infer<typeof sharingSchema>;
+
+export function receiverActivityCoverage(sources: ProjectSharing["sources"]): NonNullable<ProjectSharing["activityCoverage"]> {
+  if (sources.length && sources.every(row => row.status === "current")) return "complete";
+  return sources.some(row => row.expiresAt !== undefined && (row.status === "current" || row.status === "incomplete report"))
+    ? "partial" : "unknown";
+}
 
 const identity = { id: hashSchema, name: z.string() };
 /** Local plans and current activity can be available independently. */
@@ -222,12 +230,14 @@ export function expireProjectActivity(project: ProjectSection, now: number): Pro
     .map(row => row.machineExpiresAt !== undefined && row.machineExpiresAt <= now && row.machine !== null
       ? { ...row, machine: null } : row);
   const waits = sharing.waits.filter(row => row.expiresAt > now);
-  const sources = sharing.sources.map(row => row.expiresAt !== undefined && row.expiresAt <= now && row.status !== "offline"
-    ? { ...row, status: "offline" } : row);
+  const absent = sharing.activityCoverage === undefined ? "offline" : "no report";
+  const sources = sharing.sources.map(row => row.expiresAt !== undefined && row.expiresAt <= now && row.status !== absent
+    ? { ...row, status: absent } : row);
   const receiver = sharing.receiver && sharing.receiver.expiresAt > now ? sharing.receiver : null;
   if (tasks.length === previous.length && tasks.every((row, i) => row === previous[i]) && waits.length === sharing.waits.length
       && receiver === sharing.receiver && sources.every((row, i) => row === sharing.sources[i])) return project;
-  const next = { ...sharing, waits, receiver, sources };
+  const next = { ...sharing, waits, receiver, sources,
+    ...(sharing.activityCoverage !== undefined && { activityCoverage: receiverActivityCoverage(sources) }) };
   return project.state === "available"
     ? { ...project, sharing: next, tasks, activeCount: {
       verified: tasks.filter(isRunning).length,

@@ -37,6 +37,7 @@ export function combinedView(store: MachineStore, receiver: Receiver, sections: 
 function emptyProject({ id, label }: ReceiverProject): AvailableProject {
   return {
     id, name: label, state: "available", progress: null, activeCount: { coverage: "incomplete", verified: 0 }, decision: null,
+    sharing: { sources: [], waits: [], localOnly: false, receiver: null, activityCoverage: "unknown" },
     sources: { plans: "unavailable", noPlans: false, assignments: "unavailable", assignmentsObservedAt: null,
       worktrees: "unavailable", plansRef: null, plansBehindRef: null, plansCheckoutBehind: null, worktreesTotal: null },
     plans: [], planVersions: [], slices: [], problems: [], graph: { columns: [], independent: [], edges: [], cycles: [] },

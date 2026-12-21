@@ -3,6 +3,7 @@ import { z } from "zod";
 import { activityReportSchema } from "../../shared/activity-report.ts";
 import { machineConsent as consent, machineConsentVersion as REPORT_CONSENT, machineLabel as label, machineOrigin as origin } from "../../shared/machines.ts";
 import { summarySnapshot } from "../../shared/plan-summary.ts";
+import { snapshotPublication } from "../../shared/receiver-workspace.ts";
 import { randomTextSchema as secret } from "../../shared/sign-in.ts";
 import { countSchema, hashSchema } from "../../shared/values.ts";
 
@@ -18,6 +19,7 @@ export function sameProject(a: Selection | null, b: Selection | null): boolean {
 export const paths = {
   hello: "/api/machines/hello", exchange: "/api/machines/exchange",
   summaryHello: "/api/machines/summary/hello", summaryExchange: "/api/machines/summary/exchange",
+  workspaceHello: "/api/machines/workspace/hello", workspaceExchange: "/api/machines/workspace/exchange",
 } as const;
 export type Path = (typeof paths)[keyof typeof paths];
 export const versions = z.array(z.int().min(1).max(255)).max(16);
@@ -26,6 +28,7 @@ const scope = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("pair") }),
   z.strictObject({ kind: z.literal("peer"), relationship: z.uuid() }),
   z.strictObject({ kind: z.literal("grant"), id: z.uuid(), relationship: z.uuid() }),
+  z.strictObject({ kind: z.literal("workspace"), relationship: z.uuid() }),
 ]);
 export const hello = z.strictObject({
   client: publicKey, server: publicKey, ephemeral: hpkeKey, nonce: secret, scope,
@@ -46,7 +49,7 @@ export const summaryPermission = z.strictObject({
   revision: z.int().positive(), enabled: z.boolean(), consentVersion: summaryConsentVersion.optional(),
 });
 const grantBinding = { project: selection, receiver: selection, approval: z.uuid() };
-export const request = z.discriminatedUnion("action", [
+export const request = z.union([z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pair"), secret, label, relationship: z.uuid() }),
   z.strictObject({ action: z.literal("check") }),
   z.strictObject({ action: z.literal("offer"), project: selection, consentVersion: z.literal(REPORT_CONSENT).optional() }),
@@ -56,10 +59,10 @@ export const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("summary-check"), ...grantBinding, permission: summaryPermission }),
   z.strictObject({ action: z.literal("summary-update"), ...grantBinding, generation: z.uuid(), permissionRevision: countSchema,
     version: z.literal(1), sentAt: countSchema, snapshot: summarySnapshot }),
-]);
+]), snapshotPublication]);
 export const response = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("paired"), label, relationship: z.uuid() }),
-  z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable", "consent-required", "summary-unsupported", "summary-unavailable"]) }),
+  z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable", "consent-required", "summary-unsupported", "summary-unavailable", "workspace-denied"]) }),
   z.strictObject({ status: z.literal("approved"), project: selection, approval: z.uuid(), correlation: secret }),
   z.strictObject({ status: z.literal("summary-selection"), generation: z.uuid().nullable() }),
   z.strictObject({ status: z.literal("summary-withdrawn"), revision: z.int().positive() }),

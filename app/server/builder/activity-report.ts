@@ -47,6 +47,7 @@ interface LocalActivity {
   samples: readonly Sample[];
   sampleHealth: ActivityReport["sampleHealth"];
   checkouts: readonly string[];
+  discoveryComplete?: boolean;
 }
 
 type Work = Extract<ActivityAssignment, { kind: "current" }>;
@@ -178,7 +179,8 @@ export function readLocalActivity(input: LocalActivity): { report: ActivityRepor
     version: 1, grantId, assignments, transitions, environments: [...environments].map(([key, observedAt]) => ({ key, observedAt })),
     samples: joinSamples(assignments, [...samples.values()]),
     readHealth: project.assignmentsReadFailed ? "partial" : "ok",
-    sampleHealth: suppliedSamples.length === checkedSamples.length ? sampleHealth : "failed",
+    sampleHealth: suppliedSamples.length !== checkedSamples.length || (sampleHealth === "ok" && input.discoveryComplete === false)
+      ? "failed" : sampleHealth,
   });
   return { report, ids };
 }

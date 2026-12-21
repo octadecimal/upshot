@@ -773,6 +773,20 @@ isolated local connection and deliberate disconnects. SSH host key and bind
 validation belong to the SSH client. Run the service acceptance procedure
 separately for any real deployment.
 
+### Coverage and last-known data on the private receiver
+
+Running reports the last authenticated contact and last successful activity
+read separately. If expected senders stop reporting or complete only part of
+their reads, Running keeps the verified rows and leaves the total unknown.
+When the receiver itself is unreachable, the browser clears the workspace.
+The local PC dashboard still keeps its existing offline list copy.
+
+The private receiver has a separate channel for last-known plans, questions
+and quota. Sharing on this channel is off until both sides authorize each
+feed and its browser audience. Receiver workspace data stays out of browser
+storage. Plans expire after 72 hours, questions after 24 hours and each
+quota window at its next reset or 24 hours, whichever comes first.
+
 ### Optional plan summaries on the private receiver
 
 On the source PC, open **Settings → Machines** and choose **Allow plan

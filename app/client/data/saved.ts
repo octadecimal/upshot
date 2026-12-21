@@ -20,14 +20,18 @@ export type Copy = z.infer<typeof copySchema>;
 export class SavedData {
   readonly #storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   readonly #isSignedIn: () => boolean;
+  readonly #receiver: boolean;
 
-  constructor(storage: Pick<Storage, "getItem" | "setItem" | "removeItem">, isSignedIn: () => boolean) {
+  constructor(storage: Pick<Storage, "getItem" | "setItem" | "removeItem">, isSignedIn: () => boolean, receiver = false) {
     this.#storage = storage;
     this.#isSignedIn = isSignedIn;
+    this.#receiver = receiver;
+    if (receiver) this.delete();
   }
 
   /** The copy, or null when there is none. One that is a day old, damaged or left by a signed-out person is deleted. */
   read(now: number): Copy | null {
+    if (this.#receiver) return null;
     const text = this.#storage.getItem(NAME);
     if (text === null) return null;
     const copy = this.#isSignedIn() ? parse(text) : null;
@@ -38,7 +42,7 @@ export class SavedData {
 
   write(copy: Copy): void {
     // Another tab may have signed out since, and that deleted the copy for good.
-    if (!this.#isSignedIn()) return;
+    if (this.#receiver || !this.#isSignedIn()) return;
     try {
       this.#storage.setItem(NAME, JSON.stringify({ ...copy, sections: copy.sections.flatMap((section) => listData(section) ?? []) }));
     } catch {

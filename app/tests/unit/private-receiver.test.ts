@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createServer, request } from "node:http";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +20,7 @@ import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiv
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
+import { type SnapshotPublication, WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { type Section, streamEventSchema } from "../../shared/sections.ts";
 import { build, newHome } from "./fixtures.ts";
@@ -225,6 +226,15 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const token = tokens[2];
   assert.ok(token);
   assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 200);
+  assert.equal((await site.device.inject({ url: WORKSPACE_PATH, headers })).statusCode, 401);
+  for (const viewer of tokens) {
+    const response = await site.device.inject({ url: WORKSPACE_PATH, headers: { ...headers, authorization: "Bearer " + viewer } });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["cache-control"], "no-store");
+    const { snapshots, availability } = workspaceView.parse(response.json());
+    assert.deepEqual(snapshots, []);
+    assert.deepEqual(availability, { plans: "off", questions: "off", quota: "off" });
+  }
   for (const path of ["/api/plan-text", "/api/command/receiver", "/api/devices/access", "/api/settings/general", "/api/inbox"]) {
     assert.equal(site.device.hasRoute({ method: "GET", url: path }), false);
     assert.equal(site.device.hasRoute({ method: "POST", url: path }), false);
@@ -347,6 +357,29 @@ test("a private receiver keeps viewer, sender and command access separate and me
   };
   assert.deepEqual((await active()).count, { coverage: "incomplete", verified: 0 });
   assert.deepEqual((await active()).summary, { coverage: "off", source: null, lastRead: null, expiresAt: null, plans: [] });
+  const fixtureSender = senders[0];
+  assert.ok(fixtureSender);
+  const fixturePeer = fixtureSender.store.read().peers[0];
+  assert.ok(fixturePeer);
+  const denied: SnapshotPublication = {
+    action: "workspace-update", version: 1, sentAt: now(),
+    scope: { feed: "quota", relationship: fixturePeer.relationship, audience: randomUUID(), disclosureVersion: 1,
+      approvalRevision: 1, generation: randomUUID(), pool: "a".repeat(64), window: "session" },
+    result: { kind: "quota", readAt: now(), reading: { provider: "codex", remainingPercent: 40, resetAt: null } },
+  };
+  const noAuthority = new Sender(fixtureSender.store, fixtureSender.key, () => {
+    assert.fail("A source without authority must not contact the receiver.");
+  }, now);
+  assert.equal(await noAuthority.publishWorkspace(denied), false);
+  const pathsUsed: string[] = [];
+  const sourceApproved = new Sender(fixtureSender.store, fixtureSender.key, (...args) => {
+    pathsUsed.push(args[1]);
+    return fixtureSender.transport(...args);
+  }, now, undefined, undefined, undefined, {
+    lookup: () => ({ scope: denied.scope, viewers: new Set(["fixture-viewer"]), readAfter: now() - 1 }),
+  });
+  assert.equal(await sourceApproved.publishWorkspace(denied), false);
+  assert.deepEqual(pathsUsed, [paths.workspaceHello, paths.workspaceExchange]);
   assert.deepEqual(await Promise.all([publish(0), publish(1)]), [true, true]);
   assert.deepEqual((await active()).count, { coverage: "complete", verified: 2 });
   const [desktopGrant, laptopGrant] = grants;
@@ -516,7 +549,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     await command({ action: "revoke", id: left.grant });
     const revoked = await active();
     assert.deepEqual(revoked.count, { coverage: "incomplete", verified: 1 });
-    assert.equal(revoked.sources?.find(source => source.name === "Desktop")?.status, "grant revoked");
+    assert.equal(revoked.sources?.find(source => source.name === "Desktop")?.status, "sharing off");
     assert.equal(revoked.summary?.coverage, "off");
   } finally {
     pauseDesktop = undefined;
@@ -526,11 +559,11 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal(await send(0), false);
   const incomplete = await active();
   assert.deepEqual(incomplete.count, { coverage: "incomplete", verified: 1 });
-  assert.equal(incomplete.sources?.find(source => source.name === "Desktop")?.status, "grant required");
+  assert.equal(incomplete.sources?.find(source => source.name === "Desktop")?.status, "sharing off");
   const desktop = senders[0];
   assert.ok(desktop);
   await command({ action: "revoke", id: peerId(desktop.key.publicKey) });
-  assert.equal((await active()).sources?.find(source => source.name === "Desktop")?.status, "sender revoked");
+  assert.equal((await active()).sources?.find(source => source.name === "Expected sender")?.status, "sharing off");
   const remaining = senders[1];
   assert.ok(remaining);
   assert.equal((await command({ action: "project-expect", id: project, senders: [peerId(remaining.key.publicKey)] })).error, undefined);

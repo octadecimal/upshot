@@ -67,8 +67,11 @@ export function SignInGate({ children }: { children: ReactNode }) {
       if (hasData) return children;
   }
   if (connection === "updated") return <OldPage />;
+  if (PAGE.isReceiver && (connection === "unreachable" || connection === "reconnecting")) {
+    return <Problem title="Receiver unreachable" onRetry={tryAgain}>Check your private network connection.</Problem>;
+  }
   if (connection === "unreachable") {
-    return <Problem title="The dashboard is not answering" onRetry={tryAgain}>{PAGE.isReceiver ? "Check your private network connection." : PAGE.isPhoneListener ? "Your PC may be asleep, switched off, or off the private network." : "Its server may have stopped."} <HowToOpen /></Problem>;
+    return <Problem title="The dashboard is not answering" onRetry={tryAgain}>{PAGE.isPhoneListener ? "Your PC may be asleep, switched off, or off the private network." : "Its server may have stopped."} <HowToOpen /></Problem>;
   }
   return <p className="p-6" role="status">Opening the dashboard</p>;
 }

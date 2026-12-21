@@ -26,6 +26,7 @@ const BURST_MS = 100;
 interface Held {
   fingerprint: string;
   target?: Omit<Target, "root"> | undefined;
+  discovering?: boolean;
   stored?: ProjectSection;
   live?: ProjectSection;
   combined?: CombinedActivity;
@@ -122,7 +123,8 @@ export class Snapshots {
     const now = this.#options.now();
     const activity = this.#sampledActivity(projectId, held, now);
     return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
-      checkouts: activity.samples.map(sample => sample.checkout), samples: activity.samples, sampleHealth: activity.sampleHealth });
+      checkouts: activity.samples.map(sample => sample.checkout), discoveryComplete: !held?.discovering && held?.target?.discoveryComplete === true,
+      samples: activity.samples, sampleHealth: activity.sampleHealth });
   }
 
   #sampledActivity(id: string, held: Held | undefined, now: number) {
@@ -307,6 +309,7 @@ export class Snapshots {
   async #build({ id, name, held, at, fresh }: { id: string; name: string; held: Held; at: number; fresh: boolean }): Promise<void> {
     const { sections } = this.#options;
     const { samples } = held;
+    held.discovering = true;
     try {
       const sampleProofs = samples.flatMap((sample, index) => {
         const proof = held.proofs.get(sample);
@@ -330,6 +333,7 @@ export class Snapshots {
         const sample = samples[index];
         if (sample) held.proofs.set(sample, proof);
       }
+      held.discovering = false;
       const section = built.section.state === "available" ? this.#withQuietTasks(built.section, built.reports, at) : built.section;
       for (const content of built.contents) held.contents.set(versionKey(content), content);
       const versions = new Set(section.state === "available" ? section.planVersions.map(versionKey) : []);

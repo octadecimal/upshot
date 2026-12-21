@@ -1,0 +1,135 @@
+import {
+  currentSnapshots, type SavedSnapshot, SNAPSHOT_BYTES, SNAPSHOT_SCOPES, SNAPSHOT_SKEW,
+  type SnapshotPublication, snapshotDeadline, snapshotPublication, type SnapshotScope, snapshotScope, type WorkspaceView,
+} from "../../shared/receiver-workspace.ts";
+
+export interface SnapshotApproval {
+  readonly scope: SnapshotScope;
+  readonly viewers: ReadonlySet<string>;
+  readonly readAfter: number;
+}
+
+/** Both ends look up the current approval. The wire message supplies no authority. */
+export interface SnapshotAuthority {
+  lookup: (peer: string, scope: SnapshotScope) => SnapshotApproval | undefined;
+  forViewer?: (viewer: string) => readonly { peer: string; scope: SnapshotScope }[];
+}
+
+export function approvedSnapshot(lookup: SnapshotAuthority | undefined, peer: string, scope: SnapshotScope) {
+  const requested = snapshotScope.safeParse(scope);
+  if (!requested.success) return undefined;
+  const approval = lookup?.lookup(peer, requested.data);
+  const checked = snapshotScope.safeParse(approval?.scope);
+  return approval && approval.viewers.size > 0 && checked.success
+    && JSON.stringify(checked.data) === JSON.stringify(requested.data) ? approval : undefined;
+}
+
+export function checkedPublication(input: unknown): SnapshotPublication | undefined {
+  const parsed = snapshotPublication.safeParse(input);
+  if (parsed.success && Buffer.byteLength(JSON.stringify(parsed.data)) <= SNAPSHOT_BYTES) return parsed.data;
+  return undefined;
+}
+
+interface Entry { peer: string; scope: SnapshotScope; observed: number; copy: SavedSnapshot | null; viewers: ReadonlySet<string> }
+export type LiveSnapshotSource = (peer: string, scope: SnapshotScope) => string | undefined;
+
+function keyOf(peer: string, scope: SnapshotScope) {
+  const selection = scope.feed === "quota" ? [scope.pool, scope.window] : [scope.project];
+  return JSON.stringify([peer, scope.relationship, scope.feed, ...selection]);
+}
+
+export class ReceiverWorkspace {
+  readonly #entries = new Map<string, Entry>();
+  readonly #started: number;
+  #clock: { wall: number; tick: number };
+  readonly #wall: () => number;
+  readonly #tick: () => number;
+  readonly #authority: SnapshotAuthority | undefined;
+
+  constructor(wall: () => number, tick: () => number, authority?: SnapshotAuthority) {
+    this.#wall = wall;
+    this.#tick = tick;
+    this.#authority = authority;
+    this.#started = wall();
+    this.#clock = { wall: this.#started, tick: tick() };
+  }
+
+  #now() {
+    const tick = this.#tick();
+    const wall = Math.max(this.#wall(), this.#clock.wall + Math.max(0, tick - this.#clock.tick));
+    this.#clock = { wall, tick };
+    return Math.floor(wall);
+  }
+
+  clear(): void {
+    for (const entry of this.#entries.values()) entry.copy = null;
+  }
+
+  prune(source: LiveSnapshotSource): void {
+    const now = this.#now();
+    for (const [key, entry] of this.#entries) {
+      if (!source(entry.peer, entry.scope) || !approvedSnapshot(this.#authority, entry.peer, entry.scope)) this.#entries.delete(key);
+      else if (entry.copy && entry.copy.expiresAt <= now) entry.copy = null;
+    }
+  }
+
+  accept(peer: string, input: unknown, source: LiveSnapshotSource): boolean {
+    this.prune(source);
+    const message = checkedPublication(input);
+    if (!message) return false;
+    const { scope, sentAt, result } = message;
+    const label = source(peer, scope);
+    const approval = approvedSnapshot(this.#authority, peer, scope);
+    if (!label || !approval) return false;
+    const received = this.#wall();
+    const now = this.#now();
+    if (Math.abs(received - sentAt) > SNAPSHOT_SKEW || result.readAt < Math.max(this.#started, approval.readAfter) || result.readAt > sentAt) return false;
+    const key = keyOf(peer, scope);
+    const previous = this.#entries.get(key);
+    if (previous === undefined && this.#entries.size >= SNAPSHOT_SCOPES) return false;
+    if (previous && result.readAt <= previous.observed) return false;
+    const viewers = previous?.viewers ?? new Set(approval.viewers);
+    if (result.kind === "failed") {
+      const copy = previous?.copy ? { ...previous.copy, refresh: "unknown" as const } : null;
+      this.#entries.set(key, { peer, scope, observed: result.readAt, copy, viewers });
+      return true;
+    }
+    const expiresAt = snapshotDeadline(result, sentAt, received);
+    if (expiresAt <= now) return false;
+    const dates = { source: label, lastRead: result.readAt, expiresAt, refresh: "ok" as const };
+    let copy: SavedSnapshot;
+    if (scope.feed === "plans" && result.kind === "plans") copy = { ...dates, kind: "plans", project: scope.project, plans: result.plans };
+    else if (scope.feed === "questions" && result.kind === "questions") {
+      // Preserve the original question deadline, capped by the sender's remaining time.
+      const questions = result.questions.map(question => ({ ...question,
+        deadline: question.deadline === null ? null : question.deadline + Math.min(0, received - sentAt),
+      })).filter(question => question.deadline === null || question.deadline > now);
+      copy = { ...dates, kind: "questions", project: scope.project, questions };
+    } else if (scope.feed === "quota" && result.kind === "quota") {
+      copy = { ...dates, kind: "quota", pool: scope.pool, window: scope.window, reading: result.reading };
+    } else return false;
+    this.#entries.set(key, { peer, scope, observed: result.readAt, copy, viewers });
+    return true;
+  }
+
+  view(viewer: string | undefined, source: LiveSnapshotSource): WorkspaceView {
+    const now = this.#now();
+    const availability: WorkspaceView["availability"] = { plans: "off", questions: "off", quota: "off" };
+    if (viewer === undefined) return { now, availability, snapshots: [] };
+    this.prune(source);
+    for (const { peer, scope } of this.#authority?.forViewer?.(viewer) ?? []) {
+      if (approvedSnapshot(this.#authority, peer, scope)?.viewers.has(viewer) && source(peer, scope)) availability[scope.feed] = "unknown";
+    }
+    const rows: SavedSnapshot[] = [];
+    for (const { peer, scope, copy, viewers } of this.#entries.values()) {
+      if (!viewers.has(viewer) || !approvedSnapshot(this.#authority, peer, scope)?.viewers.has(viewer)) continue;
+      const label = source(peer, scope);
+      if (!label) continue;
+      if (availability[scope.feed] === "off") availability[scope.feed] = "unknown";
+      if (copy) rows.push({ ...copy, source: label });
+    }
+    const snapshots = currentSnapshots(rows, now);
+    for (const row of snapshots) availability[row.kind] = "last-known";
+    return { now, availability, snapshots };
+  }
+}

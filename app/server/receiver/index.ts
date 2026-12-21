@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
+import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
 import { hashSchema, lineSchema } from "../../shared/values.ts";
 import { readBuildInfo } from "../build-info/index.ts";
@@ -125,10 +126,14 @@ export async function startReceiver(options: Options) {
       process: { home, built, launched: false, stop: () => { void stopOnce(); } },
     };
     const events = openEvents({ ...shared, build });
-    const senderRoutes = machineSenderRoutes(receiver, online, refresh);
+    const senderRoutes = machineSenderRoutes(receiver, online, refresh, true);
     device = createServer({ ...shared, listener: "phone", phone: {
       receiver: true, get owner() { return access.owner; }, get origin() { return access.origin; },
       ready: access.ready, observe: access.observe, paired, routes: [...events.routes, ...senderRoutes,
+        route({ method: "GET", path: WORKSPACE_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session }) => {
+          if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
+          return workspaceView.parse(receiver.workspace(session.deviceId));
+        } }),
         route({ method: "GET", path: "/api/session", body: noBody, audience: "pc-and-phone", handle: () => ({ build, version, ready }) }),
         route({ method: "POST", path: "/api/sign-out", body: emptyBody, audience: "pc-and-phone", handle: ({ session }) => {
           session.signOut();

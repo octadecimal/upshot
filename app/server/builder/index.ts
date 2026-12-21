@@ -149,7 +149,11 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   const projection = { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders };
   const { section, reports, pools } = projectOf(snapshot, projection);
   const root = facts.parts.root;
-  const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : undefined;
+  const target = root ? {
+    common: createHash("sha256").update(root.commonDir).digest("hex"),
+    discoveryComplete: section.state === "available" && section.sources.worktrees === "available"
+      && section.sources.worktreesTotal === null && section.worktrees.length === facts.worktrees.length,
+  } : undefined;
   const display = new Map(facts.worktrees.map(tree => [tree.id, tree]));
   // Only the stored projection above may feed ActivityLog. Reuse its Git facts, never its report clock.
   const [stored] = projects;

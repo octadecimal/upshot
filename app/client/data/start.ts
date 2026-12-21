@@ -1,9 +1,12 @@
-import { events, isSignedIn, onTrouble } from "../connection/index.ts";
+import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { ask, events, isSignedIn, onTrouble } from "../connection/index.ts";
 import { PAGE } from "../page/index.ts";
 import { LiveData } from "./live.ts";
 import { SavedData } from "./saved.ts";
 
-const live = new LiveData({ events, build: PAGE.build, saved: new SavedData(localStorage, isSignedIn) });
+const live = new LiveData({ events, build: PAGE.build, saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
+  ...(PAGE.isReceiver && { workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceView, undefined, signal) }),
+});
 let isStarted = false;
 
 /** Shows the last data that this browser kept, and then the server's, for as long as the page is open. */
@@ -16,6 +19,10 @@ export function startLive(): void {
   onTrouble((reason) => { live.report(reason); });
   document.addEventListener("visibilitychange", () => { live.setVisible(!document.hidden); });
   addEventListener("online", () => { live.wake(); });
+  if (PAGE.isReceiver) {
+    addEventListener("offline", () => { live.report("unreachable"); });
+    addEventListener("pageshow", event => { if (event.persisted) live.wake(); });
+  }
   live.start();
   if (document.hidden) live.setVisible(false);
 }

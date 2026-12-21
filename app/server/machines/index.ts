@@ -17,6 +17,7 @@ export { activityHealth } from "./sender.ts";
 export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
 export { type ReceiverProject, resetOutstanding, revisionOf, SharingConflict, SharingUnavailable, summaryEligible, summarySource } from "./state.ts";
 export { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
+export { type SnapshotApproval, type SnapshotAuthority } from "./workspace.ts";
 export { originFingerprint, projectFingerprint, registeredProject } from "./projects.ts";
 export { consent, invitation, label, paths, REPORT_CONSENT } from "./wire.ts";
 
@@ -137,7 +138,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
 }
 
 /** Shared by the desktop listener and the receive-only host. */
-export function machineSenderRoutes(receiver: Receiver, online: () => string, changed?: () => void) {
+export function machineSenderRoutes(receiver: Receiver, online: () => string, changed?: () => void, workspace = false) {
   async function authenticated<Result>(execute: (address: string) => Promise<Result>, after?: () => void): Promise<Result> {
     try { return await execute(online()); }
     catch { throw new Problem(403, "machine-refused", "This machine request could not be authenticated or its scope was refused."); }
@@ -160,5 +161,15 @@ export function machineSenderRoutes(receiver: Receiver, online: () => string, ch
       method: "POST", path: paths.summaryExchange, audience: "machine-sender", access: "machine-proof", body: envelope,
       handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body, true), changed),
     }),
+    ...workspace ? [
+      routeWithoutSession({
+        method: "POST", path: paths.workspaceHello, audience: "machine-sender", access: "machine-proof", body: opening,
+        handle: ({ body }) => authenticated(origin => receiver.start(origin, body, "workspace")),
+      }),
+      routeWithoutSession({
+        method: "POST", path: paths.workspaceExchange, audience: "machine-sender", access: "machine-proof", body: envelope,
+        handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body, "workspace"), changed),
+      }),
+    ] : [],
   ];
 }

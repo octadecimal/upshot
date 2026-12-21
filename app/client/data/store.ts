@@ -1,6 +1,7 @@
 import { hookstate, useHookstate } from "@hookstate/core";
 
 import { expireProjectActivity, overviewOf, type ProjectSection } from "../../shared/project.ts";
+import type { WorkspaceView } from "../../shared/receiver-workspace.ts";
 import type { Section, SectionName } from "../../shared/sections.ts";
 import { DEFAULT_GENERAL, type General } from "../../shared/settings.ts";
 import { showTimesIn } from "../zone/index.ts";
@@ -30,10 +31,11 @@ export interface Held {
   /** When the server was last heard, by its clock. */
   contactAt: number | null;
   sections: Readonly<Partial<Record<string, Section>>>;
+  workspace: WorkspaceView | null;
 }
 
 /** New each time, because Hookstate changes the object that it was given. */
-const nothing = (stream: StreamState): Held => ({ stream, isDemo: false, isUpdated: false, refusal: null, now: 0, activityNow: 0, contactAt: null, sections: {} });
+const nothing = (stream: StreamState): Held => ({ stream, isDemo: false, isUpdated: false, refusal: null, now: 0, activityNow: 0, contactAt: null, sections: {}, workspace: null });
 
 /** The one copy of the server's data in this page. Only this area changes it. */
 const held = hookstate<Held>(nothing("connecting"));
@@ -92,6 +94,10 @@ export function useConnection(): Connection {
 /** Whether something can be sent now. While this is false, a screen keeps what the person typed and says so. */
 export function useIsConnected(): boolean {
   return useHookstate(held.stream).get() === "live";
+}
+
+export function useReceiverWorkspace(): WorkspaceView | null {
+  return useHookstate(held.workspace).get({ noproxy: true });
 }
 
 /** Whether the data is invented, also while the server is away. */
