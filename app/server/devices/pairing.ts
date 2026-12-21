@@ -121,7 +121,7 @@ export class Pairing {
     const active = this.#active.get(id) ?? { listeners: new Set<() => void>(), minute: 0, writes: 0 };
     this.#active.set(id, active);
     return {
-      device: name, audience: "phone",
+      device: name, deviceId: id, audience: "phone",
       isOpen: () => this.#active.get(id) === active && this.#touch(id, this.#now()),
       onEnd: (end) => {
         active.listeners.add(end);

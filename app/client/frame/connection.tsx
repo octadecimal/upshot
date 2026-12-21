@@ -92,7 +92,7 @@ export function ConnectionStatus() {
   const [hadTrouble, setHadTrouble] = useState(false);
   if (connection === "unreachable" && !hadTrouble) setHadTrouble(true);
   let text = "";
-  if (connection === "unreachable") text = `Can't reach ${server}. The page shows the last data.`;
+  if (connection === "unreachable") text = PAGE.isReceiver ? `Can't reach ${server}.` : `Can't reach ${server}. The page shows the last data.`;
   else if (connection === "updated") text = "Upshot was updated. Reload this page to use it.";
   else if (hadTrouble && (connection === "live" || connection === "demo")) text = "Connected again.";
   return <p className="sr-only" role="status">{text}</p>;

@@ -3,12 +3,14 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 import type { ActivityReport } from "../../shared/activity-report.ts";
+import { WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
 import { type Identity, randomText } from "../identity/index.ts";
 import { accept, authentic, type Channel, refusal } from "./channel.ts";
 import { PlanSummaries } from "./plan-summaries.ts";
 import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
 import { GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict, type State } from "./state.ts";
 import { envelope, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection } from "./wire.ts";
+import { type LiveSnapshotSource, ReceiverWorkspace, type SnapshotAuthority } from "./workspace.ts";
 
 const INVITE_MS = 120_000;
 const SESSION_MS = 15_000;
@@ -29,6 +31,15 @@ interface Report {
   sentAt: number;
   receivedTick: number;
 }
+interface ExpectedSource {
+  grant: string;
+  peer: string;
+  name: string;
+  status: string;
+  lastContact: number | null;
+  authenticatedAt?: number | null;
+  lastRead?: number | null;
+}
 
 function evidenceFits(report: ActivityReport, limit: number): boolean {
   return report.assignments.every(row => row.observedAt <= limit)
@@ -36,7 +47,8 @@ function evidenceFits(report: ActivityReport, limit: number): boolean {
     && report.environments.every(row => row.observedAt <= limit)
     && report.transitions.every(row => row.at <= limit);
 }
-interface Session { channel: Channel | null; client: string; scope: string; unverified: boolean; origin: string; until: number; summary: boolean }
+type Feed = boolean | "workspace";
+interface Session { channel: Channel | null; client: string; scope: string; unverified: boolean; origin: string; until: number; feed: Feed }
 
 export class Refused extends Error {}
 
@@ -53,9 +65,11 @@ export class Receiver {
   readonly #sessions = new Map<string, Session>();
   readonly #rate = new Map<string, { until: number; count: number }>();
   readonly #summaryRate = new Map<string, { until: number; count: number }>();
+  readonly #workspaceRate = new Map<string, { until: number; count: number }>();
   readonly #latest = new Map<string, Report>();
   readonly #seen = new Map<string, number>();
   readonly #reportSeen = new Map<string, number>();
+  readonly #readSeen = new Map<string, number>();
   readonly #upgrade = new Set<string>();
   readonly #paused = new Set<string>();
   readonly #store: MachineStore;
@@ -64,15 +78,18 @@ export class Receiver {
   readonly #versions: number[] | undefined;
   readonly #tick: () => number;
   readonly summaries: PlanSummaries;
+  readonly #workspace: ReceiverWorkspace;
   #epoch = 0;
 
-  constructor(store: MachineStore, identity: Identity, now: () => number, versions?: number[], tick = () => performance.now()) {
+  constructor(store: MachineStore, identity: Identity, now: () => number, versions?: number[], tick = () => performance.now(),
+    authority?: SnapshotAuthority) {
     this.#store = store;
     this.#identity = identity;
     this.#now = now;
     this.#versions = versions;
     this.#tick = tick;
     this.summaries = new PlanSummaries(store, now, tick);
+    this.#workspace = new ReceiverWorkspace(now, tick, authority);
   }
 
   disconnect(): void {
@@ -81,8 +98,29 @@ export class Receiver {
     this.#sessions.clear();
     this.#latest.clear();
     this.#reportSeen.clear();
+    this.#readSeen.clear();
     this.#seen.clear();
     this.summaries.clear();
+    this.#workspace.clear();
+  }
+
+  workspace(viewer: string | undefined) {
+    return this.#workspace.view(viewer, this.#snapshotSource(this.#store.read()));
+  }
+
+  #snapshotSource(state: State): LiveSnapshotSource {
+    return (key, scope) => {
+      const peer = state.peers.find(one => one.key === key && one.role === "receive" && !one.revoked && one.relationship === scope.relationship);
+      if (!peer || !state.receiverProjects) return undefined;
+      if (scope.feed === "quota") return peer.label;
+      const project = state.receiverProjects.find(one => one.id === scope.project && one.generation === scope.receiverGeneration);
+      const grant = state.grants.find(one => one.id === scope.grant && one.peer === key && !one.revoked && one.approval
+        && one.sender.generation === scope.senderGeneration && one.consentVersion === REPORT_CONSENT);
+      if (!project?.senders.includes(peerId(key)) || !grant || !sameProject(project, grant.receiver)) return undefined;
+      if (scope.feed === "plans" && (project.summarySource?.grant !== scope.grant
+        || project.summarySource.generation !== scope.sourceGeneration)) return undefined;
+      return peer.label;
+    };
   }
 
   addProject(label: string, fingerprint: string, senders: string[], expected?: string): string {
@@ -159,29 +197,32 @@ export class Receiver {
     this.#invite = null;
   }
 
-  async start(address: string, input: z.infer<typeof opening>, summary = false) {
+  async start(address: string, input: z.infer<typeof opening>, feed: Feed = false) {
+    const summary = feed === true;
+    const workspace = feed === "workspace";
     const now = this.#now();
     for (const [id, row] of this.#sessions) if (row.until <= now) this.#sessions.delete(id);
-    const sessions = [...this.#sessions.values()].filter(one => one.summary === summary);
+    const sessions = [...this.#sessions.values()].filter(one => one.feed === feed);
     if (sessions.length >= (summary ? PEER_LIMIT * GRANT_LIMIT : PEER_LIMIT * SESSIONS_PER_PEER + UNVERIFIED_SESSIONS)) {
       throw new Refused("Machine requests exceeded their limit.");
     }
     const { client, scope } = input.hello;
-    if (summary !== (input.hello.feeds.summary !== undefined) || (summary && scope.kind !== "grant")) {
+    if (summary !== (input.hello.feeds.summary !== undefined) || (summary && scope.kind !== "grant")
+      || workspace !== (scope.kind === "workspace")) {
       throw new Refused("Machine feed refused.");
     }
     const state = this.#store.read();
     const peer = state.peers.find(peer => peer.role === "receive" && peer.key === client && peer.origin === address);
     const known = scope.kind !== "pair" && peer?.relationship === scope.relationship;
-    if (summary && (!known || peer.revoked)) throw new Refused("Machine summary requests require a paired source.");
-    const rate = summary ? this.#summaryRate : this.#rate;
+    if (feed && (!known || peer.revoked)) throw new Refused("Separate machine feeds require a paired source.");
+    const rate = workspace ? this.#workspaceRate : summary ? this.#summaryRate : this.#rate;
     const admission = known ? client + "/admission" : "unverified";
     if (!this.#budget(admission, known ? 240 : 60, rate)) throw new Refused("Machine requests exceeded their limit.");
     if (!authentic(address, input)) throw new Refused("Machine pairing or proof refused.");
     if (input.hello.server !== this.#identity.publicKey) return refusal(this.#identity, address, input);
     const pairing = scope.kind === "pair" && this.#invite?.origin === address && this.#invite.until > now && (!peer || peer.revoked);
     if (!known && !pairing && scope.kind !== "peer") throw new Refused("Machine pairing or proof refused.");
-    const scopeKey = JSON.stringify([scope, summary]);
+    const scopeKey = JSON.stringify([scope, feed]);
     const count = sessions.filter(one => known ? one.client === client : one.unverified).length;
     if (count >= (summary ? GRANT_LIMIT : known ? SESSIONS_PER_PEER : UNVERIFIED_SESSIONS) ||
         sessions.some(one => one.client === client && one.scope === scopeKey) ||
@@ -189,10 +230,10 @@ export class Receiver {
     if (!summary && known && scope.kind === "grant" && !state.grants.some(grant => grant.id === scope.id && grant.peer === client) &&
         !this.#budget(client + "/new-grant", 40)) throw new Refused("Machine requests exceeded their limit.");
     const id = randomUUID();
-    const session: Session = { channel: null, client, scope: scopeKey, unverified: !known, origin: address, until: now + SESSION_MS, summary };
+    const session: Session = { channel: null, client, scope: scopeKey, unverified: !known, origin: address, until: now + SESSION_MS, feed };
     this.#sessions.set(id, session);
     try {
-      const { answer, channel } = await accept(this.#identity, address, input, id, this.#versions);
+      const { answer, channel } = await accept(this.#identity, address, input, id, workspace ? [WORKSPACE_VERSION] : this.#versions);
       if (this.#sessions.get(id) !== session) throw new Refused("Machine session expired.");
       session.channel = channel;
       return answer;
@@ -202,9 +243,9 @@ export class Receiver {
     }
   }
 
-  async exchange(address: string, input: z.infer<typeof envelope>, summary = false) {
+  async exchange(address: string, input: z.infer<typeof envelope>, feed: Feed = false) {
     const session = this.#sessions.get(input.id);
-    if (session?.origin !== address || session.until <= this.#now() || session.channel === null || session.summary !== summary) {
+    if (session?.origin !== address || session.until <= this.#now() || session.channel === null || session.feed !== feed) {
       throw new Refused("Machine session expired or replayed.");
     }
     const { channel } = session;
@@ -215,12 +256,25 @@ export class Receiver {
     const message = request.parse(await channel.open("request", input));
     if (epoch !== this.#epoch || session.until <= this.#now()) throw new Refused("Machine session expired.");
     const answer = this.#store.change(state => {
+      if (message.action === "workspace-update") {
+        if (feed !== "workspace" || channel.scope.kind !== "workspace" || channel.scope.relationship !== message.scope.relationship) {
+          throw new Refused("Machine feed refused.");
+        }
+        if (channel.version !== WORKSPACE_VERSION) return { status: "update-required" } as const;
+        const { relationship } = channel.scope;
+        const peer = state.peers.find(one => one.key === channel.peer && one.origin === address && one.role === "receive"
+          && one.relationship === relationship && !one.revoked);
+        if (!peer) return { status: "revoked" } as const;
+        this.#seen.set(peer.key, this.#now());
+        return { status: this.#workspace.accept(peer.key, message, this.#snapshotSource(state)) ? "accepted" : "workspace-denied" } as const;
+      }
       if (message.action === "summary-check" || message.action === "summary-update") {
-        if (!summary || channel.scope.kind !== "grant") throw new Refused("Machine feed refused.");
+        if (feed !== true || channel.scope.kind !== "grant") throw new Refused("Machine feed refused.");
         const { id, relationship } = channel.scope;
         const peer = state.peers.find(one => one.key === channel.peer && one.origin === address
           && one.relationship === relationship && one.role === "receive" && !one.revoked);
         if (!peer) return { status: "revoked" } as const;
+        this.#seen.set(peer.key, this.#now());
         if (channel.version === null || channel.summaryVersion === null) return { status: "update-required" } as const;
         if (!state.receiverProjects) return { status: "summary-unsupported" } as const;
         const grant = state.grants.find(one => one.id === id && one.peer === peer.key && !one.revoked);
@@ -229,7 +283,7 @@ export class Receiver {
         if (grant.consentVersion !== REPORT_CONSENT) return { status: "consent-required" } as const;
         return this.summaries.apply(state, grant, message, channel.summaryVersion);
       }
-      if (summary) throw new Refused("Machine feed refused.");
+      if (feed) throw new Refused("Machine feed refused.");
       return this.#apply(state, channel, address, message);
     });
     const sealed = await channel.seal("response", input.sequence, answer);
@@ -237,7 +291,7 @@ export class Receiver {
     return sealed;
   }
 
-  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "summary-check" | "summary-update" }>): Response {
+  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "summary-check" | "summary-update" | "workspace-update" }>): Response {
     const { peer: key, scope } = channel;
     if (scope.kind === "pair" && message.action === "pair") {
       const invite = this.#invite;
@@ -272,6 +326,7 @@ export class Receiver {
       if (!state.label) throw new Refused("Machine label is missing.");
       return peer.revoked ? { status: "revoked" } : { status: "paired", label: state.label, relationship: peer.relationship };
     }
+    if (scope.kind !== "grant") throw new Refused("Machine request has the wrong scope.");
     if (peer.revoked) return { status: "revoked" };
     let grant = state.grants.find(grant => grant.id === scope.id);
     if (grant && grant.peer !== peer.key) throw new Refused("Project grant refused.");
@@ -336,6 +391,9 @@ export class Receiver {
       this.#latest.set(grant.id, { grant: grant.id, peer: peerId(key), name: peer.label,
         target: grant.receiver, snapshot, seen, sentAt, receivedTick: this.#tick() });
       this.#reportSeen.set(grant.id, seen);
+      if (snapshot.readHealth === "ok" && snapshot.sampleHealth !== "failed" && snapshot.sampleHealth !== "unread") {
+        this.#readSeen.set(grant.id, Math.min(seen, sentAt));
+      }
       return { status: "accepted" };
     }
     const correlation = state.correlations.find(one => sameProject(one.project, grant.receiver));
@@ -378,10 +436,12 @@ export class Receiver {
   refresh(): void {
     const saved = this.#store.read();
     this.summaries.prune(saved);
+    this.#workspace.prune(this.#snapshotSource(saved));
     if (!saved.correlations.length && !saved.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
       this.#latest.clear();
       this.#seen.clear();
       this.#reportSeen.clear();
+      this.#readSeen.clear();
       this.#paused.clear();
       this.#upgrade.clear();
       return;
@@ -410,6 +470,7 @@ export class Receiver {
       for (const key of this.#seen.keys()) if (!peers.has(key)) this.#seen.delete(key);
       const known = new Set(state.grants.filter(one => !one.revoked).map(one => one.id));
       for (const id of this.#reportSeen.keys()) if (!known.has(id)) this.#reportSeen.delete(id);
+      for (const id of this.#readSeen.keys()) if (!known.has(id)) this.#readSeen.delete(id);
       for (const id of this.#upgrade) if (!known.has(id)) this.#upgrade.delete(id);
       for (const id of this.#paused) if (!known.has(id)) this.#paused.delete(id);
     });
@@ -425,7 +486,7 @@ export class Receiver {
     return [...this.#latest.values()];
   }
 
-  expected(project: string, refresh = true): readonly { grant: string; peer: string; name: string; status: string; lastContact: number | null }[] {
+  expected(project: string, refresh = true): readonly ExpectedSource[] {
     if (refresh) this.refresh();
     const { peers, grants, receiverProjects } = this.#store.read();
     const explicit = receiverProjects?.find(one => one.id === project);
@@ -440,7 +501,8 @@ export class Receiver {
       const activity = !grant.receiver ? "pending" : this.#paused.has(grant.id) ? "project unavailable"
         : this.#upgrade.has(grant.id) ? "update required" : grant.consentVersion !== REPORT_CONSENT ? "consent required"
         : this.#latest.has(grant.id) ? "online" : "offline";
-      return [{ grant: grant.id, peer: peerId(sender.key), name: sender.label, status: activity, lastContact: this.#reportSeen.get(grant.id) ?? null }];
+      return [{ grant: grant.id, peer: peerId(sender.key), name: sender.label, status: activity, lastContact: this.#reportSeen.get(grant.id) ?? null,
+        authenticatedAt: this.lastContact(sender.key), lastRead: this.#readSeen.get(grant.id) ?? null }];
     });
     if (!explicit) return listed;
     const missing = explicit.senders.filter(id => !listed.some(row => row.peer === id)).map(id => {
@@ -449,7 +511,8 @@ export class Receiver {
         (grant.receiver?.id === project || (grant.receiver === null && grant.sender.fingerprint === explicit.fingerprint)));
       const status = sender === undefined ? "pairing required" : sender.revoked ? "sender revoked"
         : revoked ? "grant revoked" : "grant required";
-      return { grant: id, peer: id, name: sender?.label ?? "Expected sender", status, lastContact: null };
+      return { grant: id, peer: id, name: sender?.label ?? "Expected sender", status, lastContact: null,
+        authenticatedAt: null, lastRead: null };
     });
     return [...listed, ...missing];
   }

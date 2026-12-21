@@ -49,6 +49,7 @@ export type Report = z.infer<typeof reportSchema>;
 export const builtProjectSchema = z.object({
   section: projectSectionSchema,
   target: targetSchema.optional(),
+  discoveryComplete: z.boolean().optional(),
   liveTasks: z.array(taskSchema).optional(),
   /** Positions in this build's sample input, after checkout verification. */
   sampleIndexes: z.array(countSchema).optional(),

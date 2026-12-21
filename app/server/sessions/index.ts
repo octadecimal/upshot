@@ -16,6 +16,7 @@ export interface Session {
   readonly audience: Audience;
   /** The name of the paired device, or null for a browser on this PC. */
   readonly device: string | null;
+  readonly deviceId?: string;
   /** Whether this session may write again now. */
   mayWrite(): boolean;
   /** Ends the session because the person asked for it. */

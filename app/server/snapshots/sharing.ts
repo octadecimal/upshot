@@ -1,4 +1,4 @@
-import type { MachineWait, ProjectSection, ProjectSharing, Task } from "../../shared/project.ts";
+import { type MachineWait, type ProjectSection, type ProjectSharing, receiverActivityCoverage, type Task } from "../../shared/project.ts";
 import { isClosed, isRunning } from "../../shared/timeline/index.ts";
 import { reportAge, REPORT_CLOCK_TOLERANCE, type Receiver, type Sender } from "../machines/index.ts";
 import type { readLocalActivity } from "../builder/index.ts";
@@ -52,12 +52,16 @@ function projectActivity(
       !waits.some(current => current.machine === localName && current.sliceRef === wait.sliceRef)));
   }
   const sharing: ProjectSharing = { localOnly: destination !== undefined, receiver: destination ?? null, waits, localWaitsProjected: true,
-    sources: sources.map(({ grant, name, status, lastContact }) => {
+    sources: sources.map(({ grant, name, status, lastContact, authenticatedAt, lastRead }) => {
       const current = remote.get(grant);
       const expiresAt = current ? Math.ceil(now + MINUTE - reportAge(current, now, tick)) : undefined;
-      return { name, lastContact, expiresAt, status: current ? health(current.snapshot) : status };
+      if (desktop) return { name, lastContact, expiresAt, status: current ? health(current.snapshot) : status };
+      const off = ["sender revoked", "grant revoked", "grant required", "pairing required", "pending", "consent required"].includes(status);
+      return { name: status === "sender revoked" ? "Expected sender" : name, lastContact: authenticatedAt ?? null, lastRead, expiresAt,
+        status: current ? health(current.snapshot) === "current" ? "current" : "incomplete report" : off ? "sharing off" : "no report" };
     }),
   };
+  if (!desktop) sharing.activityCoverage = receiverActivityCoverage(sharing.sources);
   if (local && health(local.report) !== "current") {
     sharing.sources.unshift({ name: localName, status: health(local.report), lastContact: null });
   }
@@ -85,11 +89,11 @@ function projectActivity(
     return expiresAt > now ? [{ ...row, expiresAt }] : [];
   }), ...active];
   if (project.state === "unavailable") return { ...project, sharing, tasks };
-  const coverage = !desktop ? (sharing.sources.length > 0 && sharing.sources.every(row => row.status === "current") ? "complete" : "incomplete")
+  const coverage = !desktop ? (sharing.activityCoverage === "complete" ? "complete" : "incomplete")
     : local && sharing.sources.every(row => row.status === "current")
     && (project.activeCount.coverage === "complete" || (project.sources.assignments === "available" && !project.sources.assignmentsReadFailed))
     ? "complete" : project.activeCount.coverage === "complete" && !sources.length ? "complete" : "incomplete";
-  const seen = Math.max(0, ...sharing.sources.map(source => source.lastContact ?? 0));
+  const seen = Math.max(0, ...sharing.sources.map(source => source.lastRead ?? 0));
   const freshness = input.length > 0 ? (coverage === "complete" ? "available" : "partial") : seen > 0 ? "stale" : "unavailable";
   return { ...project, sharing, tasks, activeCount: { coverage, verified: tasks.filter(isRunning).length },
     sources: desktop ? project.sources : { ...project.sources, assignments: freshness,
@@ -112,9 +116,9 @@ export function localWaits(project: ProjectSection, now: number, machine: string
 }
 
 function health(report: ActivitySource["report"]): string {
-  if (report.readHealth === "partial") return "incomplete report";
   if (report.sampleHealth === "failed") return "T3 read failed";
   if (report.sampleHealth === "unread") return "T3 read pending";
+  if (report.readHealth === "partial") return "incomplete report";
   return "current";
 }
 

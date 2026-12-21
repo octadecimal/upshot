@@ -43,6 +43,19 @@ function pc(name: string) {
   return { id, registry, publish, read, sample };
 }
 
+test("incomplete checkout discovery keeps verified work but cannot establish complete activity", () => {
+  const one = pc("Discovery");
+  const sample = one.sample();
+  const report = one.read({ samples: [sample], discoveryComplete: false });
+  assert.equal(report.readHealth, "partial");
+  assert.equal(report.sampleHealth, "ok");
+  assert.equal(report.samples.length, 1);
+  assert.equal(one.read({ discoveryComplete: false }).readHealth, "partial");
+  assert.equal(one.read({ discoveryComplete: true }).readHealth, "ok");
+  assert.equal(one.read({ discoveryComplete: false, sampleHealth: "disabled" }).readHealth, "ok");
+  assert.equal(one.read({ discoveryComplete: false, sampleHealth: "failed" }).sampleHealth, "failed");
+});
+
 test("canonical HMAC values use byte-length fields and distinct domains", () => {
   assert.equal(activityKey(correlationKey, "assignment", "run", "tásk", "attempt"),
     "9f7c9fbfc63d7610523495d522622a197f857fbd0edc4f1b08946ff6adde5af2");

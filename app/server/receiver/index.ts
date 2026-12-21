@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
+import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
 import { hashSchema, lineSchema } from "../../shared/values.ts";
 import { readBuildInfo } from "../build-info/index.ts";
@@ -16,7 +17,7 @@ import { openIdentity, randomText } from "../identity/index.ts";
 import { hasServerRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
 import { createServer } from "../listener/index.ts";
 import { openLog } from "../log/index.ts";
-import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, SharingConflict, sharingStatus, summarySource, SharingUnavailable } from "../machines/index.ts";
+import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, SharingConflict, sharingStatus, summarySource, SharingUnavailable, type SnapshotAuthority } from "../machines/index.ts";
 import { HOST } from "../port/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
@@ -62,6 +63,7 @@ interface Options extends z.infer<typeof ports> {
   network?: Network;
   now?: () => number;
   tick?: () => number;
+  snapshotAuthority?: SnapshotAuthority;
   /** The kernel socket attachment is the local test boundary. */
   socket?: () => { host: typeof HOST; port: number };
 }
@@ -103,7 +105,7 @@ export async function startReceiver(options: Options) {
     const log = openLog(folder);
     const identity = openIdentity(folder);
     const sections = new SectionStore(now);
-    const receiver = new Receiver(store, identity, now, undefined, options.tick);
+    const receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority);
     const paired = new Pairing(database, now, () => undefined, "the receiver");
     const refresh = combinedView(store, receiver, sections, now);
     const access = new ExternalAccess(folder, config, { run, identity, paired, disconnect: () => {
@@ -125,10 +127,14 @@ export async function startReceiver(options: Options) {
       process: { home, built, launched: false, stop: () => { void stopOnce(); } },
     };
     const events = openEvents({ ...shared, build });
-    const senderRoutes = machineSenderRoutes(receiver, online, refresh);
+    const senderRoutes = machineSenderRoutes(receiver, online, refresh, true);
     device = createServer({ ...shared, listener: "phone", phone: {
       receiver: true, get owner() { return access.owner; }, get origin() { return access.origin; },
       ready: access.ready, observe: access.observe, paired, routes: [...events.routes, ...senderRoutes,
+        route({ method: "GET", path: WORKSPACE_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session }) => {
+          if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
+          return workspaceView.parse(receiver.workspace(session.deviceId));
+        } }),
         route({ method: "GET", path: "/api/session", body: noBody, audience: "pc-and-phone", handle: () => ({ build, version, ready }) }),
         route({ method: "POST", path: "/api/sign-out", body: emptyBody, audience: "pc-and-phone", handle: ({ session }) => {
           session.signOut();

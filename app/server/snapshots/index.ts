@@ -26,6 +26,7 @@ const BURST_MS = 100;
 interface Held {
   fingerprint: string;
   target?: Omit<Target, "root"> | undefined;
+  discoveryComplete?: boolean;
   stored?: ProjectSection;
   live?: ProjectSection;
   combined?: CombinedActivity;
@@ -122,7 +123,8 @@ export class Snapshots {
     const now = this.#options.now();
     const activity = this.#sampledActivity(projectId, held, now);
     return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
-      checkouts: activity.samples.map(sample => sample.checkout), samples: activity.samples, sampleHealth: activity.sampleHealth });
+      checkouts: activity.samples.map(sample => sample.checkout), discoveryComplete: held?.discoveryComplete === true && !activity.uncovered,
+      samples: activity.samples, sampleHealth: activity.sampleHealth });
   }
 
   #sampledActivity(id: string, held: Held | undefined, now: number) {
@@ -132,7 +134,7 @@ export class Snapshots {
       raw.samples.some(sample => sameRun(old, sample)));
     // Until the build completes, a fresh poll can keep an existing proof but cannot renew its clock.
     const uncovered = raw.samples.some(sample => !samples.some(old => sameRun(old, sample)));
-    return { samples, uncovered, sampleHealth: uncovered ? "failed" as const : raw.sampleHealth };
+    return { samples, uncovered, sampleHealth: raw.sampleHealth };
   }
 
   #scheduleSampleExpiry(): void {
@@ -315,6 +317,7 @@ export class Snapshots {
       const built = await this.#client.project({ now: at, id, fresh, known: [...held.contents.keys()], samples, sampleProofs });
       if (this.#isClosed() || held.samples !== samples) return;
       held.target = built.target;
+      held.discoveryComplete = built.discoveryComplete === true;
       held.accepted = (built.sampleIndexes ?? []).flatMap(index => {
         const sample = samples[index];
         return sample ? [sample] : [];
@@ -350,6 +353,7 @@ export class Snapshots {
       this.#publishProject(id, held);
     } catch (error) {
       if (this.#isClosed() || held.samples !== samples) return;
+      held.discoveryComplete = false;
       if (samples.length) held.fingerprint = "";
       if (this.#section(id)?.state === "available") sections.markStale(`project:${id}`, reasonOf(error));
       else {

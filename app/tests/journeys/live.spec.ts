@@ -4,12 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, mergeTests, type Page } from "@playwright/test";
+import Fastify from "fastify";
 import { z } from "zod";
 
-import { Identity } from "../../server/identity/index.ts";
+import { readBuildInfo } from "../../server/build-info/index.ts";
+import { Identity, randomText } from "../../server/identity/index.ts";
+import { addPages } from "../../server/pages/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
+import { overviewOf } from "../../shared/project.ts";
+import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
+import type { StreamEvent } from "../../shared/sections.ts";
+import { proofRequestSchema } from "../../shared/sign-in.ts";
 import { plan, write } from "../unit/git-fixture.ts";
 import { openStore } from "../unit/store-fixture.ts";
+import { aProject, aTask } from "../unit/timeline-fixture.ts";
 import { BUILD, connection, opened, start, test as built } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound, WIDTHS } from "./checks.ts";
 import { serveBrowser, openDemoPage, removePhone, test as served } from "./demo-site.ts";
@@ -80,6 +88,93 @@ test("on this PC, a server that stops leaves the last data with its time, and th
   await opened(opener);
   await expect(title(page)).toHaveText("Offline sync, again", BACK);
   expect(await page.evaluate("localStorage.getItem('upshot.draft')")).toBe("words that I typed");
+});
+
+test("the receiver discards live rows on disconnect and never restores the legacy browser copy @smoke", async ({ page, context }) => {
+  const server = Fastify();
+  const info = readBuildInfo(BUILD);
+  const identity = new Identity();
+  const token = randomText();
+  const run = randomUUID();
+  const now = Date.now();
+  const time = new Date(now).toISOString();
+  const source = { name: "Fixture Laptop", status: "incomplete report", lastContact: now, lastRead: now - 100, expiresAt: now + 60_000 };
+  const task = aTask("fixture", { title: "Fixture private running task", sliceRef: null, reportedAt: time, startedAt: time, expiresAt: now + 60_000 });
+  const project = aProject({ name: "Fixture private project", tasks: [task], activeCount: { coverage: "incomplete", verified: 1 },
+    sharing: { sources: [source], waits: [], localOnly: false, receiver: null, activityCoverage: "partial" } });
+  const envelope = { revision: 1, changedAt: time, stale: null };
+  const sections = [
+    { ...envelope, name: "overview", data: overviewOf([project]) },
+    { ...envelope, name: `project:${project.id}`, data: project },
+  ] as const;
+  let closeStream: () => void = () => undefined;
+  let address = "";
+  let workspaceReads = 0;
+  let reconnect: PromiseWithResolvers<undefined> | undefined;
+  const sendPage = addPages(server, BUILD, info, "receiver");
+  server.get("/running", sendPage);
+  server.post("/api/proof", ({ body }) => ({ run, signature: identity.prove(address, run, proofRequestSchema.parse(body).challenge) }));
+  server.get("/api/events", async (request, reply) => {
+    expect(request.headers.authorization).toBe("Bearer " + token);
+    await reconnect?.promise;
+    reply.hijack();
+    reply.raw.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+    const events: StreamEvent[] = [
+      { event: "hello", runId: run, build: info.build, now: time, isDemo: false },
+      ...sections.map(section => ({ event: "section", section } as const)),
+      { event: "ready" },
+    ];
+    reply.raw.write(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""));
+    closeStream = () => { reply.raw.end(); };
+  });
+  server.get(WORKSPACE_PATH, (_request, reply) => {
+    workspaceReads += 1;
+    reply.header("cache-control", "no-store");
+    return { now, availability: { plans: "off", questions: "off", quota: "off" }, snapshots: [] };
+  });
+  address = await server.listen({ host: "127.0.0.1", port: 0 });
+  try {
+    await page.addInitScript(({ signIn, copy }) => {
+      if (sessionStorage.getItem("seeded") !== null) return;
+      localStorage.setItem("upshot.sign-in", signIn);
+      localStorage.setItem("upshot.last-data", copy);
+      sessionStorage.setItem("seeded", "yes");
+    }, {
+      signIn: JSON.stringify({ token, publicKey: identity.publicKey }),
+      copy: JSON.stringify({ heardAt: now, contactAt: now, isDemo: false, sections }),
+    });
+    await page.goto(address + "/running");
+    const activity = page.getByText("Fixture private running task", { exact: true });
+    await expect(activity).toBeVisible();
+    await expect(page.getByText(/Last successful read/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Running 1" })).toHaveCount(0);
+    await expect.poll(() => workspaceReads).toBeGreaterThan(0);
+    await page.evaluate("navigator.serviceWorker.ready.then(() => undefined)");
+    await expect.poll(() => page.evaluate("Boolean(navigator.serviceWorker.controller)")).toBe(true);
+    expect(await page.evaluate("localStorage.getItem('upshot.last-data')")).toBeNull();
+    reconnect = Promise.withResolvers<undefined>();
+    await page.evaluate("window.dispatchEvent(new Event('online'))");
+    await expect(page.getByRole("status")).toHaveText("Checking the receiver");
+    await expect(page.getByText("Receiver unreachable", { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Fixture (private|Laptop)/)).toHaveCount(0);
+    reconnect.resolve(undefined);
+    await expect(activity).toBeVisible();
+    await context.setOffline(true);
+    closeStream();
+    await expect(page.getByText("Receiver unreachable", { exact: true })).toBeVisible();
+    await expect(activity).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText("Receiver unreachable", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Fixture (private|Laptop)/)).toHaveCount(0);
+    expect(await page.evaluate("localStorage.getItem('upshot.last-data')")).toBeNull();
+    expect(await page.evaluate("caches.match('/api/receiver/workspace').then(Boolean)")).toBe(false);
+  } finally {
+    reconnect?.resolve(undefined);
+    await page.close();
+    closeStream();
+    server.server.closeAllConnections();
+    await server.close();
+  }
 });
 
 test("two tabs get the same change, and one that closes does not end the other", async ({ demo, page, context }) => {

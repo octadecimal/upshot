@@ -47,8 +47,13 @@ export function RunningScreen() {
   const work = useWork(project);
   const isCertain = useIsComplete(work, project);
   const cachedAt = useCachedTime();
-  const countOf = (id: string | null) => (id === null ? overview?.data : overview?.data.projects.find((one) => one.id === id))?.activeCount.verified ?? 0;
+  const countOf = (id: string | null) => {
+    const count = (id === null ? overview?.data : overview?.data.projects.find((one) => one.id === id))?.activeCount;
+    return PAGE.isReceiver && count?.coverage !== "complete" ? 0 : count?.verified ?? 0;
+  };
+  const showCounts = !PAGE.isReceiver || isCertain;
   const projects = useProjects().filter(({ id }) => project === null || id === project);
+  const unknown = PAGE.isReceiver && projects.every(one => one.sharing?.activityCoverage === "unknown");
   const machineWaits = projects.flatMap(one => (one.sharing?.waits ?? []).filter(wait =>
     one.state !== "available" || !one.slices.some(slice => slice.ref === wait.sliceRef && ["merged", "superseded", "not kept"].includes(slice.state)))
     .map(wait => ({ ...wait, project: one.name, projectId: one.id })));
@@ -66,15 +71,17 @@ export function RunningScreen() {
       </div> : isPhone ? <ProjectFilter countOf={countOf} path="/running" /> : null}
       <div className="max-w-3xl">
         <MachineStatus projectId={project} />
-        {work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0 ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain} cachedAt={cachedAt} /></div> : null}
+        {(!PAGE.isReceiver || overview !== null) && work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0
+          ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain}
+            cachedAt={cachedAt} unknown={unknown} /></div> : null}
         <SummaryPlans {...placements} />
         {quiet.length === 0 ? null : (
-          <Group count={quiet.length} title="Quiet too long"><ul className="flex flex-col gap-2.5">{quiet.map((one) => <QuietCard key={one.key} work={one} />)}</ul></Group>
+          <Group count={showCounts ? quiet.length : null} title="Quiet too long"><ul className="flex flex-col gap-2.5">{quiet.map((one) => <QuietCard key={one.key} work={one} />)}</ul></Group>
         )}
-        {running.length === 0 ? null : <Group count={running.length} title={cachedAt === null ? "Running" : `Running at ${cachedAt}`}><List>{running.map((one) => <WorkRow key={one.key} work={one} />)}</List></Group>}
-        {waiting.length === 0 ? null : <Group count={waiting.length} title="Waiting"><List>{waiting.map((one) => <WorkRow key={one.key} work={one} />)}</List></Group>}
+        {running.length === 0 ? null : <Group count={showCounts ? running.length : null} title={cachedAt === null ? "Running" : `Running at ${cachedAt}`}><List>{running.map((one) => <WorkRow key={one.key} work={one} />)}</List></Group>}
+        {waiting.length === 0 ? null : <Group count={showCounts ? waiting.length : null} title="Waiting"><List>{waiting.map((one) => <WorkRow key={one.key} work={one} />)}</List></Group>}
         {outsideWaits.length === 0 ? null : (
-          <Group count={outsideWaits.length} title="Machine waits">
+          <Group count={showCounts ? outsideWaits.length : null} title="Machine waits">
             <List>{outsideWaits.map(wait => <MachineWaitRow key={wait.projectId + wait.id} wait={wait} />)}</List>
           </Group>
         )}
@@ -84,18 +91,18 @@ export function RunningScreen() {
   );
 }
 
-function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
-  return <section><h2 className="label mt-5 mb-2">{title} <b className="text-sub">{count}</b></h2>{children}</section>;
+function Group({ title, count, children }: { title: string; count: number | null; children: ReactNode }) {
+  return <section><h2 className="label mt-5 mb-2">{title}{count === null ? null : <> <b className="text-sub">{count}</b></>}</h2>{children}</section>;
 }
 
 function List({ children }: { children: ReactNode }) {
   return <ul className="overflow-hidden rounded-2xl border border-edge bg-surface">{children}</ul>;
 }
 
-function Nothing({ hasProjects, isCertain, cachedAt }: { hasProjects: boolean; isCertain: boolean; cachedAt: string | null }) {
+function Nothing({ hasProjects, isCertain, cachedAt, unknown }: { hasProjects: boolean; isCertain: boolean; cachedAt: string | null; unknown: boolean }) {
   if (!hasProjects && cachedAt === null) return <EmptyState icon="pulse" title="No projects yet">The tasks of your projects will be listed here once a project is on the dashboard.</EmptyState>;
   return (
-    <EmptyState icon="pulse" title={emptyTitle(isCertain, cachedAt)}>
+    <EmptyState icon="pulse" title={unknown ? "Activity unknown" : emptyTitle(isCertain, cachedAt)}>
       {isCertain ? "A task is listed here from its start to its end, with its last checkpoint." : "Some tasks may be missing from this list."}
     </EmptyState>
   );
@@ -165,13 +172,14 @@ function MachineStatus({ projectId }: { projectId: string | null }) {
   const now = useNow();
   const projects = useProjects().filter(({ id }) => projectId === null || id === projectId);
   const away = projects.flatMap(({ id, name, sharing }) => (sharing?.sources ?? [])
-    .filter(row => row.status !== "current").map(row => ({ ...row, project: name, id })));
+    .filter(row => PAGE.isReceiver || row.status !== "current").map(row => ({ ...row, project: name, id })));
   if (!away.length) return null;
   return (
     <div className="mt-3 flex flex-col gap-1.5 text-compact text-sub">
       {away.map((row, index) => (
         <p key={row.id + String(index)}><bdi>{row.name}</bdi>{projectId === null ? ` · ${row.project}` : ""} · {row.status}
-          {row.lastContact === null ? "" : ` · Last contact ${clockTime(row.lastContact, now)}`}</p>
+          {row.lastContact === null ? "" : ` · Last contact ${clockTime(row.lastContact, now)}`}
+          {row.lastRead == null ? "" : ` · Last successful read ${clockTime(row.lastRead, now)}`}</p>
       ))}
     </div>
   );

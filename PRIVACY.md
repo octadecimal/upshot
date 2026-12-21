@@ -1,7 +1,8 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for optional private receiver shortcuts,
-sampled Git worktree verification, SSH-forwarded receiver administration,
+Last changed: December 21, 2026 (UTC), for private receiver workspace coverage,
+browser retention, the separately authorized snapshot channel, optional private
+receiver shortcuts, sampled Git worktree verification, SSH-forwarded receiver administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -600,6 +601,16 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   memory until revocation, replacement, read failure or one minute after the
   read. Both consent records carry the disclosure version. The source persists
   a withdrawal until the authenticated receiver acknowledges that revision.
+- **Receiver workspace snapshots.** The private receiver distinguishes source
+  contact from a successful activity read. The separate snapshot channel
+  requires current source and receiver approval, including the browser
+  audience. This change leaves new snapshot sharing disabled. When authorized,
+  the latest successful copy stays in receiver memory for up to 72 hours for
+  plans, 24 hours for questions, and the next reset or 24 hours for each quota
+  window. The deadline starts at the successful read. The receiver checks the
+  viewer again on every read. Receiver tabs remove older saved list data and
+  discard workspace data when the connection or sign-in ends. The service
+  worker caches only app files.
   Plan text, titles, links, paths, branch names, PR details and worktree
   versions stay on the source.
 

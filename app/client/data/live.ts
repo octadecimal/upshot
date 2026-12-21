@@ -1,4 +1,5 @@
 import type { Section, StreamEvent } from "../../shared/sections.ts";
+import { currentSnapshots, type WorkspaceView } from "../../shared/receiver-workspace.ts";
 import { ConnectionProblem, type Reason } from "../connection/index.ts";
 import { isKept, type SavedData } from "./saved.ts";
 import { clear, currentData, currentSections, replaceAll, replaceOne, show, type StreamState } from "./store.ts";
@@ -14,6 +15,7 @@ const HIDDEN_FOR = 60 * SECOND;
 const CLOCK_STEP = 10 * SECOND;
 const SAVE_AFTER = 5 * SECOND;
 const SAVE_AGAIN = 60 * SECOND;
+const WORKSPACE_REFRESH = 5 * SECOND;
 
 /** States that only the person can end, by signing in again. */
 const RESTING: ReadonlySet<StreamState> = new Set(["sign-in-needed", "signed-out"]);
@@ -24,6 +26,7 @@ export interface Source {
   /** The build that this page came from, or null when it is not known. */
   build: string | null;
   saved: SavedData;
+  workspace?: (signal: AbortSignal) => Promise<WorkspaceView>;
 }
 
 /** Keeps the page's one copy of the server's data current, and knows what to say when it cannot. */
@@ -52,6 +55,9 @@ export class LiveData {
   #silence: Timer;
   #hiding: Timer;
   #saving: Timer;
+  #workspacePoll: Timer;
+  #workspaceClock = { server: 0, tick: 0, wall: 0 };
+  #receiverTime = 0;
 
   constructor(source: Source) {
     this.#source = source;
@@ -135,6 +141,7 @@ export class LiveData {
     this.#attempt = null;
     clearTimeout(this.#retry);
     clearTimeout(this.#silence);
+    clearTimeout(this.#workspacePoll);
     attempt?.abort();
     this.#answered(undefined);
   }
@@ -180,7 +187,45 @@ export class LiveData {
     show({ stream: "live", isDemo, isUpdated: this.#source.build !== null && build !== this.#source.build, refusal: null, contactAt: this.#now(), now: this.#now(), activityNow: this.#activityNow() });
     this.#scheduleExpiry();
     this.#saveSoon();
+    const attempt = this.#attempt;
+    if (attempt && this.#source.workspace) void this.#readWorkspace(attempt, this.#source.workspace);
     this.#answered(undefined);
+  }
+
+  async #readWorkspace(attempt: AbortController, read: NonNullable<Source["workspace"]>): Promise<void> {
+    if (this.#attempt !== attempt || currentData().stream !== "live") return;
+    const tick = performance.now();
+    const wall = Date.now();
+    try {
+      const answer = await read(attempt.signal);
+      if (this.#attempt !== attempt || currentData().stream !== "live") return;
+      const oldNow = this.#workspaceNow();
+      const elapsed = Math.max(performance.now() - tick, Date.now() - wall);
+      this.#workspaceClock = { server: Math.max(answer.now, oldNow - elapsed), tick, wall };
+      show({ workspace: this.#expireWorkspace(answer) });
+      this.#scheduleExpiry();
+    } catch {
+      if (this.#attempt !== attempt || currentData().stream !== "live") return;
+      show({ workspace: null });
+    }
+    this.#workspacePoll = setTimeout(() => { void this.#readWorkspace(attempt, read); }, WORKSPACE_REFRESH);
+  }
+
+  #workspaceNow(): number {
+    const { server, tick, wall } = this.#workspaceClock;
+    if (server === 0) return this.#activityNow();
+    this.#receiverTime = Math.max(this.#activityNow(), server + Math.max(performance.now() - tick, Date.now() - wall));
+    return this.#receiverTime;
+  }
+
+  #expireWorkspace(workspace: WorkspaceView): WorkspaceView {
+    const now = this.#workspaceNow();
+    const snapshots = currentSnapshots(workspace.snapshots, now);
+    const availability = { ...workspace.availability };
+    for (const feed of ["plans", "questions", "quota"] as const) {
+      if (availability[feed] === "last-known" && !snapshots.some(row => row.kind === feed)) availability[feed] = "unknown";
+    }
+    return { ...workspace, availability, snapshots };
   }
 
   #change(section: Section): void {
@@ -207,6 +252,12 @@ export class LiveData {
   /** Says that the page is not live any more, and keeps what it has before another tab or a reload needs it. */
   #turn(stream: StreamState, refusal: string | null = null): void {
     this.#save();
+    if (this.#source.workspace) {
+      this.#heardAt = null;
+      this.#workspaceClock = { server: 0, tick: 0, wall: 0 };
+      replaceAll([]);
+      show({ workspace: null, contactAt: null });
+    }
     show({ stream, refusal });
   }
 
@@ -236,7 +287,7 @@ export class LiveData {
   #look(): void {
     this.#tick();
     if (RESTING.has(currentData().stream)) return;
-    if (this.#attempt !== null && Date.now() - this.#signAt < FRESH) return;
+    if (!this.#source.workspace && this.#attempt !== null && Date.now() - this.#signAt < FRESH) return;
     if (currentData().stream === "live") this.#turn("reconnecting");
     this.#failures = 0;
     void this.#open();
@@ -260,7 +311,10 @@ export class LiveData {
 
   #activityNow(): number {
     const { server, tick } = this.#clockAnchor;
-    return this.#standsAt ?? Math.max(this.#now(), Math.floor(server + performance.now() - tick));
+    const now = this.#standsAt ?? Math.max(this.#now(), Math.floor(server + performance.now() - tick));
+    if (!this.#source.workspace) return now;
+    this.#receiverTime = Math.max(this.#receiverTime, now);
+    return Math.floor(this.#receiverTime);
   }
 
   #scheduleExpiry(): void {
@@ -281,12 +335,29 @@ export class LiveData {
         if (value.expiresAt !== undefined && value.expiresAt > now) next = Math.min(next, value.expiresAt);
       }
     }
+    const workspaceNow = this.#workspaceNow();
+    for (const snapshot of currentData().workspace?.snapshots ?? []) {
+      next = Math.min(next, now + Math.max(0, snapshot.expiresAt - workspaceNow));
+      if (snapshot.kind === "questions") {
+        for (const { deadline } of snapshot.questions) {
+          if (deadline !== null) next = Math.min(next, now + Math.max(0, deadline - workspaceNow));
+        }
+      }
+    }
     if (Number.isFinite(next)) this.#expiry = setTimeout(() => { this.#tick(); }, Math.max(1, next - now));
   }
 
   /** Lets ages grow, and lets go of data that is a day old. */
   #tick(): void {
     show({ now: this.#now(), activityNow: this.#activityNow() });
+    const workspace = currentData().workspace;
+    if (workspace?.snapshots.length) {
+      const now = this.#workspaceNow();
+      if (workspace.snapshots.some(row => row.expiresAt <= now || (row.kind === "questions"
+        && row.questions.some(question => question.deadline !== null && question.deadline <= now)))) {
+        show({ workspace: this.#expireWorkspace(workspace) });
+      }
+    }
     this.#scheduleExpiry();
     if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;
     this.#heardAt = null;
@@ -295,12 +366,14 @@ export class LiveData {
   }
 
   #saveSoon(): void {
+    if (this.#source.workspace) return;
     this.#saving ??= setTimeout(() => { this.#save(); }, SAVE_AFTER);
   }
 
   #save(): void {
     clearTimeout(this.#saving);
     this.#saving = undefined;
+    if (this.#source.workspace) return;
     const { stream, isDemo, contactAt } = currentData();
     const sections = currentSections();
     // A server that just started has no overview yet. The copy from before is worth more.

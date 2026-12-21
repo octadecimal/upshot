@@ -151,6 +151,9 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   const root = facts.parts.root;
   const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : undefined;
   const display = new Map(facts.worktrees.map(tree => [tree.id, tree]));
+  // Sampled checkouts beyond the display are verified separately and reported by sampleIndexes.
+  const discoveryComplete = target !== undefined && section.sources.worktrees === "available"
+    && section.worktrees.every(tree => tree.prunable || display.has(tree.id));
   // Only the stored projection above may feed ActivityLog. Reuse its Git facts, never its report clock.
   const [stored] = projects;
   const records = stored?.assignments ?? [];
@@ -183,7 +186,7 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   facts.contents = contents;
   remembered.set(id, facts);
   return {
-    section, target, liveTasks,
+    section, target, discoveryComplete, liveTasks,
     sampleIndexes: samples.flatMap((sample, index) => liveSamples.has(sample) ? [index] : []),
     sampleProofs: samples.flatMap((sample, index) => {
       const proof = proofs.get(sample);

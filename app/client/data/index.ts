@@ -3,5 +3,5 @@ export { type Answer, useAnswer } from "./answer.ts";
 export { endData, forgetData, startLive, tryAgain } from "./start.ts";
 export {
   type Connection, type Progress, useConnection, useDataTime, useDevices, useGeneral, useHasData, useInbox, useIsConnected, useIsDemo, useLastContact, useNow, useOldProjects,
-  useOverview, useProgress, useProject, useProjects, useQuota, useRefusal, useServer, useSettingsVersion,
+  useOverview, useProgress, useProject, useProjects, useQuota, useReceiverWorkspace, useRefusal, useServer, useSettingsVersion,
 } from "./store.ts";

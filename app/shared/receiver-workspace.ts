@@ -1,0 +1,68 @@
+import { z } from "zod";
+
+import { machineLabel } from "./machines.ts";
+import { summaryPlans } from "./plan-summary.ts";
+import { countSchema, hashSchema, providerSchema } from "./values.ts";
+
+export const WORKSPACE_VERSION = 1;
+export const WORKSPACE_PATH = "/api/receiver/workspace";
+export const SNAPSHOT_BYTES = 24 * 1024;
+export const SNAPSHOT_SCOPES = 32;
+export const SNAPSHOT_SKEW = 5_000;
+const DAY = 86_400_000;
+const approval = {
+  disclosureVersion: z.literal(1), approvalRevision: z.int().positive(),
+  generation: z.uuid(), relationship: z.uuid(), audience: z.uuid(),
+};
+const project = { grant: z.uuid(), project: hashSchema, senderGeneration: z.uuid(), receiverGeneration: z.uuid() };
+const quota = { pool: hashSchema, window: z.string().regex(/^[a-zA-Z0-9_.-]{1,48}$/) };
+export const snapshotScope = z.discriminatedUnion("feed", [
+  z.strictObject({ ...approval, ...project, feed: z.literal("plans"), sourceGeneration: z.uuid() }),
+  z.strictObject({ ...approval, ...project, feed: z.literal("questions") }),
+  z.strictObject({ ...approval, ...quota, feed: z.literal("quota") }),
+]);
+export type SnapshotScope = z.infer<typeof snapshotScope>;
+
+const question = z.strictObject({ id: hashSchema, text: z.string().trim().min(1).max(512), deadline: countSchema.nullable() });
+const questions = z.array(question).max(32).refine(rows => new Set(rows.map(row => row.id)).size === rows.length);
+const reading = z.strictObject({ provider: providerSchema, remainingPercent: z.number().min(0).max(100), resetAt: countSchema.nullable() });
+const result = { readAt: countSchema };
+const snapshot = z.discriminatedUnion("kind", [
+  z.strictObject({ ...result, kind: z.literal("plans"), plans: summaryPlans }),
+  z.strictObject({ ...result, kind: z.literal("questions"), questions }),
+  z.strictObject({ ...result, kind: z.literal("quota"), reading }),
+]);
+export const snapshotPublication = z.strictObject({
+  action: z.literal("workspace-update"), version: z.literal(WORKSPACE_VERSION), scope: snapshotScope, sentAt: countSchema,
+  result: z.union([snapshot, z.strictObject({ ...result, kind: z.literal("failed") })]),
+}).refine(({ scope, result }) => result.kind === "failed" || scope.feed === result.kind);
+export type SnapshotPublication = z.infer<typeof snapshotPublication>;
+export type SuccessfulSnapshot = z.infer<typeof snapshot>;
+
+export function snapshotDeadline(data: SuccessfulSnapshot, sentAt: number, receivedAt: number): number {
+  const start = data.readAt + Math.min(0, receivedAt - sentAt);
+  const maximum = start + (data.kind === "plans" ? 3 * DAY : DAY);
+  const reset = data.kind === "quota" ? data.reading.resetAt : null;
+  return reset === null ? maximum : Math.min(maximum, reset + Math.min(0, receivedAt - sentAt));
+}
+
+const view = { source: machineLabel, lastRead: countSchema, expiresAt: countSchema, refresh: z.enum(["ok", "unknown"]) };
+const saved = z.discriminatedUnion("kind", [
+  z.strictObject({ ...view, kind: z.literal("plans"), project: hashSchema, plans: summaryPlans }),
+  z.strictObject({ ...view, kind: z.literal("questions"), project: hashSchema, questions }),
+  z.strictObject({ ...view, kind: z.literal("quota"), ...quota, reading }),
+]);
+export type SavedSnapshot = z.infer<typeof saved>;
+const availability = z.enum(["off", "unknown", "last-known"]);
+export const workspaceView = z.strictObject({
+  now: countSchema,
+  availability: z.strictObject({ plans: availability, questions: availability, quota: availability }),
+  snapshots: z.array(saved).max(SNAPSHOT_SCOPES),
+});
+export type WorkspaceView = z.infer<typeof workspaceView>;
+
+export function currentSnapshots(rows: readonly SavedSnapshot[], now: number): SavedSnapshot[] {
+  return rows.flatMap<SavedSnapshot>(row => row.expiresAt <= now ? [] : row.kind === "questions" ? [{
+    ...row, questions: row.questions.filter(question => question.deadline === null || question.deadline > now),
+  }] : [row]);
+}

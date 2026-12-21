@@ -137,12 +137,14 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   await until(() => sync.status().lastSuccess !== null || sync.status().failed);
   assert.equal(sync.status().failed, false, "T3 can sample the linked checkout beyond the display limit");
   assert.equal(report().samples.length, 0, "a candidate stays pending until the worker accepts it");
-  assert.equal(report().sampleHealth, "failed");
+  assert.equal(report().sampleHealth, "ok");
+  assert.equal(report().readHealth, "partial");
   await until(() => project()?.tasks.filter(task => task.title === "T3 · late-topic").length === 2);
   assert.equal(project()?.tasks.some(task => task.source === "codex-hook" && task.active), false);
   assert.deepEqual(report().samples.map(sample => sample.observedAt), [first, first, first]);
   assert.equal(report().samples.filter(sample => sample.boundOnly === true).length, 1);
   assert.equal(report().sampleHealth, "ok");
+  assert.equal(report().readHealth, "ok", "the display cap does not limit verified activity coverage");
   assert.deepEqual(received().tasks?.map(task => task.machine), ["Desktop", "Desktop"]);
   const serialized = JSON.stringify(report());
   for (const value of [linked, hash(linked), "late-topic", thread.threadId, thread.latestRunId]) {
@@ -153,6 +155,22 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   const timeout = Number(/"timeout":(\d+)/.exec(probes[0] ?? "")?.[1]);
   assert.ok(timeout > 0 && timeout <= 400);
 
+  const calls = () => readFileSync(join(home, "asked"), "utf8").split(id).length;
+  const beforeRebuild = calls();
+  writeFileSync(join(home, "behavior"), id + " wait");
+  const rebuild = core.refresh();
+  try {
+    await until(() => calls() > beforeRebuild);
+    assert.equal(report().readHealth, "ok", "a routine rebuild retains completed discovery");
+    assert.equal(report().sampleHealth, "ok");
+    assert.equal(report().samples.length, 3);
+  } finally {
+    writeFileSync(join(home, "go"), "");
+    writeFileSync(join(home, "behavior"), "");
+    await rebuild;
+    rmSync(join(home, "go"));
+  }
+
   checkout = join(home, "new-after-64");
   git(root, "worktree", "add", "-q", "--detach", checkout);
   writeFileSync(join(home, "checkout-probe"), checkout);
@@ -162,11 +180,13 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   await until(() => project()?.tasks.some(task => task.title === "T3 · new-after-64") === true);
   assert.equal(project()?.sources.worktreesTotal, 65, "discovery refreshed the cached listing without rebuilding the display");
   assert.equal(report().sampleHealth, "ok");
+  assert.equal(report().readHealth, "ok");
 
   writeFileSync(join(home, "checkout-timeout"), "");
   tick();
   await until(() => project()?.tasks.some(task => task.title === "T3 session" && task.active) === true && report().samples.length === 1);
-  assert.equal(report().sampleHealth, "failed");
+  assert.equal(report().sampleHealth, "ok");
+  assert.equal(report().readHealth, "partial");
   assert.equal(project()?.activeCount.coverage, "incomplete");
   const partial = received();
   assert.equal(partial.state === "available" && partial.activeCount.coverage, "incomplete");
@@ -174,13 +194,15 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   rmSync(join(home, "checkout-timeout"));
   await core.refresh();
   assert.equal(report().sampleHealth, "ok");
+  assert.equal(report().readHealth, "ok");
   assert.equal(report().samples.length, 2, "a timed-out sample keeps its age when retried");
   assert.deepEqual(report().samples.map(sample => sample.observedAt), [Date.now(), Date.now()]);
 
   git(root, "worktree", "remove", checkout);
   git(root, "worktree", "add", "-q", "--detach", checkout);
   await core.refresh();
-  assert.equal(report().sampleHealth, "failed");
+  assert.equal(report().sampleHealth, "ok");
+  assert.equal(report().readHealth, "partial");
   assert.equal(report().samples.length, 1, "an old sample cannot describe a replacement checkout at the same path");
   assert.equal(project()?.tasks.some(task => task.title === "T3 · new-after-64"), false);
   writeFileSync(join(home, "behavior"), id + " crash");
@@ -201,6 +223,7 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   fail = true;
   tick();
   await until(() => sync.status().failed);
+  assert.equal(report().sampleHealth, "failed");
   tick();
   assert.equal(report().samples.length, 0);
   assert.equal(project()?.tasks.some(task => task.source === "t3" && task.active), false);
@@ -218,7 +241,8 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   consent(home, true);
   sync.status();
   await until(() => report().samples.length === 1);
-  assert.equal(report().sampleHealth, "failed");
+  assert.equal(report().sampleHealth, "ok");
+  assert.equal(report().readHealth, "partial");
   assert.equal(sync.status().lastSuccess, Date.now(), "a successful CLI poll can have incomplete checkout coverage");
   assert.equal(project()?.tasks.filter(task => task.source === "t3" && task.active).length, 1);
   assert.deepEqual(received().tasks?.map(task => task.machine), ["Desktop"]);

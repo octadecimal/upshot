@@ -82,13 +82,15 @@ export function onTrouble(listener: typeof tellTrouble): void {
  * Asks the server something. Trouble with the connection shows on the page by itself, so a screen only says what
  * became of its own request. A `refused` problem is for the screen: it has the server's code and words.
  */
-export async function ask<Result>(method: Method, path: `/api/${string}`, schema: z.ZodType<Result>, body?: object): Promise<Result> {
+export async function ask<Result>(method: Method, path: `/api/${string}`, schema: z.ZodType<Result>, body?: object, signal?: AbortSignal): Promise<Result> {
   try {
-    const answer = schema.safeParse(await readAnswer(await request(method, path, { body, deadline: AbortSignal.timeout(DEADLINE) })));
+    const timeout = AbortSignal.timeout(DEADLINE);
+    const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const answer = schema.safeParse(await readAnswer(await request(method, path, { body, deadline })));
     if (!answer.success) throw new ConnectionProblem("unreadable");
     return answer.data;
   } catch (error) {
-    if (error instanceof ConnectionProblem && error.reason !== "refused") tellTrouble(error.reason);
+    if (!signal?.aborted && error instanceof ConnectionProblem && error.reason !== "refused") tellTrouble(error.reason);
     throw error;
   }
 }
