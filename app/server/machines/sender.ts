@@ -77,10 +77,10 @@ export class Sender {
     this.#snapshotAuthority = snapshotAuthority;
   }
 
-  publishWorkspace(input: unknown, signal = this.#stop.signal): Promise<boolean> {
+  publishWorkspace(input: unknown, signal = this.#stop.signal, sourceReady?: () => boolean): Promise<boolean> {
     const message = checkedPublication(input);
     if (!message || message.scope.feed === "plans") return Promise.resolve(false);
-    return this.#queueWorkspace(() => this.#publishWorkspace(message, signal));
+    return this.#queueWorkspace(() => this.#publishWorkspace(message, signal, sourceReady));
   }
 
   /** Plan retention always starts with a fresh read of the selected source. */

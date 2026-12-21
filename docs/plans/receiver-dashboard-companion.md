@@ -272,37 +272,27 @@ actions even for questions answerable locally.
 
 ### Slice 1d: Share individual quota windows
 
-- **Status:** in progress
+- **Status:** merged in #331
 - **Depends on:** Slice 1
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
-
-**Outcome** A PC can publish permitted windows from its existing quota
-readers through Slice 1's authenticated interface (Decisions 4, 5 and 7).
+The quota publisher sends independently approved windows from an enabled
+reader's existing observations over the shared workspace channel.
 
 **Changes for members** The receiver can show remaining percentages with
-their observation times, source and reported reset. Local reader settings
-stay on the PC.
+their observation times, source and reported reset.
 
-- Require independent permission for the selected source and pools. Share
-  only a safe provider label, opaque pool reference, window, percentage,
-  original observation time and reset. Exclude account identifiers, costs,
-  credentials, reservations, raw responses and diagnostics. Never start
-  a reader or trigger a provider request to populate the receiver.
-- Use successful observations after approval. Re-reading stored values
-  cannot refresh them. Keep a single designated source for each shared
-  allowance and window. Do not merge by provider label, add duplicate
-  allowances or feed received data into routing. Follow the shared deadline
-  for a missing reset. Reject malformed reset times and those at or before
-  the observation. Hide readings whose reset has passed. Clear contributions
-  on reader disable or scope removal.
+Rules:
 
-**Verify** Exercise the reader adapter with synthetic records, including
-two independent windows, duplicate reports, another pool with the same
-provider, a source switch, reader failure and disable. Test known, absent
-and contradictory resets, the unknown-reset state and 24-hour cap.
-Prove a project grant alone yields no quota.
+- Map each approved opaque allowance and window to exactly one local reader
+  scope, pool and window. Recheck that binding and the observation before
+  dispatch. Retire the affected approval on reader disable or source removal.
+- Export only the safe provider label, opaque pool reference, window,
+  percentage, original observation time and reported reset. Snapshot sharing
+  never starts a provider read or supplies quota evidence to routing.
+- Expire each copy at its original reset or 24 hours, whichever comes first.
+  Keep a missing reset unknown and reject malformed or contradictory resets.
+  A repeated or failed read cannot extend the successful observation's age.
 
 ### Slice 1e: Connect owner approval to the live feeds
 

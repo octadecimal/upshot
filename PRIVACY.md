@@ -3,9 +3,9 @@
 Last changed: December 21, 2026 (UTC), for snapshot approval records,
 synthetic receiver examples, maintainer dashboard rollout and its operator
 recovery handoff, private receiver dashboard routes and workspace coverage,
-browser retention, separately authorized plan retention, the snapshot channel,
-optional private receiver shortcuts, sampled Git worktree verification, SSH-forwarded
-receiver administration,
+browser retention, separately authorized plan retention and quota windows, the snapshot channel,
+optional private receiver shortcuts, sampled Git worktree verification,
+SSH-forwarded receiver administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -637,6 +637,12 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   approvals. Paired viewers cannot inspect or change them. The approval
   controls leave live snapshot negotiation and publication disabled until
   supported by both installations.
+  Quota sharing uses the approved local reader's existing observations.
+  The receiver gets one approved window at a time with a provider label,
+  opaque pool reference, percentage, observation time and reported reset.
+  Local reader scopes, account and billing information, reservations and
+  diagnostics stay on the source. Sharing never requests quota from a
+  provider and the receiver keeps these readings out of routing.
 
 ## What reaches a network
 

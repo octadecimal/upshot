@@ -25,7 +25,10 @@ export type SnapshotScope = z.infer<typeof snapshotScope>;
 
 const question = z.strictObject({ id: hashSchema, text: z.string().trim().min(1).max(512), deadline: countSchema.nullable() });
 const questions = z.array(question).max(32).refine(rows => new Set(rows.map(row => row.id)).size === rows.length);
-const reading = z.strictObject({ provider: providerSchema, remainingPercent: z.number().min(0).max(100), resetAt: countSchema.nullable() });
+const reading = z.strictObject({
+  provider: providerSchema, remainingPercent: z.number().min(0).max(100),
+  resetAt: countSchema.max(Date.UTC(9999, 0)).nullable(),
+});
 const result = { readAt: countSchema };
 const snapshot = z.discriminatedUnion("kind", [
   z.strictObject({ ...result, kind: z.literal("plans"), plans: summaryPlans }),
@@ -35,7 +38,8 @@ const snapshot = z.discriminatedUnion("kind", [
 export const snapshotPublication = z.strictObject({
   action: z.literal("workspace-update"), version: z.literal(WORKSPACE_VERSION), scope: snapshotScope, sentAt: countSchema,
   result: z.union([snapshot, z.strictObject({ ...result, kind: z.literal("failed") })]),
-}).refine(({ scope, result }) => result.kind === "failed" || scope.feed === result.kind);
+}).refine(({ scope, result }) => result.kind === "failed" || scope.feed === result.kind)
+  .refine(({ result }) => result.kind !== "quota" || result.reading.resetAt === null || result.reading.resetAt > result.readAt);
 export type SnapshotPublication = z.infer<typeof snapshotPublication>;
 export type SuccessfulSnapshot = z.infer<typeof snapshot>;
 
