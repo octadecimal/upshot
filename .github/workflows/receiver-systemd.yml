@@ -18,7 +18,7 @@ permissions:
 jobs:
   receiver-systemd:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,3 +58,11 @@ jobs:
           sudo bash tests/receiver-systemd/acceptance.sh \
             "$RUNNER_TEMP/upshot-$version.tgz" "$RUNNER_TEMP/upshot-0.0.0-systemd-fixture.tgz" \
             "$(command -v node)" "$RUNNER_TEMP"
+      - name: Boot and reboot a networkless Ubuntu guest
+        timeout-minutes: 12
+        run: |
+          [[ $RUNNER_ENVIRONMENT == github-hosted ]]
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso
+          version=$(node -p 'require("./package.json").version')
+          bash tests/receiver-systemd/boot.sh "$RUNNER_TEMP/upshot-$version.tgz" "$(command -v node)"

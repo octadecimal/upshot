@@ -30,7 +30,7 @@ on an approved host after capacity and permissions checks.
   `/usr/local/lib/upshot-receiver/releases/<release-id>/` with the verified
   Node executable at `node/bin/node` and the installed package under
   `upshot/`. Use regular files and directories throughout. Keep the tree
-  tree administrator-owned, with no writable nodes for group or others.
+  administrator-owned, with no writable nodes for group or others.
   Point the administrator-owned `/usr/local/lib/upshot-receiver/current` symlink
   at that release. Allow disk space for the complete current, previous and
   incoming releases at the same time. No global Node or Upshot is needed.
@@ -264,8 +264,9 @@ opened streams together across ten reconnect rounds.
 | Two seconds idle | 0.0025 CPU seconds | 38.3 MiB | 7 |
 | 3.43-second reporting and reconnect workload | 0.203 CPU seconds | 46.8 MiB peak | 11 sampled |
 
-The workload averaged 5.9% of one core and peaked at 42.3% in roughly
-100 ms samples, 7.7 percentage points below the 50% quota. The recorded
+The workload averaged 5.9% of one core and reached 42.3% in roughly
+100 ms samples. The enforced CPU quota was 50% of one core. The workload
+samples describe this run and cannot establish spare capacity. The recorded
 memory peak was about 145 MiB below the 192 MiB throttling threshold and
 209 MiB below the 256 MiB cap. The maximum sampled task count was 21 below
 the cap of 32. The test home held 449,344 bytes of apparent data after the
@@ -318,12 +319,14 @@ For an upgrade or rollback, keep the units masked while you atomically
 switch the `current` link to an already staged release on the same
 filesystem and replace only your reviewed unit files if they changed.
 Run `systemctl daemon-reload` and verify the masks again. Keep the current
-home and filesystem, including revocations. Verify state compatibility
-with the selected build offline before unmasking. When compatibility
-cannot be established, use a compatible build or the explicit offline
-reset procedure and fresh pairing. Never restore an older state snapshot.
-After a compatible rollback check identity continuity, revoked access
-and effective limits before considering Serve activation again.
+home and filesystem, including revocations. Check the selected build's
+documented state compatibility before unmasking. Keep Serve withdrawn
+during guarded startup, when the receiver reads and validates current
+state. If the build cannot open the state, keep access offline until you
+select a compatible build or complete the explicit offline reset and
+fresh pairing. Never restore an older state snapshot. After a compatible
+rollback check identity continuity, revoked access and effective limits
+before considering Serve activation again.
 
 For removal, keep the masks while deleting the inactive vendor units
 and package files you installed. Reload systemd and verify the ports

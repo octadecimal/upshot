@@ -172,15 +172,28 @@ try {
     console.log("Reconnecting viewers while both synthetic senders report.");
     const cgroup = process.env["RECEIVER_CGROUP"];
     assert.ok(cgroup);
-    const cpuUse = () => Number(/^usage_usec (\d+)$/m.exec(readFileSync(join(cgroup, "cpu.stat"), "utf8"))?.[1]);
-    const previousCpu = cpuUse();
+    const counter = (file: string, key: string) => {
+      const value = Number(readFileSync(join(cgroup, file), "utf8").split("\n")
+        .find(line => line.startsWith(key + " "))?.slice(key.length + 1));
+      assert.ok(Number.isSafeInteger(value) && value >= 0, `Missing cgroup counter ${file}/${key}`);
+      return value;
+    };
+    const usage = () => ({
+      cpuMicros: counter("cpu.stat", "usage_usec"),
+      throttledPeriods: counter("cpu.stat", "nr_throttled"),
+      throttledMicros: counter("cpu.stat", "throttled_usec"),
+      memoryLimitEvents: counter("memory.events", "max"),
+      oomKills: counter("memory.events", "oom_kill"),
+      taskLimitEvents: counter("pids.events", "max"),
+    });
+    const before = usage();
     const began = performance.now();
-    let lastCpu = previousCpu;
+    let lastCpu = before.cpuMicros;
     let lastSample = began;
     let sampledCpuPercent = 0;
     let sampledTasks = 0;
     const sample = setInterval(() => {
-      const currentCpu = cpuUse();
+      const currentCpu = counter("cpu.stat", "usage_usec");
       const now = performance.now();
       sampledCpuPercent = Math.max(sampledCpuPercent, (currentCpu - lastCpu) / ((now - lastSample) * 10));
       lastCpu = currentCpu;
@@ -203,11 +216,17 @@ try {
       await delay(250);
     }
     clearInterval(sample);
+    const after = usage();
     console.log(JSON.stringify({
       test: "two reporting senders, three viewers reconnecting ten times",
-      elapsedMs: Math.round(performance.now() - began), cpuMicros: cpuUse() - previousCpu,
+      elapsedMs: Math.round(performance.now() - began), cpuMicros: after.cpuMicros - before.cpuMicros,
       memoryPeakBytes: Number(readFileSync(join(cgroup, "memory.peak"), "utf8")),
       sampledCpuPercent: Math.round(sampledCpuPercent * 10) / 10, sampledTasks,
+      throttledPeriods: after.throttledPeriods - before.throttledPeriods,
+      throttledMicros: after.throttledMicros - before.throttledMicros,
+      memoryLimitEvents: after.memoryLimitEvents - before.memoryLimitEvents,
+      oomKills: after.oomKills - before.oomKills,
+      taskLimitEvents: after.taskLimitEvents - before.taskLimitEvents,
     }));
     const viewers = (await command({ action: "viewer-list" })).viewers;
     const phone = viewers?.find(viewer => viewer.name === "Fixture phone");
