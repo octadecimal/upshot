@@ -8,7 +8,7 @@ import { type Identity, randomText } from "../identity/index.ts";
 import { accept, authentic, type Channel, refusal } from "./channel.ts";
 import { PlanSummaries } from "./plan-summaries.ts";
 import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
-import { GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict, type State } from "./state.ts";
+import { activeSummaryGrant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict, type State } from "./state.ts";
 import { envelope, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection } from "./wire.ts";
 import { type LiveSnapshotSource, ReceiverWorkspace, type SnapshotAuthority } from "./workspace.ts";
 
@@ -117,8 +117,8 @@ export class Receiver {
       const grant = state.grants.find(one => one.id === scope.grant && one.peer === key && !one.revoked && one.approval
         && one.sender.generation === scope.senderGeneration && one.consentVersion === REPORT_CONSENT);
       if (!project?.senders.includes(peerId(key)) || !grant || !sameProject(project, grant.receiver)) return undefined;
-      if (scope.feed === "plans" && (project.summarySource?.grant !== scope.grant
-        || project.summarySource.generation !== scope.sourceGeneration)) return undefined;
+      if (scope.feed === "plans" && (project.summarySource?.generation !== scope.sourceGeneration
+        || activeSummaryGrant(state, project)?.id !== scope.grant)) return undefined;
       return peer.label;
     };
   }

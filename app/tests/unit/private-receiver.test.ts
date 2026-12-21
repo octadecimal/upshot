@@ -470,6 +470,63 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal(renewed?.coverage, "available");
   const previous = await selection();
   assert.ok(previous);
+  const localGrant = desktopGrant.store.read().grants.find(one => one.id === desktopGrant.grant);
+  assert.ok(localGrant?.receiver);
+  const planScope = {
+    feed: "plans", relationship: fixturePeer.relationship, audience: randomUUID(), disclosureVersion: 1,
+    approvalRevision: 1, generation: randomUUID(), grant: desktopGrant.grant, project,
+    senderGeneration: localGrant.sender.generation, receiverGeneration: localGrant.receiver.generation, sourceGeneration: previous,
+  } as const;
+  let readAfter = clock + 1;
+  let sourceConsent = false;
+  let retainedRead: SummarySnapshot | undefined;
+  let onRetainedUpdate: (() => Promise<void>) | undefined;
+  const retentionTransport: Transport = async (...args) => {
+    if (args[1] === paths.workspaceExchange) await onRetainedUpdate?.();
+    return desktopGrant.transport(...args);
+  };
+  const retention = new Sender(desktopGrant.store, desktopGrant.key, retentionTransport, now, undefined, undefined,
+    () => { assert.ok(retainedRead); return retainedRead; }, {
+      lookup: () => sourceConsent ? { scope: planScope, viewers: allowedViewers, readAfter } : undefined,
+    });
+  t.after(() => retention.close());
+  assert.equal(await retention.publishPlanSummary(planScope), false, "base consent alone does not enable retention");
+  clock++;
+  sourceConsent = true;
+  fixtureApproval = { peer: desktopGrant.key.publicKey, approval: { scope: planScope, viewers: allowedViewers, readAfter } };
+  const planTree: Extract<SummarySnapshot, { coverage: "available" }>["plans"] = [
+    { key: "atlas", state: "active", slices: [{ id: "1", state: "in progress" }] },
+  ];
+  const retained = (plans: typeof planTree, at = clock): SummarySnapshot => ({
+    coverage: "available", plans, readAt: at, revision: createHash("sha256").update(JSON.stringify(plans)).digest("hex"),
+  });
+  retainedRead = retained(planTree, clock - 1);
+  assert.equal(await retention.publishPlanSummary(planScope), true);
+  assert.deepEqual(await copies(desktopToken), [], "an earlier short tree cannot become a saved copy");
+  clock++;
+  retainedRead = retained(planTree);
+  assert.equal(await retention.publishPlanSummary(planScope), true);
+  const savedTree = (await copies(desktopToken))[0];
+  assert.deepEqual(savedTree, { kind: "plans", project, source: "Desktop", plans: planTree,
+    lastRead: clock, expiresAt: clock + 72 * 60 * 60_000, refresh: "ok" });
+  assert.deepEqual(await copies(laptopToken), []);
+  clock++;
+  retainedRead = { coverage: "unavailable", readAt: clock };
+  assert.equal(await retention.publishPlanSummary(planScope), true);
+  assert.deepEqual((await copies(desktopToken))[0], { ...savedTree, refresh: "unknown" });
+  clock++;
+  retainedRead = retained([]);
+  assert.equal(await retention.publishPlanSummary(planScope), true);
+  assert.deepEqual((await copies(desktopToken))[0], { ...savedTree, plans: [],
+    lastRead: clock, expiresAt: clock + 72 * 60 * 60_000 });
+  fixtureApproval = undefined;
+  assert.deepEqual(await copies(desktopToken), []);
+  assert.equal((await active()).summary?.coverage, "available", "retention withdrawal preserves the short summary");
+  clock++;
+  readAfter = clock;
+  fixtureApproval = { peer: desktopGrant.key.publicKey, approval: { scope: planScope, viewers: allowedViewers, readAfter } };
+  retainedRead = retained(planTree);
+  assert.equal(await retention.publishPlanSummary(planScope), true);
   clock += 20_000;
   onDesktopUpdate = () => Promise.reject(new Error("Synthetic dropped summary"));
   await desktopGrant.sender.pollSummaries();
@@ -494,12 +551,22 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await Promise.all([publish(0), publish(1)]);
   assert.equal((await active()).summary?.coverage, "stale");
   assert.equal((await active()).count.verified, 2);
+  assert.deepEqual((await copies(desktopToken))[0], { ...savedTree, lastRead: readAfter, expiresAt: readAfter + 72 * 60 * 60_000 });
   clock++;
   desktopOversized = true;
   await desktopGrant.sender.pollSummaries();
   assert.equal((await active()).summary?.coverage, "unavailable");
   desktopOversized = false;
   clock++;
+  retainedRead = retained(planTree);
+  const retainedArrived = Promise.withResolvers<undefined>();
+  const resumeRetained = Promise.withResolvers<undefined>();
+  onRetainedUpdate = () => {
+    retainedArrived.resolve(undefined);
+    return resumeRetained.promise;
+  };
+  const delayedRetention = retention.publishPlanSummary(planScope);
+  assert.equal(await Promise.race([retainedArrived.promise, delayedRetention]), undefined);
   const summaryArrived = Promise.withResolvers<undefined>();
   const resumeSummary = Promise.withResolvers<undefined>();
   onDesktopUpdate = () => {
@@ -511,14 +578,35 @@ test("a private receiver keeps viewer, sender and command access separate and me
   try {
     assert.equal((await select(laptopGrant.grant, previous)).error, undefined);
     assert.deepEqual((await active()).summary?.plans, []);
+    assert.deepEqual(await copies(desktopToken), []);
     await laptopGrant.sender.pollSummaries();
     assert.deepEqual((await active()).summary?.plans.map(plan => plan.key), ["laptop-only"]);
   } finally {
     onDesktopUpdate = undefined;
+    onRetainedUpdate = undefined;
     resumeSummary.resolve(undefined);
-    await delayedSummary;
+    resumeRetained.resolve(undefined);
+    await Promise.all([delayedSummary, delayedRetention]);
   }
+  assert.equal(await delayedRetention, false, "the receiver rejects a publication in flight from the former source");
   assert.deepEqual((await active()).summary?.plans.map(plan => plan.key), ["laptop-only"]);
+  assert.equal(await retention.publishPlanSummary(planScope), false, "the former source cannot publish again");
+  const laptopLocal = laptopGrant.store.read().grants.find(one => one.id === laptopGrant.grant);
+  const laptopPeer = laptopGrant.store.read().peers[0];
+  const laptopGeneration = await selection();
+  assert.ok(laptopLocal?.receiver && laptopPeer && laptopGeneration);
+  const laptopScope = { ...planScope, relationship: laptopPeer.relationship, generation: randomUUID(), grant: laptopGrant.grant,
+    senderGeneration: laptopLocal.sender.generation, receiverGeneration: laptopLocal.receiver.generation, sourceGeneration: laptopGeneration };
+  clock++;
+  const laptopApproval = { scope: laptopScope, viewers: allowedViewers, readAfter: clock };
+  fixtureApproval = { peer: laptopGrant.key.publicKey, approval: laptopApproval };
+  const laptopRetention = new Sender(laptopGrant.store, laptopGrant.key, laptopGrant.transport, now, undefined, undefined,
+    id => readSummary(laptopGrant.store.home, id, now), { lookup: () => laptopApproval });
+  t.after(() => laptopRetention.close());
+  assert.equal(await laptopRetention.publishPlanSummary(laptopScope), true);
+  assert.deepEqual((await copies(desktopToken))[0], { kind: "plans", project, source: "Laptop",
+    lastRead: clock, expiresAt: clock + 72 * 60 * 60_000, refresh: "ok",
+    plans: [{ key: "laptop-only", state: "active", slices: [{ id: "2", state: "merged" }] }] });
   assert.equal(JSON.stringify(await active()).includes(privateMarker), false);
   assert.doesNotMatch(readFileSync(privateDir.file("machines.json"), "utf8"), /laptop-only|"plans"/);
   assert.equal(readFileSync(privateDir.file("server.log"), "utf8").includes(privateMarker), false);
@@ -538,6 +626,9 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.equal(laptopContacts, acknowledgedCalls, "an acknowledged withdrawal stays quiet after restart");
   } finally { await resumed.close(); }
   assert.equal((await active()).summary?.coverage, "off");
+  assert.deepEqual(await copies(desktopToken), [], "known base withdrawal clears retention despite a current retention approval");
+  assert.equal(await laptopRetention.publishPlanSummary(laptopScope), false);
+  fixtureApproval = undefined;
   assert.equal((await active()).count.verified, 2);
   assert.equal((await select(desktopGrant.grant)).error, undefined);
   clock++;

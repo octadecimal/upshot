@@ -2,9 +2,9 @@
 
 Last changed: December 21, 2026 (UTC), for maintainer dashboard rollout and
 its operator recovery handoff, private receiver workspace coverage, browser
-retention, the separately authorized snapshot channel, optional private
-receiver shortcuts, sampled Git worktree verification, SSH-forwarded receiver
-administration,
+retention, separately authorized plan retention, the snapshot channel,
+optional private receiver shortcuts, sampled Git worktree verification,
+SSH-forwarded receiver administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -615,6 +615,12 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   worker caches only app files.
   Plan text, titles, links, paths, branch names, PR details and worktree
   versions stay on the source.
+  Saved plans require the selected source's current short-summary permission
+  and separate retention approval. The source reads the verified default
+  branch again and sends only complete plan and slice keys and states. An
+  empty successful read replaces a copy. A failed read keeps its original
+  expiry. Changing the source or withdrawing its base permission clears the
+  affected copy when the receiver learns of the change.
 
 ## What reaches a network
 
