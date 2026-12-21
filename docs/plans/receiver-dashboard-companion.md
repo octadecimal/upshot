@@ -166,62 +166,28 @@ fake clocks, synthetic identities and stubbed external calls throughout.
 
 ### Slice 1: Distinguish live coverage from last-known data
 
-- **Status:** in progress
+- **Status:** merged in #325
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
+The receiver distinguishes complete, partial and unknown activity, with
+separate contact and read times. It negotiates independently authorized
+last-known snapshots and serves them through a viewer-scoped read channel.
+The browser hides receiver rows during reconnect and clears older saved data.
 
-**Outcome** The sender and receiver can exchange bounded, versioned snapshots
-and serve a viewer-specific description of coverage, with independent
-deadlines and reasons for missing data (Decisions 4–7).
+Rules:
 
-- Build on receiver sections and the client's expiry clock. Distinguish
-  complete, partial and unknown activity by expected source. Only complete,
-  current coverage can establish zero. Show last authenticated contact
-  separately from last successful read. Silence cannot prove sleep. Map
-  incomplete discovery, including pending or indeterminate checkout checks,
-  to partial coverage. Keep verified rows visible and avoid exact totals.
-- Check viewer access before projecting any field. Derive health only from
-  permitted source labels, contact, read status and feed availability.
-  Exclude topology, grants, codes, owner state and private diagnostics.
-- Implement the [shared contract](#shared-snapshot-contract) with strict
-  wire and view schemas, record and byte limits, one approval lookup
-  interface and a common publication interface. Negotiate independently of
-  activity and the existing summary. Reject unknown fields and unsupported
-  peers. Default to denied until Slice 1e connects the authority checks.
-- Serve private snapshots through a viewer-scoped read channel. Recheck
-  access on initial load, updates and reconnect. Never put the unfiltered
-  payload into the shared section stream. Invalidate visible state on
-  withdrawal and update open pages even without a new source report.
-- Accept only complete successful replacements within scope. A newer empty
-  question set clears prior questions. A failed read marks coverage unknown
-  without renewing a saved copy. Reject older generations, replays and
-  implausible clocks. Apply Decision 5 even after reconnect, browser
-  suspension or a clock change.
-- Clear affected copies on expiry, source replacement, known withdrawal or
-  project removal. A disconnected sender's withdrawal can only be known on
-  contact. Enforce the original deadline meanwhile. Clear viewer state on
-  sign-out or removal without deleting another viewer's authorized data.
-- Enforce a receiver-specific exclusion in
-  `app/client/data/saved.ts`. Its `listData` filter strips
-  short summaries but otherwise permits project, inbox and quota data in
-  `localStorage`. Skip both restoration and saving of receiver workspace
-  data, delete legacy receiver copies of `upshot.last-data` before first
-  paint and keep private payloads out of service worker caches and logs.
-  Preserve the existing PC cache policy.
-- On receiver loss hide all prior Running rows, counts, source details and
-  snapshots in both views, even before live expiry. Show unreachable until
-  the viewer and fresh state are verified. A reporting gap with a connected
-  receiver still allows authorized last-known data.
-
-**Verify** Use fake clocks just before, at and after all deadlines, including
-two quota resets, stale retries, a failed read, a successful empty read,
-withdrawal during disconnection, restart and delayed packets. Test mixed
-permissions and partial discovery with two viewers. Seed a legacy browser
-copy, disconnect mid-report, reload offline and inspect storage and rendered
-content. Verify the PC cache still works. Prove older peers still
-use the one-minute summary contract and an absent authority check denies
-publication and reading.
+- Show exact activity totals only with complete and current coverage. Keep
+  verified rows during partial checkout discovery and preserve the T3 read
+  status.
+- Deny each workspace feed by default. Check current approval on export,
+  acceptance and viewer delivery. A scope change requires a fresh generation
+  and a successful source read.
+- Keep each snapshot's original deadline and reject replays. Withdraw affected
+  data on expiry, permission or source changes. A failed read never renews
+  a copy.
+- Serve private snapshot payloads only on the viewer read channel. Never
+  persist receiver workspace data in the browser. Clear visible state before
+  verifying a reconnect and after sign-out or viewer removal.
 
 ### Slice 1a: Approve and withdraw snapshot sharing
 
