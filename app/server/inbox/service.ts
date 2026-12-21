@@ -237,6 +237,11 @@ export class Inbox {
     this.#write((sql) => { addReadPlan(sql, { ...read, readAt: this.#time() }); });
   }
 
+  openQuestionsFor(projectId: string): Question[] {
+    return this.#read(sql => questionsIn(sql, "WHERE project = ? AND state = 'open' ORDER BY record ->> '$.askedAt', id", projectId)
+      .map(({ question }) => question));
+  }
+
   /** Everything that the screens show, oldest first. */
   section(): InboxSection {
     return this.#read((sql) => ({

@@ -3,7 +3,8 @@
 Last changed: December 21, 2026 (UTC), for snapshot approval records,
 synthetic receiver examples, maintainer dashboard rollout and its operator
 recovery handoff, private receiver dashboard routes and workspace coverage,
-browser retention, separately authorized plan retention and quota windows, the snapshot channel,
+browser retention, separately authorized plan retention, quota windows and
+outstanding questions on the snapshot channel,
 optional private receiver shortcuts, sampled Git worktree verification,
 SSH-forwarded receiver administration,
 local consent withdrawal, Timeline queue reports, Running
@@ -643,6 +644,14 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   Local reader scopes, account and billing information, reservations and
   diagnostics stay on the source. Sharing never requests quota from a
   provider and the receiver keeps these readings out of routing.
+  The question feed is separately approved for one source PC and project.
+  It carries bounded question text and optional detail, which may contain
+  sensitive information. It also carries the asked time, available plan
+  and slice keys, a scope-local ID and revision, and the observation time.
+  The feed excludes options, prior revisions, answers, replies, comments,
+  session identifiers and chat metadata. The receiver replaces the entire
+  open set, including when it becomes empty. Failed or oversized reads
+  leave the last successful set under its original 24-hour deadline.
 
 ## What reaches a network
 

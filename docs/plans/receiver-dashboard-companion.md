@@ -240,35 +240,29 @@ Rules:
 
 ### Slice 1c: Share outstanding questions
 
-- **Status:** in progress
+- **Status:** merged in #332
 - **Depends on:** Slice 1
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
-
-**Outcome** The source can publish its current open questions for one
-approved project through Slice 1's scoped replacement interface
-(Decisions 4–7).
+The source publishes a bounded read-only projection of the project inbox
+through the shared workspace channel.
 
 **Changes for members** Authorized viewers can read a question as it stood
 at the last report and see which PC to return to for the conversation.
 
-- Read the source inbox under the exact project identity. Disclose that
-  question text and detail may contain sensitive information. Propose
-  bounded plain text, optional detail, asked time, optional plan and slice
-  keys and a scope-local identifier and revision. Exclude prior text,
-  answers, options, comments, session IDs, links to sessions and raw chat.
-  Render untrusted text inertly. Never interpret a wait as a question.
-- Read after approval, refresh on changes and periodically while enabled.
-  Use the time of a successful inbox read, never the send time. Replace the
-  open set per source and project. An answer, dismissal or withdrawal
-  removes the item on the next successful report. Explicitly publish an
-  empty set when the last question closes. Do not expose reply endpoints.
+Rules:
 
-**Verify** Exercise open, revised, closed, empty, oversized and failed reads
-through the real inbox adapter. Check two sources, another project with the
-same plan key, malicious text, expiry at 24 hours and no reply data or
-actions even for questions answerable locally.
+- Read only the active grant's exact local project after separate approval.
+  Keep the question's identity local to its approved scope.
+- Share bounded inert question text and detail, asked time, supported plan
+  and slice keys, and revision. Keep local replies, options and chat metadata
+  on the source PC.
+- Replace the entire open set per source and project on every successful
+  read, including empty results. Failed or oversized reads keep the
+  original 24-hour deadline.
+- Slice 1e calls the publisher on inbox changes and periodically while the
+  feed is enabled. Read the inbox and stamp the message when the publisher
+  reaches the front of the shared queue.
 
 ### Slice 1d: Share individual quota windows
 

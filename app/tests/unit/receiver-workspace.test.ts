@@ -77,6 +77,24 @@ test("approval, viewer membership, scope rotation and complete question replacem
   assert.equal(f.view("visitor").snapshots.length, 0);
 });
 
+test("the question channel preserves only the bounded read-only fields", () => {
+  const f = fixture();
+  f.approve(questions, "first");
+  const item = {
+    id: key, text: '<img src=x onerror="alert(1)">', detail: "[literal](javascript:alert(1))",
+    askedAt: start - 30, revision: 2, plan: "fixture", slice: "1a", deadline: null,
+  };
+  const read = { kind: "questions", readAt: start, questions: [item] } as const;
+  const answerableItem = { ...item, answerIn: "dashboard" };
+  assert.equal(f.accept(questions, { ...read, questions: [answerableItem] }), false);
+  assert.equal(f.accept(questions, { ...read, questions: [{ ...item, detail: "x".repeat(513) }] }), false);
+  assert.equal(f.accept(questions, { ...read, questions: [{ ...item, plan: "../other" }] }), false);
+  assert.equal(f.accept(questions, { ...read, questions: [{ ...item, text: "hidden\u202Etext" }] }), false);
+  assert.ok(f.accept(questions, { ...read, questions: [item] }));
+  const saved = f.view("first").snapshots[0];
+  assert.deepEqual(saved?.kind === "questions" && saved.questions, [item]);
+});
+
 test("last-known data expires at the original deadlines, including independent quota resets", () => {
   const f = fixture();
   f.approve(plans, "first");
