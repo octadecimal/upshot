@@ -5,6 +5,7 @@ import { ConnectionProblem, type Reason, signOut } from "../../client/connection
 import { LiveData } from "../../client/data/live.ts";
 import { SavedData } from "../../client/data/saved.ts";
 import { clear, currentData } from "../../client/data/store.ts";
+import type { SavedSnapshot, WorkspaceView } from "../../shared/receiver-workspace.ts";
 import type { Section, StreamEvent } from "../../shared/sections.ts";
 
 const START = Date.parse("2026-12-19T12:00:00.000Z");
@@ -105,17 +106,24 @@ afterEach(() => {
   clear("connecting");
 });
 
-/** A page whose clock and server are the test's. Every promise settles before the next step. */
-function openPage(context: TestContext) {
-  context.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: START });
-  return newPage(context);
+interface PageOptions {
+  memory?: Memory;
+  isSignedIn?: () => boolean;
+  workspace?: () => Promise<WorkspaceView>;
 }
 
-function newPage(context: TestContext, memory = new Memory(), isSignedIn = () => true) {
+/** A page whose clock and server are the test's. Every promise settles before the next step. */
+function openPage(context: TestContext, options?: PageOptions) {
+  context.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: START });
+  return newPage(context, options);
+}
+
+function newPage(context: TestContext, { memory = new Memory(), isSignedIn = () => true, workspace }: PageOptions = {}) {
   const attempts: Attempt[] = [];
   const live = new LiveData({
     build: "page",
-    saved: new SavedData(memory, isSignedIn),
+    saved: new SavedData(memory, isSignedIn, workspace !== undefined),
+    ...(workspace === undefined ? {} : { workspace }),
     events: (leaving) => {
       const attempt = new Attempt(leaving);
       attempts.push(attempt);
@@ -451,6 +459,27 @@ test("the demo's clock stands still, and another server's clock is taken over", 
   assert.ok(Math.abs(currentData().now - (Date.now() + 7 * MINUTE)) <= 10 * SECOND);
 });
 
+test("the first receiver clock sample governs snapshot expiry when the browser clock is ahead", async (context) => {
+  const receiverStart = START - 2 * MINUTE;
+  const snapshot: SavedSnapshot = {
+    kind: "plans", project: ATLAS, source: "Fixture laptop", plans: [],
+    lastRead: receiverStart, expiresAt: receiverStart + 10 * SECOND, refresh: "ok",
+  };
+  const page = openPage(context, { workspace: () => {
+    const now = receiverStart + (Date.now() - START);
+    return Promise.resolve({ now, availability: { plans: "last-known", questions: "off", quota: "off" }, snapshots: [snapshot] });
+  } });
+  page.live.start();
+  page.latest().send(...set([overview(1, 1)], hello({ now: new Date(receiverStart).toISOString() })));
+  await page.settle();
+  assert.deepEqual(currentData().workspace?.snapshots, [snapshot]);
+  await page.pass(4 * SECOND);
+  assert.deepEqual(currentData().workspace?.snapshots, [snapshot]);
+  await page.pass(7 * SECOND);
+  assert.deepEqual(currentData().workspace?.snapshots, []);
+  assert.equal(currentData().workspace?.availability.plans, "unknown");
+});
+
 test("the last data is there when the page opens without its server, with its time, for one day", async (context) => {
   const page = openPage(context);
   page.live.start();
@@ -471,7 +500,7 @@ test("the last data is there when the page opens without its server, with its ti
   clear("connecting");
 
   context.mock.timers.setTime(Date.now() + DAY - 1);
-  const later = newPage(context, page.memory);
+  const later = newPage(context, { memory: page.memory });
   later.live.start();
   assert.deepEqual([stream(), running(), currentData().contactAt], ["connecting", 3, heardAt]);
   later.latest().fail("unreachable");
@@ -527,7 +556,7 @@ test("a browser without room keeps no older copy, and a sign-out in another tab 
 
   clear("connecting");
   let isSignedIn = true;
-  const other = newPage(context, new Memory(), () => isSignedIn);
+  const other = newPage(context, { isSignedIn: () => isSignedIn });
   other.live.start();
   await goLive(other);
   isSignedIn = false;
