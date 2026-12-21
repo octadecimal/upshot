@@ -7,35 +7,37 @@ import { openIdentity } from "../../server/identity/index.ts";
 import { Inbox, type NewQuestion } from "../../server/inbox/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
 import {
-  MachineStore, publishOpenQuestions, registeredProject, REPORT_CONSENT, type SnapshotApproval, type SnapshotAuthority,
+  MachineStore, paths, peerId, publishOpenQuestions, Receiver, registeredProject, REPORT_CONSENT, Sender,
+  type SnapshotApproval, type SnapshotAuthority,
 } from "../../server/machines/index.ts";
-import { ReceiverWorkspace } from "../../server/machines/workspace.ts";
+import { envelope, opening } from "../../server/machines/wire.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
-import type { SnapshotScope } from "../../shared/receiver-workspace.ts";
+import { type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
 import { newHome } from "./fixtures.ts";
 
 const start = Date.parse("2026-12-21T00:00:00Z");
 const day = 86_400_000;
 const project = { id: "a".repeat(64), generation: randomUUID() };
 const viewer = "fixture viewer";
+const origin = "https://receiver.example.ts.net:8443";
 type QuestionScope = Extract<SnapshotScope, { feed: "questions" }>;
 
 function workspaceFixture(t: TestContext) {
   let clock = start;
   const now = () => clock;
-  const labels = new Map<string, string>();
   const approvals = new Map<string, SnapshotApproval>();
   const authority: SnapshotAuthority = { lookup: peer => approvals.get(peer) };
-  const receiver = new ReceiverWorkspace(now, () => clock - start, authority);
-  const receiverHome = openPrivateFolder(newHome(), { create: true });
-  const receiverKey = openIdentity(receiverHome).publicKey;
-  const source = (peer: string) => labels.get(peer);
+  const receiverHome = newHome();
+  const receiverIdentity = openIdentity(openPrivateFolder(receiverHome, { create: true }));
+  const receiverKey = receiverIdentity.publicKey;
+  const receiverStore = new MachineStore(receiverHome);
+  const receiver = new Receiver(receiverStore, receiverIdentity, now, undefined, () => clock - start, authority);
 
   function pc(name: string) {
     const home = newHome();
     const folder = openPrivateFolder(home, { create: true });
-    const key = openIdentity(folder).publicKey;
-    labels.set(key, name);
+    const identity = openIdentity(folder);
+    const key = identity.publicKey;
     runGitText(home, ["init", "-b", "main"]);
     runGitText(home, ["config", "remote.origin.url", "https://code.example.test/Team/Fixture"]);
     const registered = openRegistry(home).register(home);
@@ -46,11 +48,18 @@ function workspaceFixture(t: TestContext) {
       disclosureVersion: 1, approvalRevision: 1, grant: randomUUID(), project: project.id,
       senderGeneration: local.generation, receiverGeneration: project.generation,
     };
+    const binding = { ...project, fingerprint: local.fingerprint };
+    const grant = { id: scope.grant, sender: local, receiver: binding,
+      approval: randomUUID(), consentVersion: REPORT_CONSENT, revoked: false, notify: false } as const;
+    const peer = { origin, relationship: scope.relationship, revoked: false, notify: false };
     store.change(state => {
-      state.peers.push({ key: receiverKey, origin: "https://receiver.example.ts.net:8443", label: "Receiver",
-        role: "send", relationship: scope.relationship, revoked: false, notify: false });
-      state.grants.push({ id: scope.grant, peer: receiverKey, sender: local, receiver: { ...project, fingerprint: local.fingerprint },
-        approval: randomUUID(), consentVersion: REPORT_CONSENT, revoked: false, notify: false });
+      state.peers.push({ ...peer, key: receiverKey, label: "Receiver", role: "send" });
+      state.grants.push({ ...grant, peer: receiverKey });
+    });
+    receiverStore.change(state => {
+      state.peers.push({ ...peer, key, label: name, role: "receive" });
+      state.grants.push({ ...grant, peer: key });
+      state.receiverProjects = [{ ...binding, label: "Fixture", senders: state.peers.map(one => peerId(one.key)) }];
     });
     const database = openDatabase(folder.path);
     t.after(() => database.close());
@@ -63,7 +72,16 @@ function workspaceFixture(t: TestContext) {
     });
     let approved: SnapshotApproval | undefined;
     const localAuthority: SnapshotAuthority = { lookup: peer => peer === receiverKey ? approved : undefined };
-    const sender = { publishWorkspace: (input: unknown) => Promise.resolve(receiver.accept(key, input, source)) };
+    let pauseHello: (() => Promise<void>) | undefined;
+    const sender = new Sender(store, identity, async (_origin, path, payload) => {
+      if (path === paths.workspaceHello) {
+        await pauseHello?.();
+        return receiver.start(origin, opening.parse(payload), "workspace");
+      }
+      assert.equal(path, paths.workspaceExchange);
+      return receiver.exchange(origin, envelope.parse(payload), "workspace");
+    }, now, undefined, undefined, undefined, localAuthority);
+    t.after(() => sender.close());
     let readDuration = 0;
     let sendLag = 0;
     let observed = false;
@@ -85,8 +103,8 @@ function workspaceFixture(t: TestContext) {
     };
     return {
       inbox, session, database, ask, scope, reads,
-      approve: () => {
-        approved = { scope, readAfter: now(), viewers: new Set([viewer]) };
+      approve: (readAfter = now()) => {
+        approved = { scope, readAfter, viewers: new Set([viewer]) };
         approvals.set(key, approved);
       },
       deny: () => { approved = undefined; approvals.delete(key); },
@@ -94,12 +112,29 @@ function workspaceFixture(t: TestContext) {
       publish: (requested = scope) => publishOpenQuestions(requested, {
         store, authority: localAuthority, inbox: read, sender, now: sourceClock,
       }),
+      blockNextSend: () => {
+        const parked = Promise.withResolvers<undefined>();
+        const gate = Promise.withResolvers<undefined>();
+        const release = () => gate.resolve(undefined);
+        t.after(release);
+        pauseHello = () => {
+          pauseHello = undefined;
+          parked.resolve(undefined);
+          return gate.promise;
+        };
+        const sentAt = now();
+        const sent = sender.publishWorkspace({
+          action: "workspace-update", version: WORKSPACE_VERSION, scope, sentAt,
+          result: { kind: "questions", questions: [], readAt: sentAt },
+        });
+        return { parked: parked.promise, release, sent };
+      },
     };
   }
 
   return {
     pc, time: (at: number) => { clock = at; },
-    read: (who = viewer) => receiver.view(who, source).snapshots.filter(row => row.kind === "questions"),
+    read: (who = viewer) => receiver.workspace(who).snapshots.filter(row => row.kind === "questions"),
   };
 }
 
@@ -144,6 +179,45 @@ test("publishes the revised open set from the exact project without local reply 
   desktop.inbox.dismiss(first.id);
   assert.equal(await desktop.publish(), true);
   assert.deepEqual(f.read()[0]?.questions, []);
+});
+
+test("reads and stamps question updates and failures after earlier workspace sends leave the queue", { timeout: 20_000 }, async t => {
+  const f = workspaceFixture(t);
+  const desktop = f.pc("Desktop");
+  desktop.approve();
+  const first = desktop.ask("Before waiting");
+  const block = desktop.blockNextSend();
+  await block.parked;
+  const queued = desktop.publish();
+  f.time(start + 6_000);
+  desktop.inbox.revise(desktop.session, first.id, { text: "Revised while waiting", reason: null });
+  block.release();
+  assert.equal(await block.sent, false, "the earlier envelope aged past the receiver's skew tolerance");
+  assert.equal(await queued, true, "the queued publisher must read a fresh revision when it gets the slot");
+  assert.equal(f.read()[0]?.questions[0]?.text, "Revised while waiting");
+  assert.equal(f.read()[0]?.lastRead, start + 6_000);
+
+  f.time(start + 6_001);
+  const failing = desktop.blockNextSend();
+  await failing.parked;
+  const queuedFailure = desktop.publish();
+  desktop.database.close();
+  f.time(start + 12_001);
+  failing.release();
+  assert.equal(await failing.sent, false);
+  assert.equal(await queuedFailure, true, "a queued read failure is still a fresh failure report");
+  assert.equal(f.read()[0]?.refresh, "unknown");
+  assert.equal(f.read()[0]?.expiresAt, start + 6_000 + day);
+
+  const reads = desktop.reads.length;
+  const raisedFloor = desktop.blockNextSend();
+  await raisedFloor.parked;
+  const retired = desktop.publish();
+  desktop.approve(start + 15_000);
+  raisedFloor.release();
+  assert.equal(await raisedFloor.sent, false);
+  assert.equal(await retired, false);
+  assert.equal(desktop.reads.length, reads, "a queued caller must honor the current approval's read floor before reading");
 });
 
 test("keeps sources independent and retains a bounded copy only until its original deadline", async t => {

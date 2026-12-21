@@ -88,6 +88,15 @@ export class Sender {
     return this.#queueWorkspace(() => this.#publishPlanSummary(scope, signal));
   }
 
+  /** Takes a new observation once the workspace channel is ready for this send. */
+  publishWorkspaceFrom(read: () => SnapshotPublication | undefined, signal = this.#stop.signal): Promise<boolean> {
+    return this.#queueWorkspace(() => {
+      if (signal.aborted || this.#stop.signal.aborted) return Promise.resolve(false);
+      const message = checkedPublication(read());
+      return message && message.scope.feed !== "plans" ? this.#publishWorkspace(message, signal) : Promise.resolve(false);
+    });
+  }
+
   #queueWorkspace(send: () => Promise<boolean>): Promise<boolean> {
     // Workspace exchanges use one receiver session slot per relationship.
     const pending = this.#workspaceRunning.then(send).catch(() => false);

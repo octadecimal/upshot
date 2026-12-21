@@ -17,29 +17,32 @@ interface QuestionSource {
   store: MachineStore;
   authority?: SnapshotAuthority;
   inbox: Pick<Inbox, "openQuestionsFor">;
-  sender: Pick<Sender, "publishWorkspace">;
   now: () => number;
 }
 
 /** Reads one approved local inbox and sends a complete replacement on the shared queue. */
-export function publishOpenQuestions(scope: QuestionScope, { store, authority, inbox, sender, now }: QuestionSource,
+export function publishOpenQuestions(scope: QuestionScope, source: QuestionSource & { sender: Pick<Sender, "publishWorkspaceFrom"> },
   signal?: AbortSignal): Promise<boolean> {
-  if (!authority || signal?.aborted) return Promise.resolve(false);
+  return source.sender.publishWorkspaceFrom(() => readPublication(scope, source), signal);
+}
+
+function readPublication(scope: QuestionScope, { store, authority, inbox, now }: QuestionSource): SnapshotPublication | undefined {
+  if (!authority) return undefined;
   const state = store.read();
   const peer = state.peers.find(one => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
   const approval = peer && approvedSnapshot(authority, peer.key, scope);
   const grant = peer && state.grants.find(one => one.id === scope.grant && one.peer === peer.key && !one.revoked
     && one.approval && one.consentVersion === REPORT_CONSENT && one.sender.generation === scope.senderGeneration
     && one.receiver?.id === scope.project && one.receiver.generation === scope.receiverGeneration);
-  if (!approval || !grant || checkProject(store.home, grant.sender) !== "current") return Promise.resolve(false);
+  if (!approval || !grant || checkProject(store.home, grant.sender) !== "current") return undefined;
   const started = now();
-  if (started < approval.readAfter) return Promise.resolve(false);
+  if (started < approval.readAfter) return undefined;
 
   let result: SnapshotPublication["result"] = { kind: "failed", readAt: started };
   try {
     const rows = inbox.openQuestionsFor(grant.sender.id);
     const readAt = now();
-    if (readAt < started) return Promise.resolve(false);
+    if (readAt < started) return undefined;
     result = { kind: "failed", readAt };
     const inScope = rows.length <= WORKSPACE_QUESTION_LIMIT
       && rows.every(row => row.projectId === grant.sender.id && row.state === "open" && Date.parse(row.askedAt) <= readAt);
@@ -48,7 +51,7 @@ export function publishOpenQuestions(scope: QuestionScope, { store, authority, i
     // Report a failed read without exposing diagnostics or replacing an earlier successful copy.
   }
   const message = { action: "workspace-update", version: WORKSPACE_VERSION, scope, sentAt: now(), result } as const;
-  return sender.publishWorkspace(checkedPublication(message) ?? { ...message, result: { kind: "failed", readAt: result.readAt } }, signal);
+  return checkedPublication(message) ?? { ...message, result: { kind: "failed", readAt: result.readAt } };
 }
 
 function projectQuestion(scope: QuestionScope, row: Question) {

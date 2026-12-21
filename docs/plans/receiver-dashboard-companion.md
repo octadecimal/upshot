@@ -260,6 +260,9 @@ Rules:
 - Replace the entire open set per source and project on every successful
   read, including empty results. Failed or oversized reads keep the
   original 24-hour deadline.
+- Slice 1e calls the publisher on inbox changes and periodically while the
+  feed is enabled. Read the inbox and stamp the message when the publisher
+  reaches the front of the shared queue.
 
 ### Slice 1d: Share individual quota windows
 
