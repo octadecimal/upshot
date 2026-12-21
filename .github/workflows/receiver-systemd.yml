@@ -82,6 +82,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: receiver-guest-console
-          path: ${{ runner.temp }}/receiver-boot.log
+          path: ${{ runner.temp }}/receiver-boot-*.log
           if-no-files-found: ignore
           retention-days: 3

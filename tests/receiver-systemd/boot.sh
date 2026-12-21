@@ -48,20 +48,30 @@ if [[ -r /dev/kvm && -w /dev/kvm ]]; then
     acceleration=(-accel kvm -cpu host)
 fi
 
-printf 'Booting the verified Ubuntu guest without a network interface (%s).\n' "${acceleration[1]}"
-guest_status=0
-console="$RUNNER_TEMP/receiver-boot.log"
-timeout --kill-after=10s 11m qemu-system-x86_64 "${acceleration[@]}" -smp 2 -m 2048 \
-    -nodefaults -display none -serial stdio -nic none \
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
-    -drive if=pflash,format=raw,file=firmware-vars.fd \
-    -drive if=virtio,format=qcow2,file=guest.qcow2 \
-    -drive if=virtio,format=raw,file=state.ext4 \
-    -cdrom seed.iso | tee "$console" |
-    awk '/Receiver guest|Enabled socket activated|Persistent masks|Guest acceptance failed|Receiver reboot acceptance passed/ {print; fflush()}' ||
-    guest_status=$?
-if (( guest_status != 0 )) || ! grep -Fq 'Receiver reboot acceptance passed.' "$console"; then
-    printf 'Receiver boot test ended without verification (QEMU status %s).\n' "$guest_status" >&2
-    tail -n 100 "$console" >&2
-    exit 1
-fi
+run_phase() {
+    local phase=$1 duration=$2 marker=$3 guest_status=0
+    local console="$RUNNER_TEMP/receiver-boot-$phase.log"
+    printf 'Starting guest phase %s (%s, %s limit).\n' "$phase" "${acceleration[1]}" "$duration"
+    timeout --kill-after=10s "$duration" qemu-system-x86_64 "${acceleration[@]}" -smp 2 -m 2048 \
+        -nodefaults -display none -monitor none -serial stdio -nic none \
+        -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+        -drive if=pflash,format=raw,file=firmware-vars.fd \
+        -drive if=virtio,format=qcow2,file=guest.qcow2 \
+        -drive if=virtio,format=raw,file=state.ext4 \
+        -cdrom seed.iso | tee "$console" |
+        awk '/Receiver guest|Enabled socket activated|Persistent masks|Guest acceptance failed|Receiver reboot acceptance passed|reboot: Power down/ {print; fflush()}' ||
+        guest_status=$?
+    if (( guest_status != 0 )) || ! grep -Fq "$marker" "$console" ||
+        ! grep -Fq "Receiver guest $phase exited with status 0." "$console"; then
+        printf 'Guest phase %s ended without verification (QEMU status %s).\n' "$phase" "$guest_status" >&2
+        tail -n 100 "$console" >&2
+        return 1
+    fi
+    printf 'QEMU exited successfully after guest phase %s.\n' "$phase"
+}
+
+# Keep the guest disk, state filesystem and firmware variables across launches.
+# Require a clean exit before booting that guest again.
+run_phase setup 6m "Receiver guest staged on kernel boot"
+run_phase socket-activation 3m "Enabled socket activated after guest boot"
+run_phase persistent-withdrawal 3m "Receiver reboot acceptance passed."

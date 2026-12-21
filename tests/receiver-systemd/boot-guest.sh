@@ -62,8 +62,8 @@ UNIT
     systemctl enable receiver-boot-check.service
     touch /etc/cloud/cloud-init.disabled
     printf '%s\n' "$boot_id" > staging-boot
-    printf 'Receiver guest staged, boot enablement installed.\n'
-    systemctl --no-block reboot
+    printf 'Receiver guest staged on kernel boot %s, boot enablement installed.\n' "$boot_id"
+    systemctl --no-block poweroff
     exit 0
 fi
 
@@ -85,7 +85,7 @@ if [[ ! -f activation-boot ]]; then
     printf '{"target":"http://127.0.0.1:1023"}\n' > residual-serve.json
     systemctl disable --no-reload "$socket"
     systemctl mask --now "$socket" "$service"
-    systemctl --no-block reboot
+    systemctl --no-block poweroff
     exit 0
 fi
 
@@ -97,6 +97,7 @@ for unit in "$socket" "$service"; do
     if systemctl start "$unit"; then exit 1; fi
 done
 [[ ! -L "/etc/systemd/system/sockets.target.wants/$socket" ]]
+if systemctl is-active --quiet "$socket" "$service"; then exit 1; fi
 if python3 check-port.py 1023 listening; then exit 1; fi
 runuser -u nobody -- python3 "$app/check-port.py" 1023 privileged
 [[ -z $(ss -H -ltn 'sport = :1023 or sport = :18240') ]]
