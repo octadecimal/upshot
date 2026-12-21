@@ -658,16 +658,20 @@ with `node /path/to/upshot/tools/upshot.mjs dashboard --version`.
 Run admin commands as the dedicated account with its account home as
 `HOME`. The examples use `upshot` for that packaged command.
 
-Start `upshot dashboard receiver serve --admin-port ADMIN --device-port DEVICE`
-in the foreground. Systemd must pass one already listening IPv4 socket at
+Use the [systemd setup and withdrawal procedure](receiver-systemd.md) to
+prepare the account, verify resource limits and stage the units. The
+foreground command is
+`upshot dashboard receiver serve --admin-port ADMIN --device-port DEVICE`.
+Systemd must pass one already listening IPv4 socket at
 descriptor 3 with `ListenStream=127.0.0.1:DEVICE` and `Accept=no`. Choose a
 dedicated port from 1–1023 that unprivileged processes cannot bind. The
 command listener binds exactly `127.0.0.1:ADMIN`, on a free port from
 1024–65535 other than 8443. Use the same ports when restarting. Keep both
-listeners out of other proxies. Current receiver tests simulate the socket
-metadata and Tailscale. Disposable Linux acceptance for the systemd setup
-covers real descriptor 3 activation, the packaged command under the service
-account, and confirming that Tailscale subprocesses do not inherit the socket.
+listeners out of other proxies. The
+[disposable Linux checks](receiver-systemd.md#disposable-verification)
+verify descriptor 3 activation, the packaged command under the service
+account, descriptor isolation in the status subprocesses and persistent
+withdrawal across guest boots.
 
 1. Use an untagged, same-owner Tailscale login and HTTPS name. Other processes
    on the VPS may be able to reach tailnet services as that owner. Review
@@ -810,8 +814,11 @@ survives restart and requires a new preview and confirmation. The administrator
 checks for and removes only the exact recorded external rule. Keep the device port dedicated if
 cleanup is uncertain.
 
-Use `receiver stop` or stop the foreground process with SIGTERM. Check
-status after restarting or upgrading to a verified package. Keep current
+On a systemd installation, use the
+[withdrawal and rollback procedure](receiver-systemd.md#withdraw-roll-back-or-remove)
+to block the service and its socket. For a foreground test, stop the
+process with SIGTERM. Check status after restarting or upgrading to a
+verified package. Keep current
 private state, including revocations, across upgrades and rollbacks. If
 state is incompatible, keep the service offline until you can use a
 compatible build or use `receiver reset --confirm` while stopped and pair

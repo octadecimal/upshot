@@ -1,0 +1,87 @@
+name: Private receiver systemd acceptance
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/receiver-systemd.yml"
+      - "deployment/systemd/**"
+      - "docs/receiver-systemd.md"
+      - "tests/receiver-systemd/**"
+      - "app/**"
+      - "assets/slice-browser/**"
+      - "tools/**"
+      - "package.json"
+
+permissions:
+  contents: read
+
+jobs:
+  receiver-systemd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build the candidate without modifying dist
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+      - name: Pack the installed layout
+        run: |
+          pack() {
+            local source=$1 staged=$2
+            mkdir "$staged"
+            cp -a "$source"/{package.json,tools,assets,LICENSE-MIT,NOTICE} "$staged/"
+            cp -a "$source/app/.build" "$staged/dist"
+            npm pack "$staged" --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          }
+          pack "$GITHUB_WORKSPACE" "$RUNNER_TEMP/receiver-package"
+          upgrade="$RUNNER_TEMP/receiver-upgrade"
+          mkdir "$upgrade"
+          git archive HEAD | tar -x -C "$upgrade"
+          git -C "$upgrade" init -q
+          cp -a app/node_modules "$upgrade/app/"
+          npm --prefix "$upgrade" pkg set version=0.0.0-systemd-fixture
+          npm --prefix "$upgrade/app" run build
+          pack "$upgrade" "$RUNNER_TEMP/receiver-upgrade-package"
+          git diff --exit-code -- dist
+      - name: Test the packaged receiver and systemd lifecycle
+        run: |
+          [[ $(cat /proc/1/comm) == systemd && $RUNNER_ENVIRONMENT == github-hosted ]]
+          version=$(node -p 'require("./package.json").version')
+          sudo bash tests/receiver-systemd/acceptance.sh \
+            "$RUNNER_TEMP/upshot-$version.tgz" "$RUNNER_TEMP/upshot-0.0.0-systemd-fixture.tgz" \
+            "$(command -v node)" "$RUNNER_TEMP"
+      - name: Prepare Ubuntu guest dependencies
+        timeout-minutes: 6
+        run: |
+          [[ $RUNNER_ENVIRONMENT == github-hosted ]]
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso
+          mkdir "$RUNNER_TEMP/receiver-guest-image"
+          cd "$RUNNER_TEMP/receiver-guest-image"
+          images=https://cloud-images.ubuntu.com/releases/noble/release
+          for file in SHA256SUMS SHA256SUMS.gpg ubuntu-24.04-server-cloudimg-amd64.img; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 2 --connect-timeout 15 --max-time 150 --output "$file" "$images/$file"
+          done
+      - name: Boot and reboot a networkless Ubuntu guest
+        timeout-minutes: 18
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          bash tests/receiver-systemd/boot.sh "$RUNNER_TEMP/upshot-$version.tgz" \
+            "$(command -v node)" "$RUNNER_TEMP/receiver-guest-image"
+      - name: Preserve guest console on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: receiver-guest-console
+          path: ${{ runner.temp }}/receiver-boot-*.log
+          if-no-files-found: ignore
+          retention-days: 3
