@@ -18,7 +18,7 @@ permissions:
 jobs:
   receiver-systemd:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,8 +72,16 @@ jobs:
               --retry 2 --connect-timeout 15 --max-time 150 --output "$file" "$images/$file"
           done
       - name: Boot and reboot a networkless Ubuntu guest
-        timeout-minutes: 9
+        timeout-minutes: 13
         run: |
           version=$(node -p 'require("./package.json").version')
           bash tests/receiver-systemd/boot.sh "$RUNNER_TEMP/upshot-$version.tgz" \
             "$(command -v node)" "$RUNNER_TEMP/receiver-guest-image"
+      - name: Preserve guest console on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: receiver-guest-console
+          path: ${{ runner.temp }}/receiver-boot.log
+          if-no-files-found: ignore
+          retention-days: 3

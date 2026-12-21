@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 exec >/dev/ttyS0 2>&1
-trap 'if (( $? != 0 )); then
+phase=${1:-verification}
+printf 'Receiver guest %s entered.\n' "$phase"
+trap 'result=$?
+printf "Receiver guest %s exited with status %s.\n" "$phase" "$result"
+if (( result != 0 )); then
     echo "Guest acceptance failed at line $LINENO"
     journalctl --no-pager -u upshot-receiver.socket -u upshot-receiver.service -n 40
     systemctl --no-block poweroff
@@ -50,6 +54,7 @@ TimeoutStartSec=90
 WantedBy=multi-user.target
 UNIT
     systemctl enable receiver-boot-check.service
+    touch /etc/cloud/cloud-init.disabled
     printf '%s\n' "$boot_id" > staging-boot
     printf 'Receiver guest staged, boot enablement installed.\n'
     systemctl --no-block reboot
@@ -59,6 +64,7 @@ fi
 [[ "$boot_id" != "$(cat staging-boot)" ]]
 [[ $(findmnt -n -o LABEL --mountpoint "$state") == receiver-state ]]
 if [[ ! -f activation-boot ]]; then
+    phase=socket-activation
     [[ $(systemctl is-enabled "$socket") == enabled ]]
     systemctl is-active --quiet "$socket"
     if systemctl is-active --quiet "$service"; then exit 1; fi
@@ -77,6 +83,7 @@ if [[ ! -f activation-boot ]]; then
     exit 0
 fi
 
+phase=persistent-withdrawal
 [[ "$boot_id" != "$(cat activation-boot)" ]]
 [[ $(cat residual-serve.json) == '{"target":"http://127.0.0.1:1023"}' ]]
 for unit in "$socket" "$service"; do

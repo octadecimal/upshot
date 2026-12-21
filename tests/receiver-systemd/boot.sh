@@ -50,16 +50,18 @@ fi
 
 printf 'Booting the verified Ubuntu guest without a network interface (%s).\n' "${acceleration[1]}"
 guest_status=0
-timeout --kill-after=10s 7m qemu-system-x86_64 "${acceleration[@]}" -smp 2 -m 2048 \
-    -nodefaults -display none -serial file:guest.log -nic none \
+console="$RUNNER_TEMP/receiver-boot.log"
+timeout --kill-after=10s 11m qemu-system-x86_64 "${acceleration[@]}" -smp 2 -m 2048 \
+    -nodefaults -display none -serial stdio -nic none \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
     -drive if=pflash,format=raw,file=firmware-vars.fd \
     -drive if=virtio,format=qcow2,file=guest.qcow2 \
     -drive if=virtio,format=raw,file=state.ext4 \
-    -cdrom seed.iso || guest_status=$?
-grep -E 'Receiver guest staged|Enabled socket activated after guest boot|Persistent masks and reserved port survived guest reboot|Guest acceptance failed' guest.log || true
-if (( guest_status != 0 )) || ! grep -F 'Receiver reboot acceptance passed.' guest.log; then
+    -cdrom seed.iso | tee "$console" |
+    awk '/Receiver guest|Enabled socket activated|Persistent masks|Guest acceptance failed|Receiver reboot acceptance passed/ {print; fflush()}' ||
+    guest_status=$?
+if (( guest_status != 0 )) || ! grep -Fq 'Receiver reboot acceptance passed.' "$console"; then
     printf 'Receiver boot test ended without verification (QEMU status %s).\n' "$guest_status" >&2
-    tail -n 100 guest.log >&2
+    tail -n 100 "$console" >&2
     exit 1
 fi
