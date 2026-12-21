@@ -667,10 +667,11 @@ descriptor 3 with `ListenStream=127.0.0.1:DEVICE` and `Accept=no`. Choose a
 dedicated port from 1–1023 that unprivileged processes cannot bind. The
 command listener binds exactly `127.0.0.1:ADMIN`, on a free port from
 1024–65535 other than 8443. Use the same ports when restarting. Keep both
-listeners out of other proxies. Current receiver tests simulate the socket
-metadata and Tailscale. Disposable Linux acceptance for the systemd setup
-covers real descriptor 3 activation, the packaged command under the service
-account, and confirming that Tailscale subprocesses do not inherit the socket.
+listeners out of other proxies. The
+[disposable Linux checks](receiver-systemd.md#disposable-verification)
+verify descriptor 3 activation, the packaged command under the service
+account, descriptor isolation in the status subprocesses and persistent
+withdrawal across guest boots.
 
 1. Use an untagged, same-owner Tailscale login and HTTPS name. Other processes
    on the VPS may be able to reach tailnet services as that owner. Review

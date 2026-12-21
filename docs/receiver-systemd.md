@@ -252,37 +252,46 @@ with the private Serve instructions only at the approved activation stage.
 
 ## Disposable verification
 
-The [Ubuntu systemd test](https://github.com/octadecimal/upshot/actions/runs/50697442181/job/156438400009)
-built and packed the candidate on a disposable VM with systemd 255,
+The [Ubuntu systemd test](https://github.com/octadecimal/upshot/actions/runs/50705776095/job/156464824818)
+built and packed revision `7bc101e` on a disposable VM with systemd 255,
 four logical CPUs and 15.6 GiB of RAM. It used stub Tailscale status and a
 local HTTPS proxy. Two synthetic senders reported while three viewers
 opened streams together across ten reconnect rounds.
 
 | Window | CPU used | Receiver memory | Tasks observed |
 | --- | ---: | ---: | ---: |
-| Startup to ready in 0.918 seconds | 0.309 CPU seconds | 38.3 MiB peak | 7 |
-| Two seconds idle | 0.0025 CPU seconds | 38.3 MiB | 7 |
-| 3.43-second reporting and reconnect workload | 0.203 CPU seconds | 46.8 MiB peak | 11 sampled |
+| Startup to ready in 1.14 seconds | 0.457 CPU seconds | 39.4 MiB peak | 7 |
+| Two seconds idle | 0.0023 CPU seconds | 39.4 MiB | 7 |
+| 4.44-second reporting and reconnect workload | 0.334 CPU seconds | 47.6 MiB peak | 11 sampled |
 
-The workload averaged 5.9% of one core and reached 42.3% in roughly
-100 ms samples. The enforced CPU quota was 50% of one core. The workload
-samples describe this run and cannot establish spare capacity. The recorded
-memory peak was about 145 MiB below the 192 MiB throttling threshold and
-209 MiB below the 256 MiB cap. The maximum sampled task count was 21 below
-the cap of 32. The test home held 449,344 bytes of apparent data after the
-workload. At 131,409,327 bytes per runtime and package, three similar
-release slots need about 376 MiB plus filesystem overhead, separate from
-the 256 MiB state budget. Measure the approved host workload against its
-own capacity and reserve before activation.
+The workload averaged 7.5% of one core and reached 61.9% in roughly
+100 ms samples. The configured CPU quota was 50% of one core. The kernel
+reported one throttled period and 105.2 ms of throttled time. The
+memory-cap, OOM-kill and task-limit counters did not increase. The
+recorded limits were 192 MiB for memory throttling, 256 MiB for the
+memory cap and 32 tasks. The test home held 449,344 bytes of apparent
+data after the workload. At 131,441,283 bytes per runtime and package,
+three similar release slots need about 376 MiB plus filesystem overhead,
+separate from the 256 MiB state budget. Measure the approved host
+workload against its own capacity and reserve before activation.
 
 In the disposable test, the two status subprocesses received neither the
 device descriptor nor its activation variables. A compatible rollback
 retained the receiver identity and both sender and viewer revocations.
 An incompatible configuration, an occupied admin port and exhausted crash
-retries each left the units blocked. The masks held through a system
-manager re-exec with the synthetic mapping still recorded and a competing
-unprivileged bind refused. This run exercised manager re-exec. A full
-kernel reboot remains unverified.
+retries each left the units blocked. The masks also held through a system
+manager re-exec.
+
+The same job exercised three separate Linux kernel boots in a QEMU guest
+with no network interface and the same guest disks and firmware state.
+After staging, the enabled socket started the packaged receiver on
+demand with the dedicated state filesystem mounted. The next boot
+kept both units inactive and masked, with no socket enablement link or
+listener on either port. A loopback connection to the synthetic mapping's
+recorded target failed, and an unprivileged process could not bind the
+device port. Each guest phase powered off cleanly and QEMU exited
+successfully. Setup, socket activation and persistent withdrawal took
+332, 129 and 118 seconds respectively under software emulation.
 
 For a disposable walkthrough, stage twice and confirm that both units stay
 masked with both ports closed. Activate the socket and check the service

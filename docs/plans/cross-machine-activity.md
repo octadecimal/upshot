@@ -252,7 +252,8 @@ Rules:
 Added [systemd units and a staging procedure](../receiver-systemd.md)
 for the packaged private receiver. A disposable Ubuntu check exercises
 socket activation, subprocess descriptor isolation, resource bounds,
-withdrawal and rollback with synthetic senders and viewers.
+withdrawal and rollback with synthetic senders and viewers. A networkless
+guest test verifies activation and persistent withdrawal across cold boots.
 
 Rules:
 
