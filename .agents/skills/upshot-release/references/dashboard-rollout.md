@@ -199,7 +199,7 @@ installed and running builds, health and reason. Mark the operation
 `pending` before dispatch or cutover. Reconcile the actual package,
 process, startup, access and state when a pending operation might have
 run. Verify completion or finish an authorized recovery when evidence
-permits. Leave an unresolved cutover pending and stop. Do not resend it.
+permits. Leave an unresolved operation pending and stop. Do not resend it.
 Release only a lease still owned after recording the result or stopping
 point. With lost ownership or a read-only limit, keep the report in the
 current session and make no further rollout writes.
@@ -257,5 +257,5 @@ from installation refresh and downstream work.
 
 On retry, repeat the host, authority, trust and lease gates as applicable.
 Reconcile pending operations and verify the prerequisites for outstanding
-work. Never repeat a healthy success, dispatch an unresolved cutover again,
+work. Never repeat a healthy success, dispatch an unresolved operation again,
 retag or republish.
