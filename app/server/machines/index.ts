@@ -15,6 +15,7 @@ import { envelope, label, opening, origin, paths, REPORT_CONSENT, selection } fr
 export { Receiver, Sender, MachineStore, peerId };
 export { activityHealth } from "./sender.ts";
 export { publishQuotaWindow, type QuotaWindowSelection } from "./quota-source.ts";
+export { publishOpenQuestions } from "./open-questions.ts";
 export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
 export { type ReceiverProject, resetOutstanding, revisionOf, SharingConflict, SharingUnavailable, summaryEligible, summarySource } from "./state.ts";
 export { SummaryEndpointUnavailable, type Transport } from "./transport.ts";

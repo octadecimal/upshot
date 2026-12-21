@@ -829,6 +829,13 @@ Each approval selects one source, pool and window and requires a successful
 observation after approval. An unreported reset remains unknown, with the
 24-hour limit measured from the observation. Receiver quota is for viewing.
 
+With its separate approval, the question feed shares the open questions
+from one project on one reporting PC. Question text and detail can contain
+sensitive information. The source PC label tells viewers where to return
+to the conversation. Answers and replies stay on that PC. A successful
+read replaces the whole open set, including when the last question closes.
+A failed read keeps the original expiry.
+
 ### Optional plan summaries on the private receiver
 
 On the source PC, open **Settings → Machines** and choose **Allow plan

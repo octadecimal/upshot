@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { machineLabel } from "./machines.ts";
 import { summaryPlans } from "./plan-summary.ts";
-import { countSchema, hashSchema, providerSchema } from "./values.ts";
+import { countSchema, hashSchema, providerSchema, textSchema } from "./values.ts";
 
 export const WORKSPACE_VERSION = 1;
 export const WORKSPACE_PATH = "/api/receiver/workspace";
@@ -23,8 +23,16 @@ export const snapshotScope = z.discriminatedUnion("feed", [
 ]);
 export type SnapshotScope = z.infer<typeof snapshotScope>;
 
-const question = z.strictObject({ id: hashSchema, text: z.string().trim().min(1).max(512), deadline: countSchema.nullable() });
-const questions = z.array(question).max(32).refine(rows => new Set(rows.map(row => row.id)).size === rows.length);
+export const WORKSPACE_QUESTION_LIMIT = 32;
+export const WORKSPACE_QUESTION_TEXT_LIMIT = 512;
+const plainText = textSchema(WORKSPACE_QUESTION_TEXT_LIMIT).refine(text => !/\p{Bidi_Control}/u.test(text));
+export const workspaceQuestion = z.strictObject({
+  id: hashSchema, text: plainText, deadline: countSchema.nullable(),
+  detail: plainText.optional(), askedAt: countSchema.optional(), revision: z.int().positive().optional(),
+  plan: summaryPlans.element.shape.key.optional(), slice: summaryPlans.element.shape.slices.element.shape.id.optional(),
+}).refine(row => row.slice === undefined || row.plan !== undefined);
+const questions = z.array(workspaceQuestion).max(WORKSPACE_QUESTION_LIMIT)
+  .refine(rows => new Set(rows.map(row => row.id)).size === rows.length);
 const reading = z.strictObject({
   provider: providerSchema, remainingPercent: z.number().min(0).max(100),
   resetAt: countSchema.max(Date.UTC(9999, 0)).nullable(),
