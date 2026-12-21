@@ -173,7 +173,8 @@ export class LiveData {
           const workspace = currentData().workspace;
           if (workspace) {
             const visible = new Set(event.visible);
-            show({ workspace: { ...workspace, snapshots: workspace.snapshots.filter(row => visible.has(snapshotViewKey(row))) } });
+            const snapshots = workspace.snapshots.filter(row => visible.has(snapshotViewKey(row)));
+            show({ workspace: this.#expireWorkspace({ ...workspace, snapshots }) });
           }
           void this.#readWorkspace(attempt, this.#source.workspace);
         }

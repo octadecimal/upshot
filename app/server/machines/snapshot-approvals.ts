@@ -23,11 +23,13 @@ interface Options {
   quotaChoices?: (peer: Peer) => QuotaChoices;
 }
 
+class SnapshotCapacity extends Error {}
+
 function rows(state: State) { return state.snapshots?.rows ?? []; }
 
 function add(state: State, peer: string, offer: SnapshotOffer): SnapshotRecord {
   state.snapshots ??= { version: 1, rows: [] };
-  if (state.snapshots.rows.length >= SNAPSHOT_RECORD_LIMIT) throw new Error("The approval record limit is full. Remove obsolete machine relationships.");
+  if (state.snapshots.rows.length >= SNAPSHOT_RECORD_LIMIT) throw new SnapshotCapacity("The approval record limit is full. Remove obsolete machine relationships.");
   const row: SnapshotRecord = { peer, offer, selection: null, confirmed: null, retained: [], retired: null };
   state.snapshots.rows.push(row);
   return row;
@@ -182,7 +184,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
   }
 
   #checkCapacity(state: State) {
-    if (rows(state).filter(row => !row.retired).length >= SNAPSHOT_SCOPES) throw new Error("Withdraw an existing snapshot permission before adding another.");
+    if (rows(state).filter(row => !row.retired).length >= SNAPSHOT_SCOPES) throw new SnapshotCapacity("Withdraw an existing snapshot permission before adding another.");
   }
 
   #hasQuota(peer: Peer, target: { pool: string; window: string }) {
@@ -350,7 +352,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
       if (selection?.scope.generation === confirmation) this.receiveConfirmation(peer, id, selection);
       return { kind: "selection", id, selection };
     } catch (error) {
-      if (error instanceof SharingConflict) return { kind: "ignored", id };
+      if (error instanceof SharingConflict || error instanceof SnapshotCapacity) return { kind: "ignored", id };
       throw error;
     }
   }

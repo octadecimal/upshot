@@ -5,7 +5,7 @@ import { ConnectionProblem, type Reason, signOut } from "../../client/connection
 import { LiveData } from "../../client/data/live.ts";
 import { SavedData } from "../../client/data/saved.ts";
 import { clear, currentData } from "../../client/data/store.ts";
-import type { SavedSnapshot, WorkspaceView } from "../../shared/receiver-workspace.ts";
+import { type SavedSnapshot, snapshotViewKey, type WorkspaceView } from "../../shared/receiver-workspace.ts";
 import type { Section, StreamEvent } from "../../shared/sections.ts";
 
 const START = Date.parse("2026-12-19T12:00:00.000Z");
@@ -161,6 +161,29 @@ async function goLive(page: Page, sections: readonly Section[] = [overview(1, 1)
   await page.settle();
   assert.equal(stream(), "live");
 }
+
+test("a visibility notice clears the last removed feed immediately while an empty successful copy stays visible", async context => {
+  const stamp = { source: "Desktop", lastRead: START, expiresAt: START + MINUTE, refresh: "ok" as const };
+  const questions = { ...stamp, kind: "questions", project: ATLAS, questions: [] } satisfies SavedSnapshot;
+  const quota = { ...stamp, kind: "quota", pool: ATLAS, window: "week",
+    reading: { provider: "codex", remainingPercent: 60, resetAt: null } } satisfies SavedSnapshot;
+  const initial: WorkspaceView = { now: START, availability: { plans: "off", questions: "last-known", quota: "last-known" }, snapshots: [questions, quota] };
+  const pending = Promise.withResolvers<WorkspaceView>();
+  const read = context.mock.fn(() => pending.promise);
+  read.mock.mockImplementationOnce(() => Promise.resolve(initial));
+  const page = openPage(context, { workspace: read });
+  page.live.start();
+  await goLive(page);
+  assert.deepEqual(currentData().workspace, initial);
+  page.latest().send({ event: "workspace", visible: [snapshotViewKey(questions)] });
+  await page.settle();
+  assert.equal(read.mock.callCount(), 2);
+  assert.deepEqual(currentData().workspace?.snapshots, [questions]);
+  assert.deepEqual(currentData().workspace?.availability, { plans: "off", questions: "last-known", quota: "unknown" });
+  pending.resolve({ ...initial, snapshots: [questions], availability: { ...initial.availability, quota: "off" } });
+  await page.settle();
+  assert.equal(currentData().workspace?.availability.quota, "off");
+});
 
 test("the page shows a set only when all of it is there, and then each change", async (context) => {
   const page = openPage(context);
