@@ -10,6 +10,7 @@ import { pairedDevices, phoneQuota, timelineQuota } from "./quota.ts";
 import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
 
 export type { DemoReader } from "./project.ts";
+export { buildReceiverDemo, RECEIVER_DEMOS, receiverDemoOf, receiverDemoWorkspace, type ReceiverDemo } from "./receiver.ts";
 
 /**
  * What the demo can show. `busy` is the phone study, `quiet` is its day on which nothing needs the person,

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { buildDemo, type DemoScenario } from "../../demo/index.ts";
+import { buildDemo, buildReceiverDemo, type DemoScenario, type ReceiverDemo } from "../../demo/index.ts";
 import { isSameSource } from "../../shared/plan.ts";
 import { readPlanSet } from "../builder/index.ts";
 import { openDatabase } from "../database/index.ts";
@@ -17,11 +17,13 @@ export interface DemoCoreOptions {
   version: string;
   runId?: string;
   scenario?: DemoScenario;
+  receiverDemo?: ReceiverDemo;
 }
 
 /** The same as `openDataCore`, over invented data whose clock stands still. */
-export function openDemoCore({ home, build, version, runId = randomUUID(), scenario = "combined" }: DemoCoreOptions): DataCore {
-  const demo = buildDemo(scenario, { content: readPlan, set: readPlanSet });
+export function openDemoCore({ home, build, version, runId = randomUUID(), scenario = "combined", receiverDemo }: DemoCoreOptions): DataCore {
+  const reader = { content: readPlan, set: readPlanSet };
+  const demo = receiverDemo === undefined ? buildDemo(scenario, reader) : buildReceiverDemo(receiverDemo, reader);
   let now = demo.now - STALE_FOR;
   const sections = new SectionStore(() => now);
   for (const content of demo.sections) sections.set(content);
@@ -34,6 +36,7 @@ export function openDemoCore({ home, build, version, runId = randomUUID(), scena
   return {
     home,
     isDemo: true,
+    ...(receiverDemo === undefined ? {} : { receiverDemo }),
     sections,
     database,
     plan: (projectId, plan, source) => demo.documents.find((one) => one.projectId === projectId && one.plan === plan && isSameSource(one.source, source)) ?? null,

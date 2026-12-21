@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 
+import { RECEIVER_DEMOS, receiverDemoOf, type ReceiverDemo } from "../../demo/index.ts";
 import { createDemoHome, isDemoHome, removeDemoHome } from "../../server/demo-home/index.ts";
 import { takeLock } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
@@ -17,27 +18,34 @@ const LOOK_AGAIN = 100;
  * over invented data, in a temporary home folder that goes away when the server stops. It runs beside the person's own.
  */
 export const demoCommand: Command = (args, context) => {
-  switch (args.join(" ")) {
-    case "": case "--no-open": return open(args, context);
-    case "status": return status(context);
-    case "stop": return stop(context);
+  const selectors = args.filter(word => word.startsWith("--receiver="));
+  const receiver = receiverDemoOf(selectors[0]?.slice("--receiver=".length) ?? "");
+  if (selectors.length > 1 || (selectors.length === 1 && receiver === undefined)) {
+    return Promise.resolve(failed(`Choose --receiver=CASE with --demo. Cases are ${RECEIVER_DEMOS.join(", ")}.`, 2));
+  }
+  const rest = args.filter(word => !word.startsWith("--receiver="));
+  const marker = receiver === undefined ? DEMO_HOME : `${DEMO_HOME}-receiver-${receiver}`;
+  switch (rest.join(" ")) {
+    case "": case "--no-open": return open(rest, context, marker, receiver);
+    case "status": return status(context, marker);
+    case "stop": return stop(context, marker);
     default: return null;
   }
 };
 
-async function open(args: readonly string[], context: CommandContext): Promise<CommandResult> {
-  const home = demoHome(context) ?? createDemoHome();
-  openPrivateFolder(context.home, { create: true }).write(DEMO_HOME, home);
+async function open(args: readonly string[], context: CommandContext, marker: string, receiver: ReceiverDemo | undefined): Promise<CommandResult> {
+  const home = demoHome(context, marker) ?? createDemoHome(receiver);
+  openPrivateFolder(context.home, { create: true }).write(marker, home);
   return inDemo(args, context, home);
 }
 
-async function status(context: CommandContext): Promise<CommandResult> {
-  const home = demoHome(context);
+async function status(context: CommandContext, marker: string): Promise<CommandResult> {
+  const home = demoHome(context, marker);
   return home === null ? succeeded(NOT_RUNNING) : inDemo(["status"], context, home);
 }
 
-async function stop(context: CommandContext): Promise<CommandResult> {
-  const home = demoHome(context);
+async function stop(context: CommandContext, marker: string): Promise<CommandResult> {
+  const home = demoHome(context, marker);
   if (home === null) return succeeded(NOT_RUNNING);
   const release = takeLock(openPrivateFolder(home, { create: true }));
   if (release !== null) {
@@ -63,7 +71,7 @@ async function inDemo(args: readonly string[], context: CommandContext, home: st
 }
 
 /** The home folder of the demo that was started last, while it is there. */
-function demoHome({ home }: CommandContext): string | null {
-  const saved = openPrivateFolder(home, { create: false })?.read(DEMO_HOME) ?? null;
+function demoHome({ home }: CommandContext, marker: string): string | null {
+  const saved = openPrivateFolder(home, { create: false })?.read(marker) ?? null;
   return saved !== null && isDemoHome(saved) ? saved : null;
 }

@@ -27,7 +27,7 @@ interface Open {
  * `GET /api/events`: the current state, then each change to it. There is no replay. A page that lost its stream
  * opens another and gets the current state again.
  */
-export function openEvents({ data, log, stop, run, build }: Context): Area {
+export function openEvents({ data, log, stop, run, build }: Context): Area & { disconnect: () => void } {
   const streams = new Set<Open>();
   let heartbeat: NodeJS.Timeout | null = null;
   // Every stream gets the same words, so each section is written as text once.
@@ -75,6 +75,7 @@ export function openEvents({ data, log, stop, run, build }: Context): Area {
   };
 
   return {
+    disconnect: () => { for (const open of streams) void open.close(); },
     routes: [
       route({
         method: "GET", path: "/api/events", audience: "pc-and-phone", body: noBody,

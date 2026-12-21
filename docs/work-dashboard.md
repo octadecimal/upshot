@@ -47,6 +47,13 @@ See the [Timeline, Board and Insights](../README.md#see-whats-happening).
 Try `upshot dashboard --demo` to explore invented projects on a separate server.
 Run `upshot dashboard --demo stop` to remove that session.
 
+Choose a receiver example with `node tools/upshot.mjs dashboard serve --demo --receiver=live`.
+Open the printed link or visit `/demo` on that demo server for a fresh sign-in.
+The examples are `live` (both PCs reporting), `sleep` (one saved question),
+`sleep-empty` (no open questions), `sleep-expired` (the question snapshot expired),
+`lost` (disconnects after loading), and `off` (sharing disabled).
+Stop a receiver example with `upshot dashboard --demo --receiver=CASE stop`.
+
 ## Register a project
 
 Registration and removal require an explicit request in chat. Resolve the
