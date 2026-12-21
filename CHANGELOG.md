@@ -2,6 +2,16 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [4.2.1] - 2026-12-20
+
+### Fixed
+
+- **Feasibility evidence (#307).** Carry recommendations and open choices from brainstorming into planning and review. Compare replacements against the validated default and verify functionality, design fidelity and product quality separately.
+
+### Documentation
+
+- **End-to-end test selection (#314).** Choose local browser journeys based on the change and preserve full CI coverage.
+
 ## [4.2.0] - 2026-12-20
 
 ### Added
