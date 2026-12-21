@@ -1,6 +1,6 @@
 {
   "name": "upshot",
-  "version": "4.3.0",
+  "version": "4.3.1",
   "description": "Upshot plan tools: check, status, and ready queries over a repository's plans.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "bin": {

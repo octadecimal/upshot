@@ -1,7 +1,7 @@
 {
   "snapshot": {
     "version": 1,
-    "upshotVersion": "4.3.0",
+    "upshotVersion": "4.3.1",
     "observedAt": "2026-12-19T12:00:00.000Z",
     "projects": [
       {
@@ -782,7 +782,7 @@
   },
   "overlay": {
     "version": 1,
-    "upshotVersion": "4.3.0",
+    "upshotVersion": "4.3.1",
     "observedAt": "2026-12-19T12:00:00.000Z",
     "projects": [
       {

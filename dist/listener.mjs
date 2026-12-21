@@ -4853,6 +4853,10 @@ var RejectedCheckout = class extends Error {};
 function waitingOnWorkers(item) {
 	return item.blockedOnThreadWait === true || item.pendingBackgroundTasks?.some((task) => task.kind === "subagent") === true;
 }
+function monitorOnlyWait(item) {
+	const tasks = item.pendingBackgroundTasks;
+	return item.status === "waiting" && !item.activeRunId && item.blockedOnThreadWait !== true && tasks !== void 0 && tasks.length > 0 && tasks.every((task) => task.kind === "monitor");
+}
 async function showThread(cli, target, { item, local, parent }, signal, now) {
 	const result = await read(cli, { show: item.threadId }, signal);
 	const { thread, environmentId = local } = detail.parse(result.data);
@@ -4860,6 +4864,7 @@ async function showThread(cli, target, { item, local, parent }, signal, now) {
 	if ((thread.environmentId ?? local) !== local || foreignDelegation(thread, local) !== crossEnvironmentParent || crossEnvironmentParent && (thread.environmentId !== local || thread.delegatedFrom?.threadId !== item.delegatedFrom?.threadId || thread.delegatedFrom?.environmentId !== item.delegatedFrom?.environmentId)) throw new Error("Different environment.");
 	if (local !== result.local || environmentId !== local || thread.projectId !== item.projectId || thread.threadId !== item.threadId) throw new Error("Unrelated thread.");
 	if (inactive.has(thread.status) && thread.activeRunId === null) return null;
+	if (!parent && item.latestRunId !== null && item.latestRunId === thread.latestRunId && monitorOnlyWait(item) && monitorOnlyWait(thread)) return null;
 	if (!active.has(thread.status) || !thread.activeRunId || thread.latestRunId !== thread.activeRunId || item.activeRunId && item.activeRunId !== thread.activeRunId || thread.latestRunId !== item.latestRunId) throw new Error("Unconfirmed run.");
 	if (thread.status === "waiting" && (parent || !thread.pendingBackgroundTasks || waitingOnWorkers(item) || waitingOnWorkers(thread))) return null;
 	const path = thread.worktreePath ?? target.root;
