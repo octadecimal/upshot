@@ -1,6 +1,6 @@
 # Cross-machine activity
 
-**Status:** proposed
+**Status:** complete
 
 Requested Dec 20, 2026. Merging this plan authorizes no build, host
 changes or deployment.
@@ -38,6 +38,31 @@ running local T3 environment. Its samples alone cannot bind a slice.
 6. Include setting up the existing shared VPS. Use a dedicated service
    account, resource limits and private Tailscale access. Check capacity
    at peak load before deployment (user, Dec 20, 2026).
+7. Publish the original work reference and verified binding per attempt.
+   Follow-up runs get new attempts. Use exact T3 run evidence for attribution
+   and deduplication. An expired binding labels only a matching current
+   sample, keeps its original time and phase, and respects the owning run's
+   reset without renewing the assignment ([#302]).
+8. Build reports from local evidence under an active project grant. Send
+   only allowed fields and use receiver-issued project correlation keys.
+   Bind grants to both registration generations and the matching origin.
+   Require both local T3 consent and project sharing consent for verified
+   T3 evidence. Keep received reports out of local evidence ([#302], [#303]).
+9. Use authenticated, write-only machine publishing routes. Keep reports,
+   sessions and sender correlation keys in memory, and scope receiver
+   correlations to a project generation. Commit revocations offline and
+   notify pinned peers on contact. Reset restored installations offline
+   before use ([#303]).
+10. Keep PC administration on the authenticated local owner session and VPS
+    administration on a verified SSH loopback forward. Separate command,
+    sender, viewer and owner authentication. Return pairing codes in direct,
+    non-cacheable responses and clear them when the interaction ends
+    ([#306], [#311]).
+
+[#302]: https://github.com/octadecimal/upshot/pull/302
+[#303]: https://github.com/octadecimal/upshot/pull/303
+[#306]: https://github.com/octadecimal/upshot/pull/306
+[#311]: https://github.com/octadecimal/upshot/pull/311
 
 ## Proposed approach
 
