@@ -324,9 +324,11 @@ documented state compatibility before unmasking. Keep Serve withdrawn
 during guarded startup, when the receiver reads and validates current
 state. If the build cannot open the state, keep access offline until you
 select a compatible build or complete the explicit offline reset and
-fresh pairing. Never restore an older state snapshot. After a compatible
-rollback check identity continuity, revoked access and effective limits
-before considering Serve activation again.
+fresh pairing. Older builds with strict state readers can reject saved
+plan-summary fields. Keep Serve withdrawn in that case too. Never restore
+an older state snapshot. After a compatible rollback check identity
+continuity, revoked access and effective limits before considering Serve
+activation again.
 
 For removal, keep the masks while deleting the inactive vendor units
 and package files you installed. Reload systemd and verify the ports
