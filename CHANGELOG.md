@@ -18,7 +18,7 @@ All notable changes to Upshot are documented in this file.
 
 ### Documentation
 
-- **Build and plan records (#297, #298, #299, #301).** Record the Timeline queue, activity freshness, and cross-machine activity work.
+- **Build and plan records (#297, #298, #299, #301, #313).** Record the Timeline queue and activity freshness, and mark all eight cross-machine activity slices complete.
 
 ## [4.1.0] - 2026-12-20
 
