@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServer, request } from "node:http";
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { run } from "../../cli/index.ts";
@@ -11,11 +13,13 @@ import { openIdentity } from "../../server/identity/index.ts";
 import { readRecord, RECEIVER_FILE, writeRecord } from "../../server/instance/index.ts";
 import { startServer } from "../../server/listener/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
-import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender } from "../../server/machines/index.ts";
+import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender, SummaryEndpointUnavailable, type Transport } from "../../server/machines/index.ts";
+import { readSummary } from "../../server/machines/summary-source.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
+import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { type Section, streamEventSchema } from "../../shared/sections.ts";
 import { build, newHome } from "./fixtures.ts";
@@ -104,6 +108,11 @@ test("a receiver refuses PC records without changing mode or inspecting Tailscal
 
 test("a private receiver keeps viewer, sender and command access separate and merges two consented installations", async t => {
   const home = newHome();
+  let clock = Date.now();
+  const firstClock = clock;
+  const firstTick = performance.now();
+  const now = () => clock;
+  const tick = () => firstTick + clock - firstClock;
   const bind = createServer();
   await new Promise<void>(resolve => { bind.listen(0, "127.0.0.1", resolve); });
   const addr = bind.address();
@@ -141,7 +150,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
       return response.json();
     },
   };
-  const options = { home, built: build, adminPort, devicePort: 800, network, socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
+  const options = { home, built: build, adminPort, devicePort: 800, network, now, tick,
+    socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
   site = await startReceiver(options);
   t.after(() => site.stop());
   await assert.rejects(startReceiver(options), /launcher/);
@@ -221,22 +231,72 @@ test("a private receiver keeps viewer, sender and command access separate and me
   }
   const receiverIdentity = (await status()).machines.identity;
   assert.ok(receiverIdentity);
+  const persisted = new MachineStore(home);
+  const privateMarker = "seeded-confidential-summary-fields";
   let pauseDesktop: (() => Promise<void>) | undefined;
+  let oldReceiver = true;
+  let onDesktopUpdate: (() => Promise<void>) | undefined;
+  let desktopReadPending = false;
+  let summaryReads = 0;
+  let desktopCoverage: "available" | "unavailable" = "available";
+  let desktopSlices = ["1"];
+  let desktopOversized = false;
+  let dropLaptopSummary = false;
+  let laptopContacts = 0;
   const senders = ["Desktop", "Laptop"].map(name => {
     const senderHome = newHome();
     const key = openIdentity(openPrivateFolder(senderHome, { create: true }));
     const store = new MachineStore(senderHome);
-    const sender = new Sender(store, key, async (_origin, url, payload) => {
+    const transport: Transport = async (_origin, url, payload) => {
+      if (url === paths.hello) assert.doesNotMatch(JSON.stringify(payload), /"summary"/);
+      assert.equal(JSON.stringify(payload).includes(privateMarker), false);
+      if (oldReceiver && url === paths.summaryHello) throw new SummaryEndpointUnavailable();
+      if (name === "Laptop" && url === paths.summaryHello) {
+        laptopContacts++;
+        if (dropLaptopSummary) throw new Error("The fixture is offline.");
+      }
       if (name === "Desktop" && url === paths.exchange) await pauseDesktop?.();
+      if (name === "Desktop" && url === paths.summaryExchange && desktopReadPending) {
+        desktopReadPending = false;
+        await onDesktopUpdate?.();
+      }
       const answer = await site.device.inject({ method: "POST", url, headers: { ...headers, "content-type": "application/json" }, payload: JSON.stringify(payload) });
       if (answer.statusCode !== 200) throw new Error("Receiver refused the message");
       return answer.json();
-    }, Date.now);
+    };
+    const sender = new Sender(store, key, transport, now, undefined, undefined, id => {
+      summaryReads++;
+      if (name === "Laptop") return readSummary(senderHome, id, now);
+      desktopReadPending = true;
+      if (desktopCoverage === "unavailable") return { coverage: "unavailable", readAt: now() };
+      const plans: Extract<SummarySnapshot, { coverage: "available" }>["plans"] = [{
+        key: "atlas", state: "active",
+        slices: desktopSlices.map(id => ({ id, state: "in progress" })),
+      }];
+      if (desktopOversized) {
+        for (let i = 0; i < 127; i++) {
+          plans.push({ key: "a".repeat(120) + String(i), state: "active",
+            slices: Array.from({ length: 4 }, (_, n) => ({ id: "s".repeat(60) + String(n), state: "in progress" })) });
+        }
+      }
+      return { coverage: "available", readAt: now(), plans, revision: createHash("sha256").update(JSON.stringify(plans)).digest("hex") };
+    });
     t.after(() => sender.close());
-    runGitText(senderHome, ["init"]);
+    runGitText(senderHome, ["init", "-b", "main"]);
     runGitText(senderHome, ["config", "remote.origin.url", "https://code.example.test/Team/Atlas"]);
+    if (name === "Laptop") {
+      mkdirSync(join(senderHome, "docs", "plans"), { recursive: true });
+      writeFileSync(join(senderHome, "docs", "plans.md"), "# Planning index\n\n| Document | Read when |\n| --- | --- |\n"
+        + `| [${privateMarker}](plans/laptop-only.md) | ${privateMarker} |\n`);
+      writeFileSync(join(senderHome, "docs", "plans", "laptop-only.md"),
+        `# ${privateMarker}\n\n**Status:** active\n\n[Planning index](../plans.md)\n\n**Goal** ${privateMarker}\n\n## Slices\n\n`
+        + `### Slice 2: ${privateMarker}\n\n- **Status:** merged in #514\n\n**Outcome** ${privateMarker}\n`);
+      runGitText(senderHome, ["add", "docs"]);
+      runGitText(senderHome, ["-c", "user.name=Fixture", "-c", "user.email=test@example.test", "commit", "-m", privateMarker]);
+      runGitText(senderHome, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    }
     const project = openRegistry(senderHome).register(senderHome);
-    return { sender, key, project, name, store };
+    return { sender, key, project, name, store, transport };
   });
   for (const { sender, name } of senders) {
     const { code } = await command({ action: "invite", label: "Private VPS" });
@@ -247,28 +307,33 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const addition = { action: "project-add", label: "Atlas", fingerprint, senders: senders.map(({ key }) => peerId(key.publicKey)) };
   const { project } = await command(addition);
   assert.ok(project);
-  const grants = await Promise.all(senders.map(async ({ sender, project: source, store }) => {
+  // One poll can use separate 10-second exchanges for the peer and the grant.
+  const waitForExchange = async <Result>(description: string, observe: () => Promise<Result>) =>
+    t.waitFor(observe, { timeout: 25_000 }).catch((cause: unknown) => {
+      throw new Error("Did not complete " + description, { cause });
+    });
+  const grants = await Promise.all(senders.map(async ({ sender, project: source, store, key, transport }) => {
     const grant = sender.offer(receiverIdentity, source.id, fingerprint);
-    await t.waitFor(async () => { assert.equal(await sender.poll(), true); }, { timeout: 8000 });
+    await waitForExchange("the project offer", async () => { assert.equal(await sender.poll(), true); });
     assert.match((await command({ action: "approve", grant, project, fingerprint: "0".repeat(64), consentVersion: REPORT_CONSENT })).error ?? "", /matching fingerprint/);
     assert.equal((await command({ action: "approve", grant, project, fingerprint, consentVersion: REPORT_CONSENT })).error, undefined);
-    await t.waitFor(async () => {
+    await waitForExchange("the approved grant check", async () => {
       await sender.poll();
       assert.ok(store.read().grants.some(one => one.id === grant && one.approval !== null),
         "The sender received the receiver's grant approval");
-    }, { timeout: 8000 });
-    return { sender, grant };
+    });
+    return { sender, grant, store, key, transport };
   }));
   const send = (index: number, kind: "worker" | "coordinator" | "sample" = "worker") => {
     const entry = grants[index];
     assert.ok(entry);
-    return entry.sender.sendReport(entry.grant, report(entry.grant, index, kind));
+    return entry.sender.sendReport(entry.grant, report(entry.grant, index, kind, now()));
   };
   // Like the scheduled sender, retry a missed delivery with fresh evidence.
-  const publish = (...args: Parameters<typeof send>) => t.waitFor(async () => {
+  const publish = (...args: Parameters<typeof send>) => waitForExchange("the activity report", async () => {
     assert.equal(await send(...args), true);
     return true;
-  }, { timeout: 8000 });
+  });
   const active = async () => {
     const { sections, ended, close } = await readStream(site, token);
     close();
@@ -277,11 +342,143 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.equal(overview?.name, "overview");
     const row = sections.find(section => section.name === `project:${project}`);
     assert.ok(row && "tasks" in row.data);
-    return { count: overview.data.activeCount, tasks: row.data.tasks, sources: row.data.sharing?.sources };
+    return { count: overview.data.activeCount, tasks: row.data.tasks, sources: row.data.sharing?.sources,
+      summary: "summary" in row.data ? row.data.summary : undefined };
   };
   assert.deepEqual((await active()).count, { coverage: "incomplete", verified: 0 });
+  assert.deepEqual((await active()).summary, { coverage: "off", source: null, lastRead: null, expiresAt: null, plans: [] });
   assert.deepEqual(await Promise.all([publish(0), publish(1)]), [true, true]);
   assert.deepEqual((await active()).count, { coverage: "complete", verified: 2 });
+  const [desktopGrant, laptopGrant] = grants;
+  assert.ok(desktopGrant && laptopGrant);
+  const select = (grant: string, previous: string | null = null) =>
+    command({ action: "summary-select", project, grant, previous, consentVersion: SUMMARY_CONSENT });
+  assert.match((await select(desktopGrant.grant)).error ?? "", /current plan summary consent/);
+  desktopGrant.sender.summaryConsent(desktopGrant.grant, true);
+  await desktopGrant.sender.pollSummaries();
+  assert.equal(desktopGrant.sender.summaryStatus(desktopGrant.grant), "update-required");
+  assert.equal(summaryReads, 0);
+  assert.equal(await publish(0), true, "a legacy receiver can still receive v1 activity");
+  oldReceiver = false;
+  desktopGrant.store.change(state => {
+    const permission = state.grants.find(one => one.id === desktopGrant.grant)?.summaryPermission;
+    assert.ok(permission);
+    delete permission.consentVersion;
+  });
+  await desktopGrant.sender.pollSummaries();
+  assert.equal(desktopGrant.sender.summaryStatus(desktopGrant.grant), "consent-required");
+  assert.equal(summaryReads, 0);
+  assert.equal(await publish(0), true);
+  desktopGrant.sender.summaryConsent(desktopGrant.grant, true);
+  laptopGrant.sender.summaryConsent(laptopGrant.grant, true);
+  await Promise.all(grants.map(one => one.sender.pollSummaries()));
+  assert.equal(summaryReads, 0, "an offer cannot read a tree before the receiver selects it");
+  const picks = await Promise.all([select(desktopGrant.grant), select(laptopGrant.grant)]);
+  const pick = picks.findIndex(one => one.error === undefined);
+  assert.notEqual(pick, -1);
+  assert.equal(picks.filter(one => one.error === undefined).length, 1);
+  const selection = async () => (await status()).projects.find(one => one.id === project)?.summarySource?.generation;
+  if (pick === 1) {
+    const previous = await selection();
+    assert.ok(previous);
+    assert.equal((await select(desktopGrant.grant, previous)).error, undefined);
+  }
+  await desktopGrant.sender.pollSummaries();
+  const firstSummary = (await active()).summary;
+  assert.deepEqual(firstSummary?.plans.map(plan => plan.key), ["atlas"]);
+  assert.equal(firstSummary.lastRead, clock);
+  assert.equal(firstSummary.expiresAt, clock + 60_000);
+  const oldConsent = await selection();
+  assert.ok(oldConsent);
+  persisted.change(state => {
+    const source = state.receiverProjects?.find(one => one.id === project)?.summarySource;
+    assert.ok(source);
+    delete source.consentVersion;
+  });
+  await desktopGrant.sender.pollSummaries();
+  assert.equal(desktopGrant.sender.summaryStatus(desktopGrant.grant), "consent-required");
+  assert.equal((await active()).summary?.coverage, "consent-required");
+  assert.equal((await active()).count.verified, 2);
+  assert.equal((await select(desktopGrant.grant, oldConsent)).error, undefined);
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  const renewed = (await active()).summary;
+  assert.equal(renewed?.coverage, "available");
+  const previous = await selection();
+  assert.ok(previous);
+  clock += 20_000;
+  onDesktopUpdate = () => Promise.reject(new Error("Synthetic dropped summary"));
+  await desktopGrant.sender.pollSummaries();
+  onDesktopUpdate = undefined;
+  assert.equal((await active()).summary?.expiresAt, renewed.expiresAt);
+  clock += 20_000;
+  desktopSlices = [];
+  await desktopGrant.sender.pollSummaries();
+  assert.deepEqual((await active()).summary?.plans[0]?.slices, []);
+  assert.equal((await active()).summary?.expiresAt, clock + 60_000);
+  clock += 20_000;
+  desktopCoverage = "unavailable";
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "unavailable");
+  assert.equal((await active()).summary?.lastRead, clock - 20_000);
+  clock += 20_000;
+  desktopCoverage = "available";
+  desktopSlices = ["1"];
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.plans[0]?.slices[0]?.id, "1");
+  clock += 60_000;
+  await Promise.all([publish(0), publish(1)]);
+  assert.equal((await active()).summary?.coverage, "stale");
+  assert.equal((await active()).count.verified, 2);
+  clock++;
+  desktopOversized = true;
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "unavailable");
+  desktopOversized = false;
+  clock++;
+  const summaryArrived = Promise.withResolvers<undefined>();
+  const resumeSummary = Promise.withResolvers<undefined>();
+  onDesktopUpdate = () => {
+    summaryArrived.resolve(undefined);
+    return resumeSummary.promise;
+  };
+  const delayedSummary = desktopGrant.sender.pollSummaries();
+  await summaryArrived.promise;
+  try {
+    assert.equal((await select(laptopGrant.grant, previous)).error, undefined);
+    assert.deepEqual((await active()).summary?.plans, []);
+    await laptopGrant.sender.pollSummaries();
+    assert.deepEqual((await active()).summary?.plans.map(plan => plan.key), ["laptop-only"]);
+  } finally {
+    onDesktopUpdate = undefined;
+    resumeSummary.resolve(undefined);
+    await delayedSummary;
+  }
+  assert.deepEqual((await active()).summary?.plans.map(plan => plan.key), ["laptop-only"]);
+  assert.equal(JSON.stringify(await active()).includes(privateMarker), false);
+  assert.doesNotMatch(readFileSync(privateDir.file("machines.json"), "utf8"), /laptop-only|"plans"/);
+  assert.equal(readFileSync(privateDir.file("server.log"), "utf8").includes(privateMarker), false);
+  dropLaptopSummary = true;
+  laptopGrant.sender.summaryConsent(laptopGrant.grant, false);
+  await laptopGrant.sender.pollSummaries();
+  assert.equal(laptopGrant.sender.summaryStatus(laptopGrant.grant), "withdrawal-pending");
+  assert.equal((await active()).summary?.coverage, "available");
+  dropLaptopSummary = false;
+  const resumed = new Sender(laptopGrant.store, laptopGrant.key, laptopGrant.transport, now);
+  try {
+    await resumed.pollSummaries();
+    assert.equal(resumed.summaryStatus(laptopGrant.grant), "off");
+    const acknowledgedCalls = laptopContacts;
+    await resumed.pollSummaries();
+    await laptopGrant.sender.pollSummaries();
+    assert.equal(laptopContacts, acknowledgedCalls, "an acknowledged withdrawal stays quiet after restart");
+  } finally { await resumed.close(); }
+  assert.equal((await active()).summary?.coverage, "off");
+  assert.equal((await active()).count.verified, 2);
+  assert.equal((await select(desktopGrant.grant)).error, undefined);
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
   assert.equal(await publish(0, "coordinator"), true);
   assert.equal(await publish(1, "sample"), true);
   const joined = await active();
@@ -291,6 +488,17 @@ test("a private receiver keeps viewer, sender and command access separate and me
   site = await startReceiver(options);
   await status();
   assert.equal((await active()).count.verified, 0);
+  assert.equal((await active()).summary?.coverage, "unavailable", "a restart keeps the source permission and clears its tree");
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
+  const remembered = await selection();
+  assert.ok(remembered);
+  assert.equal((await command({ action: "summary-revoke", project, previous: remembered })).error, undefined);
+  assert.equal((await active()).summary?.coverage, "off");
+  assert.equal((await select(desktopGrant.grant)).error, undefined);
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
   assert.equal(await publish(1, "sample"), true);
   assert.equal(await publish(0, "coordinator"), true);
   assert.equal((await active()).count.verified, 1);
@@ -309,6 +517,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     const revoked = await active();
     assert.deepEqual(revoked.count, { coverage: "incomplete", verified: 1 });
     assert.equal(revoked.sources?.find(source => source.name === "Desktop")?.status, "grant revoked");
+    assert.equal(revoked.summary?.coverage, "off");
   } finally {
     pauseDesktop = undefined;
     continueSend.resolve(undefined);
@@ -326,7 +535,16 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.ok(remaining);
   assert.equal((await command({ action: "project-expect", id: project, senders: [peerId(remaining.key.publicKey)] })).error, undefined);
   assert.deepEqual((await active()).count, { coverage: "complete", verified: 1 });
+  laptopGrant.sender.summaryConsent(laptopGrant.grant, true);
+  await laptopGrant.sender.pollSummaries();
+  assert.equal((await select(laptopGrant.grant)).error, undefined);
+  await laptopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
   await command({ action: "project-remove", id: project });
+  const removed = await readStream(site, token);
+  removed.close();
+  await removed.ended;
+  assert.equal(removed.sections.some(section => section.name === `project:${project}`), false);
   const recreated = await command({ ...addition, senders: [peerId(remaining.key.publicKey)] });
   assert.ok(recreated.project);
   assert.notEqual(recreated.project, project);
@@ -407,8 +625,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.deepEqual(readdirSync(home), [".upshot-dashboard"]);
 });
 
-function report(grantId: string, index: number, kind: "worker" | "coordinator" | "sample"): ActivityReport {
-  const time = Date.now();
+function report(grantId: string, index: number, kind: "worker" | "coordinator" | "sample", time: number): ActivityReport {
   const reference = { kind: "slice", key: "atlas/1" } as const;
   const t3Key = "a".repeat(64);
   return {

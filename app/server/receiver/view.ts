@@ -10,11 +10,13 @@ export function combinedView(store: MachineStore, receiver: Receiver, sections: 
     try {
       receiver.refresh();
       const at = now();
-      const projects = (store.read().receiverProjects ?? []).map(project => {
+      const state = store.read();
+      const projects = (state.receiverProjects ?? []).map(project => {
         const { id } = project;
         const combined = merged.get(id) ?? new CombinedActivity();
         merged.set(id, combined);
-        return receivedProject(emptyProject(project), receiver, combined, at);
+        const combinedProject = receivedProject(emptyProject(project), receiver, combined, at);
+        return { ...combinedProject, summary: receiver.summaries.view(state, project) };
       });
       for (const id of merged.keys()) {
         if (projects.some(project => project.id === id)) continue;

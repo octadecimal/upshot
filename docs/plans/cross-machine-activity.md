@@ -169,58 +169,29 @@ Rules:
 
 ### Slice 5: Show optional plan summaries on the VPS
 
-- **Status:** in progress
+- **Status:** merged in #309
 - **Merge:** on green
 - **Depends on:** Slice 4
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added an optional summary feed to the private receiver. A project can show
+the default plan and slice keys, their states, the selected source and its
+last successful read while live activity continues independently.
 
-**Outcome** Add a plan and slice tree to a receiver project without a
-checkout, using the existing PC plan reader and VPS grants (Decisions 1
-and 4). This slice owns summary consent, validation and presentation.
+Rules:
 
-**Changes for members** Choose one approved PC per project to supply
-plan status. See the source and last successful read. Keep seeing live work
-when the source sleeps or when sharing plan summaries is off.
-
-- Leave summaries off by default. Repeat Slice 2's disclosure for these
-  fields before separate approval on the source and VPS. Bind permission
-  to one active activity grant and a fresh summary generation. Refuse a
-  competing source. To switch, atomically retire the old generation and
-  clear its data before accepting a newly approved source. Never elect an
-  alternate from traffic or combine partial trees from different senders.
-  Extend Slice 2's authenticated acknowledgement only with that grant's
-  own selection status and summary generation. Never identify another source
-  to a sender.
-- Send a strict versioned snapshot of the selected default plan set.
-  Allow only bounded plan keys and slice IDs, their enumerated states,
-  read time, coverage and an opaque revision of these fields. Never send
-  titles, Markdown, descriptions, branch names, links, logs, repository
-  paths, PR details or worktree versions. Validate references, uniqueness,
-  count, bytes, generation, sequence and times. Respect the listener's
-  64 KiB body limit including envelope. Send summaries separately so an
-  oversize or invalid tree cannot interrupt activity. Reject partial trees.
-- Hold one complete tree in memory. Publish it atomically using a compact
-  shared view keyed by references. Label rows with their keys, omit text,
-  comments and unavailable actions, and attach work only on exact matches.
-  Plan status alone never creates a worker or proves a phase.
-- While enabled, schedule a fresh source read every 20 seconds, bypassing
-  the one-minute snapshot cache. Apply Slice 3's clock checks
-  and expire the tree one minute from the successful source read. Neither
-  activity nor retries renew it. A lost send leaves the deadline intact.
-  On explicit read failure, missing index, withdrawal, expiry or restart,
-  show unavailable or stale coverage and move live rows
-  to project level. A valid empty read clears the tree. On summary revoke
-  from either end, grant loss or reassignment, clear it and reject delayed
-  updates under the old generation. Apply offline revocation as in Slice 2.
-
-**Verify** Exercise different plans on the two PCs, disabled sharing,
-concurrent source offers, reassignment during a send, a lost update followed
-by recovery before expiry, explicit read failure, expiry with continuing
-activity, an unreadable or oversized plan set, a deleted slice and exact
-reattachment after recovery. Check summary-only revocation leaves activity
-intact and project removal clears both. Seed private text in every excluded
-field and inspect wire payloads, logs, storage and browser sections.
+- Record the disclosure version for each end's consent on one active grant. Replace
+  a source by comparing the current generation and issuing a fresh one.
+  Clear the old tree and refuse delayed updates from that generation.
+- Authenticate summary exchanges separately and preserve the activity
+  handshake with older peers. Send a complete bounded tree of keys, states,
+  read time, coverage and its revision. Keep plan text and worktree data local.
+- Read the verified default set from local Git on the source. Keep the tree
+  in memory and expire it from the original read time. A failed read or
+  summary withdrawal leaves activity intact. Grant loss clears both feeds
+  for that grant. Keep an offline withdrawal until the receiver acknowledges it.
+- Attach work and waits only by exact project, plan and slice keys. Show
+  unmatched live activity at project level. Plan status supplies no worker
+  or phase evidence.
 
 ### Slice 6: Manage PC sharing in Settings → Machines
 
