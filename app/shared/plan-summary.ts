@@ -8,7 +8,9 @@ export const summaryDisclosure = "Share default plan keys, slice IDs, states, re
 export const SUMMARY_LIFETIME = 60_000;
 
 const key = z.string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
-const slice = z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,63}$/), state: sliceStateSchema });
+// Keep existing wire IDs and accept the plan parser's letter IDs verbatim.
+const sliceId = z.string().regex(/^(?:[a-z0-9][a-z0-9.-]{0,63}|[A-Z][a-z]?)$/);
+const slice = z.strictObject({ id: sliceId, state: sliceStateSchema });
 const plan = z.strictObject({ key, state: planStateSchema.nullable(), slices: z.array(slice).max(512) });
 export const summaryPlans = z.array(plan).max(128).refine(rows =>
   new Set(rows.map(row => row.key)).size === rows.length

@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { openRegistry, runGitText } from "../../server/library/index.ts";
 import { readSummary } from "../../server/machines/summary-source.ts";
+import { summaryPlans } from "../../shared/plan-summary.ts";
 import { newHome } from "./fixtures.ts";
 
 test("summary rereads the committed default set and exports only keys and states", () => {
@@ -27,7 +28,9 @@ test("summary rereads the committed default set and exports only keys and states
   const text = "# Private plan title\n\n**Status:** active\n\n" +
     "[Planning index](../plans.md)\n\n**Goal** Private plan body.\n\n## Slices\n\n" +
     "### Slice 1: Private slice title\n\n- **Status:** merged in #514\n\n" +
-    "**Outcome** Private description and [link](https://private.example.test/issue/23).\n";
+    "**Outcome** Private description and [link](https://private.example.test/issue/23).\n\n" +
+    "### Slice A: Private letter slice\n\n- **Status:** proposed\n\n" +
+    "### Slice Aa: Private follow-up slice\n\n- **Status:** proposed\n";
   writeFileSync(index, "# Planning index\n\n| Document | Read when |\n| --- | --- |\n| [Private name](plans/atlas.md) | Private scope |\n");
   writeFileSync(file, text);
   commit("Private commit message");
@@ -37,7 +40,9 @@ test("summary rereads the committed default set and exports only keys and states
   const snapshot = () => readSummary(home, id, () => time);
   const first = snapshot();
   assert.equal(first.coverage, "available");
-  assert.deepEqual(first.plans, [{ key: "atlas", state: "active", slices: [{ id: "1", state: "merged" }] }]);
+  assert.deepEqual(first.plans, [{ key: "atlas", state: "active", slices: [
+    { id: "1", state: "merged" }, { id: "A", state: "proposed" }, { id: "Aa", state: "proposed" },
+  ] }]);
   assert.deepEqual(Object.keys(first).sort(), ["coverage", "plans", "readAt", "revision"]);
   assert.doesNotMatch(JSON.stringify(first), /private|514|\/issue|main/i);
 
@@ -61,4 +66,14 @@ test("summary rereads the committed default set and exports only keys and states
   git("rm", "docs/plans.md");
   commit("Remove the planning index");
   assert.deepEqual(snapshot(), { coverage: "unavailable", readAt: time });
+});
+
+test("summary plans preserve legacy IDs and reject IDs outside the supported syntax", () => {
+  const plansWith = (...ids: string[]) => [{ key: "atlas", state: null, slices: ids.map(id => ({ id, state: "proposed" })) }];
+  const compatible = plansWith("A", "a", "legacy-1.a", "2b", "a".repeat(64));
+  assert.deepEqual(summaryPlans.parse(compatible), compatible);
+  for (const id of ["AA", "Abc", "1A", "A/1", "A ", "Á", ".1", "a".repeat(65)]) {
+    assert.equal(summaryPlans.safeParse(plansWith(id)).success, false, JSON.stringify(id));
+  }
+  assert.equal(summaryPlans.safeParse(plansWith("A", "A")).success, false);
 });
