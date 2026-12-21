@@ -10,6 +10,7 @@ import { StaleLine, Unreadable } from "./notes.tsx";
 import { PhoneTimeline } from "./phone.tsx";
 
 export { SliceScreen } from "./slice.tsx";
+export { ReceiverReportTimeline } from "./receiver.tsx";
 
 /** When each slice was planned, built, reviewed and merged. */
 export function TimelineScreen() {

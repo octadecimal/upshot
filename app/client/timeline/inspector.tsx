@@ -107,7 +107,7 @@ function Card({ subject, ...props }: InspectorProps & { pins: readonly Pin[]; su
   }
 }
 
-function Frame({ place, title, onClose, children }: { place: ReactNode; title: string; onClose: () => void; children: ReactNode }) {
+export function Frame({ place, title, onClose, children }: { place: ReactNode; title: string; onClose: () => void; children: ReactNode }) {
   return (
     <>
       <div className="flex items-start gap-2">

@@ -4,6 +4,7 @@ import type { SavedSnapshot } from "../../shared/receiver-workspace.ts";
 import { useLastContact, useNow, useProjects, useReceiverWorkspace } from "../data/index.ts";
 import { linkTo, Screen, useParameters } from "../frame/index.ts";
 import { OpenCommand } from "../sign-in/index.tsx";
+import { ReceiverReportTimeline } from "../timeline/index.tsx";
 import { buttonClass, clockTime, EmptyState, providerName } from "../ui/index.ts";
 
 export function OpenOnPC() {
@@ -21,10 +22,16 @@ export function OpenOnPCScreen() {
 }
 
 export function ReceiverTimeline() {
-  const { project } = useParameters();
-  return <Coverage title="Timeline" heading="Timeline history is unavailable">
-    The receiver gets current reports and waits. Open <Link className="underline underline-offset-2" to={linkTo("/running", { project })}>Running</Link> for the reported activity. The source PC keeps recorded history and milestones.
-  </Coverage>;
+  return <Screen title="Timeline">
+    <div className="flex flex-col gap-3">
+      <section className="flex flex-col items-start gap-1">
+        <h2 className="font-semibold">Timeline history is unavailable</h2>
+        <p className="text-sub">See current reports and waits here. Open Timeline on the source PC for recorded history and milestones.</p>
+        <OpenOnPC />
+      </section>
+      <ReceiverReportTimeline />
+    </div>
+  </Screen>;
 }
 
 export function CompanionUnavailable() {
