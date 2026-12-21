@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { z } from "zod";
 
@@ -103,26 +103,38 @@ export function ReceiverAdmin() {
 
 function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) {
   const [data, setData] = useState<{ machines: z.infer<typeof receiverMachines>; viewers: z.infer<typeof receiverViewers> } | null>(null);
-  const [outcome, setOutcome] = useState("");
+  const [outcome, setOutcome] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [refreshProblem, setRefreshProblem] = useState("");
+  const [focus, setFocus] = useState<{ target: "result" | "viewers" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState<Confirm | null>(null);
   const [shown, setShown] = useState(!document.hidden);
   const writing = useRef(false);
   const sequence = useRef(0);
-  const result = useRef<HTMLParagraphElement>(null);
+  const result = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (focus?.target === "result") result.current?.focus();
+    if (focus?.target === "viewers") document.getElementById("receiver-viewers")?.focus();
+  }, [focus]);
   const load = useCallback(async () => {
     const current = ++sequence.current;
-    const [machines, viewers] = await Promise.all([
-      connection.ask("GET", receiverMachinesPath, receiverMachines),
-      connection.ask("GET", receiverViewersPath, receiverViewers),
-    ]);
-    if (sequence.current === current) setData({ machines, viewers });
+    try {
+      const [machines, viewers] = await Promise.all([
+        connection.ask("GET", receiverMachinesPath, receiverMachines),
+        connection.ask("GET", receiverViewersPath, receiverViewers),
+      ]);
+      if (sequence.current === current) {
+        setData({ machines, viewers });
+        setRefreshProblem("");
+      }
+    } catch (error) {
+      if (sequence.current === current) setRefreshProblem(error instanceof ConnectionProblem && error.reason === "refused"
+        ? error.message : "The receiver settings could not be refreshed.");
+    }
   }, [connection]);
 
   useEffect(() => {
-    const refresh = () => { if (!writing.current && !document.hidden) void load().catch((error: unknown) => {
-      setOutcome(messageOf(error));
-    }); };
+    const refresh = () => { if (!writing.current && !document.hidden) void load(); };
     refresh();
     const timer = window.setInterval(refresh, 5_000);
     const visibility = () => { flushSync(() => { setShown(!document.hidden); }); };
@@ -136,6 +148,7 @@ function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) 
 
   const change = async <Result,>(send: () => Promise<Result>): Promise<Result> => {
     if (writing.current) throw new ConnectionProblem("refused", "busy", "Wait for the current change to finish.");
+    if (refreshProblem) throw new ConnectionProblem("refused", "settings-unavailable", "Wait for the receiver settings to refresh.");
     writing.current = true;
     sequence.current += 1;
     setBusy(true);
@@ -147,26 +160,31 @@ function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) 
   };
   const machine = (body: ReceiverMachineAction) => change(() => connection.ask("POST", receiverMachinesPath, receiverMachineResult, body));
   const viewer = (body: ReceiverViewerAction) => change(() => connection.ask("POST", receiverViewersPath, receiverViewerResult, body));
-  const confirm = (choice: Confirm) => { setOutcome(""); setQuestion(choice); };
+  const confirm = (choice: Confirm) => { setOutcome(null); setQuestion(choice); };
   const apply = async (choice: Confirm) => {
     setQuestion(null);
-    try { setOutcome(await choice.work()); }
-    catch (error) { setOutcome(messageOf(error)); }
-    window.requestAnimationFrame(() => { result.current?.focus(); });
+    try { setOutcome({ kind: "success", text: await choice.work() }); }
+    catch (error) { setOutcome({ kind: "error", text: messageOf(error) }); }
+    setFocus({ target: "result" });
   };
+  const blocked = busy || Boolean(refreshProblem);
 
   return <>
-    <p ref={result} tabIndex={-1} role="status" className="text-sm text-mint">{outcome || (data ? "" : "Loading receiver settings…")}</p>
+    <div ref={result} tabIndex={-1} className="text-sm">
+      <p role="status" className="text-mint">{outcome?.kind === "success" ? outcome.text : !data && !refreshProblem ? "Loading receiver settings…" : ""}</p>
+      {outcome?.kind === "error" ? <p role="alert" className="text-amber">{outcome.text}</p> : null}
+      {refreshProblem ? <p role="alert" className="text-amber">{refreshProblem} Editing resumes after settings refresh.</p> : null}
+    </div>
     {data ? <>
-      <Machines data={data.machines} request={machine} {...{ busy, confirm, shown }} viewViewers={() => {
+      <Machines data={data.machines} request={machine} busy={blocked} {...{ confirm, shown }} viewViewers={() => {
         setQuestion(null);
-        window.requestAnimationFrame(() => { document.getElementById("receiver-viewers")?.focus(); });
+        setFocus({ target: "viewers" });
       }} />
-      <Viewers data={data.viewers} request={viewer} {...{ busy, confirm, shown }} onOutcome={setOutcome} />
+      <Viewers data={data.viewers} request={viewer} busy={blocked} {...{ confirm, shown }} onOutcome={setOutcome} />
     </> : null}
     {question ? <Dialog title={question.title} onClose={() => { setQuestion(null); }} footer={<>
       <Button onClick={() => { setQuestion(null); }}>Cancel</Button>
-      <Button tone={question.danger ? "danger" : "primary"} disabled={busy} onClick={() => { void apply(question); }}>{question.label}</Button>
+      <Button tone={question.danger ? "danger" : "primary"} disabled={blocked} onClick={() => { void apply(question); }}>{question.label}</Button>
     </>}>{question.body}</Dialog> : null}
   </>;
 }

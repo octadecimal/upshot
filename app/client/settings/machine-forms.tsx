@@ -73,7 +73,7 @@ export function MachineCodeCard({ data, request, nameLabel = "This PC’s name",
   </div>;
 }
 
-export function MachinePairCard({ data, request, onPaired }: { data: MachineSettings; request: MachineRequest; onPaired: (message: string) => void }) {
+export function MachinePairCard({ data, request, onPaired }: { data: MachineSettings; request: MachineRequest; onPaired: (identity: string, message: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const stagedCode = useRef("");
   const expiry = useRef<number>(undefined);
@@ -102,7 +102,7 @@ export function MachinePairCard({ data, request, onPaired }: { data: MachineSett
     void sending.run("pair", async () => {
       try {
         await request(body);
-        onPaired("Machine paired. Choose the projects to share.");
+        onPaired(body.identity, "Machine paired. Choose the projects to share.");
         return "";
       } catch (error) {
         focusInput();

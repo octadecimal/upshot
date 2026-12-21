@@ -714,18 +714,20 @@ port on the receiver. Replace both occurrences of `ADMIN` below with that
 same port and use your authorized SSH account and host.
 
 ```sh
-ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ControlPath=none -L 127.0.0.1:ADMIN:127.0.0.1:ADMIN SSH_LOGIN@VPS
+ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ControlPath=none -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -L 127.0.0.1:ADMIN:127.0.0.1:ADMIN SSH_LOGIN@VPS
 ```
 
 Keep this SSH process open. Check that it alone holds the local IPv4
-loopback port before opening the page. A changed host key or a failed bind
-means stop. Investigate the key or choose a free port at both ends through
-the receiver's configuration and restart procedure. You can also use the
-terminal commands directly. The forward's successful bind says nothing about
-whether the receiver is running at its destination. Trust the verified host
-key and exclusive bind before entering a ticket into any page.
+loopback port before opening the page. Stop if the host key changes or the
+local bind fails. Investigate a changed key. On a collision, free the
+configured port on the PC or use the receiver CLI directly. Keep the
+configured receiver ports. Verify the receiver is running before using the
+forward. The SSH client disconnects after about ten seconds without an
+answer from an unresponsive server. Trust the verified host key and
+exclusive bind before entering a ticket into any page.
 [OpenSSH local forwarding](https://man.openbsd.org/ssh.1#L)
 [OpenSSH forward failure behavior](https://man.openbsd.org/ssh_config.5#ExitOnForwardFailure)
+[OpenSSH server keepalives](https://man.openbsd.org/ssh_config.5#ServerAliveCountMax)
 
 In a separate private terminal on the VPS, as the dedicated receiver account,
 run `upshot dashboard receiver admin-ticket`. The command proves the running
@@ -734,7 +736,10 @@ private browser session on the PC, open `http://127.0.0.1:ADMIN/` and paste the
 ticket into the masked field. It works once within 30 seconds, and ticket
 issuance and exchange are rate-limited. Keep tickets out of URLs, messages and
 logs. The ten-minute session ends sooner if you sign out, close the page, lose
-the connection or restart the receiver. Issue a fresh ticket after reconnecting.
+the connection or restart the receiver. The browser drops its session after
+three missed application heartbeats. The receiver ends the session when its
+stream closes and enforces the ten-minute lifetime even while the socket still
+appears open. Issue a fresh ticket after reconnecting.
 Close the private browser session and stop the forward when finished.
 
 In **Machines**, generate a sender code, compare identities, add an explicit

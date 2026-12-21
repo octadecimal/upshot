@@ -56,7 +56,7 @@ export function Machines({ data, shown, viewViewers, ...controls }: Controls & {
     </Part>
     <Part title="Receiver projects">
       {data.projects.length ? data.projects.map(project => <ProjectCard key={project.id} {...{ project, data, ...controls }} />) : <p className="text-sub">No receiver projects.</p>}
-      {activePeers.length ? <ProjectForm key={revision} peers={activePeers} {...{ revision, ...controls }} /> : <p className="text-sub">Pair a sender before adding a project.</p>}
+      {activePeers.length ? <ProjectForm peers={data.peers} {...{ revision, ...controls }} /> : <p className="text-sub">Pair a sender before adding a project.</p>}
     </Part>
   </section>;
 }
@@ -173,7 +173,7 @@ function ProjectCard({ project, data, busy, confirm, request }: Controls & { pro
     </div>
     <details>
       <summary className="cursor-pointer font-semibold">Expected senders</summary>
-      <ProjectForm key={revision} {...{ project, revision, request, confirm, busy }} peers={peers.filter(peer => !peer.revoked)} />
+      <ProjectForm {...{ project, revision, request, confirm, busy, peers }} />
     </details>
     <div><Button tone="danger" disabled={busy} onClick={() => {
       confirm({ title: `Remove ${project.label}`, label: "Remove project", danger: true,
@@ -188,23 +188,32 @@ function ProjectCard({ project, data, busy, confirm, request }: Controls & { pro
 function ProjectForm({ project, peers, revision, confirm, request, busy }: Controls & { project?: Project; peers: Peer[]; revision: string }) {
   const [label, setLabel] = useState("");
   const [fingerprint, setFingerprint] = useState("");
-  const [senders, setSenders] = useState(project?.senders ?? []);
-  const canSave = senders.some(id => peers.some(peer => peer.id === id)) && (project
-    ? senders.length !== project.senders.length || senders.some(id => !project.senders.includes(id))
+  const [draft, setDraft] = useState<{ original: string[]; selected: string[] } | null>(null);
+  const expected = project?.senders ?? [];
+  const senders = draft?.selected ?? expected;
+  const active = peers.filter(peer => !peer.revoked);
+  const selected = active.filter(peer => senders.includes(peer.id));
+  const chosen = selected.map(peer => peer.id);
+  const unavailable = [...new Set([...expected, ...senders])].filter(id => !active.some(peer => peer.id === id));
+  const conflict = draft !== null && !sameSenders(draft.original, expected);
+  const canSave = !conflict && chosen.length > 0 && (project
+    ? !sameSenders(chosen, expected)
     : machineLabel.safeParse(label).success && hashSchema.safeParse(fingerprint).success);
   const title = project ? `Update expected senders for ${project.label}` : "Add receiver project";
   return <form className="mt-3 grid max-w-lg gap-3" onSubmit={event => {
     event.preventDefault();
     if (!canSave || busy) return;
-    const chosen = peers.filter(peer => senders.includes(peer.id)).map(peer => peer.id);
     const removedSource = project?.source && peers.find(peer => peer.grants.some(grant => grant.id === project.source?.grant));
     confirm({ title, label: "Save project", body: <>
-      <NameList title="Expected senders" names={peers.filter(peer => chosen.includes(peer.id)).map(peer => peer.label)} />
+      <NameList title="Expected senders" names={selected.map(peer => peer.label)} />
       {project ? <p>Removing a sender from this project revokes its project grants. {removedSource && !chosen.includes(removedSource.id) ? "Its plan summary will be cleared." : ""}</p>
         : <p><bdi>{label}</bdi> · origin fingerprint <code>{fingerprint}</code></p>}
     </>, work: async () => {
       await request(project ? { action: "project-expect", id: project.id, senders: chosen, revision }
         : { action: "project-add", label, fingerprint, senders: chosen, revision });
+      setDraft(null);
+      setLabel("");
+      setFingerprint("");
       return "Receiver project saved.";
     } });
   }}>
@@ -216,12 +225,28 @@ function ProjectForm({ project, peers, revision, confirm, request, busy }: Contr
     </> : null}
     <fieldset className="grid gap-2">
       <legend className="font-semibold">Choose expected senders</legend>
-      {peers.length ? peers.map(peer => <label className="flex items-center gap-2" key={peer.id}>
+      {active.length ? active.map(peer => <label className="flex items-center gap-2" key={peer.id}>
         <input type="checkbox" checked={senders.includes(peer.id)} onChange={event => {
-          setSenders(event.currentTarget.checked ? [...senders, peer.id] : senders.filter(id => id !== peer.id));
+          const selected = event.currentTarget.checked ? [...senders, peer.id] : senders.filter(id => id !== peer.id);
+          setDraft({ original: draft?.original ?? expected, selected });
         }} /> <bdi>{peer.label}</bdi><span className="text-sub">{peer.id.slice(0, 8)}</span>
       </label>) : <p className="text-sub">No active senders.</p>}
+      {unavailable.length ? <div className="text-sub">
+        <NameList title="Unavailable senders" names={unavailable.map(id => {
+          const peer = peers.find(one => one.id === id);
+          return peer ? `${peer.label} · removed` : `${id} · missing`;
+        })} />
+        <p>Saving the active selection drops these senders from this project.</p>
+      </div> : null}
     </fieldset>
+    {conflict ? <div className="grid justify-items-start gap-2">
+      <p role="alert" className="text-amber">Expected senders changed. Review the current selection before saving.</p>
+      <Button onClick={() => { setDraft(null); }}>Use current expected senders</Button>
+    </div> : null}
     <div><Button type="submit" disabled={!canSave || busy}>{title}</Button></div>
   </form>;
+}
+
+function sameSenders(left: readonly string[], right: readonly string[]) {
+  return left.length === right.length && left.every(id => right.includes(id));
 }

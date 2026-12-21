@@ -166,6 +166,7 @@ test("sender pairing announces success after the form closes and removal restore
   const desktop = "a".repeat(64);
   const previous = "b".repeat(64);
   const current = "c".repeat(64);
+  const grantId = "a4f3cb7f-56fc-48c1-990a-9011da10b64f";
   const origin = "https://new.example.ts.net:8443";
   let revision = "1".repeat(64);
   let receiver: MachineSettings["receiver"] = null;
@@ -185,12 +186,28 @@ test("sender pairing announces success after the form closes and removal restore
       expect(action.identity).toBe(current);
       expect(action.identity).not.toBe(previous);
       expect(action.revision).toBe(revision);
-      receiver = { id: current, label: "New VPS", destination: origin, lastContact: Date.now(), health: "connected", notify: false, grants: [] };
+      receiver = {
+        id: current, label: "New VPS", destination: origin, lastContact: Date.now(), health: "offline", notify: false,
+        grants: [{
+          id: grantId, project: "Atlas", fingerprint: "d".repeat(64), state: "renew-approval", notify: false, activity: "awaiting-report",
+          summary: { allowed: true, status: "consent-required" },
+        }],
+      };
       revision = "2".repeat(64);
+    }
+    if (action.action === "summary-revoke") {
+      expect(action.grant).toBe(grantId);
+      expect(action.revision).toBe(revision);
+      if (!receiver) throw new Error("The synthetic receiver has not paired.");
+      receiver = { ...receiver, grants: receiver.grants.map(grant => ({
+        ...grant, summary: { allowed: false, status: "withdrawal-pending" },
+      })) };
+      revision = "5".repeat(64);
     }
     if (action.action === "revoke") {
       expect(action.id).toBe(current);
-      receiver = null;
+      if (!receiver) throw new Error("The synthetic receiver has not paired.");
+      receiver = { ...receiver, health: "revoked", notify: true };
       pending = 1;
       revision = "3".repeat(64);
     }
@@ -204,9 +221,22 @@ test("sender pairing announces success after the form closes and removal restore
   await expect(page.getByLabel("Machine code")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Machine paired. Choose the projects to share." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Receiver", exact: true })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Receiver", exact: true }).getByText("Offline", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Renew plan summary consent" })).toBeDisabled();
+  await page.getByRole("button", { name: "Withdraw plan summary consent" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Withdraw consent" }).click();
+  await expect(page.getByText(/withdrawn locally · receiver acknowledgement pending/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Allow plan summaries" })).toBeDisabled();
   await page.getByRole("button", { name: "Remove New VPS" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Paired browsers keep their access");
   await page.getByRole("dialog").getByRole("button", { name: "Remove machine" }).click();
-  await expect(page.getByRole("heading", { name: "Receiver", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Sharing mode" })).toBeFocused();
+  await expect(page.getByText("Removed locally · notification pending")).toBeVisible();
+  await expect(page.getByText("Machine paired. Choose the projects to share.")).toHaveCount(0);
+  receiver = null;
+  pending = 0;
+  revision = "4".repeat(64);
+  await expect(page.getByRole("heading", { name: "Receiver", exact: true })).toHaveCount(0, { timeout: 10_000 });
   await expect(page.getByRole("heading", { name: "Sharing mode" })).toBeFocused();
   await expect(page.getByLabel("Machine code")).toBeVisible();
 });

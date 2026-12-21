@@ -1,7 +1,7 @@
 # Privacy policy
 
 Last changed: December 21, 2026 (UTC), for SSH-forwarded receiver administration,
-Timeline queue reports, Running
+local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the

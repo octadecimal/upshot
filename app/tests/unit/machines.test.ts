@@ -155,8 +155,24 @@ test("PC settings and commands share pairing, dual approvals and offline revocat
   const consented = await laptop.settings();
   assert.equal(consented.receiver?.grants[0]?.summary?.allowed, true);
   assert.equal((await host.settings()).peers[0]?.grants[0]?.summary, undefined);
-  assert.equal((await laptop.post({ action: "summary-revoke", grant: pending.id, revision: consented.revision })).statusCode, 200);
+  const laptopStore = new MachineStore(laptop.home);
+  laptopStore.change(state => {
+    const grant = state.grants.find(one => one.id === pending.id);
+    assert.ok(grant);
+    delete grant.consentVersion;
+  });
+  const renewal = await laptop.settings();
+  assert.equal(renewal.receiver?.grants[0]?.state, "renew-approval");
+  assert.equal(renewal.receiver.grants[0].summary?.allowed, true);
+  assert.equal((await laptop.post({ ...enable, revision: renewal.revision })).statusCode, 409);
+  assert.equal((await laptop.post({ action: "summary-revoke", grant: pending.id, revision: consented.revision })).statusCode, 409);
+  assert.equal((await laptop.post({ action: "summary-revoke", grant: pending.id, revision: renewal.revision })).statusCode, 200);
   assert.deepEqual((await laptop.settings()).receiver?.grants[0]?.summary, { allowed: false, status: "withdrawal-pending" });
+  laptopStore.change(state => {
+    const grant = state.grants.find(one => one.id === pending.id);
+    assert.ok(grant);
+    grant.consentVersion = machineConsentVersion;
+  });
   await laptop.sender.sendReport(pending.id, { ...payload(pending.id), sampleHealth: "failed" });
   assert.equal((await host.settings()).peers[0]?.grants[0]?.activity, "read-incomplete");
   time += 61_000;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router";
 
@@ -70,12 +70,21 @@ function MachineSettingsForm({ data, request, sending, disabled }: {
   data: MachineSettings; request: MachineRequest; sending: Sending; disabled: boolean;
 }) {
   const [visible, setVisible] = useState(() => !document.hidden);
-  const [pairingStatus, setPairingStatus] = useState("");
+  const [pairingStatus, setPairingStatus] = useState<{ identity: string; message: string } | null>(null);
+  const [focus, setFocus] = useState<{ section: "host" | "mode" | "receiver" } | null>(null);
   const modeHeading = useRef<HTMLHeadingElement>(null);
   const hostHeading = useRef<HTMLHeadingElement>(null);
   const receiverHeading = useRef<HTMLHeadingElement>(null);
-  const focusHost = () => { window.requestAnimationFrame(() => { hostHeading.current?.focus(); }); };
-  const focusReceiver = () => { window.requestAnimationFrame(() => { (receiverHeading.current ?? modeHeading.current)?.focus(); }); };
+  useLayoutEffect(() => {
+    if (!focus) return;
+    // The peer card and its modal may unmount during the same commit as the refreshed settings.
+    const target = focus.section === "host" ? hostHeading.current
+      : focus.section === "receiver" ? receiverHeading.current : modeHeading.current;
+    (target ?? modeHeading.current)?.focus();
+  }, [focus]);
+  const focusHost = () => { setFocus({ section: "host" }); };
+  const focusReceiver = () => { setFocus({ section: "receiver" }); };
+  const receiverRemoved = () => { setPairingStatus(null); setFocus({ section: "mode" }); };
   useEffect(() => {
     const visibility = () => { flushSync(() => { setVisible(!document.hidden); }); };
     const leaving = () => { flushSync(() => { setVisible(false); }); };
@@ -97,7 +106,7 @@ function MachineSettingsForm({ data, request, sending, disabled }: {
           return <Button key={id} aria-pressed={data.mode === mode} tone={data.mode === mode ? "primary" : "secondary"}
             disabled={busy} onClick={() => {
               if (data.mode === mode) return;
-              setPairingStatus("");
+              setPairingStatus(null);
               void sending.run("mode", async () => {
                 await request({ action: "mode", mode, revision: data.revision });
                 return "Sharing mode saved.";
@@ -109,7 +118,8 @@ function MachineSettingsForm({ data, request, sending, disabled }: {
       <code className="wrap-anywhere text-xs">{data.identity}</code>
       {data.otherPendingRemovals ? <p className="text-sub">Other removals are saved locally and will be sent on contact.</p> : null}
       {data.demo ? <p className="text-sub">Demo codes use a sample address. Pairing requires two local installations.</p> : null}
-      <p role="status" className="text-sm text-mint">{pairingStatus}</p>
+      <p role="status" className="text-sm text-mint">{pairingStatus?.identity === data.receiver?.id && data.receiver?.health !== "revoked"
+        ? pairingStatus?.message : null}</p>
       <details className="text-sub">
         <summary className="cursor-pointer font-semibold text-ink">Switch hosts or return to the old host</summary>
         <ol className="list-decimal space-y-1 pl-5">
@@ -131,23 +141,25 @@ function MachineSettingsForm({ data, request, sending, disabled }: {
       </Part>
     </> : null}
     {data.mode === "send" && (!data.receiver || data.receiver.health === "revoked") && visible && !disabled
-      ? <MachinePairCard data={data} request={request} onPaired={message => { setPairingStatus(message); focusReceiver(); }} /> : null}
+      ? <MachinePairCard data={data} request={request} onPaired={(identity, message) => { setPairingStatus({ identity, message }); focusReceiver(); }} /> : null}
     {data.receiver ? <Part title="Receiver" headingRef={receiverHeading}>
       <PeerCard key={data.receiver.id + data.revision} peer={data.receiver} {...{ data, request, sending, disabled: busy }}
-        focusPeers={() => { setPairingStatus(""); focusReceiver(); }} />
+        focusPeers={focusReceiver} onRemoved={receiverRemoved} />
     </Part> : null}
   </>;
 }
 
-function PeerCard({ peer, data, request, sending, disabled, focusPeers }: {
-  peer: MachinePeer; data: MachineSettings; request: MachineRequest; sending: Sending; disabled: boolean; focusPeers: () => void;
+function PeerCard({ peer, data, request, sending, disabled, focusPeers, onRemoved = focusPeers }: {
+  peer: MachinePeer; data: MachineSettings; request: MachineRequest; sending: Sending; disabled: boolean;
+  focusPeers: () => void; onRemoved?: () => void;
 }) {
   const now = useNow();
   const outbound = peer.destination !== null;
   const canRemove = peer.health !== "revoked";
   const revoke = (id: string) => async () => {
     await request({ action: "revoke", id, revision: data.revision });
-    focusPeers();
+    if (id === peer.id) onRemoved();
+    else focusPeers();
     return "Removed locally. The other machine is notified on contact.";
   };
   const viewers = outbound
@@ -181,7 +193,8 @@ function PeerCard({ peer, data, request, sending, disabled, focusPeers }: {
         {grant.state === "approved" ? " · " + activity[grant.activity] : null}</p>
       <p className="text-xs text-sub">Origin fingerprint <code>{grant.fingerprint}</code></p>
       {outbound && grant.summary ? <SenderSummary grant={grant} revision={data.revision} request={request}
-        sending={sending} disabled={disabled || data.demo} onSaved={focusPeers} /> : null}
+        sending={sending} disabled={disabled || data.demo} onSaved={focusPeers}
+        canEnable={grant.state === "approved" && !["offline", "lost-trust", "retrying", "update-required"].includes(peer.health)} /> : null}
       {grant.state !== "revoked" && canRemove ? <div className="flex flex-wrap gap-2">
         {!outbound && (grant.state === "approve-here" || grant.state === "renew-approval") && !data.demo
           ? <ProjectApproval data={data} grant={grant} request={request} disabled={disabled} onSaved={focusPeers} saving={sending} /> : null}
@@ -206,22 +219,26 @@ const summaryStates = {
   "withdrawal-pending": "Withdrawn locally · receiver acknowledgement pending",
 } as const;
 
-function SenderSummary({ grant, revision, request, sending, disabled, onSaved }: {
-  grant: MachineGrant; revision: string; request: MachineRequest; sending: Sending; disabled: boolean; onSaved: () => void;
+function SenderSummary({ grant, revision, request, sending, disabled, canEnable, onSaved }: {
+  grant: MachineGrant; revision: string; request: MachineRequest; sending: Sending; disabled: boolean; canEnable: boolean; onSaved: () => void;
 }) {
   const summary = grant.summary;
   if (!summary) return null;
-  const name = summary.allowed ? "Withdraw plan summary consent" : "Allow plan summaries";
+  const change = (enabled: boolean) => async () => {
+    await request(enabled ? { action: "summary-enable", grant: grant.id, revision, consentVersion: SUMMARY_CONSENT }
+      : { action: "summary-revoke", grant: grant.id, revision });
+    onSaved();
+    return enabled ? "Plan summary consent saved on this PC." : "Plan summary consent withdrawn on this PC.";
+  };
+  const allow = summary.allowed ? "Renew plan summary consent" : "Allow plan summaries";
   return <div className="grid gap-2">
     <p className="text-sub">Plan summaries · {summaryStates[summary.status]}</p>
-    <div><AskedFirst name={name} confirm={name} disabled={disabled || grant.state !== "approved"}
-      sending={sending} question={summary.allowed
-        ? "This PC stops sending summaries for this grant now. The receiver may display the latest summary until it expires or receives the withdrawal. Activity sharing continues."
-        : summaryDisclosure} work={async () => {
-          await request(summary.allowed ? { action: "summary-revoke", grant: grant.id, revision }
-            : { action: "summary-enable", grant: grant.id, revision, consentVersion: SUMMARY_CONSENT });
-          onSaved();
-          return summary.allowed ? "Plan summary consent withdrawn on this PC." : "Plan summary consent saved on this PC.";
-        }} /></div>
+    <div className="flex flex-wrap gap-2">
+      {summary.allowed ? <AskedFirst name="Withdraw plan summary consent" confirm="Withdraw consent" disabled={disabled}
+        sending={sending} question="This PC stops sending summaries for this grant now. The receiver may display the latest summary until it expires or receives the withdrawal."
+        work={change(false)} /> : null}
+      {!summary.allowed || summary.status === "consent-required" ? <AskedFirst name={allow} confirm={allow}
+        disabled={disabled || !canEnable} sending={sending} question={summaryDisclosure} work={change(true)} /> : null}
+    </div>
   </div>;
 }

@@ -12,7 +12,7 @@ import { Identity, randomText } from "../../server/identity/index.ts";
 import { MachineStore, peerId, REPORT_CONSENT } from "../../server/machines/index.ts";
 import { accessStatus, startReceiver } from "../../server/receiver/index.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
-import { receiverTicket } from "../../shared/receiver-admin.ts";
+import { receiverMachinesPath, receiverTicket } from "../../shared/receiver-admin.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { expectSound } from "./checks.ts";
 
@@ -22,6 +22,7 @@ const owner = "owner@example.test";
 const headers = { host, origin, "tailscale-user-login": owner };
 
 test("the SSH admin page changes scoped sources and viewer access, then locks on disconnect @smoke", async ({ page }) => {
+  test.slow();
   const home = mkdtempSync(join(tmpdir(), "upshot-receiver-journey-"));
   const reservation = createServer();
   await new Promise<void>(resolve => { reservation.listen(0, "127.0.0.1", resolve); });
@@ -115,7 +116,7 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await page.getByRole("button", { name: "Review plan source" }).click();
     store.change(state => { state.label = "Renamed on the receiver"; });
     await page.getByRole("dialog").getByRole("button", { name: "Confirm plan source" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Review the latest settings" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Review the latest settings" })).toBeVisible();
     expect(store.read().receiverProjects?.[0]?.summarySource).toEqual(first);
     await switchTo("Laptop");
     expect(store.read().receiverProjects?.[0]?.summarySource?.generation).not.toBe(first?.generation);
@@ -137,6 +138,47 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await expect(page.getByText("Fixture viewer")).toHaveCount(0);
     expect((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode).toBe(401);
     expect(store.read().receiverProjects?.[0]?.summarySource?.grant).toBe(actors[1]?.grant);
+
+    let refuseRefresh = true;
+    await page.route("**" + receiverMachinesPath, async route => {
+      if (route.request().method() !== "GET" || !refuseRefresh) {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({ status: 503, json: { error: { code: "fixture-refresh", message: "Synthetic refresh unavailable." } } });
+    });
+    const refreshError = page.getByRole("alert").filter({ hasText: "Synthetic refresh unavailable." });
+    await expect(refreshError).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: "Generate viewer code" })).toBeDisabled();
+    refuseRefresh = false;
+    await expect(refreshError).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByRole("button", { name: "Generate viewer code" })).toBeEnabled();
+
+    const projectName = page.getByLabel("Project name");
+    await projectName.fill("Undelivered draft");
+    store.change(state => { state.label = "Receiver refreshed"; });
+    await expect(page.getByText("Private VPS receiver · Receiver refreshed", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(projectName).toHaveValue("Undelivered draft");
+    await laptop.getByRole("button", { name: "Remove sender" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove sharing" }).click();
+    const atlas = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Atlas", exact: true }) });
+    await atlas.getByText("Expected senders", { exact: true }).click();
+    await expect(atlas.getByText(/Laptop .* removed/i)).toBeVisible();
+    await atlas.getByRole("button", { name: "Update expected senders for Atlas" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Save project" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Receiver project saved." })).toBeVisible();
+    expect(store.read().receiverProjects?.[0]?.senders).toEqual(actors.slice(0, 1).map(actor => peerId(actor.key)));
+    await expect(projectName).toHaveValue("Undelivered draft");
+    await page.getByLabel("Origin fingerprint", { exact: true }).fill("c".repeat(64));
+    await page.getByRole("group", { name: "Choose expected senders" }).last().getByRole("checkbox", { name: /Desktop/ }).check();
+    await page.getByRole("button", { name: "Add receiver project" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Save project" }).click();
+    const additional = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Undelivered draft", exact: true }) });
+    await expect(additional).toBeVisible();
+    await additional.getByRole("button", { name: "Remove receiver project" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove project" }).click();
+    await expect(additional).toHaveCount(0);
+    await expect(atlas).toBeVisible();
 
     site.admin.server.closeAllConnections();
     await expect(input).toBeVisible();

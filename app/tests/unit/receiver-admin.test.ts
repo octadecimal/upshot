@@ -3,8 +3,10 @@ import { createServer } from "node:http";
 import { setTimeout as pause } from "node:timers/promises";
 import { test } from "node:test";
 
+import { issueReceiverAdminTicket } from "../../cli/receiver/index.ts";
 import { findServer } from "../../cli/server/index.ts";
 import { Identity } from "../../server/identity/index.ts";
+import { readRecord, writeRecord } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { startReceiver } from "../../server/receiver/index.ts";
 import { receiverMachines, receiverMachinesPath, receiverSessionPath, receiverSignIn, receiverTicket, receiverTicketPath, receiverViewersPath } from "../../shared/receiver-admin.ts";
@@ -45,6 +47,22 @@ test("receiver admin tickets prove the command listener and expire on the origin
     assert.equal(result.state, "running");
     return (await result.server.tell("/api/command/receiver-admin-ticket", receiverTicket)).ticket;
   };
+  const tty = { input: true, output: true };
+  const configuration = JSON.stringify({ adminPort, devicePort: options.devicePort });
+  for (const terminal of [{ input: false, output: true }, { input: true, output: false }]) {
+    const refused = await issueReceiverAdminTicket(home, configuration, terminal);
+    assert.equal(refused.code, 1);
+    assert.equal(refused.stdout, "");
+    assert.match(refused.stderr, /private terminal/);
+  }
+  const stopped = await issueReceiverAdminTicket(newHome(), configuration, tty);
+  assert.equal(stopped.code, 1);
+  assert.equal(stopped.stdout, "");
+  const wrongPort = await issueReceiverAdminTicket(home, JSON.stringify({
+    adminPort: adminPort === 1024 ? 1025 : 1024, devicePort: options.devicePort,
+  }), tty);
+  assert.match(wrongPort.stderr, /configured receiver admin port/);
+  assert.equal(wrongPort.stdout, "");
   const open = async (token: string) => {
     const tunnel = new AbortController();
     const stream = await fetch(origin + receiverSessionPath, { headers: { origin, authorization: "Bearer " + token }, signal: tunnel.signal });
@@ -60,13 +78,30 @@ test("receiver admin tickets prove the command listener and expire on the origin
   assert.ok(folder);
   const key = folder.read("installation-key.pem");
   assert.ok(key);
+  const record = readRecord(folder);
+  assert.ok(record?.run);
   folder.write("installation-key.pem", new Identity().toPem());
   assert.equal((await findServer(home)).state, "stranger");
+  const wrongIdentity = await issueReceiverAdminTicket(home, configuration, tty);
+  assert.equal(wrongIdentity.code, 1);
+  assert.equal(wrongIdentity.stdout, "");
   folder.write("installation-key.pem", key);
+  writeRecord(folder, { ...record, run: { ...record.run, id: "different-run" } });
+  const wrongRun = await issueReceiverAdminTicket(home, configuration, tty);
+  assert.equal(wrongRun.code, 1);
+  assert.equal(wrongRun.stdout, "");
+  writeRecord(folder, record);
   assert.equal((await site.admin.inject({
     method: "POST", url: "/api/command/receiver-admin-ticket", headers, payload: {},
   })).statusCode, 401);
-  const expired = await issue();
+  const issued = await issueReceiverAdminTicket(home, configuration, tty);
+  assert.equal(issued.code, 0);
+  assert.equal(issued.stderr, "");
+  assert.ok(issued.stdout.startsWith(`Receiver admin at ${origin}/ through the verified SSH forward.`));
+  assert.ok(!issued.stdout.includes(record.run.control) && !issued.stdout.includes("#ticket="));
+  const expired = issued.stdout.split("\n")[1];
+  assert.match(expired ?? "", /^[\w-]{43}$/);
+  assert.ok(expired);
   tick += 30_000;
   assert.equal((await trade(expired)).statusCode, 401);
   const ticket = await issue();

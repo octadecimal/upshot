@@ -20,6 +20,24 @@ const HELP = "Use dashboard receiver serve --admin-port PORT --device-port PORT,
 const SUMMARY_HELP = "Use dashboard receiver summary-select PROJECT GRANT or summary-revoke PROJECT.";
 const ADMIN_HELP = "Use dashboard receiver admin-ticket in a private terminal on the receiver.";
 
+// The CLI supplies the actual terminal state. Tests use the same proof and command exchange on synthetic loopback.
+export async function issueReceiverAdminTicket(home: string, configuration: string | null, terminal: { input: boolean; output: boolean }) {
+  if (!terminal.input || !terminal.output) return failed(ADMIN_HELP);
+  let saved: unknown;
+  try { saved = JSON.parse(configuration ?? "null"); }
+  catch { return failed("The private receiver port configuration is unreadable."); }
+  const configured = z.object(ports.shape).safeParse(saved);
+  if (!configured.success) return failed("The private receiver port configuration is unreadable.");
+  const found = await findServer(home);
+  if (found.state !== "running") return failed("The command could not verify the running private receiver. Check its status before issuing a ticket.");
+  const { server } = found;
+  if (server.address !== `http://127.0.0.1:${String(configured.data.adminPort)}`) {
+    return failed("The running command listener does not match the configured receiver admin port.");
+  }
+  const { ticket } = await server.tell("/api/command/receiver-admin-ticket", receiverTicket);
+  return succeeded(`Receiver admin at ${server.address}/ through the verified SSH forward. Enter this ticket within 30 seconds:\n${ticket}`);
+}
+
 async function execute(args: readonly string[], { home, folder }: CommandContext) {
   const [action, first, second, third, fourth] = args;
   if (action === "serve") {
@@ -39,6 +57,9 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
   }
   const privateFolder = openPrivateFolder(home, { create: false });
   if (!privateFolder || !receiverConfigured(privateFolder)) return failed("This home has no private receiver configuration.");
+  if (action === "admin-ticket" && args.length === 1) {
+    return issueReceiverAdminTicket(home, privateFolder.read(RECEIVER_FILE), { input: stdin.isTTY, output: stdout.isTTY });
+  }
   if (action === "reset" && first === "--confirm" && args.length === 2) {
     new MachineStore(home).reset();
     return succeeded("The receiver identity, projects, machine grants and viewer pairings were reset. Revoke the old identity on its peers and pair afresh.");
@@ -47,16 +68,6 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
   if (found.state !== "running") return action === "status" && args.length === 1
     ? succeeded("The private receiver is stopped or unreachable.") : failed("Start the private receiver before using its admin commands.");
   const { server } = found;
-  if (action === "admin-ticket" && args.length === 1) {
-    if (!stdin.isTTY || !stdout.isTTY) return failed(ADMIN_HELP);
-    const configuration = privateFolder.read(RECEIVER_FILE);
-    const configured = z.object(ports.shape).safeParse(JSON.parse(configuration ?? "null"));
-    if (!configured.success || server.address !== `http://127.0.0.1:${String(configured.data.adminPort)}`) {
-      return failed("The running command listener does not match the configured receiver admin port.");
-    }
-    const { ticket } = await server.tell("/api/command/receiver-admin-ticket", receiverTicket);
-    return succeeded(`Receiver admin at ${server.address}/ through the verified SSH forward. Enter this ticket within 30 seconds:\n${ticket}`);
-  }
   const status = () => server.get("/api/command/receiver", receiverStatus);
   if (action === "status" && args.length === 1) {
     const { access, machines, projects } = await status();

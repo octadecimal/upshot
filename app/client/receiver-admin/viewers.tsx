@@ -11,7 +11,7 @@ interface Props {
   busy: boolean;
   shown: boolean;
   confirm: (choice: Confirm) => void;
-  onOutcome: (message: string) => void;
+  onOutcome: (outcome: { kind: "success" | "error"; text: string }) => void;
 }
 
 export function Viewers({ data, busy, shown, request, confirm, onOutcome }: Props) {
@@ -55,8 +55,8 @@ function ViewerCode({ data, busy, request, onOutcome }: Pick<Props, "data" | "bu
           if (result.code && result.revision !== undefined && result.expiresAt !== undefined) {
             setIssued({ code: result.code, revision: result.revision, expiresAt: result.expiresAt });
           }
-          onOutcome(action === "viewer-code" ? "Viewer code issued." : "Viewer code cancelled.");
-        }).catch(() => { onOutcome("The receiver did not confirm the code change. Review its current status."); });
+          onOutcome({ kind: "success", text: action === "viewer-code" ? "Viewer code issued." : "Viewer code cancelled." });
+        }).catch(() => { onOutcome({ kind: "error", text: "The receiver did not confirm the code change. Review its current status." }); });
       }}>{data.expiresAt === null ? "Generate viewer code" : "Cancel viewer code"}</Button>
       {visible ? <Button onClick={() => { setIssued(null); }}>Hide viewer code</Button> : null}
     </div>

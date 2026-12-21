@@ -138,12 +138,13 @@ function readSettings({ store, receiver, sender, online, identity, now, demo }: 
     const report = reports.get(grant.id);
     const project = outbound ? grant.sender : grant.receiver;
     const permission = grant.summaryPermission;
-    const allowed = permission?.enabled === true && permission.consentVersion === SUMMARY_CONSENT;
-    const summary: MachineGrant["summary"] = outbound && !grant.revoked && grant.receiver && grant.consentVersion === REPORT_CONSENT ? {
+    const allowed = permission?.enabled === true;
+    const summary: MachineGrant["summary"] = outbound && !grant.revoked
+      && (permission || (grant.receiver && grant.consentVersion === REPORT_CONSENT)) ? {
       allowed,
-      status: permission?.enabled && !allowed ? "consent-required"
-        : sender.summaryStatus(grant.id) ?? (allowed ? "awaiting-selection"
-          : permission && !grant.summaryWithdrawalAcknowledged ? "withdrawal-pending" : "off"),
+      status: allowed ? (permission.consentVersion !== SUMMARY_CONSENT ? "consent-required"
+        : sender.summaryStatus(grant.id) ?? "awaiting-selection")
+        : permission && !grant.summaryWithdrawalAcknowledged ? "withdrawal-pending" : "off",
     } : undefined;
     return {
       id: grant.id, project: project ? names.get(project.id) ?? "Unregistered project" : null,

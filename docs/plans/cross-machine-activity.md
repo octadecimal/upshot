@@ -228,7 +228,8 @@ Rules:
 
 - Serve the restricted owner page on exact IPv4 loopback through an SSH
   forward verified by the operator. Keep command, viewer, sender and owner
-  authentication separate.
+  authentication separate. Require a free matching local port and bounded
+  SSH keepalives. Use the CLI if the configured local port cannot be freed.
 - Issue terminal-only, rate-limited tickets after command proof of the
   live receiver. Trade each ticket once within 30 seconds. Keep the owner
   session in memory for at most ten minutes and end it when its connection
