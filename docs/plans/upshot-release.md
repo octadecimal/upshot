@@ -80,10 +80,13 @@ Rules:
   environment.
 - Verify the staged package, compatibility, build and live continuity.
   Order server work by verified prerequisites and defer selected Windows
-  plugin refresh until the checks conclude. Treat outside drift as a stop.
+  plugin refresh until selection and server evidence permit it. Treat outside
+  drift as a stop.
 - Retain a healthy receiver on a metadata-only release unless exact
   convergence was authorized. Verify run identity and fresh sender reports.
   Use guarded cutover with private access withdrawn when a restart is needed.
 - Reconcile pending operations before retry. Scope recovery to compatible
   software and preserve current homes, pairings, grants and revocations.
-  Report each role's verified outcome or stopping reason.
+  Hand a superseded receiver cutover to separately authorized operator
+  recovery. Block later rollouts while the cutover is unresolved. Report
+  each role's verified outcome or stopping reason.

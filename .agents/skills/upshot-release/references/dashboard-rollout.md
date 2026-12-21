@@ -22,6 +22,9 @@ registration supplies procedure and access evidence and grants no authority.
 - **`check-only`.** Use strictly read-only checks of selected targets.
   Acquire no lease, stage nothing, persist no rollout record, and skip
   refresh. Skip checks that could activate a service or change live state.
+  Use verified read-only startup evidence. `dashboard startup status`
+  can initialize a missing private home, so omit it if its read-only
+  behavior for the existing home cannot be established.
   If a read cannot settle a question, report it as unverified.
 - **`local-only`.** Forbid remote discovery, contact and dispatch, even
   through the checker. Only the local Windows canary or local second
@@ -63,8 +66,14 @@ lease across releases, callers and targets. Check ownership immediately
 before every rollout mutation, including on a remote target, and hold it
 through final verification or recovery. Stop on contention, unknown
 ownership or loss. Never steal a lease or substitute a per-target lock.
-Under the lease, reconcile pending work against live state before issuing
-another operation.
+Under the lease, consult shared pending records across releases and
+reconcile authorized work against live state before issuing another
+operation. An unresolved operation blocks a new rollout, even to a newer
+release. Honor target scope when checking those records and probing
+live state. Repeat the host checks under the lease after preflight and
+before the first rollout mutation. Repeat them before resuming a pending
+write, beginning a receiver cutover or restoring receiver access. If
+the host checks fail, stop rollout and installation refresh for that release.
 
 ## Preflight and ordered advance
 
@@ -98,12 +107,19 @@ of ownership during reconciliation.
 ### Coordinate installation refresh
 
 Defer the release skill's installation refresh on selected Windows servers
-until ordered server checks conclude. An open dashboard can install the
-caller plugin's build. Continue the usual eligibility and timing on other
-machines, including the existing `main`, beta and hotfix rules. Leave
-independent schedules alone. Before each advance, recheck expected startup,
-installed and running builds, and health on the selected Windows roles
-involved so far. Use the recorded expected state for each role, including
+until ordered server checks conclude. While a Windows role is selected,
+use trusted mapping evidence to classify each installation target before
+refresh, including the publishing machine. Hold any linked environment
+that cannot be ruled out as a selected Windows role. Apply the hold before
+project or provider lookup, including when rollout preflight or mapping
+verification is blocked. Record the reason and require verified mapping
+and server evidence before lifting the hold. An open dashboard can install
+the caller plugin's build. Continue the usual eligibility and timing on
+machines verified outside the selection, including the existing `main`,
+beta and hotfix rules. Leave independent schedules alone. Before each
+advance, recheck expected startup, installed and running builds, and health
+on the selected Windows roles involved so far. Use the recorded expected
+state for each role, including
 the verified baseline before its update. Stop on outside drift and report
 it without overwriting it.
 
@@ -120,10 +136,12 @@ verified descendants for plugin content. Downstream changes still need
 
 ## Windows servers
 
-As the installed account in its existing home, use the trusted runtime
-and staged entry point to check
-[startup status](../../../../docs/work-dashboard.md#optional-features).
-Only when startup is enabled, run the staged
+Use read-only preflight evidence of the installed account's startup in its
+existing home. If startup is disabled, record `skipped` with that reason.
+Do not stage or enable it. Later roles still require a verified successful
+prerequisite. For enabled startup, use the trusted runtime and staged entry
+point as the installed account to confirm
+[startup status](../../../../docs/work-dashboard.md#optional-features), then run the staged
 `tools/upshot.mjs dashboard startup enable`. Verify persistent startup,
 installed and live version and build against the tag, unchanged pairing
 identity and grants, and healthy authenticated sender contact newer than
@@ -185,6 +203,26 @@ permits. Leave an unresolved cutover pending and stop. Do not resend it.
 Release only a lease still owned after recording the result or stopping
 point. With lost ownership or a read-only limit, keep the report in the
 current session and make no further rollout writes.
+
+**Superseded during a receiver cutover.** The Latest requirement still
+applies to every rollout and resume attempt. Preserve the pending
+checkpoint and receiver access state. Leave withdrawn access offline.
+Report the blocked recovery, last verified stage, and access state or
+uncertainty. If a lease is already held, record the stopping point and
+release only the lease still owned. If the entry host checks failed,
+use the existing checkpoint for the handoff without acquiring a new
+rollout lease or probing the receiver.
+
+Refer the interrupted receiver to separately authorized operator recovery
+under the [systemd runbook](../../../../docs/receiver-systemd.md#withdraw-roll-back-or-remove).
+Specify the independent, previously verified rollback commit and build
+when known. Any operator recovery needs its own authority, an exclusive
+lease at the same shared coordinator, live reconciliation to avoid a
+duplicate switch, proof the exact rollback package can read current state,
+and verification that identities, grants, revocations and access limits
+survive. The release skill's Latest-bound approval cannot authorize this
+handoff's writes. Keep the pending record as a blocker for subsequent
+rollouts until verified recovery evidence resolves it.
 
 Report each selected role by label with actual version and build when
 verified, stage and any stopping reason. Use `current`, `updated`,

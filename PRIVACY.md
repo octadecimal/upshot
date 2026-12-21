@@ -1,9 +1,10 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for maintainer dashboard rollout,
-private receiver workspace coverage, browser retention, the separately
-authorized snapshot channel, optional private receiver shortcuts, sampled
-Git worktree verification, SSH-forwarded receiver administration,
+Last changed: December 21, 2026 (UTC), for maintainer dashboard rollout and
+its operator recovery handoff, private receiver workspace coverage, browser
+retention, the separately authorized snapshot channel, optional private
+receiver shortcuts, sampled Git worktree verification, SSH-forwarded receiver
+administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -626,7 +627,9 @@ receiver under a dedicated account. Its home holds the live state and
 private application log on a bounded filesystem. The units discard
 application stdout and stderr. Systemd records unit lifecycle events.
 Withdrawal and a failed start or restart exhaustion block both units
-locally. Tailscale Serve changes remain operator actions.
+locally. Tailscale Serve changes require the operator's approval. This
+includes the release workflow's approved temporary withdrawal and
+restoration of receiver access.
 
 1. **Your conversation.** What the agent
    reads while following a skill, such as your request, files, diffs, command
@@ -747,7 +750,10 @@ locally. Tailscale Serve changes remain operator actions.
    references, role, stage, installed and running builds, health and reason.
    Target briefs and reports use role and release evidence and omit hostnames,
    accounts, private paths, connection commands, identity IDs, credentials
-   and raw operator data. These details stay in the operator's environment.
+   and raw operator data. Tracked guidance and checkpoints omit those
+   details too. Operator procedure text, commands and output the agent
+   reads while carrying out approved work can reach its model provider
+   through the conversation described in item 1.
 
 ## Files on your machine
 

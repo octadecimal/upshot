@@ -282,7 +282,9 @@ After a final release, require Latest to be this tag. After a beta, require
 Latest to match the tag recorded before publication. On a beta follow-up or
 retry without that record, require Latest to be a final release. For any
 mismatch or missing publication, report what the host shows and stop before
-refresh.
+refresh. If a recorded receiver cutover is pending, use the
+[superseded cutover handoff](references/dashboard-rollout.md#recover-resume-and-report)
+without resuming rollout.
 
 A request to follow up or retry a release that is already published starts
 here. Without a recorded merge commit, take it from the merged release pull
@@ -295,8 +297,9 @@ For a canonical Upshot final with a rollout request or recorded selection,
 follow the [operator rollout procedure](references/dashboard-rollout.md).
 It repeats the host checks on every attempt, verifies scope and trust
 before target operations, and pins server packages to the release merge
-commit. A rollout stop holds later servers. Continue eligible installation
-refresh on other machines.
+commit. A rollout stop holds later servers. After successful host checks,
+continue eligible installation refresh on machines verified outside the
+selected Windows roles.
 
 ### Refresh existing Upshot installations
 
@@ -315,8 +318,9 @@ contacting them. `no-push` and `no-PR` carry into every brief. A limit that
 rules out the refresh itself, such as `check-only` or a request to leave
 installations alone, stops it here.
 
-Defer refresh on selected Windows servers until ordered server checks
-conclude. Opening the dashboard can install the caller's plugin build.
+Defer refresh on selected or possibly selected Windows servers until the
+ordered checks conclude and the server is verified. Opening the dashboard
+can install the caller's plugin build.
 Use the [rollout refresh procedure](references/dashboard-rollout.md#coordinate-installation-refresh)
 to recheck the affected servers and resume after an interruption.
 
@@ -335,7 +339,8 @@ and of each other: continue after any failure.
    argument returns. If the local ID is unknown, hold the remote targets as
    blocked. Skip an expired or unreachable link and record which it was.
    Never relink one.
-3. For each remaining environment, call `t3_project_list` and
+3. Apply rollout refresh deferral before project or capability lookup.
+   For each eligible environment, call `t3_project_list` and
    `orchestrator_capabilities` with its `environmentId`, and read every page
    the project search needs. IDs from this machine or another target are not
    evidence.
