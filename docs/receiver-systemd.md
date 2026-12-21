@@ -250,6 +250,31 @@ reconnects and concurrent viewers before using the shared host.
 When healthy, enable `upshot-receiver.socket` for future boots. Continue
 with the private Serve instructions only at the approved activation stage.
 
+### Check the browser destinations
+
+Keep an SSH owner session and viewer sessions separate. After verifying
+the receiver's identity and Serve mapping, have the owner issue one code
+per browser. Pair at the certified receiver origin. Open `/plans`,
+`/timeline` and `/companion` on both PCs and the phone. Keep canonical
+bookmarks available during changes to shortcuts. Use the
+[private shortcut guide](receiver-shortcuts.md) for the private listener,
+device allowlist, names, certificates and rollback.
+
+Treat all three friendly addresses as unverified until a separately
+authorized operator checks the personal shortcut, dashboard alias and
+companion alias on the actual network. Verify capacity and private
+reachability while both PCs are off. Check the personal shortcut's
+existing target and restore procedure before approving a cutover. Keep
+existing routing if a name, certificate or host check fails.
+
+Live activity and snapshot feeds have separate approvals. Start with the
+[dashboard's approval and withdrawal procedure](work-dashboard.md#coverage-and-last-known-data-on-the-private-receiver).
+Stop and verify the pinned identity through the owner channel if either
+the machine pairing or the SSH trust check fails. On a receiver restart
+the viewers keep their pairing, but the workspace has no saved copies
+until the PCs send fresh reads. Open the local dashboard on the PC that
+holds the data for history, full plans and replies.
+
 ## Disposable verification
 
 The [Ubuntu systemd test](https://github.com/octadecimal/upshot/actions/runs/50705776095/job/156464824818)
@@ -298,6 +323,29 @@ masked with both ports closed. Activate the socket and check the service
 identity, loopback ports and limits. Run the synthetic workload and check
 the receiver identity and revocations after rollback. Withdraw access and
 confirm both masks persist with the device port reserved.
+
+The browser journey uses two synthetic sources, two browser identities
+and PC and phone layouts. It checks paired destinations and filters, partial
+and missing activity, separately approved snapshots, receiver reconnect and
+restart, expiry, and removal of one viewer. Its loopback shortcuts
+represent the redirects. The separate [offline shortcut check](receiver-shortcuts.md#prepare-a-private-candidate)
+uses the shipped template. Live aliases, certificates, host capacity and
+standalone shortcut behavior still need operator acceptance.
+
+From `app/`, run the following after installing the test dependencies.
+
+```text
+npm run journeys -- receiver-combined.spec.ts companion.spec.ts receiver-demo.spec.ts receiver-admin.spec.ts
+```
+
+For a walkthrough without the automated fixture, build the app and run
+`npm run demo -- --no-open --receiver=live`. Follow the demo link to
+Timeline, then use **Companion** to see Running. Try the project filter
+and switch back using **Full dashboard**. Replace `live` with `sleep`,
+`sleep-empty`, `sleep-expired`, `lost` or `off` to check the other states
+at desktop and phone widths. Use
+`npm run demo -- stop --receiver=CASE` with the matching case to stop each
+demo. Restart `lost` before opening it at a second width.
 
 ## Withdraw, roll back or remove
 

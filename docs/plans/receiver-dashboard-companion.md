@@ -416,55 +416,33 @@ Rules:
 
 ### Slice 6: Prove the combined experience and document operation
 
-- **Status:** in progress
+- **Status:** merged in #336
 - **Depends on:** Slice 1e, Slice 3, Slice 4, Slice 5
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
+The combined browser journey verifies two synthetic senders, two viewers
+and five projects across desktop and phone layouts. It covers exact
+project selection, concurrent Timeline work, independent snapshot feeds
+and recovery after expiry, withdrawal and receiver restart. The six
+receiver demo cases run through the built command at both widths.
 
-**Outcome** A repeatable two-PC and phone journey verifies the actual routes,
-coverage, Timeline and companion together. It needs the working opt-ins
-from Slice 1e and the destinations from Slices 2–5 to exercise authorized
-and unauthorized browser sessions end to end (Decisions 1–7).
+**Changes for members** The [operator guide](../receiver-systemd.md) explains
+how to check the shortcuts, opt in and withdraw, what survives PC
+shutdown and when to open a source dashboard.
 
-**Changes for members** The guide explains what works by default, how to
-opt in and withdraw, what survives PC shutdown and what needs a running PC.
+Rules:
 
-- Use five fictitious projects across two synthetic computers. Include a
-  shared slice with simultaneous workers, a project on one PC only, an
-  unresolved plan, a silent source and a project with sharing disabled.
-  Check exact project isolation, counts and selection in each destination.
-  R2's two-project illustration remains unchanged in scope.
-- Run all six receiver demo cases through the normal demo entry at both
-  widths. Separately, on each synthetic PC, open both dashboard shortcuts,
-  drill into Timeline, switch to the wide companion and back, then open
-  the companion subdomain directly.
-  Repeat on a phone. Confirm that local dashboards retain the original
-  screens and actions. Check that direct viewer requests cannot administer,
-  reply, enqueue, start work or change sharing.
-- Stop one sender and then both while keeping the receiver running. Reload
-  a paired browser after live expiry. First prove the default outcome with
-  no saved workspace. Bring the sources back, approve each feed at both
-  ends for one test viewer and let real publishers read synthetic data.
-  Stop both PCs again. Open a fresh page in that authorized browser and
-  check Decision 6 and each deadline. A second paired viewer outside the
-  approved audience sees none of those copies.
-- Repeat with an unanswered question, a successful empty read and expired
-  questions. Lose receiver connectivity, restore it, revoke one viewer and
-  restart the receiver while both PCs are off. Confirm unknown coverage
-  after restart. Reconnect the sources and verify recovery from fresh
-  reads without resurrecting old data or permissions.
-- Reconcile the [operator guide](../receiver-systemd.md), dashboard guide
-  and privacy disclosures. Include alias prerequisites, capacity checks,
-  pairing, trust failure, independent withdrawal, local fallback and rollback.
-  Record any unverified hosting or desktop parity gaps before release.
-  Keep actual setup, deployment and live grant changes outside this plan.
-
-**Verify** Run the receiver unit tests and affected shell, Timeline, pairing
-and companion journeys with temporary state. Check network and storage
-traces for excluded data and stale snapshots. Walk through setup and
-withdrawal against disposable fixtures. Report simulated coverage separately
-from any future operator verification.
+- Verify combined receiver behavior with disposable identities and data,
+  including a separately paired viewer outside the snapshot audience.
+- Check viewer workspace reads and activity streams for excluded fields,
+  and verify that private snapshots stay out of browser and receiver disk
+  storage.
+- Switching projects from a receiver slice opens List. Show plan choices
+  where they affect the view. Distinguish plans that are unavailable from
+  plans that are unshared. Show a current source read failure even without saved
+  sharing, and identify missing projects alongside available summaries.
+- Keep actual shortcut cutover, private network and capacity checks, and
+  deployment in separate operator acceptance.
 
 ## Separate operator acceptance
 

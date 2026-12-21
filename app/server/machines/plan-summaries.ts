@@ -121,13 +121,14 @@ export class PlanSummaries {
     }
     const now = this.#now();
     const expiry = Math.min(sample.deadline, Math.floor(now + sample.deadlineTick - this.#tick()));
-    if (sample.plans !== null && expiry <= now) {
+    if (expiry <= now) {
       sample.stale = true;
       sample.plans = null;
     }
     return {
       coverage: sample.plans !== null ? "available" : sample.stale ? "stale" : "unavailable",
-      source, lastRead: sample.lastRead, expiresAt: sample.plans === null ? null : expiry, plans: sample.plans ?? [],
+      // Failed reads expire too. A source that has sent no read has no expiry.
+      source, lastRead: sample.lastRead, expiresAt: sample.stale ? null : expiry, plans: sample.plans ?? [],
     };
   }
 }

@@ -7,6 +7,25 @@ import { startServer } from "../../server/index.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { BUILD } from "./built-server.ts";
 
+test("changing projects from a receiver slice returns to a useful reader view", async ({ page }) => {
+  const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
+  assert.ok(listener);
+  try {
+    await page.goto(listener.address + "/demo");
+    await page.getByRole("link", { name: /offline-maps\/4/ }).first().click();
+    await expect(page.getByRole("heading", { name: "offline-maps/4", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Project Atlas" }).click();
+    await page.getByRole("group", { name: "Choose a project" }).getByRole("link", { name: "Mosaic" }).click();
+    await expect(page).toHaveURL(/\/list\?project=/);
+    await expect(page.getByRole("heading", { name: "Slice summary unavailable" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Quota", exact: true }).click();
+    await expect(page.getByRole("button", { name: "All plans" })).toHaveCount(0);
+  } finally {
+    await page.close();
+    await listener.stop();
+  }
+});
+
 test("receiver Timeline shows concurrent reports and keeps the local Timeline link", async ({ page }) => {
   const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
   assert.ok(listener);

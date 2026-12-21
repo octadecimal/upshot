@@ -87,9 +87,9 @@ An offline pass or NGINX syntax check leaves those checks pending.
 2. From each allowed device, check certificate trust at each alias and
    follow the root URL. Verify the canonical origin and the exact path in
    the shortcut response's `Location`.
-   Once the destination views ship, open Timeline from the dashboard, check
-   a direct `/timeline` bookmark, and try the companion at desktop and phone
-   widths.
+   Open Timeline from the dashboard, check a direct `/timeline` bookmark,
+   and try the companion at desktop and phone widths. Repeat with both PCs
+   off while the receiver and shortcut host remain reachable.
    Confirm an unlisted device cannot use the listener and that a certificate
    trust failure stops navigation. Use a fresh browser profile to check that
    the receiver requests viewer pairing.
