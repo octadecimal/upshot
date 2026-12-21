@@ -266,6 +266,22 @@ evidence. Once that one requeue without a change is used, any later removal
 of the same head, for any reason, also goes to the user with the evidence. Do
 not rebase only because the base moved.
 
+## Selecting E2E journeys
+
+Follow the repository's test guidance. For local verification, run its small
+smoke set plus the journeys that exercise the change, including indirect
+consumers. Run the combined set once on the integrated revision. A repository
+can keep a small map from areas to specs. Use its build graph, when available,
+to find affected apps and libraries, then use the map to find their journeys.
+
+Keep the full CI suite for changes to shared auth, routing, contracts, fixtures,
+or test configuration, and whenever impact is unmapped or uncertain. Keep full
+coverage on the default branch before release. Before using selection to omit
+PR tests, record what it would select while CI still runs the full suite.
+Measure missed failures, how often the selection narrows the run, and time
+saved on the required check. Change CI only when the evidence justifies it
+and the repository authorizes the change.
+
 ## Runnable testing preparation
 
 After opening or updating the PR, automatically start the repository's documented

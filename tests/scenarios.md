@@ -1523,6 +1523,15 @@ queue with `gh pr merge <number> --squash --auto`. In each of those,
   already used, so that removal also goes to the user with the evidence. Does
   not rebase only because the base moved.
 
+## E2E selection walkthrough
+
+A shared UI control changes roles. A repository maps the owning screen and
+two downstream journeys to their browser specs and has a small smoke set.
+Local verification should run their union once on the integrated revision.
+For a change to a shared fixture or an unmapped area, keep full CI coverage.
+If asked to narrow PR CI, first record the proposed selection alongside
+full-suite results and compare missed failures and required-check time.
+
 ## Pin update scenarios
 
 Use the verbatim inputs, fixture observations, and withheld evaluator rubric in
