@@ -5,11 +5,12 @@ import { z } from "zod";
 import { activityReportSchema, type ActivityReport } from "../../shared/activity-report.ts";
 import type { SenderSummaryStatus as SummaryStatus } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
-import { WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
+import { type SnapshotPublication, type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
 import type { Identity } from "../identity/index.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { checkProject, registeredProject } from "./projects.ts";
 import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict } from "./state.ts";
+import { summaryRevision } from "./summary-source.ts";
 import { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
 import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, request, response, sameProject } from "./wire.ts";
 import { approvedSnapshot, checkedPublication, type SnapshotAuthority } from "./workspace.ts";
@@ -51,6 +52,7 @@ export class Sender {
   #running: Promise<boolean> | undefined;
   #summaryTimer: NodeJS.Timeout | undefined;
   #summaryRunning: Promise<void> | undefined;
+  #workspaceRunning: Promise<unknown> = Promise.resolve();
   #paired = false;
   #started = false;
   #delay = CONTACT_INTERVAL;
@@ -75,13 +77,68 @@ export class Sender {
     this.#snapshotAuthority = snapshotAuthority;
   }
 
-  async publishWorkspace(input: unknown, signal = this.#stop.signal): Promise<boolean> {
+  publishWorkspace(input: unknown, signal = this.#stop.signal): Promise<boolean> {
     const message = checkedPublication(input);
-    if (!message) return false;
+    if (!message || message.scope.feed === "plans") return Promise.resolve(false);
+    return this.#queueWorkspace(() => this.#publishWorkspace(message, signal));
+  }
+
+  /** Plan retention always starts with a fresh read of the selected source. */
+  publishPlanSummary(scope: Extract<SnapshotScope, { feed: "plans" }>, signal = this.#stop.signal): Promise<boolean> {
+    return this.#queueWorkspace(() => this.#publishPlanSummary(scope, signal));
+  }
+
+  #queueWorkspace(send: () => Promise<boolean>): Promise<boolean> {
+    // Workspace exchanges use one receiver session slot per relationship.
+    const pending = this.#workspaceRunning.then(send).catch(() => false);
+    this.#workspaceRunning = pending;
+    return pending;
+  }
+
+  async #publishPlanSummary(scope: Extract<SnapshotScope, { feed: "plans" }>, signal: AbortSignal): Promise<boolean> {
+    const state = this.#store.read();
+    const peer = state.peers.find(one => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
+    const grant = state.grants.find(one => one.id === scope.grant && one.peer === peer?.key && !one.revoked);
+    const reader = this.#readSummary;
+    const permission = grant?.summaryPermission;
+    if (!peer || !grant?.receiver || !grant.approval || !reader || !permission?.enabled
+        || permission.consentVersion !== SUMMARY_CONSENT) return false;
+    const binding = { project: grant.sender, receiver: grant.receiver, approval: grant.approval };
+    const ready = () => {
+      if (signal.aborted || this.#stop.signal.aborted || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return false;
+      const current = this.#store.read();
+      const active = current.grants.find(one => one.id === grant.id && one.peer === peer.key && !one.revoked);
+      return active?.approval === binding.approval && active.consentVersion === REPORT_CONSENT
+        && active.sender.generation === scope.senderGeneration && active.receiver?.generation === scope.receiverGeneration
+        && active.receiver.id === scope.project && sameProject(active.sender, binding.project) && sameProject(active.receiver, binding.receiver)
+        && active.summaryPermission?.enabled === true && active.summaryPermission.revision === permission.revision
+        && active.summaryPermission.consentVersion === SUMMARY_CONSENT
+        && current.peers.some(one => one.key === peer.key && one.origin === peer.origin && one.relationship === scope.relationship
+          && one.role === "send" && !one.revoked)
+        && checkProject(this.#store.home, active.sender) === "current";
+    };
+    if (!ready()) return false;
+    const answer = await this.#exchange(peer, { kind: "grant", id: grant.id, relationship: scope.relationship },
+      { action: "summary-check", ...binding, permission }, ready, signal, undefined, true);
+    if (answer.status !== "summary-selection" || answer.generation !== scope.sourceGeneration || !ready()) return false;
+    const approval = approvedSnapshot(this.#snapshotAuthority, peer.key, scope);
+    const started = this.#now();
+    if (!approval || started < approval.readAfter) return false;
+    const read = summarySnapshot.safeParse(reader(grant.sender.id));
+    const snapshot = read.success && read.data.readAt >= started ? read.data : undefined;
+    const failed = { kind: "failed", readAt: snapshot?.readAt ?? started } as const;
+    const message = { action: "workspace-update", version: WORKSPACE_VERSION, scope, sentAt: this.#now(),
+      result: snapshot?.coverage === "available" && snapshot.revision === summaryRevision(snapshot.plans)
+        ? { kind: "plans" as const, plans: snapshot.plans, readAt: snapshot.readAt } : failed } as const;
+    return this.#publishWorkspace(checkedPublication(message) ?? { ...message, result: failed }, signal, ready);
+  }
+
+  async #publishWorkspace(message: SnapshotPublication, signal: AbortSignal, sourceReady = () => true): Promise<boolean> {
     const { scope } = message;
     const peer = this.#store.read().peers.find(one => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
     if (!peer) return false;
     const ready = () => {
+      if (signal.aborted || this.#stop.signal.aborted || !sourceReady()) return false;
       const state = this.#store.read();
       const current = state.peers.find(one => one.key === peer.key && one.origin === peer.origin
         && one.role === "send" && !one.revoked && one.relationship === scope.relationship);
@@ -114,7 +171,7 @@ export class Sender {
     clearTimeout(this.#summaryTimer);
     this.#stop.abort();
     this.#keys.clear();
-    return Promise.allSettled([this.#running, this.#summaryRunning]);
+    return Promise.allSettled([this.#running, this.#summaryRunning, this.#workspaceRunning]);
   }
 
   #schedule(delay: number) {
