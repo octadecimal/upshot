@@ -49,7 +49,7 @@ if [[ -r /dev/kvm && -w /dev/kvm ]]; then
 fi
 
 run_phase() {
-    local phase=$1 duration=$2 marker=$3 guest_status=0
+    local phase=$1 duration=$2 marker=$3 guest_status=0 started=$SECONDS
     local console="$RUNNER_TEMP/receiver-boot-$phase.log"
     printf 'Starting guest phase %s (%s, %s limit).\n' "$phase" "${acceleration[1]}" "$duration"
     timeout --kill-after=10s "$duration" qemu-system-x86_64 "${acceleration[@]}" -smp 2 -m 2048 \
@@ -67,11 +67,12 @@ run_phase() {
         tail -n 100 "$console" >&2
         return 1
     fi
-    printf 'QEMU exited successfully after guest phase %s.\n' "$phase"
+    printf 'QEMU exited successfully after guest phase %s in %ss.\n' "$phase" "$((SECONDS - started))"
 }
 
 # Keep the guest disk, state filesystem and firmware variables across launches.
+# Include time for Ubuntu's initial provisioning and a clean shutdown.
 # Require a clean exit before booting that guest again.
-run_phase setup 6m "Receiver guest staged on kernel boot"
-run_phase socket-activation 3m "Enabled socket activated after guest boot"
-run_phase persistent-withdrawal 3m "Receiver reboot acceptance passed."
+run_phase setup 8m "Receiver guest staged on kernel boot"
+run_phase socket-activation 4m "Enabled socket activated after guest boot"
+run_phase persistent-withdrawal 4m "Receiver reboot acceptance passed."
