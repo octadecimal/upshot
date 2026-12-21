@@ -394,34 +394,21 @@ desktop navigation still work while the VPS is unavailable.
 
 ### Slice 2a: Add a synthetic receiver demo
 
-- **Status:** in progress
+- **Status:** merged in #328
 - **Depends on:** Slice 1
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-20.
+The existing demo command serves six synthetic R2 cases through the viewer
+workspace and activity stream. The combined PC demo remains the default.
 
-**Outcome** The existing demo command can serve receiver cases through
-Slice 1's viewer contract with synthetic sources and a controlled clock
-(Decisions 3–6).
+Rules:
 
-**Changes for members** Run `node tools/upshot.mjs dashboard serve --demo`
-and choose a receiver example from the demo. Keep the existing combined
-PC example available.
-
-- Extend `app/demo/index.ts` and the
-  `app/server/data/demo.ts` with a demo-only selector.
-  Supply a synthetic paired viewer and the same read-only rendering mode,
-  stream states and expiry semantics as the private receiver. Never select
-  this mode from an untrusted URL on a live server.
-- Reproduce R2's six cases with deterministic inputs. Show both PCs live,
-  both silent with one open question, none open or expired questions,
-  receiver unreachable and sharing off. Simulate loss after verified data
-  was visible. Keep scenario controls outside the production screens.
-
-**Verify** Start the freshly built demo in a temporary home. Select each case
-through the demo entry and assert the viewer responses, deadlines and
-connection state. Confirm no real registry, reader, pairing, Serve rule or
-network access. Slice 6 verifies navigation through the finished views.
+- Select receiver examples with the demo command, using isolated synthetic
+  data and the read-only receiver rendering mode.
+- Use a fixed fixture clock and the receiver's feed deadlines. Distinguish
+  a saved empty question list from an expired snapshot.
+- Exercise stream loss after the viewer reads verified data. Clear visible
+  activity and workspace data through the receiver's reconnect behavior.
 
 ### Slice 3: Show supported work on receiver Timeline
 
