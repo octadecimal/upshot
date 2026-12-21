@@ -173,7 +173,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const record = readRecord(privateDir);
   assert.ok(record?.run);
   const controls = { ...localHeaders, authorization: "Upshot-Command " + record.run.control };
-  assert.equal((await site.admin.inject({ url: "/", headers: { ...localHeaders, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } })).statusCode, 404);
+  assert.equal((await site.admin.inject({ url: "/", headers: { ...localHeaders, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } })).statusCode, 200);
   assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/pair" }), false);
   assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/command/ticket" }), false);
   assert.equal(site.admin.hasRoute({ method: "GET", url: machineSettingsPath }), false);

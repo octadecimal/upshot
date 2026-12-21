@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { receiverHeartbeat, receiverSessionPath, receiverSignIn, receiverTicketPath } from "../../shared/receiver-admin.ts";
 import { type StreamEvent, streamEventSchema } from "../../shared/sections.ts";
 import { problemSchema, proofSchema, proofText, randomTextSchema, SERVER_STOPPING, SIGNED_OUT, signInSchema, TICKET_NAME } from "../../shared/sign-in.ts";
 
@@ -184,18 +185,88 @@ function removeLateSave(event: StorageEvent): void {
   }
 }
 
-async function prove({ publicKey }: SignIn, deadline: AbortSignal): Promise<void> {
+async function prove({ publicKey }: SignIn, deadline: AbortSignal, run?: string): Promise<void> {
   const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
   const response = await send("POST", "/api/proof", { body: { challenge }, deadline });
   if (response.status === 503) throw new ConnectionProblem("unreachable");
   const answer = proofSchema.safeParse(await response.json().catch(() => null));
-  if (!answer.success) throw new ConnectionProblem("different-server");
+  if (!answer.success || (run !== undefined && run !== answer.data.run)) throw new ConnectionProblem("different-server");
   const text = new TextEncoder().encode(proofText(location.origin, answer.data.run, challenge));
   const algorithm = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
   const proven = await crypto.subtle.importKey("spki", toBytes(publicKey), algorithm, false, ["verify"])
     .then((key) => crypto.subtle.verify(algorithm, key, toBytes(answer.data.signature), text))
     .catch(() => false);
   if (!proven) throw new ConnectionProblem("different-server");
+}
+
+export interface ReceiverAdminConnection {
+  ask<Result>(method: "GET" | "POST", path: `/api/${string}`, schema: z.ZodType<Result>, body?: object): Promise<Result>;
+  signOut(): Promise<void>;
+}
+
+/** Initial ticket entry trusts the verified SSH forward. Later requests prove the same receiver run first. */
+export async function enterReceiverAdmin(ticket: string, leave: AbortController): Promise<{
+  connection: ReceiverAdminConnection; lost: Promise<void>;
+}> {
+  const startup = AbortSignal.any([leave.signal, AbortSignal.timeout(DEADLINE)]);
+  const auth = receiverSignIn.safeParse(await readAnswer(await send("POST", receiverTicketPath, { body: { ticket }, deadline: startup })));
+  if (!auth.success) throw new ConnectionProblem("unreadable");
+  const { token, run } = auth.data;
+  const connected = async (method: "GET" | "POST", path: string, deadline: AbortSignal, body?: object) => {
+    await prove(auth.data, deadline, run);
+    deadline.throwIfAborted();
+    return send(method, path, { body, token, deadline });
+  };
+  // Keep the stream attached to the page's lifetime, with a separate timeout for each heartbeat.
+  let timer = setTimeout(() => { leave.abort(); }, DEADLINE);
+  try {
+    await prove(auth.data, startup, run);
+    const response = await send("GET", receiverSessionPath, { token, deadline: leave.signal });
+    if (!response.ok) await readAnswer(response);
+    const reader = response.body?.getReader();
+    if (!reader || (await reader.read()).done) throw new ConnectionProblem("unreachable");
+    clearTimeout(timer);
+    const watch = async () => {
+      try {
+        for (;;) {
+          timer = setTimeout(() => { leave.abort(); }, receiverHeartbeat * 3);
+          const { done } = await reader.read();
+          clearTimeout(timer);
+          if (done) return;
+        }
+      } catch {
+        // The forward or page closed during a read.
+      } finally {
+        clearTimeout(timer);
+        leave.abort();
+      }
+    };
+    const lost = watch();
+    const ask: ReceiverAdminConnection["ask"] = async (method, path, schema, body) => {
+      const deadline = AbortSignal.any([leave.signal, AbortSignal.timeout(DEADLINE)]);
+      try {
+        const response = await connected(method, path, deadline, body);
+        if (response.status === 401) throw new ConnectionProblem("sign-in-needed");
+        const result = schema.safeParse(await readAnswer(response));
+        if (!result.success) throw new ConnectionProblem("unreadable");
+        return result.data;
+      } catch (error) {
+        if (!(error instanceof ConnectionProblem) || error.reason !== "refused") leave.abort();
+        throw error;
+      }
+    };
+    return {
+      connection: { ask, async signOut() {
+        try { await connected("POST", "/api/sign-out", AbortSignal.timeout(DEADLINE), {}); }
+        finally { leave.abort(); }
+      } },
+      lost,
+    };
+  } catch (error) {
+    clearTimeout(timer);
+    leave.abort();
+    throw error;
+  }
 }
 
 async function send(method: Method, path: string, { body, token, deadline }: Options): Promise<Response> {

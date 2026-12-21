@@ -85,8 +85,9 @@ export class Receiver {
     this.summaries.clear();
   }
 
-  addProject(label: string, fingerprint: string, senders: string[]): string {
+  addProject(label: string, fingerprint: string, senders: string[], expected?: string): string {
     return this.#store.change(state => {
+      requireRevision(state, expected);
       const projects = state.receiverProjects;
       if (!projects) throw new Error("A private receiver is required.");
       if (projects.some(project => project.fingerprint === fingerprint || project.label === label)) {
@@ -99,8 +100,9 @@ export class Receiver {
     });
   }
 
-  expectSenders(id: string, senders: string[]): void {
+  expectSenders(id: string, senders: string[], expected?: string): void {
     this.#store.change(state => {
+      requireRevision(state, expected);
       const project = state.receiverProjects?.find(project => project.id === id);
       if (!project) throw new Error("Choose a receiver project from status.");
       requireSenders(state, senders);
@@ -113,8 +115,9 @@ export class Receiver {
     this.refresh();
   }
 
-  removeProject(id: string): void {
+  removeProject(id: string, expected?: string): void {
     this.#store.change(state => {
+      requireRevision(state, expected);
       const projects = state.receiverProjects;
       const current = projects?.find(project => project.id === id);
       if (!projects || !current) throw new Error("Choose a receiver project from status.");

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { activityReportSchema, type ActivityReport } from "../../shared/activity-report.ts";
+import type { SenderSummaryStatus as SummaryStatus } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
 import type { Identity } from "../identity/index.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
@@ -14,8 +15,6 @@ import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, reque
 type Scope = z.infer<typeof hello>["scope"];
 type Request = z.infer<typeof request>;
 type Answer = z.infer<typeof response>;
-type SummaryStatus = "update-required" | "awaiting-selection" | "selected" | "offline" | "off" | "consent-required"
-  | "grant-inactive" | "project-unavailable" | "summary-unsupported" | "summary-unavailable" | "withdrawal-pending";
 const CONTACT_INTERVAL = 20_000;
 
 export type LocalReports = (project: string, grant: string, key: Uint8Array) => ActivityReport;
@@ -119,7 +118,7 @@ export class Sender {
       let answer: Answer;
       try {
         answer = await this.#exchange(destination, { kind: "pair" }, { action: "pair", secret: target.secret, label: name, relationship },
-          undefined, undefined, () => { dispatch.attempted = true; });
+          () => { requireRevision(this.#store.read(), expected); return true; }, undefined, () => { dispatch.attempted = true; });
       } catch (error) {
         if (!dispatch.attempted) throw error;
         // A lost pairing response is recoverable only with the relationship just authenticated in the invite.
@@ -128,6 +127,8 @@ export class Sender {
       if (answer.status !== "paired" || answer.label === name || answer.relationship !== relationship) throw new Error("The receiver did not confirm this pairing. Check the invitation and machine names.");
       const remoteLabel = answer.label;
       this.#store.change(state => {
+        // The peer has accepted. Unrelated local acknowledgements may have advanced the revision.
+        // Recheck the active relationship and capacity here before saving the same pairing.
         if (state.peers.some(reserved) || state.peers.length >= PEER_LIMIT) throw new Error("The local sharing role changed while pairing.");
         const peer: Peer = { ...destination, label: remoteLabel, role: "send", revoked: false, notify: false };
         state.peers = state.peers.filter(one => one.key !== peer.key);
@@ -138,7 +139,7 @@ export class Sender {
       this.#schedule(0);
     } catch (error) {
       if (dispatch.attempted) throw new PairingUncertain(error);
-      if (error instanceof PeerProofRefused) throw error;
+      if (error instanceof PeerProofRefused || error instanceof SharingConflict) throw error;
       throw new PairingUnavailable(error);
     } finally { this.#paired = false; }
   }

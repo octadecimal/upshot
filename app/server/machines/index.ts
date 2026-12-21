@@ -13,8 +13,9 @@ import { contact, type Transport } from "./transport.ts";
 import { envelope, label, opening, origin, paths, REPORT_CONSENT, selection } from "./wire.ts";
 
 export { Receiver, Sender, MachineStore, peerId };
+export { activityHealth } from "./sender.ts";
 export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
-export { type ReceiverProject, resetOutstanding, summarySource } from "./state.ts";
+export { type ReceiverProject, resetOutstanding, revisionOf, SharingConflict, SharingUnavailable, summaryEligible, summarySource } from "./state.ts";
 export { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
 export { originFingerprint, projectFingerprint, registeredProject } from "./projects.ts";
 export { consent, invitation, label, paths, REPORT_CONSENT } from "./wire.ts";

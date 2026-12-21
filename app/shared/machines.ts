@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { SUMMARY_CONSENT } from "./plan-summary.ts";
 import { countSchema, hashSchema } from "./values.ts";
 
 export const machineSettingsPath = "/api/settings/machines";
@@ -22,14 +23,22 @@ export const machineAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("offer"), receiver: hashSchema, ...projectConsent }),
   z.strictObject({ action: z.literal("approve"), grant: z.uuid(), ...projectConsent }),
   z.strictObject({ action: z.literal("revoke"), id: z.union([hashSchema, z.uuid()]), ...revision }),
+  z.strictObject({ action: z.literal("summary-enable"), grant: z.uuid(), consentVersion: z.literal(SUMMARY_CONSENT), ...revision }),
+  z.strictObject({ action: z.literal("summary-revoke"), grant: z.uuid(), ...revision }),
 ]);
 export type MachineAction = z.infer<typeof machineAction>;
 
 const invitationInfo = z.strictObject({ id: z.uuid(), expiresAt: countSchema });
+export const senderSummaryStatus = z.enum([
+  "update-required", "awaiting-selection", "selected", "offline", "off", "consent-required",
+  "grant-inactive", "project-unavailable", "summary-unsupported", "summary-unavailable", "withdrawal-pending",
+]);
+export type SenderSummaryStatus = z.infer<typeof senderSummaryStatus>;
 export const machineGrant = z.strictObject({
   id: z.uuid(), project: z.string().nullable(), fingerprint: hashSchema,
   state: z.enum(["awaiting-contact", "approve-here", "receiver-approval", "approved", "renew-approval", "project-unavailable", "update-required", "revoked"]),
   notify: z.boolean(), activity: z.enum(["idle", "active", "read-incomplete", "awaiting-report"]),
+  summary: z.strictObject({ allowed: z.boolean(), status: senderSummaryStatus }).optional(),
 });
 export type MachineGrant = z.infer<typeof machineGrant>;
 export const machinePeer = z.strictObject({

@@ -1,6 +1,9 @@
 /** What the server wrote into the page: which build and listener it came from. Nothing is known on the development page. */
 const listener = fact("upshot-listener");
-export const PAGE = { build: fact("upshot-build"), isPhoneListener: listener === "phone" || listener === "receiver", isReceiver: listener === "receiver" };
+export const PAGE = {
+  build: fact("upshot-build"), isPhoneListener: listener === "phone" || listener === "receiver",
+  isReceiver: listener === "receiver", isReceiverAdmin: listener === "receiver-admin",
+};
 
 const WORKER = "/sw.js";
 /** A new version has to fetch its files first. A phone on a slow network then keeps the page that it has. */
