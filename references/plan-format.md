@@ -12,7 +12,8 @@ for syntax is `app/server/plan-tools/plan-status.ts`. The
 ## Words
 
 - **Plan:** one Markdown file in `docs/plans/` about one scope of work.
-- **Slice:** one section of a plan that one pull request delivers.
+- **Slice:** one section of a plan. A pull request may deliver several slices
+  under the [shared delivery rules](ci-completion.md#shared-slice-pull-requests).
 - **Reference:** a slice's stable name, `<plan>/<id>`, such as `search/2`.
 - **Members:** the people who use what the repository ships. For a library,
   they are its users; for a plugin, the people who install it.
@@ -334,7 +335,7 @@ session's work:
 - the host's record of this thread says the host created the branch with the
   thread's worktree; or
 - the branch holds the open pull request for this work, the one whose
-  description starts with this slice's `Slice: <ref>` line.
+  description includes this slice in its leading `Slice: <ref>` lines.
 
 Being on a branch is not evidence. A branch that only happens to sit at the
 default branch's commit may be one the user made for other work, and each
@@ -344,8 +345,8 @@ the other branch as it found it. When the worktree holds changes that are not
 its own, it asks the user before it switches.
 
 So a branch's name is a strong lead, not an identifier. A slice's work is
-identified by the `Slice: <ref>` line that opens its pull request's
-description, and by its verified thread record and exact reference. Follow old
+identified by its `Slice: <ref>` entry in the leading lines of its pull
+request's description, and by its verified thread record and exact reference. Follow old
 and new slice titles, known ids, and branch or pull request leads. A thread id
 identifies the same owner after its title changes. Hold a slice while a possible
 owner remains unresolved. Look for a branch by the plan and id in its name, with or without a prefix before them: a branch made before this
@@ -353,9 +354,9 @@ rule, or named by a host, can carry one.
 
 ## The summary a slice writes
 
-A slice's pull request edits only its own slice section, from its heading to
-the next heading. Parallel slices therefore never edit the same line. In the
-push that marks the pull request ready for review, it replaces the section's
+A slice's pull request edits only the sections for the slices it delivers,
+from each heading to the next heading. In the push that marks the pull
+request ready for review, it replaces each included section's
 text below the field list with:
 
 - one to three sentences on what shipped, and

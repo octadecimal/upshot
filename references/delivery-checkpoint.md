@@ -83,8 +83,8 @@ slice, record:
   item with the default branch's commit it was read on, or neither;
 - who merges: this session, or the build coordinator by its title and id.
 
-A session that coordinates a build records one such entry for each picked
-slice. The line is a note of what was read, not authority. On resume, find
+Record one such entry for each picked slice as coordinator, or for each
+assigned slice as the owner of a shared PR. The line is a note of what was read, not authority. On resume, find
 the slice's `Status` and its policy again on a freshly fetched default branch
 before relying on either, and correct the line. A recorded `on green` never
 merges a pull request by itself.

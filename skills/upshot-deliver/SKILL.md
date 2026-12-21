@@ -40,6 +40,10 @@ before you ask it in chat, and `upshot inbox take` when you continue. Its result
 says if no dashboard is set up. Read [dashboard inbox](../../references/dashboard-inbox.md)
 before your first question.
 
+When a build assigns multiple slices to this owner, apply the
+[shared PR rules](../../references/ci-completion.md#shared-slice-pull-requests)
+to the steps below and use one delivery checkpoint for the branch.
+
 ## 1. Establish scope and authority
 
 Inspect repository root, primary checkout, linked worktrees, current branch, working
@@ -119,8 +123,9 @@ for it. Verify the PR's URL, head, base, and open state after publication.
 
 **With plans.** Do not wait for finished work to publish. Open the PR as a draft
 at the first meaningful commit, unless the repository's `AGENTS.md` opts out,
-with `Slice: <ref>` as the first line of its description and any "Changes for
-members" callout next. Push at task boundaries after the repository's fast
+with the leading slice reference lines specified by the
+[delivery rules](../../references/ci-completion.md#draft-pull-request-at-the-first-commit)
+and any "Changes for members" callout next. Push at task boundaries after the repository's fast
 checks. The [slice delivery section](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
 gives the description's order and the push rule.
 

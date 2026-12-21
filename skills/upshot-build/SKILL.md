@@ -335,8 +335,10 @@ After a compaction or a resume, rebuild the run state from live evidence:
 remembered state. Run the
 [guidance preflight](../../references/guidance-preflight.md) again before the
 next launch, with the release this run already recorded. The cross-provider
-answer, findings, threads to notify, and accepted plan slugs, labels, and order
-are not on the host: read them again in this session's own messages. Once a
+answer, findings, threads to notify, accepted plan slugs, labels, and order,
+and recorded slice groups and owners may be absent from host metadata.
+Recover them from this session's own messages and build record before
+checking for existing work. Once a
 pick is accepted, record its newly joined plans and update the title from the
 full run record as [threads](../../references/threads.md#titles) says.
 
@@ -383,12 +385,13 @@ dates. A new owner reports the state it actually takes over.
 
 ## 3. Find existing work
 
-Before launching a slice, look for work that already exists for it:
+Before launching a slice, resolve recorded group membership to its shared
+owner and branch, including before a PR exists. Look for existing work:
 
 - threads with old or new slice titles, when threads can be listed; also
   follow known thread ids and branch or pull request leads even after a rename;
-- an open, closed, or merged pull request whose description starts with
-  `Slice: <ref>`, or whose branch is one of those below;
+- an open, closed, or merged pull request whose leading `Slice: <ref>` lines
+  include the slice, or whose branch is one of those below;
 - a local or remote branch whose name ends with `<plan>-<id>` or holds the
   plan and id, with or without a prefix before them;
 - a worktree on such a branch (`git worktree list`).
@@ -397,8 +400,8 @@ Titles and branch names are leads, not identifiers. Verify a possible owner
 from its thread record, the exact slice reference, and linked work where
 available. A known id still names the same thread after a rename. If a possible
 owner remains unresolved, hold that slice instead of launching another. A
-branch can carry a prefix or another shape; the pull request's first line
-identifies its slice.
+branch can carry a prefix or another shape; the pull request's leading slice lines
+identify all its slices.
 
 Never start a duplicate. A branch has
 [one Git owner](../../references/ci-completion.md#one-git-owner), so decide
@@ -412,6 +415,25 @@ who that is:
 | A worktree with uncommitted changes and no known owner | Leave it untouched and ask the user whose it is |
 
 ## 4. Plan the merge order
+
+When the repository's `AGENTS.md` allows shared slice pull requests, group
+picked slices from the same plan only when they are already eligible, need
+to be verified together, and can be reverted together. Use separate PRs
+for existing work with separate owners or PRs. Group only slices whose
+required dependencies have already merged.
+
+Record all grouped references and their individual merge policies in the
+run record before launch. Use the first slice in plan order to name the
+branch. Include every member's exact reference in the owner title and launch
+prompt so another coordinator can find the owner before a draft exists.
+Assign one owner and worktree for the entire group. Apply the launch checks to every member immediately before the
+single launch, and put every member in the owner's
+[slice prompt](references/slice-prompt.md). Record the shared owner, branch
+and, when known, PR for each slice. On resume, recover the group before
+dispatching any member. Apply the merge order to the shared PR as one
+entry while keeping every member's external prerequisites. Reserve capacity
+once for the owner. Where dashboard publishing applies, record each member
+under its own task ID with the shared owner's attempt and verified outcome.
 
 Start slices that share nothing in parallel. For each pair of slices in the
 run, name the files both will change: the ones `AGENTS.md` lists as shared, and
@@ -509,10 +531,10 @@ node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runI
 subagent dispatch is absent, or `thread.launch` is absent for an interactive
 slice—does the coordinator write slice code. Deliver each slice with
 [upshot-deliver](../upshot-deliver/SKILL.md) as its one Git owner, on its
-own branch with its own pull request, and route edits to workers as
+assigned branch and pull request, and route edits to workers as
 [model routing](../../references/model-routing.md) requires when any worker
-exists. Finish a slice, or park it at a green, ready pull request that waits
-for the user, before starting the next.
+exists. Finish or park the assigned PR at a green head awaiting the user
+before starting the next assignment.
 
 For a registered project, publish each inline pass with the same one-line
 active-plugin command using one stable opaque task `id` (e.g.

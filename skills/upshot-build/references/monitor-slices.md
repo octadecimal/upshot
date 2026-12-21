@@ -74,6 +74,14 @@ slice in that same message, as
 says. A real finding the slice has not fixed is a fix it owes: wait for its
 next report, and merge no head that lacks the fix.
 
+For a [shared slice pull request](../../../references/ci-completion.md#shared-slice-pull-requests),
+check the leading slice lines against the recorded group, allow summaries
+and mockup retirement for exactly those members, and verify each member's
+evidence instead of the single-slice checks in items 3 and 4. Use the shared
+PR's combined merge requirements below and at the immediate recheck. Review,
+watch, and merge the PR once. Confirm the merged result
+against every member's summary and update each member's build status.
+
 **Then act on the slice's policy and its place in the order.** Find the policy
 again each time, as
 [the merge policy](../../../references/ci-completion.md#the-merge-policy) says:
@@ -93,7 +101,8 @@ again each time, as
   escalated slice thread): send the user the pull request URL and full head
   SHA, what changed, the slice's "Changes for members", the preview when one
   applies, and two to four actions with the result to expect. Then ask one
-  question that names the slice and that head: tested and merge this revision,
+  question that names every slice the PR delivers and that head: tested and
+  merge this revision,
   changes needed, or hold. Only "tested and merge" is approval, and only of the
   head the question named. On "changes needed", route the fixes to the slice
   owner (via subagent continuation, a single replacement worktree subagent

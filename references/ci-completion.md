@@ -336,6 +336,25 @@ command, and branch protection come from the repository's `AGENTS.md`. When it
 names none, find the command in the repository or ask. A rule in the
 repository's `AGENTS.md` wins over a default here.
 
+### Shared slice pull requests
+
+Apply this exception when the repository's `AGENTS.md` allows slices to share
+a pull request and the build has recorded the group. Where the steps below refer to a
+single slice, apply them to every recorded member. Use one branch, owner,
+and PR. Apply eligibility, prerequisites, scope, acceptance checks, and
+preview requirements to every slice. Run shared checks once against the
+integrated revision and report the evidence for each slice.
+
+Start the PR description with a contiguous `Slice: <ref>` line for each
+member, in plan order. In the ready push, summarize each named slice with
+the same PR number, keep each slice's recorded merge policy, and retire
+each included mockup. Keep the rest of the plan unchanged.
+
+Apply the [merge policy](#the-merge-policy) to each member at every merge
+recheck. Merge on green only when every member qualifies. If any member
+requires testing or approval, obtain the outstanding testing and explicit
+approval for the combined current revision before merging.
+
 ### Before starting
 
 Read the slice from a freshly fetched default branch. Implementation is
@@ -376,7 +395,8 @@ Open the slice's pull request as a draft at its first meaningful commit. CI
 then runs early, pushed work survives a lost session, and the pull request
 number is known. Its description holds, in this order:
 
-1. `Slice: <ref>` as the first line.
+1. `Slice: <ref>` as the first line, or the leading lines for a
+   [shared slice pull request](#shared-slice-pull-requests).
 2. The slice's "Changes for members" paragraph, when it has one, or when the
    work turns out to change something members already see. Whatever the
    slice's merge policy, the report of its merge repeats this paragraph.
