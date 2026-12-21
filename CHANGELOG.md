@@ -2,6 +2,24 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [4.3.0] - 2026-12-21
+
+### Added
+
+- **Private receiver dashboard and companion (#329, #333, #334, #336).** Browse the full read-only dashboard, see current work and waits in Timeline, or open the compact companion on a phone or desktop. The receiver root now opens Plans. Existing Running bookmarks at `/running` still work.
+- **Private HTTPS shortcuts (#322).** Optionally redirect browsers to the receiver dashboard or companion.
+- **Receiver coverage and snapshots (#325, #327, #330, #331, #332, #335).** Distinguish live reports from separately approved last-known plan, outstanding question and quota snapshots. The receiver shows their source and age and applies the approved scope and retention.
+- **Synthetic receiver demo (#328).** Explore receiver views and coverage states with invented data.
+- **Dashboard rollout procedure (#326).** Maintainers can opt in to an ordered rollout of a published release to existing dashboard servers.
+
+### Fixed
+
+- **T3 session coverage (#321).** Show sessions from worktrees beyond the dashboard's display cap.
+
+### Documentation
+
+- **Planning and closeout (#317, #318, #319, #320, #323, #324, #337).** Record T3 coverage, receiver and rollout work and close out the receiver plan.
+
 ## [4.2.1] - 2026-12-20
 
 ### Fixed

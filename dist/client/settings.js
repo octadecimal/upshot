@@ -1,6 +1,6 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { d as json, g as record, h as object, i as require_jsx_runtime, t as qrcode, v as string } from "./vendor.js";
-import { A as useIsConnected, An as machineConsent, Bn as hashSchema, C as Answered, Cn as describeReaderProblem, D as useDevices, Dn as windowName, E as useDataTime, En as scopeSchema, F as useOverview, G as Choice, H as clockTime, J as EmptyState, Jt as providerOf, K as Tab, M as useLastContact, Mn as machineSettings, N as useNow, Nn as machineSettingsPath, On as machineAnswer, P as useOldProjects, Pn as summaryDisclosure, R as useProjects, T as useConnection, Tn as readerSettingsSchema, U as longDuration, V as useSettingsVersion, Vn as PAGE, Wt as isRunning, Z as Notice, _ as useParameters, _n as allowanceSchema, _t as ask, a as startupSchema, bn as readingsSchema, c as Screen, cn as receiverMachineResult, ct as providerName, dn as receiverViewerResult, dt as Button, et as Dialog, fn as receiverViewers, g as useIsPhone, gn as LIMITS, gt as ConnectionProblem, h as linkTo, hn as phoneStatus, ht as Icon, it as ProviderMark, j as useIsDemo, jn as machineLabel, k as useInbox, kn as machineCode, l as ProjectFilter, ln as receiverMachines, mn as randomTextSchema, nt as LiveDot, o as describeBuild, ot as StageMark, pn as receiverViewersPath, q as Tabs, s as insightsSchema, t as needsYou, un as receiverMachinesPath, ut as Field, vn as deletedSchema, vt as enterReceiverAdmin, w as useAnswer, x as endSignIn, xn as routingAnswerSchema, yn as generalAnswerSchema, yt as taskMachineLabel, z as useQuota } from "./base.js";
+import { _ as strictObject, d as json, g as record, h as object, i as require_jsx_runtime, t as qrcode, v as string } from "./vendor.js";
+import { $t as providerOf, B as useProjects, Bn as machineSettings, Cn as phoneStatus, Ct as taskMachineLabel, D as useConnection, Dn as generalAnswerSchema, E as useAnswer, En as deletedSchema, F as useNow, Fn as windowName, G as SnapshotOwner, Hn as summaryDisclosure, I as useOldProjects, In as machineAnswer, K as clockTime, L as useOverview, Ln as machineCode, M as useIsConnected, N as useIsDemo, Nn as readerSettingsSchema, O as useDataTime, On as readingsSchema, P as useLastContact, Pn as scopeSchema, Q as EmptyState, Rn as machineConsent, Sn as randomTextSchema, St as enterReceiverAdmin, Tn as allowanceSchema, V as useQuota, Vn as machineSettingsPath, W as useSettingsVersion, X as Tab, Xn as PAGE, Y as Choice, Yn as hashSchema, Yt as isRunning, Z as Tabs, _ as useIsPhone, _n as receiverMachines, a as startupSchema, bn as receiverViewers, bt as ConnectionProblem, c as Screen, ct as ProviderMark, ft as providerName, g as linkTo, gn as receiverMachineResult, hn as sourceConsentPath, ht as Button, it as Dialog, j as useInbox, jn as describeReaderProblem, k as useDevices, kn as routingAnswerSchema, l as ProjectFilter, mn as snapshotOwnerSettings, mt as Field, o as describeBuild, ot as LiveDot, pn as receiverConsentPath, q as longDuration, s as insightsSchema, t as needsYou, tt as Notice, ut as StageMark, v as useParameters, vn as receiverMachinesPath, w as Answered, wn as LIMITS, xn as receiverViewersPath, xt as ask, yn as receiverViewerResult, yt as Icon, zn as machineLabel } from "./base.js";
 import { n as require_react_dom, r as require_react } from "./react-dom.js";
 import { t as Link } from "./router.js";
 // client/settings/parts.tsx
@@ -1185,7 +1185,7 @@ function MachinesSettings() {
 		title: "Machine sharing needs attention",
 		children: answer.problem.message
 	});
-	return import_jsx_runtime.jsx(Answered, {
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Answered, {
 		answer,
 		title: "Machine sharing",
 		children: (data) => import_jsx_runtime.jsx(MachineSettingsForm, {
@@ -1193,6 +1193,34 @@ function MachinesSettings() {
 			disabled: !connected || answer.problem !== null,
 			request,
 			sending
+		})
+	}), import_jsx_runtime.jsx(SourceSnapshots, { connected })] });
+}
+function SourceSnapshots({ connected }) {
+	const answer = useAnswer(sourceConsentPath, snapshotOwnerSettings, 0);
+	const { reload } = answer;
+	import_react.useEffect(() => {
+		if (!connected) return;
+		const refresh = window.setInterval(() => {
+			if (!document.hidden) reload();
+		}, 5e3);
+		return () => {
+			window.clearInterval(refresh);
+		};
+	}, [connected, reload]);
+	return import_jsx_runtime.jsx(Answered, {
+		answer,
+		title: "Snapshot sharing",
+		children: (data) => import_jsx_runtime.jsx(SnapshotOwner, {
+			data,
+			disabled: !connected || answer.problem !== null,
+			write: async (body) => {
+				try {
+					await ask("POST", sourceConsentPath, strictObject({}), body);
+				} finally {
+					await reload();
+				}
+			}
 		})
 	});
 }
@@ -3710,11 +3738,16 @@ function AdminSettings({ connection }) {
 	const load = import_react.useCallback(async () => {
 		const current = ++sequence.current;
 		try {
-			const [machines, viewers] = await Promise.all([connection.ask("GET", receiverMachinesPath, receiverMachines), connection.ask("GET", receiverViewersPath, receiverViewers)]);
+			const [machines, viewers, snapshots] = await Promise.all([
+				connection.ask("GET", receiverMachinesPath, receiverMachines),
+				connection.ask("GET", receiverViewersPath, receiverViewers),
+				connection.ask("GET", receiverConsentPath, snapshotOwnerSettings)
+			]);
 			if (sequence.current === current) {
 				setData({
 					machines,
-					viewers
+					viewers,
+					snapshots
 				});
 				setRefreshProblem("");
 			}
@@ -3802,24 +3835,34 @@ function AdminSettings({ connection }) {
 				}) : null
 			]
 		}),
-		data ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Machines, {
-			data: data.machines,
-			request: machine,
-			busy: blocked,
-			confirm,
-			shown,
-			viewViewers: () => {
-				setQuestion(null);
-				setFocus({ target: "viewers" });
-			}
-		}), import_jsx_runtime.jsx(Viewers, {
-			data: data.viewers,
-			request: viewer,
-			busy: blocked,
-			confirm,
-			shown,
-			onOutcome: setOutcome
-		})] }) : null,
+		data ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+			import_jsx_runtime.jsx(Machines, {
+				data: data.machines,
+				request: machine,
+				busy: blocked,
+				confirm,
+				shown,
+				viewViewers: () => {
+					setQuestion(null);
+					setFocus({ target: "viewers" });
+				}
+			}),
+			import_jsx_runtime.jsx(Viewers, {
+				data: data.viewers,
+				request: viewer,
+				busy: blocked,
+				confirm,
+				shown,
+				onOutcome: setOutcome
+			}),
+			import_jsx_runtime.jsx(SnapshotOwner, {
+				data: data.snapshots,
+				disabled: blocked || !shown,
+				write: async (body) => {
+					await change(() => connection.ask("POST", receiverConsentPath, strictObject({}), body));
+				}
+			})
+		] }) : null,
 		question ? import_jsx_runtime.jsx(Dialog, {
 			title: question.title,
 			onClose: () => {
@@ -4304,8 +4347,13 @@ function RunningScreen() {
 	const work = useWork(project);
 	const isCertain = useIsComplete(work, project);
 	const cachedAt = useCachedTime();
-	const countOf = (id) => (id === null ? overview?.data : overview?.data.projects.find((one) => one.id === id))?.activeCount.verified ?? 0;
+	const countOf = (id) => {
+		const count = (id === null ? overview?.data : overview?.data.projects.find((one) => one.id === id))?.activeCount;
+		return PAGE.isReceiver && count?.coverage !== "complete" ? 0 : count?.verified ?? 0;
+	};
+	const showCounts = !PAGE.isReceiver || isCertain;
 	const projects = useProjects().filter(({ id }) => project === null || id === project);
+	const unknown = PAGE.isReceiver && projects.every((one) => one.sharing?.activityCoverage === "unknown");
 	const machineWaits = projects.flatMap((one) => (one.sharing?.waits ?? []).filter((wait) => one.state !== "available" || !one.slices.some((slice) => slice.ref === wait.sliceRef && [
 		"merged",
 		"superseded",
@@ -4328,35 +4376,25 @@ function RunningScreen() {
 	return import_jsx_runtime.jsxs(Screen, {
 		title: "Running",
 		top: isPhone && !PAGE.isReceiver ? import_jsx_runtime.jsx(RunningTabs, { current: "/running" }) : null,
-		children: [PAGE.isReceiver ? import_jsx_runtime.jsxs("div", {
-			className: "mb-3 flex max-w-3xl flex-wrap items-center justify-between gap-3",
-			children: [import_jsx_runtime.jsx(ProjectFilter, {
-				countOf,
-				path: "/running"
-			}), import_jsx_runtime.jsx(Button, {
-				onClick: () => {
-					endSignIn();
-				},
-				children: "Sign out"
-			})]
-		}) : isPhone ? import_jsx_runtime.jsx(ProjectFilter, {
+		children: [isPhone && !PAGE.isReceiver ? import_jsx_runtime.jsx(ProjectFilter, {
 			countOf,
 			path: "/running"
 		}) : null, import_jsx_runtime.jsxs("div", {
 			className: "max-w-3xl",
 			children: [
 				import_jsx_runtime.jsx(MachineStatus, { projectId: project }),
-				work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0 ? import_jsx_runtime.jsx("div", {
+				(!PAGE.isReceiver || overview !== null) && work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0 ? import_jsx_runtime.jsx("div", {
 					className: "mt-4",
 					children: import_jsx_runtime.jsx(Nothing, {
 						hasProjects: overview?.data.projects.length !== 0,
 						isCertain,
-						cachedAt
+						cachedAt,
+						unknown
 					})
 				}) : null,
 				import_jsx_runtime.jsx(SummaryPlans, { ...placements }),
 				quiet.length === 0 ? null : import_jsx_runtime.jsx(Group, {
-					count: quiet.length,
+					count: showCounts ? quiet.length : null,
 					title: "Quiet too long",
 					children: import_jsx_runtime.jsx("ul", {
 						className: "flex flex-col gap-2.5",
@@ -4364,17 +4402,17 @@ function RunningScreen() {
 					})
 				}),
 				running.length === 0 ? null : import_jsx_runtime.jsx(Group, {
-					count: running.length,
+					count: showCounts ? running.length : null,
 					title: cachedAt === null ? "Running" : `Running at ${cachedAt}`,
 					children: import_jsx_runtime.jsx(List, { children: running.map((one) => import_jsx_runtime.jsx(WorkRow, { work: one }, one.key)) })
 				}),
 				waiting.length === 0 ? null : import_jsx_runtime.jsx(Group, {
-					count: waiting.length,
+					count: showCounts ? waiting.length : null,
 					title: "Waiting",
 					children: import_jsx_runtime.jsx(List, { children: waiting.map((one) => import_jsx_runtime.jsx(WorkRow, { work: one }, one.key)) })
 				}),
 				outsideWaits.length === 0 ? null : import_jsx_runtime.jsx(Group, {
-					count: outsideWaits.length,
+					count: showCounts ? outsideWaits.length : null,
 					title: "Machine waits",
 					children: import_jsx_runtime.jsx(List, { children: outsideWaits.map((wait) => import_jsx_runtime.jsx(MachineWaitRow, { wait }, wait.projectId + wait.id)) })
 				}),
@@ -4389,14 +4427,10 @@ function RunningScreen() {
 function Group({ title, count, children }) {
 	return import_jsx_runtime.jsxs("section", { children: [import_jsx_runtime.jsxs("h2", {
 		className: "label mt-5 mb-2",
-		children: [
-			title,
-			" ",
-			import_jsx_runtime.jsx("b", {
-				className: "text-sub",
-				children: count
-			})
-		]
+		children: [title, count === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" ", import_jsx_runtime.jsx("b", {
+			className: "text-sub",
+			children: count
+		})] })]
 	}), children] });
 }
 function List({ children }) {
@@ -4405,7 +4439,7 @@ function List({ children }) {
 		children
 	});
 }
-function Nothing({ hasProjects, isCertain, cachedAt }) {
+function Nothing({ hasProjects, isCertain, cachedAt, unknown }) {
 	if (!hasProjects && cachedAt === null) return import_jsx_runtime.jsx(EmptyState, {
 		icon: "pulse",
 		title: "No projects yet",
@@ -4413,7 +4447,7 @@ function Nothing({ hasProjects, isCertain, cachedAt }) {
 	});
 	return import_jsx_runtime.jsx(EmptyState, {
 		icon: "pulse",
-		title: emptyTitle(isCertain, cachedAt),
+		title: unknown ? "Activity unknown" : emptyTitle(isCertain, cachedAt),
 		children: isCertain ? "A task is listed here from its start to its end, with its last checkpoint." : "Some tasks may be missing from this list."
 	});
 }
@@ -4504,7 +4538,7 @@ function RunningPanel() {
 }
 function MachineStatus({ projectId }) {
 	const now = useNow();
-	const away = useProjects().filter(({ id }) => projectId === null || id === projectId).flatMap(({ id, name, sharing }) => (sharing?.sources ?? []).filter((row) => row.status !== "current").map((row) => ({
+	const away = useProjects().filter(({ id }) => projectId === null || id === projectId).flatMap(({ id, name, sharing }) => (sharing?.sources ?? []).filter((row) => PAGE.isReceiver || row.status !== "current").map((row) => ({
 		...row,
 		project: name,
 		id
@@ -4517,7 +4551,8 @@ function MachineStatus({ projectId }) {
 			projectId === null ? ` · ${row.project}` : "",
 			" · ",
 			row.status,
-			row.lastContact === null ? "" : ` · Last contact ${clockTime(row.lastContact, now)}`
+			row.lastContact === null ? "" : ` · Last contact ${clockTime(row.lastContact, now)}`,
+			row.lastRead == null ? "" : ` · Last successful read ${clockTime(row.lastRead, now)}`
 		] }, row.id + String(index)))
 	});
 }

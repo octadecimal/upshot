@@ -10,7 +10,7 @@ var listener = fact("upshot-listener");
 var PAGE = {
 	build: fact("upshot-build"),
 	isPhoneListener: listener === "phone" || listener === "receiver",
-	isReceiver: listener === "receiver",
+	isReceiver: listener === "receiver" || listener === "receiver-demo",
 	isReceiverAdmin: listener === "receiver-admin"
 };
 var WORKER = "/sw.js";
@@ -233,8 +233,8 @@ strictObject({
 	plan: planNameSchema,
 	worktree: hashSchema.optional()
 });
-function plainText(nodes) {
-	return nodes.map((node) => "children" in node ? plainText(node.children) : node.type === "break" ? " " : node.text).join("").trim();
+function plainText$1(nodes) {
+	return nodes.map((node) => "children" in node ? plainText$1(node.children) : node.type === "break" ? " " : node.text).join("").trim();
 }
 var planReadSchema = object({
 	projectId: hashSchema,
@@ -254,12 +254,12 @@ var plan = strictObject({
 	state: planStateSchema.nullable(),
 	slices: array(slice).max(512)
 });
-var plans = array(plan).max(128).refine((rows) => new Set(rows.map((row) => row.key)).size === rows.length && rows.reduce((sum, row) => sum + row.slices.length, 0) <= 512 && rows.every((row) => new Set(row.slices.map((one) => one.id)).size === row.slices.length), "Invalid plan or slice set");
+var summaryPlans = array(plan).max(128).refine((rows) => new Set(rows.map((row) => row.key)).size === rows.length && rows.reduce((sum, row) => sum + row.slices.length, 0) <= 512 && rows.every((row) => new Set(row.slices.map((one) => one.id)).size === row.slices.length), "Invalid plan or slice set");
 discriminatedUnion("coverage", [strictObject({
 	coverage: literal("available"),
 	readAt: countSchema,
 	revision: hashSchema,
-	plans
+	plans: summaryPlans
 }), strictObject({
 	coverage: literal("unavailable"),
 	readAt: countSchema
@@ -275,7 +275,7 @@ var summaryView = strictObject({
 	source: string().max(64).nullable(),
 	lastRead: countSchema.nullable(),
 	expiresAt: countSchema.nullable(),
-	plans
+	plans: summaryPlans
 });
 // shared/machines.ts
 var machineSettingsPath = "/api/settings/machines";
@@ -288,23 +288,23 @@ var machineLabel = string().trim().min(1).max(64).regex(/^[^\p{C}]+$/u);
 var machineOrigin = string().max(263).regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net:8443$/);
 var machineCode = string().regex(/^[\w-]{1,1024}$/);
 var machineConsent = "A guessed repository name can be checked against its fingerprint. Upshot shares this machine’s chosen name, the project fingerprint and opaque registration identifiers with the named receiver. Activity includes plan and slice references, roles, states and times, run correlation keys, read health and, if separately enabled, verified local T3 activity. The receiver’s operator, paired browsers and host administrators can see activity. Reports and short-lived completion evidence stay in memory.";
-var revision$1 = { revision: hashSchema };
+var revision$2 = { revision: hashSchema };
 var projectConsent = {
 	project: hashSchema,
 	fingerprint: hashSchema,
 	consentVersion: literal(1),
-	...revision$1
+	...revision$2
 };
 discriminatedUnion("action", [
 	strictObject({
 		action: literal("mode"),
 		mode: machineMode,
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("invite"),
 		label: machineLabel,
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("cancel"),
@@ -319,7 +319,7 @@ discriminatedUnion("action", [
 		code: machineCode,
 		identity: hashSchema,
 		label: machineLabel,
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("inspect-project"),
@@ -338,18 +338,18 @@ discriminatedUnion("action", [
 	strictObject({
 		action: literal("revoke"),
 		id: union([hashSchema, uuid()]),
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("summary-enable"),
 		grant: uuid(),
 		consentVersion: literal(1),
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("summary-revoke"),
 		grant: uuid(),
-		...revision$1
+		...revision$2
 	})
 ]);
 var invitationInfo = strictObject({
@@ -414,7 +414,7 @@ var machinePeer = strictObject({
 	grants: array(machineGrant)
 });
 var machineSettings = strictObject({
-	...revision$1,
+	...revision$2,
 	mode: machineMode,
 	label: machineLabel.nullable(),
 	identity: hashSchema,
@@ -786,14 +786,14 @@ var receiverSessionPath = "/api/receiver-admin/session";
 var receiverSignIn = signInSchema.extend({ run: uuid() }).strict();
 strictObject({ ticket: randomTextSchema });
 var receiverHeartbeat = 3e3;
-var revision = { revision: hashSchema };
+var revision$1 = { revision: hashSchema };
 var senders = array(hashSchema).min(1).max(32);
-var project = { project: hashSchema };
+var project$2 = { project: hashSchema };
 discriminatedUnion("action", [
 	strictObject({
 		action: literal("invite"),
 		label: machineLabel,
-		...revision
+		...revision$1
 	}),
 	strictObject({
 		action: literal("invite-cancel"),
@@ -802,47 +802,47 @@ discriminatedUnion("action", [
 	strictObject({
 		action: literal("revoke"),
 		id: union([hashSchema, uuid()]),
-		...revision
+		...revision$1
 	}),
 	strictObject({
 		action: literal("project-add"),
 		label: machineLabel,
 		fingerprint: hashSchema,
 		senders,
-		...revision
+		...revision$1
 	}),
 	strictObject({
 		action: literal("project-expect"),
 		id: hashSchema,
 		senders,
-		...revision
+		...revision$1
 	}),
 	strictObject({
 		action: literal("project-remove"),
 		id: hashSchema,
-		...revision
+		...revision$1
 	}),
 	strictObject({
 		action: literal("approve"),
 		grant: uuid(),
-		...project,
+		...project$2,
 		fingerprint: hashSchema,
 		consentVersion: literal(1),
-		...revision
+		...revision$1
 	}),
 	strictObject({
 		action: literal("summary-select"),
 		grant: uuid(),
-		...project,
+		...project$2,
 		previous: uuid().nullable(),
 		consentVersion: literal(1),
-		...revision
+		...revision$1
 	}),
 	strictObject({
 		action: literal("summary-revoke"),
-		...project,
+		...project$2,
 		previous: uuid(),
-		...revision
+		...revision$1
 	})
 ]);
 discriminatedUnion("action", [
@@ -864,7 +864,7 @@ var invitation = strictObject({
 	expiresAt: countSchema
 });
 var receiverMachines = strictObject({
-	...revision,
+	...revision$1,
 	label: machineLabel.nullable(),
 	identity: hashSchema,
 	invitation: invitation.nullable(),
@@ -915,6 +915,312 @@ var receiverViewerResult = strictObject({
 	code: string().optional(),
 	revision: countSchema.optional(),
 	expiresAt: countSchema.optional()
+});
+var approval = {
+	disclosureVersion: literal(1),
+	approvalRevision: int().positive(),
+	generation: uuid(),
+	relationship: uuid(),
+	audience: uuid()
+};
+var project$1 = {
+	grant: uuid(),
+	project: hashSchema,
+	senderGeneration: uuid(),
+	receiverGeneration: uuid()
+};
+var quota$1 = {
+	pool: hashSchema,
+	window: string().regex(/^[a-zA-Z0-9_.-]{1,48}$/)
+};
+var snapshotScope = discriminatedUnion("feed", [
+	strictObject({
+		...approval,
+		...project$1,
+		feed: literal("plans"),
+		sourceGeneration: uuid()
+	}),
+	strictObject({
+		...approval,
+		...project$1,
+		feed: literal("questions")
+	}),
+	strictObject({
+		...approval,
+		...quota$1,
+		feed: literal("quota")
+	})
+]);
+var plainText = textSchema(512).refine((text) => !/\p{Bidi_Control}/u.test(text));
+var workspaceQuestion = strictObject({
+	id: hashSchema,
+	text: plainText,
+	deadline: countSchema.nullable(),
+	detail: plainText.optional(),
+	askedAt: countSchema.optional(),
+	revision: int().positive().optional(),
+	plan: summaryPlans.element.shape.key.optional(),
+	slice: summaryPlans.element.shape.slices.element.shape.id.optional()
+}).refine((row) => row.slice === void 0 || row.plan !== void 0);
+var questions = array(workspaceQuestion).max(32).refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length);
+var reading = strictObject({
+	provider: providerSchema,
+	remainingPercent: number().min(0).max(100),
+	resetAt: countSchema.max(Date.UTC(9999, 0)).nullable()
+});
+var result = { readAt: countSchema };
+var snapshot = discriminatedUnion("kind", [
+	strictObject({
+		...result,
+		kind: literal("plans"),
+		plans: summaryPlans
+	}),
+	strictObject({
+		...result,
+		kind: literal("questions"),
+		questions
+	}),
+	strictObject({
+		...result,
+		kind: literal("quota"),
+		reading
+	})
+]);
+strictObject({
+	action: literal("workspace-update"),
+	version: literal(1),
+	scope: snapshotScope,
+	sentAt: countSchema,
+	result: union([snapshot, strictObject({
+		...result,
+		kind: literal("failed")
+	})])
+}).refine(({ scope, result }) => result.kind === "failed" || scope.feed === result.kind).refine(({ result }) => result.kind !== "quota" || result.reading.resetAt === null || result.reading.resetAt > result.readAt);
+var view = {
+	source: machineLabel,
+	lastRead: countSchema,
+	expiresAt: countSchema,
+	refresh: _enum(["ok", "unknown"])
+};
+var saved = discriminatedUnion("kind", [
+	strictObject({
+		...view,
+		kind: literal("plans"),
+		project: hashSchema,
+		plans: summaryPlans
+	}),
+	strictObject({
+		...view,
+		kind: literal("questions"),
+		project: hashSchema,
+		questions
+	}),
+	strictObject({
+		...view,
+		kind: literal("quota"),
+		...quota$1,
+		reading
+	})
+]);
+var availability = _enum([
+	"off",
+	"unknown",
+	"last-known"
+]);
+var workspaceView = strictObject({
+	now: countSchema,
+	availability: strictObject({
+		plans: availability,
+		questions: availability,
+		quota: availability
+	}),
+	snapshots: array(saved).max(32)
+});
+function snapshotViewKey(row) {
+	return JSON.stringify(row.kind === "quota" ? [
+		row.kind,
+		row.pool,
+		row.window,
+		row.source
+	] : [
+		row.kind,
+		row.project,
+		row.source
+	]);
+}
+function currentSnapshots(rows, now) {
+	return rows.flatMap((row) => row.expiresAt <= now ? [] : row.kind === "questions" ? [{
+		...row,
+		questions: row.questions.filter((question) => question.deadline === null || question.deadline > now)
+	}] : [row]);
+}
+var sourceConsentPath = "/api/settings/machines/snapshots";
+var receiverConsentPath = "/api/receiver-admin/machines/snapshots";
+_enum([
+	"plans",
+	"questions",
+	"quota"
+]);
+var snapshotWindow = string().regex(/^[a-zA-Z0-9_.-]{1,48}$/);
+var snapshotDisclosures = {
+	plans: {
+		name: "Saved plans",
+		fields: "Plan and slice keys and states",
+		retention: "Up to 72 hours from the source read"
+	},
+	questions: {
+		name: "Open questions",
+		fields: "Question identifiers, text and deadlines",
+		retention: "Up to 24 hours from the source read"
+	},
+	quota: {
+		name: "Quota",
+		fields: "Provider, remaining percentage and reset time for one quota window",
+		retention: "Until reset or 24 hours from the source read, whichever comes first"
+	}
+};
+var quota = {
+	pool: hashSchema,
+	window: snapshotWindow
+};
+var project = {
+	grant: uuid(),
+	project: hashSchema,
+	senderGeneration: uuid(),
+	receiverGeneration: uuid()
+};
+var snapshotOfferTarget = discriminatedUnion("feed", [
+	strictObject({
+		feed: literal("plans"),
+		...project,
+		summaryRevision: int().positive()
+	}),
+	strictObject({
+		feed: literal("questions"),
+		...project
+	}),
+	strictObject({
+		feed: literal("quota"),
+		...quota
+	})
+]);
+var snapshotOffer = strictObject({
+	id: uuid(),
+	relationship: uuid(),
+	disclosureVersion: int().positive(),
+	target: snapshotOfferTarget
+});
+function snapshotDestination(target) {
+	switch (target.feed) {
+		case "plans": return JSON.stringify([target.feed, target.project]);
+		case "questions": return JSON.stringify([
+			target.feed,
+			target.project,
+			target.grant
+		]);
+		case "quota": return JSON.stringify([
+			target.feed,
+			target.pool,
+			target.window
+		]);
+	}
+}
+function narrowerAudience(previous, next) {
+	return next.length > 0 && next.length < previous.length && next.every((id) => previous.includes(id));
+}
+var viewer = strictObject({
+	id: hashSchema,
+	name: lineSchema(60)
+});
+var unique = (rows) => new Set(rows).size === rows.length;
+var viewerIds = array(hashSchema).min(1).max(32).refine(unique);
+var snapshotSelection = strictObject({
+	scope: snapshotScope,
+	viewers: array(viewer).min(1).max(32).refine((rows) => unique(rows.map((row) => row.id)))
+});
+strictObject({
+	offer: snapshotOffer,
+	token: uuid()
+});
+var revision = { revision: hashSchema };
+var review = {
+	...revision,
+	disclosureVersion: literal(1)
+};
+var snapshotRevoke = strictObject({
+	action: literal("withdraw"),
+	id: uuid(),
+	...revision
+});
+discriminatedUnion("action", [
+	strictObject({
+		action: literal("offer-project"),
+		feed: _enum(["plans", "questions"]),
+		grant: uuid(),
+		...review
+	}),
+	strictObject({
+		action: literal("offer-quota"),
+		...quota,
+		...review
+	}),
+	strictObject({
+		action: literal("select"),
+		id: uuid(),
+		viewers: viewerIds,
+		pool: hashSchema.optional(),
+		previous: uuid().nullable(),
+		...review
+	}),
+	strictObject({
+		action: literal("confirm"),
+		id: uuid(),
+		generation: uuid(),
+		...review
+	}),
+	snapshotRevoke
+]);
+var snapshotOwnerSettings = strictObject({
+	...revision,
+	side: _enum(["send", "receive"]),
+	destination: strictObject({
+		name: machineLabel,
+		origin: machineOrigin
+	}).nullable(),
+	compatibility: _enum([
+		"ready",
+		"incompatible",
+		"unavailable"
+	]),
+	projects: array(strictObject({
+		grant: uuid(),
+		name: string(),
+		plans: boolean()
+	})),
+	quotaChoices: array(strictObject({
+		...quota,
+		label: string().min(1).max(160)
+	})).optional(),
+	eligibleViewers: array(viewer),
+	records: array(strictObject({
+		offer: snapshotOffer,
+		peer: machineLabel,
+		source: string(),
+		selection: snapshotSelection.nullable(),
+		state: _enum([
+			"pending",
+			"confirmation-required",
+			"active",
+			"incompatible",
+			"withdrawal-pending",
+			"off"
+		]),
+		compatibility: _enum([
+			"ready",
+			"incompatible",
+			"unavailable"
+		])
+	}))
 });
 // shared/inbox.ts
 var idSchema = uuid();
@@ -1714,6 +2020,13 @@ function rightNow(project, timeline, inbox, plan) {
 	};
 }
 // shared/timeline/window.ts
+var RANGES = [
+	"30m",
+	"2h",
+	"6h",
+	"24h",
+	"all"
+];
 var LENGTHS = {
 	"30m": 30 * MINUTE$1,
 	"2h": 2 * HOUR$1,
@@ -2027,8 +2340,14 @@ var sharingSchema = object({
 		name: string(),
 		status: string(),
 		lastContact: countSchema.nullable(),
+		lastRead: countSchema.nullable().optional(),
 		expiresAt: countSchema.optional()
 	})),
+	activityCoverage: _enum([
+		"complete",
+		"partial",
+		"unknown"
+	]).optional(),
 	waits: array(machineWaitSchema),
 	localOnly: boolean(),
 	localWaitsProjected: boolean().optional(),
@@ -2037,6 +2356,10 @@ var sharingSchema = object({
 		expiresAt: countSchema
 	}).nullable()
 });
+function receiverActivityCoverage(sources) {
+	if (sources.length && sources.every((row) => row.status === "current")) return "complete";
+	return sources.some((row) => row.expiresAt !== void 0 && (row.status === "current" || row.status === "incomplete report")) ? "partial" : "unknown";
+}
 var identity = {
 	id: hashSchema,
 	name: string()
@@ -2127,9 +2450,10 @@ function expireProjectActivity(project, now) {
 		machine: null
 	} : row);
 	const waits = sharing.waits.filter((row) => row.expiresAt > now);
-	const sources = sharing.sources.map((row) => row.expiresAt !== void 0 && row.expiresAt <= now && row.status !== "offline" ? {
+	const absent = sharing.activityCoverage === void 0 ? "offline" : "no report";
+	const sources = sharing.sources.map((row) => row.expiresAt !== void 0 && row.expiresAt <= now && row.status !== absent ? {
 		...row,
-		status: "offline"
+		status: absent
 	} : row);
 	const receiver = sharing.receiver && sharing.receiver.expiresAt > now ? sharing.receiver : null;
 	if (tasks.length === previous.length && tasks.every((row, i) => row === previous[i]) && waits.length === sharing.waits.length && receiver === sharing.receiver && sources.every((row, i) => row === sharing.sources[i])) return project;
@@ -2137,7 +2461,8 @@ function expireProjectActivity(project, now) {
 		...sharing,
 		waits,
 		receiver,
-		sources
+		sources,
+		...sharing.activityCoverage !== void 0 && { activityCoverage: receiverActivityCoverage(sources) }
 	};
 	return project.state === "available" ? {
 		...project,
@@ -2211,7 +2536,11 @@ var streamEventSchema = discriminatedUnion("event", [
 		section: sectionSchema
 	}),
 	object({ event: literal("ready") }),
-	object({ event: literal("heartbeat") })
+	object({ event: literal("heartbeat") }),
+	object({
+		event: literal("workspace"),
+		visible: array(string().max(512)).max(32)
+	})
 ]);
 // client/connection/index.ts
 var SAVED = "upshot.";
@@ -2271,16 +2600,18 @@ var tellTrouble = () => void 0;
 function onTrouble(listener) {
 	tellTrouble = listener;
 }
-async function ask(method, path, schema, body) {
+async function ask(method, path, schema, body, signal) {
 	try {
+		const timeout = AbortSignal.timeout(DEADLINE);
+		const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
 		const answer = schema.safeParse(await readAnswer(await request(method, path, {
 			body,
-			deadline: AbortSignal.timeout(DEADLINE)
+			deadline
 		})));
 		if (!answer.success) throw new ConnectionProblem("unreadable");
 		return answer.data;
 	} catch (error) {
-		if (error instanceof ConnectionProblem && error.reason !== "refused") tellTrouble(error.reason);
+		if (!signal?.aborted && error instanceof ConnectionProblem && error.reason !== "refused") tellTrouble(error.reason);
 		throw error;
 	}
 }
@@ -2506,6 +2837,10 @@ var PATHS = {
 	clock: import_jsx_runtime.jsx("path", { d: "M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 7.5V12l3 2" }),
 	computer: import_jsx_runtime.jsx("path", { d: "M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5zM9 19.5h6M12 16v3.5" }),
 	offline: import_jsx_runtime.jsx("path", { d: "M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5zM9 19.5h6M12 16v3.5M9.5 8.5l5 4M14.5 8.5l-5 4" }),
+	lock: import_jsx_runtime.jsx("path", { d: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" }),
+	build: import_jsx_runtime.jsx("path", { d: "M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16" }),
+	review: import_jsx_runtime.jsx("path", { d: "M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0M15 15l6 6M7 10l2 2 4-4" }),
+	pencil: import_jsx_runtime.jsx("path", { d: "M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4" }),
 	retry: import_jsx_runtime.jsx("path", { d: "M5.5 12a6.5 6.5 0 1 1 2 4.7M5 18.5v-4.2h4.2" }),
 	insights: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		import_jsx_runtime.jsx("rect", {
@@ -3104,6 +3439,389 @@ function clockTime(time, now) {
 function dayOf(moment) {
 	return moment.toLocaleDateString("en-GB", { timeZone: shownZone() });
 }
+// client/ui/snapshot-owner.tsx
+var labels = {
+	pending: "Pending approval",
+	"confirmation-required": "Confirm audience on the source PC",
+	active: "Active",
+	incompatible: "Update required",
+	"withdrawal-pending": "Withdrawal pending",
+	off: "Off"
+};
+var field = "min-h-11 rounded-md border border-control bg-bg px-2 text-ink";
+function SnapshotOwner({ data, disabled, write }) {
+	const [review, setReview] = import_react.useState(null);
+	const [busy, setBusy] = import_react.useState(false);
+	const [status, setStatus] = import_react.useState("");
+	const heading = import_react.useId();
+	const blocked = disabled || busy;
+	const readonly = data.compatibility !== "ready" || blocked;
+	const reviewFields = {
+		revision: data.revision,
+		disclosureVersion: 1
+	};
+	return import_jsx_runtime.jsxs("section", {
+		"aria-labelledby": heading,
+		className: "grid gap-3 border-t border-edge pt-4",
+		children: [
+			import_jsx_runtime.jsx("h3", {
+				className: "font-semibold",
+				id: heading,
+				children: "Snapshot sharing"
+			}),
+			import_jsx_runtime.jsx("p", {
+				className: "text-sub",
+				children: "Each feed starts off. The source offers it, the receiver chooses paired browsers, and the source confirms the audience. Removing a browser from an approved audience takes effect without a new manual confirmation. Pairing alone grants no snapshot access."
+			}),
+			data.destination ? import_jsx_runtime.jsxs("p", {
+				className: "wrap-anywhere",
+				children: [
+					"Destination ",
+					import_jsx_runtime.jsx("bdi", { children: data.destination.name }),
+					" · ",
+					import_jsx_runtime.jsx("code", { children: data.destination.origin })
+				]
+			}) : null,
+			import_jsx_runtime.jsx("ul", {
+				className: "grid gap-2",
+				children: Object.values(snapshotDisclosures).map((feed) => import_jsx_runtime.jsxs("li", { children: [import_jsx_runtime.jsx("strong", { children: feed.name }), import_jsx_runtime.jsxs("div", {
+					className: "text-sub",
+					children: [
+						feed.fields,
+						". ",
+						feed.retention,
+						"."
+					]
+				})] }, feed.name))
+			}),
+			import_jsx_runtime.jsx("p", {
+				className: "text-sub",
+				children: "Withdrawal stops sharing for that permission. An offline peer receives the withdrawal on contact."
+			}),
+			data.side === "send" ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+				readonly ? import_jsx_runtime.jsx("p", {
+					className: "text-sub",
+					children: data.compatibility === "incompatible" ? "Update the paired receiver to share snapshots." : "Snapshot offers are unavailable until a compatible receiver connects."
+				}) : null,
+				data.projects.map((project) => import_jsx_runtime.jsxs("div", {
+					className: "flex flex-wrap items-center gap-2",
+					children: [import_jsx_runtime.jsx("bdi", { children: project.name }), ["plans", "questions"].map((feed) => import_jsx_runtime.jsx(Button, {
+						disabled: readonly || feed === "plans" && !project.plans,
+						onClick: () => {
+							setReview({
+								action: {
+									action: "offer-project",
+									...reviewFields,
+									feed,
+									grant: project.grant
+								},
+								description: `Offer ${snapshotDisclosures[feed].name.toLowerCase()} for ${project.name} to ${data.destination?.name ?? "the receiver"}.`
+							});
+						},
+						children: feed === "plans" ? "Offer saved plans" : "Offer open questions"
+					}, feed))]
+				}, project.grant)),
+				import_jsx_runtime.jsx(QuotaOffer, {
+					choices: data.quotaChoices ?? [],
+					disabled: readonly,
+					submit: ({ pool, window, label }) => {
+						setReview({
+							action: {
+								action: "offer-quota",
+								...reviewFields,
+								pool,
+								window
+							},
+							description: `Offer quota for ${label} to ${data.destination?.name ?? "the receiver"}.`
+						});
+					}
+				})
+			] }) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+				import_jsx_runtime.jsx("p", {
+					className: "text-sub",
+					children: "Select eligible browsers by name and identifier. Each quota allowance and window has one approved source."
+				}),
+				import_jsx_runtime.jsx(BrowserList, {
+					viewers: data.eligibleViewers,
+					heading: "Eligible browsers"
+				}),
+				!data.records.length ? import_jsx_runtime.jsx("p", {
+					className: "text-sub",
+					children: "Waiting for a compatible source to offer a feed."
+				}) : null
+			] }),
+			data.records.filter((row) => row.state !== "off").map((row) => import_jsx_runtime.jsxs("article", {
+				className: "grid gap-2 rounded-lg border border-edge p-3 wrap-anywhere",
+				children: [
+					import_jsx_runtime.jsxs("p", { children: [
+						import_jsx_runtime.jsx("strong", { children: snapshotDisclosures[row.offer.target.feed].name }),
+						" · ",
+						labels[row.state]
+					] }),
+					import_jsx_runtime.jsxs("p", {
+						className: "text-sub",
+						children: [
+							data.side === "send" ? "Destination" : "Source",
+							" ",
+							import_jsx_runtime.jsx("bdi", { children: row.peer }),
+							" · ",
+							import_jsx_runtime.jsx("bdi", { children: row.source })
+						]
+					}),
+					row.selection ? import_jsx_runtime.jsx(BrowserList, {
+						viewers: row.selection.viewers,
+						heading: "Selected audience"
+					}) : null,
+					row.state !== "withdrawal-pending" ? import_jsx_runtime.jsx("div", { children: import_jsx_runtime.jsx(Button, {
+						tone: "danger",
+						disabled: blocked,
+						onClick: () => {
+							const effect = data.side === "receive" ? "The receiver clears its snapshot immediately." : "The receiver clears its snapshot when it receives the withdrawal.";
+							setReview({
+								action: {
+									action: "withdraw",
+									id: row.offer.id,
+									revision: data.revision
+								},
+								description: `Withdraw ${snapshotDisclosures[row.offer.target.feed].name.toLowerCase()} for ${row.peer}. ${effect}`
+							});
+						},
+						children: "Withdraw approval"
+					}) }) : null,
+					row.state === "confirmation-required" && row.selection ? import_jsx_runtime.jsx("div", { children: import_jsx_runtime.jsx(Button, {
+						disabled: readonly,
+						onClick: () => {
+							if (!row.selection) return;
+							setReview({
+								action: {
+									action: "confirm",
+									...reviewFields,
+									id: row.offer.id,
+									generation: row.selection.scope.generation
+								},
+								description: `Confirm ${snapshotDisclosures[row.offer.target.feed].name.toLowerCase()} for the selected browsers at ${row.peer}.`,
+								viewers: row.selection.viewers,
+								...row.selection.scope.feed === "quota" ? { pool: row.selection.scope.pool } : {}
+							});
+						},
+						children: "Confirm audience"
+					}) }) : null,
+					data.side === "receive" && row.compatibility === "ready" && row.state !== "incompatible" && row.state !== "withdrawal-pending" ? import_jsx_runtime.jsx(SelectAudience, {
+						row,
+						data,
+						disabled: blocked,
+						review: setReview
+					}, data.revision) : null
+				]
+			}, row.offer.id)),
+			import_jsx_runtime.jsx("p", {
+				role: "status",
+				className: "text-sm text-sub",
+				children: status
+			}),
+			review ? import_jsx_runtime.jsxs(Dialog, {
+				title: "Review snapshot permission",
+				onClose: () => {
+					setReview(null);
+				},
+				footer: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Button, {
+					onClick: () => {
+						setReview(null);
+					},
+					children: "Cancel"
+				}), import_jsx_runtime.jsx(Button, {
+					tone: review.action.action === "withdraw" ? "danger" : "primary",
+					disabled: blocked || review.action.revision !== data.revision,
+					onClick: () => {
+						setReview(null);
+						setBusy(true);
+						setStatus("Saving snapshot permission…");
+						write(review.action).then(() => {
+							setStatus("Snapshot permission saved.");
+						}, (error) => {
+							setStatus(error instanceof Error ? error.message : "Review the current settings before trying again.");
+						}).finally(() => {
+							setBusy(false);
+						});
+					},
+					children: review.action.action === "withdraw" ? "Withdraw permission" : "Save permission"
+				})] }),
+				children: [
+					import_jsx_runtime.jsx("p", {
+						className: "wrap-anywhere",
+						children: review.description
+					}),
+					review.pool ? import_jsx_runtime.jsxs("p", {
+						className: "wrap-anywhere",
+						children: ["Receiver allowance ", import_jsx_runtime.jsx("code", { children: review.pool })]
+					}) : null,
+					review.viewers ? import_jsx_runtime.jsx(BrowserList, {
+						viewers: review.viewers,
+						heading: "Selected audience"
+					}) : null,
+					review.action.revision !== data.revision ? import_jsx_runtime.jsx("p", {
+						role: "alert",
+						children: "Settings changed. Close this review and start again."
+					}) : null
+				]
+			}) : null
+		]
+	});
+}
+function BrowserList({ viewers, heading }) {
+	return import_jsx_runtime.jsxs("div", {
+		className: "text-sub",
+		children: [import_jsx_runtime.jsx("p", { children: heading }), viewers.length ? import_jsx_runtime.jsx("ul", { children: viewers.map((viewer) => import_jsx_runtime.jsxs("li", { children: [
+			import_jsx_runtime.jsx("bdi", { children: viewer.name }),
+			" · ",
+			import_jsx_runtime.jsx("code", {
+				title: viewer.id,
+				children: viewer.id.slice(0, 12)
+			})
+		] }, viewer.id)) }) : import_jsx_runtime.jsx("p", { children: "No paired browsers available." })]
+	});
+}
+function QuotaOffer({ choices, disabled, submit }) {
+	const [pool, setPool] = import_react.useState("");
+	const choice = choices.find((row) => row.pool === pool);
+	return import_jsx_runtime.jsxs("form", {
+		className: "grid max-w-lg gap-2",
+		onSubmit: (event) => {
+			event.preventDefault();
+			if (choice && !disabled) submit(choice);
+		},
+		children: [
+			import_jsx_runtime.jsxs("label", {
+				className: "grid gap-1",
+				children: ["Source quota window", import_jsx_runtime.jsxs("select", {
+					className: field,
+					disabled: disabled || !choices.length,
+					value: choice?.pool ?? "",
+					onChange: (event) => {
+						setPool(event.currentTarget.value);
+					},
+					children: [import_jsx_runtime.jsx("option", {
+						value: "",
+						children: "Choose a window"
+					}), choices.map((row) => import_jsx_runtime.jsx("option", {
+						value: row.pool,
+						children: row.label
+					}, row.pool))]
+				})]
+			}),
+			!choices.length ? import_jsx_runtime.jsx("p", {
+				className: "text-sub",
+				children: "Quota offers require an enabled reader with an observed window."
+			}) : null,
+			import_jsx_runtime.jsx("div", { children: import_jsx_runtime.jsx(Button, {
+				type: "submit",
+				disabled: disabled || !choice,
+				children: "Offer quota window"
+			}) })
+		]
+	});
+}
+function SelectAudience({ row, data, disabled, review }) {
+	const selected = row.selection?.scope;
+	const target = row.offer.target;
+	const allowancesId = import_react.useId();
+	const allowances = target.feed === "quota" ? data.records.flatMap((other) => {
+		const scope = other.selection?.scope;
+		return scope?.feed === "quota" && scope.window === target.window ? [{
+			id: scope.pool,
+			source: other.peer
+		}] : [];
+	}) : [];
+	const [ids, setIds] = import_react.useState(() => row.selection?.viewers.map((viewer) => viewer.id) ?? []);
+	const [pool, setPool] = import_react.useState(() => selected?.feed === "quota" ? selected.pool : target.feed === "quota" ? target.pool : "");
+	const viewers = data.eligibleViewers.filter((viewer) => ids.includes(viewer.id));
+	const previousViewers = row.selection?.viewers.map((viewer) => viewer.id) ?? [];
+	const nextViewers = viewers.map((viewer) => viewer.id);
+	const sameDestination = target.feed !== "quota" || selected?.feed === "quota" && selected.pool === pool;
+	const valid = !(sameDestination && previousViewers.length === nextViewers.length && nextViewers.every((id) => previousViewers.includes(id))) && viewers.length > 0 && (target.feed !== "quota" || hashSchema.safeParse(pool).success);
+	return import_jsx_runtime.jsxs("form", {
+		className: "grid gap-2",
+		onSubmit: (event) => {
+			event.preventDefault();
+			if (!valid || disabled) return;
+			const destination = snapshotDestination(target.feed === "quota" ? {
+				...target,
+				pool
+			} : target);
+			const previous = data.records.find((other) => other.selection && snapshotDestination(other.selection.scope) === destination);
+			const confirmation = row.state === "active" && sameDestination && narrowerAudience(previousViewers, nextViewers) ? "The remaining browsers keep their approval." : "The source owner must confirm the new selection.";
+			review({
+				action: {
+					action: "select",
+					id: row.offer.id,
+					revision: data.revision,
+					disclosureVersion: 1,
+					viewers: nextViewers,
+					previous: previous?.selection?.scope.generation ?? null,
+					...target.feed === "quota" ? { pool } : {}
+				},
+				description: `Select ${row.peer} for these browsers. ${confirmation}${previous && previous !== row ? " The previous source and its reading will be removed." : ""}`,
+				viewers,
+				...target.feed === "quota" ? { pool } : {}
+			});
+		},
+		children: [
+			target.feed === "quota" ? import_jsx_runtime.jsxs("label", {
+				className: "grid max-w-lg gap-1",
+				children: [
+					"Receiver allowance ID",
+					import_jsx_runtime.jsx("input", {
+						className: field,
+						maxLength: 64,
+						list: allowancesId,
+						disabled,
+						value: pool,
+						onChange: (event) => {
+							setPool(event.currentTarget.value.trim());
+						}
+					}),
+					import_jsx_runtime.jsx("datalist", {
+						id: allowancesId,
+						children: allowances.map((allowance) => import_jsx_runtime.jsx("option", {
+							value: allowance.id,
+							children: allowance.source
+						}, allowance.id))
+					})
+				]
+			}) : null,
+			import_jsx_runtime.jsxs("fieldset", {
+				disabled,
+				className: "grid gap-1",
+				children: [import_jsx_runtime.jsx("legend", {
+					className: "font-semibold",
+					children: "Choose browsers"
+				}), data.eligibleViewers.map((viewer) => import_jsx_runtime.jsxs("label", {
+					className: "flex min-h-11 items-center gap-2",
+					children: [
+						import_jsx_runtime.jsx("input", {
+							type: "checkbox",
+							checked: ids.includes(viewer.id),
+							onChange: (event) => {
+								setIds(event.currentTarget.checked ? [...ids, viewer.id] : ids.filter((id) => id !== viewer.id));
+							}
+						}),
+						import_jsx_runtime.jsx("bdi", { children: viewer.name }),
+						" ",
+						import_jsx_runtime.jsx("code", {
+							title: viewer.id,
+							children: viewer.id.slice(0, 12)
+						})
+					]
+				}, viewer.id))]
+			}),
+			import_jsx_runtime.jsx("div", { children: import_jsx_runtime.jsx(Button, {
+				type: "submit",
+				disabled: !valid || disabled,
+				children: "Review selection"
+			}) })
+		]
+	});
+}
 // client/data/store.ts
 var nothing = (stream) => ({
 	stream,
@@ -3113,7 +3831,8 @@ var nothing = (stream) => ({
 	now: 0,
 	activityNow: 0,
 	contactAt: null,
-	sections: {}
+	sections: {},
+	workspace: null
 });
 var held = hookstate(nothing("connecting"));
 function currentData() {
@@ -3159,6 +3878,9 @@ function useConnection() {
 }
 function useIsConnected() {
 	return useHookstate(held.stream).get() === "live";
+}
+function useReceiverWorkspace() {
+	return useHookstate(held.workspace).get({ noproxy: true });
 }
 function useIsDemo() {
 	return useHookstate(held.isDemo).get();
@@ -3320,11 +4042,15 @@ var copySchema = object({
 var SavedData = class {
 	#storage;
 	#isSignedIn;
-	constructor(storage, isSignedIn) {
+	#receiver;
+	constructor(storage, isSignedIn, receiver = false) {
 		this.#storage = storage;
 		this.#isSignedIn = isSignedIn;
+		this.#receiver = receiver;
+		if (receiver) this.delete();
 	}
 	read(now) {
+		if (this.#receiver) return null;
 		const text = this.#storage.getItem(NAME);
 		if (text === null) return null;
 		const copy = this.#isSignedIn() ? parse(text) : null;
@@ -3333,7 +4059,7 @@ var SavedData = class {
 		return null;
 	}
 	write(copy) {
-		if (!this.#isSignedIn()) return;
+		if (this.#receiver || !this.#isSignedIn()) return;
 		try {
 			this.#storage.setItem(NAME, JSON.stringify({
 				...copy,
@@ -3395,6 +4121,7 @@ var HIDDEN_FOR = 60 * SECOND;
 var CLOCK_STEP = 10 * SECOND;
 var SAVE_AFTER = 5 * SECOND;
 var SAVE_AGAIN = 60 * SECOND;
+var WORKSPACE_REFRESH = 5 * SECOND;
 var RESTING = new Set(["sign-in-needed", "signed-out"]);
 var LiveData = class {
 	#source;
@@ -3419,6 +4146,14 @@ var LiveData = class {
 	#silence;
 	#hiding;
 	#saving;
+	#workspacePoll;
+	#workspaceRead;
+	#workspaceClock = {
+		server: 0,
+		tick: 0,
+		wall: 0
+	};
+	#receiverTime = 0;
 	constructor(source) {
 		this.#source = source;
 	}
@@ -3493,6 +4228,8 @@ var LiveData = class {
 		this.#attempt = null;
 		clearTimeout(this.#retry);
 		clearTimeout(this.#silence);
+		clearTimeout(this.#workspacePoll);
+		this.#workspaceRead?.abort();
 		attempt?.abort();
 		this.#answered(void 0);
 	}
@@ -3516,6 +4253,17 @@ var LiveData = class {
 				else if (event.event === "heartbeat") {
 					this.#failures = 0;
 					if (Date.now() - this.#savedAt >= SAVE_AGAIN) this.#save();
+				} else if (event.event === "workspace" && this.#source.workspace && currentData().stream === "live") {
+					const workspace = currentData().workspace;
+					if (workspace) {
+						const visible = new Set(event.visible);
+						const snapshots = workspace.snapshots.filter((row) => visible.has(snapshotViewKey(row)));
+						show({ workspace: this.#expireWorkspace({
+							...workspace,
+							snapshots
+						}) });
+					}
+					this.#readWorkspace(attempt, this.#source.workspace);
 				}
 			}
 		} catch (error) {
@@ -3541,7 +4289,59 @@ var LiveData = class {
 		});
 		this.#scheduleExpiry();
 		this.#saveSoon();
+		const attempt = this.#attempt;
+		if (attempt && this.#source.workspace) this.#readWorkspace(attempt, this.#source.workspace);
 		this.#answered(void 0);
+	}
+	async #readWorkspace(attempt, read) {
+		if (this.#attempt !== attempt || currentData().stream !== "live") return;
+		clearTimeout(this.#workspacePoll);
+		this.#workspaceRead?.abort();
+		const controller = this.#workspaceRead = new AbortController();
+		const active = () => this.#attempt === attempt && !controller.signal.aborted && currentData().stream === "live";
+		const tick = performance.now();
+		const wall = Date.now();
+		try {
+			const answer = await read(controller.signal);
+			if (!active()) return;
+			const oldNow = this.#workspaceNow();
+			const elapsed = Math.max(performance.now() - tick, Date.now() - wall);
+			this.#workspaceClock = {
+				server: Math.max(answer.now, oldNow - elapsed),
+				tick,
+				wall
+			};
+			show({ workspace: this.#expireWorkspace(answer) });
+			this.#scheduleExpiry();
+		} catch {
+			if (!active()) return;
+			show({ workspace: null });
+		}
+		this.#workspacePoll = setTimeout(() => {
+			this.#readWorkspace(attempt, read);
+		}, WORKSPACE_REFRESH);
+	}
+	#workspaceNow() {
+		if (this.#standsAt !== null) return this.#standsAt;
+		const { server, tick, wall } = this.#workspaceClock;
+		if (server === 0) return this.#activityNow();
+		this.#receiverTime = Math.max(this.#activityNow(), server + Math.max(performance.now() - tick, Date.now() - wall));
+		return this.#receiverTime;
+	}
+	#expireWorkspace(workspace) {
+		const now = this.#workspaceNow();
+		const snapshots = currentSnapshots(workspace.snapshots, now);
+		const availability = { ...workspace.availability };
+		for (const feed of [
+			"plans",
+			"questions",
+			"quota"
+		]) if (availability[feed] === "last-known" && !snapshots.some((row) => row.kind === feed)) availability[feed] = "unknown";
+		return {
+			...workspace,
+			availability,
+			snapshots
+		};
 	}
 	#change(section) {
 		replaceOne(section);
@@ -3563,6 +4363,19 @@ var LiveData = class {
 	}
 	#turn(stream, refusal = null) {
 		this.#save();
+		if (this.#source.workspace) {
+			this.#heardAt = null;
+			this.#workspaceClock = {
+				server: 0,
+				tick: 0,
+				wall: 0
+			};
+			replaceAll([]);
+			show({
+				workspace: null,
+				contactAt: null
+			});
+		}
 		show({
 			stream,
 			refusal
@@ -3591,7 +4404,7 @@ var LiveData = class {
 	#look() {
 		this.#tick();
 		if (RESTING.has(currentData().stream)) return;
-		if (this.#attempt !== null && Date.now() - this.#signAt < FRESH) return;
+		if (!this.#source.workspace && this.#attempt !== null && Date.now() - this.#signAt < FRESH) return;
 		if (currentData().stream === "live") this.#turn("reconnecting");
 		this.#failures = 0;
 		this.#open();
@@ -3613,8 +4426,12 @@ var LiveData = class {
 		return this.#standsAt ?? Date.now() + this.#ahead;
 	}
 	#activityNow() {
+		if (this.#standsAt !== null) return this.#standsAt;
 		const { server, tick } = this.#clockAnchor;
-		return this.#standsAt ?? Math.max(this.#now(), Math.floor(server + performance.now() - tick));
+		const now = Math.max(this.#now(), Math.floor(server + performance.now() - tick));
+		if (!this.#source.workspace || server === 0) return now;
+		this.#receiverTime = Math.max(this.#receiverTime, now);
+		return Math.floor(this.#receiverTime);
 	}
 	#scheduleExpiry() {
 		clearTimeout(this.#expiry);
@@ -3633,6 +4450,13 @@ var LiveData = class {
 				...receiver ? [receiver] : []
 			]) if (value.expiresAt !== void 0 && value.expiresAt > now) next = Math.min(next, value.expiresAt);
 		}
+		const workspaceNow = this.#workspaceNow();
+		for (const snapshot of currentData().workspace?.snapshots ?? []) {
+			next = Math.min(next, now + Math.max(0, snapshot.expiresAt - workspaceNow));
+			if (snapshot.kind === "questions") {
+				for (const { deadline } of snapshot.questions) if (deadline !== null) next = Math.min(next, now + Math.max(0, deadline - workspaceNow));
+			}
+		}
 		if (Number.isFinite(next)) this.#expiry = setTimeout(() => {
 			this.#tick();
 		}, Math.max(1, next - now));
@@ -3642,6 +4466,11 @@ var LiveData = class {
 			now: this.#now(),
 			activityNow: this.#activityNow()
 		});
+		const workspace = currentData().workspace;
+		if (workspace?.snapshots.length) {
+			const now = this.#workspaceNow();
+			if (workspace.snapshots.some((row) => row.expiresAt <= now || row.kind === "questions" && row.questions.some((question) => question.deadline !== null && question.deadline <= now))) show({ workspace: this.#expireWorkspace(workspace) });
+		}
 		this.#scheduleExpiry();
 		if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;
 		this.#heardAt = null;
@@ -3649,6 +4478,7 @@ var LiveData = class {
 		this.#source.saved.delete();
 	}
 	#saveSoon() {
+		if (this.#source.workspace) return;
 		this.#saving ??= setTimeout(() => {
 			this.#save();
 		}, SAVE_AFTER);
@@ -3656,6 +4486,7 @@ var LiveData = class {
 	#save() {
 		clearTimeout(this.#saving);
 		this.#saving = void 0;
+		if (this.#source.workspace) return;
 		const { stream, isDemo, contactAt } = currentData();
 		const sections = currentSections();
 		if (stream !== "live" || this.#heardAt === null || contactAt === null || !sections.some(({ name }) => name === "overview")) return;
@@ -3672,7 +4503,8 @@ var LiveData = class {
 var live = new LiveData({
 	events,
 	build: PAGE.build,
-	saved: new SavedData(localStorage, isSignedIn)
+	saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
+	...PAGE.isReceiver && { workspace: (signal) => ask("GET", "/api/receiver/workspace", workspaceView, void 0, signal) }
 });
 var isStarted = false;
 function startLive() {
@@ -3690,6 +4522,14 @@ function startLive() {
 	addEventListener("online", () => {
 		live.wake();
 	});
+	if (PAGE.isReceiver) {
+		addEventListener("offline", () => {
+			live.report("unreachable");
+		});
+		addEventListener("pageshow", (event) => {
+			if (event.persisted) live.wake();
+		});
+	}
 	live.start();
 	if (document.hidden) live.setVisible(false);
 }
@@ -3701,6 +4541,46 @@ function tryAgain() {
 }
 function forgetData() {
 	live.forget();
+}
+// client/data/receiver.ts
+function useReceiverSummaries() {
+	const projects = useProjects();
+	const workspace = useReceiverWorkspace();
+	return projects.map((project) => {
+		const live = project.state === "available" ? project.summary : void 0;
+		const saved = workspace?.snapshots.find((row) => row.kind === "plans" && row.project === project.id);
+		if (live?.coverage === "available") return {
+			project,
+			plans: live.plans,
+			label: "Current summary",
+			source: live.source,
+			status: "available",
+			readAt: live.lastRead,
+			saved: false,
+			refresh: "ok"
+		};
+		if (saved?.kind === "plans") return {
+			project,
+			plans: saved.plans,
+			label: saved.refresh === "unknown" ? "Last known · Refresh unknown" : "Last known",
+			source: saved.source,
+			status: "available",
+			readAt: saved.lastRead,
+			saved: true,
+			refresh: saved.refresh
+		};
+		const status = live?.coverage === "off" ? "off" : live?.coverage === "unavailable" && live.expiresAt !== null ? "read-failed" : "unavailable";
+		return {
+			project,
+			plans: [],
+			status,
+			label: status === "off" ? "Plan summary sharing is off" : "Plan summary unavailable",
+			source: null,
+			readAt: null,
+			saved: false,
+			refresh: "ok"
+		};
+	});
 }
 // client/frame/answered.tsx
 function Answered({ answer, title, children }) {
@@ -3772,7 +4652,7 @@ function PairPhone() {
 			if (problem instanceof ConnectionProblem && problem.reason === "refused") {
 				const newCode = PAGE.isReceiver ? "Ask the receiver operator for a new code." : "Ask for a new code on your PC.";
 				setError(problem.code === "not-found" ? "That code expired or was used. " + newCode : problem.message);
-			} else setError("Can’t reach your PC. Check Tailscale and try again.");
+			} else setError(PAGE.isReceiver ? "Can’t reach the receiver. Check Tailscale and try again." : "Can’t reach your PC. Check Tailscale and try again.");
 			setBusy(false);
 		}
 	};
@@ -3881,7 +4761,7 @@ async function endSignIn() {
 	await signOut();
 	forgetData();
 }
-function SignInGate({ children }) {
+function SignInGate({ children, keepReceiverShell }) {
 	const connection = useConnection();
 	const hasData = useHasData();
 	if (useHookstate(isLinkRefused).get()) return import_jsx_runtime.jsx(SignInAgain, {
@@ -3909,17 +4789,29 @@ function SignInGate({ children }) {
 		});
 		case "live":
 		case "demo":
+		case "updated":
+			if (hasData) return children;
+			break;
 		case "connecting":
 		case "reconnecting":
-		case "unreachable":
-		case "updated": if (hasData) return children;
+		case "unreachable": if (hasData || keepReceiverShell && isSignedIn()) return children;
 	}
 	if (connection === "updated") return import_jsx_runtime.jsx(OldPage, {});
+	if (PAGE.isReceiver && connection === "unreachable") return import_jsx_runtime.jsx(Problem, {
+		title: "Receiver unreachable",
+		onRetry: tryAgain,
+		children: "Check your private network connection."
+	});
+	if (PAGE.isReceiver && (connection === "connecting" || connection === "reconnecting")) return import_jsx_runtime.jsx("p", {
+		className: "p-6",
+		role: "status",
+		children: "Checking the receiver"
+	});
 	if (connection === "unreachable") return import_jsx_runtime.jsxs(Problem, {
 		title: "The dashboard is not answering",
 		onRetry: tryAgain,
 		children: [
-			PAGE.isReceiver ? "Check your private network connection." : PAGE.isPhoneListener ? "Your PC may be asleep, switched off, or off the private network." : "Its server may have stopped.",
+			PAGE.isPhoneListener ? "Your PC may be asleep, switched off, or off the private network." : "Its server may have stopped.",
 			" ",
 			import_jsx_runtime.jsx(HowToOpen, {})
 		]
@@ -3992,7 +4884,7 @@ function OpenCommand() {
 }
 // client/frame/links.ts
 var PHONE = "(max-width: 700px), (pointer: coarse) and (max-height: 520px)";
-var PARENTS = {
+var RECEIVER_PARENTS = {
 	"/needs-you": null,
 	"/question": "/needs-you",
 	"/replies": "/needs-you",
@@ -4006,8 +4898,18 @@ var PARENTS = {
 	"/graph": "/plans",
 	"/quota": null,
 	"/insights": "/plans",
-	"/settings": "/plans"
+	"/settings": "/plans",
+	"/open-on-pc": "/plans",
+	"/companion": "/plans",
+	"/companion/running": "/companion",
+	"/companion/plans": "/companion",
+	"/companion/needs-you": "/companion",
+	"/companion/quota": "/companion",
+	"/companion/receiver": "/companion"
 };
+function isCompanionPath(path) {
+	return path === "/companion" || path?.startsWith("/companion/") === true;
+}
 function linkTo(path, params = {}) {
 	const set = Object.entries(params).flatMap(([name, value]) => value === null ? [] : [[name, value]]);
 	return set.length === 0 ? path : `${path}?${new URLSearchParams(set).toString()}`;
@@ -4029,11 +4931,11 @@ function useParameters() {
 	};
 }
 function usePath() {
-	const { pathname } = useLocation();
-	return isPath(pathname) ? pathname : null;
+	const path = useLocation().pathname.replace(/\/+$/, "").toLowerCase();
+	return isPath(path) ? path : null;
 }
 function isPath(text) {
-	return Object.hasOwn(PARENTS, text);
+	return Object.hasOwn(RECEIVER_PARENTS, text);
 }
 function useIsPhone() {
 	return import_react.useSyncExternalStore(watchWidth, () => matchMedia(PHONE).matches);
@@ -4051,7 +4953,7 @@ function useGoBack() {
 	const path = usePath();
 	const navigate = useNavigate();
 	return () => {
-		if (key === FIRST) navigate(linkTo((path === null ? null : PARENTS[path]) ?? "/plans", { project }), { replace: true });
+		if (key === FIRST) navigate(linkTo((path === null ? null : RECEIVER_PARENTS[path]) ?? "/plans", { project }), { replace: true });
 		else navigate(-1);
 	};
 }
@@ -4208,7 +5110,7 @@ function ConnectionStatus() {
 	const [hadTrouble, setHadTrouble] = import_react.useState(false);
 	if (connection === "unreachable" && !hadTrouble) setHadTrouble(true);
 	let text = "";
-	if (connection === "unreachable") text = `Can't reach ${server}. The page shows the last data.`;
+	if (connection === "unreachable") text = PAGE.isReceiver ? `Can't reach ${server}.` : `Can't reach ${server}. The page shows the last data.`;
 	else if (connection === "updated") text = "Upshot was updated. Reload this page to use it.";
 	else if (hadTrouble && (connection === "live" || connection === "demo")) text = "Connected again.";
 	return import_jsx_runtime.jsx("p", {
@@ -4434,7 +5336,7 @@ function Screen({ title, place = null, actions = null, top = null, bottom = null
 function PhoneTitle({ title, place, actions }) {
 	const path = usePath();
 	const goBack = useGoBack();
-	if (path !== null && PARENTS[path] === null) return import_jsx_runtime.jsxs("header", {
+	if (path !== null && RECEIVER_PARENTS[path] === null) return import_jsx_runtime.jsxs("header", {
 		className: "flex items-center gap-2.5 px-4 pt-2.5 pb-1.5",
 		children: [import_jsx_runtime.jsx("h1", {
 			className: "min-w-0 flex-1 text-[1.75rem]/[1.15] font-bold tracking-tight outline-none max-[372px]:text-2xl",
@@ -4669,4 +5571,4 @@ function planKey({ projectId, plan, hash }) {
 		hash
 	]);
 }
-export { Popover as $, waitingOn as $t, useIsConnected as A, machineConsent as An, isInside as At, useServer as B, hashSchema as Bn, phaseOf as Bt, Answered as C, describeReaderProblem as Cn, windowOf as Ct, useDevices as D, windowName as Dn, earliestIn as Dt, useDataTime as E, scopeSchema as En, currentStage as Et, useOverview as F, findVersion as Fn, workIn as Ft, Choice as G, isSession as Gt, clockTime as H, installWorker as Hn, DAY$1 as Ht, useProgress as I, isSameSource as In, foldedTask as It, EmptyState as J, providerOf as Jt, Tab as K, lastNote as Kt, useProject as L, paragraphKey as Ln, showsTasks as Lt, useLastContact as M, machineSettings as Mn, runningNow as Mt, useNow as N, machineSettingsPath as Nn, timelineOf as Nt, useGeneral as O, machineAnswer as On, flatSlices as Ot, useOldProjects as P, summaryDisclosure as Pn, viewOf as Pt, SaveStatus as Q, waitingLabel as Qt, useProjects as R, plainText as Rn, isLongWait as Rt, startSignIn as S, bindingWindow as Sn, ticksIn as St, useConnection as T, readerSettingsSchema as Tn, rightNow as Tt, longDuration as U, MINUTE$1 as Ut, useSettingsVersion as V, PAGE as Vn, waitedFor as Vt, shortDuration as W, isRunning as Wt, Loading as X, timeOf as Xt, ErrorState as Y, spanOf as Yt, Notice as Z, openQuestions as Zt, useParameters as _, allowanceSchema as _n, ask as _t, startupSchema as a, hasNoResult as an, ReplyMark as at, SignInGate as b, readingsSchema as bn, concurrencyIn as bt, Screen as c, receiverMachineResult as cn, providerName as ct, ConnectionButton as d, receiverViewerResult as dn, Button as dt, cluster as en, Dialog as et, ConnectionSheet as f, receiverViewers as fn, IconButton as ft, useIsPhone as g, LIMITS as gn, ConnectionProblem as gt, linkTo as h, phoneStatus as hn, Icon as ht, sendWords as i, dismissRequestSchema as in, ProviderMark as it, useIsDemo as j, machineLabel as jn, previewLanes as jt, useInbox as k, machineCode as kn, isAtWork as kt, ProjectFilter as l, receiverMachines as ln, stageName as lt, PARENTS as m, randomTextSchema as mn, iconButtonClass as mt, isSame as n, CLOSED_BY_PERSON as nn, LiveDot as nt, describeBuild as o, replyBodySchema as on, StageMark as ot, ConnectionStatus as p, receiverViewersPath as pn, buttonClass as pt, Tabs as q, modelName as qt, post as r, closeRequestSchema as rn, Meter as rt, insightsSchema as s, replySchema as sn, isLow as st, needsYou as t, milestonesIn as tn, Sheet as tt, useFirstView as u, receiverMachinesPath as un, Field as ut, usePath as v, deletedSchema as vn, enterReceiverAdmin as vt, useAnswer as w, poolState as wn, zoomedTo as wt, endSignIn as x, routingAnswerSchema as xn, panned as xt, useSheet as y, generalAnswerSchema as yn, taskMachineLabel as yt, useQuota as z, planDocumentSchema as zn, phaseDuration as zt };
+export { ErrorState as $, providerOf as $t, useGeneral as A, bindingWindow as An, rightNow as At, useProjects as B, machineSettings as Bn, workIn as Bt, startSignIn as C, phoneStatus as Cn, taskMachineLabel as Ct, useConnection as D, generalAnswerSchema as Dn, ticksIn as Dt, useAnswer as E, deletedSchema as En, panned as Et, useNow as F, windowName as Fn, isInside as Ft, SnapshotOwner as G, paragraphKey as Gn, phaseOf as Gt, useReceiverWorkspace as H, summaryDisclosure as Hn, showsTasks as Ht, useOldProjects as I, machineAnswer as In, previewLanes as It, shortDuration as J, sliceStateSchema as Jn, MINUTE$1 as Jt, clockTime as K, plainText$1 as Kn, waitedFor as Kt, useOverview as L, machineCode as Ln, runningNow as Lt, useIsConnected as M, poolState as Mn, earliestIn as Mt, useIsDemo as N, readerSettingsSchema as Nn, flatSlices as Nt, useDataTime as O, readingsSchema as On, windowOf as Ot, useLastContact as P, scopeSchema as Pn, isAtWork as Pt, EmptyState as Q, modelName as Qt, useProgress as R, machineConsent as Rn, timelineOf as Rt, SignInGate as S, randomTextSchema as Sn, enterReceiverAdmin as St, useReceiverSummaries as T, allowanceSchema as Tn, concurrencyIn as Tt, useServer as U, findVersion as Un, isLongWait as Ut, useQuota as V, machineSettingsPath as Vn, foldedTask as Vt, useSettingsVersion as W, isSameSource as Wn, phaseDuration as Wt, Tab as X, PAGE as Xn, isSession as Xt, Choice as Y, hashSchema as Yn, isRunning as Yt, Tabs as Z, installWorker as Zn, lastNote as Zt, useIsPhone as _, receiverMachines as _n, buttonClass as _t, startupSchema as a, cluster as an, Sheet as at, useSheet as b, receiverViewers as bn, ConnectionProblem as bt, Screen as c, closeRequestSchema as cn, ProviderMark as ct, ConnectionButton as d, replyBodySchema as dn, isLow as dt, spanOf as en, Loading as et, ConnectionSheet as f, replySchema as fn, providerName as ft, linkTo as g, receiverMachineResult as gn, IconButton as gt, isCompanionPath as h, sourceConsentPath as hn, Button as ht, sendWords as i, waitingOn as in, Dialog as it, useInbox as j, describeReaderProblem as jn, currentStage as jt, useDevices as k, routingAnswerSchema as kn, zoomedTo as kt, ProjectFilter as l, dismissRequestSchema as ln, ReplyMark as lt, RECEIVER_PARENTS as m, snapshotOwnerSettings as mn, Field as mt, isSame as n, openQuestions as nn, SaveStatus as nt, describeBuild as o, milestonesIn as on, LiveDot as ot, ConnectionStatus as p, receiverConsentPath as pn, stageName as pt, longDuration as q, planDocumentSchema as qn, DAY$1 as qt, post as r, waitingLabel as rn, Popover as rt, insightsSchema as s, CLOSED_BY_PERSON as sn, Meter as st, needsYou as t, timeOf as tn, Notice as tt, useFirstView as u, hasNoResult as un, StageMark as ut, useParameters as v, receiverMachinesPath as vn, iconButtonClass as vt, Answered as w, LIMITS as wn, RANGES as wt, OpenCommand as x, receiverViewersPath as xn, ask as xt, usePath as y, receiverViewerResult as yn, Icon as yt, useProject as z, machineLabel as zn, viewOf as zt };

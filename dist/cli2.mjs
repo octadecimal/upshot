@@ -1,11 +1,11 @@
 import "./rolldown-runtime.mjs";
-import { C as object, E as string, M as uuid, N as ZodError, O as tuple, S as number, T as strictObject, f as array, g as int, h as discriminatedUnion, p as boolean, u as _enum, y as literal } from "./zod.mjs";
+import { C as number, D as string, E as strictObject, N as uuid, P as ZodError, _ as int, b as literal, g as discriminatedUnion, k as tuple, m as boolean, p as array, u as _enum, w as object } from "./zod.mjs";
 import { homedir, tmpdir } from "node:os";
-import { A as parseWorktreePorcelainZ, ft as openPrivateFolder, gt as readBuildInfo, i as isRegistered, mt as removeFile, pt as readLegacyServer, r as pathCleaner, ut as takeLock } from "./builder.mjs";
-import { $ as summaryDisclosure, An as sliceRefSchema, Bn as proofSchema, Cn as windowName, D as optionSchema, Dn as lineSchema, Hn as randomTextSchema, Kn as describeBuild, Ln as TICKET_NAME, On as planNameSchema, Pn as SERVER_STOPPING, Qt as phoneStatus, Rn as problemSchema, Sn as scopeSchema, Un as sessionSchema, _ as machineConsent, f as receiverTicket, fn as READER_PROVIDERS, it as openOwnershipLedger, jn as textSchema, k as questionTextSchema, kn as providerSchema, pn as describeReaderProblem, xn as readerProviderSchema } from "./library.mjs";
+import { M as parseWorktreePorcelainZ, ft as takeLock, gt as removeFile, ht as readLegacyServer, i as isRegistered, mt as openPrivateFolder, r as pathCleaner, vt as readBuildInfo } from "./builder.mjs";
+import { Gt as READER_PROVIDERS, Hn as summaryDisclosure, K as openOwnershipLedger, Kt as describeReaderProblem, N as questionTextSchema, Tn as machineConsent, ar as providerSchema, dn as randomTextSchema, en as readerProviderSchema, f as receiverTicket, fn as sessionSchema, ir as planNameSchema, j as optionSchema, jt as phoneStatus, ln as proofSchema, nn as windowName, on as TICKET_NAME, or as sliceRefSchema, pr as describeBuild, rn as SERVER_STOPPING, rr as lineSchema, sn as problemSchema, sr as textSchema, tn as scopeSchema, y as snapshotDisclosures } from "./library.mjs";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, opendirSync, readSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
-import { $ as isDemoHome, B as changeState, E as openDatabase, F as judge, G as nameOf$1, H as readState, I as removeInstalled, K as readBuild, L as messagesOf, M as randomText, N as readIdentity, O as isAnswered, P as installBuild, Q as createDemoHome, R as tryEach, S as noLog, U as buildOf, V as hasFailed, X as receiverConfigured, Y as readRecord, d as findCheckout, et as removeDemoHome, f as planReader, g as storageRefusal, h as Refused, l as Quota, m as checkAnswerable, o as consent, p as Inbox, q as RECEIVER_FILE, s as syncStatus } from "./listener.mjs";
+import { $ as createDemoHome, C as noLog, D as openDatabase, F as installBuild, H as hasFailed, I as judge, J as RECEIVER_FILE, K as nameOf$1, L as removeInstalled, N as randomText, P as readIdentity, R as messagesOf, U as readState, V as changeState, W as buildOf, X as readRecord, Z as receiverConfigured, _ as storageRefusal, et as isDemoHome, f as findCheckout, g as Refused, h as checkAnswerable, k as isAnswered, m as Inbox, nt as RECEIVER_DEMOS, o as consent, p as planReader, q as readBuild, rt as receiverDemoOf, s as syncStatus, tt as removeDemoHome, u as Quota, z as tryEach } from "./listener.mjs";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { c as startServerProcess, i as runGitText, n as openBrowser, p as EXIT_CODES } from "./programs.mjs";
 import { basename, dirname, isAbsolute, join, parse as parse$1, posix, relative, resolve, sep } from "node:path";
@@ -14,7 +14,7 @@ import { Duplex } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { stderr, stdin as stdin$1, stdout } from "node:process";
-import { C as projectFingerprint, N as isLocalPath, a as accessRequest, b as MachineStore, c as describeUnavailable, d as turnOn, g as adminResult, h as admin, i as startReceiver, l as loginEntry, n as receiverResult, o as accessStatus, r as receiverStatus, s as ports, t as receiverCommandBody, u as readStartup, w as invitation, x as peerId } from "./machines.mjs";
+import { P as isLocalPath, S as peerId, T as invitation, a as accessRequest, b as SnapshotApprovals, c as describeUnavailable, d as turnOn, g as adminResult, h as admin, i as startReceiver, l as loginEntry, n as receiverResult, o as accessStatus, r as receiverStatus, s as ports, t as receiverCommandBody, u as readStartup, w as projectFingerprint, x as MachineStore } from "./machines.mjs";
 import { DatabaseSync } from "node:sqlite";
 
 // cli/command/index.ts
@@ -506,25 +506,30 @@ const DEMO_HOME = "demo-home";
 const STOP_DEADLINE = 1e4;
 const LOOK_AGAIN = 100;
 const demoCommand = (args, context) => {
-	switch (args.join(" ")) {
+	const selectors = args.filter((word) => word.startsWith("--receiver="));
+	const receiver = receiverDemoOf(selectors[0]?.slice(11) ?? "");
+	if (selectors.length > 1 || selectors.length === 1 && receiver === void 0) return Promise.resolve(failed(`Choose --receiver=CASE with --demo. Cases are ${RECEIVER_DEMOS.join(", ")}.`, 2));
+	const rest = args.filter((word) => !word.startsWith("--receiver="));
+	const marker = receiver === void 0 ? DEMO_HOME : `${DEMO_HOME}-receiver-${receiver}`;
+	switch (rest.join(" ")) {
 		case "":
-		case "--no-open": return open(args, context);
-		case "status": return status$2(context);
-		case "stop": return stop(context);
+		case "--no-open": return open(rest, context, marker, receiver);
+		case "status": return status$2(context, marker);
+		case "stop": return stop(context, marker);
 		default: return null;
 	}
 };
-async function open(args, context) {
-	const home = demoHome(context) ?? createDemoHome();
-	openPrivateFolder(context.home, { create: true }).write(DEMO_HOME, home);
+async function open(args, context, marker, receiver) {
+	const home = demoHome(context, marker) ?? createDemoHome(receiver);
+	openPrivateFolder(context.home, { create: true }).write(marker, home);
 	return inDemo(args, context, home);
 }
-async function status$2(context) {
-	const home = demoHome(context);
+async function status$2(context, marker) {
+	const home = demoHome(context, marker);
 	return home === null ? succeeded(NOT_RUNNING) : inDemo(["status"], context, home);
 }
-async function stop(context) {
-	const home = demoHome(context);
+async function stop(context, marker) {
+	const home = demoHome(context, marker);
 	if (home === null) return succeeded(NOT_RUNNING);
 	const release = takeLock(openPrivateFolder(home, { create: true }));
 	if (release !== null) {
@@ -547,8 +552,8 @@ async function inDemo(args, context, home) {
 	if (result === null) throw new Error("The demo has no such command.");
 	return result;
 }
-function demoHome({ home }) {
-	const saved = openPrivateFolder(home, { create: false })?.read(DEMO_HOME) ?? null;
+function demoHome({ home }, marker) {
+	const saved = openPrivateFolder(home, { create: false })?.read(marker) ?? null;
 	return saved !== null && isDemoHome(saved) ? saved : null;
 }
 
@@ -1186,10 +1191,24 @@ async function confirmMachineChange(message) {
 	if (await prompt(message + "\nType yes to confirm: ", 3) !== "yes") throw new Error("Machine sharing change cancelled.");
 }
 const machinesCommand = (args, context) => configure(args, context);
+function snapshotCommand(approvals, args) {
+	const [action, id] = args;
+	if (action === "snapshot-list" && args.length === 1) return succeeded(approvals.terminalState().records.map((row) => `${row.id} | ${snapshotDisclosures[row.feed].name} | ${row.peer} | ${row.state}`).join("\n") || "Snapshot sharing is off.");
+	if (action !== "snapshot-withdraw") return void 0;
+	if (args.length !== 2 || !uuid().safeParse(id).success || !id) return failed("Use snapshot-list to find an approval ID, then snapshot-withdraw ID.", 2);
+	approvals.change({
+		action: "withdraw",
+		id,
+		revision: approvals.terminalState().revision
+	});
+	return succeeded("Snapshot permission withdrawn locally. Its peer will be notified on contact when negotiation is available.");
+}
 async function configure(args, { home }) {
 	const folder = openPrivateFolder(home, { create: false });
 	if (folder && receiverConfigured(folder)) return failed("Use dashboard receiver to administer this private receiver.");
 	const [action, first, second] = args;
+	const snapshots = snapshotCommand(new SnapshotApprovals(new MachineStore(home), "send"), args);
+	if (snapshots) return snapshots;
 	if (args.length === 1 && action === "status") return succeeded(show(await current(home)));
 	if (args.length === 2 && first && action === "fingerprint") return succeeded(projectFingerprint(home, first));
 	if (args.length === 2 && first && action === "invite") {
@@ -1348,6 +1367,8 @@ async function execute(args, { home, folder }) {
 	}
 	const privateFolder = openPrivateFolder(home, { create: false });
 	if (!privateFolder || !receiverConfigured(privateFolder)) return failed("This home has no private receiver configuration.");
+	const snapshots = snapshotCommand(new SnapshotApprovals(new MachineStore(home), "receive"), args);
+	if (snapshots) return snapshots;
 	if (action === "admin-ticket" && args.length === 1) return issueReceiverAdminTicket(home, privateFolder.read(RECEIVER_FILE), {
 		input: stdin$1.isTTY,
 		output: stdout.isTTY
