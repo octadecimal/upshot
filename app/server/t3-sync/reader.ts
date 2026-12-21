@@ -102,6 +102,8 @@ export async function listThreads(cli: Cli, target: Target, signal: AbortSignal)
 
 type Candidate = Awaited<ReturnType<typeof listThreads>>[number];
 
+export class RejectedCheckout extends Error {}
+
 function waitingOnWorkers(item: Row): boolean {
   return item.blockedOnThreadWait === true || item.pendingBackgroundTasks?.some(task => task.kind === "subagent") === true;
 }
@@ -124,10 +126,15 @@ export async function showThread(cli: Cli, target: Target, { item, local, parent
   if (thread.status === "waiting" &&
       (parent || !thread.pendingBackgroundTasks || waitingOnWorkers(item) || waitingOnWorkers(thread))) return null;
   const path = thread.worktreePath ?? target.root;
-  if (!isLocalPath(path)) throw new Error("Not local.");
-  const top = process.platform === "win32" ? canonicalPath(localWindowsPath(path)) : canonicalPath(path);
+  let top: string;
+  try {
+    if (!isLocalPath(path)) throw new Error("Not local.");
+    top = process.platform === "win32" ? canonicalPath(localWindowsPath(path)) : canonicalPath(path);
+  } catch {
+    // This result identifies the run but invalidates its former checkout.
+    throw new RejectedCheckout("Checkout unavailable.");
+  }
   const checkout = createHash("sha256").update(top).digest("hex");
-  if (!target.checkouts.includes(checkout)) throw new Error("Different checkout.");
   return {
     sessionKey: t3SessionKey(thread.threadId), attemptId: t3AttemptId(thread.threadId, thread.activeRunId),
     checkout, observedAt: now(), state: pending.has(thread.status) ? "pending" : "started",

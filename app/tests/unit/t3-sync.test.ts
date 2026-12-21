@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { setImmediate as turn } from "node:timers/promises";
 import { test } from "node:test";
 
@@ -9,8 +9,10 @@ import { run } from "../../cli/index.ts";
 import { readProject } from "../../server/builder/index.ts";
 import { openDataCore } from "../../server/data/index.ts";
 import { createDemoHome, removeDemoHome } from "../../server/demo-home/index.ts";
+import { openRegistry } from "../../server/library/index.ts";
 import { startServer } from "../../server/listener/index.ts";
 import { type Sample, type Target } from "../../server/protocol/index.ts";
+import { CombinedActivity, receivedProject } from "../../server/snapshots/index.ts";
 import { type Cli, consent, desktopCli, T3Sync } from "../../server/t3-sync/index.ts";
 import { git, temporaryFolder, write } from "./git-fixture.ts";
 import { openStore } from "./store-fixture.ts";
@@ -67,6 +69,231 @@ async function until(predicate: () => boolean): Promise<void> {
   }
 }
 
+test("a sampled checkout beyond the worktree display supplies local and shared activity", async t => {
+  const home = join(parent, "beyond-display");
+  const store = openStore(home);
+  const { id, root } = store.register("Atlas");
+  for (let i = 0; i < 64; i++) {
+    git(root, "worktree", "add", "-q", "--detach", join(home, `checkout-${String(i).padStart(2, "0")}`));
+  }
+  const linked = join(home, "late-checkout");
+  git(root, "worktree", "add", "-q", "-b", "late-topic", linked);
+  t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: first });
+  store.publish(id, "started", { kind: "session", source: "codex-hook", worktreeKey: hash(linked) });
+  const second = { ...thread, threadId: "another-thread", latestRunId: "another-run", activeRunId: "another-run" };
+  const healthy = { ...thread, threadId: "healthy-thread", latestRunId: "healthy-run", activeRunId: "healthy-run" };
+  const delegated = {
+    ...thread, threadId: "delegated-thread", latestRunId: "delegated-run", activeRunId: "delegated-run", environmentId: local,
+    delegatedFrom: { threadId: "foreign-coordinator", environmentId: "foreign" },
+  };
+  let checkout = linked;
+  let rows: (Omit<typeof delegated, "activeRunId" | "environmentId" | "delegatedFrom"> & {
+    activeRunId: string | null; environmentId?: string; delegatedFrom?: typeof delegated.delegatedFrom;
+  })[] = [thread, second, delegated];
+  let fail = false;
+  const cli: Cli = query => {
+    if (fail) return Promise.reject(new Error("T3 is unavailable."));
+    if ("list" in query) return Promise.resolve(reply(rows));
+    const current = rows.find(row => row.threadId === query.show);
+    assert.ok(current);
+    return Promise.resolve(reply({ thread: { ...current, worktreePath: current === healthy ? null : checkout } }));
+  };
+  const core = openDataCore({ home, version: "4.0.0", build: "0123456789ab", workerFile: join(import.meta.dirname, "fake-worker.ts"), cli });
+  t.after(() => core.close());
+  const project = () => {
+    const section = core.sections.get(`project:${id}`);
+    return section && "state" in section.data && section.data.state === "available" ? section.data : undefined;
+  };
+  const grant = "test-correlation-grant";
+  const report = () => {
+    const local = core.activityReport?.(id, grant, Buffer.alloc(32, 7));
+    assert.ok(local);
+    return local;
+  };
+  const combined = new CombinedActivity();
+  const received = (sharing = true) => {
+    const base = project();
+    assert.ok(base);
+    const snapshot = report();
+    const current = Date.now();
+    const peer = hash("desktop");
+    return receivedProject({ ...base, tasks: [] }, { activity: () => ({
+      localName: "Receiver", key: undefined,
+      sources: sharing ? [{ grant, peer, name: "Desktop", lastContact: current, status: "online" }] : [],
+      reports: sharing ? [{
+        grant, peer, name: "Desktop", snapshot, seen: current, sentAt: current, receivedTick: performance.now(),
+        target: { id, fingerprint: hash("atlas"), generation: "00000000-0000-4000-8000-000000000001" },
+      }] : [],
+    }) }, combined, current);
+  };
+  await core.refresh();
+  assert.equal(project()?.worktrees.length, 32);
+  assert.equal(project()?.sources.worktreesTotal, 65);
+  writeFileSync(join(home, "checkout-probe"), linked);
+  consent(home, true);
+  const sync = core.sync;
+  assert.ok(sync);
+  sync.status();
+  await until(() => sync.status().lastSuccess !== null || sync.status().failed);
+  assert.equal(sync.status().failed, false, "T3 can sample the linked checkout beyond the display limit");
+  assert.equal(report().samples.length, 0, "a candidate stays pending until the worker accepts it");
+  assert.equal(report().sampleHealth, "failed");
+  await until(() => project()?.tasks.filter(task => task.title === "T3 · late-topic").length === 2);
+  assert.equal(project()?.tasks.some(task => task.source === "codex-hook" && task.active), false);
+  assert.deepEqual(report().samples.map(sample => sample.observedAt), [first, first, first]);
+  assert.equal(report().samples.filter(sample => sample.boundOnly === true).length, 1);
+  assert.equal(report().sampleHealth, "ok");
+  assert.deepEqual(received().tasks?.map(task => task.machine), ["Desktop", "Desktop"]);
+  const serialized = JSON.stringify(report());
+  for (const value of [linked, hash(linked), "late-topic", thread.threadId, thread.latestRunId]) {
+    assert.equal(serialized.includes(value), false);
+  }
+  const probes = readFileSync(join(home, "checkout-probes"), "utf8").trim().split("\n");
+  assert.equal(probes.length, 1, "both sessions share one identity check and run no display or plan commands");
+  const timeout = Number(/"timeout":(\d+)/.exec(probes[0] ?? "")?.[1]);
+  assert.ok(timeout > 0 && timeout <= 400);
+
+  checkout = join(home, "new-after-64");
+  git(root, "worktree", "add", "-q", "--detach", checkout);
+  writeFileSync(join(home, "checkout-probe"), checkout);
+  rows = [thread, healthy];
+  const tick = () => { t.mock.timers.tick(30_000); };
+  tick();
+  await until(() => project()?.tasks.some(task => task.title === "T3 · new-after-64") === true);
+  assert.equal(project()?.sources.worktreesTotal, 65, "discovery refreshed the cached listing without rebuilding the display");
+  assert.equal(report().sampleHealth, "ok");
+
+  writeFileSync(join(home, "checkout-timeout"), "");
+  tick();
+  await until(() => project()?.tasks.some(task => task.title === "T3 session" && task.active) === true && report().samples.length === 1);
+  assert.equal(report().sampleHealth, "failed");
+  assert.equal(project()?.activeCount.coverage, "incomplete");
+  const partial = received();
+  assert.equal(partial.state === "available" && partial.activeCount.coverage, "incomplete");
+  assert.deepEqual(partial.tasks?.map(task => task.machine), ["Desktop"]);
+  rmSync(join(home, "checkout-timeout"));
+  await core.refresh();
+  assert.equal(report().sampleHealth, "ok");
+  assert.equal(report().samples.length, 2, "a timed-out sample keeps its age when retried");
+  assert.deepEqual(report().samples.map(sample => sample.observedAt), [Date.now(), Date.now()]);
+
+  git(root, "worktree", "remove", checkout);
+  git(root, "worktree", "add", "-q", "--detach", checkout);
+  await core.refresh();
+  assert.equal(report().sampleHealth, "failed");
+  assert.equal(report().samples.length, 1, "an old sample cannot describe a replacement checkout at the same path");
+  assert.equal(project()?.tasks.some(task => task.title === "T3 · new-after-64"), false);
+  writeFileSync(join(home, "behavior"), id + " crash");
+  await core.refresh();
+  writeFileSync(join(home, "behavior"), "");
+  await core.refresh();
+  assert.equal(report().samples.length, 1, "restarting the worker cannot revive the rejected observation");
+
+  const registry = openRegistry(home);
+  const duplicate = registry.register(linked, "Duplicate registration");
+  await core.refresh();
+  assert.equal(report().samples.length, 0);
+  registry.remove(duplicate.id);
+  await core.refresh();
+  tick();
+  await until(() => report().samples.length === 2);
+  assert.equal(received(false).tasks?.length, 0);
+  fail = true;
+  tick();
+  await until(() => sync.status().failed);
+  tick();
+  assert.equal(report().samples.length, 0);
+  assert.equal(project()?.tasks.some(task => task.source === "t3" && task.active), false);
+  fail = false;
+  await turn();
+  tick();
+  await until(() => report().samples.length === 2);
+  consent(home, false);
+  assert.equal(report().sampleHealth, "disabled");
+  assert.equal(report().samples.length, 0);
+  assert.equal(project()?.tasks.some(task => task.source === "t3" && task.active), false);
+  assert.equal(received().tasks?.length, 0);
+
+  checkout = openStore(join(home, "other")).register("Other").root;
+  consent(home, true);
+  sync.status();
+  await until(() => report().samples.length === 1);
+  assert.equal(report().sampleHealth, "failed");
+  assert.equal(sync.status().lastSuccess, Date.now(), "a successful CLI poll can have incomplete checkout coverage");
+  assert.equal(project()?.tasks.filter(task => task.source === "t3" && task.active).length, 1);
+  assert.deepEqual(received().tasks?.map(task => task.machine), ["Desktop"]);
+
+  checkout = linked;
+  tick();
+  await until(() => report().samples.length === 2);
+  const beforeEnd = Date.now();
+  const askedBeforeEnd = readFileSync(join(home, "asked"), "utf8").split(id).length;
+  rows = [thread, { ...healthy, status: "idle", activeRunId: null }];
+  writeFileSync(join(home, "behavior"), id + " wait");
+  tick();
+  try {
+    await until(() => readFileSync(join(home, "asked"), "utf8").split(id).length > askedBeforeEnd &&
+      sync.status().lastSuccess === Date.now());
+    assert.deepEqual(report().samples.map(sample => sample.observedAt), [beforeEnd]);
+    assert.deepEqual(project()?.tasks.filter(task => task.active).map(task => task.source), ["t3"]);
+  } finally {
+    writeFileSync(join(home, "go"), "");
+    writeFileSync(join(home, "behavior"), "");
+    await core.refresh();
+    rmSync(join(home, "go"));
+  }
+
+  const candidates = Array.from({ length: 5 }, (_, i): Sample => ({
+    sessionKey: hash("fair-session-" + String(i)), attemptId: "t3-" + hash("fair-attempt-" + String(i)).slice(0, 24),
+    checkout: hash(join(home, "checkout-" + String(i === 0 ? 32 : i + 40))), observedAt: Date.now(), state: "started",
+  }));
+  const request = { home, registration: { id, path: root, name: "Atlas" }, now: Date.now(), fresh: false, known: [], samples: candidates };
+  store.publish(id, "started", { kind: "session", source: "codex-hook", worktreeKey: candidates[0]?.checkout });
+  const firstBuild = readProject(request);
+  const secondBuild = readProject({ ...request, sampleProofs: firstBuild.sampleProofs });
+  const thirdBuild = readProject({ ...request, sampleProofs: secondBuild.sampleProofs });
+  assert.equal(firstBuild.sampleIndexes?.length, 4);
+  assert.ok(firstBuild.section.tasks?.some(task => task.source === "codex-hook"));
+  for (const built of [secondBuild, thirdBuild]) {
+    assert.deepEqual(built.sampleIndexes, [0, 1, 2, 3, 4]);
+    assert.ok(built.liveTasks);
+    assert.equal(built.liveTasks.filter(task => task.source === "t3" && task.active).length, 5);
+    assert.equal(built.liveTasks.some(task => task.source === "codex-hook"), false);
+  }
+  // The CLI shows four runs per poll. Only the fifth keeps its original observation and proof.
+  let current = candidates;
+  let latest = thirdBuild;
+  for (let retained = 0; retained < candidates.length; retained++) {
+    const now = request.now + retained + 1;
+    current = current.map((sample, index) => index === retained ? sample : { ...sample, observedAt: now });
+    const sampleProofs = latest.sampleProofs?.filter(({ index }) => index === retained);
+    latest = readProject({ ...request, now, samples: current, sampleProofs });
+    assert.deepEqual(latest.sampleIndexes, [0, 1, 2, 3, 4], "four fresh observations and the retained observation are accepted together");
+    const tasks = latest.liveTasks;
+    assert.ok(tasks);
+    const running = Object.fromEntries(tasks.map(({ id, source, active, reportedAt }) => [id, { source, active, reportedAt }]));
+    const expected = Object.fromEntries(current.map(sample => ["t3-" + sample.sessionKey.slice(0, 16), {
+      source: "t3", active: true, reportedAt: new Date(sample.observedAt).toISOString(),
+    }]));
+    assert.deepEqual(running, expected, "the hook stays suppressed and each task keeps its own observation time");
+  }
+  git(root, "worktree", "remove", join(home, "checkout-00"));
+  const promoted = readProject({ ...request, fresh: true, sampleProofs: thirdBuild.sampleProofs });
+  assert.equal(promoted.section.state === "available" && promoted.section.worktrees.some(tree => tree.label === "checkout-32"), true);
+  assert.deepEqual(promoted.sampleIndexes, [0, 1, 2, 3, 4], "promotion into the display retains the current proof");
+  assert.equal(promoted.liveTasks?.some(task => task.source === "codex-hook"), false);
+  const moved = join(home, "checkout-32");
+  git(root, "worktree", "remove", moved);
+  git(root, "worktree", "add", "-q", "--detach", moved);
+  const replaced = readProject({ ...request, fresh: true, sampleProofs: promoted.sampleProofs });
+  assert.deepEqual(replaced.sampleIndexes, [1, 2, 3, 4], "a replacement in the display invalidates its old proof");
+  const pointer = join(home, "checkout-41", ".git");
+  renameSync(pointer, pointer + ".original");
+  writeFileSync(pointer, readFileSync(join(home, "checkout-42", ".git")));
+  const checkCopiedPointer = readProject({ ...request, samples: candidates.slice(1, 3) });
+  assert.deepEqual(checkCopiedPointer.sampleIndexes, [1], "a sibling's .git pointer cannot verify the sampled checkout");
+});
+
 test("live linked sessions suppress hooks without pruning reports, survive worker restart and expire on failures", async t => {
   const home = join(parent, "linked");
   const store = openStore(home);
@@ -105,6 +332,23 @@ test("live linked sessions suppress hooks without pruning reports, survive worke
   assert.equal(project()?.sources.assignments, "stale");
   assert.doesNotMatch(JSON.stringify(project()), /private-|upshot-app-/);
   assert.deepEqual(reports(), before);
+  const grant = "test-correlation-grant";
+  const report = () => core.activityReport?.(id, grant, Buffer.alloc(32));
+  const original = report()?.samples[0]?.observedAt;
+  const askedBeforePoll = readFileSync(join(home, "asked"), "utf8").split(id).length;
+  writeFileSync(join(home, "behavior"), id + " wait");
+  t.mock.timers.tick(30_000);
+  try {
+    await until(() => readFileSync(join(home, "asked"), "utf8").split(id).length > askedBeforePoll &&
+      core.sync?.status().lastSuccess === Date.now());
+    assert.deepEqual(project()?.tasks.map(task => task.source), ["t3"]);
+    assert.deepEqual(report()?.samples.map(sample => sample.observedAt), [original]);
+  } finally {
+    writeFileSync(join(home, "go"), "");
+    writeFileSync(join(home, "behavior"), "");
+    await core.refresh();
+    rmSync(join(home, "go"));
+  }
   writeFileSync(join(home, "behavior"), id + " crash");
   await core.refresh();
   writeFileSync(join(home, "behavior"), "");
@@ -188,7 +432,7 @@ test("the demo refuses consent and a late read cannot undo revocation or shutdow
 });
 
 function targets(...roots: string[]): Map<string, Target> {
-  return new Map(roots.map(root => [hash(root), { root, common: hash(root), checkouts: [hash(root)] }]));
+  return new Map(roots.map(root => [hash(root), { root, common: hash(root) }]));
 }
 
 const requestId = "10000000-1111-4222-8333-444444444444";
@@ -250,7 +494,7 @@ test("the CLI boundary rejects ambiguous, foreign, oversized and incomplete evid
   t.after(() => { sync.close(); });
   const tick = async () => { t.mock.timers.tick(30_000); await turn(); };
   const duplicate = targets(home);
-  duplicate.set("other", { common: hash(home), root: home, checkouts: [] });
+  duplicate.set("other", { common: hash(home), root: home });
   sync.follow(duplicate);
   await turn();
   assert.equal(calls, 0);
@@ -267,7 +511,7 @@ test("the CLI boundary rejects ambiguous, foreign, oversized and incomplete evid
   for (const invalid of [{ ...reply({ thread }), environmentId: "other" }, reply({ thread, environmentId: "other" }),
     ...[{ projectId: "other" }, { threadId: "other" }, { activeRunId: null }, { status: "unknown" },
       { delegatedFrom: { threadId: "a", environmentId: "other" } }, { worktreePath: "//remote/share" },
-      { worktreePath: temporaryFolder() }].map(change => reply({ thread: { ...thread, ...change } }))]) {
+      { worktreePath: join(home, "missing") }].map(change => reply({ thread: { ...thread, ...change } }))]) {
     show = invalid;
     await tick();
     assert.equal(sync.status().failed, true);
@@ -278,6 +522,10 @@ test("the CLI boundary rejects ambiguous, foreign, oversized and incomplete evid
   assert.equal(sync.status().failed, false);
   assert.equal(samples.length, 1);
   assert.doesNotMatch(JSON.stringify(samples), /private-/);
+  show = reply({ thread: { ...thread, worktreePath: "//remote/share" } });
+  await tick();
+  assert.equal(sync.status().failed, true);
+  assert.equal(samples.length, 0, "an invalid checkout withdraws earlier evidence for the run");
   const waiting = { ...thread, status: "waiting", pendingBackgroundTasks: [{ kind: "subagent", childThreadId: "missing" }] };
   show = reply({ thread: waiting });
   await tick();
@@ -605,7 +853,7 @@ test("the first visible T3 batch carries the health of the same read", async t =
   } });
   t.after(() => sync.close());
   consent(home, true);
-  sync.follow(new Map([[id, { root, common: hash(root), checkouts: [id] }]]));
+  sync.follow(new Map([[id, { root, common: hash(root) }]]));
   await until(() => seen.length > 0);
   assert.deepEqual(seen, ["ok"]);
   assert.deepEqual(sync.activity(id, first + 60_000), { sampleHealth: "unread", samples: [] });

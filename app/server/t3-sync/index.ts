@@ -2,15 +2,14 @@ import { z } from "zod";
 
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
-import type { Sample, Target } from "../protocol/index.ts";
-import { type Cli, desktopCli, listThreads, showThread } from "./reader.ts";
+import { MAX_T3_SHOWS, type Sample, type Target } from "../protocol/index.ts";
+import { type Cli, desktopCli, listThreads, RejectedCheckout, showThread } from "./reader.ts";
 
 export { desktopCli, type Cli } from "./reader.ts";
 
 const FILE = "t3-sync";
 const PERIOD = 30_000;
 const MAX_ROOTS = 4;
-const MAX_SHOWS = 4;
 
 export function consent(home: string, change?: boolean): boolean {
   const folder = openPrivateFolder(home, { create: change !== undefined });
@@ -82,9 +81,7 @@ export class T3Sync {
         this.#health.delete(id);
       } else {
         // Preserve registration identity across scans, never across removal and re-registration.
-        before.checkouts = target.checkouts;
         roots.set(id, before);
-        this.#set(id, (this.#samples.get(id) ?? []).filter(sample => target.checkouts.includes(sample.checkout)));
       }
     }
     this.#roots = roots;
@@ -95,6 +92,7 @@ export class T3Sync {
     if (first && wasEnabled) this.#start();
   }
 
+  /** CLI poll health. The worker separately reports checkout coverage per project, including rejected rows. */
   status(): z.infer<typeof syncStatus> {
     let enabled = false;
     try { enabled = !this.#closed && consent(this.#options.home); } catch { /* Fail closed. */ }
@@ -187,7 +185,7 @@ export class T3Sync {
         const before = new Map(this.#samples.get(id)?.map(sample => [sample.sessionKey, sample]));
         for (const row of rows) if (row.inactive) before.delete(row.key);
         const offset = this.#offsets.get(id) ?? 0;
-        const candidates = select(rows.filter(row => row.candidate), row => before.get(row.key)?.observedAt, offset, MAX_SHOWS);
+        const candidates = select(rows.filter(row => row.candidate), row => before.get(row.key)?.observedAt, offset, MAX_T3_SHOWS);
         this.#offsets.set(id, offset + 1);
         for (const candidate of candidates) {
           if (this.#cancelled(signal)) return false;
@@ -196,7 +194,8 @@ export class T3Sync {
             const sample = await showThread(this.#cli, target, candidate, signal, this.#options.now);
             if (sample) before.set(sample.sessionKey, sample);
             else before.delete(candidate.key);
-          } catch {
+          } catch (error) {
+            if (error instanceof RejectedCheckout) before.delete(candidate.key);
             if (this.#roots.get(id) === target) complete = false;
           }
         }
@@ -204,7 +203,7 @@ export class T3Sync {
         if (this.#roots.get(id) !== target) continue;
         const now = this.#options.now();
         this.#health.set(id, { at: now, ok: complete });
-        this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2 && target.checkouts.includes(s.checkout))
+        this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2)
           .sort((a, b) => a.observedAt - b.observedAt));
       } catch {
         if (this.#roots.get(id) === target && this.#enabled) {

@@ -1,6 +1,7 @@
-import { execFileSync } from "node:child_process";
+import childProcess, { execFileSync, type ExecFileSyncOptions } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { syncBuiltinESMExports } from "node:module";
 import { parentPort, workerData } from "node:worker_threads";
 
 import { answer } from "../../server/builder/index.ts";
@@ -16,6 +17,24 @@ const WAITS_FOR_FILE = `const { existsSync, writeFileSync } = require("node:fs")
 writeFileSync("started", "");
 setInterval(() => { if (existsSync("go")) process.exit(); }, 10);`;
 const forever = new Int32Array(new SharedArrayBuffer(4));
+const exec = execFileSync;
+
+function withCheckoutProbe(path: string, timeout: boolean, build: () => unknown): unknown {
+  Object.defineProperty(childProcess, "execFileSync", { value: (file: string, args: string[], options: ExecFileSyncOptions) => {
+    if (file === "git" && args[args.indexOf("-C") + 1] === path) {
+      appendFileSync(join(home, "checkout-probes"), JSON.stringify({ args: args.slice(args.indexOf("-C") + 2), timeout: options.timeout }) + "\n");
+      if (timeout && args.includes("--show-toplevel")) throw Object.assign(new Error("Git timed out."), { code: "ETIMEDOUT" });
+    }
+    return exec(file, args, options);
+  } });
+  syncBuiltinESMExports();
+  try {
+    return build();
+  } finally {
+    Object.defineProperty(childProcess, "execFileSync", { value: exec });
+    syncBuiltinESMExports();
+  }
+}
 
 parentPort?.on("message", (message: unknown) => {
   const { number, request } = questionSchema.parse(message);
@@ -33,5 +52,10 @@ parentPort?.on("message", (message: unknown) => {
       return;
     }
   }
-  parentPort?.postMessage({ type: "answer", number, answer: answer(home, request) });
+  const build = () => answer(home, request);
+  const probe = join(home, "checkout-probe");
+  const result = request.ask === "project" && existsSync(probe)
+    ? withCheckoutProbe(readFileSync(probe, "utf8"), existsSync(join(home, "checkout-timeout")), build)
+    : build();
+  parentPort?.postMessage({ type: "answer", number, answer: result });
 });

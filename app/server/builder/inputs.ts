@@ -1,8 +1,8 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { isLocalPath } from "../library/index.ts";
-import { type Registration, storeFolder } from "./registrations.ts";
+import { canonicalPath, isLocalPath } from "../library/index.ts";
+import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
 
 export interface Inputs {
   /** Changes when a file that plans, history or worktrees come from may have changed. */
@@ -45,6 +45,27 @@ function gitFolders(checkout: string): { folder: string; common: string } | null
   const folder = lstatSync(entry, { throwIfNoEntry: false })?.isDirectory() === true ? entry : pointer(entry, /^gitdir: (.+)$/m, checkout);
   if (folder === null) return null;
   return { folder, common: pointer(join(folder, "commondir"), /^(.+)$/m, folder) ?? folder };
+}
+
+/** A second registration for the same common directory makes sampled attribution ambiguous. */
+export function uniqueCommon(home: string, id: string, common: string, remaining: () => number): boolean {
+  let registrations;
+  try {
+    registrations = readRegistrations(home);
+  } catch {
+    return false;
+  }
+  for (const { id: other, path } of registrations) {
+    if (other === id || !isLocalPath(path)) continue;
+    if (remaining() <= 0) return false;
+    try {
+      const folders = gitFolders(path);
+      if (folders && canonicalPath(folders.common) === common) return false;
+    } catch {
+      // Unreadable or missing registrations cannot establish another checkout.
+    }
+  }
+  return remaining() > 0;
 }
 
 function linkedCheckouts(common: string): string[] {

@@ -5,9 +5,8 @@ import {
 } from "../../shared/activity-report.ts";
 import { countSchema, hashSchema } from "../../shared/values.ts";
 import { ASSIGNMENT_FRESH_MS, type ObservedAttempt, readObservationRuns } from "../library/index.ts";
-import { type Sample, sampleSchema } from "../protocol/index.ts";
+import { SAMPLE_FRESH_MS, type Sample, sampleSchema } from "../protocol/index.ts";
 
-const SAMPLE_FRESH_MS = 60_000;
 const BINDING_AFTER_EXPIRY_MS = 60 * 60_000;
 const CORRELATION_BYTES = 32;
 
@@ -28,11 +27,14 @@ export function activityKey(key: Uint8Array, ...parts:
   return hmac.digest("hex");
 }
 
-/** Used before either projection strips run identity. Checkout IDs come from verified local Git worktrees. */
-export function currentActivitySamples(samples: readonly Sample[], checkouts: readonly string[], now: number): Sample[] {
+export function sampleIsCurrent({ observedAt }: Sample, now: number): boolean {
+  return observedAt <= now && now - observedAt < SAMPLE_FRESH_MS;
+}
+
+/** Checkout IDs come from the worker's completed verification. */
+function currentActivitySamples(samples: readonly Sample[], checkouts: readonly string[], now: number): Sample[] {
   const verified = new Set(checkouts);
-  return samples.filter(({ observedAt, checkout }) =>
-    observedAt <= now && now - observedAt < SAMPLE_FRESH_MS && verified.has(checkout));
+  return samples.filter(sample => sampleIsCurrent(sample, now) && verified.has(sample.checkout));
 }
 
 interface LocalActivity {

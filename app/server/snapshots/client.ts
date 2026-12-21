@@ -1,8 +1,6 @@
 import { Worker } from "node:worker_threads";
 
-import { type BuiltProject, builtProjectSchema, messageSchema, type Request, type Scan, scanSchema } from "../protocol/index.ts";
-
-const DEADLINE_MS = 30_000;
+import { type BuiltProject, builtProjectSchema, messageSchema, type Request, type Scan, scanSchema, SNAPSHOT_DEADLINE_MS } from "../protocol/index.ts";
 
 /** Why there is no answer. `error` means that the worker runs and could not build this. */
 export type NoAnswerReason = "timeout" | "crash" | "error";
@@ -60,7 +58,7 @@ export class SnapshotClient {
     const number = this.#number += 1;
     const { promise, resolve } = Promise.withResolvers<Parameters<Waiting["settle"]>[0]>();
     this.#waiting = { number, settle: resolve };
-    const deadline = setTimeout(() => { this.#replace(worker, "timeout"); }, DEADLINE_MS);
+    const deadline = setTimeout(() => { this.#replace(worker, "timeout"); }, SNAPSHOT_DEADLINE_MS);
     worker.postMessage({ number, request });
     const result = await promise;
     clearTimeout(deadline);

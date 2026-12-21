@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { lstatSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { lstatSync, readFileSync } from 'node:fs';
+import { dirname, join, normalize, relative, resolve } from 'node:path';
 import {
   COMMIT_OID,
   isLocalPath,
@@ -68,6 +68,12 @@ interface WorktreeOptions extends Partial<Dependencies> {
   timeoutMs?: number;
   gitRoot?: ReturnType<typeof inspectLocalGitRoot>;
   onWorktree?: ((worktree: VerifiedWorktree) => void) | undefined;
+  onCandidates?: ((candidates: Map<string, LinkedCandidate>) => void) | undefined;
+}
+
+export interface LinkedCandidate {
+  path: string;
+  branch: string | null;
 }
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -165,7 +171,7 @@ export function parseWorktreePorcelainZ(raw: unknown, strict = false): WorktreeS
   return stanzas;
 }
 
-function inspectGitCheckout(dir: string, deps: Dependencies, gitOptions: GitOptions): CheckoutCheck {
+function inspectGitCheckout(dir: string, deps: Pick<Dependencies, "canonicalPath" | "runGitText">, gitOptions: GitOptions): CheckoutCheck {
   if (!isLocalPath(dir)) return { ok: false, timedOut: false, info: null };
   let raw;
   try {
@@ -194,6 +200,90 @@ function inspectGitCheckout(dir: string, deps: Dependencies, gitOptions: GitOpti
   } catch {
     return { ok: false, timedOut: false, info: null };
   }
+}
+
+function candidatePath(stanza: WorktreeStanza, deps: Pick<Dependencies, "canonicalPath" | "lstatSync">): string | null {
+  if (!isLocalPath(stanza.path) || stanza.prunable || stanza.bare) return null;
+  try {
+    if (!deps.lstatSync(stanza.path, { throwIfNoEntry: false })?.isDirectory()) return null;
+    const path = deps.canonicalPath(stanza.path);
+    return isLocalPath(path) ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+function linkedTo(check: CheckoutCheck, path: string, common: string): check is Extract<CheckoutCheck, { ok: true }> {
+  return check.ok && check.info.top === path && check.info.commonDir === common && check.info.gitDir !== common;
+}
+
+const identityDeps = { canonicalPath, lstatSync, runGitText };
+
+/** Refresh only the candidate listing. Git identity and display work are separate. */
+export function refreshLinkedCandidates(root: string, remaining: () => number): Map<string, LinkedCandidate> | undefined {
+  try {
+    const timeout = remaining();
+    if (timeout <= 0) return undefined;
+    const raw = runGitText(root, ['worktree', 'list', '--porcelain', '-z'], [], { timeout });
+    const found = new Map<string, LinkedCandidate>();
+    for (const stanza of parseWorktreePorcelainZ(raw, true)) {
+      if (remaining() <= 0) return undefined;
+      const path = candidatePath(stanza, identityDeps);
+      if (path !== null) found.set(sha256(path), { path, branch: sanitizeBranch(stanza.branchRef, stanza.detached) });
+    }
+    return found;
+  } catch {
+    return undefined;
+  }
+}
+
+function linkedIdentity({ path }: LinkedCandidate, common: string) {
+  try {
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory() || canonicalPath(path) !== path) return null;
+    const entry = join(path, '.git');
+    const pointer = lstatSync(entry, { throwIfNoEntry: false });
+    if (!pointer?.isFile() || pointer.size > 16_384) return null;
+    const named = /^gitdir: ([^\r\n]+)\r?\n?$/.exec(readFileSync(entry, 'utf8'))?.[1];
+    if (!named) return null;
+    const gitDir = resolve(path, named);
+    const worktrees = join(common, 'worktrees');
+    // Check both pointers before Git can follow them, including a copied .git file from a sibling.
+    if (relative(worktrees, dirname(gitDir)) !== '' || !lstatSync(worktrees).isDirectory()) return null;
+    const admin = lstatSync(gitDir);
+    if (!admin.isDirectory()) return null;
+    const commondir = join(gitDir, 'commondir');
+    const commonFile = lstatSync(commondir);
+    if (!commonFile.isFile() || commonFile.size > 16_384 ||
+        relative(common, resolve(gitDir, readFileSync(commondir, 'utf8').replace(/\r?\n$/, ''))) !== '') return null;
+    const backlink = join(gitDir, 'gitdir');
+    const link = lstatSync(backlink, { throwIfNoEntry: false });
+    if (!link?.isFile() || link.size > 16_384 ||
+        relative(entry, resolve(gitDir, readFileSync(backlink, 'utf8').replace(/\r?\n$/, ''))) !== '') return null;
+    const proof = sha256(JSON.stringify([canonicalPath(gitDir), admin.ino, admin.birthtimeMs, pointer.ino, pointer.birthtimeMs, pointer.mtimeMs]));
+    return { gitDir, proof };
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? null : undefined;
+  }
+}
+
+/** Checks whether a previously verified checkout still has the same Git metadata, without starting Git. */
+export function linkedCandidateProof(candidate: LinkedCandidate, common: string): string | null | undefined {
+  const identity = linkedIdentity(candidate, common);
+  return identity ? identity.proof : identity;
+}
+
+/** Undefined means no determination within the budget, null means the checkout was rejected. */
+export function verifyLinkedCandidate(candidate: LinkedCandidate, common: string, remaining: () => number): string | null | undefined {
+  if (remaining() <= 0) return undefined;
+  const before = linkedIdentity(candidate, common);
+  if (!before) return before;
+  const timeout = remaining();
+  if (timeout <= 0) return undefined;
+  const check = inspectGitCheckout(candidate.path, identityDeps, { timeout });
+  if (check.timedOut || remaining() <= 0) return undefined;
+  if (!linkedTo(check, candidate.path, common) || relative(before.gitDir, check.info.gitDir) !== '') return null;
+  const after = linkedCandidateProof(candidate, common);
+  return after === before.proof || after === undefined ? after : null;
 }
 
 function resolveProjectDefaultOid(root: string, deps: Dependencies, gitOptions: GitOptions, knownHeadOid?: string | null) {
@@ -285,6 +375,7 @@ export function inspectProjectWorktrees(root: unknown, options: WorktreeOptions 
     && rootCheck.info.gitDir === rootCommonDir
     && !deps.lstatSync(join(rootCommonDir, 'worktrees'), { throwIfNoEntry: false })
   ) {
+    options.onCandidates?.(new Map());
     return { worktrees: [], sources: { worktrees: 'available' } };
   }
 
@@ -335,18 +426,7 @@ export function inspectProjectWorktrees(root: unknown, options: WorktreeOptions 
 
   const candidates = linkedStanzas.map(stanza => {
     const local = isLocalPath(stanza.path);
-    let canonicalWorktreePath = null;
-    if (local && !stanza.prunable) {
-      try {
-        const stat = deps.lstatSync(stanza.path, { throwIfNoEntry: false });
-        if (stat?.isDirectory()) {
-          const canon = deps.canonicalPath(stanza.path);
-          if (isLocalPath(canon)) canonicalWorktreePath = canon;
-        }
-      } catch {
-        canonicalWorktreePath = null;
-      }
-    }
+    const canonicalWorktreePath = candidatePath(stanza, deps);
     const idSource = canonicalWorktreePath ?? normalizePathWithoutFs(stanza.path);
     const label = sanitizeLabel(canonicalWorktreePath ?? stanza.path);
     return {
@@ -357,6 +437,8 @@ export function inspectProjectWorktrees(root: unknown, options: WorktreeOptions 
       label,
     };
   });
+  options.onCandidates?.(new Map(candidates.flatMap(({ id, stanza, canonicalWorktreePath: path }) =>
+    path === null ? [] : [[id, { path, branch: sanitizeBranch(stanza.branchRef, stanza.detached) }]])));
 
   candidates.sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0)
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -415,11 +497,7 @@ export function inspectProjectWorktrees(root: unknown, options: WorktreeOptions 
       return { id, label, branch, head, detached, locked, prunable, dirty, ahead, behind };
     }
 
-    if (
-      check.info.top !== canonicalWorktreePath
-      || check.info.commonDir !== rootCommonDir
-      || check.info.gitDir === rootCommonDir
-    ) {
+    if (!linkedTo(check, canonicalWorktreePath, rootCommonDir)) {
       prunable = true;
       return { id, label, branch, head, detached, locked, prunable, dirty, ahead, behind };
     }
