@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import { useInbox, useIsConnected, useLastContact, useNow, useOldProjects, useOverview, useProjects } from "../data/index.ts";
 import { linkTo, ProjectFilter, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
-import { endSignIn } from "../sign-in/index.tsx";
-import { Button, clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
+import { clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
 import { PanelRow, QuietCard, WorkRow } from "./rows.tsx";
 import { MachineWaitRow, placeSummaryRows, SummaryPlans } from "./summary.tsx";
 import { type RunningWork, runningWork } from "./tasks.ts";
@@ -65,10 +64,7 @@ export function RunningScreen() {
   const outsideWaits = machineWaits.filter(row => !placements.attachedWaits.has(row));
   return (
     <Screen title="Running" top={isPhone && !PAGE.isReceiver ? <RunningTabs current="/running" /> : null}>
-      {PAGE.isReceiver ? <div className="mb-3 flex max-w-3xl flex-wrap items-center justify-between gap-3">
-        <ProjectFilter countOf={countOf} path="/running" />
-        <Button onClick={() => { void endSignIn(); }}>Sign out</Button>
-      </div> : isPhone ? <ProjectFilter countOf={countOf} path="/running" /> : null}
+      {isPhone && !PAGE.isReceiver ? <ProjectFilter countOf={countOf} path="/running" /> : null}
       <div className="max-w-3xl">
         <MachineStatus projectId={project} />
         {(!PAGE.isReceiver || overview !== null) && work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0

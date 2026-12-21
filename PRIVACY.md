@@ -2,9 +2,10 @@
 
 Last changed: December 21, 2026 (UTC), for synthetic receiver examples,
 maintainer dashboard rollout and its operator recovery handoff, private
-receiver workspace coverage, browser retention, separately authorized plan
-retention, the snapshot channel, optional private receiver shortcuts, sampled
-Git worktree verification, SSH-forwarded receiver administration,
+receiver dashboard routes and workspace coverage, browser retention,
+separately authorized plan retention, the snapshot channel, optional private
+receiver shortcuts, sampled Git worktree verification, SSH-forwarded receiver
+administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -615,9 +616,12 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   the latest successful copy stays in receiver memory for up to 72 hours for
   plans, 24 hours for questions, and the next reset or 24 hours for each quota
   window. The deadline starts at the successful read. The receiver checks the
-  viewer again on every read. Receiver tabs remove older saved list data and
-  discard workspace data when the connection or sign-in ends. The service
-  worker caches only app files.
+  viewer again on every read. The full receiver dashboard uses the same
+  viewer channel and exposes no PC write or settings APIs. Receiver tabs
+  remove older saved list data and discard workspace data when the connection
+  or sign-in ends. Bookmarks may include selected project and plan keys. The
+  service worker caches only app files. The local dashboard instructions
+  make no network request to the PC.
   Plan text, titles, links, paths, branch names, PR details and worktree
   versions stay on the source.
   Saved plans require the selected source's current short-summary permission

@@ -2,6 +2,6 @@
 export { Answered } from "./answered.tsx";
 export { ConnectionButton, ConnectionSheet, ConnectionStatus } from "./connection.tsx";
 export { useFirstView } from "./first-view.ts";
-export { linkTo, type Params, PARENTS, type Path, useIsPhone, useParameters, usePath, useSheet } from "./links.ts";
+export { isCompanionPath, linkTo, type Params, PARENTS, type Path, RECEIVER_PARENTS, useIsPhone, useParameters, usePath, useSheet } from "./links.ts";
 export { ProjectFilter } from "./project-filter.tsx";
 export { Screen } from "./screen.tsx";

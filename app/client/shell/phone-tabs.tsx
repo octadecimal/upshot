@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { needsYou } from "../../shared/attention.ts";
 import { bindingWindow } from "../../shared/quota.ts";
 import { useInbox, useProjects, useQuota } from "../data/index.ts";
-import { PARENTS, type Path, usePath } from "../frame/index.ts";
+import { RECEIVER_PARENTS, type Path, usePath } from "../frame/index.ts";
 import { Icon, type IconName } from "../ui/index.ts";
 import { useRunningCount } from "./counts.ts";
 
@@ -17,7 +17,7 @@ export function PhoneTabs() {
   const quota = useQuota();
   const needs = inbox === null ? 0 : needsYou(inbox.data, projects).count;
   const isUsedUp = quota?.data.pools.some((pool) => bindingWindow(pool)?.remaining === 0) ?? false;
-  if (path === null || PARENTS[path] !== null) return null;
+  if (path === null || RECEIVER_PARENTS[path] !== null) return null;
   return (
     <nav aria-label="Main" className="sticky bottom-0 z-10 grid grid-cols-4 border-t border-edge bg-surface pb-[env(safe-area-inset-bottom)]">
       <PhoneTab badge={needs === 0 ? null : <Badge className="bg-amber">{needs}</Badge>} current={path === "/needs-you"} icon="inbox" name="Needs you" note={needs === 0 ? null : String(needs)} to="/needs-you" />

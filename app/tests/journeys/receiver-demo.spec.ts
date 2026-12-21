@@ -15,7 +15,8 @@ test("the receiver demo clears its verified viewer data on connection loss @smok
     await page.goto(listener.address + "/demo");
     const workspace = workspaceView.parse(await (await reading).json());
     expect(workspace.snapshots).toHaveLength(6);
-    await expect(page.getByRole("heading", { name: "Running", exact: true }).first()).toBeVisible();
+    await expect(page).toHaveURL(listener.address + "/plans");
+    await expect(page.getByRole("heading", { name: "Plans", exact: true }).first()).toBeVisible();
     const atlas = page.getByText("Atlas", { exact: true }).first();
     await expect(atlas).toBeVisible();
     await expect(page.getByRole("heading", { name: "Receiver unreachable" })).toBeVisible();

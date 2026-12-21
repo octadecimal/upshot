@@ -708,6 +708,21 @@ For browser aliases, see the [private shortcut setup and acceptance guide](recei
    Running shows incomplete coverage until each expected sender has a fresh,
    complete report.
 
+Open `/plans` for the full read-only dashboard, `/timeline` for Timeline,
+or `/running` for reported work and waits. Bookmarks keep the selected view
+and project through pairing and reload. Use the existing view tabs and
+project picker at desktop or phone width. A removed project offers a return
+to All projects.
+
+Plan, List, Board, Graph and slice detail use shared plan keys, slice IDs
+and states. Timeline explains the limits of the receiver's time coverage.
+Needs you and Quota show only separately permitted, unexpired snapshots,
+with source and read time. A quota window with no reported reset shows
+**Reset unknown**. Use **Open on this PC** for plan text, dependencies,
+history, replies, current local readings or settings. The receiver page
+never opens a connection to the PC dashboard. Use the Connection menu
+to sign out.
+
 Use `receiver project-expect PROJECT_ID SENDER_ID...` to set the expected
 senders for an existing project. The list replaces the prior list and
 revokes grants for the identities it drops. Each new sender still requires

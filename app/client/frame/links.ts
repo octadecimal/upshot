@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 /** What counts as a phone. `styles.css` has the same words as its `phone` variant. */
 export const PHONE = "(max-width: 700px), (pointer: coarse) and (max-height: 520px)";
 
-/** The address of every screen, with the one that Back leads to when the browser has nothing to go back to. */
+/** PC screens and the address Back uses when the browser has no previous entry. */
 export const PARENTS = {
   "/needs-you": null,
   "/question": "/needs-you",
@@ -21,7 +21,21 @@ export const PARENTS = {
   "/insights": "/plans",
   "/settings": "/plans",
 } as const satisfies Readonly<Record<string, `/${string}` | null>>;
-export type Path = keyof typeof PARENTS;
+
+export const RECEIVER_PARENTS = {
+  ...PARENTS,
+  "/open-on-pc": "/plans",
+  "/companion": "/plans",
+  "/companion/running": "/companion",
+  "/companion/plans": "/companion",
+  "/companion/needs-you": "/companion",
+  "/companion/quota": "/companion",
+} as const satisfies Readonly<Record<string, `/${string}` | null>>;
+export type Path = keyof typeof RECEIVER_PARENTS;
+
+export function isCompanionPath(path: Path | null): boolean {
+  return path === "/companion" || path?.startsWith("/companion/") === true;
+}
 
 /** What an address may name besides its screen. A filter or selection that a link should keep goes here. */
 export interface Params {
@@ -71,12 +85,12 @@ export function useParameters(): Required<Params> {
 }
 
 export function usePath(): Path | null {
-  const { pathname } = useLocation();
-  return isPath(pathname) ? pathname : null;
+  const path = useLocation().pathname.replace(/\/+$/, "").toLowerCase();
+  return isPath(path) ? path : null;
 }
 
 function isPath(text: string): text is Path {
-  return Object.hasOwn(PARENTS, text);
+  return Object.hasOwn(RECEIVER_PARENTS, text);
 }
 
 export function useIsPhone(): boolean {
@@ -96,7 +110,7 @@ export function useGoBack(): () => void {
   const path = usePath();
   const navigate = useNavigate();
   return () => {
-    if (key === FIRST) void navigate(linkTo((path === null ? null : PARENTS[path]) ?? "/plans", { project }), { replace: true });
+    if (key === FIRST) void navigate(linkTo((path === null ? null : RECEIVER_PARENTS[path]) ?? "/plans", { project }), { replace: true });
     else void navigate(-1);
   };
 }
