@@ -1,10 +1,10 @@
 # Receiver dashboard and companion
 
-**Status:** proposed
+**Status:** complete
 
-Requested Dec 20, 2026, after reviewing receiver workspace R2. This is a
-plan only. No slice is authorized. Merging this plan starts no build and
-authorizes no deployment, DNS, certificate, service or sharing changes.
+Requested Dec 20, 2026, after reviewing receiver workspace R2. All 12 build
+slices have merged. Live host, shortcut and device checks remain in
+[separate operator acceptance](#separate-operator-acceptance).
 
 [Planning index](../plans.md)
 
@@ -60,6 +60,54 @@ A desktop layout alone cannot close those gaps.
    request changes no live grants (user, Dec 20, 2026).
 8. The friendly companion URL may redirect. The address bar may show the
    private Tailscale hostname after landing (user, Dec 20, 2026).
+9. Keep private aliases owner-restricted and redirect-only. Use the certified
+   receiver origin for pairing and sender identity. Verify the exact
+   standalone landing after relaunch and offer direct canonical bookmarks
+   ([#322](https://github.com/octadecimal/upshot/pull/322)).
+10. Show exact activity totals only with complete, current coverage.
+    Deliver private snapshots through viewer-scoped responses, clear visible
+    state before verifying a reconnect, and keep receiver data out of
+    persistent browser storage. Use the same guarded viewer contract in
+    Companion and in isolated receiver examples selected by the demo
+    command ([#325](https://github.com/octadecimal/upshot/pull/325),
+    [#328](https://github.com/octadecimal/upshot/pull/328),
+    [#334](https://github.com/octadecimal/upshot/pull/334)).
+11. Authenticate approval decisions on the compatible pinned workspace
+    channel. Recheck the binding and audience at dispatch, acceptance and
+    viewer delivery. Rotate generation and audience identifiers on scope
+    changes. Only a strict audience reduction within the approved scope
+    carries confirmation forward, and only remaining viewers retain the
+    earlier copy. Keep pending withdrawals until exact peer acknowledgment,
+    and retain retirement markers for the relationship
+    ([#325](https://github.com/octadecimal/upshot/pull/325),
+    [#330](https://github.com/octadecimal/upshot/pull/330),
+    [#335](https://github.com/octadecimal/upshot/pull/335)).
+12. Serialize publications that share a receiver session, including
+    retained plans and the ordinary short-summary exchange. Coalesce
+    refreshes per scope without retaining queued payloads. Recheck the
+    local binding at dispatch and preserve original deadlines across
+    retries and failed reads
+    ([#325](https://github.com/octadecimal/upshot/pull/325),
+    [#327](https://github.com/octadecimal/upshot/pull/327),
+    [#331](https://github.com/octadecimal/upshot/pull/331),
+    [#335](https://github.com/octadecimal/upshot/pull/335)).
+13. Approve questions separately by reporting grant. Read only the bound
+    local project when the send begins, on inbox changes and periodically.
+    Share scope-local IDs, bounded inert text and detail, and the approved
+    time, revision, plan and slice fields. Send complete replacements,
+    including empty ones, and keep the original deadline after a failed or
+    oversized read. In compact Running, show an eligible last-reported
+    question once before saved plans when neither source is current
+    ([#330](https://github.com/octadecimal/upshot/pull/330),
+    [#332](https://github.com/octadecimal/upshot/pull/332),
+    [#334](https://github.com/octadecimal/upshot/pull/334)).
+14. Publish only approved quota windows from existing local observations.
+    Retire the old source in the same write that selects its replacement.
+    A changed or unavailable reader, pool or window requires fresh approval
+    before publishing resumes. Keep received quota out of routing
+    ([#330](https://github.com/octadecimal/upshot/pull/330),
+    [#331](https://github.com/octadecimal/upshot/pull/331),
+    [#335](https://github.com/octadecimal/upshot/pull/335)).
 
 ## Proposed design
 
