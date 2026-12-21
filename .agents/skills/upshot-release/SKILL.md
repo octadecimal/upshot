@@ -282,8 +282,8 @@ After a final release, require Latest to be this tag. After a beta, require
 Latest to match the tag recorded before publication. On a beta follow-up or
 retry without that record, require Latest to be a final release. For any
 mismatch or missing publication, report what the host shows and stop before
-refresh. If a recorded receiver cutover is pending, use the
-[superseded cutover handoff](references/dashboard-rollout.md#recover-resume-and-report)
+refresh. If a recorded server update is pending, use the
+[superseded update handoff](references/dashboard-rollout.md#recover-resume-and-report)
 without resuming rollout.
 
 A request to follow up or retry a release that is already published starts

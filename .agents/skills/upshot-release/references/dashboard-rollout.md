@@ -204,25 +204,48 @@ Release only a lease still owned after recording the result or stopping
 point. With lost ownership or a read-only limit, keep the report in the
 current session and make no further rollout writes.
 
-**Superseded during a receiver cutover.** The Latest requirement still
-applies to every rollout and resume attempt. Preserve the pending
-checkpoint and receiver access state. Leave withdrawn access offline.
-Report the blocked recovery, last verified stage, and access state or
-uncertainty. If a lease is already held, record the stopping point and
-release only the lease still owned. If the entry host checks failed,
-use the existing checkpoint for the handoff without acquiring a new
-rollout lease or probing the receiver.
+**Superseded during a pending update.** The Latest requirement still
+applies to every rollout and resume attempt. Preserve the original pending
+record as evidence. Report the blocked recovery, last verified stage and
+any uncertainty. If a lease is already held, record the stopping point
+separately and release only the lease still owned. If the entry host
+checks failed, use the existing checkpoint for the handoff without
+acquiring a new rollout lease or probing the target. Keep later rollouts
+blocked until verified operator evidence resolves the pending operation.
+The release skill's Latest-bound approval cannot authorize these recovery
+actions.
 
-Refer the interrupted receiver to separately authorized operator recovery
+For a receiver, preserve its access state and leave withdrawn access
+offline. Report the access state or uncertainty. Refer the interrupted
+receiver to separately authorized operator recovery
 under the [systemd runbook](../../../../docs/receiver-systemd.md#withdraw-roll-back-or-remove).
 Specify the independent, previously verified rollback commit and build
 when known. Any operator recovery needs its own authority, an exclusive
 lease at the same shared coordinator, live reconciliation to avoid a
 duplicate switch, proof the exact rollback package can read current state,
 and verification that identities, grants, revocations and access limits
-survive. The release skill's Latest-bound approval cannot authorize this
-handoff's writes. Keep the pending record as a blocker for subsequent
-rollouts until verified recovery evidence resolves it.
+survive.
+
+For a pending Windows update, refer the role to separately authorized
+operator recovery under the same shared exclusive lease. Reconcile the
+dispatched command and live login startup, installed build and running
+build before any further action. Verify evidence of completion, automatic
+fallback, or that the command never started. Report unexpected installed
+or live state as drift. If the command could still run, its result is
+unknown, or the state is unverified, keep the operation pending. Never
+replay a superseded startup enable or update.
+
+If verified completion, fallback or an untouched baseline needs no
+software change, record the actual outcome after verifying persistent
+startup, current data and identity continuity, healthy service and fresh
+authenticated sender contact. If a software recovery is needed, require
+explicit authorization for that recovery. Independently verify the exact
+previous release and its compatibility with current state. Apply the
+Windows recovery rules above, preserve the current home and intervening
+data, pairings, grants and revocations, and verify startup, installed and
+running builds, identities and fresh health afterward. Record the
+reconciliation or recovery as a separate resolution under the lease
+before clearing the blocker. Keep the original pending evidence intact.
 
 Report each selected role by label with actual version and build when
 verified, stage and any stopping reason. Use `current`, `updated`,

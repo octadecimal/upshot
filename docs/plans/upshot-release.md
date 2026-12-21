@@ -61,7 +61,7 @@ Rules:
 ### Slice 2: Roll out a published dashboard to existing servers
 
 - **Status:** merged in #326
-- **Merge:** after testing
+- **Merge:** on green
 
 The repo-local release skill includes the ordered rollout of a confirmed
 Latest final to the Windows canary, second Windows machine and private VPS
@@ -87,6 +87,6 @@ Rules:
   Use guarded cutover with private access withdrawn when a restart is needed.
 - Reconcile pending operations before retry. Scope recovery to compatible
   software and preserve current homes, pairings, grants and revocations.
-  Hand a superseded receiver cutover to separately authorized operator
-  recovery. Block later rollouts while the cutover is unresolved. Report
+  Hand a superseded pending update to separately authorized operator
+  recovery. Block later rollouts while the update is unresolved. Report
   each role's verified outcome or stopping reason.
