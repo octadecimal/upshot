@@ -26,7 +26,10 @@ The receiver already showed activity from both machines.
 
 ### Slice 1: Verify active linked checkouts beyond the first 32
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/317 (62c88a8027dbf7080b7b3ab1e4d430833ce2f0e3) on 2026-12-20.
 
 **Outcome** A verified active checkout can supply local and shared activity
 without expanding the worktree display or its expensive Git scans.
