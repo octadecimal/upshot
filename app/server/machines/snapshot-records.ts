@@ -3,15 +3,20 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
-import { SNAPSHOT_DISCLOSURE, snapshotOffer, snapshotSelection } from "../../shared/snapshot-consent.ts";
+import { SNAPSHOT_DISCLOSURE, SNAPSHOT_VIEWER_LIMIT, snapshotOffer, snapshotSelection } from "../../shared/snapshot-consent.ts";
 import type { SnapshotScope } from "../../shared/receiver-workspace.ts";
 import { publicKey, REPORT_CONSENT, sameProject } from "./wire.ts";
 import type { State } from "./state.ts";
 
 const approval = z.strictObject({ selection: snapshotSelection, readAfter: z.int().nonnegative() });
+export type ConfirmedSnapshot = z.infer<typeof approval>;
+// A saved read can still belong to any confirmed generation in a chain of strict audience reductions.
+// Every reduction removes at least one viewer, so this chain is bounded by the original audience size.
+const retained = z.union([z.array(approval).max(SNAPSHOT_VIEWER_LIMIT - 1), approval, z.null()])
+  .transform(value => value === null ? [] : Array.isArray(value) ? value : [value]);
 const record = z.strictObject({
   peer: publicKey, offer: snapshotOffer, selection: snapshotSelection.nullable(),
-  confirmed: approval.nullable(), retained: approval.nullable(),
+  confirmed: approval.nullable(), retained,
   retired: z.strictObject({ token: z.uuid(), pending: z.boolean() }).nullable(),
 });
 // Keep retirement records while their pinned relationship still exists.
@@ -23,7 +28,8 @@ export const exact = (left: unknown, right: unknown) => JSON.stringify(left) ===
 
 export function retire(record: SnapshotRecord, token: string = randomUUID(), pending = true) {
   record.retired ??= { token, pending };
-  record.selection = record.confirmed = record.retained = null;
+  record.selection = record.confirmed = null;
+  record.retained = [];
 }
 
 export function livePeer(state: State, { peer, offer }: SnapshotRecord) {
@@ -54,6 +60,6 @@ export function retireChangedSnapshots(state: State) {
   for (const row of state.snapshots.rows) {
     if (row.offer.disclosureVersion !== SNAPSHOT_DISCLOSURE) continue;
     if (!liveBinding(state, row, row.selection?.scope)) retire(row);
-    else if (row.retained && !liveBinding(state, row, row.retained.selection.scope)) row.retained = null;
+    else row.retained = row.retained.filter(approval => liveBinding(state, row, approval.selection.scope));
   }
 }

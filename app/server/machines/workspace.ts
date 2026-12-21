@@ -2,6 +2,7 @@ import {
   currentSnapshots, type SavedSnapshot, SNAPSHOT_BYTES, SNAPSHOT_SCOPES, SNAPSHOT_SKEW,
   type SnapshotPublication, snapshotDeadline, snapshotPublication, type SnapshotScope, snapshotScope, type WorkspaceView,
 } from "../../shared/receiver-workspace.ts";
+import { snapshotDestination } from "../../shared/snapshot-consent.ts";
 
 export interface SnapshotApproval {
   readonly scope: SnapshotScope;
@@ -12,7 +13,7 @@ export interface SnapshotApproval {
 /** Both ends look up the current approval. The wire message supplies no authority. */
 export interface SnapshotAuthority {
   lookup: (peer: string, scope: SnapshotScope) => SnapshotApproval | undefined;
-  /** A narrowed audience can keep its existing copy while the new generation is reviewed. */
+  /** A narrowed audience can keep its existing copy until a fresh read or its original deadline. */
   retained?: (peer: string, scope: SnapshotScope) => SnapshotApproval | undefined;
   forViewer?: (viewer: string) => readonly { peer: string; scope: SnapshotScope }[];
 }
@@ -40,8 +41,7 @@ interface Entry { peer: string; scope: SnapshotScope; observed: number; copy: Sa
 export type LiveSnapshotSource = (peer: string, scope: SnapshotScope) => string | undefined;
 
 function keyOf(peer: string, scope: SnapshotScope) {
-  const selection = scope.feed === "quota" ? [scope.pool, scope.window] : [scope.project];
-  return JSON.stringify([peer, scope.relationship, scope.feed, ...selection]);
+  return JSON.stringify([peer, scope.relationship, snapshotDestination(scope)]);
 }
 
 export class ReceiverWorkspace {

@@ -8,7 +8,7 @@ import { ReceiverWorkspace } from "../../server/machines/workspace.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import type { SnapshotOffer } from "../../shared/snapshot-consent.ts";
-import type { SnapshotScope } from "../../shared/receiver-workspace.ts";
+import type { SnapshotPublication, SnapshotScope } from "../../shared/receiver-workspace.ts";
 import { newHome } from "./fixtures.ts";
 
 const origin = "https://fixture.example.ts.net:8443";
@@ -52,17 +52,18 @@ function fixture() {
     }
     return { key, relationship, store, open, offer, confirm };
   }
-  function select(offer: SnapshotOffer, previous: string | null = null, audience = [first.id, second.id], revision = receiver().settings().revision) {
+  function select(offer: SnapshotOffer, previous: string | null = null, audience = [first.id, second.id], revision = receiver().settings().revision, allowance = pool) {
     receiver().change({ action: "select", ...ownerReview, id: offer.id, revision, previous, viewers: audience,
-      ...(offer.target.feed === "quota" ? { pool } : {}) });
+      ...(offer.target.feed === "quota" ? { pool: allowance } : {}) });
   }
   const workspace = new ReceiverWorkspace(now, now, receiver());
   const source = () => "Fixture PC";
-  const read = (peer: string, scope: SnapshotScope, readAt = time) => workspace.accept(peer, {
-    action: "workspace-update", version: 1, scope, sentAt: time,
-    result: { kind: "quota", readAt, reading: { provider: "codex", remainingPercent: 34, resetAt: null } },
+  const publish = (peer: string, scope: SnapshotScope, result: SnapshotPublication["result"]) => workspace.accept(peer, {
+    action: "workspace-update", version: 1, scope, sentAt: time, result,
   }, source);
-  return { endpoint, receiver, receiverStore, sender, select, read,
+  const read = (peer: string, scope: SnapshotScope, readAt = time) => publish(peer, scope,
+    { kind: "quota", readAt, reading: { provider: "codex", remainingPercent: 34, resetAt: null } });
+  return { endpoint, receiver, receiverStore, sender, select, read, publish,
     time: (next: number) => { time = next; }, viewers: (next: typeof viewers) => { viewers = next; },
     view: (id: string) => workspace.view(id, source) };
 }
@@ -110,6 +111,9 @@ test("rotation removes old publications, preserves a narrowed audience, and neve
   f.select(offer);
   const initial = pc.confirm(offer);
   assert.equal(f.read(pc.key, initial.scope), true);
+  const unchanged = f.receiver().settings().revision;
+  f.select(offer, initial.scope.generation, [second.id, first.id]);
+  assert.equal(f.receiver().settings().revision, unchanged);
   f.viewers([second, repair]);
   f.receiver().reconcileViewers(first.id);
   const rotation = f.receiver().changesFor(pc.key)[0]?.selection;
@@ -122,7 +126,16 @@ test("rotation removes old publications, preserves a narrowed audience, and neve
   f.time(1001);
   assert.equal(f.read(pc.key, initial.scope), false);
   assert.throws(() => f.receiver().receiveConfirmation(pc.key, offer.id, initial));
-  pc.confirm(offer);
+  assert.equal(f.read(pc.key, rotation.scope), false);
+  assert.throws(() => pc.open().receiveSelection(f.endpoint, offer.id, { ...rotation, scope: { ...rotation.scope, generation: initial.scope.generation } }));
+  assert.throws(() => pc.open().receiveSelection(f.endpoint, offer.id, { ...rotation, scope: { ...rotation.scope, audience: initial.scope.audience } }));
+  assert.throws(() => pc.open().receiveSelection(pc.key, offer.id, rotation));
+  pc.open().receiveSelection(f.endpoint, offer.id, rotation);
+  assert.ok(pc.open().changesFor(f.endpoint)[0]?.confirmed);
+  assert.deepEqual([...pc.open().lookup(f.endpoint, rotation.scope)?.viewers ?? []], [second.id]);
+  assert.equal(pc.open().lookup(f.endpoint, initial.scope), undefined);
+  assert.throws(() => f.receiver().receiveConfirmation(pc.key, offer.id, { ...rotation, viewers: [repair] }));
+  f.receiver().receiveConfirmation(pc.key, offer.id, rotation);
   assert.equal(f.read(pc.key, rotation.scope, 1000), false);
   assert.equal(f.read(pc.key, rotation.scope), true);
   assert.equal(f.view(second.id).snapshots.length, 1);
@@ -131,8 +144,84 @@ test("rotation removes old publications, preserves a narrowed audience, and neve
   assert.equal(f.view(second.id).snapshots.length, 0);
   assert.equal(f.view(repair.id).snapshots.length, 0);
   f.time(1002);
+  const expansion = f.receiver().changesFor(pc.key)[0]?.selection;
+  assert.ok(expansion);
+  pc.open().receiveSelection(f.endpoint, offer.id, expansion);
+  assert.equal(pc.open().lookup(f.endpoint, expansion.scope), undefined);
   assert.ok(f.read(pc.key, pc.confirm(offer).scope));
   assert.equal(f.view(repair.id).snapshots.length, 1);
+});
+
+test("successive narrowings keep the last successful read until its original deadline", () => {
+  const f = fixture();
+  const pc = f.sender("Laptop");
+  f.viewers([first, second, repair]);
+  const offer = pc.offer();
+  f.select(offer, null, [first.id, second.id, repair.id]);
+  const initial = pc.confirm(offer);
+  assert.ok(f.publish(pc.key, initial.scope, { kind: "quota", readAt: 1000, reading: { provider: "codex", remainingPercent: 34, resetAt: 1010 } }));
+  let previous = initial.scope.generation;
+  for (const viewers of [[second.id, repair.id], [second.id]]) {
+    f.time(1001);
+    f.select(offer, previous, viewers);
+    const selection = f.receiver().changesFor(pc.key)[0]?.selection;
+    assert.ok(selection);
+    pc.open().receiveSelection(f.endpoint, offer.id, selection);
+    assert.ok(pc.open().changesFor(f.endpoint)[0]?.confirmed);
+    f.receiver().receiveConfirmation(pc.key, offer.id, selection);
+    previous = selection.scope.generation;
+  }
+  assert.equal(f.view(first.id).snapshots.length, 0);
+  assert.equal(f.view(repair.id).snapshots.length, 0);
+  assert.equal(f.view(second.id).snapshots[0]?.expiresAt, 1010);
+  f.time(1010);
+  assert.equal(f.view(second.id).snapshots.length, 0);
+});
+
+test("a narrower audience cannot carry consent to another quota allowance", () => {
+  const f = fixture();
+  const pc = f.sender("Laptop");
+  const offer = pc.offer();
+  f.select(offer);
+  const initial = pc.confirm(offer);
+  assert.ok(f.read(pc.key, initial.scope));
+  f.select(offer, null, [second.id], f.receiver().settings().revision, "d".repeat(64));
+  const replacement = f.receiver().changesFor(pc.key)[0]?.selection;
+  assert.ok(replacement);
+  pc.open().receiveSelection(f.endpoint, offer.id, replacement);
+  assert.equal(pc.open().lookup(f.endpoint, replacement.scope), undefined);
+  assert.equal(f.view(second.id).snapshots.length, 0);
+  assert.equal(f.read(pc.key, replacement.scope), false);
+});
+
+test("two project sources keep independent question approvals and saved copies", () => {
+  const f = fixture();
+  const sources = [f.sender("Laptop"), f.sender("Desktop")];
+  const project = { id: "b".repeat(64), generation: randomUUID(), fingerprint: "c".repeat(64) };
+  const offers = sources.map(pc => ({ pc, id: randomUUID(), grant: randomUUID(), senderGeneration: randomUUID() }));
+  f.receiverStore.change(state => {
+    state.receiverProjects?.push({ ...project, label: "Atlas", senders: sources.map(pc => peerId(pc.key)) });
+    for (const { pc, grant, senderGeneration } of offers) {
+      state.grants.push({ id: grant, peer: pc.key, sender: { ...project, generation: senderGeneration }, receiver: project,
+        approval: randomUUID(), consentVersion: REPORT_CONSENT, revoked: false, notify: false });
+    }
+  });
+  for (const { pc, id, grant, senderGeneration } of offers) {
+    const offer: SnapshotOffer = { id, relationship: pc.relationship, ...ownerReview, target: {
+      feed: "questions", grant, project: project.id, senderGeneration, receiverGeneration: project.generation,
+    } };
+    f.receiver().receiveOffer(pc.key, offer);
+    f.select(offer);
+    const selected = f.receiver().changesFor(pc.key)[0]?.selection;
+    assert.ok(selected);
+    f.receiver().receiveConfirmation(pc.key, id, selected);
+    assert.ok(f.publish(pc.key, selected.scope, { kind: "questions", readAt: 1000, questions: [] }));
+  }
+  assert.equal(f.view(first.id).snapshots.length, 2);
+  const withdrawn = offers[0];
+  assert.ok(withdrawn);
+  f.receiver().change({ action: "withdraw", id: withdrawn.id, revision: f.receiver().settings().revision });
+  assert.equal(f.view(first.id).snapshots.length, 1);
 });
 
 test("quota switching compares the previous generation, clears its copy and does not fail over", () => {

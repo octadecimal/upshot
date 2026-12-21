@@ -3,12 +3,12 @@ import { randomUUID } from "node:crypto";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { SNAPSHOT_SCOPES, type SnapshotScope, snapshotScope } from "../../shared/receiver-workspace.ts";
 import {
-  SNAPSHOT_DISCLOSURE, type SnapshotOffer, snapshotOffer, type SnapshotOwnerAction, type SnapshotOwnerSettings,
+  narrowerAudience, SNAPSHOT_DISCLOSURE, snapshotDestination, type SnapshotOffer, snapshotOffer, type SnapshotOwnerAction, type SnapshotOwnerSettings,
   type SnapshotSelection, snapshotSelection, snapshotWithdrawal,
 } from "../../shared/snapshot-consent.ts";
 import { openRegistry } from "../library/index.ts";
 import { checkProject } from "./projects.ts";
-import { exact, liveBinding, livePeer, retire, SNAPSHOT_RECORD_LIMIT, type SnapshotRecord } from "./snapshot-records.ts";
+import { type ConfirmedSnapshot, exact, liveBinding, livePeer, retire, SNAPSHOT_RECORD_LIMIT, type SnapshotRecord } from "./snapshot-records.ts";
 import { type MachineStore, type Peer, requireRevision, revisionOf, SharingConflict, type State } from "./state.ts";
 import { REPORT_CONSENT } from "./wire.ts";
 import type { SnapshotApproval, SnapshotAuthority } from "./workspace.ts";
@@ -22,7 +22,7 @@ function rows(state: State) { return state.snapshots?.rows ?? []; }
 function add(state: State, peer: string, offer: SnapshotOffer): SnapshotRecord {
   state.snapshots ??= { version: 1, rows: [] };
   if (state.snapshots.rows.length >= SNAPSHOT_RECORD_LIMIT) throw new Error("The approval record limit is full. Remove obsolete machine relationships.");
-  const row = { peer, offer, selection: null, confirmed: null, retained: null, retired: null };
+  const row: SnapshotRecord = { peer, offer, selection: null, confirmed: null, retained: [], retired: null };
   state.snapshots.rows.push(row);
   return row;
 }
@@ -45,8 +45,18 @@ function matchesOffer(offer: SnapshotOffer, scope: SnapshotScope) {
     && scope.senderGeneration === target.senderGeneration && scope.receiverGeneration === target.receiverGeneration;
 }
 
-function destinationKey(scope: SnapshotScope) {
-  return scope.feed === "quota" ? JSON.stringify([scope.pool, scope.window]) : JSON.stringify([scope.feed, scope.project]);
+function sameBinding(previous: SnapshotScope, next: SnapshotScope) {
+  const { generation, audience, approvalRevision } = next;
+  return exact({ ...previous, generation, audience, approvalRevision }, next);
+}
+
+function audienceIds(selection: SnapshotSelection) { return selection.viewers.map(viewer => viewer.id); }
+
+function narrowedSelection(previous: SnapshotSelection, next: SnapshotSelection) {
+  return sameBinding(previous.scope, next.scope)
+    && next.scope.approvalRevision > previous.scope.approvalRevision
+    && next.scope.generation !== previous.scope.generation && next.scope.audience !== previous.scope.audience
+    && narrowerAudience(audienceIds(previous), audienceIds(next));
 }
 
 function issue(scope: SnapshotScope, viewers: Viewers): SnapshotSelection {
@@ -179,19 +189,20 @@ export class SnapshotApprovals implements SnapshotAuthority {
     }
     const next = snapshotSelection.parse({ scope: { ...draft, approvalRevision: binding.approvalRevision + 1,
       generation: randomUUID(), audience: randomUUID() }, viewers: viewers.sort((left, right) => left.id.localeCompare(right.id)) });
-    const key = destinationKey(next.scope);
-    const previous = rows(state).find(one => one.selection && destinationKey(one.selection.scope) === key);
+    const key = snapshotDestination(next.scope);
+    const previous = rows(state).find(one => one.selection && snapshotDestination(one.selection.scope) === key);
     if ((previous?.selection?.scope.generation ?? null) !== action.previous) throw new SharingConflict();
     if (previous && previous !== row) retire(previous);
     // Moving a quota window between allowances also retires its copy under the old allowance.
-    this.#replace(row, next, previous === row);
+    this.#selectAudience(row, next);
   }
 
-  #replace(row: SnapshotRecord, next: SnapshotSelection, preserve: boolean) {
-    const last = row.confirmed ?? row.retained;
-    const oldViewers = row.selection?.viewers ?? [];
-    row.retained = preserve && last && next.viewers.length < oldViewers.length
-      && next.viewers.every(viewer => oldViewers.some(old => old.id === viewer.id)) ? last : null;
+  #selectAudience(row: SnapshotRecord, next: SnapshotSelection) {
+    const previous = row.selection;
+    if (previous && sameBinding(previous.scope, next.scope) && exact(audienceIds(previous), audienceIds(next))) return;
+    if (previous && narrowedSelection(previous, next)) {
+      if (row.confirmed) row.retained.push(row.confirmed);
+    } else row.retained = [];
     row.selection = next;
     row.confirmed = null;
   }
@@ -207,7 +218,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
         if (!row.selection) continue;
         const viewers = row.selection.viewers.filter(viewer => eligible.has(viewer.id));
         if (!viewers.length) retire(row);
-        else if (viewers.length !== row.selection.viewers.length) this.#replace(row, issue(row.selection.scope, viewers), true);
+        else if (viewers.length !== row.selection.viewers.length) this.#selectAudience(row, issue(row.selection.scope, viewers));
       }
     });
   }
@@ -233,10 +244,17 @@ export class SnapshotApprovals implements SnapshotAuthority {
     const selection = snapshotSelection.parse(input);
     this.#store.change(state => {
       const row = current(state, id, peer);
-      if (!usable(state, row) || !matchesOffer(row.offer, selection.scope)) throw new SharingConflict();
+      if (livePeer(state, row)?.role !== "send" || !usable(state, row) || !matchesOffer(row.offer, selection.scope)) throw new SharingConflict();
       if (exact(row.selection, selection)) return;
-      if (selection.scope.approvalRevision <= (row.selection?.scope.approvalRevision ?? 0)) throw new SharingConflict();
-      this.#replace(row, selection, false);
+      const previous = row.selection?.scope;
+      if (previous && (selection.scope.approvalRevision <= previous.approvalRevision
+        || selection.scope.generation === previous.generation || selection.scope.audience === previous.audience)) throw new SharingConflict();
+      const approved = row.confirmed;
+      const narrows = approved !== null && narrowedSelection(approved.selection, selection)
+        && this.#approval(state, row, approved) !== undefined;
+      row.selection = selection;
+      row.retained = [];
+      row.confirmed = narrows ? { selection, readAfter: this.#now() } : null;
     });
   }
 
@@ -246,7 +264,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
     this.reconcileViewers();
     this.#store.change(state => {
       const row = current(state, id, peer);
-      if (!usable(state, row) || !exact(row.selection, selection)) throw new SharingConflict();
+      if (livePeer(state, row)?.role !== "receive" || !usable(state, row) || !exact(row.selection, selection)) throw new SharingConflict();
       row.confirmed ??= { selection, readAfter: this.#now() };
     });
   }
@@ -282,9 +300,8 @@ export class SnapshotApprovals implements SnapshotAuthority {
     }));
   }
 
-  #approval(state: State, row: SnapshotRecord, retained: boolean): SnapshotApproval | undefined {
+  #approval(state: State, row: SnapshotRecord, approval: ConfirmedSnapshot | null, retained = false): SnapshotApproval | undefined {
     const peer = livePeer(state, row);
-    const approval = retained ? row.retained : row.confirmed;
     if (!approval || peer?.role !== this.#side || this.#compatibility(peer) === "incompatible"
       || !usable(state, row) || !liveBinding(state, row, approval.selection.scope)) return;
     const { scope, viewers } = approval.selection;
@@ -304,14 +321,19 @@ export class SnapshotApprovals implements SnapshotAuthority {
   #lookup(peer: string, input: SnapshotScope, retained: boolean) {
     const scope = snapshotScope.parse(input);
     const state = this.#store.read();
-    const row = rows(state).find(row => row.peer === peer && exact((retained ? row.retained : row.confirmed)?.selection.scope, scope));
-    return row ? this.#approval(state, row, retained) : undefined;
+    for (const row of rows(state)) {
+      if (row.peer !== peer) continue;
+      const approvals = retained ? row.retained : [row.confirmed];
+      const approval = approvals.find(approval => exact(approval?.selection.scope, scope));
+      if (approval) return this.#approval(state, row, approval, retained);
+    }
+    return undefined;
   }
 
   forViewer(viewer: string) {
     const state = this.#store.read();
     return rows(state).flatMap(row => {
-      const approval = this.#approval(state, row, false);
+      const approval = this.#approval(state, row, row.confirmed);
       return approval?.viewers.has(viewer) ? [{ peer: row.peer, scope: approval.scope }] : [];
     });
   }

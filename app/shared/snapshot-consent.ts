@@ -5,6 +5,7 @@ import { snapshotScope } from "./receiver-workspace.ts";
 import { hashSchema, lineSchema } from "./values.ts";
 
 export const SNAPSHOT_DISCLOSURE = 1;
+export const SNAPSHOT_VIEWER_LIMIT = 32;
 export const sourceConsentPath = "/api/settings/machines/snapshots";
 export const receiverConsentPath = "/api/receiver-admin/machines/snapshots";
 export const snapshotFeed = z.enum(["plans", "questions", "quota"]);
@@ -27,11 +28,25 @@ export const snapshotOffer = z.strictObject({
 });
 export type SnapshotOffer = z.infer<typeof snapshotOffer>;
 
+export function snapshotDestination(target: Pick<Extract<SnapshotOffer["target"], { feed: "plans" }>, "feed" | "project">
+  | Pick<Extract<SnapshotOffer["target"], { feed: "questions" }>, "feed" | "project" | "grant">
+  | Extract<SnapshotOffer["target"], { feed: "quota" }>) {
+  switch (target.feed) {
+    case "plans": return JSON.stringify([target.feed, target.project]);
+    case "questions": return JSON.stringify([target.feed, target.project, target.grant]);
+    case "quota": return JSON.stringify([target.feed, target.pool, target.window]);
+  }
+}
+
+export function narrowerAudience(previous: readonly string[], next: readonly string[]) {
+  return next.length > 0 && next.length < previous.length && next.every(id => previous.includes(id));
+}
+
 const viewer = z.strictObject({ id: hashSchema, name: lineSchema(60) });
 const unique = (rows: readonly string[]) => new Set(rows).size === rows.length;
-const viewerIds = z.array(hashSchema).min(1).max(32).refine(unique);
+const viewerIds = z.array(hashSchema).min(1).max(SNAPSHOT_VIEWER_LIMIT).refine(unique);
 export const snapshotSelection = z.strictObject({
-  scope: snapshotScope, viewers: z.array(viewer).min(1).max(32).refine(rows => unique(rows.map(row => row.id))),
+  scope: snapshotScope, viewers: z.array(viewer).min(1).max(SNAPSHOT_VIEWER_LIMIT).refine(rows => unique(rows.map(row => row.id))),
 });
 export type SnapshotSelection = z.infer<typeof snapshotSelection>;
 export const snapshotWithdrawal = z.strictObject({ offer: snapshotOffer, token: z.uuid() });

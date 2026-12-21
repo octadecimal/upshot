@@ -205,11 +205,14 @@ Rules:
 - Start each feed off. Persist the source offer, receiver selection and
   source confirmation in the versioned machine settings. Require the
   reviewed revision and disclosure version before saving an approval.
-- Rotate the generation and audience when scope changes. After browser
-  removal, remaining approved browsers can still see the prior copy through
-  its original deadline. Pairing again requires a fresh approval.
-- Select one source per quota allowance and window. Compare the previous
-  generation and retire its permission in the same write as its replacement.
+- Rotate the generation and audience when scope changes. For a strict audience
+  reduction on the same confirmed scope, the pinned source validates the
+  reduction automatically. The receiver blocks old publications and keeps
+  the existing copy for remaining approved browsers until a fresh read or its
+  original deadline. Expansion and changed bindings require source confirmation.
+- Keep question approvals independent per reporting grant. Keep one authorized
+  plan source per project and one quota source per allowance and window. Compare
+  the previous generation and retire its permission alongside its replacement.
 - Invalidate affected permissions on withdrawal or source replacement. Keep
   offline withdrawals across restart until the pinned peer acknowledges them.
 

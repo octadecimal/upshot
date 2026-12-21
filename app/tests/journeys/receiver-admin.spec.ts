@@ -154,6 +154,28 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     if (!selection) throw new Error("The receiver did not save the audience.");
     snapshots.receiveConfirmation(peer.key, offer.id, selection);
     await expect(sharing.getByText(/Quota · Active/)).toBeVisible({ timeout: 10_000 });
+    const machineState = store.read();
+    for (const actor of actors) {
+      const source = machineState.peers.find(candidate => candidate.key === actor.key);
+      const grant = machineState.grants.find(candidate => candidate.id === actor.grant);
+      if (!source || !grant?.receiver) throw new Error("The synthetic project grant is missing.");
+      snapshots.receiveOffer(source.key, { id: randomUUID(), relationship: source.relationship, disclosureVersion: 1, target: {
+        feed: "questions", grant: grant.id, project: grant.receiver.id, senderGeneration: grant.sender.generation,
+        receiverGeneration: grant.receiver.generation,
+      } });
+    }
+    for (const actor of actors) {
+      const card = sharing.getByRole("article").filter({ has: page.getByText("Open questions", { exact: true }) })
+        .filter({ has: page.getByText(actor.label, { exact: true }) });
+      await card.getByRole("checkbox", { name: /Fixture viewer/ }).check({ timeout: 10_000 });
+      await card.getByRole("button", { name: "Review selection" }).click();
+      await expect(page.getByRole("dialog")).not.toContainText("The previous source");
+      await page.getByRole("button", { name: "Save permission" }).click();
+      await expect(card.getByRole("button", { name: "Review selection" })).toBeDisabled();
+    }
+    for (const actor of actors) {
+      expect(snapshots.changesFor(actor.key).find(row => row.offer.target.feed === "questions")?.selection).toBeTruthy();
+    }
     for (const method of ["GET", "POST"] as const) {
       expect((await site.device.inject({ method, url: receiverConsentPath, headers: { ...headers, authorization: "Bearer " + token },
         ...(method === "POST" ? { payload: { action: "withdraw", id: offer.id, revision: snapshots.settings().revision } } : {}),

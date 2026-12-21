@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
 import {
-  SNAPSHOT_DISCLOSURE, snapshotDisclosures, type SnapshotOwnerAction, type SnapshotOwnerSettings, snapshotWindow,
+  narrowerAudience, SNAPSHOT_DISCLOSURE, snapshotDestination, snapshotDisclosures, type SnapshotOwnerAction, type SnapshotOwnerSettings, snapshotWindow,
 } from "../../shared/snapshot-consent.ts";
 import { hashSchema } from "../../shared/values.ts";
 import { Button } from "./button.tsx";
@@ -28,7 +28,7 @@ export function SnapshotOwner({ data, disabled, write }: {
   return <section aria-labelledby={heading} className="grid gap-3 border-t border-edge pt-4">
     <h3 className="font-semibold" id={heading}>Snapshot sharing</h3>
     <p className="text-sub">Each feed starts off. The source offers it, the receiver chooses paired browsers, and the source confirms the audience.
-      Pairing a browser or pairing it again grants no snapshot access.</p>
+      Removing a browser from an approved audience takes effect without a new manual confirmation. Pairing alone grants no snapshot access.</p>
     {data.destination ? <p className="wrap-anywhere">Destination <bdi>{data.destination.name}</bdi> · <code>{data.destination.origin}</code></p> : null}
     <ul className="grid gap-2">
       {Object.values(snapshotDisclosures).map(feed => <li key={feed.name}>
@@ -58,8 +58,9 @@ export function SnapshotOwner({ data, disabled, write }: {
       <p className="text-sub">{data.side === "send" ? "Destination" : "Source"} <bdi>{row.peer}</bdi> · <bdi>{row.source}</bdi></p>
       {row.selection ? <BrowserList viewers={row.selection.viewers} heading="Selected audience" /> : null}
       {row.state !== "withdrawal-pending" ? <div><Button tone="danger" disabled={blocked} onClick={() => {
+        const effect = data.side === "receive" ? "The receiver clears its snapshot immediately." : "The receiver clears its snapshot when it receives the withdrawal.";
         setReview({ action: { action: "withdraw", id: row.offer.id, revision: data.revision },
-          description: `Withdraw ${snapshotDisclosures[row.offer.target.feed].name.toLowerCase()} for ${row.peer} and clear its receiver snapshot when the withdrawal reaches the receiver.` });
+          description: `Withdraw ${snapshotDisclosures[row.offer.target.feed].name.toLowerCase()} for ${row.peer}. ${effect}` });
       }}>Withdraw approval</Button></div> : null}
       {row.state === "confirmation-required" && row.selection ? <div><Button disabled={readonly} onClick={() => {
         if (!row.selection) return;
@@ -115,20 +116,21 @@ function SelectAudience({ row, data, disabled, review }: { row: RecordView; data
   const [ids, setIds] = useState(() => row.selection?.viewers.map(viewer => viewer.id) ?? []);
   const [pool, setPool] = useState(() => selected?.feed === "quota" ? selected.pool : target.feed === "quota" ? target.pool : "");
   const viewers = data.eligibleViewers.filter(viewer => ids.includes(viewer.id));
-  const valid = viewers.length > 0 && (target.feed !== "quota" || hashSchema.safeParse(pool).success);
+  const previousViewers = row.selection?.viewers.map(viewer => viewer.id) ?? [];
+  const nextViewers = viewers.map(viewer => viewer.id);
+  const sameDestination = target.feed !== "quota" || (selected?.feed === "quota" && selected.pool === pool);
+  const unchanged = sameDestination && previousViewers.length === nextViewers.length && nextViewers.every(id => previousViewers.includes(id));
+  const valid = !unchanged && viewers.length > 0 && (target.feed !== "quota" || hashSchema.safeParse(pool).success);
   return <form className="grid gap-2" onSubmit={event => {
     event.preventDefault();
     if (!valid || disabled) return;
-    const previous = data.records.find(other => {
-      const scope = other.selection?.scope;
-      if (!scope) return false;
-      return scope.feed === "quota" || target.feed === "quota"
-        ? scope.feed === "quota" && target.feed === "quota" && scope.pool === pool && scope.window === target.window
-        : scope.feed === target.feed && scope.project === target.project;
-    });
+    const destination = snapshotDestination(target.feed === "quota" ? { ...target, pool } : target);
+    const previous = data.records.find(other => other.selection && snapshotDestination(other.selection.scope) === destination);
+    const narrowing = row.state === "active" && sameDestination && narrowerAudience(previousViewers, nextViewers);
+    const confirmation = narrowing ? "The remaining browsers keep their approval." : "The source owner must confirm the new selection.";
     review({ action: { action: "select", id: row.offer.id, revision: data.revision, disclosureVersion: SNAPSHOT_DISCLOSURE,
-      viewers: viewers.map(viewer => viewer.id), previous: previous?.selection?.scope.generation ?? null, ...(target.feed === "quota" ? { pool } : {}) },
-    description: `Select ${row.peer} for these browsers. The source owner must confirm the new selection.${previous && previous !== row ? " The previous source and its reading will be removed." : ""}`,
+      viewers: nextViewers, previous: previous?.selection?.scope.generation ?? null, ...(target.feed === "quota" ? { pool } : {}) },
+    description: `Select ${row.peer} for these browsers. ${confirmation}${previous && previous !== row ? " The previous source and its reading will be removed." : ""}`,
     viewers, ...(target.feed === "quota" ? { pool } : {}) });
   }}>
     {target.feed === "quota" ? <label className="grid max-w-lg gap-1">Receiver allowance ID<input className={field} maxLength={64}
