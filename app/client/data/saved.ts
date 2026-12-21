@@ -73,6 +73,11 @@ function listData(section: Section): Section | null {
     const replies = section.data.replies.map((reply) => reply.target.kind === "paragraph" ? { ...reply, target: { ...reply.target, excerpt: "" } } : reply);
     return { ...section, data: { ...section.data, replies } };
   }
+  if ("summary" in section.data && section.data.summary) {
+    const data = { ...section.data };
+    delete data.summary;
+    return { ...section, name: `project:${data.id}`, data };
+  }
   const isList = section.name === "overview" || section.name === "quota" || section.name === "server" || section.name.startsWith("project:");
   return isList ? section : null;
 }

@@ -6,7 +6,7 @@ import { Access, type Context } from "./access.ts";
 
 export { type Listener as PhoneListener } from "./access.ts";
 export { Pairing } from "./pairing.ts";
-export { type Network } from "./tailscale.ts";
+export { inspect, localNetwork, machine, type Network, PathCheck, reason } from "./tailscale.ts";
 
 const request = z.strictObject({ action: z.enum(["on", "off", "status", "cancel"]), confirm: z.int().optional() });
 

@@ -16,6 +16,7 @@ export interface Channel {
   readonly peer: string;
   readonly scope: Hello["scope"];
   readonly version: number | null;
+  readonly summaryVersion: number | null;
   seal: (direction: Direction, sequence: number, message: unknown) => Promise<Envelope>;
   open: (direction: Direction, message: Envelope) => Promise<unknown>;
 }
@@ -55,9 +56,10 @@ export function commonVersion(a: z.infer<typeof versions>, b: z.infer<typeof ver
   return common.length ? Math.max(...common) : null;
 }
 
-export async function begin(identity: Identity, origin: string, server: string, scope: Hello["scope"], activity = supported): Promise<Opening> {
+export async function begin(identity: Identity, origin: string, server: string, scope: Hello["scope"], activity = supported, summary?: number[]): Promise<Opening> {
   const key = await ephemeral();
-  const hello: Hello = { client: identity.publicKey, server, ephemeral: key.text, nonce: randomText(), scope, feeds: { activity } };
+  const feeds = summary === undefined ? { activity } : { activity, summary };
+  const hello: Hello = { client: identity.publicKey, server, ephemeral: key.text, nonce: randomText(), scope, feeds };
   const signature = identity.prove(DOMAIN, "hello", signedText(origin, "hello", hello));
   return {
     opening: { hello, signature },
@@ -83,9 +85,10 @@ export function changedIdentity(origin: string, hello: Hello, key: string, signa
   return key !== hello.server && check(key, origin, "different-installation", [hello, key], signature);
 }
 
-export async function accept(identity: Identity, origin: string, { hello }: z.infer<typeof opening>, id: string, activity = supported): Promise<{ answer: Reply; channel: Channel }> {
+export async function accept(identity: Identity, origin: string, { hello }: z.infer<typeof opening>, id: string, activity = supported,
+  summary = supported): Promise<{ answer: Reply; channel: Channel }> {
   const key = await ephemeral();
-  const answer = { id, ephemeral: key.text, feeds: { activity } };
+  const answer = { id, ephemeral: key.text, feeds: hello.feeds.summary === undefined ? { activity } : { activity, summary } };
   return {
     answer: { ...answer, key: identity.publicKey, signature: identity.prove(DOMAIN, "reply", signedText(origin, "reply", [hello, answer])) },
     channel: channel(key.keys, hello.ephemeral, origin, hello, answer),
@@ -99,6 +102,7 @@ function channel(keys: Awaited<ReturnType<typeof ephemeral>>["keys"], remote: st
   return {
     id: answer.id, peer: hello.client, scope: hello.scope,
     version: commonVersion(hello.feeds.activity, answer.feeds.activity),
+    summaryVersion: commonVersion(hello.feeds.summary ?? [], answer.feeds.summary ?? []),
     async seal(direction: Direction, sequence: number, message: unknown): Promise<Envelope> {
       const recipientPublicKey = await suite.kem.deserializePublicKey(Buffer.from(remote, "base64url"));
       const { ct, enc } = await suite.seal({ recipientPublicKey, senderKey: keys, info: info(direction) },

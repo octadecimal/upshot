@@ -1,0 +1,669 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createServer, request } from "node:http";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { run } from "../../cli/index.ts";
+import { findServer } from "../../cli/server/index.ts";
+import { openDatabase } from "../../server/database/index.ts";
+import { type Network } from "../../server/devices/index.ts";
+import { openIdentity } from "../../server/identity/index.ts";
+import { readRecord, RECEIVER_FILE, writeRecord } from "../../server/instance/index.ts";
+import { startServer } from "../../server/listener/index.ts";
+import { openRegistry, runGitText } from "../../server/library/index.ts";
+import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender, SummaryEndpointUnavailable, type Transport } from "../../server/machines/index.ts";
+import { readSummary } from "../../server/machines/summary-source.ts";
+import { openPrivateFolder } from "../../server/private-folder/index.ts";
+import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
+import type { ActivityReport } from "../../shared/activity-report.ts";
+import { machineSettingsPath } from "../../shared/machines.ts";
+import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
+import { signInSchema } from "../../shared/sign-in.ts";
+import { type Section, streamEventSchema } from "../../shared/sections.ts";
+import { build, newHome } from "./fixtures.ts";
+
+const host = "receiver.example.ts.net:8443";
+const origin = "https://" + host;
+const owner = "person@example.test";
+const headers = { host, origin, "tailscale-user-login": owner };
+const fingerprint = originFingerprint("https://code.example.test/Team/Atlas");
+
+test("the foreground receiver requires explicit distinct admin and privileged device ports", async () => {
+  const result = await run(["dashboard", "receiver", "serve", "--admin-port", "8123", "--device-port", "8123"]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /admin port.*device port/i);
+});
+
+test("activation checks the actual listening inode, configured port and account", () => {
+  const activation = {
+    platform: "linux", pid: 45, uid: 1000, accountHome: "/var/lib/upshot",
+    env: { HOME: "/var/lib/upshot", LISTEN_PID: "45", LISTEN_FDS: "1" },
+    privateHome: () => true, link: () => "socket:[456]",
+    read: (path: string) => {
+      if (path.endsWith("port_start")) return "1024";
+      if (path.endsWith("/status")) return "CapPrm:\t0000000000000000\nCapEff:\t0000000000000000\nCapAmb:\t0000000000000000";
+      return "0: 0100007F:0320 00000000:0000 0A 0:0 0:0 0 0 0 456";
+    },
+  };
+  assert.equal(deviceSocket("/var/lib/upshot", 800, activation), 3);
+  assert.throws(() => deviceSocket("/var/lib/upshot", 801, activation), /loopback/);
+  assert.throws(() => deviceSocket("/var/lib/upshot", 800, { ...activation, uid: 0 }), /unprivileged/);
+  assert.throws(() => deviceSocket("/var/lib/upshot", 800, { ...activation, link: () => "socket:[123]" }), /loopback/);
+  assert.throws(() => deviceSocket("/var/lib/upshot", 800, { ...activation, env: { ...activation.env, LISTEN_FDS: "2" } }), /one systemd/);
+});
+
+test("a receiver refuses PC records without changing mode or inspecting Tailscale", async () => {
+  const network: Network = {
+    originOf: () => origin,
+    program: () => assert.fail("A wrong-mode home must not inspect Tailscale."),
+    probe: () => assert.fail("A wrong-mode home must not probe Tailscale."),
+  };
+  const options = { built: build, adminPort: 8231, devicePort: 800, network, socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
+  for (const seed of ["server", "damaged server", "phone access", "sharing", "sharing label", "sharing mode"] as const) {
+    const home = newHome();
+    const folder = openPrivateFolder(home, { create: true });
+    let stateFile: string;
+    switch (seed) {
+      case "server":
+        stateFile = "server.json";
+        writeRecord(folder, { port: 8230, run: null });
+        break;
+      case "damaged server":
+        stateFile = "server.json";
+        folder.write(stateFile, "{");
+        break;
+      case "phone access": {
+        stateFile = "dashboard.sqlite";
+        const database = openDatabase(folder.path);
+        try { database.write("devices", sql => sql.prepare("INSERT INTO phone_access VALUES (1, ?)").run(JSON.stringify("blocked"))); }
+        finally { database.close(); }
+        break;
+      }
+      case "sharing":
+      case "sharing label":
+      case "sharing mode":
+        stateFile = "machines.json";
+        new MachineStore(home).change(state => {
+          if (seed === "sharing mode") state.mode = "standalone";
+          else state.label = "Fixture PC";
+          if (seed === "sharing") state.peers.push({
+            key: openIdentity(openPrivateFolder(newHome(), { create: true })).publicKey,
+            label: "Fixture sender", role: "receive", origin, relationship: "a1648d27-7543-41fe-8f3c-33207aa319e5",
+            revoked: false, notify: false,
+          });
+        });
+        break;
+    }
+    const before: Buffer = readFileSync(folder.file(stateFile));
+    await assert.rejects(async () => {
+      const unexpected = await startReceiver({ ...options, home });
+      await unexpected.stop();
+    }, /dedicated home|separate dedicated account/, seed);
+    assert.equal(folder.read(RECEIVER_FILE), null);
+    assert.deepEqual(readFileSync(folder.file(stateFile)), before);
+  }
+});
+
+test("a private receiver keeps viewer, sender and command access separate and merges two consented installations", async t => {
+  const home = newHome();
+  let clock = Date.now();
+  const firstClock = clock;
+  const firstTick = performance.now();
+  const now = () => clock;
+  const tick = () => firstTick + clock - firstClock;
+  const bind = createServer();
+  await new Promise<void>(resolve => { bind.listen(0, "127.0.0.1", resolve); });
+  const addr = bind.address();
+  assert.ok(addr && typeof addr !== "string");
+  const adminPort = addr.port;
+  await new Promise<void>((resolve, reject) => { bind.close(error => error ? reject(error) : resolve()); });
+  const checked: string[] = [];
+  let login = owner;
+  let backend = "Running";
+  let tags: string[] = [];
+  let funnel = false;
+  let allowed = true;
+  let target: string | null = null;
+  let expires: string | null = "2099-01-01T00:00:00Z";
+  let workingProbe = true;
+  let site: Awaited<ReturnType<typeof startReceiver>>;
+  const network: Network = {
+    originOf: () => origin,
+    program: args => Promise.resolve().then(() => {
+      checked.push(args.join(" "));
+      if (!allowed) throw new Error("denied");
+      switch (args.join(" ")) {
+        case "status --json": return JSON.stringify({ BackendState: backend, Self: { DNSName: "receiver.example.ts.net.", UserID: 1, Tags: tags, KeyExpiry: expires },
+          User: { "1": { LoginName: login } }, CertDomains: ["receiver.example.ts.net"] });
+        case "serve status --json": return JSON.stringify({
+          ...(target === null ? {} : { TCP: { "8443": { HTTPS: true } }, Web: { [host]: { Handlers: { "/": { Proxy: target } } } } }),
+          ...(funnel ? { AllowFunnel: { [host]: true } } : {}),
+        });
+        default: throw new Error("Unexpected program invocation");
+      }
+    }),
+    async probe(_origin, marker) {
+      if (!workingProbe) return null;
+      const response = await site.device.inject({ method: "POST", url: "/api/proof", headers: { ...headers, "x-upshot-check": marker }, payload: { challenge: marker } });
+      return response.json();
+    },
+  };
+  const options = { home, built: build, adminPort, devicePort: 800, network, now, tick,
+    socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
+  site = await startReceiver(options);
+  t.after(() => site.stop());
+  await assert.rejects(startReceiver(options), /launcher/);
+  const pc = await run(["dashboard", "--no-open"], { home, folder: build });
+  assert.match(pc.stderr, /configured for the private receiver/);
+  const admin = async () => {
+    const found = await findServer(home);
+    assert.equal(found.state, "running");
+    return found.server;
+  };
+  const configure = async (body: object) => (await admin()).tell("/api/command/receiver-access", accessStatus, body);
+  const command = async (body: object) => (await admin()).tell("/api/command/receiver", receiverResult, body);
+  const status = async () => (await admin()).get("/api/command/receiver", receiverStatus);
+  const preview = { action: "preview", owner, acknowledged: true };
+  const local = `http://127.0.0.1:${String(adminPort)}`;
+  const localHeaders = { host: new URL(local).host, origin: local };
+  const privateDir = openPrivateFolder(home, { create: false });
+  assert.ok(privateDir);
+  const record = readRecord(privateDir);
+  assert.ok(record?.run);
+  const controls = { ...localHeaders, authorization: "Upshot-Command " + record.run.control };
+  assert.equal((await site.admin.inject({ url: "/", headers: { ...localHeaders, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } })).statusCode, 200);
+  assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/pair" }), false);
+  assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/command/ticket" }), false);
+  assert.equal(site.admin.hasRoute({ method: "GET", url: machineSettingsPath }), false);
+  assert.equal(site.device.hasRoute({ method: "GET", url: machineSettingsPath }), false);
+  assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: { ...controls, "x-forwarded-for": "127.0.0.1" } })).statusCode, 403);
+  assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: localHeaders })).statusCode, 401);
+  backend = "NeedsLogin";
+  assert.match((await configure(preview)).problem ?? "", /sign in.*receiver/i);
+  backend = "Running";
+  login = "different@example.test";
+  assert.match((await configure(preview)).problem ?? "", /owner/);
+  login = owner;
+  tags = ["tag:fixture"];
+  assert.match((await configure(preview)).problem ?? "", /tagged/);
+  tags = [];
+  funnel = true;
+  assert.match((await configure(preview)).problem ?? "", /Funnel/);
+  funnel = false;
+  target = local;
+  assert.match((await configure(preview)).problem ?? "", /receiver port/);
+  target = "http://127.0.0.1:800";
+  assert.match((await configure(preview)).problem ?? "", /occupied/);
+  target = null;
+  assert.equal((await configure(preview)).change, "tailscale serve --bg --https=8443 http://127.0.0.1:800");
+  await site.stop();
+  site = await startReceiver(options);
+  assert.equal((await status()).access.address, null);
+  target = "http://127.0.0.1:800";
+  workingProbe = false;
+  assert.match((await configure({ action: "confirm" })).problem ?? "", /self-probe/);
+  workingProbe = true;
+  assert.equal((await configure({ action: "confirm" })).address, origin);
+  const pair = (code: string, name = "Phone", header = headers) => site.device.inject({
+    method: "POST", url: "/api/pair", headers: header, payload: { code, name },
+  });
+  const tokens = [];
+  for (const name of ["Desktop browser", "Laptop browser", "Phone"]) {
+    const { code } = await command({ action: "viewer-code" });
+    assert.ok(code);
+    assert.equal((await pair(code, name, { ...headers, "tailscale-user-login": "other@example.test" })).statusCode, 403);
+    const wrong = await pair(code === "AAAAAA" ? "BBBBBB" : "AAAAAA", name);
+    assert.equal(wrong.statusCode, 403);
+    assert.match(wrong.body, /check the code on the receiver/i);
+    const viewer = await pair(code, name);
+    assert.equal(viewer.statusCode, 200);
+    tokens.push(signInSchema.parse(viewer.json()).token);
+    assert.equal((await pair(code)).statusCode, 404);
+  }
+  const token = tokens[2];
+  assert.ok(token);
+  assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 200);
+  for (const path of ["/api/plan-text", "/api/command/receiver", "/api/devices/access", "/api/settings/general", "/api/inbox"]) {
+    assert.equal(site.device.hasRoute({ method: "GET", url: path }), false);
+    assert.equal(site.device.hasRoute({ method: "POST", url: path }), false);
+  }
+  const receiverIdentity = (await status()).machines.identity;
+  assert.ok(receiverIdentity);
+  const persisted = new MachineStore(home);
+  const privateMarker = "seeded-confidential-summary-fields";
+  let pauseDesktop: (() => Promise<void>) | undefined;
+  let oldReceiver = true;
+  let onDesktopUpdate: (() => Promise<void>) | undefined;
+  let desktopReadPending = false;
+  let summaryReads = 0;
+  let desktopCoverage: "available" | "unavailable" = "available";
+  let desktopSlices = ["1"];
+  let desktopOversized = false;
+  let dropLaptopSummary = false;
+  let laptopContacts = 0;
+  const senders = ["Desktop", "Laptop"].map(name => {
+    const senderHome = newHome();
+    const key = openIdentity(openPrivateFolder(senderHome, { create: true }));
+    const store = new MachineStore(senderHome);
+    const transport: Transport = async (_origin, url, payload) => {
+      if (url === paths.hello) assert.doesNotMatch(JSON.stringify(payload), /"summary"/);
+      assert.equal(JSON.stringify(payload).includes(privateMarker), false);
+      if (oldReceiver && url === paths.summaryHello) throw new SummaryEndpointUnavailable();
+      if (name === "Laptop" && url === paths.summaryHello) {
+        laptopContacts++;
+        if (dropLaptopSummary) throw new Error("The fixture is offline.");
+      }
+      if (name === "Desktop" && url === paths.exchange) await pauseDesktop?.();
+      if (name === "Desktop" && url === paths.summaryExchange && desktopReadPending) {
+        desktopReadPending = false;
+        await onDesktopUpdate?.();
+      }
+      const answer = await site.device.inject({ method: "POST", url, headers: { ...headers, "content-type": "application/json" }, payload: JSON.stringify(payload) });
+      if (answer.statusCode !== 200) throw new Error("Receiver refused the message");
+      return answer.json();
+    };
+    const sender = new Sender(store, key, transport, now, undefined, undefined, id => {
+      summaryReads++;
+      if (name === "Laptop") return readSummary(senderHome, id, now);
+      desktopReadPending = true;
+      if (desktopCoverage === "unavailable") return { coverage: "unavailable", readAt: now() };
+      const plans: Extract<SummarySnapshot, { coverage: "available" }>["plans"] = [{
+        key: "atlas", state: "active",
+        slices: desktopSlices.map(id => ({ id, state: "in progress" })),
+      }];
+      if (desktopOversized) {
+        for (let i = 0; i < 127; i++) {
+          plans.push({ key: "a".repeat(120) + String(i), state: "active",
+            slices: Array.from({ length: 4 }, (_, n) => ({ id: "s".repeat(60) + String(n), state: "in progress" })) });
+        }
+      }
+      return { coverage: "available", readAt: now(), plans, revision: createHash("sha256").update(JSON.stringify(plans)).digest("hex") };
+    });
+    t.after(() => sender.close());
+    runGitText(senderHome, ["init", "-b", "main"]);
+    runGitText(senderHome, ["config", "remote.origin.url", "https://code.example.test/Team/Atlas"]);
+    if (name === "Laptop") {
+      mkdirSync(join(senderHome, "docs", "plans"), { recursive: true });
+      writeFileSync(join(senderHome, "docs", "plans.md"), "# Planning index\n\n| Document | Read when |\n| --- | --- |\n"
+        + `| [${privateMarker}](plans/laptop-only.md) | ${privateMarker} |\n`);
+      writeFileSync(join(senderHome, "docs", "plans", "laptop-only.md"),
+        `# ${privateMarker}\n\n**Status:** active\n\n[Planning index](../plans.md)\n\n**Goal** ${privateMarker}\n\n## Slices\n\n`
+        + `### Slice 2: ${privateMarker}\n\n- **Status:** merged in #514\n\n**Outcome** ${privateMarker}\n`);
+      runGitText(senderHome, ["add", "docs"]);
+      runGitText(senderHome, ["-c", "user.name=Fixture", "-c", "user.email=test@example.test", "commit", "-m", privateMarker]);
+      runGitText(senderHome, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    }
+    const project = openRegistry(senderHome).register(senderHome);
+    return { sender, key, project, name, store, transport };
+  });
+  for (const { sender, name } of senders) {
+    const { code } = await command({ action: "invite", label: "Private VPS" });
+    assert.ok(code);
+    await sender.pair(code, name);
+  }
+  assert.equal(new MachineStore(home).read().mode, undefined);
+  const addition = { action: "project-add", label: "Atlas", fingerprint, senders: senders.map(({ key }) => peerId(key.publicKey)) };
+  const { project } = await command(addition);
+  assert.ok(project);
+  // One poll can use separate 10-second exchanges for the peer and the grant.
+  const waitForExchange = async <Result>(description: string, observe: () => Promise<Result>) =>
+    t.waitFor(observe, { timeout: 25_000 }).catch((cause: unknown) => {
+      throw new Error("Did not complete " + description, { cause });
+    });
+  const grants = await Promise.all(senders.map(async ({ sender, project: source, store, key, transport }) => {
+    const grant = sender.offer(receiverIdentity, source.id, fingerprint);
+    await waitForExchange("the project offer", async () => { assert.equal(await sender.poll(), true); });
+    assert.match((await command({ action: "approve", grant, project, fingerprint: "0".repeat(64), consentVersion: REPORT_CONSENT })).error ?? "", /matching fingerprint/);
+    assert.equal((await command({ action: "approve", grant, project, fingerprint, consentVersion: REPORT_CONSENT })).error, undefined);
+    await waitForExchange("the approved grant check", async () => {
+      await sender.poll();
+      assert.ok(store.read().grants.some(one => one.id === grant && one.approval !== null),
+        "The sender received the receiver's grant approval");
+    });
+    return { sender, grant, store, key, transport };
+  }));
+  const send = (index: number, kind: "worker" | "coordinator" | "sample" = "worker") => {
+    const entry = grants[index];
+    assert.ok(entry);
+    return entry.sender.sendReport(entry.grant, report(entry.grant, index, kind, now()));
+  };
+  // Like the scheduled sender, retry a missed delivery with fresh evidence.
+  const publish = (...args: Parameters<typeof send>) => waitForExchange("the activity report", async () => {
+    assert.equal(await send(...args), true);
+    return true;
+  });
+  const active = async () => {
+    const { sections, ended, close } = await readStream(site, token);
+    close();
+    await ended;
+    const overview = sections.find(section => section.name === "overview");
+    assert.equal(overview?.name, "overview");
+    const row = sections.find(section => section.name === `project:${project}`);
+    assert.ok(row && "tasks" in row.data);
+    return { count: overview.data.activeCount, tasks: row.data.tasks, sources: row.data.sharing?.sources,
+      summary: "summary" in row.data ? row.data.summary : undefined };
+  };
+  assert.deepEqual((await active()).count, { coverage: "incomplete", verified: 0 });
+  assert.deepEqual((await active()).summary, { coverage: "off", source: null, lastRead: null, expiresAt: null, plans: [] });
+  assert.deepEqual(await Promise.all([publish(0), publish(1)]), [true, true]);
+  assert.deepEqual((await active()).count, { coverage: "complete", verified: 2 });
+  const [desktopGrant, laptopGrant] = grants;
+  assert.ok(desktopGrant && laptopGrant);
+  const select = (grant: string, previous: string | null = null) =>
+    command({ action: "summary-select", project, grant, previous, consentVersion: SUMMARY_CONSENT });
+  assert.match((await select(desktopGrant.grant)).error ?? "", /current plan summary consent/);
+  desktopGrant.sender.summaryConsent(desktopGrant.grant, true);
+  await desktopGrant.sender.pollSummaries();
+  assert.equal(desktopGrant.sender.summaryStatus(desktopGrant.grant), "update-required");
+  assert.equal(summaryReads, 0);
+  assert.equal(await publish(0), true, "a legacy receiver can still receive v1 activity");
+  oldReceiver = false;
+  desktopGrant.store.change(state => {
+    const permission = state.grants.find(one => one.id === desktopGrant.grant)?.summaryPermission;
+    assert.ok(permission);
+    delete permission.consentVersion;
+  });
+  await desktopGrant.sender.pollSummaries();
+  assert.equal(desktopGrant.sender.summaryStatus(desktopGrant.grant), "consent-required");
+  assert.equal(summaryReads, 0);
+  assert.equal(await publish(0), true);
+  desktopGrant.sender.summaryConsent(desktopGrant.grant, true);
+  laptopGrant.sender.summaryConsent(laptopGrant.grant, true);
+  await Promise.all(grants.map(one => one.sender.pollSummaries()));
+  assert.equal(summaryReads, 0, "an offer cannot read a tree before the receiver selects it");
+  const picks = await Promise.all([select(desktopGrant.grant), select(laptopGrant.grant)]);
+  const pick = picks.findIndex(one => one.error === undefined);
+  assert.notEqual(pick, -1);
+  assert.equal(picks.filter(one => one.error === undefined).length, 1);
+  const selection = async () => (await status()).projects.find(one => one.id === project)?.summarySource?.generation;
+  if (pick === 1) {
+    const previous = await selection();
+    assert.ok(previous);
+    assert.equal((await select(desktopGrant.grant, previous)).error, undefined);
+  }
+  await desktopGrant.sender.pollSummaries();
+  const firstSummary = (await active()).summary;
+  assert.deepEqual(firstSummary?.plans.map(plan => plan.key), ["atlas"]);
+  assert.equal(firstSummary.lastRead, clock);
+  assert.equal(firstSummary.expiresAt, clock + 60_000);
+  const oldConsent = await selection();
+  assert.ok(oldConsent);
+  persisted.change(state => {
+    const source = state.receiverProjects?.find(one => one.id === project)?.summarySource;
+    assert.ok(source);
+    delete source.consentVersion;
+  });
+  await desktopGrant.sender.pollSummaries();
+  assert.equal(desktopGrant.sender.summaryStatus(desktopGrant.grant), "consent-required");
+  assert.equal((await active()).summary?.coverage, "consent-required");
+  assert.equal((await active()).count.verified, 2);
+  assert.equal((await select(desktopGrant.grant, oldConsent)).error, undefined);
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  const renewed = (await active()).summary;
+  assert.equal(renewed?.coverage, "available");
+  const previous = await selection();
+  assert.ok(previous);
+  clock += 20_000;
+  onDesktopUpdate = () => Promise.reject(new Error("Synthetic dropped summary"));
+  await desktopGrant.sender.pollSummaries();
+  onDesktopUpdate = undefined;
+  assert.equal((await active()).summary?.expiresAt, renewed.expiresAt);
+  clock += 20_000;
+  desktopSlices = [];
+  await desktopGrant.sender.pollSummaries();
+  assert.deepEqual((await active()).summary?.plans[0]?.slices, []);
+  assert.equal((await active()).summary?.expiresAt, clock + 60_000);
+  clock += 20_000;
+  desktopCoverage = "unavailable";
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "unavailable");
+  assert.equal((await active()).summary?.lastRead, clock - 20_000);
+  clock += 20_000;
+  desktopCoverage = "available";
+  desktopSlices = ["1"];
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.plans[0]?.slices[0]?.id, "1");
+  clock += 60_000;
+  await Promise.all([publish(0), publish(1)]);
+  assert.equal((await active()).summary?.coverage, "stale");
+  assert.equal((await active()).count.verified, 2);
+  clock++;
+  desktopOversized = true;
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "unavailable");
+  desktopOversized = false;
+  clock++;
+  const summaryArrived = Promise.withResolvers<undefined>();
+  const resumeSummary = Promise.withResolvers<undefined>();
+  onDesktopUpdate = () => {
+    summaryArrived.resolve(undefined);
+    return resumeSummary.promise;
+  };
+  const delayedSummary = desktopGrant.sender.pollSummaries();
+  await summaryArrived.promise;
+  try {
+    assert.equal((await select(laptopGrant.grant, previous)).error, undefined);
+    assert.deepEqual((await active()).summary?.plans, []);
+    await laptopGrant.sender.pollSummaries();
+    assert.deepEqual((await active()).summary?.plans.map(plan => plan.key), ["laptop-only"]);
+  } finally {
+    onDesktopUpdate = undefined;
+    resumeSummary.resolve(undefined);
+    await delayedSummary;
+  }
+  assert.deepEqual((await active()).summary?.plans.map(plan => plan.key), ["laptop-only"]);
+  assert.equal(JSON.stringify(await active()).includes(privateMarker), false);
+  assert.doesNotMatch(readFileSync(privateDir.file("machines.json"), "utf8"), /laptop-only|"plans"/);
+  assert.equal(readFileSync(privateDir.file("server.log"), "utf8").includes(privateMarker), false);
+  dropLaptopSummary = true;
+  laptopGrant.sender.summaryConsent(laptopGrant.grant, false);
+  await laptopGrant.sender.pollSummaries();
+  assert.equal(laptopGrant.sender.summaryStatus(laptopGrant.grant), "withdrawal-pending");
+  assert.equal((await active()).summary?.coverage, "available");
+  dropLaptopSummary = false;
+  const resumed = new Sender(laptopGrant.store, laptopGrant.key, laptopGrant.transport, now);
+  try {
+    await resumed.pollSummaries();
+    assert.equal(resumed.summaryStatus(laptopGrant.grant), "off");
+    const acknowledgedCalls = laptopContacts;
+    await resumed.pollSummaries();
+    await laptopGrant.sender.pollSummaries();
+    assert.equal(laptopContacts, acknowledgedCalls, "an acknowledged withdrawal stays quiet after restart");
+  } finally { await resumed.close(); }
+  assert.equal((await active()).summary?.coverage, "off");
+  assert.equal((await active()).count.verified, 2);
+  assert.equal((await select(desktopGrant.grant)).error, undefined);
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
+  assert.equal(await publish(0, "coordinator"), true);
+  assert.equal(await publish(1, "sample"), true);
+  const joined = await active();
+  assert.equal(joined.count.verified, 1);
+  assert.deepEqual(joined.tasks?.map(task => task.machine), ["Laptop"]);
+  await site.stop();
+  site = await startReceiver(options);
+  await status();
+  assert.equal((await active()).count.verified, 0);
+  assert.equal((await active()).summary?.coverage, "unavailable", "a restart keeps the source permission and clears its tree");
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
+  const remembered = await selection();
+  assert.ok(remembered);
+  assert.equal((await command({ action: "summary-revoke", project, previous: remembered })).error, undefined);
+  assert.equal((await active()).summary?.coverage, "off");
+  assert.equal((await select(desktopGrant.grant)).error, undefined);
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
+  assert.equal(await publish(1, "sample"), true);
+  assert.equal(await publish(0, "coordinator"), true);
+  assert.equal((await active()).count.verified, 1);
+  const left = grants[0];
+  assert.ok(left);
+  const arrived = Promise.withResolvers<undefined>();
+  const continueSend = Promise.withResolvers<undefined>();
+  pauseDesktop = () => {
+    arrived.resolve(undefined);
+    return continueSend.promise;
+  };
+  const late = send(0);
+  await arrived.promise;
+  try {
+    await command({ action: "revoke", id: left.grant });
+    const revoked = await active();
+    assert.deepEqual(revoked.count, { coverage: "incomplete", verified: 1 });
+    assert.equal(revoked.sources?.find(source => source.name === "Desktop")?.status, "grant revoked");
+    assert.equal(revoked.summary?.coverage, "off");
+  } finally {
+    pauseDesktop = undefined;
+    continueSend.resolve(undefined);
+  }
+  assert.equal(await late, false);
+  assert.equal(await send(0), false);
+  const incomplete = await active();
+  assert.deepEqual(incomplete.count, { coverage: "incomplete", verified: 1 });
+  assert.equal(incomplete.sources?.find(source => source.name === "Desktop")?.status, "grant required");
+  const desktop = senders[0];
+  assert.ok(desktop);
+  await command({ action: "revoke", id: peerId(desktop.key.publicKey) });
+  assert.equal((await active()).sources?.find(source => source.name === "Desktop")?.status, "sender revoked");
+  const remaining = senders[1];
+  assert.ok(remaining);
+  assert.equal((await command({ action: "project-expect", id: project, senders: [peerId(remaining.key.publicKey)] })).error, undefined);
+  assert.deepEqual((await active()).count, { coverage: "complete", verified: 1 });
+  laptopGrant.sender.summaryConsent(laptopGrant.grant, true);
+  await laptopGrant.sender.pollSummaries();
+  assert.equal((await select(laptopGrant.grant)).error, undefined);
+  await laptopGrant.sender.pollSummaries();
+  assert.equal((await active()).summary?.coverage, "available");
+  await command({ action: "project-remove", id: project });
+  const removed = await readStream(site, token);
+  removed.close();
+  await removed.ended;
+  assert.equal(removed.sections.some(section => section.name === `project:${project}`), false);
+  const recreated = await command({ ...addition, senders: [peerId(remaining.key.publicKey)] });
+  assert.ok(recreated.project);
+  assert.notEqual(recreated.project, project);
+  assert.equal(await send(1), false);
+  const stream = await readStream(site, token);
+  const viewers = (await command({ action: "viewer-list" })).viewers;
+  const phone = viewers?.find(viewer => viewer.name === "Phone");
+  assert.ok(phone);
+  await command({ action: "viewer-revoke", id: phone.id });
+  await stream.ended;
+  assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 401);
+  const another = tokens[0];
+  assert.ok(another);
+  const driftStream = await readStream(site, another);
+  allowed = false;
+  assert.equal((await status()).access.address, null);
+  await driftStream.ended;
+  assert.equal((await pair("AAAAAA")).statusCode, 421);
+  allowed = true;
+  expires = "2000-01-01T00:00:00Z";
+  assert.match((await status()).access.problem ?? "", /expired/);
+  expires = null;
+  workingProbe = false;
+  const failed = await status();
+  assert.equal(failed.access.address, null);
+  assert.match(failed.access.problem ?? "", /self-probe/);
+  workingProbe = true;
+  assert.equal((await status()).access.address, origin);
+  target = local;
+  assert.equal((await status()).access.address, null);
+  assert.match((await configure({ action: "off" })).cleanup ?? "", /operator cleanup/);
+  assert.match(readFileSync(privateDir.file(RECEIVER_FILE), "utf8"), /"kind":"off"/);
+  const reads = checked.length;
+  await site.stop();
+  site = await startReceiver(options);
+  assert.equal((await status()).access.address, null);
+  assert.equal(checked.length, reads);
+  assert.ok(checked.every(cmd => cmd === "status --json" || cmd === "serve status --json"));
+  assert.equal((await run(["dashboard", "receiver", "reset", "--confirm"], { home, folder: build })).code, 1);
+  await site.stop();
+  await assert.rejects(startServer({ home, folder: build }), /configured for the private receiver/);
+  for (const args of [["status"], ["reset", "--confirm"]]) {
+    const wrong = await run(["dashboard", "machines", ...args], { home, folder: build });
+    assert.equal(wrong.code, 1);
+    assert.match(wrong.stderr, /use dashboard receiver/i);
+  }
+  for (const change of [{ adminPort: adminPort === 8232 ? 8233 : 8232 }, { devicePort: 801 }]) {
+    await assert.rejects(startReceiver({ ...options, ...change }), /ports differ/);
+  }
+  const occupant = createServer();
+  await new Promise<void>((resolve, reject) => { occupant.once("error", reject).listen(adminPort, "127.0.0.1", resolve); });
+  try {
+    await assert.rejects(startReceiver(options), { code: "EADDRINUSE" });
+    assert.ok(occupant.listening);
+  } finally {
+    await new Promise<void>(resolve => { occupant.close(() => { resolve(); }); });
+  }
+  const keyPath = privateDir.file("installation-key.pem");
+  const heldKey = privateDir.file("fixture-held-key.pem");
+  renameSync(keyPath, heldKey);
+  mkdirSync(keyPath);
+  try {
+    const interrupted = await run(["dashboard", "receiver", "reset", "--confirm"], { home, folder: build });
+    assert.equal(interrupted.code, 1);
+    await assert.rejects(startReceiver(options), /previous sharing reset is incomplete/);
+  } finally {
+    rmdirSync(keyPath);
+    renameSync(heldKey, keyPath);
+  }
+  const reset = await run(["dashboard", "receiver", "reset", "--confirm"], { home, folder: build });
+  assert.equal(reset.code, 0, reset.stderr);
+  site = await startReceiver(options);
+  assert.equal((await admin()).address, local);
+  const afterReset = await status();
+  assert.notEqual(afterReset.machines.identity, receiverIdentity);
+  assert.deepEqual(afterReset.projects, []);
+  assert.deepEqual((await command({ action: "viewer-list" })).viewers, []);
+  assert.deepEqual(readdirSync(home), [".upshot-dashboard"]);
+});
+
+function report(grantId: string, index: number, kind: "worker" | "coordinator" | "sample", time: number): ActivityReport {
+  const reference = { kind: "slice", key: "atlas/1" } as const;
+  const t3Key = "a".repeat(64);
+  return {
+    version: 1, grantId, readHealth: "ok", sampleHealth: kind === "sample" ? "ok" : "disabled",
+    environments: [], transitions: [],
+    assignments: kind === "sample" ? [] : [{
+      kind: "current", reference, role: "implementation", state: "started", observedAt: time, firstObservedAt: time,
+      assignmentKey: String(index + 1).repeat(64), runKey: String(index + 3).repeat(64),
+      ...(kind === "coordinator" ? { t3Key, execution: { source: "unknown" as const } } : { execution: { source: "reporter" as const } }),
+    }],
+    samples: kind === "sample" ? [{ t3Key, state: "started", observedAt: time, execution: { source: "reporter" } }] : [],
+  };
+}
+
+async function readStream(site: Awaited<ReturnType<typeof startReceiver>>, token: string) {
+  const address = site.device.server.address();
+  assert.ok(address && typeof address !== "string");
+  const first = Promise.withResolvers<Section[]>();
+  const ended = Promise.withResolvers<undefined>();
+  const req = request({ host: "127.0.0.1", port: address.port, path: "/api/events", headers: { ...headers, authorization: "Bearer " + token } }, response => {
+    if (response.statusCode !== 200) first.reject(new Error(`Unexpected stream status ${String(response.statusCode)}`));
+    const sections: Section[] = [];
+    let pending = "";
+    response.setEncoding("utf8");
+    response.on("data", (part: string) => {
+      pending += part;
+      const records = pending.split("\n\n");
+      pending = records.pop() ?? "";
+      for (const record of records) {
+        const event = streamEventSchema.parse(JSON.parse(record.slice(6)));
+        if (event.event === "section") sections.push(event.section);
+        if (event.event === "ready") first.resolve([...sections]);
+      }
+    });
+    response.on("close", () => ended.resolve(undefined));
+  });
+  req.on("error", first.reject);
+  req.setTimeout(3000, () => req.destroy(new Error("The disposable stream timed out")));
+  req.end();
+  return { sections: await first.promise, ended: ended.promise, close: () => req.destroy() };
+}

@@ -3,11 +3,13 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { activityReportSchema, type ActivityReport } from "../../shared/activity-report.ts";
+import type { SenderSummaryStatus as SummaryStatus } from "../../shared/machines.ts";
+import { SUMMARY_CONSENT, type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
 import type { Identity } from "../identity/index.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { checkProject, registeredProject } from "./projects.ts";
 import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict } from "./state.ts";
-import type { Transport } from "./transport.ts";
+import { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
 import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, request, response, sameProject } from "./wire.ts";
 
 type Scope = z.infer<typeof hello>["scope"];
@@ -16,6 +18,7 @@ type Answer = z.infer<typeof response>;
 const CONTACT_INTERVAL = 20_000;
 
 export type LocalReports = (project: string, grant: string, key: Uint8Array) => ActivityReport;
+export type LocalSummary = (project: string) => SummarySnapshot;
 const DEADLINE = 10_000;
 
 export class PairingBusy extends Error {
@@ -40,8 +43,12 @@ export class Sender {
   readonly #contacts = new Map<string, { at: number | null; status: string; failures?: number }>();
   readonly #reports = new Map<string, { at: number; health: "idle" | "active" | "read-incomplete" }>();
   readonly #keys = new Map<string, string>();
+  readonly #summaryStatus = new Map<string, SummaryStatus>();
+  readonly #summaryWork = new Map<string, AbortController>();
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
+  #summaryTimer: NodeJS.Timeout | undefined;
+  #summaryRunning: Promise<void> | undefined;
   #paired = false;
   #started = false;
   #delay = CONTACT_INTERVAL;
@@ -51,27 +58,32 @@ export class Sender {
   readonly #now: () => number;
   readonly #versions: number[] | undefined;
   readonly #report: LocalReports | undefined;
+  readonly #readSummary: LocalSummary | undefined;
 
-  constructor(store: MachineStore, identity: Identity, transport: Transport, now: () => number, versions?: number[], report?: LocalReports) {
+  constructor(store: MachineStore, identity: Identity, transport: Transport, now: () => number, versions?: number[],
+    report?: LocalReports, readSummary?: LocalSummary) {
     this.#store = store;
     this.#identity = identity;
     this.#transport = transport;
     this.#now = now;
     this.#versions = versions;
     this.#report = report;
+    this.#readSummary = readSummary;
   }
 
   start() {
     if (this.#started) return;
     this.#started = true;
     this.#schedule(0);
+    this.#scheduleSummaries(0);
   }
 
   close() {
     clearTimeout(this.#timer);
+    clearTimeout(this.#summaryTimer);
     this.#stop.abort();
     this.#keys.clear();
-    return this.#running;
+    return Promise.allSettled([this.#running, this.#summaryRunning]);
   }
 
   #schedule(delay: number) {
@@ -106,7 +118,7 @@ export class Sender {
       let answer: Answer;
       try {
         answer = await this.#exchange(destination, { kind: "pair" }, { action: "pair", secret: target.secret, label: name, relationship },
-          undefined, undefined, () => { dispatch.attempted = true; });
+          () => { requireRevision(this.#store.read(), expected); return true; }, undefined, () => { dispatch.attempted = true; });
       } catch (error) {
         if (!dispatch.attempted) throw error;
         // A lost pairing response is recoverable only with the relationship just authenticated in the invite.
@@ -115,6 +127,8 @@ export class Sender {
       if (answer.status !== "paired" || answer.label === name || answer.relationship !== relationship) throw new Error("The receiver did not confirm this pairing. Check the invitation and machine names.");
       const remoteLabel = answer.label;
       this.#store.change(state => {
+        // The peer has accepted. Unrelated local acknowledgements may have advanced the revision.
+        // Recheck the active relationship and capacity here before saving the same pairing.
         if (state.peers.some(reserved) || state.peers.length >= PEER_LIMIT) throw new Error("The local sharing role changed while pairing.");
         const peer: Peer = { ...destination, label: remoteLabel, role: "send", revoked: false, notify: false };
         state.peers = state.peers.filter(one => one.key !== peer.key);
@@ -125,7 +139,7 @@ export class Sender {
       this.#schedule(0);
     } catch (error) {
       if (dispatch.attempted) throw new PairingUncertain(error);
-      if (error instanceof PeerProofRefused) throw error;
+      if (error instanceof PeerProofRefused || error instanceof SharingConflict) throw error;
       throw new PairingUnavailable(error);
     } finally { this.#paired = false; }
   }
@@ -155,12 +169,110 @@ export class Sender {
     for (const grant of this.#store.read().grants) {
       if (!grant.revoked) continue;
       this.#work.get(grant.id)?.abort();
+      this.#summaryWork.get(grant.id)?.abort();
       this.#keys.delete(grant.id);
     }
     this.#schedule(0);
   }
 
   contact(id: string) { return this.#contacts.get(id); }
+
+  summaryStatus(id: string) { return this.#summaryStatus.get(id); }
+
+  summaryConsent(id: string, enabled: boolean, expected?: string): void {
+    this.#store.summaryConsent(id, enabled, expected);
+    this.#summaryWork.get(id)?.abort();
+    this.#summaryStatus.delete(id);
+    this.#scheduleSummaries(0);
+  }
+
+  #scheduleSummaries(delay: number) {
+    if (!this.#readSummary || !this.#started || this.#stop.signal.aborted) return;
+    clearTimeout(this.#summaryTimer);
+    this.#summaryTimer = setTimeout(() => {
+      const began = performance.now();
+      void this.pollSummaries().finally(() => this.#scheduleSummaries(Math.max(0, CONTACT_INTERVAL - (performance.now() - began))));
+    }, delay).unref();
+  }
+
+  /** Each grant negotiates and publishes independently, including when another exchange times out. */
+  pollSummaries(): Promise<void> {
+    return this.#summaryRunning ??= this.#pollSummaries().catch(() => undefined).finally(() => { this.#summaryRunning = undefined; });
+  }
+
+  async #pollSummaries() {
+    if (this.#stop.signal.aborted) return;
+    const state = this.#store.read();
+    const peer = state.peers.find(one => one.role === "send" && !one.revoked);
+    const grants = state.grants.filter(one => one.peer === peer?.key && !one.revoked && one.summaryPermission);
+    for (const id of this.#summaryStatus.keys()) if (!grants.some(one => one.id === id)) this.#summaryStatus.delete(id);
+    if (!peer) return;
+    await Promise.all(grants.filter(grant => !grant.summaryWithdrawalAcknowledged).map(grant => this.#sendSummary(peer, grant)));
+  }
+
+  async #sendSummary(peer: Peer, grant: Grant) {
+    const { receiver, approval, summaryPermission: permission } = grant;
+    if (!permission) return;
+    if (!receiver || !approval || grant.consentVersion !== REPORT_CONSENT) {
+      this.#summaryStatus.set(grant.id, "grant-inactive");
+      return;
+    }
+    if (permission.enabled && permission.consentVersion !== SUMMARY_CONSENT) {
+      this.#summaryStatus.set(grant.id, "consent-required");
+      return;
+    }
+    const scope = { kind: "grant", id: grant.id, relationship: peer.relationship } as const;
+    const binding = { project: grant.sender, receiver, approval };
+    const controller = new AbortController();
+    this.#summaryWork.set(grant.id, controller);
+    const ready = () => {
+      if (controller.signal.aborted) return false;
+      const state = this.#store.read();
+      const current = state.grants.find(one => one.id === grant.id && one.peer === peer.key && !one.revoked);
+      return current?.approval === approval && current.consentVersion === REPORT_CONSENT
+        && sameProject(current.sender, grant.sender) && sameProject(current.receiver, receiver)
+        && current.summaryPermission?.revision === permission.revision && current.summaryPermission.enabled === permission.enabled
+        && current.summaryPermission.consentVersion === permission.consentVersion
+        && state.peers.some(one => one.key === peer.key && one.relationship === peer.relationship && one.role === "send" && !one.revoked)
+        && (!permission.enabled || checkProject(this.#store.home, grant.sender) === "current");
+    };
+    try {
+      if (!ready()) {
+        this.#summaryStatus.set(grant.id, "project-unavailable");
+        return;
+      }
+      const exchange = (message: Request) => this.#exchange(peer, scope, message, ready, controller.signal, undefined, true);
+      const answer = await exchange({ action: "summary-check", ...binding, permission });
+      if (!ready()) return;
+      if (!permission.enabled && answer.status === "summary-withdrawn" && answer.revision === permission.revision) {
+        this.#store.change(state => {
+          const current = state.grants.find(one => one.id === grant.id && one.peer === peer.key && !one.revoked);
+          if (current?.summaryPermission?.enabled === false && current.summaryPermission.revision === permission.revision) {
+            current.summaryWithdrawalAcknowledged = true;
+          }
+        });
+        this.#summaryStatus.set(grant.id, "off");
+        return;
+      }
+      this.#summaryStatus.set(grant.id, summaryStatusOf(answer, permission.enabled));
+      if (!permission.enabled || !this.#readSummary || answer.status !== "summary-selection" || !answer.generation) return;
+      const parsed = summarySnapshot.safeParse(this.#readSummary(grant.sender.id));
+      const message: Extract<Request, { action: "summary-update" }> = {
+        action: "summary-update", ...binding, generation: answer.generation, permissionRevision: permission.revision,
+        version: 1, sentAt: this.#now(), snapshot: parsed.success ? parsed.data : { coverage: "unavailable", readAt: this.#now() },
+      };
+      const result = await exchange(Buffer.byteLength(JSON.stringify(message)) <= 35_000 ? message : {
+        ...message, snapshot: { coverage: "unavailable", readAt: message.snapshot.readAt },
+      });
+      if (ready()) this.#summaryStatus.set(grant.id, summaryStatusOf(result, true));
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+      this.#summaryStatus.set(grant.id, error instanceof SummaryEndpointUnavailable ? "update-required" : permission.enabled ? "offline" : "withdrawal-pending");
+    } finally {
+      this.#summaryWork.delete(grant.id);
+    }
+  }
 
   activity(id: string) {
     const report = this.#reports.get(id);
@@ -363,23 +475,35 @@ export class Sender {
   }
 
   async #exchange(peer: Pick<Peer, "origin" | "key">, scope: Scope, message: Request | ((version: number | null) => Request),
-    ready = () => true, abort = this.#stop.signal, onDispatch?: () => void): Promise<Answer> {
+    ready = () => true, abort = this.#stop.signal, onDispatch?: () => void, summary = false): Promise<Answer> {
     const signal = AbortSignal.any([this.#stop.signal, abort, AbortSignal.timeout(DEADLINE)]);
-    const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, this.#versions);
-    const hello = await this.#transport(peer.origin, paths.hello, opening, signal);
+    const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, this.#versions, summary ? [1] : undefined);
+    const hello = await this.#transport(peer.origin, summary ? paths.summaryHello : paths.hello, opening, signal);
     signal.throwIfAborted();
     const changed = changedProof.safeParse(hello);
     if (changed.success && changedIdentity(peer.origin, opening.hello, changed.data.key, changed.data.signature)) throw new PeerProofRefused();
     const channel = finish(hello);
+    if (summary && (channel.summaryVersion !== 1 || channel.version === null)) return { status: "update-required" };
     if (!ready()) throw new Error("Approval changed before sending.");
     const data = typeof message === "function" ? message(channel.version) : message;
     const sealed = await channel.seal("request", 1, data);
     signal.throwIfAborted();
     if (!ready()) throw new Error("Approval changed before sending.");
     onDispatch?.();
-    const readable = await this.#transport(peer.origin, paths.exchange, sealed, signal, ready);
+    const readable = await this.#transport(peer.origin, summary ? paths.summaryExchange : paths.exchange, sealed, signal, ready);
     signal.throwIfAborted();
     return response.parse(await channel.open("response", envelope.parse(readable)));
+  }
+}
+
+function summaryStatusOf(answer: Answer, enabled: boolean): SummaryStatus {
+  switch (answer.status) {
+    case "accepted": return enabled ? "selected" : "withdrawal-pending";
+    case "summary-selection": return !enabled ? "withdrawal-pending" : answer.generation === null ? "awaiting-selection" : "selected";
+    case "revoked": case "pending": return "grant-inactive";
+    case "consent-required": case "project-unavailable": case "update-required":
+    case "summary-unsupported": case "summary-unavailable": return answer.status;
+    case "approved": case "paired": case "summary-withdrawn": return enabled ? "offline" : "withdrawal-pending";
   }
 }
 

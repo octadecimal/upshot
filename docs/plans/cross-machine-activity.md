@@ -1,6 +1,6 @@
 # Cross-machine activity
 
-**Status:** proposed
+**Status:** complete
 
 Requested Dec 20, 2026. Merging this plan authorizes no build, host
 changes or deployment.
@@ -38,6 +38,31 @@ running local T3 environment. Its samples alone cannot bind a slice.
 6. Include setting up the existing shared VPS. Use a dedicated service
    account, resource limits and private Tailscale access. Check capacity
    at peak load before deployment (user, Dec 20, 2026).
+7. Publish the original work reference and verified binding per attempt.
+   Follow-up runs get new attempts. Use exact T3 run evidence for attribution
+   and deduplication. An expired binding labels only a matching current
+   sample, keeps its original time and phase, and respects the owning run's
+   reset without renewing the assignment ([#302]).
+8. Build reports from local evidence under an active project grant. Send
+   only allowed fields and use receiver-issued project correlation keys.
+   Bind grants to both registration generations and the matching origin.
+   Require both local T3 consent and project sharing consent for verified
+   T3 evidence. Keep received reports out of local evidence ([#302], [#303]).
+9. Use authenticated, write-only machine publishing routes. Keep reports,
+   sessions and sender correlation keys in memory, and scope receiver
+   correlations to a project generation. Commit revocations offline and
+   notify pinned peers on contact. Reset restored installations offline
+   before use ([#303]).
+10. Keep PC administration on the authenticated local owner session and VPS
+    administration on a verified SSH loopback forward. Separate command,
+    sender, viewer and owner authentication. Return pairing codes in direct,
+    non-cacheable responses and clear them when the interaction ends
+    ([#306], [#311]).
+
+[#302]: https://github.com/octadecimal/upshot/pull/302
+[#303]: https://github.com/octadecimal/upshot/pull/303
+[#306]: https://github.com/octadecimal/upshot/pull/306
+[#311]: https://github.com/octadecimal/upshot/pull/311
 
 ## Proposed approach
 
@@ -142,159 +167,56 @@ Rules:
 
 ### Slice 4: Host the combined view on a private VPS
 
-- **Status:** in progress
+- **Status:** merged in #305
 - **Merge:** on green
 - **Depends on:** Slice 3
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added a foreground Linux receiver with terminal administration and a
+read-only Running view for paired browsers. Explicit receiver projects
+bring together fresh reports from several approved senders without a
+checkout on the receiver.
 
-**Outcome** Run the same merge and live view without a local project
-reader (Decisions 1, 2 and 4). This slice owns the receiver mode, headless
-administration and multiple simultaneous senders.
+Rules:
 
-**Changes for members** Choose a trusted Linux VPS instead of keeping the
-desktop online. Both PCs can report even when nobody is viewing. Pair
-each browser to the VPS for a read-only view. Running works immediately
-with project labels and reported references, even without a plan tree.
-
-- Add an explicit foreground receiver command for a dedicated unprivileged
-  account with its own private home. Document installing and upgrading
-  the packaged build without a checkout or agent harness, checking versions,
-  restart, status, stop and removal. Slice 8 supplies unattended startup.
-  Reuse the instance lock, private identity, database and clean shutdown.
-  Refuse conflicting modes. Start a receiver core with `SectionStore` and the Slice 3
-  merge function instead of `openDataCore`. Never scan checkouts, run Git,
-  require repository credentials, poll T3, start quota readers or open a
-  browser. Exclude inbox, startup, plan text and all general PC settings.
-  Slice 7 adds only a restricted loopback administration page. Allow a
-  stable operator-selected loopback port. Fail on collision without
-  silently switching ports.
-- Require an untagged VPS signed in under the same Tailscale owner as the
-  senders and viewers. Preserve Serve preview and confirmation, login,
-  HTTPS name, proxy target and self-probe checks. Stop setup on a wrong or
-  missing owner, tagged node, Funnel, public exposure or collision. Never
-  retag, change node ownership or replace another service's configuration.
-  Keep both listeners on loopback and out of public proxies.
-- Add an explicit VPS mode for an operator-managed
-  [Serve rule](https://tailscale.com/docs/reference/tailscale-cli/serve).
-  Use a separate VPS schema to validate and persist the external rule.
-  On every start require the inherited systemd listening socket to match
-  the configured privileged port on `127.0.0.1`, distinct from admin.
-  Keep PC rules restricted to ports 30000–32767 in `devices/access.ts`.
-  Preview the exact mapping to that socket while 8443 is free.
-  An administrator rechecks availability and applies only that rule.
-  Confirm and pin the expected owner, name and target after a fresh
-  inspection and successful self-probe.
-  Never adopt an unexplained rule. The receiver only reads status. Recheck
-  on restart and periodically. Denied reads, drift or failed proof close
-  access and streams. On disable, persist the local block immediately and
-  report any outstanding operator cleanup. Never write or retry deleting
-  an external rule. Leave PC behavior unchanged.
-- At setup, explain that other processes on the VPS may also reach tailnet
-  services as its owner. Require acknowledgement and review of outbound
-  restrictions before enabling access. Leave network policy unchanged.
-  Surface node key expiry when known, loss of login and failed reachability
-  checks. Document reauthentication and rechecking owner and Serve before
-  resuming. Never disable key expiry automatically.
-- Until Slice 7, administer the VPS only from a private terminal using
-  authenticated loopback commands. Extend the CLI beyond phone on,
-  off and status to issue or cancel a one-use browser code and list or
-  revoke devices via `Pairing`. Keep its expiry, attempt limits and session
-  invalidation. Print codes only to an interactive terminal. Use
-  separate Slice 2 invitations and commands for sender grants. Only the
-  device listener accepts paired viewers and authenticated reports.
-- Implement Slice 2's explicit receiver project. Confirm a local label
-  and the first sender's origin fingerprint on both ends.
-  Store a random project ID, fresh generation and pinned
-  fingerprint. Each additional sender independently confirms the same
-  fingerprint and passes Slice 2's local registration checks. Bind each
-  grant to both generations, pinned identities and project. Validate on
-  every exchange. Reject label-only matches, duplicate identities and
-  forks. Removing and recreating a project invalidates all old grants.
-- Serialize updates to the combined section and overview. A late
-  rebuild cannot restore revoked rows or
-  overwrite another sender's snapshot. Clear only the removed grant's
-  contributions and recompute joins, counts and coverage. After restart
-  show unknown coverage until fresh evidence arrives from each source.
-- To change receivers, disable old exports locally and revoke previous
-  grants and viewer access at the old receiver when reachable. List the
-  expected senders at the destination before accepting activity, then pair
-  and approve afresh. Never copy secrets or redirect exports.
-  Document offline expiry. Viewer cleanup at the old receiver is manual.
-  Neither a sender nor the new receiver can verify it. Roll back the same way.
-
-**Verify** With three synthetic homes, no repository on the VPS and
-program spies, pair two PC browsers and a phone from a terminal. Check
-forbidden routes, wrong owner, tagged node, proxy drift, code reuse,
-revoked open streams and restart without a login session. Report two
-workers concurrently, then one coordinator on desktop and its exact
-laptop sample in both arrival orders. Expect two workers in the first case
-and one attributed to laptop in the second. Race waits, resets, terminal
-reports, retries and independent disconnects. Revoke one sender mid-send,
-recreate a project and switch receivers both ways. Pause halfway and
-check the missing PC and incomplete count. Simulate node key expiry,
-reauthentication, a rolling upgrade and a shared host with occupied ports
-or Funnel enabled. Test the external rule through confirmation, interrupted
-setup, lost permissions, disable and restart with no Serve writes. Reject
-an unexpected socket, admin target or VPS rule loaded on a PC. Check
-other services stay unchanged.
-Check old credentials fail, unaffected grants survive and standalone
-operation is unchanged.
+- The private receiver binds a fixed IPv4 loopback admin port and verifies
+  systemd's one inherited privileged loopback device socket on every start.
+  Keep commands, viewer sessions and authenticated sender routes separate.
+- Treat the receiver's Tailscale Serve rule as operator-managed. Check the
+  expected owner, certified name, private target and self-probe before access.
+  Recheck at runtime, close streams on failed trust, persist local disable and
+  leave external cleanup to the operator.
+- Give each receiver project a fresh identity and generation, pin its origin
+  fingerprint and name its expected senders. Require fresh consent from each
+  sender and bind its grants to both project generations.
+- Rebuild activity and coverage from the current grants and original report
+  deadlines. Revoke only affected contributions. Restart with unknown
+  coverage and collect fresh reports without reading any local work evidence.
 
 ### Slice 5: Show optional plan summaries on the VPS
 
-- **Status:** in progress
+- **Status:** merged in #309
 - **Merge:** on green
 - **Depends on:** Slice 4
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added an optional summary feed to the private receiver. A project can show
+the default plan and slice keys, their states, the selected source and its
+last successful read while live activity continues independently.
 
-**Outcome** Add a plan and slice tree to a receiver project without a
-checkout, using the existing PC plan reader and VPS grants (Decisions 1
-and 4). This slice owns summary consent, validation and presentation.
+Rules:
 
-**Changes for members** Choose one approved PC per project to supply
-plan status. See the source and last successful read. Keep seeing live work
-when the source sleeps or when sharing plan summaries is off.
-
-- Leave summaries off by default. Repeat Slice 2's disclosure for these
-  fields before separate approval on the source and VPS. Bind permission
-  to one active activity grant and a fresh summary generation. Refuse a
-  competing source. To switch, atomically retire the old generation and
-  clear its data before accepting a newly approved source. Never elect an
-  alternate from traffic or combine partial trees from different senders.
-  Extend Slice 2's authenticated acknowledgement only with that grant's
-  own selection status and summary generation. Never identify another source
-  to a sender.
-- Send a strict versioned snapshot of the selected default plan set.
-  Allow only bounded plan keys and slice IDs, their enumerated states,
-  read time, coverage and an opaque revision of these fields. Never send
-  titles, Markdown, descriptions, branch names, links, logs, repository
-  paths, PR details or worktree versions. Validate references, uniqueness,
-  count, bytes, generation, sequence and times. Respect the listener's
-  64 KiB body limit including envelope. Send summaries separately so an
-  oversize or invalid tree cannot interrupt activity. Reject partial trees.
-- Hold one complete tree in memory. Publish it atomically using a compact
-  shared view keyed by references. Label rows with their keys, omit text,
-  comments and unavailable actions, and attach work only on exact matches.
-  Plan status alone never creates a worker or proves a phase.
-- While enabled, schedule a fresh source read every 20 seconds, bypassing
-  the one-minute snapshot cache. Apply Slice 3's clock checks
-  and expire the tree one minute from the successful source read. Neither
-  activity nor retries renew it. A lost send leaves the deadline intact.
-  On explicit read failure, missing index, withdrawal, expiry or restart,
-  show unavailable or stale coverage and move live rows
-  to project level. A valid empty read clears the tree. On summary revoke
-  from either end, grant loss or reassignment, clear it and reject delayed
-  updates under the old generation. Apply offline revocation as in Slice 2.
-
-**Verify** Exercise different plans on the two PCs, disabled sharing,
-concurrent source offers, reassignment during a send, a lost update followed
-by recovery before expiry, explicit read failure, expiry with continuing
-activity, an unreadable or oversized plan set, a deleted slice and exact
-reattachment after recovery. Check summary-only revocation leaves activity
-intact and project removal clears both. Seed private text in every excluded
-field and inspect wire payloads, logs, storage and browser sections.
+- Record the disclosure version for each end's consent on one active grant. Replace
+  a source by comparing the current generation and issuing a fresh one.
+  Clear the old tree and refuse delayed updates from that generation.
+- Authenticate summary exchanges separately and preserve the activity
+  handshake with older peers. Send a complete bounded tree of keys, states,
+  read time, coverage and its revision. Keep plan text and worktree data local.
+- Read the verified default set from local Git on the source. Keep the tree
+  in memory and expire it from the original read time. A failed read or
+  summary withdrawal leaves activity intact. Grant loss clears both feeds
+  for that grant. Keep an offline withdrawal until the receiver acknowledges it.
+- Attach work and waits only by exact project, plan and slice keys. Show
+  unmatched live activity at project level. Plan status supplies no worker
+  or phase evidence.
 
 ### Slice 6: Manage PC sharing in Settings → Machines
 
@@ -319,103 +241,59 @@ Rules:
 
 ### Slice 7: Manage VPS hosting and plan sources
 
-- **Status:** in progress
+- **Status:** merged in #311
 - **Merge:** on green
 - **Depends on:** Slice 5, Slice 6
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added the private receiver admin page for sender and grant management,
+plan source selection, and separate viewer pairing and removal. Added
+sender-side summary consent and host change guidance to Settings → Machines.
 
-**Outcome** Extend Slice 6's Machines controls with Slice 5's source
-permissions and a restricted VPS admin session (Decisions 4 and 5).
+Rules:
 
-**Changes for members** Manage the headless receiver from a trusted PC
-over SSH. Choose which PC supplies each plan tree or leave summaries off.
-
-- On the VPS, reuse the CLI's sender, grant and separate viewer controls.
-  Link to viewer removal from the sender removal warning.
-  Show summary freshness and affected summaries on removal. Offer one
-  approved PC per project with separate consent on both ends. Show senders
-  only their own selection status. Desktop hosting uses its checkout.
-- Guide host changes and rollback at each installation through Slice 4's
-  fresh approvals and viewer pairing. Show missing sources and only local
-  pending revocations. Prompt for manual viewer cleanup at the old host
-  without claiming success. Never enable a second destination.
-- Allow only the admin page and assets, proof, ticket exchange, session
-  checks, sign-out, Machines and viewer management on VPS loopback for the
-  UI. Authenticate commands separately. No admin rights for paired browsers,
-  phones or senders. Keep exact Host and Origin checks and reject proxy headers.
-- Document an [SSH local forward](https://man.openbsd.org/ssh.1#L) binding
-  `127.0.0.1` at both ends on the same configured port. Verify the SSH host
-  key and require a successful exclusive local bind with
-  [`ExitOnForwardFailure=yes`](https://man.openbsd.org/ssh_config.5#ExitOnForwardFailure)
-  before opening a fresh private browser session. Trust the verified
-  tunnel and bind, never the page alone. On collision, stop and choose
-  a free port at both ends or use the CLI.
-- Before issuing a ticket the authenticated VPS CLI verifies the live
-  receiver's identity, run and port. Display a high-entropy, single-use
-  30-second ticket only in the private terminal. Rate-limit issuance and
-  exchange. Enter it in the masked field for a short-lived, memory-only
-  session bound to that run. Never send the command key to the browser or
-  reuse a PC sign-in. Clear access on sign-out, expiry, restart or lost
-  connection. Require fresh sign-in to reconnect.
-
-**Verify** Repeat Slice 6's access, secret and accessibility checks. Switch
-sources, inspect acknowledgements for peer leaks, interrupt a host change
-and resume with the old host offline. Stub SSH and test wrong keys, busy
-or reused ports, changed runs, expired or replayed tickets, throttling,
-tunnel loss and a preexisting PC sign-in. Check every forbidden route
-directly on both listeners.
+- Serve the restricted owner page on exact IPv4 loopback through an SSH
+  forward verified by the operator. Keep command, viewer, sender and owner
+  authentication separate. Require a free matching local port and bounded
+  SSH keepalives. Use the CLI if the configured local port cannot be freed.
+- Issue terminal-only, rate-limited tickets after command proof of the
+  live receiver. Trade each ticket once within 30 seconds. Keep the owner
+  session in memory for at most ten minutes and end it when its connection
+  closes, the receiver restarts or the owner signs out.
+- Check the reviewed settings revision in each state-changing write and
+  compare the prior generation when changing plan sources. For remote
+  pairing, recheck the revision before dispatch. After the receiver
+  accepts, recheck active relationships and limits before saving locally.
+- Show each sender its own summary status. Require independent source and
+  receiver consent and show the impact of removing grants or sources.
+  Surface pending local removals and separate viewer cleanup when
+  switching hosts.
 
 ### Slice 8: Prepare an isolated systemd service
 
-- **Status:** in progress
+- **Status:** merged in #308
 - **Merge:** on green
 - **Depends on:** Slice 4
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added [systemd units and a staging procedure](../receiver-systemd.md)
+for the packaged private receiver. A disposable Ubuntu check exercises
+socket activation, subprocess descriptor isolation, resource bounds,
+withdrawal and rollback with synthetic senders and viewers. A networkless
+guest test verifies activation and persistent withdrawal across cold boots.
 
-**Outcome** Deliver reusable Linux setup files and a tested installation
-and rollback procedure for Decisions 4 and 6. The units need Slice 4's
-packaged foreground command, admin port and device socket contract.
+Rules:
 
-**Changes for members** Operators can prepare a shared host, check the
-receiver's resource budget and later start it without a login session.
-
-- Supply reviewable systemd service and socket units and repeatable account
-  and directory setup. Stage them disabled. Refuse conflicting users,
-  paths, ports or units. Use a dedicated non-login account with its own
-  private home matching the account database and `HOME`. Run admin commands
-  as that user. Keep code, units and a verified, versioned Node runtime
-  administrator-owned. Follow the [requirements](../../README.md#requirements)
-  without changing global tools. Isolate writable state and keep credentials
-  and private data out of logs, examples and other accounts.
-- Give the account no sudo, Tailscale operator rights or access to other
-  apps' secrets. Have systemd bind the loopback device socket on a dedicated
-  privileged port. Verify unprivileged processes cannot bind it even with
-  the socket closed. Reject unsafe host settings without changing them.
-- On withdrawal, failed activation or restart exhaustion, persistently
-  block both units from starting, stop them and verify no reactivation.
-  The operator removes only the exact recorded mapping and verifies its
-  removal. If cleanup is uncertain, keep the port dedicated and the units
-  blocked pending operator review. Never reset Serve or remove a changed rule.
-- Roll back code and units only. Preserve current private state, including
-  revocations. If incompatible, stay offline until a compatible build or
-  Slice 2's explicit offline reset and fresh pairing. Never restore old grants.
-- Set and verify effective
-  [resource limits](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
-  for CPU, memory and tasks. Bound restarts, state and log growth. Measure
-  idle, startup and peak demand with two synthetic senders, reconnects
-  and concurrent viewers. Record the workload, results, chosen limits and
-  safety margin. Include disk space for upgrades and rollback.
-
-**Verify** On disposable Linux with systemd, test install twice, partial
-failure, missing runtime, occupied ports, permission failures and ineffective
-limits. Exercise boot, crash, restart exhaustion, upgrade, compatible and
-incompatible rollback and removal with the packaged receiver. Check account
-isolation, identity continuity and rejection of revoked credentials.
-With a residual rule and closed socket, test a
-competing unprivileged bind and verify blocked units stay down through
-traffic and reboot. Leave unrelated services and rules intact.
+- Stage both units masked. Run the packaged receiver and admin commands as
+  a dedicated non-login account with its own private home on a bounded
+  filesystem. Keep the versioned runtime, package and units administrator-owned.
+- Check effective CPU, memory and task limits at startup. Keep the device
+  listener on a privileged loopback port that an unprivileged process
+  cannot bind after the socket closes.
+- Persistently block both units and remove socket boot enablement on
+  withdrawal, failed activation or restart exhaustion. Keep the device
+  port reserved until the operator verifies removal of the exact Serve rule.
+- Roll back releases and units while retaining current private state and
+  revocations. Keep an incompatible build offline until a compatible
+  release or an explicit offline reset and fresh pairing.
 
 ## Shared VPS setup
 

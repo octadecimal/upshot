@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { hashSchema } from "../../shared/values.ts";
 import { type AreaContext, Problem, routeWithoutSession } from "../http/index.ts";
 import type { Identity } from "../identity/index.ts";
@@ -7,15 +8,17 @@ import { ownerRoutes } from "./owner.ts";
 import { Receiver } from "./receiver.ts";
 import { Sender } from "./sender.ts";
 import { MachineStore, peerId } from "./state.ts";
+import { readSummary } from "./summary-source.ts";
 import { contact, type Transport } from "./transport.ts";
 import { envelope, label, opening, origin, paths, REPORT_CONSENT, selection } from "./wire.ts";
 
 export { Receiver, Sender, MachineStore, peerId };
+export { activityHealth } from "./sender.ts";
 export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
-export { resetOutstanding } from "./state.ts";
-export { type Transport } from "./transport.ts";
+export { type ReceiverProject, resetOutstanding, revisionOf, SharingConflict, SharingUnavailable, summaryEligible, summarySource } from "./state.ts";
+export { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
 export { originFingerprint, projectFingerprint, registeredProject } from "./projects.ts";
-export { consent, invitation, paths, REPORT_CONSENT } from "./wire.ts";
+export { consent, invitation, label, paths, REPORT_CONSENT } from "./wire.ts";
 
 const project = z.string().min(1).max(4096);
 const revokeId = z.union([hashSchema, z.uuid()]);
@@ -26,6 +29,8 @@ export const admin = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("offer"), receiver: hashSchema, project, fingerprint: hashSchema, consentVersion: z.literal(REPORT_CONSENT) }),
   z.strictObject({ action: z.literal("approve"), grant: z.uuid(), project, consentVersion: z.literal(REPORT_CONSENT) }),
   z.strictObject({ action: z.literal("revoke"), id: revokeId }),
+  z.strictObject({ action: z.literal("summary-enable"), grant: z.uuid(), consentVersion: z.literal(SUMMARY_CONSENT) }),
+  z.strictObject({ action: z.literal("summary-revoke"), grant: z.uuid() }),
 ]);
 
 export const sharingStatus = z.strictObject({
@@ -37,6 +42,7 @@ export const sharingStatus = z.strictObject({
     grants: z.array(z.strictObject({
       id: z.uuid(), sender: selection, receiver: selection.nullable(), revoked: z.boolean(), notify: z.boolean(),
       status: z.string().optional(),
+      summaryConsent: z.boolean().optional(), summaryStatus: z.string().optional(),
     })),
   })),
 });
@@ -60,7 +66,8 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     return { localRoutes, senderRoutes: [] };
   }
   const receiver = new Receiver(store, identity, now);
-  const sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport);
+  const sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,
+    id => readSummary(data.home, id, now));
   data.followMachines?.({ receiver, sender });
   sender.start();
   const refresh = setInterval(() => {
@@ -79,20 +86,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     if (verified === null) throw new Error("Turn on verified, owner-only phone access before using this PC as a machine receiver.");
     return verified;
   }
-  async function authenticated<Result>(execute: (address: string) => Promise<Result>): Promise<Result> {
-    try { return await execute(online()); }
-    catch { throw new Problem(403, "machine-refused", "This machine request could not be authenticated or its scope was refused."); }
-  }
-  const senderRoutes = [
-    routeWithoutSession({
-      method: "POST", path: paths.hello, audience: "machine-sender", access: "machine-proof", body: opening,
-      handle: ({ body }) => authenticated(origin => receiver.start(origin, body)),
-    }),
-    routeWithoutSession({
-      method: "POST", path: paths.exchange, audience: "machine-sender", access: "machine-proof", body: envelope,
-      handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body)),
-    }),
-  ];
+  const senderRoutes = machineSenderRoutes(receiver, online);
   const localRoutes = [routeWithoutSession({
     method: "POST", path: "/api/command/machines", access: "command", body: admin,
     async handle({ body }): Promise<z.infer<typeof adminResult>> {
@@ -108,6 +102,8 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
           case "offer": return { kind: "offer", grant: sender.offer(body.receiver, body.project, body.fingerprint) };
           case "approve": receiver.approve(body.grant, body.project); break;
           case "revoke": sender.revoke(body.id); receiver.refresh(); break;
+          case "summary-enable": sender.summaryConsent(body.grant, true); break;
+          case "summary-revoke": sender.summaryConsent(body.grant, false); break;
           case "status": {
             receiver.refresh();
             const status = store.status();
@@ -123,7 +119,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
                   const status = contact?.status === "consent-required" ? "renew project approval"
                     : receiver.needsUpdate(grant.id) || contact?.status === "update-required" ? "update required"
                     : receiver.paused(grant.id) || contact?.status === "project-unavailable" ? "project unavailable" : undefined;
-                  return { ...grant, status };
+                  return { ...grant, status, summaryStatus: sender.summaryStatus(grant.id) ?? grant.summaryStatus };
                 }),
               };
             });
@@ -138,4 +134,31 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   })];
   localRoutes.push(...ownerRoutes({ store, receiver, sender, identity: peerId(identity.publicKey), online: verifiedAddress, now, demo: false }));
   return { localRoutes, senderRoutes, receiver, sender };
+}
+
+/** Shared by the desktop listener and the receive-only host. */
+export function machineSenderRoutes(receiver: Receiver, online: () => string, changed?: () => void) {
+  async function authenticated<Result>(execute: (address: string) => Promise<Result>, after?: () => void): Promise<Result> {
+    try { return await execute(online()); }
+    catch { throw new Problem(403, "machine-refused", "This machine request could not be authenticated or its scope was refused."); }
+    finally { after?.(); }
+  }
+  return [
+    routeWithoutSession({
+      method: "POST", path: paths.hello, audience: "machine-sender", access: "machine-proof", body: opening,
+      handle: ({ body }) => authenticated(origin => receiver.start(origin, body)),
+    }),
+    routeWithoutSession({
+      method: "POST", path: paths.exchange, audience: "machine-sender", access: "machine-proof", body: envelope,
+      handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body), changed),
+    }),
+    routeWithoutSession({
+      method: "POST", path: paths.summaryHello, audience: "machine-sender", access: "machine-proof", body: opening,
+      handle: ({ body }) => authenticated(origin => receiver.start(origin, body, true)),
+    }),
+    routeWithoutSession({
+      method: "POST", path: paths.summaryExchange, audience: "machine-sender", access: "machine-proof", body: envelope,
+      handle: ({ body }) => authenticated(origin => receiver.exchange(origin, body, true), changed),
+    }),
+  ];
 }

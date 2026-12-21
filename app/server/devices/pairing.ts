@@ -29,19 +29,24 @@ export class Pairing {
   readonly #changed: () => void;
   readonly #active = new Map<string, Active>();
   #state: State = { kind: "idle" };
+  #revision = 0;
+  readonly #codePlace: string;
   #tries = 0;
   #timer: NodeJS.Timeout | undefined;
 
-  constructor(database: Database, now: () => number, changed: () => void) {
+  constructor(database: Database, now: () => number, changed: () => void, codePlace = "your PC") {
     this.#database = database;
     this.#now = now;
     this.#changed = changed;
+    this.#codePlace = codePlace;
   }
 
   get state(): State {
     if (this.#state.kind === "active" && Date.parse(this.#state.expires) <= this.#now()) this.#set({ kind: "expired" });
     return this.#state;
   }
+
+  get revision(): number { return this.#revision; }
 
   issue(): string {
     const code = Array.from(randomBytes(6), (byte) => ALPHABET.charAt(byte % 32)).join("");
@@ -56,6 +61,7 @@ export class Pairing {
   }
 
   #set(state: State): void {
+    this.#revision += 1;
     clearTimeout(this.#timer);
     this.#state = state;
     this.#changed();
@@ -66,11 +72,12 @@ export class Pairing {
     if (state.kind !== "active") throw new Problem(404, "not-found", "This server has nothing at that address.");
     if (!timingSafeEqual(digest(state.code), digest(code))) {
       if (++this.#tries >= 5) this.#set({ kind: "cancelled" });
-      throw new Problem(403, "wrong-code", "That code did not match. Check the code on your PC.");
+      throw new Problem(403, "wrong-code", `That code did not match. Check the code on ${this.#codePlace}.`);
     }
     const token = randomText();
     const now = this.#now();
     this.#state = { kind: "paired", name };
+    this.#revision += 1;
     clearTimeout(this.#timer);
     this.#database.write("devices", (sql) => sql.prepare("INSERT INTO phones VALUES (?,?,?,?,?)")
       .run(randomBytes(32).toString("hex"), digest(token).toString("hex"), name, now, now));

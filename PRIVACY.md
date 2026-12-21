@@ -1,13 +1,16 @@
 # Privacy policy
 
-Last changed: December 20, 2026 (UTC), for Timeline queue reports, Running
+Last changed: December 21, 2026 (UTC), for SSH-forwarded receiver administration,
+local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the
-built plan and routing tools, the local cross-machine activity report,
+built plan and routing tools, the local cross-machine activity report, and
 opt-in machine pairing, project grants, combined dashboard activity,
-local administration in Settings → Machines, and
-feasibility evidence in plan handoffs, review briefs and delivery verification.
+local administration in Settings → Machines, the private VPS receiver,
+its optional systemd setup and optional private plan summaries. It also
+covers feasibility evidence in plan handoffs, review briefs and delivery
+verification.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -560,12 +563,47 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
     the phone next hears from the server. A disconnected phone cannot be wiped remotely.
     Replies already sent keep the device name.
 
+- **Private VPS receiver.** The dedicated receiver account reads Tailscale node
+  and Serve status and probes its own verified HTTPS address. It repeats those
+  checks while private access is enabled. The program never applies or removes
+  the external rule. It keeps the configured ports,
+  pinned owner and Serve target, project labels and fingerprints, expected sender
+  identities, grants and hashed viewer tokens in that account’s private state.
+  Reports and combined activity stay in server memory. Paired browsers receive
+  the combined view using the existing local browser cache and expiry. Viewer
+  codes are available in the authenticated loopback admin page and through
+  private terminal commands. An owner can open the admin page through a verified
+  SSH loopback forward and exchange a terminal-only ticket within 30 seconds.
+  The ticket and browser token are held in memory, with a short session bound to
+  the receiver run and its open connection. The page shows sender names, grant
+  and source status, and viewer names and contact times. It keeps no admin
+  credentials or settings in browser storage, and sends no command key to the
+  browser. This page does not share a session with the PC dashboard or paired
+  viewers. The receiver core does no checkout, plan text, inbox, quota or T3 reads.
+
+- **Private plan summaries.** Separate source and receiver consent applies to
+  one active grant and one source generation per receiver project. The source
+  reads the default plan set from local Git. Its separate authenticated feed
+  carries plan keys, slice IDs, states, read time, coverage and a revision of
+  the allowed fields. The receiver and its paired browsers hold the tree in
+  memory until revocation, replacement, read failure or one minute after the
+  read. Both consent records carry the disclosure version. The source persists
+  a withdrawal until the authenticated receiver acknowledges that revision.
+  Plan text, titles, links, paths, branch names, PR details and worktree
+  versions stay on the source.
+
 ## What reaches a network
 
 These actions may reach a network through your accounts or tools.
 The [live dashboard](#the-live-dashboard) describes optional quota readers
 and phone access. Opt-in machine sharing sends approved data to your
 private receiver as described under [Files on your machine](#files-on-your-machine).
+The optional [systemd setup](docs/receiver-systemd.md) runs the packaged
+receiver under a dedicated account. Its home holds the live state and
+private application log on a bounded filesystem. The units discard
+application stdout and stderr. Systemd records unit lifecycle events.
+Withdrawal and a failed start or restart exhaustion block both units
+locally. Tailscale Serve changes remain operator actions.
 
 1. **Your conversation.** What the agent
    reads while following a skill, such as your request, files, diffs, command

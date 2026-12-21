@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { machineAction, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings, machineSettingsPath } from "../../shared/machines.ts";
+import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { noBody, Problem, route } from "../http/index.ts";
 import { openRegistry } from "../library/index.ts";
 import { PeerProofRefused } from "./channel.ts";
@@ -97,6 +98,11 @@ export function ownerRoutes(services: Services) {
               sender.revoke(body.id, body.revision);
               receiver.refresh();
               break;
+            case "summary-enable":
+            case "summary-revoke":
+              if (demo) throw new Error("This demo does not send plan summaries.");
+              sender.summaryConsent(body.grant, body.action === "summary-enable", body.revision);
+              break;
           }
           return { kind: "ok" };
         } catch (error) {
@@ -131,6 +137,15 @@ function readSettings({ store, receiver, sender, online, identity, now, demo }: 
     const contact = sender.contact(grant.id);
     const report = reports.get(grant.id);
     const project = outbound ? grant.sender : grant.receiver;
+    const permission = grant.summaryPermission;
+    const allowed = permission?.enabled === true;
+    const summary: MachineGrant["summary"] = outbound && !grant.revoked
+      && (permission || (grant.receiver && grant.consentVersion === REPORT_CONSENT)) ? {
+      allowed,
+      status: allowed ? (permission.consentVersion !== SUMMARY_CONSENT ? "consent-required"
+        : sender.summaryStatus(grant.id) ?? "awaiting-selection")
+        : permission && !grant.summaryWithdrawalAcknowledged ? "withdrawal-pending" : "off",
+    } : undefined;
     return {
       id: grant.id, project: project ? names.get(project.id) ?? "Unregistered project" : null,
       fingerprint: grant.sender.fingerprint, notify: grant.notify,
@@ -141,6 +156,7 @@ function readSettings({ store, receiver, sender, online, identity, now, demo }: 
               : grant.receiver ? "approved"
                 : !outbound ? "approve-here" : contact ? "receiver-approval" : "awaiting-contact",
       activity: outbound ? sender.activity(grant.id) : report ? activityHealth(report) : "awaiting-report",
+      ...(summary && { summary }),
     };
   }
 

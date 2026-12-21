@@ -1,0 +1,31 @@
+import { z } from "zod";
+
+import { planStateSchema, sliceStateSchema } from "./plan.ts";
+import { countSchema, hashSchema } from "./values.ts";
+
+export const SUMMARY_CONSENT = 1;
+export const summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Plan text, titles, paths, branches and PR details stay on this PC.";
+export const SUMMARY_LIFETIME = 60_000;
+
+const key = z.string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+const slice = z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,63}$/), state: sliceStateSchema });
+const plan = z.strictObject({ key, state: planStateSchema.nullable(), slices: z.array(slice).max(512) });
+const plans = z.array(plan).max(128).refine(rows =>
+  new Set(rows.map(row => row.key)).size === rows.length
+  && rows.reduce((sum, row) => sum + row.slices.length, 0) <= 512
+  && rows.every(row => new Set(row.slices.map(one => one.id)).size === row.slices.length), "Invalid plan or slice set");
+
+export const summarySnapshot = z.discriminatedUnion("coverage", [
+  z.strictObject({ coverage: z.literal("available"), readAt: countSchema, revision: hashSchema, plans }),
+  z.strictObject({ coverage: z.literal("unavailable"), readAt: countSchema }),
+]);
+export type SummarySnapshot = z.infer<typeof summarySnapshot>;
+
+export const summaryView = z.strictObject({
+  coverage: z.enum(["off", "unavailable", "stale", "available", "consent-required"]),
+  source: z.string().max(64).nullable(),
+  lastRead: countSchema.nullable(),
+  expiresAt: countSchema.nullable(),
+  plans,
+});
+export type SummaryView = z.infer<typeof summaryView>;

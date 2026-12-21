@@ -61,3 +61,6 @@ export function SettingsScreen() {
     </Screen>
   );
 }
+export { MachineCodeCard } from "./machine-forms.tsx";
+export { activity, grants } from "./machines.tsx";
+export { Part } from "./parts.tsx";

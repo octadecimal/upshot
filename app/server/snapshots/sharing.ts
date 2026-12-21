@@ -17,8 +17,19 @@ export function sharedProject(
   project: ProjectSection, machines: MachineActivity, combined: CombinedActivity,
   now: number, read: (grant: string, key: Uint8Array) => LocalActivity,
 ): ProjectSection {
-  const destination = machines.sender.destination();
-  const { localName, sources, reports, key } = machines.receiver.activity(project.id);
+  return projectActivity(project, machines.receiver.activity(project.id), combined, now, { destination: machines.sender.destination(), read });
+}
+
+export function receivedProject(project: ProjectSection, receiver: Pick<Receiver, "activity">, combined: CombinedActivity, now: number): ProjectSection {
+  return projectActivity(project, receiver.activity(project.id, false), combined, now);
+}
+
+function projectActivity(
+  project: ProjectSection, activity: ReturnType<Receiver["activity"]>, combined: CombinedActivity, now: number,
+  desktop?: { destination: ReturnType<Sender["destination"]>; read: (grant: string, key: Uint8Array) => LocalActivity },
+): ProjectSection {
+  const destination = desktop?.destination;
+  const { localName, sources, reports, key } = activity;
   if (!sources.length && destination === undefined) {
     combined.collect([], now, performance.now());
     return project;
@@ -32,11 +43,11 @@ export function sharedProject(
   }));
   const allowed = new Set([LOCAL_ID, ...sources.map(row => row.grant)]);
   combined.forgetRevoked(allowed);
-  const local = key === undefined ? undefined : read(LOCAL_ID, key);
+  const local = key === undefined ? undefined : desktop?.read(LOCAL_ID, key);
   if (local) input.push({ id: LOCAL_ID, name: localName, report: local.report, deadline: Infinity });
 
   const { work, waits } = combined.collect(input, now, tick, null);
-  if (local?.report.readHealth !== "ok") {
+  if (desktop && local?.report.readHealth !== "ok") {
     waits.push(...localWaits(project, now, localName).filter(wait =>
       !waits.some(current => current.machine === localName && current.sliceRef === wait.sliceRef)));
   }
@@ -74,10 +85,15 @@ export function sharedProject(
     return expiresAt > now ? [{ ...row, expiresAt }] : [];
   }), ...active];
   if (project.state === "unavailable") return { ...project, sharing, tasks };
-  const coverage = local && sharing.sources.every(row => row.status === "current")
+  const coverage = !desktop ? (sharing.sources.length > 0 && sharing.sources.every(row => row.status === "current") ? "complete" : "incomplete")
+    : local && sharing.sources.every(row => row.status === "current")
     && (project.activeCount.coverage === "complete" || (project.sources.assignments === "available" && !project.sources.assignmentsReadFailed))
     ? "complete" : project.activeCount.coverage === "complete" && !sources.length ? "complete" : "incomplete";
-  return { ...project, sharing, tasks, activeCount: { coverage, verified: tasks.filter(isRunning).length } };
+  const seen = Math.max(0, ...sharing.sources.map(source => source.lastContact ?? 0));
+  const freshness = input.length > 0 ? (coverage === "complete" ? "available" : "partial") : seen > 0 ? "stale" : "unavailable";
+  return { ...project, sharing, tasks, activeCount: { coverage, verified: tasks.filter(isRunning).length },
+    sources: desktop ? project.sources : { ...project.sources, assignments: freshness,
+      assignmentsObservedAt: seen ? new Date(seen).toISOString() : null } };
 }
 
 /** A project may have local wait evidence before it has a usable sharing key. */

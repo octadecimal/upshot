@@ -1,9 +1,10 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as usePath, A as isRunning, At as Icon, B as cluster, Bt as useNow, C as foldedTask, Ct as isLow, D as waitedFor, Dt as IconButton, E as phaseOf, Et as Button, F as spanOf, Ft as useGeneral, G as useFirstView, Gt as useProjects, Ht as useOverview, I as timeOf$1, It as useInbox, J as ConnectionStatus, K as ConnectionButton, Kt as useQuota, L as openQuestions, Lt as useIsConnected, M as lastNote, Mt as useConnection, N as modelName, Nt as useDataTime, O as DAY, Ot as buttonClass, P as providerOf, Q as useParameters, R as waitingLabel, Rt as useIsDemo, S as workIn, Sn as installWorker, St as StageMark, T as isLongWait, Tt as Field, U as Screen, Ut as useProgress, V as milestonesIn, Vt as useOldProjects, W as ProjectFilter, Wt as useProject, X as linkTo, Y as PARENTS, Yt as ConnectionProblem, Z as useIsPhone, _ as isInside, _t as Sheet, a as post, an as describeReaderProblem, at as longDuration, b as timelineOf, bt as ProviderMark, c as panned, ct as Tab, d as zoomedTo, dn as closeRequestSchema, dt as ErrorState, f as rightNow, fn as dismissRequestSchema, ft as Loading, g as isAtWork, gn as findVersion, gt as Dialog, h as flatSlices, hn as replySchema, ht as Popover, i as isSame, in as bindingWindow, it as clockTime, j as isSession, k as MINUTE$1, kt as iconButtonClass, l as ticksIn, ln as windowName, lt as Tabs, m as earliestIn, mn as replyBodySchema, mt as SaveStatus, nt as startSignIn, o as sendWords, on as poolState, ot as shortDuration, p as activeSlices, pn as hasNoResult, q as ConnectionSheet, qt as useServer, r as needsYou, s as concurrencyIn, st as Choice, tt as SignInGate, u as windowOf, un as CLOSED_BY_PERSON, ut as EmptyState, v as previewLanes, vt as LiveDot, w as showsTasks, wt as providerName, x as viewOf, xn as PAGE, xt as ReplyMark, y as runningNow, yt as Meter, zt as useLastContact } from "./base.js";
-import { n as require_react, t as require_client } from "./react-dom.js";
+import { $ as Popover, A as useIsConnected, At as isInside, B as useServer, Bt as phaseOf, Cn as describeReaderProblem, Ct as windowOf, Dn as windowName, Dt as earliestIn, E as useDataTime, F as useOverview, Fn as findVersion, Ft as workIn, G as Choice, Gt as isSession, H as clockTime, Hn as installWorker, Ht as DAY, I as useProgress, It as foldedTask, J as EmptyState, Jt as providerOf, K as Tab, Kt as lastNote, L as useProject, Lt as showsTasks, M as useLastContact, Mt as runningNow, N as useNow, Nt as timelineOf, O as useGeneral, Ot as flatSlices, P as useOldProjects, Pt as viewOf, Q as SaveStatus, Qt as waitingLabel, R as useProjects, Rt as isLongWait, S as startSignIn, Sn as bindingWindow, St as ticksIn, T as useConnection, Tt as rightNow, U as longDuration, Ut as MINUTE, Vn as PAGE, Vt as waitedFor, W as shortDuration, Wt as isRunning, X as Loading, Xt as timeOf, Y as ErrorState, Yt as spanOf, Zt as openQuestions, _ as useParameters, an as hasNoResult, at as ReplyMark, b as SignInGate, bt as concurrencyIn, c as Screen, ct as providerName, d as ConnectionButton, dt as Button, en as cluster, et as Dialog, f as ConnectionSheet, ft as IconButton, g as useIsPhone, gt as ConnectionProblem, h as linkTo, ht as Icon, i as sendWords, in as dismissRequestSchema, it as ProviderMark, j as useIsDemo, jt as previewLanes, k as useInbox, kt as isAtWork, l as ProjectFilter, m as PARENTS, mt as iconButtonClass, n as isSame, nn as CLOSED_BY_PERSON, nt as LiveDot, on as replyBodySchema, ot as StageMark, p as ConnectionStatus, pt as buttonClass, q as Tabs, qt as modelName, r as post, rn as closeRequestSchema, rt as Meter, sn as replySchema, st as isLow, t as needsYou, tn as milestonesIn, tt as Sheet, u as useFirstView, ut as Field, v as usePath, wn as poolState, wt as zoomedTo, xt as panned, yt as taskMachineLabel, z as useQuota, zt as phaseDuration } from "./base.js";
+import { r as require_react, t as require_client } from "./react-dom.js";
 import { a as Navigate, c as useLocation, d as Action, i as useSearchParams, l as useNavigate, n as ScrollRestoration, o as Outlet, r as createBrowserRouter, s as RouterProvider, t as Link, u as useNavigationType } from "./router.js";
-import { a as BoardScreen, i as GraphScreen, n as PlansScreen, o as PlanScreen, r as ListScreen, s as InsightsScreen, t as SettingsScreen } from "./plans.js";
-import { S as uuid, h as object, i as useHookstate, n as require_jsx_runtime, r as hookstate, s as array, u as int, v as string } from "./vendor.js";
+import { a as ReceiverAdmin, i as useCachedTime, n as RunningScreen, o as SettingsScreen, r as RunningTabs, t as RunningPanel } from "./settings.js";
+import { a as PlanScreen, i as BoardScreen, n as ListScreen, o as InsightsScreen, r as GraphScreen, t as PlansScreen } from "./plans.js";
+import { S as uuid, h as object, i as require_jsx_runtime, n as hookstate, r as useHookstate, s as array, u as int, v as string } from "./vendor.js";
 // client/needs-you/parts.tsx
 var import_client = require_client();
 var import_react = __toESM(require_react(), 1);
@@ -18,7 +19,7 @@ var HERE = PAGE.isPhoneListener ? {
 function agentName(provider) {
 	return provider === "other" ? "The agent" : providerName(provider);
 }
-function placeOf$2({ projectId, plan, sliceRef }, projects) {
+function placeOf({ projectId, plan, sliceRef }, projects) {
 	const project = projects.find(({ id }) => id === projectId);
 	const section = project?.state === "available" ? project : null;
 	const slice = section?.slices.find(({ ref }) => ref === sliceRef) ?? null;
@@ -750,7 +751,7 @@ function useNeeds({ questions, plans, chat }, projects, linkOf) {
 			to: linkOf(question),
 			text,
 			time: age < 6e4 ? "now" : shortDuration(age),
-			where: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(ProviderMark, { provider }), import_jsx_runtime.jsx(Where, { place: placeOf$2(question, projects) })] })
+			where: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(ProviderMark, { provider }), import_jsx_runtime.jsx(Where, { place: placeOf(question, projects) })] })
 		};
 		if (answerIn === "chat") return {
 			...common,
@@ -780,7 +781,7 @@ function useNeeds({ questions, plans, chat }, projects, linkOf) {
 			plan,
 			worktree: source.kind === "worktree" ? source.id : null
 		});
-		const { project } = placeOf$2({
+		const { project } = placeOf({
 			projectId,
 			plan: null,
 			sliceRef: null
@@ -831,7 +832,7 @@ var DOTS = {
 	plan: "border-sky",
 	chat: "border-dim"
 };
-function Group$2({ title, count, children }) {
+function Group$1({ title, count, children }) {
 	return import_jsx_runtime.jsxs("section", {
 		className: "mt-5",
 		children: [import_jsx_runtime.jsxs("h2", {
@@ -848,7 +849,7 @@ function Group$2({ title, count, children }) {
 	});
 }
 function NeedCards({ needs: all, projects }) {
-	return useNeeds(all, projects, questionLink).map(({ title, needs }) => import_jsx_runtime.jsx(Group$2, {
+	return useNeeds(all, projects, questionLink).map(({ title, needs }) => import_jsx_runtime.jsx(Group$1, {
 		count: needs.length,
 		title,
 		children: import_jsx_runtime.jsx("ul", {
@@ -955,7 +956,7 @@ function ReplyRows({ listed, projects, selected = null, linkOf = questionLink })
 			const { title } = replyText(reply);
 			const isStuck = hasNoResult(reply, now);
 			const about = target.kind === "paragraph" ? `On: ${target.excerpt}` : `You: ${title}`;
-			const place = question !== null ? placeOf$2(question, projects) : target.kind === "paragraph" ? placeOf$2({
+			const place = question !== null ? placeOf(question, projects) : target.kind === "paragraph" ? placeOf({
 				...target,
 				sliceRef: null
 			}, projects) : null;
@@ -1358,7 +1359,7 @@ function ChatOnly({ question: { provider } }) {
 var STATES = {
 	proposed: ["planning", "Proposed"],
 	authorized: ["not-started", "Ready to start"],
-	"in progress": ["implementation", "In progress"],
+	"in progress": ["unknown", "In progress"],
 	merged: ["merged", "Merged"],
 	"not kept": ["not-started", "Not kept"],
 	superseded: ["not-started", "Superseded"]
@@ -1538,7 +1539,7 @@ function Desk({ path, inbox, projects }) {
 						projects,
 						selected
 					}),
-					path === "/needs-you" && waiting === 0 ? import_jsx_runtime.jsx(Nothing$1, { children: "No agent waits for you, and you have read every proposed plan." }) : null,
+					path === "/needs-you" && waiting === 0 ? import_jsx_runtime.jsx(Nothing, { children: "No agent waits for you, and you have read every proposed plan." }) : null,
 					path !== "/needs-you" && replied.length > 0 ? import_jsx_runtime.jsx(RowGroup, {
 						title: "Replied",
 						children: import_jsx_runtime.jsx(ReplyRows, {
@@ -1548,7 +1549,7 @@ function Desk({ path, inbox, projects }) {
 							selected
 						})
 					}) : null,
-					path === "/replies" && replied.length === 0 ? import_jsx_runtime.jsx(Nothing$1, { children: "What you answer or comment is listed here, with what became of it." }) : null
+					path === "/replies" && replied.length === 0 ? import_jsx_runtime.jsx(Nothing, { children: "What you answer or comment is listed here, with what became of it." }) : null
 				]
 			}), question === void 0 ? import_jsx_runtime.jsx("div", {
 				className: "col-span-2 compact:col-span-1",
@@ -1569,7 +1570,7 @@ function Desk({ path, inbox, projects }) {
 		})
 	});
 }
-function Nothing$1({ children }) {
+function Nothing({ children }) {
 	return import_jsx_runtime.jsx("p", {
 		className: "border-t border-edge p-3.5 text-sub",
 		children
@@ -1584,7 +1585,7 @@ function Count$1({ children }) {
 function Detail$1({ question, inbox, projects }) {
 	const formId = import_react.useId();
 	const answer = useAnswer(question, inbox.replies);
-	const place = placeOf$2(question, projects);
+	const place = placeOf(question, projects);
 	const presence = agentPresence(question, place.section ?? void 0);
 	const props = {
 		formId,
@@ -1699,11 +1700,11 @@ function NeedsYouOnPhone({ inbox, projects }) {
 				needs,
 				projects
 			}),
-			import_jsx_runtime.jsx(Group$2, {
+			import_jsx_runtime.jsx(Group$1, {
 				title: "At a glance",
 				children: import_jsx_runtime.jsx(Glance, {})
 			}),
-			replied.length === 0 ? null : import_jsx_runtime.jsxs(Group$2, {
+			replied.length === 0 ? null : import_jsx_runtime.jsxs(Group$1, {
 				title: "Your replies",
 				children: [import_jsx_runtime.jsx(ReplyRows, {
 					listed: replied.slice(0, 3),
@@ -1741,7 +1742,7 @@ function QuestionOnPhone({ inbox, projects }) {
 function OneQuestion({ question, replies, projects }) {
 	const formId = import_react.useId();
 	const answer = useAnswer(question, replies);
-	const place = placeOf$2(question, projects);
+	const place = placeOf(question, projects);
 	const presence = agentPresence(question, place.section ?? void 0);
 	const props = {
 		formId,
@@ -2182,7 +2183,7 @@ function Providers({ pools, providers }) {
 		]
 	});
 }
-var names$1 = new Intl.ListFormat("en");
+var names = new Intl.ListFormat("en");
 function nameOf(pool) {
 	return fullPoolName(pool, providerName(pool.provider));
 }
@@ -2193,7 +2194,7 @@ function Summary({ pools }) {
 		className: "text-sub phone:text-[0.9375rem]",
 		children: [empty.length > 0 ? import_jsx_runtime.jsxs("b", {
 			className: "text-rose",
-			children: [names$1.format(empty.map(nameOf)), " can't run tasks."]
+			children: [names.format(empty.map(nameOf)), " can't run tasks."]
 		}) : pools.length > 0 && isCertain ? "Every pool can run tasks." : uncertain, lowest === null ? null : ` Lowest usable: ${nameOf(lowest.pool)} at ${amount(lowest.left, limitOf(lowest.pool).window)}.`]
 	});
 }
@@ -2335,462 +2336,6 @@ function colorOf(window, remaining) {
 	if (remaining === 0) return "text-rose";
 	return isShare(window) && isLow(remaining) ? "text-amber" : "text-ink";
 }
-// client/running/tasks.ts
-function runningWork({ listed, projects, inbox, projectId }) {
-	const isWanted = ({ id }) => projectId === null || id === projectId;
-	const available = projects.filter((project) => project.state === "available").filter(isWanted);
-	const waits = inbox === null ? new Map() : waitsOf(inbox, projects);
-	const all = available.map((project) => workOf(project, waits));
-	const work = all.flatMap((one) => one.work);
-	const active = work.filter(({ wait }) => wait === null).sort((a, b) => timeOf(a.task?.startedAt) - timeOf(b.task?.startedAt));
-	return {
-		quiet: active.filter(({ task }) => task?.quietSince != null).sort((a, b) => timeOf(a.task?.quietSince) - timeOf(b.task?.quietSince)),
-		running: active.filter(({ task }) => task?.quietSince == null),
-		waiting: work.filter(({ wait }) => wait !== null).sort((a, b) => orderOf(a.wait) - orderOf(b.wait) || timeOf(a.wait?.question.askedAt) - timeOf(b.wait?.question.askedAt)),
-		unconfirmed: all.reduce((sum, one) => sum + one.unconfirmed, 0),
-		gaps: listed.filter(isWanted).flatMap(({ id, name }) => {
-			const project = available.find((one) => one.id === id);
-			return project?.activeCount.coverage === "complete" ? [] : [{
-				id,
-				name,
-				isRead: project !== void 0
-			}];
-		})
-	};
-}
-var WAIT_ORDER = [
-	"you",
-	"agent",
-	"chat"
-];
-function orderOf(wait) {
-	return wait === null ? WAIT_ORDER.length : WAIT_ORDER.indexOf(wait.on);
-}
-function waitsOf(inbox, projects) {
-	const { questions, chat } = needsYou(inbox, projects);
-	const waits = inbox.questions.filter(({ state }) => state === "open").map((question) => {
-		if (chat.includes(question)) return {
-			question,
-			on: "chat"
-		};
-		return {
-			question,
-			on: questions.includes(question) ? "you" : "agent"
-		};
-	});
-	return new Map(waits.sort((a, b) => orderOf(b) - orderOf(a) || timeOf(b.question.askedAt) - timeOf(a.question.askedAt)).flatMap((wait) => wait.question.sliceRef === null ? [] : [[placeOf$1(wait.question.projectId, wait.question.sliceRef), wait]]));
-}
-function workOf(project, waits) {
-	const { id, name, tasks, slices, plans } = project;
-	const running = tasks.filter(isRunning);
-	const describe = (key, task, sliceRef, runs) => {
-		const slice = slices.find(({ ref }) => ref === sliceRef) ?? null;
-		const isShared = sliceRef !== null && running.filter((one) => one.sliceRef === sliceRef).length > 1;
-		return {
-			key: `${id} ${key}`,
-			project: {
-				id,
-				name
-			},
-			task,
-			isRunning: runs,
-			slice,
-			title: (isShared ? task?.title : slice?.title) ?? task?.title ?? "",
-			planTitle: plans.find((plan) => plan.name === slice?.plan)?.title ?? null,
-			wait: sliceRef === null ? null : waits.get(placeOf$1(id, sliceRef)) ?? null
-		};
-	};
-	const busy = new Set(running.map(({ sliceRef }) => sliceRef));
-	const paused = slices.filter(({ ref, state }) => !busy.has(ref) && state !== "merged" && waits.has(placeOf$1(id, ref)));
-	return {
-		work: [...running.map((task) => describe(`task ${task.id}`, task, task.sliceRef, true)), ...paused.map(({ ref }) => describe(`slice ${ref}`, lastTask(tasks, ref), ref, false))],
-		unconfirmed: tasks.filter((task) => task.active && !isRunning(task) && !paused.some(({ ref }) => ref === task.sliceRef)).length
-	};
-}
-function lastTask(tasks, sliceRef) {
-	return tasks.filter((task) => task.sliceRef === sliceRef).sort((a, b) => timeOf(b.startedAt) - timeOf(a.startedAt))[0] ?? null;
-}
-function placeOf$1(projectId, sliceRef) {
-	return `${projectId} ${sliceRef}`;
-}
-function timeOf(time) {
-	return time == null ? 0 : Date.parse(time);
-}
-function providerOfWork({ task, wait }) {
-	return task === null ? wait?.question.provider ?? "other" : providerOf(task);
-}
-// client/running/rows.tsx
-var MINUTE = 6e4;
-var STAGES = {
-	Planning: "planning",
-	Implementation: "implementation",
-	Review: "review"
-};
-var WAITS = {
-	you: "Answer",
-	agent: "Reply sent",
-	chat: "In chat"
-};
-function useTimes() {
-	const now = useNow();
-	const until = useDataTime();
-	const isAway = useConnection() === "unreachable";
-	const clock = (time) => clockTime(Date.parse(time), now);
-	return {
-		clock,
-		ago: (time) => {
-			if (isAway) return `at ${clock(time)}`;
-			return now - Date.parse(time) < MINUTE ? "just now" : `${longDuration(now - Date.parse(time))} ago`;
-		},
-		lasting: (time) => {
-			if (isAway) return `since ${clock(time)}`;
-			return until - Date.parse(time) < MINUTE ? "<1m" : longDuration(until - Date.parse(time));
-		}
-	};
-}
-function useAddress({ project, slice, wait }) {
-	const isPhone = useIsPhone();
-	if (wait?.on === "you") return linkTo("/question", {
-		project: project.id,
-		question: wait.question.id
-	});
-	if (slice === null) return null;
-	return isPhone ? linkTo("/slice", {
-		project: project.id,
-		slice: slice.ref
-	}) : linkTo("/timeline", {
-		project: project.id,
-		plan: slice.plan,
-		slice: slice.ref
-	});
-}
-function Row$1({ work, className, children }) {
-	const address = useAddress(work);
-	return address === null ? import_jsx_runtime.jsx("div", {
-		className,
-		children
-	}) : import_jsx_runtime.jsx(Link, {
-		className: `${className} -outline-offset-2 hover:bg-hover`,
-		to: address,
-		children
-	});
-}
-function placeOf({ project, planTitle, slice, task }) {
-	if (slice !== null) return `${project.name} · ${planTitle ?? slice.plan} #${slice.id}`;
-	return task?.sliceRef == null ? project.name : `${project.name} · ${task.sliceRef}`;
-}
-function QuietCard({ work }) {
-	const { ago, lasting, clock } = useTimes();
-	const { task, title } = work;
-	if (task?.quietSince == null) return null;
-	const silence = lasting(task.quietSince);
-	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsxs(Row$1, {
-		className: "relative block overflow-hidden rounded-2xl border border-edge bg-surface p-3.5 pl-4.75",
-		work,
-		children: [
-			import_jsx_runtime.jsx("span", {
-				"aria-hidden": "true",
-				className: "absolute inset-y-0 left-0 hatched w-1.25 bg-amber/20"
-			}),
-			import_jsx_runtime.jsxs("span", {
-				className: "flex items-center gap-1.5 text-compact text-sub",
-				children: [
-					import_jsx_runtime.jsx(ProviderMark, { provider: providerOfWork(work) }),
-					import_jsx_runtime.jsxs("span", {
-						className: "min-w-0 flex-1",
-						children: [
-							placeOf(work),
-							" · ",
-							task.role
-						]
-					}),
-					task.startedAt === null ? null : import_jsx_runtime.jsx("span", {
-						className: "flex-none font-mono font-semibold text-amber",
-						children: lasting(task.startedAt)
-					})
-				]
-			}),
-			import_jsx_runtime.jsx("b", {
-				className: "mt-1.5 block text-base font-semibold",
-				children: title
-			}),
-			import_jsx_runtime.jsxs("span", {
-				className: "mt-2 block text-compact text-sub",
-				children: [
-					"No checkpoint ",
-					silence.startsWith("since") ? silence : `for ${silence}`,
-					".",
-					" ",
-					task.note === null ? `The last report came ${ago(task.quietSince)}.` : `Last: “${task.note}” at ${clock(task.noteAt ?? task.quietSince)}.`,
-					" It may be stuck."
-				]
-			})
-		]
-	}) });
-}
-function WorkRow({ work }) {
-	const { ago, lasting } = useTimes();
-	const { task, title, isRunning, wait } = work;
-	const since = wait === null ? task?.startedAt ?? null : wait.question.askedAt;
-	const role = task === null ? null : isRunning ? task.role : `${task.role} ended${task.endedAt === null ? "" : ` ${ago(task.endedAt)}`}`;
-	return import_jsx_runtime.jsx("li", {
-		className: "border-hair not-first:border-t",
-		children: import_jsx_runtime.jsxs(Row$1, {
-			className: "flex min-h-14 items-center gap-2.75 py-2.75 pr-3 pl-3.5",
-			work,
-			children: [
-				import_jsx_runtime.jsx("span", {
-					className: "grid w-5 flex-none place-items-center",
-					children: wait === null ? import_jsx_runtime.jsx(RoleMark, { role: task?.role ?? "Session" }) : import_jsx_runtime.jsx(StageMark, { stage: "waiting" })
-				}),
-				import_jsx_runtime.jsxs("span", {
-					className: "flex min-w-0 flex-1 flex-col gap-0.5",
-					children: [
-						import_jsx_runtime.jsx("b", {
-							className: "line-clamp-2 text-sm font-semibold phone:text-[0.9375rem]",
-							children: title
-						}),
-						import_jsx_runtime.jsxs("span", {
-							className: "text-compact text-sub",
-							children: [
-								import_jsx_runtime.jsx(ProviderMark, { provider: providerOfWork(work) }),
-								" ",
-								placeOf(work),
-								role === null ? null : ` · ${role}`
-							]
-						}),
-						isRunning && task !== null ? import_jsx_runtime.jsx(Checkpoint$1, {
-							ago,
-							task
-						}) : null
-					]
-				}),
-				import_jsx_runtime.jsxs("span", {
-					className: "flex flex-none flex-col items-end gap-0.5 text-right text-compact font-semibold",
-					children: [wait === null ? null : import_jsx_runtime.jsx("span", {
-						className: wait.on === "you" ? "text-amber" : "text-sub",
-						children: WAITS[wait.on]
-					}), import_jsx_runtime.jsx("span", {
-						className: `font-mono ${wait === null ? "text-sub" : "text-dim"}`,
-						children: since === null ? "–" : lasting(since)
-					})]
-				})
-			]
-		})
-	});
-}
-function RoleMark({ role }) {
-	return role === "Session" ? import_jsx_runtime.jsx(LiveDot, {}) : import_jsx_runtime.jsx(StageMark, { stage: STAGES[role] });
-}
-function Checkpoint$1({ task: { note, noteAt, reportedAt }, ago }) {
-	const at = note === null ? reportedAt : noteAt ?? reportedAt;
-	const time = at === null ? null : ago(at);
-	let text;
-	if (note === null) text = time === null ? "No checkpoint yet" : `No checkpoint yet, last report ${time}`;
-	else text = time === null ? note : `${time.charAt(0).toUpperCase()}${time.slice(1)}: ${note}`;
-	return import_jsx_runtime.jsx("span", {
-		className: "line-clamp-3 text-compact text-dim",
-		children: text
-	});
-}
-function PanelRow({ work }) {
-	const { lasting } = useTimes();
-	const { task, title, wait, project } = work;
-	const since = wait?.question.askedAt ?? task?.quietSince ?? task?.startedAt ?? null;
-	const state = wait !== null ? "waits" : task?.quietSince != null ? "quiet" : null;
-	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsxs(Row$1, {
-		className: "flex min-h-7.5 items-center gap-2 rounded-lg border border-edge bg-panel px-2 py-1",
-		work,
-		children: [
-			import_jsx_runtime.jsx(ProviderMark, { provider: providerOfWork(work) }),
-			import_jsx_runtime.jsxs("span", {
-				className: "min-w-0 flex-1 truncate text-ink",
-				title,
-				children: [import_jsx_runtime.jsxs("span", {
-					className: "sr-only",
-					children: [project.name, ": "]
-				}), title]
-			}),
-			import_jsx_runtime.jsxs("span", {
-				className: `flex-none font-mono text-2xs font-medium ${state === null ? "text-sub" : "text-amber"}`,
-				children: [state === null ? null : `${state} `, since === null ? "–" : lasting(since)]
-			})
-		]
-	}) });
-}
-// client/running/index.tsx
-function useWork(projectId) {
-	return runningWork({
-		listed: useOverview()?.data.projects ?? [],
-		projects: useProjects(),
-		inbox: useInbox()?.data ?? null,
-		projectId
-	});
-}
-function useOld(projectId) {
-	return useOldProjects().filter(({ id }) => projectId === null || id === projectId);
-}
-function useIsComplete({ gaps, unconfirmed }, projectId) {
-	return useOld(projectId).length === 0 && gaps.length === 0 && unconfirmed === 0;
-}
-function RunningScreen() {
-	const overview = useOverview();
-	const isPhone = useIsPhone();
-	const { project } = useParameters();
-	const work = useWork(project);
-	const isCertain = useIsComplete(work, project);
-	const isAway = useConnection() === "unreachable";
-	const time = clockTime(useDataTime(), useNow());
-	const countOf = (id) => (id === null ? overview?.data : overview?.data.projects.find((one) => one.id === id))?.activeCount.verified ?? 0;
-	const { quiet, running, waiting } = work;
-	return import_jsx_runtime.jsxs(Screen, {
-		title: "Running",
-		top: isPhone ? import_jsx_runtime.jsx(RunningTabs, { current: "/running" }) : null,
-		children: [isPhone ? import_jsx_runtime.jsx(ProjectFilter, {
-			countOf,
-			path: "/running"
-		}) : null, import_jsx_runtime.jsxs("div", {
-			className: "max-w-3xl",
-			children: [
-				quiet.length + running.length + waiting.length === 0 ? import_jsx_runtime.jsx("div", {
-					className: "mt-4",
-					children: import_jsx_runtime.jsx(Nothing, {
-						hasProjects: overview?.data.projects.length !== 0,
-						isCertain,
-						since: isAway ? time : null
-					})
-				}) : null,
-				quiet.length === 0 ? null : import_jsx_runtime.jsx(Group$1, {
-					count: quiet.length,
-					title: "Quiet too long",
-					children: import_jsx_runtime.jsx("ul", {
-						className: "flex flex-col gap-2.5",
-						children: quiet.map((one) => import_jsx_runtime.jsx(QuietCard, { work: one }, one.key))
-					})
-				}),
-				running.length === 0 ? null : import_jsx_runtime.jsx(Group$1, {
-					count: running.length,
-					title: isAway ? `Running at ${time}` : "Running",
-					children: import_jsx_runtime.jsx(List, { children: running.map((one) => import_jsx_runtime.jsx(WorkRow, { work: one }, one.key)) })
-				}),
-				waiting.length === 0 ? null : import_jsx_runtime.jsx(Group$1, {
-					count: waiting.length,
-					title: "Waiting",
-					children: import_jsx_runtime.jsx(List, { children: waiting.map((one) => import_jsx_runtime.jsx(WorkRow, { work: one }, one.key)) })
-				}),
-				import_jsx_runtime.jsx(Missing$1, {
-					projectId: project,
-					work
-				})
-			]
-		})]
-	});
-}
-function Group$1({ title, count, children }) {
-	return import_jsx_runtime.jsxs("section", { children: [import_jsx_runtime.jsxs("h2", {
-		className: "label mt-5 mb-2",
-		children: [
-			title,
-			" ",
-			import_jsx_runtime.jsx("b", {
-				className: "text-sub",
-				children: count
-			})
-		]
-	}), children] });
-}
-function List({ children }) {
-	return import_jsx_runtime.jsx("ul", {
-		className: "overflow-hidden rounded-2xl border border-edge bg-surface",
-		children
-	});
-}
-function Nothing({ hasProjects, isCertain, since }) {
-	if (!hasProjects) return import_jsx_runtime.jsx(EmptyState, {
-		icon: "pulse",
-		title: "No projects yet",
-		children: "The tasks of your projects will be listed here once a project is on the dashboard."
-	});
-	return isCertain ? import_jsx_runtime.jsx(EmptyState, {
-		icon: "pulse",
-		title: since === null ? "Nothing is running" : `Nothing ran at ${since}`,
-		children: "A task is listed here from its start to its end, with its last checkpoint."
-	}) : import_jsx_runtime.jsx(EmptyState, {
-		icon: "pulse",
-		title: "No running task is known",
-		children: "Some tasks may be missing here, for the reason below."
-	});
-}
-var names = new Intl.ListFormat("en");
-function Missing$1({ work: { gaps, unconfirmed }, projectId }) {
-	const old = useOld(projectId);
-	const now = useNow();
-	const namesOf = (isRead) => names.format(gaps.filter((gap) => gap.isRead === isRead).map(({ name }) => name));
-	const partly = namesOf(true);
-	const unread = namesOf(false);
-	return import_jsx_runtime.jsxs("div", {
-		className: "mt-4 flex flex-col gap-1.5 text-compact text-sub empty:hidden",
-		children: [
-			old.map(({ id, name, since }) => import_jsx_runtime.jsxs("p", { children: [
-				import_jsx_runtime.jsx("b", {
-					className: "text-amber",
-					children: "Old data:"
-				}),
-				" ",
-				name,
-				" could not be read again. Its tasks are as of ",
-				clockTime(Date.parse(since), now),
-				"."
-			] }, id)),
-			unread === "" ? null : import_jsx_runtime.jsxs("p", { children: [
-				import_jsx_runtime.jsx("b", {
-					className: "text-amber",
-					children: "Not read:"
-				}),
-				" ",
-				unread,
-				". Tasks there are missing from this list."
-			] }),
-			partly === "" ? null : import_jsx_runtime.jsxs("p", { children: [
-				"This list may be incomplete: not every task report of ",
-				partly,
-				" could be read."
-			] }),
-			unconfirmed === 0 ? null : import_jsx_runtime.jsx("p", { children: unconfirmed === 1 ? "1 more task began and has not reported for an hour or more. It may have ended." : `${String(unconfirmed)} more tasks began and have not reported for an hour or more. They may have ended.` })
-		]
-	});
-}
-function RunningTabs({ current }) {
-	const { project } = useParameters();
-	return import_jsx_runtime.jsxs(Tabs, {
-		label: "Running work",
-		children: [import_jsx_runtime.jsx(Tab, {
-			isCurrent: current === "/running",
-			to: linkTo("/running", { project }),
-			children: "Now"
-		}), import_jsx_runtime.jsx(Tab, {
-			isCurrent: current === "/timeline",
-			to: linkTo("/timeline", { project }),
-			children: "Timeline"
-		})]
-	});
-}
-function RunningPanel() {
-	const work = useWork(null);
-	const isCertain = useIsComplete(work, null);
-	const rows = [
-		...work.quiet,
-		...work.running,
-		...work.waiting.filter(({ isRunning }) => isRunning)
-	];
-	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [rows.length === 0 ? import_jsx_runtime.jsx("p", { children: isCertain ? "Nothing is running." : "No running task is known." }) : import_jsx_runtime.jsx("ul", {
-		className: "flex flex-col gap-1.5",
-		children: rows.map((one) => import_jsx_runtime.jsx(PanelRow, { work: one }, one.key))
-	}), import_jsx_runtime.jsx(Missing$1, {
-		projectId: null,
-		work
-	})] });
-}
 // client/timeline/moving.tsx
 var Moving = class {
 	#origin;
@@ -2812,7 +2357,7 @@ var Moving = class {
 		for (const listener of this.#listeners) listener();
 	}
 	minute(time) {
-		return (time - this.#origin) / MINUTE$1;
+		return (time - this.#origin) / MINUTE;
 	}
 };
 var MovingContext = import_react.createContext(null);
@@ -2842,7 +2387,7 @@ function MovingWindow({ choice, starts, className = "", ref, children }) {
 	const { from, to } = moment.window;
 	const style = {
 		"--from": moving.minute(from),
-		"--span": (to - from) / MINUTE$1,
+		"--span": (to - from) / MINUTE,
 		"--now": moving.minute(now),
 		"--data": moving.minute(at)
 	};
@@ -2945,7 +2490,7 @@ function wasSelectedHere(state) {
 }
 // client/timeline/words.ts
 function offsetIn(zone) {
-	return zone === "utc" ? () => 0 : (time) => -new Date(time).getTimezoneOffset() * MINUTE$1;
+	return zone === "utc" ? () => 0 : (time) => -new Date(time).getTimezoneOffset() * MINUTE;
 }
 var DAYS = [
 	"Sun",
@@ -2991,34 +2536,57 @@ function duration(milliseconds) {
 }
 function windowWords({ from, to, isLive }, now, zone) {
 	const end = isLive ? now : to;
-	const withSeconds = end - from < 5 * MINUTE$1;
+	const withSeconds = end - from < 5 * MINUTE;
 	if (day(from, zone) !== day(end, zone)) return `${moment(from, zone, withSeconds)} – ${moment(end, zone, withSeconds)}`;
 	return `${clock(from, zone, withSeconds)} – ${clock(end, zone, withSeconds)} · ${day(end, zone)}`;
 }
 function axisWords({ time, isMidnight }, step, zone) {
-	return isMidnight ? date(time, zone) : clock(time, zone, step < MINUTE$1);
+	return isMidnight ? date(time, zone) : clock(time, zone, step < MINUTE);
 }
 function phaseWord(phase, waitsFor) {
 	switch (phase) {
 		case "planning": return "Planning";
-		case "implementation": return "Implementation";
-		case "review": return "Review";
+		case "implementation": return "Building";
+		case "review": return "Reviewing";
 		case "failed": return "Failed";
 		case "merged": return "Merged";
-		case "in-progress": return "In progress";
-		case "waiting": return waitsFor === null ? "Waiting" : waitingLabel(waitsFor);
+		case "queued": return "Queued";
+		case "waiting":
+			if (waitsFor === "ci") return "Waiting on CI";
+			if (waitsFor === "dependency") return "Waiting on dependency";
+			if (waitsFor === "approval") return "Waiting on approval";
+			return waitsFor === null ? "Waiting" : waitingLabel(waitsFor);
 	}
 }
 function stageWord({ stage, waitsFor, slice }) {
 	if (stage === "not-started") return "Not started";
 	if (stage === "closed") return slice.state === "superseded" ? "Superseded" : "Not kept";
-	return stage === "review" ? "In review" : phaseWord(stage, waitsFor);
+	return stage === "unknown" ? "Unknown" : phaseWord(stage, waitsFor);
 }
-function statusDetail({ stage, segments, mergedAt, slice }, at) {
+function breakdown({ counts }) {
+	return [
+		"implementation",
+		"review",
+		"planning",
+		"queued",
+		"waiting",
+		"failed",
+		"unknown",
+		"not-started",
+		"closed",
+		"merged"
+	].flatMap((stage) => {
+		const count = counts[stage];
+		const name = stage === "not-started" ? "not started" : stage === "unknown" || stage === "closed" ? stage : phaseWord(stage, null).toLowerCase();
+		return count === void 0 ? [] : [String(count) + " " + name];
+	}).join(" · ");
+}
+function statusDetail({ stage, segments, mergedAt, since }, at) {
 	const last = segments.at(-1);
 	if (stage === "merged") return mergedAt === null ? "–" : `${duration(at - mergedAt)} ago`;
-	if ((stage === "failed" || stage === "closed") && last !== void 0) return `${duration(at - last.to)} ago`;
-	const start = segments[0]?.from ?? (slice.startedAt === null ? null : Date.parse(slice.startedAt));
+	if (stage === "failed") return since === null ? "–" : `${duration(at - since)} ago`;
+	if (stage === "closed" && last !== void 0) return `${duration(at - last.to)} ago`;
+	const start = stage === "unknown" ? null : segments[0]?.from ?? null;
 	return start === null ? "–" : duration(at - start);
 }
 function hintOf(node, window, at) {
@@ -3088,14 +2656,19 @@ function milestoneWords({ items }, zone) {
 function taskStatus(task, at) {
 	const span = spanOf(task);
 	const length = span === null ? null : duration(Math.max(0, Math.min(span.to, at) - span.from));
+	if (task.state === "reserved" || task.state === "pending") return "Queued";
 	if (task.state === "failed" || task.state === "cancelled") return `${task.state === "failed" ? "Failed" : "Cancelled"}${length === null ? "" : ` · ${length}`}`;
 	if (!task.active || isRunning(task)) return length ?? (task.active ? "Not started" : "–");
 	return task.reportedAt === null || task.evidence === "unverified" ? "Not verified" : `Last seen ${duration(at - Date.parse(task.reportedAt))} ago`;
 }
 function taskState(task, at) {
-	const { state, active, evidence, startedAt, reportedAt } = task;
+	const { state, active, evidence, reportedAt } = task;
 	const span = spanOf(task);
 	const detail = span === null ? null : duration(Math.max(0, Math.min(span.to, at) - span.from));
+	if (state === "reserved" || state === "pending") return {
+		word: "Queued",
+		detail: null
+	};
 	if (state === "failed") return {
 		word: "Failed",
 		detail
@@ -3108,10 +2681,7 @@ function taskState(task, at) {
 		word: "Finished",
 		detail
 	};
-	if (isRunning(task)) return startedAt === null ? {
-		word: "Not started",
-		detail: null
-	} : {
+	if (isRunning(task)) return {
 		word: "Running",
 		detail
 	};
@@ -3182,7 +2752,7 @@ function useDragToZoom(panel, isZoomed, onZoom) {
 			if (drag !== null || column === null || !isPlain || !(event.target instanceof Element)) return;
 			if (event.target.closest("[data-track]") === null || event.target.closest("[data-pin]") !== null) return;
 			const moment = momentNow();
-			const isShortest = moment.window.to - moment.window.from <= MINUTE$1;
+			const isShortest = moment.window.to - moment.window.from <= MINUTE;
 			if (event.clientX < column.left || event.clientX > column.right || isShortest) return;
 			drag = {
 				pointer: event.pointerId,
@@ -3557,13 +3127,13 @@ function Crosshair({ zone, panel }) {
 }
 // client/timeline/colors.ts
 var PHASE_COLORS = {
-	planning: "var(--color-sky)",
+	planning: "var(--color-silver)",
 	implementation: "var(--color-mint)",
-	review: "var(--color-violet)",
+	review: "var(--color-sky)",
 	failed: "var(--color-rose)",
 	waiting: "var(--color-amber)",
 	merged: "var(--color-merged)",
-	"in-progress": "var(--color-mint)"
+	queued: "var(--color-sub)"
 };
 var SESSION_COLOR = "var(--color-violet)";
 var UNKNOWN_COLOR = "var(--color-dim)";
@@ -3594,6 +3164,7 @@ function hash(text) {
 // client/timeline/marks.tsx
 var STAGE_COLORS = {
 	...PHASE_COLORS,
+	unknown: UNKNOWN_COLOR,
 	"not-started": UNKNOWN_COLOR,
 	closed: UNKNOWN_COLOR
 };
@@ -3614,7 +3185,7 @@ function Ring({ stage }) {
 		"aria-hidden": "true",
 		className: "inline-flex flex-none",
 		"data-ring": stage,
-		children: stage !== "failed" && stage !== "closed" && stage !== "in-progress" ? import_jsx_runtime.jsx(StageMark, { stage }) : import_jsx_runtime.jsx("i", {
+		children: stage !== "failed" && stage !== "closed" ? import_jsx_runtime.jsx(StageMark, { stage }) : import_jsx_runtime.jsx("i", {
 			className: "size-3.25 rounded-full border-[1.5px]",
 			style: { borderColor: STAGE_COLORS[stage] }
 		})
@@ -3638,7 +3209,7 @@ function piecesOf({ slice, segments }, mode, planColor) {
 			look: lookOf(phase, isTinted),
 			color: PHASE_COLORS[phase]
 		};
-		if (phase === "waiting" || phase === "failed") return [piece];
+		if (phase === "queued" || phase === "waiting" || phase === "failed") return [piece];
 		if (isTinted) return [{
 			...piece,
 			color: PHASE_COLORS.merged
@@ -3648,10 +3219,6 @@ function piecesOf({ slice, segments }, mode, planColor) {
 			color: planColor
 		}];
 		if (mode === "status" || phase === "merged") return [piece];
-		if (phase === "in-progress") return [{
-			...piece,
-			color: UNKNOWN_COLOR
-		}];
 		const parts = [];
 		for (const run of segment.runs) {
 			const color = PROVIDER_COLORS[run.provider];
@@ -3678,7 +3245,7 @@ function piecesOf({ slice, segments }, mode, planColor) {
 function lookOf(phase, isTinted) {
 	if (phase === "waiting") return "hatched";
 	if (phase === "failed") return "low";
-	if (phase === "in-progress") return "outlined";
+	if (phase === "queued") return "dashed";
 	return isTinted || phase === "merged" ? "tinted" : "solid";
 }
 function cutOf(span, window, at) {
@@ -3719,8 +3286,10 @@ function Group({ title, count = null, children }) {
 }
 function StateLine({ node }) {
 	const at = useDataTime();
+	const queued = phaseDuration(node.segments, at, "queued");
+	const built = phaseDuration(node.segments, at, "implementation");
 	const [first, last] = [node.segments[0], node.segments.at(-1)];
-	const took = first === void 0 || last === void 0 ? null : `${duration(Math.min(last.to, at) - first.from)} ${last.to === 1e400 ? "so far" : "in all"}`;
+	const took = node.stage === "unknown" || first === void 0 || last === void 0 ? null : `${duration(Math.min(last.to, at) - first.from)} ${last.to === 1e400 ? "so far" : "in all"}`;
 	return import_jsx_runtime.jsxs("p", {
 		className: "flex flex-wrap items-center gap-x-1.5 phone:text-[0.9375rem]",
 		children: [
@@ -3733,6 +3302,16 @@ function StateLine({ node }) {
 			took === null ? null : import_jsx_runtime.jsxs("span", {
 				className: "font-mono text-xs text-sub phone:text-compact",
 				children: ["· ", took]
+			}),
+			import_jsx_runtime.jsxs("span", {
+				className: "basis-full text-xs text-sub phone:text-compact",
+				children: [
+					"Queued ",
+					queued === null ? "–" : duration(queued),
+					" · Built ",
+					built === null ? "–" : duration(built),
+					node.reportedAt === null ? null : ` · Coordinator reported ${duration(at - node.reportedAt)} ago`
+				]
 			})
 		]
 	});
@@ -3794,6 +3373,14 @@ function Callouts({ node, projectId, inbox, zone }) {
 	const isLeft = questions.length === 0 && stage === "waiting" && isLongWait(segments, at);
 	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		questions.map((open) => import_jsx_runtime.jsx(QuestionCallout, { open }, open.question.id)),
+		node.machineWaits?.length ? import_jsx_runtime.jsx("ul", {
+			className: "flex flex-col gap-1 text-compact text-sub",
+			children: node.machineWaits.map((wait) => import_jsx_runtime.jsxs("li", { children: [
+				import_jsx_runtime.jsx("bdi", { children: wait.machine }),
+				" · ",
+				wait.state === "ci" ? "Waiting for CI" : wait.state === "approval" ? "Waiting for approval" : "Waiting for a dependency"
+			] }, wait.id))
+		}) : null,
 		import_jsx_runtime.jsx(QuietCallout, {
 			tasks,
 			zone
@@ -3801,9 +3388,10 @@ function Callouts({ node, projectId, inbox, zone }) {
 		isLeft ? import_jsx_runtime.jsx(Callout, {
 			title: "A long wait",
 			children: import_jsx_runtime.jsxs("p", { children: [
-				"Nobody has worked on it for ",
+				stageWord(node),
+				" for ",
 				duration(waitedFor(segments, at)),
-				". The last task finished, and no other one began."
+				"."
 			] })
 		}) : null
 	] });
@@ -3912,11 +3500,11 @@ var MERGES = {
 };
 function SliceFacts({ node: { slice, tasks, segments, mergedAt }, zone }) {
 	const now = useNow();
-	const start = segments[0]?.from ?? (slice.startedAt === null ? null : Date.parse(slice.startedAt));
+	const start = slice.startedAt === null ? segments[0]?.from ?? null : Date.parse(slice.startedAt);
 	const models = new Set(tasks.flatMap(({ model }) => model === null ? [] : [modelName(model)]));
 	return import_jsx_runtime.jsxs(Facts, { children: [
 		import_jsx_runtime.jsx(Fact, {
-			name: "Started",
+			name: "Plan start",
 			children: start === null ? null : timeWords(start, now, zone)
 		}),
 		import_jsx_runtime.jsx(Fact, {
@@ -3984,7 +3572,11 @@ function TaskPicks({ tasks, slice, onPick }) {
 		className: "flex flex-col gap-1.5",
 		children: tasks.map((task) => {
 			const { word, detail } = taskState(task, at);
-			const title = [taskName(task, slice), ...task.model === null ? [] : [modelName(task.model)]].join(" · ");
+			const title = [
+				taskName(task, slice),
+				...task.model === null ? [] : [modelName(task.model)],
+				taskMachineLabel(task)
+			].filter(Boolean).join(" · ");
 			return import_jsx_runtime.jsx(PickRow, {
 				detail: detail ?? word,
 				mark: import_jsx_runtime.jsx(ProviderMark, { provider: providerOf(task) }),
@@ -4007,8 +3599,9 @@ function TaskList({ tasks, slice, zone }) {
 			const about = [
 				word,
 				...name === task.role ? [] : [task.role],
-				...task.model === null ? [] : [modelName(task.model)]
-			].join(" · ");
+				...task.model === null ? [] : [modelName(task.model)],
+				taskMachineLabel(task)
+			].filter(Boolean).join(" · ");
 			return import_jsx_runtime.jsxs("li", {
 				className: "flex gap-3 rounded-2xl border border-edge bg-surface px-3.5 py-2.5",
 				children: [import_jsx_runtime.jsx("span", {
@@ -4395,10 +3988,10 @@ function PlanCard({ subject: { plan: node }, project, onSelect, onClose }) {
 			import_jsx_runtime.jsxs("div", {
 				className: "flex flex-col gap-1.5 rounded-xl border border-edge bg-bg px-2.5 py-2",
 				children: [import_jsx_runtime.jsx(Pips, { slices }), import_jsx_runtime.jsxs("p", {
-					className: "flex items-baseline justify-between gap-2 text-sub",
-					children: [mergedWords(node), import_jsx_runtime.jsxs("span", {
+					className: "flex flex-col gap-1 text-sub",
+					children: [mergedWords(node), import_jsx_runtime.jsx("span", {
 						className: "font-mono text-xs font-semibold text-ink",
-						children: [activeSlices(node), " active"]
+						children: breakdown(node)
 					})]
 				})]
 			}),
@@ -4434,7 +4027,7 @@ function PlanCard({ subject: { plan: node }, project, onSelect, onClose }) {
 function TaskCard({ subject: { task, slice, plan }, zone, onSelect, onClose }) {
 	const now = useNow();
 	const { word, detail } = taskState(task, useDataTime());
-	const [start, end] = [timeOf$1(task.startedAt), timeOf$1(task.endedAt)];
+	const [start, end] = [timeOf(task.startedAt), timeOf(task.endedAt)];
 	const provider = providerOf(task);
 	return import_jsx_runtime.jsxs(Frame, {
 		place: slice === null || plan === null ? import_jsx_runtime.jsx(Crumb, {
@@ -4695,7 +4288,7 @@ var TILES = [
 	],
 	[
 		"inReview",
-		"text-violet",
+		"text-sky",
 		"in review"
 	],
 	[
@@ -4810,8 +4403,8 @@ function legendOf({ plans, others }, mode, colors, nameOf) {
 	const byMode = () => {
 		if (mode === "status") return [
 			solid("Planning", PHASE_COLORS.planning),
-			solid("Implementation", PHASE_COLORS.implementation),
-			solid("Review", PHASE_COLORS.review)
+			solid("Building", PHASE_COLORS.implementation),
+			solid("Reviewing", PHASE_COLORS.review)
 		];
 		if (mode === "plan") return plans.map(({ node }) => solid(node.plan.title, colors.get(node.name) ?? "var(--color-dim)"));
 		const used = new Set([...segments.filter(({ phase }) => phase !== "failed").flatMap(({ runs }) => runs.map(({ provider }) => provider)), ...others?.providers ?? []]);
@@ -4820,10 +4413,15 @@ function legendOf({ plans, others }, mode, colors, nameOf) {
 	return [
 		...byMode(),
 		...some({
-			name: "In progress",
-			color: mode === "status" ? PHASE_COLORS["in-progress"] : UNKNOWN_COLOR,
+			name: "Queued",
+			color: PHASE_COLORS.queued,
+			look: "dashed"
+		}, has("queued")),
+		...some({
+			name: "Unknown",
+			color: UNKNOWN_COLOR,
 			look: "outlined"
-		}, has("in-progress")),
+		}, plans.some((plan) => plan.slices.some((slice) => slice.stage === "unknown"))),
 		...some({
 			name: "Failed",
 			color: PHASE_COLORS.failed,
@@ -4908,6 +4506,7 @@ function LaneHint({ node }) {
 	const text = useMoving(({ window, at }) => hintOf(node, window, at)?.text ?? null);
 	return side === null ? null : import_jsx_runtime.jsx("span", {
 		className: "tl-hint",
+		"data-unknown": node.stage === "unknown",
 		"data-side": side,
 		children: text
 	});
@@ -5085,7 +4684,7 @@ function Row({ item, isSelected, isMarked = isSelected, title, below, mark = nul
 							type: "button",
 							children: title
 						}), import_jsx_runtime.jsx("div", {
-							className: "truncate text-2xs text-dim",
+							className: look === "plan" ? "text-2xs text-sub" : "truncate text-2xs text-dim",
 							children: below
 						})]
 					})
@@ -5108,14 +4707,7 @@ function PlanGroup$1({ plan: { node, slices }, isOpen, isSelected, mode, planCol
 	return import_jsx_runtime.jsxs("li", {
 		className: "tl-group",
 		children: [import_jsx_runtime.jsx(Row, {
-			below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-				activeSlices(node),
-				" active · ",
-				total,
-				" ",
-				total === 1 ? "slice" : "slices",
-				isOpen ? null : import_jsx_runtime.jsx(LeftOut, { slices })
-			] }),
+			below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [breakdown(node), isOpen ? null : import_jsx_runtime.jsx(LeftOut, { slices })] }),
 			depth: 0,
 			isSelected,
 			item: `plan:${name}`,
@@ -5169,11 +4761,16 @@ var SliceRow$1 = import_react.memo(function SliceRow({ node, isFlat, isOpen, isS
 				children: isFlat ? slice.ref : `#${slice.id}`
 			}),
 			hasRows ? ` · ${String(tasks.length)} ${tasks.length === 1 ? "task" : "tasks"}` : null,
+			hasRows ? [...new Set(tasks.map(taskMachineLabel).filter((label) => label !== null))].map((machine) => import_jsx_runtime.jsxs("span", { children: [" · ", import_jsx_runtime.jsx("bdi", { children: machine })] }, machine)) : null,
 			folded === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 				" · ",
 				import_jsx_runtime.jsx(ProviderMark, { provider: providerOf(folded) }),
 				" ",
-				[folded.model === null ? null : modelName(folded.model), folded.role].filter((part) => part !== null).join(" · ")
+				[
+					folded.model === null ? null : modelName(folded.model),
+					folded.role,
+					taskMachineLabel(folded)
+				].filter((part) => part !== null).join(" · ")
 			] }),
 			import_jsx_runtime.jsx(Alarm, { node })
 		] }),
@@ -5233,7 +4830,11 @@ var TaskRow = import_react.memo(function TaskRow({ task, sliceTitle, depth, isSe
 	const model = task.model === null ? null : modelName(task.model);
 	const isNamed = task.title !== sliceTitle;
 	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsx(Row, {
-		below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [[model, isNamed ? task.role : null].filter((part) => part !== null).join(" · "), import_jsx_runtime.jsx(TaskAlarm, { task })] }),
+		below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [[
+			model,
+			isNamed ? task.role : null,
+			taskMachineLabel(task)
+		].filter((part) => part !== null).join(" · "), import_jsx_runtime.jsx(TaskAlarm, { task })] }),
 		depth,
 		isSelected,
 		item: `task:${task.id}`,
@@ -6161,8 +5762,7 @@ var PlanGroup = import_react.memo(function PlanGroup({ plan: { node, slices }, p
 						children: [
 							project.name,
 							" · ",
-							activeSlices(node),
-							" active"
+							breakdown(node)
 						]
 					})]
 				}),
@@ -6551,20 +6151,30 @@ function ProjectList() {
 	});
 }
 // client/shell/counts.ts
-function runningCount(overview) {
+function useRunningCount() {
+	const overview = useOverview();
+	const cachedAt = useCachedTime();
+	const hasOldProjects = useOldProjects().length > 0;
 	if (overview === null) return {
 		text: "–",
 		words: "Running tasks not known yet",
+		phoneNote: null,
+		label: "running",
+		isCached: false,
 		isSome: false
 	};
 	const { coverage, verified } = overview.data.activeCount;
-	return coverage === "complete" || overview.data.projects.length === 0 ? {
-		text: String(verified),
-		words: `${String(verified)} running`,
-		isSome: verified > 0
-	} : {
-		text: `${String(verified)}+`,
-		words: `At least ${String(verified)} running`,
+	const isPartial = coverage !== "complete" && overview.data.projects.length > 0;
+	const isCached = cachedAt !== null || hasOldProjects;
+	const count = String(verified);
+	const text = isPartial ? `${count}+` : count;
+	const qualifier = cachedAt !== null ? ` at ${cachedAt}` : hasOldProjects ? " with cached data" : "";
+	return {
+		text,
+		words: `${isPartial ? "At least " : ""}${count} running${qualifier}`,
+		phoneNote: isCached || isPartial || verified > 0 ? text + qualifier : null,
+		isCached,
+		label: cachedAt !== null ? `at ${cachedAt}` : hasOldProjects ? "cached" : "running",
 		isSome: verified > 0
 	};
 }
@@ -6807,11 +6417,11 @@ function NeedsYouLink({ isCurrent }) {
 	});
 }
 function Running() {
-	const { text, words, isSome } = runningCount(useOverview());
+	const { text, words, label, isCached, isSome } = useRunningCount();
 	const isConnected = useIsConnected();
 	return import_jsx_runtime.jsxs(Popover, {
 		button: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-			import_jsx_runtime.jsx(LiveDot, { isLive: isSome && isConnected }),
+			import_jsx_runtime.jsx(LiveDot, { isLive: isSome && isConnected && !isCached }),
 			import_jsx_runtime.jsx("span", {
 				className: "sr-only",
 				children: words
@@ -6823,8 +6433,8 @@ function Running() {
 					className: "font-mono font-semibold text-ink",
 					children: text
 				}), import_jsx_runtime.jsx("span", {
-					className: "compact:hidden",
-					children: "running"
+					className: isCached ? "" : "compact:hidden",
+					children: label
 				})]
 			})
 		] }),
@@ -6832,7 +6442,7 @@ function Running() {
 		label: "Running tasks",
 		children: [import_jsx_runtime.jsx("h2", {
 			className: "label",
-			children: "Running now"
+			children: isCached ? `Running ${label === "cached" ? "with cached data" : label}` : "Running now"
 		}), import_jsx_runtime.jsx(RunningPanel, {})]
 	});
 }
@@ -6870,7 +6480,7 @@ function PhoneTabs() {
 	const path = usePath();
 	const inbox = useInbox();
 	const projects = useProjects();
-	const running = runningCount(useOverview());
+	const running = useRunningCount();
 	const quota = useQuota();
 	const needs = inbox === null ? 0 : needsYou(inbox.data, projects).count;
 	const isUsedUp = quota?.data.pools.some((pool) => bindingWindow(pool)?.remaining === 0) ?? false;
@@ -6891,14 +6501,14 @@ function PhoneTabs() {
 				to: "/needs-you"
 			}),
 			import_jsx_runtime.jsx(PhoneTab, {
-				badge: running.isSome ? import_jsx_runtime.jsx(Badge, {
-					className: "bg-mint",
-					children: running.text
-				}) : null,
+				badge: running.phoneNote === null ? null : import_jsx_runtime.jsxs(Badge, {
+					className: running.isCached ? "bg-amber" : "bg-mint",
+					children: [running.text, running.isCached ? "?" : ""]
+				}),
 				current: path === "/running" || path === "/timeline",
 				icon: "pulse",
 				name: "Running",
-				note: running.isSome ? running.text : null,
+				note: running.phoneNote,
 				to: "/running"
 			}),
 			import_jsx_runtime.jsx(PhoneTab, {
@@ -6988,9 +6598,9 @@ function Shell() {
 		className: "flex min-h-dvh flex-col",
 		onClickCapture: rememberLink,
 		children: [
-			isPhone ? null : import_jsx_runtime.jsx(DesktopBar, {}),
+			isPhone || PAGE.isReceiver ? null : import_jsx_runtime.jsx(DesktopBar, {}),
 			import_jsx_runtime.jsx(Content, {}),
-			isPhone ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(PhoneTabs, {}), import_jsx_runtime.jsx(ConnectionSheet, {})] }) : null,
+			isPhone ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [PAGE.isReceiver ? null : import_jsx_runtime.jsx(PhoneTabs, {}), import_jsx_runtime.jsx(ConnectionSheet, {})] }) : null,
 			import_jsx_runtime.jsx(ConnectionStatus, {}),
 			import_jsx_runtime.jsx(ScrollRestoration, { storageKey: "upshot.scroll" })
 		]
@@ -7001,6 +6611,10 @@ function Content() {
 	const overview = useOverview();
 	const { project } = useParameters();
 	const { pathname } = useLocation();
+	if (PAGE.isReceiver && pathname !== "/running") return import_jsx_runtime.jsx(Navigate, {
+		replace: true,
+		to: "/running"
+	});
 	if (pathname === "/") return import_jsx_runtime.jsx(Outlet, {});
 	if (progress === "loading") return import_jsx_runtime.jsxs("main", {
 		className: "flex-1",
@@ -7066,9 +6680,13 @@ function Broken() {
 	});
 }
 // client/main.tsx
-startSignIn();
-installWorker();
-var router = createBrowserRouter(routes);
 var root = document.getElementById("root");
 if (root === null) throw new Error("The page has no root element.");
-import_client.createRoot(root).render(import_jsx_runtime.jsx(import_react.StrictMode, { children: import_jsx_runtime.jsx(SignInGate, { children: import_jsx_runtime.jsx(RouterProvider, { router }) }) }));
+var app = import_client.createRoot(root);
+if (PAGE.isReceiverAdmin) app.render(import_jsx_runtime.jsx(import_react.StrictMode, { children: import_jsx_runtime.jsx(ReceiverAdmin, {}) }));
+else {
+	startSignIn();
+	installWorker();
+	const router = createBrowserRouter(routes);
+	app.render(import_jsx_runtime.jsx(import_react.StrictMode, { children: import_jsx_runtime.jsx(SignInGate, { children: import_jsx_runtime.jsx(RouterProvider, { router }) }) }));
+}

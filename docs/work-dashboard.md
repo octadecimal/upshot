@@ -647,6 +647,194 @@ and project generations and clears grants, correlation keys, sessions and
 device pairings. Revoke the old identity on the other computers. Pair again
 and grant each project afresh.
 
+## Run the combined view on a private VPS
+
+Use a dedicated, unprivileged Linux service account with its own private
+home. Install a verified, versioned Upshot package and compatible Node
+runtime as described in [Requirements](../README.md#requirements) and the
+[install guide](install.md). The receiver uses the packaged command and
+assets without a checkout or agent harness. Check the packaged version
+with `node /path/to/upshot/tools/upshot.mjs dashboard --version`.
+Run admin commands as the dedicated account with its account home as
+`HOME`. The examples use `upshot` for that packaged command.
+
+Use the [systemd setup and withdrawal procedure](receiver-systemd.md) to
+prepare the account, verify resource limits and stage the units. The
+foreground command is
+`upshot dashboard receiver serve --admin-port ADMIN --device-port DEVICE`.
+Systemd must pass one already listening IPv4 socket at
+descriptor 3 with `ListenStream=127.0.0.1:DEVICE` and `Accept=no`. Choose a
+dedicated port from 1–1023 that unprivileged processes cannot bind. The
+command listener binds exactly `127.0.0.1:ADMIN`, on a free port from
+1024–65535 other than 8443. Use the same ports when restarting. Keep both
+listeners out of other proxies. The
+[disposable Linux checks](receiver-systemd.md#disposable-verification)
+verify descriptor 3 activation, the packaged command under the service
+account, descriptor isolation in the status subprocesses and persistent
+withdrawal across guest boots.
+
+1. Use an untagged, same-owner Tailscale login and HTTPS name. Other processes
+   on the VPS may be able to reach tailnet services as that owner. Review
+   outbound restrictions before acknowledging that exposure.
+2. Run `upshot dashboard receiver preview OWNER --acknowledge-outbound`.
+   The preview requires 8443 to be free. An administrator rechecks the
+   exact HTTPS mapping and applies only the displayed rule, then the
+   receiver operator runs `upshot dashboard receiver confirm`. The receiver
+   checks the expected owner, name, loopback target and an HTTPS self-probe.
+3. Run `upshot dashboard receiver viewer-code` in a private terminal and
+   open the HTTPS address from `upshot dashboard receiver status`. Each
+   browser needs a separate two-minute code. Use `viewer-cancel`,
+   `viewer-list` or `viewer-revoke ID` to manage viewer access.
+4. Run `upshot dashboard receiver invite NAME` separately for each sender.
+   On each PC, use `dashboard machines pair NAME` and verify the receiver
+   identity before proceeding. Compare each approved PC's
+   `dashboard machines fingerprint PROJECT`. The receiver operator creates
+   an explicit project with `receiver project-add LABEL FINGERPRINT SENDER_ID...`,
+   naming the expected sender identities from `receiver status`. Each PC
+   uses `dashboard machines offer PROJECT` and confirms the disclosure.
+   Compare the reported fingerprint and sender identity at the receiver.
+   Read the disclosure by running `dashboard receiver approve` without
+   arguments, then confirm with
+   `dashboard receiver approve GRANT PROJECT_ID FINGERPRINT --confirm-consent`.
+   Running shows incomplete coverage until each expected sender has a fresh,
+   complete report.
+
+Use `receiver project-expect PROJECT_ID SENDER_ID...` to set the expected
+senders for an existing project. The list replaces the prior list and
+revokes grants for the identities it drops. Each new sender still requires
+its own approval. Use `receiver revoke ID` for a sender or one grant. A
+revoked sender's activity disappears immediately. While that sender is
+still expected, coverage stays incomplete and Running shows the revocation
+or the missing pairing or grant. Update the expected list to restore
+coverage from the remaining senders. Use `receiver project-remove ID` for
+a project. Recreating a project gives it a fresh identity. Viewer access requires a separate revocation.
+A disconnected copy can show recent data until its original expiry.
+
+### Manage the private receiver over SSH
+
+Use OpenSSH on a trusted PC. Verify the VPS host key against a trusted
+fingerprint and install that key in known hosts. Check the configured admin
+port on the receiver. Replace both occurrences of `ADMIN` below with that
+same port and use your authorized SSH account and host.
+
+```sh
+ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ControlPath=none -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -L 127.0.0.1:ADMIN:127.0.0.1:ADMIN SSH_LOGIN@VPS
+```
+
+Keep this SSH process open. Check that it alone holds the local IPv4
+loopback port before opening the page. Stop if the host key changes or the
+local bind fails. Investigate a changed key. On a collision, free the
+configured port on the PC or use the receiver CLI directly. Keep the
+configured receiver ports. Verify the receiver is running before using the
+forward. The SSH client disconnects after about ten seconds without an
+answer from an unresponsive server. Trust the verified host key and
+exclusive bind before entering a ticket into any page.
+[OpenSSH local forwarding](https://man.openbsd.org/ssh.1#L)
+[OpenSSH forward failure behavior](https://man.openbsd.org/ssh_config.5#ExitOnForwardFailure)
+[OpenSSH server keepalives](https://man.openbsd.org/ssh_config.5#ServerAliveCountMax)
+
+In a separate private terminal on the VPS, as the dedicated receiver account,
+run `upshot dashboard receiver admin-ticket`. The command proves the running
+receiver's identity, run and port before requesting a ticket. In a fresh
+private browser session on the PC, open `http://127.0.0.1:ADMIN/` and paste the
+ticket into the masked field. It works once within 30 seconds, and ticket
+issuance and exchange are rate-limited. Keep tickets out of URLs, messages and
+logs. The ten-minute session ends sooner if you sign out, close the page, lose
+the connection or restart the receiver. The browser drops its session after
+three missed application heartbeats. The receiver ends the session when its
+stream closes and enforces the ten-minute lifetime even while the socket still
+appears open. Issue a fresh ticket after reconnecting.
+Close the private browser session and stop the forward when finished.
+
+In **Machines**, generate a sender code, compare identities, add an explicit
+receiver project with the sender's origin fingerprint and select its expected
+senders. Approve each grant as its sender requests sharing. Check authenticated
+contact, approval and read status before switching hosts. Review affected plan
+sources before removing a grant, project or sender. Pending removals describe
+local changes awaiting contact. Use **Paired viewers** to issue, cancel or
+revoke browser access separately. Keep receiver access setup and external
+Serve cleanup in the CLI and operator procedure.
+
+Browser settings check the reviewed revision in each local write. Summary
+source changes also check the previously selected generation. Outbound pairing
+checks the reviewed revision again before sending the request. Once the peer has
+accepted, the sender rechecks its active relationships and limits before saving
+the accepted pairing. Unrelated local acknowledgements can advance the revision
+during this exchange. If the save fails, check both ends and remove any partial
+pairing before retrying.
+
+Automated receiver tests use temporary homes, synthetic identities, a substituted
+loopback device socket and stubbed Tailscale status and probe calls. Receiver
+tests inject a wall clock for report or code timestamps and a separate monotonic
+clock for ticket, session and summary deadlines. They represent SSH with an
+isolated local connection and deliberate disconnects. SSH host key and bind
+validation belong to the SSH client. Run the service acceptance procedure
+separately for any real deployment.
+
+### Optional plan summaries on the private receiver
+
+On the source PC, open **Settings → Machines** and choose **Allow plan
+summaries** on an approved grant. When the consent arrives, use **Review plan
+source** on the matching VPS project and confirm the source. Each sender sees
+its own consent, acknowledgement and selection status. To stop summaries,
+withdraw consent on that PC or turn them off on the receiver.
+
+Plan summaries start off. From the terminal on the chosen PC, run
+`upshot dashboard machines summary-enable GRANT` and confirm the fields and
+receiver identity. Wait for the PC's consent to appear under that grant in
+`upshot dashboard receiver status`. Then run
+`upshot dashboard receiver summary-select PROJECT_ID GRANT` and confirm the
+source identity. Selecting another approved grant retires the prior source and
+clears its tree in the same change.
+
+Running shows the source and last successful read. A read can fail when the
+default branch or planning index is missing, unreadable or too large. The
+summary clears after a reported failed read or after a minute without a fresh
+read. Live activity continues at project level and reattaches to exact plan or
+slice keys when a valid summary arrives. An update-required summary status
+means the peer needs a compatible build for the summary feed. Activity uses its
+own negotiated feed. A consent-required summary asks that operator to confirm
+the current disclosure again. A desktop receiver uses its own plan checkout.
+
+Use `dashboard machines summary-revoke GRANT` on the PC, even when the
+receiver is offline, or `dashboard receiver summary-revoke PROJECT_ID` on
+the receiver. The PC stops sending and delivers its withdrawal on contact.
+The receiver then clears its tree and acknowledges the withdrawal. Removing
+the grant or project also clears the applicable summary. Viewer access has a
+separate control.
+
+`receiver status` reports the active endpoint, recheck failures and node
+key expiry when Tailscale provides it. Lost login, failed status reads,
+proxy drift or failed proof block access. Reauthenticate with Tailscale
+if the login was lost. If access is enabled, it resumes automatically
+after a recheck verifies the pinned owner, HTTPS name and exact Serve
+mapping and the HTTPS self-probe succeeds. Leave node key expiry enabled.
+`receiver off` stores the local block and disconnects viewers. That block
+survives restart and requires a new preview and confirmation. The administrator
+checks for and removes only the exact recorded external rule. Keep the device port dedicated if
+cleanup is uncertain.
+
+On a systemd installation, use the
+[withdrawal and rollback procedure](receiver-systemd.md#withdraw-roll-back-or-remove)
+to block the service and its socket. For a foreground test, stop the
+process with SIGTERM. Check status after restarting or upgrading to a
+verified package. Keep current
+private state, including revocations, across upgrades and rollbacks. If
+state is incompatible, keep the service offline until you can use a
+compatible build or use `receiver reset --confirm` while stopped and pair
+senders and browsers afresh. If a reset is interrupted, startup stays
+blocked until the offline reset completes. On removal, block
+access first, stop the receiver and its socket activation, verify the
+operator's rule cleanup, and remove the dedicated package and private
+state when you no longer need them.
+
+To switch between desktop and VPS, revoke the old receiver or grants on
+each sender first. When the former receiver is reachable, revoke sender
+grants and paired viewers there too. Its disconnected activity expires from
+the original timestamps. Viewer records at the old receiver still need
+manual cleanup. List the expected senders at the new receiver, then pair
+and approve again. A rollback uses the same steps and fresh approvals.
+
 ## Reconcile T3 assignments
 
 During an explicit chat refresh, the refresh coordinator can check existing

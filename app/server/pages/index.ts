@@ -29,8 +29,9 @@ type SendPage = (request: FastifyRequest, reply: FastifyReply) => FastifyReply;
  * Only the device listener has the service worker, so on this PC no page works while its server is away.
  * Returns what sends the page itself, for an address that only the client knows.
  */
-export function addPages(server: FastifyInstance, folder: string, info: BuildInfo, listener: Audience): SendPage {
-  const names = Object.keys(info.files).filter((name) => name.startsWith(CLIENT) && (name !== WORKER || listener === "phone"));
+export function addPages(server: FastifyInstance, folder: string, info: BuildInfo, listener: Audience | "receiver" | "receiver-admin"): SendPage {
+  const worker = listener === "phone" || listener === "receiver";
+  const names = Object.keys(info.files).filter((name) => name.startsWith(CLIENT) && (name !== WORKER || worker));
   const facts = { build: info.build, listener, files: names.filter((name) => name !== WORKER).map(addressOf).join(" ") };
   const senders = new Map(names.map((name) => {
     const content = readChecked(join(folder, name), info.files[name]);

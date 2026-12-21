@@ -11355,4 +11355,4 @@ var require_client = __commonJSMin(((exports, module) => {
 	checkDCE();
 	module.exports = require_react_dom_client_production();
 }));
-export { require_react as n, require_client as t };
+export { require_react_dom as n, require_react as r, require_client as t };

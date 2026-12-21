@@ -66,9 +66,9 @@ export function Switch({ label, isOn, pending, disabled = false, onChange }: { l
 }
 
 /** What became of the last press. It keeps its place while it is empty, so nothing moves when it speaks. */
-export function Outcome({ sending: { outcome } }: { sending: Sending }) {
+export function Outcome({ sending: { outcome }, connected }: { sending: Sending; connected?: boolean }) {
   const isConnected = useIsConnected();
-  const waits = outcome.kind === "none" && !isConnected;
+  const waits = outcome.kind === "none" && !(connected ?? isConnected);
   return (
     <p className="flex min-h-5 min-w-0 items-start gap-1.5 text-xs" role="status">
       {waits ? <span className="text-amber">Your PC does not answer, so nothing can be saved now.</span> : null}

@@ -2,8 +2,11 @@ import type { ReactNode } from "react";
 
 import { useInbox, useIsConnected, useLastContact, useNow, useOldProjects, useOverview, useProjects } from "../data/index.ts";
 import { linkTo, ProjectFilter, Screen, useIsPhone, useParameters } from "../frame/index.ts";
-import { clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
+import { PAGE } from "../page/index.ts";
+import { endSignIn } from "../sign-in/index.tsx";
+import { Button, clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
 import { PanelRow, QuietCard, WorkRow } from "./rows.tsx";
+import { MachineWaitRow, placeSummaryRows, SummaryPlans } from "./summary.tsx";
 import { type RunningWork, runningWork } from "./tasks.ts";
 
 function useWork(projectId: string | null): RunningWork {
@@ -45,30 +48,34 @@ export function RunningScreen() {
   const isCertain = useIsComplete(work, project);
   const cachedAt = useCachedTime();
   const countOf = (id: string | null) => (id === null ? overview?.data : overview?.data.projects.find((one) => one.id === id))?.activeCount.verified ?? 0;
-  const { quiet, running, waiting } = work;
   const projects = useProjects().filter(({ id }) => project === null || id === project);
   const machineWaits = projects.flatMap(one => (one.sharing?.waits ?? []).filter(wait =>
     one.state !== "available" || !one.slices.some(slice => slice.ref === wait.sliceRef && ["merged", "superseded", "not kept"].includes(slice.state)))
-    .map(wait => ({ ...wait, project: one.name })));
+    .map(wait => ({ ...wait, project: one.name, projectId: one.id })));
+  const placements = placeSummaryRows(projects, [...work.quiet, ...work.running, ...work.waiting], machineWaits);
+  const outside = (row: (typeof work.running)[number]) => !placements.attachedWork.has(row.key);
+  const quiet = work.quiet.filter(outside);
+  const running = work.running.filter(outside);
+  const waiting = work.waiting.filter(outside);
+  const outsideWaits = machineWaits.filter(row => !placements.attachedWaits.has(row));
   return (
-    <Screen title="Running" top={isPhone ? <RunningTabs current="/running" /> : null}>
-      {isPhone ? <ProjectFilter countOf={countOf} path="/running" /> : null}
+    <Screen title="Running" top={isPhone && !PAGE.isReceiver ? <RunningTabs current="/running" /> : null}>
+      {PAGE.isReceiver ? <div className="mb-3 flex max-w-3xl flex-wrap items-center justify-between gap-3">
+        <ProjectFilter countOf={countOf} path="/running" />
+        <Button onClick={() => { void endSignIn(); }}>Sign out</Button>
+      </div> : isPhone ? <ProjectFilter countOf={countOf} path="/running" /> : null}
       <div className="max-w-3xl">
         <MachineStatus projectId={project} />
-        {quiet.length + running.length + waiting.length + machineWaits.length === 0 ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain} cachedAt={cachedAt} /></div> : null}
+        {work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0 ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain} cachedAt={cachedAt} /></div> : null}
+        <SummaryPlans {...placements} />
         {quiet.length === 0 ? null : (
           <Group count={quiet.length} title="Quiet too long"><ul className="flex flex-col gap-2.5">{quiet.map((one) => <QuietCard key={one.key} work={one} />)}</ul></Group>
         )}
         {running.length === 0 ? null : <Group count={running.length} title={cachedAt === null ? "Running" : `Running at ${cachedAt}`}><List>{running.map((one) => <WorkRow key={one.key} work={one} />)}</List></Group>}
         {waiting.length === 0 ? null : <Group count={waiting.length} title="Waiting"><List>{waiting.map((one) => <WorkRow key={one.key} work={one} />)}</List></Group>}
-        {machineWaits.length === 0 ? null : (
-          <Group count={machineWaits.length} title="Machine waits">
-            <List>{machineWaits.map(wait => (
-              <li className="border-hair px-3.5 py-2.75 text-sm not-first:border-t" key={wait.project + wait.id}>
-                <b>{wait.state === "ci" ? "Waiting for CI" : wait.state === "approval" ? "Waiting for approval" : "Waiting for a dependency"}</b>
-                <p className="text-compact text-sub">{wait.project} · {wait.sliceRef} · <bdi>{wait.machine}</bdi></p>
-              </li>
-            ))}</List>
+        {outsideWaits.length === 0 ? null : (
+          <Group count={outsideWaits.length} title="Machine waits">
+            <List>{outsideWaits.map(wait => <MachineWaitRow key={wait.projectId + wait.id} wait={wait} />)}</List>
           </Group>
         )}
         <Missing projectId={project} work={work} />

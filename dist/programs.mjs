@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
-import { delimiter, dirname, extname, isAbsolute, join } from "node:path";
+import { delimiter, dirname, extname, isAbsolute, join, normalize, parse } from "node:path";
 import { createInterface } from "node:readline";
-import { accessSync, constants, readFileSync, statSync, writeSync } from "node:fs";
+import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeSync } from "node:fs";
 
 // server/ending/index.ts
 const EXIT_CODES = {
@@ -20,6 +20,60 @@ function announceEnding({ code, reason }) {
 	try {
 		writeSync(STANDARD_OUTPUT, `ending ${String(code)} ${REASON.test(reason) ? reason : "unnamed"}\n`);
 	} catch {}
+}
+
+// server/programs/t3.ts
+function isT3Id(value) {
+	return value.length <= 1024 && /^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/.test(value);
+}
+function localWindowsPath(path, file = false) {
+	if (!/^[a-z]:[\\/]/i.test(path) || /[:\p{Cc}]/u.test(path.slice(2)) || path.split(/[\\/]/).some((part) => /[. ]$/.test(part))) throw new Error("Unsafe local path.");
+	const absolute = normalize(path);
+	const root = parse(absolute).root;
+	if (absolute === root) throw new Error("Expected a folder below a drive.");
+	let current = root;
+	for (const part of absolute.slice(root.length).split(/[\\/]/)) {
+		current = join(current, part);
+		const status = lstatSync(current);
+		if (!(file && current === absolute ? status.isFile() && status.nlink === 1 : status.isDirectory()) || status.isSymbolicLink() || realpathSync.native(current).toLowerCase() !== current.toLowerCase()) throw new Error("Unsafe local path.");
+	}
+	return absolute;
+}
+function t3Launch(home, query, signal, env = process.env) {
+	const local = localWindowsPath(env["LOCALAPPDATA"] ?? "");
+	const install = join(local, "Programs", "t3code");
+	const executable = localWindowsPath(join(install, "T3 Code (Beta).exe"), true);
+	const archive = localWindowsPath(join(install, "resources", "server.asar"), true);
+	const entry = join(archive, "apps", "server", "dist", "bin.mjs");
+	const system = localWindowsPath(env["SystemRoot"] ?? "C:\\Windows");
+	if ("show" in query && !isT3Id(query.show)) throw new Error("Invalid thread.");
+	return {
+		command: [
+			executable,
+			entry,
+			"thread",
+			..."list" in query ? [
+				"list",
+				"--project",
+				localWindowsPath(query.list),
+				"--json"
+			] : [
+				"show",
+				"--messages",
+				"0",
+				"--json",
+				query.show
+			]
+		],
+		folder: dirname(executable),
+		signal,
+		env: {
+			SystemRoot: system,
+			ELECTRON_RUN_AS_NODE: "1",
+			T3CODE_DESKTOP_CLI_LAUNCHER: "1",
+			T3CODE_HOME: localWindowsPath(home)
+		}
+	};
 }
 
 // server/programs/find.ts
@@ -371,4 +425,4 @@ function gitRegistrationRoot(path) {
 	return runGitText(path, ["rev-parse", "--show-toplevel"], [], { maxBuffer: 1048576 });
 }
 
-export { runProgram as a, startServerProcess as c, LAUNCHED as d, announceEnding as f, runGitText as i, findProgram as l, openBrowser as n, runPython as o, runGitBuffer as r, runRegistryTool as s, gitRegistrationRoot as t, EXIT_CODES as u };
+export { runProgram as a, startServerProcess as c, localWindowsPath as d, t3Launch as f, announceEnding as h, runGitText as i, findProgram as l, LAUNCHED as m, openBrowser as n, runPython as o, EXIT_CODES as p, runGitBuffer as r, runRegistryTool as s, gitRegistrationRoot as t, isT3Id as u };

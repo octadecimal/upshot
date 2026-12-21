@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 
 import { changeState, type Force, readBuild, readState } from "../../server/installed/index.ts";
+import { receiverConfigured } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { openBrowser } from "../../server/programs/index.ts";
 import { describeBuild } from "../../shared/build-info.ts";
@@ -31,6 +32,8 @@ function openWith(args: readonly string[], context: CommandContext): Promise<Com
 }
 
 async function open(context: CommandContext, force: Force, show: typeof openBrowser): Promise<CommandResult> {
+  const folder = openPrivateFolder(context.home, { create: false });
+  if (folder && receiverConfigured(folder)) return failed("This home is configured for the private receiver. Use dashboard receiver status.");
   const problem = await stopLegacy(context.home);
   if (problem !== null) return failed(problem);
   const ready = await bringUp(context, { force, use: (server) => unlessGone(() => server.tell("/api/command/ticket", ticketSchema)) });

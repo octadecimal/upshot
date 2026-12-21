@@ -296,7 +296,16 @@ export function readDefaultPlanTexts(root: string, historyAnchor: HistoryAnchor 
   return remote.status === 'ok' ? remote.loaded : null;
 }
 
-function readRemoteRefPlans(root: string, commitOid: string): RemotePlans {
+/** A shareable plan set always comes from the verified default branch commit. */
+export function readSummaryPlanTexts(root: string): LoadedPlans | null {
+  const head = verifyRootAndHead(root);
+  const source = head ? resolveDefaultRef(root, head) : null;
+  if (!source?.defaultRef.startsWith('refs/remotes/origin/')) return null;
+  const remote = readRemoteRefPlans(root, source.defaultOid, true);
+  return remote.status === 'ok' ? remote.loaded : null;
+}
+
+function readRemoteRefPlans(root: string, commitOid: string, allowEmpty = false): RemotePlans {
   let entries;
   try {
     entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', commitOid, '--', 'docs/plans.md', 'docs/plans/']));
@@ -346,7 +355,7 @@ function readRemoteRefPlans(root: string, commitOid: string): RemotePlans {
     } catch {
       return { status: 'error' };
     }
-    if (!indexEntry || !hasPlansDir) {
+    if (!indexEntry || (!hasPlansDir && !allowEmpty)) {
       return { status: 'missing' };
     }
   }

@@ -3,13 +3,16 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { machineMode } from "../../shared/machines.ts";
+import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
+import { hashSchema } from "../../shared/values.ts";
 import { openDatabase } from "../database/index.ts";
 import { Identity } from "../identity/index.ts";
+import { receiverConfigured } from "../instance/index.ts";
 import { openRegistry } from "../library/index.ts";
 import { takeLock } from "../lock/index.ts";
 import { openPrivateFolder, type PrivateFolder } from "../private-folder/index.ts";
-import { label, origin, publicKey, REPORT_CONSENT, selection } from "./wire.ts";
+import { label, origin, publicKey, REPORT_CONSENT, sameProject, selection, summaryConsentVersion, summaryPermission } from "./wire.ts";
 
 const FILE = "machines.json";
 export const PEER_LIMIT = 32;
@@ -22,15 +25,28 @@ const peer = z.strictObject({
 const grant = z.strictObject({
   id: z.uuid(), peer: publicKey, sender: selection, receiver: selection.nullable(),
   approval: z.uuid().nullable(), consentVersion: z.literal(REPORT_CONSENT).optional(),
+  summaryPermission: summaryPermission.optional(),
+  summaryWithdrawalAcknowledged: z.literal(true).optional(),
   revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
 });
+export const summarySource = z.strictObject({
+  grant: z.uuid(), generation: z.uuid(), permissionRevision: z.int().positive(), consentVersion: summaryConsentVersion.optional(),
+});
+const receiverProject = selection.extend({ label, senders: z.array(hashSchema).min(1).max(PEER_LIMIT), summarySource: summarySource.optional() });
 const state = z.strictObject({
   version: z.literal(1), resetting: z.boolean(), label: label.nullable(), mode: machineMode.optional(),
   peers: z.array(peer).max(PEER_LIMIT), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
+  receiverProjects: z.array(receiverProject).max(GRANT_LIMIT * PEER_LIMIT).optional(),
   correlations: z.array(z.strictObject({ project: selection, key: randomTextSchema })).max(512),
 }).superRefine((value, context) => {
   const active = value.peers.filter(one => !one.revoked);
-  if ((active.some(one => one.role === "send") && active.length !== 1) ||
+  const projects = value.receiverProjects ?? [];
+  if (new Set(projects.map(one => one.id)).size !== projects.length ||
+      new Set(projects.map(one => one.fingerprint)).size !== projects.length ||
+      new Set(projects.map(one => one.generation)).size !== projects.length ||
+      projects.some(one => new Set(one.senders).size !== one.senders.length) ||
+      (value.receiverProjects !== undefined && active.some(one => one.role === "send")) ||
+      (active.some(one => one.role === "send") && active.length !== 1) ||
       new Set(value.peers.map(one => one.key)).size !== value.peers.length ||
       new Set(value.grants.map(one => one.id)).size !== value.grants.length ||
       new Set(value.correlations.map(one => one.project.generation)).size !== value.correlations.length ||
@@ -41,6 +57,7 @@ const state = z.strictObject({
   }
 });
 
+export type ReceiverProject = z.infer<typeof receiverProject>;
 export type State = z.infer<typeof state>;
 export type Peer = z.infer<typeof peer>;
 export type Grant = z.infer<typeof grant>;
@@ -51,8 +68,8 @@ export function modeOf(state: State): z.infer<typeof machineMode> {
   return active ? (active.role === "send" ? "send" : "host") : state.mode ?? "standalone";
 }
 
-export function revisionOf({ label, mode, peers, grants }: State): string {
-  return peerId(JSON.stringify({ label, mode, peers, grants }));
+export function revisionOf({ label, mode, peers, grants, receiverProjects }: State): string {
+  return peerId(JSON.stringify({ label, mode, peers, grants, receiverProjects }));
 }
 
 export class SharingConflict extends Error {
@@ -129,14 +146,16 @@ export class MachineStore {
     const release = takeLock(folder, "machines.lock");
     if (!release) throw new Error("Machine sharing settings are changing. Try again.");
     try {
+      const receiver = receiverConfigured(folder);
+      const cleared = receiver ? { ...empty(), receiverProjects: [] } : empty();
       // A crash partway through never leaves the old grants usable.
-      folder.write(FILE, JSON.stringify({ ...empty(), resetting: true }));
+      folder.write(FILE, JSON.stringify({ ...cleared, resetting: true }));
       folder.write("installation-key.pem", new Identity().toPem());
-      openRegistry(this.home).rotateGenerations();
+      if (!receiver) openRegistry(this.home).rotateGenerations();
       const database = openDatabase(folder.path);
       try { database.write("devices", sql => sql.exec("DELETE FROM phones")); }
       finally { database.close(); }
-      folder.write(FILE, JSON.stringify(empty()));
+      folder.write(FILE, JSON.stringify(cleared));
     } finally { release(); }
   }
 
@@ -144,9 +163,31 @@ export class MachineStore {
     const value = this.read();
     const grouping = value.peers.map(peer => ({
       id: peerId(peer.key), label: peer.label, role: peer.role, origin: peer.origin, revoked: peer.revoked, notify: peer.notify,
-      grants: value.grants.filter(grant => grant.peer === peer.key).map(({ id, sender, receiver, revoked, notify }) => ({ id, sender, receiver, revoked, notify })),
+      grants: value.grants.filter(grant => grant.peer === peer.key).map(({ id, sender, receiver, revoked, notify, summaryPermission, summaryWithdrawalAcknowledged }) =>
+        ({ id, sender, receiver, revoked, notify, ...(summaryPermission && {
+          summaryConsent: summaryPermission.enabled && summaryPermission.consentVersion === SUMMARY_CONSENT,
+          summaryStatus: summaryPermission.enabled && summaryPermission.consentVersion !== SUMMARY_CONSENT ? "consent-required"
+            : !summaryPermission.enabled && !summaryWithdrawalAcknowledged ? "withdrawal-pending" : undefined,
+        }) })),
     }));
     return { label: value.label, peers: grouping };
+  }
+
+  summaryConsent(id: string, enabled: boolean, expected?: string): void {
+    this.change(state => {
+      requireRevision(state, expected);
+      const grant = state.grants.find(one => one.id === id && !one.revoked);
+      if (!grant || !state.peers.some(peer => peer.key === grant.peer && !peer.revoked && peer.role === "send")) {
+        throw new Error("Choose an approved grant on the source PC.");
+      }
+      const permission = grant.summaryPermission;
+      if ((enabled || !permission) && (!grant.approval || grant.consentVersion !== REPORT_CONSENT)) {
+        throw new Error("Choose an approved grant on the source PC.");
+      }
+      if ((permission?.enabled ?? false) === enabled && (!enabled || permission?.consentVersion === SUMMARY_CONSENT)) return;
+      grant.summaryPermission = { enabled, consentVersion: SUMMARY_CONSENT, revision: (permission?.revision ?? 0) + 1 };
+      delete grant.summaryWithdrawalAcknowledged;
+    });
   }
 
   revoke(id: string, expected?: string): void {
@@ -168,6 +209,27 @@ function reclaim(state: State): void {
   state.peers = state.peers.filter(keep);
   const peers = new Set(state.peers.map(peer => peer.key));
   state.grants = state.grants.filter(grant => peers.has(grant.peer) && keep(grant));
+  for (const project of state.receiverProjects ?? []) {
+    if (project.summarySource && !ownedSummaryGrant(state, project)) delete project.summarySource;
+  }
+}
+
+export function ownedSummaryGrant(state: State, project: ReceiverProject) {
+  const source = project.summarySource;
+  const grant = state.grants.find(one => one.id === source?.grant);
+  return summaryEligible(state, project, grant) && grant.summaryPermission?.revision === source?.permissionRevision ? grant : undefined;
+}
+
+export function activeSummaryGrant(state: State, project: ReceiverProject) {
+  const grant = ownedSummaryGrant(state, project);
+  return project.summarySource?.consentVersion === SUMMARY_CONSENT && grant?.summaryPermission?.consentVersion === SUMMARY_CONSENT ? grant : undefined;
+}
+
+export function summaryEligible(state: State, project: ReceiverProject, grant: Grant | undefined): grant is Grant {
+  return !!grant && !grant.revoked && !!grant.approval && grant.consentVersion === REPORT_CONSENT
+    && grant.summaryPermission?.enabled === true && sameProject(grant.receiver, project)
+    && project.senders.includes(peerId(grant.peer))
+    && state.peers.some(peer => peer.key === grant.peer && !peer.revoked && peer.role === "receive");
 }
 
 export function revokeGrant(grant: Grant, local: boolean) {
