@@ -15,9 +15,9 @@ A plan is carried out in one of two ways. [Choose the way](#choose-the-way) says
 | With fresh workers and review | A fresh worker for each task, a staged review package, a task review gate, a commit for each accepted task, and the planner's review of the whole branch | [fresh-workers.md](fresh-workers.md) |
 
 **With plans.** A repository that has `docs/plans.md` keeps its plans in
-`docs/plans/` and builds them one slice at a time. Check for the file once,
+`docs/plans/` and builds them in assigned slices. Check for the file once,
 at the start. When it exists and the work is a slice, this skill carries out
-the tasks of that one slice, and [executing one slice](#executing-one-slice)
+an owned slice or assigned group, and [executing one slice](#executing-one-slice)
 says what differs. Read it before loading the plan. Without `docs/plans.md`,
 or for work that is not a slice, skip that section and follow the rest of
 this skill unchanged, even when the repository keeps Markdown plans somewhere
@@ -221,7 +221,7 @@ stop there: `upshot:upshot-deliver` says who merges it.
 ## Executing one slice
 
 This section applies only when the repository has `docs/plans.md` and the
-work is one slice of a plan in `docs/plans/`. Without `docs/plans.md`,
+work is an owned slice or assigned group in `docs/plans/`. Without `docs/plans.md`,
 nothing here applies. It applies to both ways.
 
 "The plan" above and in [fresh-workers.md](fresh-workers.md) then means the
@@ -229,8 +229,9 @@ slice's tasks: the private task file that
 [upshot-task-plan](../upshot-task-plan/SKILL.md#one-slice-into-private-tasks)
 wrote, and the implementation plan in the slice's pull request description.
 It never means a file in `docs/plans/`. A request to execute such a plan, or
-several of its slices, is a build: use
-[upshot-build](../upshot-build/SKILL.md) and execute nothing here.
+a new pick of slices, goes to [upshot-build](../upshot-build/SKILL.md).
+When Build has already assigned a [shared PR group](../../references/ci-completion.md#shared-slice-pull-requests)
+to this owner, execute its private tasks here with the recorded scope.
 [Slice delivery in a repository with plans](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
 holds the rules. This section says where each one meets the work.
 

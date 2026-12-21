@@ -61,8 +61,7 @@ focused feasibility questions directly.
 | Create, edit, or validate agent skills | [upshot-author-skills](../upshot-author-skills/SKILL.md) |
 
 **With plans.** A repository that has `docs/plans.md`, the planning index,
-keeps its plans as checked files in `docs/plans/` and builds them one slice at
-a time. Check for the file once, before choosing an entry point. When it
+keeps its plans as checked files in `docs/plans/` and builds them as slices. Check for the file once, before choosing an entry point. When it
 exists and the task is about planning, a plan, or a slice, choose from these
 rows first, and use the table above for everything else. The index alone is
 the condition: the first two rows apply even when no plan or slice covers the
@@ -75,13 +74,13 @@ repository keeps Markdown plans somewhere else that look like this format.
 | Explore options or resume a design discussion | [upshot-brainstorm](../upshot-brainstorm/SKILL.md). An index adds no planning step to exploration |
 | Plan new work, or add to or change a plan | [upshot-plan](../upshot-plan/SKILL.md), which ends in a reviewed plan pull request watched for merge and automatic post-merge build handoff (unless `plan only` or `merge only`), never in built code |
 | Build one or more planned slices, ask which slices are ready to build, or take a merged-plan handoff or build pick from a planning thread | [upshot-build](../upshot-build/SKILL.md), as the build coordinator in its own top-level thread. A thread that brainstormed, planned or did other work first hands the build off, even when told to work autonomously, unless the user asked for the build in that thread |
-| Deliver one slice that this session owns: a build launched this session for it, or the user asked this session to deliver that slice itself, without a build | [upshot-deliver](../upshot-deliver/SKILL.md), under [slice delivery in a repository with plans](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans). When the slice needs more than one task, write them with [upshot-task-plan](../upshot-task-plan/SKILL.md) and run them with [upshot-tasks](../upshot-tasks/SKILL.md), which also says how to continue a slice another session began. Before the first wait or handoff, record the slice and its merge policy in the [delivery checkpoint](../../references/delivery-checkpoint.md) |
+| Deliver a slice this session owns, or the group a build assigned to this session | [upshot-deliver](../upshot-deliver/SKILL.md), under [slice delivery in a repository with plans](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans). When the slice needs more than one task, write them with [upshot-task-plan](../upshot-task-plan/SKILL.md) and run them with [upshot-tasks](../upshot-tasks/SKILL.md), which also says how to continue a slice another session began. Before the first wait or handoff, record each assigned slice and its merge policy in the [delivery checkpoint](../../references/delivery-checkpoint.md) |
 | Read, write, or check a plan, a slice reference, a state, a field, or the planning index | [The plan format](../../references/plan-format.md) |
 
 A request to build slices goes to the build coordinator even for one slice,
 because the coordinator records the pick before anything is built. A plan
 file in `docs/plans/` is never handed whole to upshot-task-plan or to an
-executor: only the owner of one slice turns that slice into tasks.
+executor: only its assigned owner turns a slice into tasks.
 
 Process skills set the approach; domain skills then supply implementation detail.
 Do not make a bug investigation repeat brainstorming unless it exposes a material
