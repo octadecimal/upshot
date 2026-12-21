@@ -15,6 +15,15 @@ const sharing: AvailableProject["sharing"] = {
   waits: [{ id: "ci", machine: "Desktop", sliceRef: "alpha/1", state: "ci", at: NOON - 2000, expiresAt: NOON + 2000 }],
 };
 
+test("an unpublished slice keeps its exact known plan without becoming a slice row", () => {
+  const project = aProject({ summary, tasks: [
+    aTask("missing-slice", { sliceRef: "alpha/2" }),
+    aTask("different-plan", { sliceRef: "alphax/2" }),
+  ] });
+  assert.deepEqual(receiverReports(project, [], "alpha").map(row => [row.plan, row.slice]), [["alpha", null], [null, null]]);
+  assert.deepEqual(receiverReports(project, [], "alphax").map(row => [row.plan, row.slice]), [[null, null]]);
+});
+
 test("receiver Timeline places concurrent work and an explicit wait without inventing times", () => {
   const project = aProject({ summary, sharing, tasks: [
     aTask("first", { machine: "Desktop", startedAt: at("11:40"), expiresAt: NOON + 1000 }),

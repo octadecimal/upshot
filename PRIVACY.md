@@ -621,7 +621,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   viewer again on every read. The full receiver dashboard uses the same
   viewer channel and exposes no PC write or settings APIs. Receiver tabs
   remove older saved list data and discard workspace data when the connection
-  or sign-in ends. Bookmarks may include selected project and plan keys. The
+  or sign-in ends. The browser's bookmarks and address history may include
+  selected project and plan keys or an ID for the inspected report or wait. The
   service worker caches only app files. The local dashboard instructions
   make no network request to the PC. Receiver Timeline draws only current
   verified work and explicit waits from the same read channel. It clears

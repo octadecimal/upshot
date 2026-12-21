@@ -12,14 +12,10 @@ export function receiverReports(project: ProjectSection, snapshots: WorkspaceVie
   const saved = snapshots.find(row => row.kind === "plans" && row.project === project.id);
   const plans = live?.coverage === "available" ? live.plans : saved?.kind === "plans" ? saved.plans : [];
   const planKeys = new Set(plans.map(plan => plan.key));
-  const slices = new Map(plans.flatMap(plan => plan.slices.map(slice => [plan.key + "/" + slice.id, plan.key] as const)));
+  const slices = new Set(plans.flatMap(plan => plan.slices.map(slice => plan.key + "/" + slice.id)));
   const placement = (ref: string | null, planKey: string | null | undefined) => {
-    if (ref !== null) {
-      const plan = slices.get(ref) ?? null;
-      return { plan, slice: plan === null ? null : ref };
-    }
-    const plan = planKey?.endsWith(".md") ? planKey.slice(0, -3) : null;
-    return { plan: plan !== null && planKeys.has(plan) ? plan : null, slice: null };
+    const plan = ref?.split("/")[0] ?? planKey?.slice(0, -3);
+    return { plan: plan !== undefined && planKeys.has(plan) ? plan : null, slice: ref !== null && slices.has(ref) ? ref : null };
   };
   const work: Report[] = (project.tasks ?? []).filter(task => task.active && task.evidence === "current").map(task => {
     const start = timeOf(task.startedAt);

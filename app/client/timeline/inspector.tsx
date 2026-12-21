@@ -61,7 +61,7 @@ function useFocusKept(rail: RefObject<HTMLElement | null>, card: string): void {
 }
 
 /** Escape closes the card, after everything that lies over the page and after a closer look at the chart. */
-function useEscape(rail: RefObject<HTMLElement | null>, isCard: boolean, onClose: () => void): void {
+export function useEscape(rail: RefObject<HTMLElement | null>, isCard: boolean, onClose: () => void): void {
   const close = useEffectEvent(onClose);
   useEffect(() => {
     if (!isCard) return undefined;

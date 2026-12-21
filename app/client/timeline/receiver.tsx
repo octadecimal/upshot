@@ -1,16 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { taskMachineLabel } from "../../shared/project.ts";
 import { isRunning, RANGES, type Range, timeOf } from "../../shared/timeline/index.ts";
 import { useConnection, useNow, useOverview, useProjects, useReceiverWorkspace } from "../data/index.ts";
 import { linkTo, useIsPhone, useParameters } from "../frame/index.ts";
-import { buttonClass } from "../ui/index.ts";
+import { Choice } from "../ui/index.ts";
 import { AxisTimes } from "./axis.tsx";
 import { TaskLane } from "./bars.tsx";
 import { Fact, Facts } from "./card.tsx";
 import { UNKNOWN_COLOR } from "./colors.ts";
-import { Frame } from "./inspector.tsx";
+import { Frame, useEscape } from "./inspector.tsx";
 import { MovingWindow, useMoving, usePlace } from "./moving.tsx";
 import { type Report, receiverReports } from "./receiver-rows.ts";
 import { useSelection } from "./selection.ts";
@@ -19,6 +19,7 @@ import { timeWords } from "./words.ts";
 import "./timeline.css";
 
 const labels: Record<Range, string> = { "30m": "30 minutes", "2h": "2 hours", "6h": "6 hours", "24h": "24 hours", all: "All reported time" };
+const ranges = RANGES.map(value => ({ value, label: labels[value] }));
 
 export function ReceiverReportTimeline() {
   const { project, plan } = useParameters();
@@ -30,6 +31,9 @@ export function ReceiverReportTimeline() {
   const [range, setRange] = useState<Range>("30m");
   const zone = useZone();
   const isPhone = useIsPhone();
+  const panel = useRef<HTMLElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
+  const lastFocus = useRef<HTMLElement | null>(null);
   const groups = projects.map(row => ({ project: row, reports: receiverReports(row, workspace?.snapshots ?? [], plan) }));
   const reports = groups.flatMap(row => row.reports);
   const selected = reports.find(row => selection === `task:${row.id}`);
@@ -37,24 +41,33 @@ export function ReceiverReportTimeline() {
     .filter(row => project === null || row.id === project)
     .every(row => projects.some(section => section.id === row.id)) === true;
   useEffect(() => {
-    if (canCheck && selection !== null && selected === undefined) select(null);
+    if (canCheck && selection !== null && selected === undefined) {
+      if (document.activeElement === document.body && lastFocus.current?.isConnected === false) status.current?.focus();
+      select(null);
+    }
   }, [canCheck, select, selected, selection]);
+  const close = () => {
+    panel.current?.querySelector<HTMLButtonElement>("button[data-report][aria-pressed=true]")?.focus();
+    select(null);
+  };
 
   const coverage = projects.map(row => row.sharing?.activityCoverage);
   const activity = coverage.every(value => value === undefined || value === "unknown") ? "Activity unknown"
     : coverage.every(value => value === "complete") ? "Current activity reports" : "Partial activity coverage";
   const times = reports.flatMap(row => row.at ?? []);
-  return <>
+  return <div className="flex flex-col gap-3" onFocusCapture={event => {
+    if (event.target instanceof HTMLElement) lastFocus.current = event.target;
+  }}>
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <p role="status" className="font-semibold">{activity}</p>
+      <p ref={status} role="status" tabIndex={-1} className="font-semibold">{activity}</p>
       <Link className="text-sub underline underline-offset-2" to={linkTo("/running", { project })}>Running</Link>
     </div>
+    <span role="status" className="sr-only">{selected === undefined ? null : `${reportName(selected)} · ${machineOf(selected)}`}</span>
     {reports.length === 0 ? <p className="text-sub">No current work reports match this view.</p> :
       <MovingWindow choice={{ range, custom: null }} starts={{ tasks: times, others: [] }} className="tl-beside">
-        <section aria-label="Reported work" className="min-w-0 rounded-xl border border-edge bg-surface">
-          <div className="flex flex-wrap gap-1 border-b border-hair p-2" aria-label="Time window" role="group">
-            {RANGES.map(value => <button key={value} className={buttonClass("quiet")} type="button" aria-pressed={range === value}
-              onClick={() => { setRange(value); }}>{labels[value]}</button>)}
+        <section ref={panel} aria-label="Reported work" className="min-w-0 rounded-xl border border-edge bg-surface">
+          <div className="border-b border-hair p-2">
+            <Choice label="Range of time" options={ranges} value={range} onChange={setRange} />
           </div>
           <div className="h-8 px-3"><AxisTimes zone={zone} mostTicks={isPhone ? 4 : 8} /></div>
           {groups.filter(group => group.reports.length > 0).map(group => <section key={group.project.id} className="border-t border-hair px-3 py-2">
@@ -69,9 +82,9 @@ export function ReceiverReportTimeline() {
             </div>)}
           </section>)}
         </section>
-        {selected === undefined ? null : <ReportInspector row={selected} onClose={() => { select(null); }} />}
+        {selected === undefined ? null : <ReportInspector key={selected.id} row={selected} onClose={close} />}
       </MovingWindow>}
-  </>;
+  </div>;
 }
 
 function reportName(row: Report): string {
@@ -91,7 +104,7 @@ function stateOf(row: Report): string {
 
 function ReportRow({ row, selected, onSelect }: { row: Report; selected: boolean; onSelect: () => void }) {
   return <li className="border-b border-hair last:border-b-0">
-    <button className="w-full min-h-11 rounded px-1 py-1 text-left hover:bg-panel aria-pressed:bg-panel" type="button" aria-pressed={selected} onClick={onSelect}>
+    <button className="w-full min-h-11 rounded px-1 py-1 text-left hover:bg-panel aria-pressed:bg-panel" type="button" data-report="" aria-pressed={selected} onClick={onSelect}>
       <span className="block break-words text-sm font-medium">{reportName(row)}</span>
       <span className="block break-words text-compact text-sub">{stateOf(row)} · <bdi>{machineOf(row)}</bdi></span>
     </button>
@@ -108,10 +121,13 @@ function WaitMark({ at }: { at: number }) {
 }
 
 function ReportInspector({ row, onClose }: { row: Report; onClose: () => void }) {
+  const rail = useRef<HTMLElement>(null);
   const now = useNow();
   const zone = useZone();
   const read = row.kind === "work" ? timeOf(row.task.reportedAt) : null;
-  return <aside className="tl-rail" aria-label="Inspector">
+  useEffect(() => { rail.current?.focus(); }, []);
+  useEscape(rail, true, onClose);
+  return <aside ref={rail} className="tl-rail" aria-label="Inspector" tabIndex={-1}>
     <Frame title={reportName(row)} place={stateOf(row)} onClose={onClose}>
       <Facts>
         <Fact name="Machine"><bdi>{machineOf(row)}</bdi></Fact>
