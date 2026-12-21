@@ -1,8 +1,9 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for private receiver workspace coverage,
-browser retention, the separately authorized snapshot channel, optional private
-receiver shortcuts, sampled Git worktree verification, SSH-forwarded receiver administration,
+Last changed: December 21, 2026 (UTC), for maintainer dashboard rollout,
+private receiver workspace coverage, browser retention, the separately
+authorized snapshot channel, optional private receiver shortcuts, sampled
+Git worktree verification, SSH-forwarded receiver administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -730,6 +731,23 @@ locally. Tailscale Serve changes remain operator actions.
    commit for each provider, without personal paths, account details, or
    credentials. The outcomes stay in the conversation and the local delivery
    checkpoint. A `local-only` limit contacts no linked machine.
+
+   The maintainer can separately select existing dashboard servers for a
+   confirmed Latest final release. With that approval, the repo-local skill
+   uses a trusted operator procedure and the existing authenticated channel
+   for the selected remote roles. The read-only checker compares version,
+   build, startup, health and continuity of identities, pairings, projects,
+   grants and revocations. The workflow can stage the published package,
+   restart Windows dashboards, or temporarily withdraw and restore approved
+   receiver access during an authorized deployment or compatible recovery.
+   It uses the operator's shared lease for write attempts. No server is
+   selected by publication alone. Check-only runs use only authorized
+   read-only checks. Local-only runs neither discover nor contact remote
+   targets. The private rollout checkpoint holds the release and approval
+   references, role, stage, installed and running builds, health and reason.
+   Target briefs and reports use role and release evidence and omit hostnames,
+   accounts, private paths, connection commands, identity IDs, credentials
+   and raw operator data. These details stay in the operator's environment.
 
 ## Files on your machine
 
