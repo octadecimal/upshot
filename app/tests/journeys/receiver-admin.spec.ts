@@ -171,7 +171,7 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
       await card.getByRole("button", { name: "Review selection" }).click();
       await expect(page.getByRole("dialog")).not.toContainText("The previous source");
       await page.getByRole("button", { name: "Save permission" }).click();
-      await expect(card.getByRole("button", { name: "Review selection" })).toBeDisabled();
+      await expect(card.getByText("Selected audience", { exact: true })).toBeVisible();
     }
     for (const actor of actors) {
       expect(snapshots.changesFor(actor.key).find(row => row.offer.target.feed === "questions")?.selection).toBeTruthy();
