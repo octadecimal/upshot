@@ -111,6 +111,9 @@ Use fresh local verification tied to the current contents. Reuse existing eviden
 when the relevant contents and environment have not changed; rerun affected checks
 after subsequent edits. Do not claim retrospective TDD for inherited code.
 
+For browser changes, apply [E2E selection](../../references/ci-completion.md#selecting-e2e-journeys)
+to local verification and preserve the repository's CI coverage.
+
 Reconcile the result against the original user request and later explicit scope
 decisions. A completed plan can still omit requested behavior; finish that
 authorized work before handoff and record the coverage in the checkpoint.

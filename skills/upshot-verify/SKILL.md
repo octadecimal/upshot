@@ -38,6 +38,9 @@ appropriate complete gate when scope and risk warrant it. Do not rerun unchanged
 checks merely for ceremony; rerun whenever relevant contents, dependencies,
 configuration, environment, base revision, or merge candidate changed.
 
+For browser changes, use the repository's [E2E selection guidance](../../references/ci-completion.md#selecting-e2e-journeys)
+to choose the local smoke and affected journeys.
+
 ## Authorized PR delivery
 
 Read [delivery authority and CI completion](../../references/ci-completion.md).
