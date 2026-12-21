@@ -8,7 +8,9 @@ offline dashboard Git reads, the plan fallback for diverged checkouts, the
 built plan and routing tools, the local cross-machine activity report, and
 opt-in machine pairing, project grants, combined dashboard activity,
 local administration in Settings → Machines, the private VPS receiver,
-its optional systemd setup and optional private plan summaries.
+its optional systemd setup and optional private plan summaries. It also
+covers feasibility evidence in plan handoffs, review briefs and delivery
+verification.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -618,8 +620,9 @@ locally. Tailscale Serve changes remain operator actions.
    withholding private notes and provider-restricted brainstorming material
    outside your consent whenever the selected planner runs on a different
    provider than the brainstorming session, unless the planner stays on a
-   consented provider), and investigation. Discovery alone sends no task brief
-   to a candidate.
+   consented provider), and investigation. The Planner Handoff Brief can
+   include feasibility recommendations and supporting trial evidence within
+   that same consent scope. Discovery alone sends no task brief to a candidate.
    In [collaborative brainstorming](references/collaborative-brainstorming.md),
    contributors receive separate briefs with the relevant material covered by
    your consent. A named follow-up can send selected excerpts through the
@@ -666,9 +669,11 @@ locally. Tailscale Serve changes remain operator actions.
    local commit on the planning branch or a verified snapshot artifact) and the
    sanitized, consent-scoped Adversary Review Brief exclude private notes,
    credentials, raw transcripts, and provider-restricted brainstorming material
-   outside your consent before sending them to the selected independent model,
-   or, during a build, sends a slice's plan and diff, through your harness's
-   own tools. With the independent
+   outside your consent. The brief may include material feasibility
+   recommendations, supporting evidence and open choices within your review
+   consent. Your harness sends the snapshot and brief to the selected
+   independent model for plan review, or a slice's plan and diff during a build.
+   With the independent
    approach it sends your request, the constraints, and the documents to
    read. Planning asks once for a plan. A build asks once, when its pick
    holds a slice that members will see, and that answer covers such slices
@@ -733,8 +738,9 @@ Upshot writes these, and the developer never receives them:
   packages.
 - `<git-common-dir>/upshot/`, which holds checkpoints and task plans.
   A [design checkpoint](references/design-checkpoint.md) can also retain
-  decisions, reasons, approval history, open questions and an index of local
-  studies. Outside Git, these notes can go in a durable task directory you
+  decisions, reasons, approval history, open questions, feasibility comparisons,
+  optional discussion references and an index of local studies. Outside Git,
+  these notes can go in a durable task directory you
   agree to. No-write capture stays in chat as a copyable brief. Local notes
   remain where saved until you delete them.
 - `<git-common-dir>/upshot/handoffs/` holds curated outgoing records and

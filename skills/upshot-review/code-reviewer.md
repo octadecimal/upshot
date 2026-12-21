@@ -49,6 +49,9 @@ dispatch:
     - All requested behavior is present.
     - No conflicting or unrequested behavior was added.
     - Deviations are identified and technically justified.
+    - For each applicable decision backed by feasibility evidence, trace the
+      required mechanism through the production path and inspect a check that
+      would fail if the mechanism were missing or changed.
 
     Correctness and architecture:
     - Error paths, lifecycle transitions, concurrency, security, and data

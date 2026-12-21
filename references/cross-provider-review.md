@@ -242,6 +242,9 @@ it needs into the brief, or name them as
    original text alone, what would you build, and what would you test?"
 5. To compare its reading with the implementer's stated reading, which is the
    implementation plan in the pull request's body, and then with the diff.
+   For a mechanism required by the slice or a decision it cites, trace the
+   production path and the check that would expose a missing or changed
+   mechanism. Use the applicable baseline or approved artifact when cited.
 6. For a draft pull request, that work not yet done is unfinished, not a
    disagreement. It reports a difference only where the implementation plan or
    the finished part of the diff shows a different reading.
@@ -263,10 +266,11 @@ it needs into the brief, or name them as
    user's consent.
 2. **The sanitized, consent-scoped Adversary Review Brief:** assembled as
    [design checkpoint](design-checkpoint.md#resume-and-hand-off) defines,
-   containing only the consented goal, relevant constraints, and confirmed
-   decisions — strictly excluding private notes, credentials, raw brainstorming
-   transcripts, and any provider-restricted brainstorming material outside
-   consent.
+   with only consented material. Include the goal, relevant constraints,
+   confirmed decisions, and a summary of material feasibility recommendations,
+   supporting evidence and unresolved choices. Use these source inputs to check the
+   draft for omissions. Exclude private notes, credentials, raw brainstorming
+   transcripts, and provider-restricted brainstorming material outside consent.
 3. That the task is read-only, reports only to the coordinator, is capped at 1
    review round, and uses the [Plan-review rubric](#plan-review-rubric) and its
    report form.
@@ -322,6 +326,12 @@ concrete classes of plan defect:
 | Hidden coupling | An unstated shared file, implicit ordering assumption, cross-slice state mutation, or omitted dependency or shared-surface owner |
 | Risky assumption | An unverified assumption about repository invariants, host schemas, external tools, consent boundaries, or backward compatibility that could break during implementation |
 | Slice-boundary mistake | An unnecessary start prerequisite that serializes independent work, a missing real prerequisite, a slice that cannot be verified independently, or overlapping slice ownership |
+
+Where the review material contains feasibility evidence, trace each material
+recommendation to the plan's confirmed decision or explicit proposal and its
+rationale. For each adopted mechanism, check the actual planned behavior and
+acceptance checks against the evidence. Flag open choices the draft treats as
+settled or loses where they affect the work.
 
 Style nitpicks (wording taste, prose polish, formatting preferences) and
 feature creep (unrequested subsystems, speculative extensibility, "consider

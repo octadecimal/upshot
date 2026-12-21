@@ -59,7 +59,10 @@ and green, look yourself:
 3. Its description starts with `Slice: <ref>` and has a "Promote" heading.
 4. The diff delivers the slice's outcome and stays inside its scope. In the
    plan it changes only the slice's own section: the summary, `Rules:`, and
-   `merged in #N` with this pull request's number.
+   `merged in #N` with this pull request's number. For an adopted feasibility
+   decision, check that the diff delivers the required mechanism or that a
+   replacement has the comparison and decision required by
+   [validated design defaults](../../upshot-deliver/SKILL.md#validated-design-defaults).
 
 Send anything that fails back to the slice owner in one message (via
 continuation/follow-up to the same worktree subagent where supported, a single

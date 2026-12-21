@@ -98,6 +98,21 @@ requires hands-on testing and explicit approval of the revision, relevant local
 checks, and repository merge rules; never claim absent CI passed. Do not offer a
 mandatory menu when the user's chosen endpoint is already clear.
 
+### Validated design defaults
+
+When the work relies on a default supported by feasibility evidence, read the
+decision and its checks before implementing or repairing the affected path.
+Flag a proposed reversal to the coordinator with the decision it would change
+and what prompted the change. Retain the default while the proposal is evaluated
+and continue unaffected work. Use existing authorization to run in-scope
+comparisons of the proposed and actual baseline paths with the same representative
+inputs, environment and success measures. Before replacing the default, have the
+current decision owner decide within their authority and record the results,
+tradeoffs and decision in the checkpoint or an in-scope plan section. Summarize
+that evidence and decision in the existing PR description within the permitted
+disclosure scope. Include any rule that follows in `Promote` where it applies.
+Apply the current merge policy to the resulting change.
+
 ## 2. Verify and prepare the PR
 
 For an existing linked checkout, follow the
@@ -117,6 +132,8 @@ to local verification and preserve the repository's CI coverage.
 Reconcile the result against the original user request and later explicit scope
 decisions. A completed plan can still omit requested behavior; finish that
 authorized work before handoff and record the coverage in the checkpoint.
+Use [verification by claim](../upshot-verify/SKILL.md#evidence-by-claim) to
+report functionality, design fidelity and product quality when they apply.
 
 Stage explicit intended paths, inspect the staged diff, and commit using repository
 conventions. Push normally. Create or update the matching PR against the verified

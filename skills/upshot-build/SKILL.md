@@ -533,8 +533,9 @@ slice—does the coordinator write slice code. Deliver each slice with
 [upshot-deliver](../upshot-deliver/SKILL.md) as its one Git owner, on its
 assigned branch and pull request, and route edits to workers as
 [model routing](../../references/model-routing.md) requires when any worker
-exists. Finish or park the assigned PR at a green head awaiting the user
-before starting the next assignment.
+exists. Apply the [validated design defaults](../upshot-deliver/SKILL.md#validated-design-defaults)
+before starting work. Finish or park the assigned PR at a green head awaiting
+the user before starting the next assignment.
 
 For a registered project, publish each inline pass with the same one-line
 active-plugin command using one stable opaque task `id` (e.g.

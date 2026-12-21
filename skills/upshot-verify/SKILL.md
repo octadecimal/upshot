@@ -33,6 +33,17 @@ with "should," "looks right," or an invented success statement.
 | Worker finished correctly | Inspect diff/artifacts and run the relevant check | Worker summary |
 | PR ready for testing | Current head SHA has expected passing CI and no relevant pending/failing checks | Local green or an older SHA |
 
+When the work has an accepted design or a quality target, verify and report
+the applicable claims separately:
+
+- **Functionality** — Exercise the requested behavior and relevant failure paths.
+- **Design fidelity** — Compare the production result with the confirmed
+  decisions and exact approved artifact when one exists. Check the production
+  path for any mechanism the design commits to.
+- **Product quality** — Exercise the agreed quality attributes (such as
+  responsiveness or usability) with representative inputs and conditions.
+  Use the recorded baseline when the claim depends on a comparison.
+
 Use the narrowest check during iteration. Before handoff, run the repository's
 appropriate complete gate when scope and risk warrant it. Do not rerun unchanged
 checks merely for ceremony; rerun whenever relevant contents, dependencies,
