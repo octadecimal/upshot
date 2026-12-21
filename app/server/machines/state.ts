@@ -68,8 +68,8 @@ export function modeOf(state: State): z.infer<typeof machineMode> {
   return active ? (active.role === "send" ? "send" : "host") : state.mode ?? "standalone";
 }
 
-export function revisionOf({ label, mode, peers, grants }: State): string {
-  return peerId(JSON.stringify({ label, mode, peers, grants }));
+export function revisionOf({ label, mode, peers, grants, receiverProjects }: State): string {
+  return peerId(JSON.stringify({ label, mode, peers, grants, receiverProjects }));
 }
 
 export class SharingConflict extends Error {
@@ -176,11 +176,14 @@ export class MachineStore {
   summaryConsent(id: string, enabled: boolean, expected?: string): void {
     this.change(state => {
       requireRevision(state, expected);
-      const grant = state.grants.find(one => one.id === id && !one.revoked && one.approval && one.consentVersion === REPORT_CONSENT);
+      const grant = state.grants.find(one => one.id === id && !one.revoked);
       if (!grant || !state.peers.some(peer => peer.key === grant.peer && !peer.revoked && peer.role === "send")) {
         throw new Error("Choose an approved grant on the source PC.");
       }
       const permission = grant.summaryPermission;
+      if ((enabled || !permission) && (!grant.approval || grant.consentVersion !== REPORT_CONSENT)) {
+        throw new Error("Choose an approved grant on the source PC.");
+      }
       if ((permission?.enabled ?? false) === enabled && (!enabled || permission?.consentVersion === SUMMARY_CONSENT)) return;
       grant.summaryPermission = { enabled, consentVersion: SUMMARY_CONSENT, revision: (permission?.revision ?? 0) + 1 };
       delete grant.summaryWithdrawalAcknowledged;

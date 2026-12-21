@@ -216,52 +216,32 @@ Rules:
 
 ### Slice 7: Manage VPS hosting and plan sources
 
-- **Status:** in progress
+- **Status:** merged in #311
 - **Merge:** on green
 - **Depends on:** Slice 5, Slice 6
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/299 (513cfacb47c4da4ab3aae8747246a103639917e7) on 2026-12-20.
+Added the private receiver admin page for sender and grant management,
+plan source selection, and separate viewer pairing and removal. Added
+sender-side summary consent and host change guidance to Settings → Machines.
 
-**Outcome** Extend Slice 6's Machines controls with Slice 5's source
-permissions and a restricted VPS admin session (Decisions 4 and 5).
+Rules:
 
-**Changes for members** Manage the headless receiver from a trusted PC
-over SSH. Choose which PC supplies each plan tree or leave summaries off.
-
-- On the VPS, reuse the CLI's sender, grant and separate viewer controls.
-  Link to viewer removal from the sender removal warning.
-  Show summary freshness and affected summaries on removal. Offer one
-  approved PC per project with separate consent on both ends. Show senders
-  only their own selection status. Desktop hosting uses its checkout.
-- Guide host changes and rollback at each installation through Slice 4's
-  fresh approvals and viewer pairing. Show missing sources and only local
-  pending revocations. Prompt for manual viewer cleanup at the old host
-  without claiming success. Never enable a second destination.
-- Allow only the admin page and assets, proof, ticket exchange, session
-  checks, sign-out, Machines and viewer management on VPS loopback for the
-  UI. Authenticate commands separately. No admin rights for paired browsers,
-  phones or senders. Keep exact Host and Origin checks and reject proxy headers.
-- Document an [SSH local forward](https://man.openbsd.org/ssh.1#L) binding
-  `127.0.0.1` at both ends on the same configured port. Verify the SSH host
-  key and require a successful exclusive local bind with
-  [`ExitOnForwardFailure=yes`](https://man.openbsd.org/ssh_config.5#ExitOnForwardFailure)
-  before opening a fresh private browser session. Trust the verified
-  tunnel and bind, never the page alone. On collision, stop and choose
-  a free port at both ends or use the CLI.
-- Before issuing a ticket the authenticated VPS CLI verifies the live
-  receiver's identity, run and port. Display a high-entropy, single-use
-  30-second ticket only in the private terminal. Rate-limit issuance and
-  exchange. Enter it in the masked field for a short-lived, memory-only
-  session bound to that run. Never send the command key to the browser or
-  reuse a PC sign-in. Clear access on sign-out, expiry, restart or lost
-  connection. Require fresh sign-in to reconnect.
-
-**Verify** Repeat Slice 6's access, secret and accessibility checks. Switch
-sources, inspect acknowledgements for peer leaks, interrupt a host change
-and resume with the old host offline. Stub SSH and test wrong keys, busy
-or reused ports, changed runs, expired or replayed tickets, throttling,
-tunnel loss and a preexisting PC sign-in. Check every forbidden route
-directly on both listeners.
+- Serve the restricted owner page on exact IPv4 loopback through an SSH
+  forward verified by the operator. Keep command, viewer, sender and owner
+  authentication separate. Require a free matching local port and bounded
+  SSH keepalives. Use the CLI if the configured local port cannot be freed.
+- Issue terminal-only, rate-limited tickets after command proof of the
+  live receiver. Trade each ticket once within 30 seconds. Keep the owner
+  session in memory for at most ten minutes and end it when its connection
+  closes, the receiver restarts or the owner signs out.
+- Check the reviewed settings revision in each state-changing write and
+  compare the prior generation when changing plan sources. For remote
+  pairing, recheck the revision before dispatch. After the receiver
+  accepts, recheck active relationships and limits before saving locally.
+- Show each sender its own summary status. Require independent source and
+  receiver consent and show the impact of removing grants or sources.
+  Surface pending local removals and separate viewer cleanup when
+  switching hosts.
 
 ### Slice 8: Prepare an isolated systemd service
 

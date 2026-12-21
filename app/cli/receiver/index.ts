@@ -1,10 +1,11 @@
 import { stdin, stdout } from "node:process";
 import { parseArgs } from "node:util";
 
-import type { z } from "zod";
+import { z } from "zod";
 
 import { SUMMARY_CONSENT, summaryDisclosure } from "../../shared/plan-summary.ts";
-import { receiverConfigured } from "../../server/instance/index.ts";
+import { receiverTicket } from "../../shared/receiver-admin.ts";
+import { RECEIVER_FILE, receiverConfigured } from "../../server/instance/index.ts";
 import { consent, MachineStore, REPORT_CONSENT } from "../../server/machines/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { accessRequest, accessStatus, ports, receiverCommandBody, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
@@ -17,6 +18,25 @@ export const privateReceiver: Command = (args, context) => execute(args, context
 
 const HELP = "Use dashboard receiver serve --admin-port PORT --device-port PORT, status, stop, reset --confirm, preview OWNER --acknowledge-outbound, confirm, off, viewer-code, viewer-cancel, viewer-list, viewer-revoke ID, invite NAME, invite-cancel, revoke ID, project-add LABEL FINGERPRINT SENDER_ID..., project-expect PROJECT_ID SENDER_ID..., project-remove ID or approve GRANT PROJECT FINGERPRINT --confirm-consent.";
 const SUMMARY_HELP = "Use dashboard receiver summary-select PROJECT GRANT or summary-revoke PROJECT.";
+const ADMIN_HELP = "Use dashboard receiver admin-ticket in a private terminal on the receiver.";
+
+// The CLI supplies the actual terminal state. Tests use the same proof and command exchange on synthetic loopback.
+export async function issueReceiverAdminTicket(home: string, configuration: string | null, terminal: { input: boolean; output: boolean }) {
+  if (!terminal.input || !terminal.output) return failed(ADMIN_HELP);
+  let saved: unknown;
+  try { saved = JSON.parse(configuration ?? "null"); }
+  catch { return failed("The private receiver port configuration is unreadable."); }
+  const configured = z.object(ports.shape).safeParse(saved);
+  if (!configured.success) return failed("The private receiver port configuration is unreadable.");
+  const found = await findServer(home);
+  if (found.state !== "running") return failed("The command could not verify the running private receiver. Check its status before issuing a ticket.");
+  const { server } = found;
+  if (server.address !== `http://127.0.0.1:${String(configured.data.adminPort)}`) {
+    return failed("The running command listener does not match the configured receiver admin port.");
+  }
+  const { ticket } = await server.tell("/api/command/receiver-admin-ticket", receiverTicket);
+  return succeeded(`Receiver admin at ${server.address}/ through the verified SSH forward. Enter this ticket within 30 seconds:\n${ticket}`);
+}
 
 async function execute(args: readonly string[], { home, folder }: CommandContext) {
   const [action, first, second, third, fourth] = args;
@@ -37,6 +57,9 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
   }
   const privateFolder = openPrivateFolder(home, { create: false });
   if (!privateFolder || !receiverConfigured(privateFolder)) return failed("This home has no private receiver configuration.");
+  if (action === "admin-ticket" && args.length === 1) {
+    return issueReceiverAdminTicket(home, privateFolder.read(RECEIVER_FILE), { input: stdin.isTTY, output: stdout.isTTY });
+  }
   if (action === "reset" && first === "--confirm" && args.length === 2) {
     new MachineStore(home).reset();
     return succeeded("The receiver identity, projects, machine grants and viewer pairings were reset. Revoke the old identity on its peers and pair afresh.");
@@ -112,7 +135,7 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
         : args.length === 1 ? { action }
           : args.length === 2 ? { action, ...(action === "invite" ? { label: first } : { id: first }) } : null,
   );
-  if (!command.success) return failed((action === "approve" ? consent + "\n" : "") + HELP + "\n" + SUMMARY_HELP, 2);
+  if (!command.success) return failed((action === "approve" ? consent + "\n" : "") + HELP + "\n" + SUMMARY_HELP + "\n" + ADMIN_HELP, 2);
   const sendsCode = command.data.action === "viewer-code" || command.data.action === "invite";
   if (sendsCode && (!stdin.isTTY || !stdout.isTTY)) return failed("Issue codes only in a private interactive terminal.");
   const result = await server.tell("/api/command/receiver", receiverResult, command.data);

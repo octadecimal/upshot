@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 
 import { SUMMARY_CONSENT, SUMMARY_LIFETIME, type SummaryView } from "../../shared/plan-summary.ts";
-import { activeSummaryGrant, type Grant, type MachineStore, ownedSummaryGrant, peerId, type ReceiverProject, type State, summaryEligible } from "./state.ts";
+import { activeSummaryGrant, type Grant, type MachineStore, ownedSummaryGrant, peerId, type ReceiverProject, requireRevision, type State, summaryEligible } from "./state.ts";
 import { summaryRevision } from "./summary-source.ts";
 import { sameProject, type request } from "./wire.ts";
 
@@ -35,8 +35,9 @@ export class PlanSummaries {
 
   clear(): void { this.#samples.clear(); }
 
-  select(id: string, grantId: string | null, previous: string | null): void {
+  select(id: string, grantId: string | null, previous: string | null, expected?: string): void {
     this.#store.change(state => {
+      requireRevision(state, expected);
       const project = state.receiverProjects?.find(one => one.id === id);
       if (!project) throw new Error("Choose a project on the private receiver.");
       if ((project.summarySource?.generation ?? null) !== previous) throw new Error("The plan source changed. Review the current selection.");

@@ -706,9 +706,76 @@ coverage from the remaining senders. Use `receiver project-remove ID` for
 a project. Recreating a project gives it a fresh identity. Viewer access requires a separate revocation.
 A disconnected copy can show recent data until its original expiry.
 
+### Manage the private receiver over SSH
+
+Use OpenSSH on a trusted PC. Verify the VPS host key against a trusted
+fingerprint and install that key in known hosts. Check the configured admin
+port on the receiver. Replace both occurrences of `ADMIN` below with that
+same port and use your authorized SSH account and host.
+
+```sh
+ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ControlPath=none -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -L 127.0.0.1:ADMIN:127.0.0.1:ADMIN SSH_LOGIN@VPS
+```
+
+Keep this SSH process open. Check that it alone holds the local IPv4
+loopback port before opening the page. Stop if the host key changes or the
+local bind fails. Investigate a changed key. On a collision, free the
+configured port on the PC or use the receiver CLI directly. Keep the
+configured receiver ports. Verify the receiver is running before using the
+forward. The SSH client disconnects after about ten seconds without an
+answer from an unresponsive server. Trust the verified host key and
+exclusive bind before entering a ticket into any page.
+[OpenSSH local forwarding](https://man.openbsd.org/ssh.1#L)
+[OpenSSH forward failure behavior](https://man.openbsd.org/ssh_config.5#ExitOnForwardFailure)
+[OpenSSH server keepalives](https://man.openbsd.org/ssh_config.5#ServerAliveCountMax)
+
+In a separate private terminal on the VPS, as the dedicated receiver account,
+run `upshot dashboard receiver admin-ticket`. The command proves the running
+receiver's identity, run and port before requesting a ticket. In a fresh
+private browser session on the PC, open `http://127.0.0.1:ADMIN/` and paste the
+ticket into the masked field. It works once within 30 seconds, and ticket
+issuance and exchange are rate-limited. Keep tickets out of URLs, messages and
+logs. The ten-minute session ends sooner if you sign out, close the page, lose
+the connection or restart the receiver. The browser drops its session after
+three missed application heartbeats. The receiver ends the session when its
+stream closes and enforces the ten-minute lifetime even while the socket still
+appears open. Issue a fresh ticket after reconnecting.
+Close the private browser session and stop the forward when finished.
+
+In **Machines**, generate a sender code, compare identities, add an explicit
+receiver project with the sender's origin fingerprint and select its expected
+senders. Approve each grant as its sender requests sharing. Check authenticated
+contact, approval and read status before switching hosts. Review affected plan
+sources before removing a grant, project or sender. Pending removals describe
+local changes awaiting contact. Use **Paired viewers** to issue, cancel or
+revoke browser access separately. Keep receiver access setup and external
+Serve cleanup in the CLI and operator procedure.
+
+Browser settings check the reviewed revision in each local write. Summary
+source changes also check the previously selected generation. Outbound pairing
+checks the reviewed revision again before sending the request. Once the peer has
+accepted, the sender rechecks its active relationships and limits before saving
+the accepted pairing. Unrelated local acknowledgements can advance the revision
+during this exchange. If the save fails, check both ends and remove any partial
+pairing before retrying.
+
+Automated receiver tests use temporary homes, synthetic identities, a substituted
+loopback device socket and stubbed Tailscale status and probe calls. Receiver
+tests inject a wall clock for report or code timestamps and a separate monotonic
+clock for ticket, session and summary deadlines. They represent SSH with an
+isolated local connection and deliberate disconnects. SSH host key and bind
+validation belong to the SSH client. Run the service acceptance procedure
+separately for any real deployment.
+
 ### Optional plan summaries on the private receiver
 
-Plan summaries start off. On the chosen PC, run
+On the source PC, open **Settings → Machines** and choose **Allow plan
+summaries** on an approved grant. When the consent arrives, use **Review plan
+source** on the matching VPS project and confirm the source. Each sender sees
+its own consent, acknowledgement and selection status. To stop summaries,
+withdraw consent on that PC or turn them off on the receiver.
+
+Plan summaries start off. From the terminal on the chosen PC, run
 `upshot dashboard machines summary-enable GRANT` and confirm the fields and
 receiver identity. Wait for the PC's consent to appear under that grant in
 `upshot dashboard receiver status`. Then run

@@ -51,7 +51,8 @@ type RouteParts = AreaContext & Pick<Parts, "identity" | "sessions" | "run" | "n
 type Info = Pick<ReturnType<typeof readBuildInfo>, "build" | "version" | "ready">;
 
 type Options = Partial<Omit<Parts, "listener">> & Pick<Parts, "data"> & (
-  { listener?: "pc" } | { listener: "phone"; phone: PhoneListener } | { listener: "receiver-admin"; routes: readonly Route[] }
+  { listener?: "pc" } | { listener: "phone"; phone: PhoneListener } |
+  { listener: "receiver-admin"; routes: readonly Route[]; adminSessions: Pick<PcSessions, "find"> }
 );
 
 /** Both listeners share the live services. The phone has its own address, sessions and route list. */
@@ -88,10 +89,11 @@ export function createServer(changes: Options): FastifyInstance {
     return503OnClosing: false,
     frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log }); },
   });
-  const sendPage: Parameters<typeof addChecks>[1]["sendPage"] = changes.listener === "receiver-admin"
-    ? (_request, reply) => reply.code(404).send()
-    : addPages(server, parts.folder, info, phone?.receiver ? "receiver" : parts.listener === "phone" ? "phone" : "pc");
-  addChecks(server, { address, ...(phone ? { phone } : {}), sessions: phone?.paired ?? parts.sessions, control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
+  const admin = changes.listener === "receiver-admin";
+  const page = addPages(server, parts.folder, info, admin ? "receiver-admin" : phone?.receiver ? "receiver" : parts.listener === "phone" ? "phone" : "pc");
+  const sendPage: Parameters<typeof addChecks>[1]["sendPage"] = admin ? (_request, reply) => reply.code(404).send() : page;
+  addChecks(server, { address, ...(phone ? { phone } : {}), sessions: admin ? changes.adminSessions : phone?.paired ?? parts.sessions,
+    control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
   if (phone) {
     const shared = phone.routes.filter(({ audience, path, access }) => audience === "pc-and-phone" && path !== "/api/proof" && access === "session");
     const senders = phone.routes.filter(({ audience, access }) => audience === "machine-sender" && access === "machine-proof");

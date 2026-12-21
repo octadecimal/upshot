@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
+import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
 import { hashSchema, lineSchema } from "../../shared/values.ts";
 import { readBuildInfo } from "../build-info/index.ts";
@@ -15,12 +16,14 @@ import { openIdentity, randomText } from "../identity/index.ts";
 import { hasServerRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
 import { createServer } from "../listener/index.ts";
 import { openLog } from "../log/index.ts";
-import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, sharingStatus, summarySource } from "../machines/index.ts";
+import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, SharingConflict, sharingStatus, summarySource, SharingUnavailable } from "../machines/index.ts";
 import { HOST } from "../port/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
 import { CleanStop } from "../stop/index.ts";
 import { accessRequest, accessStatus, ExternalAccess, loadReceiver } from "./access.ts";
+import { machineSettings } from "./admin-machines.ts";
+import { receiverAdminSession } from "./admin-session.ts";
 import { deviceSocket, ports } from "./socket.ts";
 import { combinedView } from "./view.ts";
 
@@ -139,7 +142,82 @@ export async function startReceiver(options: Options) {
       deviceServer.server.closeAllConnections();
       await deviceServer.close();
     });
-    admin = createServer({ ...shared, listener: "receiver-admin", routes: [
+    const adminSessions = receiverAdminSession(run, identity, options.tick ?? (() => performance.now()));
+    stop.add("streams", adminSessions.close);
+    const id = peerId(identity.publicKey);
+    function change(body: z.infer<typeof receiverCommandBody> | ReceiverMachineAction | ReceiverViewerAction): z.infer<typeof receiverResult> {
+      const expected = "revision" in body && typeof body.revision === "string" ? body.revision : undefined;
+      if ("revision" in body && typeof body.revision === "number") {
+        // A read can expire a code; compare after updating that state.
+        const active = paired.state.kind === "active";
+        if (body.revision !== paired.revision || (body.action === "viewer-code" && active)) {
+          throw new Problem(409, "viewer-code-changed", "The viewer code changed. Review its current status.");
+        }
+      }
+      try {
+        switch (body.action) {
+          case "viewer-code": online(); return { code: paired.issue() };
+          case "viewer-cancel": paired.cancel(); break;
+          case "viewer-revoke": paired.remove(body.id); break;
+          case "viewer-list": return { viewers: paired.list() };
+          case "invite":
+            if (expected && receiver.invitation()) throw new Error("Cancel the active machine code before issuing another.");
+            return { code: receiver.invite(online(), body.label, expected), identity: id };
+          case "invite-cancel": receiver.cancelInvitation("invitation" in body ? body.invitation : undefined); break;
+          case "revoke": store.revoke(body.id, expected); break;
+          case "project-add": return { project: receiver.addProject(body.label, body.fingerprint, body.senders, expected) };
+          case "project-expect": receiver.expectSenders(body.id, body.senders, expected); break;
+          case "project-remove": receiver.removeProject(body.id, expected); break;
+          case "approve": receiver.approve(body.grant, body.project, expected, body.fingerprint); break;
+          case "summary-select": receiver.summaries.select(body.project, body.grant, body.previous, expected); break;
+          case "summary-revoke": receiver.summaries.select(body.project, null, body.previous, expected); break;
+        }
+        return {};
+      } finally { refresh(); }
+    }
+    function messageOf(error: unknown): string {
+      return error instanceof Error && !(error instanceof z.ZodError) && !("code" in error)
+        ? error.message : "The private receiver refused the change.";
+    }
+    function browserChange(body: ReceiverMachineAction | ReceiverViewerAction) {
+      try { return change(body); }
+      catch (error) {
+        if (error instanceof Problem) throw error;
+        if (error instanceof SharingConflict) throw new Problem(409, "receiver-settings-changed", "Receiver settings changed. Review the latest settings and try again.");
+        if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
+        throw new Problem(409, "receiver-change-refused", messageOf(error));
+      }
+    }
+    function viewerCodeState() {
+      const state = paired.state;
+      return { revision: paired.revision, expiresAt: state.kind === "active" ? Date.parse(state.expires) : null };
+    }
+    admin = createServer({ ...shared, listener: "receiver-admin", adminSessions, routes: [
+      ...adminSessions.routes,
+      route({ method: "GET", path: receiverMachinesPath, body: noBody, handle: ({ session }) => {
+        adminSessions.requireConnected(session);
+        try { return machineSettings(store, receiver, access, id, now()); }
+        catch (error) {
+          if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
+          throw error;
+        }
+      } }),
+      route({ method: "POST", path: receiverMachinesPath, body: receiverMachineAction, handle: ({ body, session }) => {
+        adminSessions.requireConnected(session);
+        const result = browserChange(body);
+        const invitation = receiver.invitation();
+        return result.code && invitation ? { code: result.code, invitation } : {};
+      } }),
+      route({ method: "GET", path: receiverViewersPath, body: noBody, handle: ({ session }) => {
+        adminSessions.requireConnected(session);
+        return { address: access.status.address, ...viewerCodeState(), viewers: paired.list() };
+      } }),
+      route({ method: "POST", path: receiverViewersPath, body: receiverViewerAction, handle: ({ body, session }) => {
+        adminSessions.requireConnected(session);
+        const result = browserChange(body);
+        const { revision, expiresAt } = viewerCodeState();
+        return result.code && expiresAt !== null ? { code: result.code, revision, expiresAt } : {};
+      } }),
       routeWithoutSession({
         method: "GET", path: "/api/command/status", access: "command", body: noBody,
         handle: () => ({ build, version, ready, launched: false }),
@@ -171,26 +249,8 @@ export async function startReceiver(options: Options) {
       routeWithoutSession({
         method: "POST", path: "/api/command/receiver", access: "command", body: receiverCommandBody,
         handle: ({ body }): z.infer<typeof receiverResult> => {
-          try {
-            switch (body.action) {
-              case "viewer-code": online(); return { code: paired.issue() };
-              case "viewer-cancel": paired.cancel(); break;
-              case "viewer-revoke": paired.remove(body.id); break;
-              case "viewer-list": return { viewers: paired.list() };
-              case "invite": return { code: receiver.invite(online(), body.label), identity: peerId(identity.publicKey) };
-              case "invite-cancel": receiver.cancelInvitation(); break;
-              case "revoke": store.revoke(body.id); break;
-              case "project-add": return { project: receiver.addProject(body.label, body.fingerprint, body.senders) };
-              case "project-expect": receiver.expectSenders(body.id, body.senders); break;
-              case "project-remove": receiver.removeProject(body.id); break;
-              case "approve": receiver.approve(body.grant, body.project, undefined, body.fingerprint); break;
-              case "summary-select": receiver.summaries.select(body.project, body.grant, body.previous); break;
-              case "summary-revoke": receiver.summaries.select(body.project, null, body.previous); break;
-            }
-            return {};
-          } catch (error) {
-            return { error: error instanceof Error && !(error instanceof z.ZodError) ? error.message : "The private receiver refused the change." };
-          } finally { refresh(); }
+          try { return change(body); }
+          catch (error) { return { error: messageOf(error) }; }
         },
       }),
     ] });
