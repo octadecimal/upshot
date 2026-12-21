@@ -201,6 +201,8 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await expect(reported.getByRole("button", { name: /survey\/1.*Laptop/ })).toBeVisible();
         await expect(reported.getByRole("button", { name: /survey\/1.*Desktop/ })).toHaveCount(0);
         await desktopPage.goto(receiverOrigin + "/companion/plans?project=" + missing);
+        await expect(desktopPage.getByRole("heading", { name: "Plan summaries are not shared" })).toBeVisible();
+        await desktopPage.getByRole("link", { name: "Full dashboard", exact: true }).click();
         await expect(desktopPage.getByRole("main")).toContainText("Plan summary unavailable");
         await desktopPage.goto(receiverOrigin + "/companion?project=" + disabled);
         await expect(desktopPage.getByRole("main")).toContainText(/sharing is off|no activity is shared/i);
@@ -392,7 +394,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await browser.close();
       }
     });
-    for (const file of readdirSync(join(home, ".upshot-dashboard", "app"), { withFileTypes: true, recursive: true })) {
+    for (const file of readdirSync(home, { withFileTypes: true, recursive: true })) {
       if (!file.isFile()) continue;
       const content = readFileSync(join(file.parentPath, file.name));
       for (const text of [question, optionPrivate, planPrivate, quotaPrivate]) expect(content.includes(text)).toBe(false);

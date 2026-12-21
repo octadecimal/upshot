@@ -54,7 +54,6 @@ export function Companion() {
   const unavailableSelection = ready && project !== null && !overview.data.projects.some(row => row.id === project);
   const snapshots = ready ? workspace?.snapshots ?? [] : [];
   const plans = ready ? summaries.filter(row => chosen.some(one => one.id === row.project.id)) : [];
-  const unavailablePlans = plans.filter(row => row.source === null && row.label === "Plan summary unavailable");
   const questions = snapshots.flatMap(snapshot => {
     if (snapshot.kind !== "questions") return [];
     const owner = chosen.find(row => row.id === snapshot.project);
@@ -138,15 +137,15 @@ export function Companion() {
       </aside>
     </div>;
   } else if (view === FEED_NAV.plans.path) {
-    const hasSummary = plans.some(row => row.source !== null);
-    body = !hasSummary && unavailablePlans.length === 0 ? <FeedEmpty feed="plans" workspace={workspace} project={project} />
+    const hasSummary = plans.some(row => row.status === "available");
+    body = !hasSummary ? <FeedEmpty feed="plans" workspace={workspace} project={project} />
       : <div className="comp-grid"><div className="comp-column">
-        {hasSummary && plans.every(row => row.source === null || row.saved) ? <Notice title="Last known plans">Plan states may have changed since the times shown.</Notice> : null}
+        {plans.every(row => row.status !== "available" || row.saved) ? <Notice title="Last known plans">Plan states may have changed since the times shown.</Notice> : null}
         <PlanCards rows={plans} now={now} />
-        {unavailablePlans.map(({ project, label }) => <section key={project.id} className="comp-card comp-pad">
+        {plans.filter(row => row.status === "unavailable").map(({ project, label }) => <section key={project.id} className="comp-card comp-pad">
           <ProjectTitle project={project} /><p className="comp-small">{label}</p>
         </section>)}
-        {hasSummary && plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
+        {plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
       </div><ReadOnly project={project}>Only plan keys, slice IDs and states are shared. A slice marked in progress may have no running worker.</ReadOnly></div>;
   } else if (view === FEED_NAV.questions.path) {
     body = questions.length === 0 ? <FeedEmpty feed="questions" workspace={workspace} project={project} />

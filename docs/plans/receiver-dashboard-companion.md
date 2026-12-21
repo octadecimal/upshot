@@ -438,7 +438,9 @@ Rules:
   and verify that private snapshots stay out of browser and receiver disk
   storage.
 - Switching projects from a receiver slice opens List. Show plan choices
-  where they affect the view and explain unavailable summaries.
+  where they affect the view. Distinguish plans that are unavailable from
+  plans that are unshared, and identify missing projects alongside available
+  summaries.
 - Keep actual shortcut cutover, private network and capacity checks, and
   deployment in separate operator acceptance.
 

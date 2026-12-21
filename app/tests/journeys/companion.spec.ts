@@ -21,7 +21,8 @@ async function startExample(scenario: ReceiverDemo) {
   const installation = new Installation();
   const args = ["--demo", "--receiver=" + scenario];
   const stop = async () => {
-    expect((await installation.next([...args, "stop"])).code).toBe(0);
+    const result = await installation.next([...args, "stop"]);
+    expect(result.code, result.stderr || result.stdout).toBe(0);
     await installation.remove();
   };
   try {
@@ -31,7 +32,9 @@ async function startExample(scenario: ReceiverDemo) {
     assert.ok(address, result.stdout);
     return { address, stop };
   } catch (error) {
-    await stop();
+    await stop().catch((cleanupError: unknown) => {
+      throw new AggregateError([error, cleanupError], "The receiver demo failed to start and could not be disposed.");
+    });
     throw error;
   }
 }
@@ -75,8 +78,7 @@ test("the companion keeps project selection across its guarded viewer routes @sm
     await page.goto(listener.address + "/companion/running" + selection);
     await expect(page.getByLabel("2 running", { exact: true })).toBeVisible();
   } finally {
-    await page.close();
-    await listener.stop();
+    await page.close().finally(listener.stop);
   }
 });
 
@@ -120,8 +122,7 @@ for (const scenario of ["sleep", "sleep-empty", "sleep-expired", "off"] as const
         await expect(page.getByText(scenario === "sleep-empty" ? "No open questions in this snapshot." : /No unexpired question snapshot/)).toBeVisible();
       }
     } finally {
-      await page.close();
-      await listener.stop();
+      await page.close().finally(listener.stop);
     }
   });
 }
@@ -143,12 +144,45 @@ for (const feed of ["plans", "questions", "quota"] as const) {
       await expect(page.getByRole("heading", { name: "Last known plans" })).toHaveCount(feed === "plans" ? 0 : 1);
       await expect(page.getByText(questionText)).toHaveCount(feed === "questions" ? 0 : 1);
       await expect(page.getByText("Reset unknown", { exact: true })).toHaveCount(feed === "quota" ? 0 : 3);
+      if (feed === "plans") {
+        await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Plans" }).click();
+        await expect(page.getByRole("heading", { name: "Plan summaries are not shared" })).toBeVisible();
+        await expect(page.getByText(/This feed requires its own permission/)).toBeVisible();
+      }
     } finally {
       await page.close();
       await listener.stop();
     }
   });
 }
+
+test("the companion explains expired plans and identifies missing projects when some plans are available", async ({ page }) => {
+  const listener = await startServer({ home: createDemoHome("sleep"), folder: BUILD });
+  assert.ok(listener);
+  let keepOne = false;
+  try {
+    await page.route("**" + WORKSPACE_PATH, async route => {
+      const workspace = receiverDemoWorkspace("sleep", Date.UTC(2026, 11, 19, 18, 30));
+      const snapshots = workspace.snapshots.filter(row => row.kind !== "plans"
+        || (keepOne && row.plans.some(plan => plan.key === "offline-maps")));
+      await route.fulfill({ json: { ...workspace, snapshots,
+        availability: { ...workspace.availability, plans: keepOne ? "last-known" : "unknown" } } });
+    });
+    await inCompanion(page, listener.address);
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Plans" }).click();
+    await expect(page.getByRole("heading", { name: "Plan summaries unavailable" })).toBeVisible();
+    await expect(page.getByText("No shared plan summaries are available for this selection.")).toBeVisible();
+    await expect(page.getByText(/This feed requires its own permission/)).toHaveCount(0);
+    keepOne = true;
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "offline-maps", exact: true })).toBeVisible();
+    const mosaic = page.locator("section").filter({ has: page.getByRole("heading", { name: "Mosaic", exact: true }) });
+    await expect(mosaic).toContainText("Plan summary unavailable");
+    await expect(page.getByRole("heading", { name: "Plan summaries unavailable" })).toHaveCount(0);
+  } finally {
+    await page.close().finally(listener.stop);
+  }
+});
 
 test("the companion clears names, cards and counts when the viewer stream is lost @smoke", async ({ page }) => {
   const listener = await startExample("lost");
@@ -162,7 +196,6 @@ test("the companion clears names, cards and counts when the viewer stream is los
     await page.getByRole("link", { name: "Receiver unreachable" }).click();
     await expect(page.getByText("Source computers")).toHaveCount(0);
   } finally {
-    await page.close();
-    await listener.stop();
+    await page.close().finally(listener.stop);
   }
 });
