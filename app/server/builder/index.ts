@@ -3,14 +3,15 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 
 import { type PlanContent, planContentSchema } from "../../shared/plan.ts";
-import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersistedCapacity, sampledSession, type LoadedPlans, type SnapshotMemory, type VerifiedWorktree } from "../library/index.ts";
+import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersistedCapacity, sampledSession, type LinkedCandidate, type LoadedPlans, type SnapshotMemory, type VerifiedWorktree } from "../library/index.ts";
 import { loadedPlansSchema, readVersions } from "../plans/index.ts";
 import type { PlanSet } from "../../shared/project.ts";
-import type { BuiltProject, Request, Sample, Scan } from "../protocol/index.ts";
-import { currentActivitySamples } from "./activity-report.ts";
+import { SNAPSHOT_DEADLINE_MS, type BuiltProject, type Request, type Sample, type SampleProofs, type Scan } from "../protocol/index.ts";
+import { sampleIsCurrent } from "./activity-report.ts";
 import { inspectInputs } from "./inputs.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
+import { verifySampleCheckouts } from "./sample-checkouts.ts";
 
 export { pathCleaner } from "./projection.ts";
 export { activityKey, readActivityReport, readLocalActivity } from "./activity-report.ts";
@@ -24,7 +25,10 @@ export function answer(home: string, request: Request): Scan | BuiltProject {
   if (request.ask === "scan") return scan(home, request.now);
   const registration = readRegistrations(home).find(({ id }) => id === request.id);
   if (registration === undefined) throw new Error("The project is no longer registered.");
-  return readProject({ home, registration, now: request.now, fresh: request.fresh, known: request.known, samples: request.samples });
+  return readProject({
+    home, registration, now: request.now, fresh: request.fresh, known: request.known,
+    samples: request.samples, sampleProofs: request.sampleProofs,
+  });
 }
 
 /** What a set of plans says about its slices, from their texts alone. */
@@ -70,6 +74,9 @@ interface GitFacts {
   plans: LoadedPlans | null;
   defaultPlans: LoadedPlans | null;
   worktrees: VerifiedWorktree[];
+  candidates?: Map<string, LinkedCandidate> | undefined;
+  lastChecked?: string | undefined;
+  lastDiscovered?: string | undefined;
   /** The plan texts of the last answer. */
   contents: Map<string, PlanContent>;
 }
@@ -82,6 +89,7 @@ export interface ProjectRequest {
   fresh: boolean;
   known: readonly string[];
   samples?: Sample[] | undefined;
+  sampleProofs?: SampleProofs | undefined;
 }
 
 /** Builds one project. Data that does not fit the contracts makes this project unavailable, and no other. */
@@ -95,20 +103,32 @@ export function readProject(request: ProjectRequest): BuiltProject {
   }
 }
 
-function buildProject({ home, registration, now, fresh, known, samples = [] }: ProjectRequest, path: string): BuiltProject {
+function buildProject({ home, registration, now, fresh, known, samples = [], sampleProofs = [] }: ProjectRequest, path: string): BuiltProject {
+  const deadline = performance.now() + SNAPSHOT_DEADLINE_MS - 1_000;
   const { id, name } = registration;
   const entry = { id, name, path };
   const inputs = inspectInputs(home, registration).git;
   const before = remembered.get(id);
-  const facts: GitFacts = !fresh && before?.inputs === inputs ? before : { inputs, parts: {}, plans: null, defaultPlans: null, worktrees: [], contents: new Map<string, PlanContent>() };
+  const facts: GitFacts = !fresh && before?.inputs === inputs ? before : {
+    inputs, parts: {}, plans: null, defaultPlans: null, worktrees: [],
+    lastChecked: before?.lastChecked, lastDiscovered: before?.lastDiscovered, contents: new Map(),
+  };
   const store = storeFolder(home);
   const { projects } = readObservations(store, [entry], now);
   const capacity = capacityEvidence(store, now);
-  const build = (evidence: unknown[]) => buildDashboardSnapshot([entry], { ...capacity, workspacePoolIds: [], projects: evidence }, id, now, {
+  const build = (evidence: unknown[], suppressed?: Map<string, number[]>, indexes?: Map<unknown, number>) => buildDashboardSnapshot([entry], { ...capacity, workspacePoolIds: [], projects: evidence }, id, now, {
     buildInfo: BUILD_INFO,
     taskDetails: true,
     onPlans: (plans, defaultPlans) => { facts.plans = plans; facts.defaultPlans = defaultPlans; },
     onWorktree: (worktree) => { facts.worktrees.push(worktree); },
+    onCandidates: (candidates) => { facts.candidates = candidates; },
+    ...(suppressed && { onSuppressed: (taskId, by) => {
+      const sampleIndexes = by.flatMap(record => {
+        const index = indexes?.get(record["attemptId"]);
+        return index === undefined ? [] : [index];
+      });
+      if (sampleIndexes.length) suppressed.set(taskId, sampleIndexes);
+    } }),
     remember: <Part extends keyof SnapshotMemory>(part: Part, read: () => SnapshotMemory[Part]) => {
       if (!Object.hasOwn(facts.parts, part)) {
         const value = read();
@@ -129,30 +149,47 @@ function buildProject({ home, registration, now, fresh, known, samples = [] }: P
   const projection = { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders };
   const { section, reports, pools } = projectOf(snapshot, projection);
   const root = facts.parts.root;
-  const target = root ? {
-    common: createHash("sha256").update(root.commonDir).digest("hex"),
-    checkouts: [id, ...facts.worktrees.map(tree => tree.id)],
-  } : undefined;
+  const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : undefined;
+  const display = new Map(facts.worktrees.map(tree => [tree.id, tree]));
   // Only the stored projection above may feed ActivityLog. Reuse its Git facts, never its report clock.
   const [stored] = projects;
   const records = stored?.assignments ?? [];
-  const liveSamples = target === undefined ? [] : currentActivitySamples(samples, target.checkouts, now);
-  const sessions = liveSamples.flatMap(({ checkout, sessionKey, attemptId, observedAt, state, crossEnvironmentParent }) => {
+  const current = samples.filter(sample => sampleIsCurrent(sample, now));
+  const proofs = new Map(sampleProofs.flatMap(({ index, proof }) => {
+    const sample = samples[index];
+    return sample ? [[sample, proof] as const] : [];
+  }));
+  const extra = root ? verifySampleCheckouts({
+    root, home, id, samples: current.filter(sample => sample.checkout !== id), display, cached: facts === before, deadline, facts, proofs,
+  }) : new Map<Sample, LinkedCandidate>();
+  const liveSamples = new Set(current.filter(sample => root &&
+    (((sample.checkout === id || display.has(sample.checkout)) && !proofs.has(sample)) || extra.has(sample))));
+  const sessions = [...liveSamples].flatMap(sample => {
+    const { checkout, sessionKey, attemptId, observedAt, state, crossEnvironmentParent } = sample;
     if (!root || crossEnvironmentParent) return [];
-    const tree = facts.worktrees.find(one => one.id === checkout);
+    const tree = extra.get(sample) ?? facts.worktrees.find(one => one.id === checkout);
     // Bound evidence and published attempts own their ages and outcomes, even after a later poll.
     if (records.some(record => record.t3AttemptId === attemptId || record.attemptId === attemptId ||
       (record.sessionKey === sessionKey && Math.max(record.observedAt, record.endedAt ?? 0) >= observedAt))) return [];
     const session = sampledSession(sessionKey, tree?.path ?? path, tree !== undefined || root.gitDir !== root.commonDir, tree?.branch);
     return [{ ...session, attemptId, observedAt, state }];
   });
+  const suppressed = new Map<string, number[]>();
+  const indexes = new Map(samples.flatMap((sample, index) =>
+    sessions.some(session => session.attemptId === sample.attemptId) ? [[sample.attemptId, index] as const] : []));
   const liveTasks = sessions.length === 0 ? undefined : projectOf(build([{
     id, ...stored, assignmentsComplete: false, assignments: [...records, ...sessions],
-  }]), projection).section.tasks;
+  }], suppressed, indexes), projection).section.tasks;
   facts.contents = contents;
   remembered.set(id, facts);
   return {
     section, target, liveTasks,
+    sampleIndexes: samples.flatMap((sample, index) => liveSamples.has(sample) ? [index] : []),
+    sampleProofs: samples.flatMap((sample, index) => {
+      const proof = proofs.get(sample);
+      return proof === undefined ? [] : [{ index, proof }];
+    }),
+    liveSuppressions: [...suppressed].map(([taskId, sampleIndexes]) => ({ taskId, sampleIndexes })),
     reports,
     // The planning index also decides what a text means, so a known text is sent again when it was read again.
     contents: [...contents].filter(([key, content]) => !known.includes(key) || sent?.get(key) !== content).map(([, content]) => planContentSchema.parse(content)),

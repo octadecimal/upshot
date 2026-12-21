@@ -6,7 +6,7 @@ import type { ActivityLog } from "../activity/index.ts";
 import { readLocalActivity, storeFolder } from "../builder/index.ts";
 import { versionKey } from "../plans/index.ts";
 import { type Cli, T3Sync } from "../t3-sync/index.ts";
-import type { Report, Sample, Scan, Target } from "../protocol/index.ts";
+import { SAMPLE_FRESH_MS, type Report, type Sample, type Scan, type Target } from "../protocol/index.ts";
 import type { SectionStore } from "../sections/index.ts";
 import { NoAnswer, type NoAnswerReason, SnapshotClient } from "./client.ts";
 import { CombinedActivity } from "./combined.ts";
@@ -30,8 +30,17 @@ interface Held {
   live?: ProjectSection;
   combined?: CombinedActivity;
   samples: Sample[];
+  accepted: Sample[];
+  projected?: Sample[];
+  suppressions?: Map<string, Sample[]>;
+  proofs: Map<Sample, string | null>;
   contents: Map<string, PlanContent>;
   pools: QuotaPool[];
+}
+
+function sameRun(a: Sample, b: Sample): boolean {
+  return a.sessionKey === b.sessionKey && a.attemptId === b.attemptId && a.checkout === b.checkout
+    && a.executionEnvironment === b.executionEnvironment && a.crossEnvironmentParent === b.crossEnvironmentParent;
 }
 
 export interface SnapshotOptions {
@@ -69,21 +78,25 @@ export class Snapshots {
   #rebuildWanted = true;
   #rebuiltAt = 0;
   #closed = false;
+  #sampleExpiry: NodeJS.Timeout | undefined;
 
   constructor(options: SnapshotOptions) {
     this.#options = options;
     this.sync = new T3Sync({ home: options.home, now: options.now, cli: options.cli, changed: (id, samples) => {
       const held = this.#projects.get(id);
       if (!held || this.#closed) return;
-      const removed = held.samples.some(old => !samples.some(one => one.attemptId === old.attemptId));
       held.samples = samples;
+      held.accepted = held.accepted.filter(old => samples.some(sample => sameRun(old, sample)));
+      for (const sample of held.proofs.keys()) {
+        if (!samples.includes(sample)) held.proofs.delete(sample);
+      }
       held.fingerprint = "";
       // A hung or restarting worker must not extend a sample's lifetime.
-      if (removed && held.stored) {
-        held.live = held.stored;
+      if (held.stored) {
         this.#publishProject(id, held);
         if (this.#scan) this.#publishOverview(this.#scan);
       }
+      this.#scheduleSampleExpiry();
       void this.#look();
     } });
     this.#client = new SnapshotClient(options.workerFile, options.home);
@@ -107,8 +120,38 @@ export class Snapshots {
   localActivity(projectId: string, grantId: string, correlationKey: Uint8Array) {
     const held = this.#projects.get(projectId);
     const now = this.#options.now();
+    const activity = this.#sampledActivity(projectId, held, now);
     return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
-      checkouts: held?.target?.checkouts ?? [], ...this.sync.activity(projectId, now) });
+      checkouts: activity.samples.map(sample => sample.checkout), samples: activity.samples, sampleHealth: activity.sampleHealth });
+  }
+
+  #sampledActivity(id: string, held: Held | undefined, now: number) {
+    const raw = this.sync.activity(id, now);
+    const accepted = held?.accepted ?? [];
+    const samples = accepted.filter(old => old.observedAt <= now && now - old.observedAt < SAMPLE_FRESH_MS &&
+      raw.samples.some(sample => sameRun(old, sample)));
+    // Until the build completes, a fresh poll can keep an existing proof but cannot renew its clock.
+    const uncovered = raw.samples.some(sample => !samples.some(old => sameRun(old, sample)));
+    return { samples, uncovered, sampleHealth: uncovered ? "failed" as const : raw.sampleHealth };
+  }
+
+  #scheduleSampleExpiry(): void {
+    clearTimeout(this.#sampleExpiry);
+    if (this.#closed) return;
+    const next = Math.min(...[...this.#projects.values()].flatMap(held =>
+      held.accepted.map(sample => sample.observedAt + SAMPLE_FRESH_MS)));
+    if (!Number.isFinite(next)) return;
+    this.#sampleExpiry = setTimeout(() => {
+      const now = this.#options.now();
+      for (const [id, held] of this.#projects) {
+        const current = held.accepted.filter(sample => now - sample.observedAt < SAMPLE_FRESH_MS);
+        if (current.length === held.accepted.length) continue;
+        held.accepted = current;
+        this.#publishProject(id, held);
+      }
+      if (this.#scan) this.#publishOverview(this.#scan);
+      this.#scheduleSampleExpiry();
+    }, Math.max(1, next - this.#options.now())).unref();
   }
 
   #publishActivity(): void {
@@ -124,7 +167,11 @@ export class Snapshots {
     const { sections, now } = this.#options;
     const name = `project:${id}` as const;
     const before = sections.get(name);
-    let data = held.live;
+    const { uncovered, samples } = this.#sampledActivity(id, held, now());
+    let data = this.#currentProject(held.live, held, samples);
+    if (data.state === "available" && uncovered) {
+      data = { ...data, activeCount: { ...data.activeCount, coverage: "incomplete" } };
+    }
     if (this.#machines) {
       try {
         held.combined ??= new CombinedActivity();
@@ -147,6 +194,23 @@ export class Snapshots {
     if (activityOnly && before?.stale) {
       sections.updateStale({ name, data });
     } else sections.set({ name, data });
+  }
+
+  #currentProject(live: ProjectSection, held: Held, samples: Sample[]): ProjectSection {
+    const stored = held.stored;
+    if (live.state !== "available" || stored?.state !== "available" || live === stored) return live;
+    const removed = held.projected?.filter(sample => !samples.includes(sample)) ?? [];
+    if (!removed.length) return live;
+    if (!samples.length) return stored;
+    const tasks = live.tasks.filter(task => !removed.some(sample =>
+      task.id === "t3-" + sample.sessionKey.slice(0, 16) && task.reportedAt === new Date(sample.observedAt).toISOString()));
+    const represented = new Set(tasks.map(task => task.id));
+    for (const task of stored.tasks) {
+      if (represented.has(task.id) || held.suppressions?.get(task.id)?.some(sample => samples.includes(sample))) continue;
+      tasks.push(task);
+    }
+    return { ...live, tasks, activeCount: { coverage: "incomplete", verified: tasks.filter(task =>
+      task.active && task.evidence === "current").length } };
   }
 
   /** Builds everything again, and resolves when the sections have it. */
@@ -178,6 +242,7 @@ export class Snapshots {
 
   async close(): Promise<void> {
     this.#closed = true;
+    clearTimeout(this.#sampleExpiry);
     this.sync.close();
     clearInterval(this.#check);
     if (this.#burst !== null) clearTimeout(this.#burst);
@@ -219,7 +284,10 @@ export class Snapshots {
     this.#quota = scan.quota;
     this.publishQuota();
     for (const { id, name, fingerprint } of scan.projects) {
-      const held = this.#projects.get(id) ?? { fingerprint: "", samples: [], contents: new Map<string, PlanContent>(), pools: [] };
+      const held = this.#projects.get(id) ?? {
+        fingerprint: "", samples: [], accepted: [], proofs: new Map<Sample, string | null>(),
+        contents: new Map<string, PlanContent>(), pools: [],
+      };
       if (!rebuild && held.fingerprint === fingerprint) continue;
       this.#projects.set(id, held);
       // It counts as built even when that fails, so that a project that cannot be built is not tried at every check.
@@ -240,9 +308,28 @@ export class Snapshots {
     const { sections } = this.#options;
     const { samples } = held;
     try {
-      const built = await this.#client.project({ now: at, id, fresh, known: [...held.contents.keys()], samples });
+      const sampleProofs = samples.flatMap((sample, index) => {
+        const proof = held.proofs.get(sample);
+        return proof === undefined ? [] : [{ index, proof }];
+      });
+      const built = await this.#client.project({ now: at, id, fresh, known: [...held.contents.keys()], samples, sampleProofs });
       if (this.#isClosed() || held.samples !== samples) return;
       held.target = built.target;
+      held.accepted = (built.sampleIndexes ?? []).flatMap(index => {
+        const sample = samples[index];
+        return sample ? [sample] : [];
+      });
+      held.projected = held.accepted;
+      held.suppressions = new Map((built.liveSuppressions ?? []).map(({ taskId, sampleIndexes }) => [
+        taskId, sampleIndexes.flatMap(index => {
+          const sample = samples[index];
+          return sample ? [sample] : [];
+        }),
+      ]));
+      for (const { index, proof } of built.sampleProofs ?? []) {
+        const sample = samples[index];
+        if (sample) held.proofs.set(sample, proof);
+      }
       const section = built.section.state === "available" ? this.#withQuietTasks(built.section, built.reports, at) : built.section;
       for (const content of built.contents) held.contents.set(versionKey(content), content);
       const versions = new Set(section.state === "available" ? section.planVersions.map(versionKey) : []);
@@ -259,6 +346,7 @@ export class Snapshots {
         activeCount: { coverage: "incomplete" as const, verified: tasks.filter(task => task.active && task.evidence === "current").length },
       } : section;
       held.live = data;
+      this.#scheduleSampleExpiry();
       this.#publishProject(id, held);
     } catch (error) {
       if (this.#isClosed() || held.samples !== samples) return;

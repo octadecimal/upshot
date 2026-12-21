@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for SSH-forwarded receiver administration,
+Last changed: December 21, 2026 (UTC), for sampled Git worktree verification, SSH-forwarded receiver administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -212,6 +212,10 @@ selected provider. See
   T3 handles its own local authentication. Upshot does not open its databases.
   Output can include titles, errors, paths and raw identifiers. Upshot discards
   it after matching the environment, project, checkout, thread and active run.
+  The snapshot worker uses the local Git worktree list and checkout identity
+  to verify sampled checkouts beyond the display limit. These checks are
+  bounded and leave the extra checkout paths in the worker. Shared reports
+  include neither checkout paths nor checkout hashes.
   Only opaque task identities, safe checkout labels, activity state and sample
   times reach the live dashboard, including paired devices. Polls add no
   reports or history and send no model requests. A manually reconciled

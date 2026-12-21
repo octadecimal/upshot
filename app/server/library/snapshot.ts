@@ -31,7 +31,7 @@ import { readPlanHistory } from './plan-history.ts';
 import { inspectLocalGitRoot, loadProjectPlans, readDefaultPlanTexts, type LoadedPlans } from './plan-source.ts';
 import { canonicalPath, type RegistryEntry } from './registry.ts';
 import { buildSliceSnapshot, computePlanCompletedAt, earliestIso } from './slice-browser.ts';
-import { inspectProjectWorktrees, type VerifiedWorktree } from './worktrees.ts';
+import { inspectProjectWorktrees, type LinkedCandidate, type VerifiedWorktree } from './worktrees.ts';
 
 import { arraySchema, errorMessage, recordSchema } from './input.ts';
 import { pluginRoot } from './layout.ts';
@@ -54,6 +54,8 @@ interface SnapshotOptions {
   taskDetails?: boolean;
   onPlans?: ((plans: LoadedPlans | null, defaultPlans: LoadedPlans | null) => void) | undefined;
   onWorktree?: ((worktree: VerifiedWorktree) => void) | undefined;
+  onCandidates?: ((candidates: Map<string, LinkedCandidate>) => void) | undefined;
+  onSuppressed?: ((id: string, by: AssignmentRecord[]) => void) | undefined;
   remember?: Remember;
 }
 
@@ -224,9 +226,9 @@ function projectPlans(entry: RegistryEntry, githubRepo: unknown, gitRoot: Snapsh
   }
 }
 
-function projectWorktrees(entry: RegistryEntry, gitRoot: SnapshotMemory["root"], onWorktree: SnapshotOptions["onWorktree"]) {
+function projectWorktrees(entry: RegistryEntry, gitRoot: SnapshotMemory["root"], { onWorktree, onCandidates }: SnapshotOptions) {
   try {
-    return inspectProjectWorktrees(entry.path, { gitRoot, onWorktree });
+    return inspectProjectWorktrees(entry.path, { gitRoot, onWorktree, onCandidates });
   } catch {
     return { worktrees: [], sources: { worktrees: 'unavailable' } };
   }
@@ -267,7 +269,7 @@ function recordTier(record: AssignmentRecord) {
   return 4;
 }
 
-function deduplicateRecords(latest: AssignmentRecord[], details: Map<unknown, RawRecord>, projectObservedAt: unknown, now: number) {
+function deduplicateRecords(latest: AssignmentRecord[], details: Map<unknown, RawRecord>, projectObservedAt: unknown, now: number, onSuppressed: SnapshotOptions["onSuppressed"]) {
   const entries = latest.map(record => {
     const task = details.get(record.id) ?? record;
     const observedAt = finiteTime(record['observedAt']) ?? finiteTime(projectObservedAt);
@@ -296,7 +298,7 @@ function deduplicateRecords(latest: AssignmentRecord[], details: Map<unknown, Ra
         survivors.push(lower);
         continue;
       }
-      const isSuppressed = survivors.some(higher => {
+      const suppresses = (higher: typeof lower) => {
         if (higher.tier >= lower.tier) return false;
         const higherActiveCurrent = higher.active && higher.activityEvidence === 'current';
         if (lower.sessionKey && higher.sessionKey && lower.sessionKey === higher.sessionKey) {
@@ -313,7 +315,10 @@ function deduplicateRecords(latest: AssignmentRecord[], details: Map<unknown, Ra
           if (higherActiveCurrent) return true;
         }
         return false;
-      });
+      };
+      const by = onSuppressed ? survivors.filter(suppresses) : undefined;
+      const isSuppressed = by ? by.length > 0 : survivors.some(suppresses);
+      if (by?.length) onSuppressed?.(lower.record.id, by.map(entry => entry.record));
       if (isSuppressed) suppressed.add(lower.record);
       else survivors.push(lower);
     }
@@ -322,12 +327,12 @@ function deduplicateRecords(latest: AssignmentRecord[], details: Map<unknown, Ra
   return latest.filter(record => !suppressed.has(record));
 }
 
-function describeProject(entry: RegistryEntry, source: RawRecord | undefined, now: number, { taskDetails, onPlans, onWorktree, remember }: SnapshotOptions & { remember: Remember }) {
+function describeProject(entry: RegistryEntry, source: RawRecord | undefined, now: number, { taskDetails, onPlans, onWorktree, onCandidates, onSuppressed, remember }: SnapshotOptions & { remember: Remember }) {
   const gitRoot = remember('root', () => inspectLocalGitRoot(entry.path));
   const { slices, sources: planSources, history } = remember('plans', () => (
     projectPlans(entry, source?.['githubRepo'], gitRoot, onPlans)));
   const { worktrees, sources: worktreeSources } = remember('worktrees', () => (
-    projectWorktrees(entry, gitRoot, onWorktree)));
+    projectWorktrees(entry, gitRoot, { onWorktree, onCandidates })));
   const byRef = new Map<unknown, NonNullable<typeof slices>['slices'][number]>(slices?.slices.map(slice => [slice.ref, slice]));
   const planByName = new Map((slices?.plans ?? []).map(plan => [plan.name, plan]));
   const planBySlug = new Map((slices?.plans ?? []).map(plan => [plan.name.replace(/\.md$/, ''), plan]));
@@ -496,7 +501,7 @@ function describeProject(entry: RegistryEntry, source: RawRecord | undefined, no
 
   // The ledger is in attempt order. An old failed attempt no longer owns the task.
   const latest = [...keyed(records, 'id').values()].map(assignment).filter(record => record !== undefined);
-  const current = deduplicateRecords(latest, details, source?.['observedAt'], now);
+  const current = deduplicateRecords(latest, details, source?.['observedAt'], now, onSuppressed);
   // Report-only runs have no worker clock. Older observations can still use zero.
   const observedAt = records.length === 0 && source?.['observedAt'] === 0 ? null : iso(source?.['observedAt']);
   const noWorkers = records.length === 0 && observedAt === null;
@@ -697,13 +702,13 @@ function joinCapacity(observed: unknown, projects: ReturnType<typeof describePro
  *
  */
 export function buildDashboardSnapshot(entries: readonly RegistryEntry[], input: unknown, projectId: string | undefined, now = Date.now(), {
-  buildInfo = readBuildInfo(), taskDetails = false, onPlans, onWorktree,
+  buildInfo = readBuildInfo(), taskDetails = false, onPlans, onWorktree, onCandidates, onSuppressed,
   remember = (_part, read) => read(),
 }: SnapshotOptions = {}) {
   const evidence = recordOf(input);
   const sources = keyed(evidence?.['projects'], 'id');
   const work = entries.map(entry => describeProject(entry, sources.get(entry.id), now, {
-    taskDetails, onPlans, onWorktree, remember,
+    taskDetails, onPlans, onWorktree, onCandidates, onSuppressed, remember,
   }));
   const capacity = joinCapacity(evidence?.['capacity'], work, evidence?.['workspacePoolIds'], now);
   const projects = work.map(item => item.project);
