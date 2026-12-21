@@ -16,6 +16,7 @@ import { fileScope } from "../../server/settings/readings.ts";
 import { CleanStop } from "../../server/stop/index.ts";
 import { insightsSchema } from "../../shared/insights.ts";
 import { deletedSchema, type ReadingChange, readingsSchema, routingAnswerSchema } from "../../shared/settings.ts";
+import { snapshotOwnerSettings, sourceConsentPath } from "../../shared/snapshot-consent.ts";
 import { build, newHome } from "./fixtures.ts";
 import { openSettingsHome, recordTasks, refused, type SettingsHome, textFile } from "./settings-fixture.ts";
 import { openStore } from "./store-fixture.ts";
@@ -173,11 +174,23 @@ test("no route of the settings or the insights is marked for phones", (t) => {
   const own = routes.filter(({ path }) => /^\/api\/(settings\/|insights$)/.test(path));
   assert.deepEqual(own.map(({ method, path, access }) => `${method} ${path} ${access}`).sort(), [
     "GET /api/insights session", "GET /api/settings/general session", "GET /api/settings/machines session",
+    "GET /api/settings/machines/snapshots session",
     "GET /api/settings/readings session", "GET /api/settings/routing session",
-    "POST /api/settings/learning/forget session", "POST /api/settings/learning/reset session", "POST /api/settings/machines session", "POST /api/settings/readings session",
+    "POST /api/settings/learning/forget session", "POST /api/settings/learning/reset session", "POST /api/settings/machines session",
+    "POST /api/settings/machines/snapshots session", "POST /api/settings/readings session",
     "POST /api/settings/readings/remove session", "POST /api/settings/routing/check session", "POST /api/settings/routing/clear session",
     "PUT /api/settings/general session", "PUT /api/settings/learning session", "PUT /api/settings/routing session",
   ]);
+});
+
+test("source settings refuse an offer when the feed has no compatible destination", async () => {
+  const place = await openSettingsHome();
+  const initial = await place.get(sourceConsentPath, snapshotOwnerSettings);
+  assert.equal(initial.side, "send");
+  assert.equal(initial.compatibility, "unavailable");
+  const offer = { action: "offer-quota", disclosureVersion: 1, revision: initial.revision, pool: "a".repeat(64), window: "weekly" };
+  assert.equal(refused(await place.ask("POST", sourceConsentPath, offer))[0], 409);
+  assert.deepEqual(await place.get(sourceConsentPath, snapshotOwnerSettings), initial);
 });
 
 test("the demo's projects have their full path, also when its home was given in another form", (t) => {

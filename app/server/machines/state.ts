@@ -12,6 +12,7 @@ import { receiverConfigured } from "../instance/index.ts";
 import { openRegistry } from "../library/index.ts";
 import { takeLock } from "../lock/index.ts";
 import { openPrivateFolder, type PrivateFolder } from "../private-folder/index.ts";
+import { retireChangedSnapshots, snapshotRecords } from "./snapshot-records.ts";
 import { label, origin, publicKey, REPORT_CONSENT, sameProject, selection, summaryConsentVersion, summaryPermission } from "./wire.ts";
 
 const FILE = "machines.json";
@@ -37,6 +38,7 @@ const state = z.strictObject({
   version: z.literal(1), resetting: z.boolean(), label: label.nullable(), mode: machineMode.optional(),
   peers: z.array(peer).max(PEER_LIMIT), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
   receiverProjects: z.array(receiverProject).max(GRANT_LIMIT * PEER_LIMIT).optional(),
+  snapshots: snapshotRecords.optional(),
   correlations: z.array(z.strictObject({ project: selection, key: randomTextSchema })).max(512),
 }).superRefine((value, context) => {
   const active = value.peers.filter(one => !one.revoked);
@@ -68,8 +70,8 @@ export function modeOf(state: State): z.infer<typeof machineMode> {
   return active ? (active.role === "send" ? "send" : "host") : state.mode ?? "standalone";
 }
 
-export function revisionOf({ label, mode, peers, grants, receiverProjects }: State): string {
-  return peerId(JSON.stringify({ label, mode, peers, grants, receiverProjects }));
+export function revisionOf({ label, mode, peers, grants, receiverProjects, snapshots }: State): string {
+  return peerId(JSON.stringify({ label, mode, peers, grants, receiverProjects, snapshots }));
 }
 
 export class SharingConflict extends Error {
@@ -212,6 +214,7 @@ function reclaim(state: State): void {
   for (const project of state.receiverProjects ?? []) {
     if (project.summarySource && !ownedSummaryGrant(state, project)) delete project.summarySource;
   }
+  retireChangedSnapshots(state);
 }
 
 export function ownedSummaryGrant(state: State, project: ReceiverProject) {

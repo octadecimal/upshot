@@ -2,6 +2,7 @@ import {
   currentSnapshots, type SavedSnapshot, SNAPSHOT_BYTES, SNAPSHOT_SCOPES, SNAPSHOT_SKEW,
   type SnapshotPublication, snapshotDeadline, snapshotPublication, type SnapshotScope, snapshotScope, type WorkspaceView,
 } from "../../shared/receiver-workspace.ts";
+import { snapshotDestination } from "../../shared/snapshot-consent.ts";
 
 export interface SnapshotApproval {
   readonly scope: SnapshotScope;
@@ -12,13 +13,19 @@ export interface SnapshotApproval {
 /** Both ends look up the current approval. The wire message supplies no authority. */
 export interface SnapshotAuthority {
   lookup: (peer: string, scope: SnapshotScope) => SnapshotApproval | undefined;
+  /** A narrowed audience can keep its existing copy until a fresh read or its original deadline. */
+  retained?: (peer: string, scope: SnapshotScope) => SnapshotApproval | undefined;
   forViewer?: (viewer: string) => readonly { peer: string; scope: SnapshotScope }[];
 }
 
 export function approvedSnapshot(lookup: SnapshotAuthority | undefined, peer: string, scope: SnapshotScope) {
   const requested = snapshotScope.safeParse(scope);
+  return requested.success ? checkedApproval(lookup?.lookup(peer, requested.data), requested.data) : undefined;
+}
+
+function checkedApproval(approval: SnapshotApproval | undefined, scope: SnapshotScope) {
+  const requested = snapshotScope.safeParse(scope);
   if (!requested.success) return undefined;
-  const approval = lookup?.lookup(peer, requested.data);
   const checked = snapshotScope.safeParse(approval?.scope);
   return approval && approval.viewers.size > 0 && checked.success
     && JSON.stringify(checked.data) === JSON.stringify(requested.data) ? approval : undefined;
@@ -34,8 +41,7 @@ interface Entry { peer: string; scope: SnapshotScope; observed: number; copy: Sa
 export type LiveSnapshotSource = (peer: string, scope: SnapshotScope) => string | undefined;
 
 function keyOf(peer: string, scope: SnapshotScope) {
-  const selection = scope.feed === "quota" ? [scope.pool, scope.window] : [scope.project];
-  return JSON.stringify([peer, scope.relationship, scope.feed, ...selection]);
+  return JSON.stringify([peer, scope.relationship, snapshotDestination(scope)]);
 }
 
 export class ReceiverWorkspace {
@@ -68,9 +74,13 @@ export class ReceiverWorkspace {
   prune(source: LiveSnapshotSource): void {
     const now = this.#now();
     for (const [key, entry] of this.#entries) {
-      if (!source(entry.peer, entry.scope) || !approvedSnapshot(this.#authority, entry.peer, entry.scope)) this.#entries.delete(key);
+      if (!source(entry.peer, entry.scope) || !this.#visibleApproval(entry.peer, entry.scope)) this.#entries.delete(key);
       else if (entry.copy && entry.copy.expiresAt <= now) entry.copy = null;
     }
+  }
+
+  #visibleApproval(peer: string, scope: SnapshotScope) {
+    return approvedSnapshot(this.#authority, peer, scope) ?? checkedApproval(this.#authority?.retained?.(peer, scope), scope);
   }
 
   accept(peer: string, input: unknown, source: LiveSnapshotSource): boolean {
@@ -88,8 +98,10 @@ export class ReceiverWorkspace {
     const previous = this.#entries.get(key);
     if (previous === undefined && this.#entries.size >= SNAPSHOT_SCOPES) return false;
     if (previous && result.readAt <= previous.observed) return false;
-    const viewers = previous?.viewers ?? new Set(approval.viewers);
+    const sameGeneration = previous?.scope.generation === scope.generation;
+    const viewers = sameGeneration ? previous.viewers : new Set(approval.viewers);
     if (result.kind === "failed") {
+      if (previous && !sameGeneration) return false;
       const copy = previous?.copy ? { ...previous.copy, refresh: "unknown" as const } : null;
       this.#entries.set(key, { peer, scope, observed: result.readAt, copy, viewers });
       return true;
@@ -122,7 +134,7 @@ export class ReceiverWorkspace {
     }
     const rows: SavedSnapshot[] = [];
     for (const { peer, scope, copy, viewers } of this.#entries.values()) {
-      if (!viewers.has(viewer) || !approvedSnapshot(this.#authority, peer, scope)?.viewers.has(viewer)) continue;
+      if (!viewers.has(viewer) || !this.#visibleApproval(peer, scope)?.viewers.has(viewer)) continue;
       const label = source(peer, scope);
       if (!label) continue;
       if (availability[scope.feed] === "off") availability[scope.feed] = "unknown";

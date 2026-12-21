@@ -5,6 +5,7 @@ import { z } from "zod";
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { receiverConsentPath } from "../../shared/snapshot-consent.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
 import { hashSchema, lineSchema } from "../../shared/values.ts";
 import { readBuildInfo } from "../build-info/index.ts";
@@ -18,6 +19,7 @@ import { hasServerRecord, receiverConfigured, takeLock, writeRecord } from "../i
 import { createServer } from "../listener/index.ts";
 import { openLog } from "../log/index.ts";
 import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, SharingConflict, sharingStatus, summarySource, SharingUnavailable, type SnapshotAuthority } from "../machines/index.ts";
+import { SnapshotApprovals, snapshotOwnerRoutes } from "../machines/index.ts";
 import { HOST } from "../port/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
@@ -64,6 +66,7 @@ interface Options extends z.infer<typeof ports> {
   now?: () => number;
   tick?: () => number;
   snapshotAuthority?: SnapshotAuthority;
+  snapshotOwners?: (store: MachineStore, pairing: Pairing) => SnapshotApprovals;
   /** The kernel socket attachment is the local test boundary. */
   socket?: () => { host: typeof HOST; port: number };
 }
@@ -107,6 +110,7 @@ export async function startReceiver(options: Options) {
     const sections = new SectionStore(now);
     const receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority);
     const paired = new Pairing(database, now, () => undefined, "the receiver");
+    const approvals = options.snapshotOwners?.(store, paired) ?? new SnapshotApprovals(store, "receive", { now, viewers: () => paired.list() });
     const refresh = combinedView(store, receiver, sections, now);
     const access = new ExternalAccess(folder, config, { run, identity, paired, disconnect: () => {
       receiver.disconnect();
@@ -164,7 +168,7 @@ export async function startReceiver(options: Options) {
         switch (body.action) {
           case "viewer-code": online(); return { code: paired.issue() };
           case "viewer-cancel": paired.cancel(); break;
-          case "viewer-revoke": paired.remove(body.id); break;
+          case "viewer-revoke": approvals.reconcileViewers(body.id); paired.remove(body.id); break;
           case "viewer-list": return { viewers: paired.list() };
           case "invite":
             if (expected && receiver.invitation()) throw new Error("Cancel the active machine code before issuing another.");
@@ -200,6 +204,7 @@ export async function startReceiver(options: Options) {
     }
     admin = createServer({ ...shared, listener: "receiver-admin", adminSessions, routes: [
       ...adminSessions.routes,
+      ...snapshotOwnerRoutes(receiverConsentPath, approvals, session => { adminSessions.requireConnected(session); }, refresh),
       route({ method: "GET", path: receiverMachinesPath, body: noBody, handle: ({ session }) => {
         adminSessions.requireConnected(session);
         try { return machineSettings(store, receiver, access, id, now()); }

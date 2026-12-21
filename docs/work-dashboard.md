@@ -811,6 +811,19 @@ feed and its browser audience. Receiver workspace data stays out of browser
 storage. Plans expire after 72 hours, questions after 24 hours and each
 quota window at its next reset or 24 hours, whichever comes first.
 
+On the source PC, **Settings → Machines → Snapshot sharing** shows the fields
+and retention for each feed. The receiver's SSH-backed owner page shows
+eligible browser identities and offers from each source. Pairing a new browser
+does not give it access to earlier copies. Review the receiver's selection on
+the source PC before sharing. Feed controls stay unavailable until a
+compatible peer supports negotiation.
+
+Use **Withdraw approval** to end a permission independently. From the source
+terminal, use `upshot dashboard machines snapshot-list` and
+`upshot dashboard machines snapshot-withdraw ID`. On the receiver terminal,
+use those subcommands under `upshot dashboard receiver`. A pending withdrawal
+survives restart. Receiver withdrawal clears its affected copy immediately.
+
 ### Optional plan summaries on the private receiver
 
 On the source PC, open **Settings → Machines** and choose **Allow plan

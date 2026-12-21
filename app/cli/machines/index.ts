@@ -6,6 +6,8 @@ import { SUMMARY_CONSENT, summaryDisclosure } from "../../shared/plan-summary.ts
 import { receiverConfigured } from "../../server/instance/index.ts";
 import { readIdentity } from "../../server/identity/index.ts";
 import { admin, adminResult, consent, invitation, MachineStore, peerId, projectFingerprint, REPORT_CONSENT, sharingStatus } from "../../server/machines/index.ts";
+import { SnapshotApprovals } from "../../server/machines/index.ts";
+import { snapshotDisclosures } from "../../shared/snapshot-consent.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { type Command, type CommandContext, failed, succeeded } from "../command/index.ts";
 import { findServer } from "../server/index.ts";
@@ -89,10 +91,24 @@ export async function confirmMachineChange(message: string) {
 
 export const machinesCommand: Command = (args, context) => configure(args, context);
 
+export function snapshotCommand(approvals: SnapshotApprovals, args: readonly string[]) {
+  const [action, id] = args;
+  if (action === "snapshot-list" && args.length === 1) {
+    return succeeded(approvals.terminalState().records.map(row =>
+      `${row.id} | ${snapshotDisclosures[row.feed].name} | ${row.peer} | ${row.state}`).join("\n") || "Snapshot sharing is off.");
+  }
+  if (action !== "snapshot-withdraw") return undefined;
+  if (args.length !== 2 || !z.uuid().safeParse(id).success || !id) return failed("Use snapshot-list to find an approval ID, then snapshot-withdraw ID.", 2);
+  approvals.change({ action: "withdraw", id, revision: approvals.terminalState().revision });
+  return succeeded("Snapshot permission withdrawn locally. Its peer will be notified on contact when negotiation is available.");
+}
+
 async function configure(args: readonly string[], { home }: CommandContext) {
   const folder = openPrivateFolder(home, { create: false });
   if (folder && receiverConfigured(folder)) return failed("Use dashboard receiver to administer this private receiver.");
   const [action, first, second] = args;
+  const snapshots = snapshotCommand(new SnapshotApprovals(new MachineStore(home), "send"), args);
+  if (snapshots) return snapshots;
   if (args.length === 1 && action === "status") return succeeded(show(await current(home)));
   if (args.length === 2 && first && action === "fingerprint") return succeeded(projectFingerprint(home, first));
   if (args.length === 2 && first && action === "invite") {

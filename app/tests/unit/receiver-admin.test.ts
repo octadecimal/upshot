@@ -10,6 +10,7 @@ import { readRecord, writeRecord } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { startReceiver } from "../../server/receiver/index.ts";
 import { receiverMachines, receiverMachinesPath, receiverSessionPath, receiverSignIn, receiverTicket, receiverTicketPath, receiverViewersPath } from "../../shared/receiver-admin.ts";
+import { receiverConsentPath, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
 import { build, newHome } from "./fixtures.ts";
 
 test("receiver admin tickets prove the command listener and expire on the original run", async t => {
@@ -114,11 +115,15 @@ test("receiver admin tickets prove the command listener and expire on the origin
   const { token, run } = receiverSignIn.parse(signedIn.json());
   assert.equal((await trade(ticket)).statusCode, 401);
   assert.equal((await get(receiverMachinesPath, token)).statusCode, 401);
+  assert.equal((await get(receiverConsentPath, token)).statusCode, 401);
   const tunnel = await open(token);
   const settings = await get(receiverMachinesPath, token);
   assert.equal(settings.statusCode, 200);
   assert.equal(receiverMachines.parse(settings.json()).projects.length, 0);
   assert.equal((await get(receiverViewersPath, token)).statusCode, 200);
+  const snapshotSettings = await get(receiverConsentPath, token);
+  assert.equal(snapshotSettings.statusCode, 200);
+  assert.deepEqual(snapshotOwnerSettings.parse(snapshotSettings.json()).records, []);
   for (const route of ["/api/settings/machines", "/api/settings/general", "/api/events", "/api/inbox", "/api/plan-text", "/api/session"]) {
     assert.equal((await get(route, token)).statusCode, 404, route);
   }
