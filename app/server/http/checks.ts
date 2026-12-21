@@ -42,7 +42,7 @@ const SECURITY_HEADERS = {
 };
 const READS = new Set(["GET", "HEAD"]);
 /** What a proxy adds, Tailscale Serve and Funnel among them. Nothing may forward to the PC listener. */
-const FORWARDED = /^(?:tailscale-|x-forwarded-|forwarded$)/;
+const FORWARDED = /^(?:tailscale-|x-forwarded-|forwarded$|x-real-ip$|via$)/;
 
 /** Puts every check of this listener in one layer that runs before any route, also before an unknown one. */
 export function addChecks(server: FastifyInstance, checks: Checks): void {

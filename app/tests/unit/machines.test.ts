@@ -25,6 +25,7 @@ import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
 import { CleanStop } from "../../server/stop/index.ts";
 import { machineAnswer, machineConsentVersion, machineSettings, machineSettingsPath } from "../../shared/machines.ts";
+import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { build, BUILD_INFO, newHome, start } from "./fixtures.ts";
 
 function repository(home: string, name: string, url: string) {
@@ -145,7 +146,17 @@ test("PC settings and commands share pairing, dual approvals and offline revocat
   assert.equal((await host.post(approve)).statusCode, 409);
   await laptop.sender.poll();
   await laptop.sender.poll();
-  assert.equal((await laptop.settings()).receiver?.grants[0]?.state, "approved");
+  const granted = await laptop.settings();
+  assert.equal(granted.receiver?.grants[0]?.state, "approved");
+  assert.deepEqual(granted.receiver.grants[0].summary, { allowed: false, status: "off" });
+  const enable = { action: "summary-enable", grant: pending.id, revision: granted.revision, consentVersion: SUMMARY_CONSENT };
+  assert.equal((await laptop.post(enable)).statusCode, 200);
+  assert.equal((await laptop.post(enable)).statusCode, 409);
+  const consented = await laptop.settings();
+  assert.equal(consented.receiver?.grants[0]?.summary?.allowed, true);
+  assert.equal((await host.settings()).peers[0]?.grants[0]?.summary, undefined);
+  assert.equal((await laptop.post({ action: "summary-revoke", grant: pending.id, revision: consented.revision })).statusCode, 200);
+  assert.deepEqual((await laptop.settings()).receiver?.grants[0]?.summary, { allowed: false, status: "withdrawal-pending" });
   await laptop.sender.sendReport(pending.id, { ...payload(pending.id), sampleHealth: "failed" });
   assert.equal((await host.settings()).peers[0]?.grants[0]?.activity, "read-incomplete");
   time += 61_000;
@@ -209,6 +220,21 @@ test("pairing finishes when an unrelated revocation is acknowledged after the pe
   finally { release.resolve(undefined); }
   await pairing;
   assert.deepEqual(fixture.b.status().peers.map(peer => peer.label), ["Office"]);
+});
+
+test("sender pairing refuses a reviewed revision that changes before the remote dispatch", async t => {
+  const fixture = pairedFixture(t);
+  const sender = new Sender(fixture.b, fixture.senderKey, async (...args) => {
+    assert.equal(args[1], paths.hello, "The pairing request must not leave the source after its revision changed.");
+    const answer = await fixture.transport(...args);
+    fixture.b.change(state => { state.label = "Other local name"; });
+    return answer;
+  }, fixture.now);
+  t.after(() => sender.close());
+  const code = fixture.receiver.invite(destination, "Office");
+  await assert.rejects(sender.pair(code, "Laptop", revisionOf(fixture.b.read())), /sharing changed/i);
+  assert.equal(fixture.b.read().peers.length, 0);
+  assert.equal(fixture.a.read().peers.length, 0);
 });
 
 test("the sender displays read health after a report is accepted", async t => {

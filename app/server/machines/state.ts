@@ -68,8 +68,8 @@ export function modeOf(state: State): z.infer<typeof machineMode> {
   return active ? (active.role === "send" ? "send" : "host") : state.mode ?? "standalone";
 }
 
-export function revisionOf({ label, mode, peers, grants }: State): string {
-  return peerId(JSON.stringify({ label, mode, peers, grants }));
+export function revisionOf({ label, mode, peers, grants, receiverProjects }: State): string {
+  return peerId(JSON.stringify({ label, mode, peers, grants, receiverProjects }));
 }
 
 export class SharingConflict extends Error {

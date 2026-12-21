@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 20, 2026 (UTC), for Timeline queue reports, Running
+Last changed: December 21, 2026 (UTC), for SSH-forwarded receiver administration,
+Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
 offline dashboard Git reads, the plan fallback for diverged checkouts, the
@@ -568,9 +569,15 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   identities, grants and hashed viewer tokens in that account’s private state.
   Reports and combined activity stay in server memory. Paired browsers receive
   the combined view using the existing local browser cache and expiry. Viewer
-  codes are available through authenticated loopback commands and displayed in
-  the private terminal. The receiver core does no checkout, plan text, inbox,
-  quota or T3 reads.
+  codes are available in the authenticated loopback admin page and through
+  private terminal commands. An owner can open the admin page through a verified
+  SSH loopback forward and exchange a terminal-only ticket within 30 seconds.
+  The ticket and browser token are held in memory, with a short session bound to
+  the receiver run and its open connection. The page shows sender names, grant
+  and source status, and viewer names and contact times. It keeps no admin
+  credentials or settings in browser storage, and sends no command key to the
+  browser. This page does not share a session with the PC dashboard or paired
+  viewers. The receiver core does no checkout, plan text, inbox, quota or T3 reads.
 
 - **Private plan summaries.** Separate source and receiver consent applies to
   one active grant and one source generation per receiver project. The source

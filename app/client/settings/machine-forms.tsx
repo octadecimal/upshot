@@ -9,7 +9,13 @@ import { type Sending, useSending } from "./sending.ts";
 
 const field = "min-h-11 w-full rounded-lg border border-control bg-bg px-3 text-ink";
 
-export function MachineCodeCard({ data, request }: { data: MachineSettings; request: MachineRequest }) {
+type Invite = Extract<Parameters<MachineRequest>[0], { action: "invite" | "cancel" }>;
+export function MachineCodeCard({ data, request, nameLabel = "This PC’s name", connected }: {
+  data: Pick<MachineSettings, "label" | "invitation" | "canHost" | "revision">;
+  request: (body: Invite) => Promise<MachineAnswer>;
+  nameLabel?: string;
+  connected?: boolean;
+}) {
   const [now, setNow] = useState(Date.now);
   const sending = useSending();
   const [name, setName] = useState(data.label ?? "");
@@ -34,7 +40,7 @@ export function MachineCodeCard({ data, request }: { data: MachineSettings; requ
   return <div className="grid gap-3 rounded-xl border border-edge bg-bg p-4">
     <p className="text-sub">Share the code privately with the sender. It works once within two minutes.</p>
     {!invite ? <label className="grid max-w-72 gap-1">
-      This PC’s name
+      {nameLabel}
       <input className={field} value={name} onChange={event => { setName(event.currentTarget.value); }} maxLength={64} />
     </label> : null}
     {code ? <>
@@ -63,11 +69,11 @@ export function MachineCodeCard({ data, request }: { data: MachineSettings; requ
         }}>Generate machine code</Button>}
       {code ? <Button onClick={() => { setShown(null); }}>Hide code</Button> : null}
     </div>
-    <Outcome sending={sending} />
+    <Outcome sending={sending} {...(connected === undefined ? {} : { connected })} />
   </div>;
 }
 
-export function MachinePairCard({ data, request, onPaired }: { data: MachineSettings; request: MachineRequest; onPaired: () => void }) {
+export function MachinePairCard({ data, request, onPaired }: { data: MachineSettings; request: MachineRequest; onPaired: (message: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const stagedCode = useRef("");
   const expiry = useRef<number>(undefined);
@@ -96,8 +102,8 @@ export function MachinePairCard({ data, request, onPaired }: { data: MachineSett
     void sending.run("pair", async () => {
       try {
         await request(body);
-        onPaired();
-        return "Machine paired. Choose the projects to share.";
+        onPaired("Machine paired. Choose the projects to share.");
+        return "";
       } catch (error) {
         focusInput();
         if (error instanceof ConnectionProblem && (error.reason === "unreachable" || error.reason === "unreadable")) {
@@ -143,7 +149,7 @@ export function MachinePairCard({ data, request, onPaired }: { data: MachineSett
       <Button tone="primary" onClick={pair}>Identities match · Pair</Button>
     </>}>
       <div className="grid gap-2 wrap-anywhere">
-        <p>Compare each identity with the one shown in Settings → Machines on that PC.</p>
+        <p>Compare each identity with Settings → Machines on that PC or in the receiver admin page.</p>
         <p className="text-sub">Receiver {identity.origin}</p>
         <code>{identity.identity}</code>
         <p className="text-sub">This PC <bdi>{name}</bdi></p>

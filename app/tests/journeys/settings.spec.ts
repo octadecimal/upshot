@@ -162,6 +162,55 @@ test("a peer card returns focus to its section after approval and removal @smoke
   await expect(page.getByText("Removed locally · notification pending")).toBeVisible();
 });
 
+test("sender pairing announces success after the form closes and removal restores focus @smoke", async ({ page }) => {
+  const desktop = "a".repeat(64);
+  const previous = "b".repeat(64);
+  const current = "c".repeat(64);
+  const origin = "https://new.example.ts.net:8443";
+  let revision = "1".repeat(64);
+  let receiver: MachineSettings["receiver"] = null;
+  let pending = 1;
+  await page.route("**" + machineSettingsPath, async route => {
+    if (route.request().method() === "GET") {
+      const answer: MachineSettings = {
+        revision, mode: "send", label: "Source desktop", identity: desktop, canHost: false, demo: false,
+        invitation: null, projects: [], receiver, otherPendingRemovals: pending, peers: [],
+      };
+      await route.fulfill({ json: answer });
+      return;
+    }
+    const action = machineAction.parse(route.request().postDataJSON());
+    if (action.action === "inspect-code") { await route.fulfill({ json: { kind: "identity", identity: current, origin } }); return; }
+    if (action.action === "pair") {
+      expect(action.identity).toBe(current);
+      expect(action.identity).not.toBe(previous);
+      expect(action.revision).toBe(revision);
+      receiver = { id: current, label: "New VPS", destination: origin, lastContact: Date.now(), health: "connected", notify: false, grants: [] };
+      revision = "2".repeat(64);
+    }
+    if (action.action === "revoke") {
+      expect(action.id).toBe(current);
+      receiver = null;
+      pending = 1;
+      revision = "3".repeat(64);
+    }
+    await route.fulfill({ json: { kind: "ok" } });
+  });
+  await page.goto("/settings?section=machines");
+  await expect(page.getByText("Other removals are saved locally", { exact: false })).toBeVisible();
+  await page.getByLabel("Machine code").fill("synthetic-code");
+  await page.getByRole("button", { name: "Review pairing" }).click();
+  await page.getByRole("button", { name: "Identities match · Pair" }).click();
+  await expect(page.getByLabel("Machine code")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Machine paired. Choose the projects to share." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Receiver", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Remove New VPS" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove machine" }).click();
+  await expect(page.getByRole("heading", { name: "Receiver", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Sharing mode" })).toBeFocused();
+  await expect(page.getByLabel("Machine code")).toBeVisible();
+});
+
 test("a choice counts at once in the whole page, and after a reload @smoke", async ({ page }, { project }) => {
   await page.goto("/settings");
   const settings = page.getByRole("region", { name: "General" });
