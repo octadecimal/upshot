@@ -18,6 +18,8 @@ export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
 export { type ReceiverProject, resetOutstanding, revisionOf, SharingConflict, SharingUnavailable, summaryEligible, summarySource } from "./state.ts";
 export { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
 export { type SnapshotApproval, type SnapshotAuthority } from "./workspace.ts";
+export { SnapshotApprovals } from "./snapshot-approvals.ts";
+export { snapshotOwnerRoutes } from "./snapshot-owner.ts";
 export { originFingerprint, projectFingerprint, registeredProject } from "./projects.ts";
 export { consent, invitation, label, paths, REPORT_CONSENT } from "./wire.ts";
 

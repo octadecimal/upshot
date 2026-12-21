@@ -6,12 +6,12 @@ import { z } from "zod";
 import { SUMMARY_CONSENT, summaryDisclosure } from "../../shared/plan-summary.ts";
 import { receiverTicket } from "../../shared/receiver-admin.ts";
 import { RECEIVER_FILE, receiverConfigured } from "../../server/instance/index.ts";
-import { consent, MachineStore, REPORT_CONSENT } from "../../server/machines/index.ts";
+import { consent, MachineStore, REPORT_CONSENT, SnapshotApprovals } from "../../server/machines/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { accessRequest, accessStatus, ports, receiverCommandBody, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
 import { describeBuild } from "../../shared/build-info.ts";
 import { type Command, type CommandContext, failed, succeeded } from "../command/index.ts";
-import { confirmMachineChange } from "../machines/index.ts";
+import { confirmMachineChange, snapshotCommand } from "../machines/index.ts";
 import { findServer, hasStopped, nothing, statusSchema } from "../server/index.ts";
 
 export const privateReceiver: Command = (args, context) => execute(args, context);
@@ -57,6 +57,8 @@ async function execute(args: readonly string[], { home, folder }: CommandContext
   }
   const privateFolder = openPrivateFolder(home, { create: false });
   if (!privateFolder || !receiverConfigured(privateFolder)) return failed("This home has no private receiver configuration.");
+  const snapshots = snapshotCommand(new SnapshotApprovals(new MachineStore(home), "receive"), args);
+  if (snapshots) return snapshots;
   if (action === "admin-ticket" && args.length === 1) {
     return issueReceiverAdminTicket(home, privateFolder.read(RECEIVER_FILE), { input: stdin.isTTY, output: stdout.isTTY });
   }

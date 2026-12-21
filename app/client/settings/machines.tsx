@@ -4,10 +4,12 @@ import { Link } from "react-router";
 
 import { type MachineAction, machineAnswer, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings, machineSettings, machineSettingsPath } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, summaryDisclosure } from "../../shared/plan-summary.ts";
+import { sourceConsentPath, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
 import { ask } from "../connection/index.ts";
 import { useAnswer, useIsConnected, useNow } from "../data/index.ts";
 import { Answered, linkTo } from "../frame/index.ts";
-import { Button, clockTime, Notice } from "../ui/index.ts";
+import { Button, clockTime, Notice, SnapshotOwner } from "../ui/index.ts";
+import { z } from "zod";
 import { MachineCodeCard, MachinePairCard, ProjectApproval } from "./machine-forms.tsx";
 import { AskedFirst, Part } from "./parts.tsx";
 import { useSending, type Sending } from "./sending.ts";
@@ -61,8 +63,27 @@ export function MachinesSettings() {
   if (answer.problem?.code === "machine-sharing-unreadable") {
     return <Notice icon="warning" title="Machine sharing needs attention">{answer.problem.message}</Notice>;
   }
-  return <Answered answer={answer} title="Machine sharing">
-    {data => <MachineSettingsForm data={data} disabled={!connected || answer.problem !== null} request={request} sending={sending} />}
+  return <>
+    <Answered answer={answer} title="Machine sharing">
+      {data => <MachineSettingsForm data={data} disabled={!connected || answer.problem !== null} request={request} sending={sending} />}
+    </Answered>
+    <SourceSnapshots connected={connected} />
+  </>;
+}
+
+function SourceSnapshots({ connected }: { connected: boolean }) {
+  const answer = useAnswer(sourceConsentPath, snapshotOwnerSettings, 0);
+  const { reload } = answer;
+  useEffect(() => {
+    if (!connected) return;
+    const refresh = window.setInterval(() => { if (!document.hidden) void reload(); }, 5_000);
+    return () => { window.clearInterval(refresh); };
+  }, [connected, reload]);
+  return <Answered answer={answer} title="Snapshot sharing">
+    {data => <SnapshotOwner data={data} disabled={!connected || answer.problem !== null} write={async body => {
+      try { await ask("POST", sourceConsentPath, z.strictObject({}), body); }
+      finally { await reload(); }
+    }} />}
   </Answered>;
 }
 

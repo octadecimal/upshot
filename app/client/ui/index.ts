@@ -8,3 +8,4 @@ export { Popover } from "./popover.tsx";
 export { EmptyState, ErrorState, Loading, Notice, type SaveState, SaveStatus } from "./states.tsx";
 export { Choice, Tab, Tabs } from "./tabs.tsx";
 export { clockTime, longDuration, shortDuration } from "./time.ts";
+export { SnapshotOwner } from "./snapshot-owner.tsx";

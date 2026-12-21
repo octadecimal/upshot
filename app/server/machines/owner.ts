@@ -2,18 +2,21 @@ import { z } from "zod";
 
 import { machineAction, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings, machineSettingsPath } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
+import { sourceConsentPath } from "../../shared/snapshot-consent.ts";
 import { noBody, Problem, route } from "../http/index.ts";
 import { openRegistry } from "../library/index.ts";
 import { PeerProofRefused } from "./channel.ts";
 import { projectFingerprint } from "./projects.ts";
 import type { Receiver } from "./receiver.ts";
 import { activityHealth, PairingBusy, PairingUnavailable, type Sender } from "./sender.ts";
+import { SnapshotApprovals } from "./snapshot-approvals.ts";
+import { snapshotOwnerRoutes } from "./snapshot-owner.ts";
 import { type Grant, type MachineStore, modeOf, type Peer, peerId, requireRevision, revisionOf, SharingBusy, SharingConflict, SharingUnavailable } from "./state.ts";
 import { invitation, REPORT_CONSENT } from "./wire.ts";
 
 interface Services {
   store: MachineStore; receiver: Receiver; sender: Sender; identity: string;
-  online: () => string | null; now: () => number; demo: boolean;
+  online: () => string | null; now: () => number; demo: boolean; approvals?: SnapshotApprovals;
 }
 
 function inspectCode(code: string) {
@@ -34,6 +37,7 @@ export function ownerRoutes(services: Services) {
     previousRelationships = new Set();
   }
   return [
+    ...snapshotOwnerRoutes(sourceConsentPath, services.approvals ?? new SnapshotApprovals(store, "send", { now: services.now })),
     route({
       method: "GET", path: machineSettingsPath, body: noBody,
       handle: () => {

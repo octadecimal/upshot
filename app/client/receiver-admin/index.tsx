@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { type ReceiverMachineAction, receiverMachineResult, receiverMachines, receiverMachinesPath, type ReceiverViewerAction, receiverViewerResult, receiverViewers, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
+import { receiverConsentPath, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
 import { ConnectionProblem, enterReceiverAdmin, type ReceiverAdminConnection } from "../connection/index.ts";
-import { Button, Dialog } from "../ui/index.ts";
+import { Button, Dialog, SnapshotOwner } from "../ui/index.ts";
 import { Machines, type Confirm, field } from "./machines.tsx";
 import { Viewers } from "./viewers.tsx";
 
@@ -102,7 +103,8 @@ export function ReceiverAdmin() {
 }
 
 function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) {
-  const [data, setData] = useState<{ machines: z.infer<typeof receiverMachines>; viewers: z.infer<typeof receiverViewers> } | null>(null);
+  const [data, setData] = useState<{ machines: z.infer<typeof receiverMachines>; viewers: z.infer<typeof receiverViewers>;
+    snapshots: z.infer<typeof snapshotOwnerSettings> } | null>(null);
   const [outcome, setOutcome] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [refreshProblem, setRefreshProblem] = useState("");
   const [focus, setFocus] = useState<{ target: "result" | "viewers" } | null>(null);
@@ -119,12 +121,13 @@ function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) 
   const load = useCallback(async () => {
     const current = ++sequence.current;
     try {
-      const [machines, viewers] = await Promise.all([
+      const [machines, viewers, snapshots] = await Promise.all([
         connection.ask("GET", receiverMachinesPath, receiverMachines),
         connection.ask("GET", receiverViewersPath, receiverViewers),
+        connection.ask("GET", receiverConsentPath, snapshotOwnerSettings),
       ]);
       if (sequence.current === current) {
-        setData({ machines, viewers });
+        setData({ machines, viewers, snapshots });
         setRefreshProblem("");
       }
     } catch (error) {
@@ -181,6 +184,9 @@ function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) 
         setFocus({ target: "viewers" });
       }} />
       <Viewers data={data.viewers} request={viewer} busy={blocked} {...{ confirm, shown }} onOutcome={setOutcome} />
+      <SnapshotOwner data={data.snapshots} disabled={blocked || !shown} write={async body => {
+        await change(() => connection.ask("POST", receiverConsentPath, z.strictObject({}), body));
+      }} />
     </> : null}
     {question ? <Dialog title={question.title} onClose={() => { setQuestion(null); }} footer={<>
       <Button onClick={() => { setQuestion(null); }}>Cancel</Button>

@@ -1,11 +1,11 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for synthetic receiver examples,
-maintainer dashboard rollout and its operator recovery handoff, private
-receiver dashboard routes and workspace coverage, browser retention,
-separately authorized plan retention, the snapshot channel, optional private
-receiver shortcuts, sampled Git worktree verification, SSH-forwarded receiver
-administration,
+Last changed: December 21, 2026 (UTC), for snapshot approval records,
+synthetic receiver examples, maintainer dashboard rollout and its operator
+recovery handoff, private receiver dashboard routes and workspace coverage,
+browser retention, separately authorized plan retention, the snapshot channel,
+optional private receiver shortcuts, sampled Git worktree verification, SSH-forwarded
+receiver administration,
 local consent withdrawal, Timeline queue reports, Running
 report coverage, optional local T3 activity sampling, the dashboard inbox,
 task preview guidance, local worktree cleanup during delivery, bounded
@@ -630,6 +630,13 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   empty successful read replaces a copy. A failed read keeps its original
   expiry. Changing the source or withdrawing its base permission clears the
   affected copy when the receiver learns of the change.
+  The private machine settings file on each installation stores reviewed
+  offer and audience identifiers, paired browser names, approval generations,
+  and withdrawal records. These records survive a restart. The receiver's
+  SSH-backed owner page and the source PC's settings can inspect and withdraw
+  approvals. Paired viewers cannot inspect or change them. The approval
+  controls leave live snapshot negotiation and publication disabled until
+  supported by both installations.
 
 ## What reaches a network
 

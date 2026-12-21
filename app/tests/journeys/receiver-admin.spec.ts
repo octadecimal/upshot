@@ -9,11 +9,12 @@ import { expect, test } from "@playwright/test";
 import { findServer } from "../../cli/server/index.ts";
 import type { Network } from "../../server/devices/index.ts";
 import { Identity, randomText } from "../../server/identity/index.ts";
-import { MachineStore, peerId, REPORT_CONSENT } from "../../server/machines/index.ts";
+import { MachineStore, peerId, REPORT_CONSENT, SnapshotApprovals } from "../../server/machines/index.ts";
 import { accessStatus, startReceiver } from "../../server/receiver/index.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { receiverMachinesPath, receiverTicket } from "../../shared/receiver-admin.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
+import { receiverConsentPath } from "../../shared/snapshot-consent.ts";
 import { expectSound } from "./checks.ts";
 
 const host = "fixture.example.ts.net:8443";
@@ -32,6 +33,7 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
 
   let proxy = false;
   let site: Awaited<ReturnType<typeof startReceiver>> | undefined;
+  let snapshots: SnapshotApprovals | undefined;
   const network: Network = {
     originOf: () => origin,
     program: args => Promise.resolve().then(() => {
@@ -53,6 +55,9 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     site = await startReceiver({
       home, built: join(import.meta.dirname, "..", "..", ".build"), adminPort: address.port, devicePort: 800,
       network, socket: () => ({ host: "127.0.0.1", port: 0 }),
+      snapshotOwners: (store, pairing) => snapshots = new SnapshotApprovals(store, "receive", {
+        compatibility: () => "ready", viewers: () => pairing.list(),
+      }),
     });
     const command = async () => {
       const found = await findServer(home);
@@ -131,11 +136,33 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     const paired = await site.device.inject({ method: "POST", url: "/api/pair", headers, payload: { code: await code.innerText(), name: "Fixture viewer" } });
     expect(paired.statusCode).toBe(200);
     const { token } = signInSchema.parse(paired.json());
-    await expect(page.getByText("Fixture viewer")).toBeVisible({ timeout: 10_000 });
+    const viewer = page.getByRole("region", { name: "Paired viewers" }).getByText("Fixture viewer");
+    await expect(viewer).toBeVisible({ timeout: 10_000 });
     await expect(code).toHaveCount(0);
+    const peer = store.read().peers.find(peer => peer.label === "Laptop");
+    if (!snapshots || !peer) throw new Error("The stub source was not initialized.");
+    const offer = { id: randomUUID(), relationship: peer.relationship, disclosureVersion: 1,
+      target: { feed: "quota", pool: "a".repeat(64), window: "weekly" } };
+    snapshots.receiveOffer(peer.key, offer);
+    const sharing = page.getByRole("region", { name: "Snapshot sharing" });
+    await sharing.getByRole("checkbox", { name: /Fixture viewer/ }).check({ timeout: 10_000 });
+    await sharing.getByRole("button", { name: "Review selection" }).click();
+    await expect(page.getByRole("dialog")).toContainText("Fixture viewer");
+    await page.getByRole("button", { name: "Save permission" }).click();
+    await expect(sharing.getByText("Snapshot permission saved.")).toBeVisible();
+    const selection = snapshots.changesFor(peer.key).find(row => row.offer.id === offer.id)?.selection;
+    if (!selection) throw new Error("The receiver did not save the audience.");
+    snapshots.receiveConfirmation(peer.key, offer.id, selection);
+    await expect(sharing.getByText(/Quota · Active/)).toBeVisible({ timeout: 10_000 });
+    for (const method of ["GET", "POST"] as const) {
+      expect((await site.device.inject({ method, url: receiverConsentPath, headers: { ...headers, authorization: "Bearer " + token },
+        ...(method === "POST" ? { payload: { action: "withdraw", id: offer.id, revision: snapshots.settings().revision } } : {}),
+      })).statusCode).toBe(404);
+    }
     await page.getByRole("button", { name: "Remove viewer", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove viewer", exact: true }).click();
-    await expect(page.getByText("Fixture viewer")).toHaveCount(0);
+    await expect(viewer).toHaveCount(0);
+    await expect(sharing.getByText(/Quota · Withdrawal pending/)).toBeVisible();
     expect((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode).toBe(401);
     expect(store.read().receiverProjects?.[0]?.summarySource?.grant).toBe(actors[1]?.grant);
 

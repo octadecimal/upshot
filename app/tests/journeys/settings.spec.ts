@@ -55,6 +55,9 @@ test("machine codes stay in the open Machines page and can be cancelled @smoke",
   test.slow();
   await page.goto("/settings?section=machines");
   const settings = page.getByRole("region", { name: "Machines" });
+  const snapshots = page.getByRole("region", { name: "Snapshot sharing" });
+  await expect(snapshots.getByText("Snapshot offers are unavailable until a compatible receiver connects.")).toBeVisible();
+  await expect(snapshots.getByRole("button", { name: "Offer quota window" })).toBeDisabled();
   await settings.getByRole("button", { name: "Host on this desktop" }).click();
   const generate = settings.getByRole("button", { name: "Generate machine code" });
   await settings.getByLabel("This PC’s name").fill("Demo desktop");
