@@ -170,6 +170,12 @@ export class Receiver {
     return details && actions ? this.#actions.view(viewer, view, source, authority) : view;
   }
 
+  companionActionLanes(viewers: ReadonlySet<string>, state: State) {
+    const source = this.#snapshotSource(state);
+    const authority = this.#workspaceAuthority(state);
+    return new Map([...viewers].map(viewer => [viewer, this.#actions.changeLanes(viewer, source, authority)]));
+  }
+
   workspaces(viewers: readonly string[]): ReadonlyMap<string, ViewerWorkspace> {
     if (!viewers.length) return new Map();
     const state = this.#store.read();

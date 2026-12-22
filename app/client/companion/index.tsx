@@ -3,13 +3,17 @@ import { Link, useNavigate } from "react-router";
 
 import { type ProjectSection, taskMachineLabel, type Task } from "../../shared/project.ts";
 import { reportIsRecent } from "../../shared/receiver-workspace.ts";
-import { questionCountLabel, receiverQuestions, useActivityNow, useConnection, useIsConnected, useNow, useOverview, useProjects, useReceiverSummaries, useReceiverWorkspace } from "../data/index.ts";
+import { CheckStatus } from "../checks/index.tsx";
+import { questionCountLabel, receiverQuestions, useActivityNow, useConnection, useIsConnected, useNow, useOverview, useProjects, useReceiverPlans, useVerifiedChild, useReceiverWorkspace } from "../data/index.ts";
 import { linkTo, type Path, useIsPhone, useParameters, usePath } from "../frame/index.ts";
-import { SharedActions } from "../needs-you/index.tsx";
+import { subagentWords, useRunningSubagents } from "../running/index.tsx";
 import { clockTime, Icon, QuestionCoverage, shortDuration } from "../ui/index.ts";
 import { companionActivity } from "./activity.ts";
 import { AlertLink, AlertSettingsCard } from "./alerts.tsx";
-import { Blank, FEEDS, FEED_NAV, FeedEmpty, FeedHeading, Jump, Notice, PhoneQuestions, Questions, Quota, ReadOnly, SourceTime } from "./cards.tsx";
+import { ActionCards, FailedChecks, projectNames, selectActions } from "./blockers.tsx";
+import { SinceLastLook } from "./changes.tsx";
+import { Blank, FEEDS, FEED_NAV, FeedEmpty, FeedHeading, Jump, Notice, PhoneQuestions, Questions, Quota, ReadOnly } from "./cards.tsx";
+import { PlanCards } from "./plans.tsx";
 
 import "./styles.css";
 
@@ -35,7 +39,7 @@ export function Companion() {
   const connection = useConnection();
   const overview = useOverview();
   const projects = useProjects();
-  const summaries = useReceiverSummaries();
+  const summaries = useReceiverPlans(view === RUNNING.path || view === FEED_NAV.plans.path || view === FEED_NAV.questions.path);
   const workspace = useReceiverWorkspace();
   const now = useNow();
   const activityNow = useActivityNow();
@@ -55,6 +59,7 @@ export function Companion() {
   const listed = ready ? projects : [];
   const chosen = listed.filter(row => project === null || row.id === project);
   const activity = companionActivity(chosen);
+  const subagents = useRunningSubagents(project);
   const allActivity = project === null ? activity : companionActivity(listed);
   const unavailableSelection = ready && project !== null && !overview.data.projects.some(row => row.id === project);
   const snapshots = ready ? workspace?.snapshots ?? [] : [];
@@ -62,12 +67,14 @@ export function Companion() {
   const selection = receiverQuestions(ready ? workspace : null, listed, project, activityNow);
   const { reports: questions, actions, count: questionCount } = selection;
   const hasActions = actions.length > 0;
+  const { blockers, others } = selectActions(actions, workspace, activityNow);
+  const names = projectNames(chosen, plans);
   const shownQuestions = hasActions ? questions.filter(row => row.snapshot.questions.length > 0) : questions;
   const quota = snapshots.filter(row => row.kind === "quota");
   const badge = questionCount > 0 ? questionCount : undefined;
   const QuestionCards = compact ? PhoneQuestions : Questions;
   const phoneProjects = [{ id: null, name: "All projects" }, ...listed];
-  const prioritize = compact && !allActivity.current && questionCount > 0;
+  const prioritize = compact && !activity.current && questionCount > 0;
   const offFeeds = FEEDS.filter(feed => workspace?.availability[feed] === "off"
     && (feed !== "plans" || (view === HEALTH ? summaries : plans).every(row => row.source === null)));
   const activityOff = allActivity.off || (listed.length === 0 && offFeeds.length === FEEDS.length);
@@ -79,7 +86,7 @@ export function Companion() {
       : connection === "sign-in-needed" || connection === "signed-out" ? "Signed out"
         : connection === "connecting" || connection === "reconnecting" ? "Connecting to receiver" : "Receiver unavailable";
   const title = view === HEALTH ? "Receiver" : NAV.find(tab => tab.path === view)?.name ?? "Running";
-  const projectPicker = ready && !allOff && !unavailableSelection && (view === RUNNING.path && (activity.sources.length > 0 || project !== null)
+  const projectPicker = ready && !allOff && !unavailableSelection && (view === RUNNING.path && (activity.sources.length > 0 || project !== null || blockers.length > 0)
     || view === FEED_NAV.plans.path && (plans.some(row => row.source !== null) || project !== null)
     || view === FEED_NAV.questions.path && listed.length > 0);
   const chipCount = (id: string | null) => {
@@ -94,14 +101,16 @@ export function Companion() {
       }
     }
     if (view === FEED_NAV.questions.path) {
-      const { count, coverage } = receiverQuestions(workspace, listed, id, activityNow);
-      if (coverage === "complete") return count;
-      if (count > 0) return `${String(count)} known`;
+      const selected = receiverQuestions(workspace, listed, id, activityNow);
+      const count = selectActions(selected.actions, workspace, activityNow).blockers.length;
+      if (count > 0) return count;
+      if (selected.coverage === "complete") return selected.count;
+      if (selected.count > 0) return `${String(selected.count)} known`;
     }
     return null;
   };
   const subtitles: Partial<Record<Path, string>> = {
-    "/companion/plans": "Shared plan keys, slice IDs and states.",
+    "/companion/plans": "Shared plans, progress and dependencies.",
     ...(compact ? {} : { "/companion/needs-you": "Questions shared by your computers." }),
     "/companion/quota": "Shared allowances and their observation times.",
     "/companion/receiver": "Private connection · Paired viewer",
@@ -115,7 +124,9 @@ export function Companion() {
   const nav = (compactNav: boolean) => <nav className={compactNav ? "comp-bottom" : "comp-upper"} aria-label="Workspace">
     {(compactNav ? PHONE_NAV : NAV).map(tab => <Link key={tab.path} aria-current={tab.path === view ? "page" : undefined} to={linkTo(tab.path, { project })}>
       <span className="comp-tab-icon"><Icon name={tab.icon} />
-        {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={questionCountLabel(badge, selection.coverage)}>
+        {tab.path === FEED_NAV.questions.path && blockers.length > 0 ? <span className="comp-badge" aria-label={`${String(blockers.length)} blocked on you`}>
+          {blockers.length}
+        </span> : tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={questionCountLabel(badge, selection.coverage)}>
           {badge}{selection.coverage === "complete" ? "" : " known"}
         </span> : null}
       </span>{tab.name}
@@ -146,10 +157,15 @@ export function Companion() {
   } else if (view === RUNNING.path) {
     body = <div className="comp-grid">
       <div className="comp-column">
+        <ActionCards rows={blockers} names={names} now={now} urgent />
+        <SinceLastLook projects={chosen} now={now} />
         {!activity.current ? <Notice icon={activity.off ? "lock" : "offline"} title={activity.off ? "Activity sharing is off" : "Current activity unknown"}>
           {activity.off ? "No activity is shared for this selection." : "No sources are reporting current activity for this selection. The receiver is online."}
-        </Notice> : <Running activity={activity} now={now} compact={compact} />}
-        {prioritize ? <SharedActions project={project} /> : null}
+        </Notice> : <>
+          {subagents.coverage !== "unknown" ? <p className="comp-small">{subagentWords(subagents)}</p> : null}
+          <Running activity={activity} now={now} compact={compact} names={names} />
+        </>}
+        {prioritize ? <ActionCards rows={others} names={names} now={now} /> : null}
         {prioritize && shownQuestions.some(row => row.snapshot.questions.length > 0) ?
           <QuestionCards reports={shownQuestions.filter(row => row.snapshot.questions.length > 0)} project={project} now={now} overview /> : null}
         {!activity.current && plans.some(row => row.saved && row.plans.length > 0) ? <section className="comp-group">
@@ -159,8 +175,10 @@ export function Companion() {
         <ActivityGaps sources={activity.sources} now={now} />
       </div>
       <aside className="comp-side" aria-label="Workspace overview">
-        {!prioritize ? <SharedActions project={project} /> : null}
+        {!prioritize ? <ActionCards rows={others} names={names} now={now} /> : null}
+        <FailedChecks names={names} />
         {!prioritize && shownQuestions.length > 0 ? <QuestionCards reports={shownQuestions} project={project} now={now} overview {...(badge === undefined ? {} : { badge })} /> : null}
+        {workspace?.actionGaps?.some(id => project === null || id === project) ? <Notice title="Action coverage is incomplete">Some requests could not be confirmed.</Notice> : null}
         {selection.coverage === "incomplete" || selection.coverage === "unknown" && questionCount > 0
           ? <QuestionCoverage selection={selection} className="comp-card comp-pad" /> : null}
         {selection.coverage === "unknown" && !hasActions && questions.length === 0 && workspace?.availability.questions === "unknown" ? <section className="comp-card">
@@ -189,19 +207,24 @@ export function Companion() {
           {source === null ? null : <p className="comp-small">Source <bdi>{source}</bdi></p>}
         </section>)}
         {hasSummary && plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
-      </div><ReadOnly project={project}>This summary shows plan keys, slice IDs and states. A slice marked in progress may have no running worker.</ReadOnly></div>;
+      </div><ReadOnly project={project}>Plan details are shown when permitted. A slice marked in progress may have no running worker.</ReadOnly></div>;
   } else if (view === FEED_NAV.questions.path) {
     const actionGap = workspace?.actionGaps?.some(id => project === null || id === project) ?? false;
-    body = shownQuestions.length === 0 && !hasActions && !actionGap && selection.coverage !== "incomplete"
-      ? <FeedEmpty feed="questions" workspace={workspace} project={project} off={selection.coverage === "off"} />
-      : <div className="comp-grid"><div className="comp-column">
-        <SharedActions project={project} />
+    body = <div className="comp-grid"><div className="comp-column">
+        <ActionCards rows={blockers} names={names} now={now} urgent />
+        <AlertLink connected={connected} />
+        <SinceLastLook projects={chosen} now={now} />
+        {actionGap ? <Notice title="Action coverage is incomplete">Some requests could not be confirmed.</Notice> : null}
+        <ActionCards rows={others} names={names} now={now} />
+        {shownQuestions.length === 0 && !hasActions && !actionGap && selection.coverage !== "incomplete"
+          ? <FeedEmpty feed="questions" workspace={workspace} project={project} off={selection.coverage === "off"} /> : null}
         {shownQuestions.some(({ snapshot }) => snapshot.questions.length > 0 && !reportIsRecent(snapshot, activityNow))
           ? <Notice title="Last known questions">These questions may already have been answered.</Notice> : null}
         {!compact || selection.coverage !== "complete" ? <QuestionCoverage selection={selection} className="comp-card comp-pad" /> : null}
         {shownQuestions.length > 0 ? <QuestionCards reports={shownQuestions} project={project} now={now}
           {...(compact && selection.coverage === "complete" && { badge: questionCount })} /> : null}
-      </div><ReadOnly project={project}>Only shared questions appear here. A wait for CI or approval alone does not create a question.</ReadOnly></div>;
+        <FailedChecks names={names} />
+      </div><ReadOnly project={project}>Reply on the source computer.</ReadOnly></div>;
   } else {
     body = quota.length === 0 ? <FeedEmpty feed="quota" workspace={workspace} project={project} />
       : <div className="comp-grid"><div className="comp-column">
@@ -243,10 +266,9 @@ export function Companion() {
             <option value="">All projects</option>{listed.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </select> : null}
         {ready && !allOff && !unavailableSelection ? view === RUNNING.path
-          ? <ReportingSources sources={activity.sources} now={now} />
+          ? blockers.length === 0 ? <ReportingSources sources={activity.sources} now={now} /> : null
           : subtitles[view] === undefined ? null : <p className="comp-subtitle">{subtitles[view]}</p> : null}
       </div>
-      {view === FEED_NAV.questions.path ? <AlertLink connected={connected} /> : null}
       {body}
       <footer className="comp-footer"><span className="comp-line"><Icon name="lock" />Paired viewer · Read only</span>
         <Jump to="/plans" project={ready && !unavailableSelection ? project : null}>Full dashboard</Jump>
@@ -298,16 +320,17 @@ function ActivityGaps({ sources, now }: { sources: Activity["sources"]; now: num
   </section>;
 }
 
-function Running({ activity, now, compact }: { activity: Activity; now: number; compact: boolean }) {
+function Running({ activity, now, compact, names }: { activity: Activity; now: number; compact: boolean; names: ReturnType<typeof projectNames> }) {
   const waits = activity.groups.flatMap(row => row.waits.map(wait => ({ project: row.project, wait })));
   const tasks = activity.groups.filter(row => row.tasks.length > 0);
   return <>
     {!activity.complete ? <Notice title="Activity coverage is partial">The receiver shows verified reports. Some work may be missing.</Notice> : null}
     {tasks.length === 0 ? <Blank icon="pulse" title={activity.complete ? "Nothing is running" : "No running tasks were verified"}>Explicit waits appear separately.</Blank> : null}
-    {compact ? <PhoneRunning tasks={tasks} complete={activity.complete} now={now} /> : tasks.map(row => <section key={row.project.id} className="comp-card">
+    {compact ? <PhoneRunning tasks={tasks} complete={activity.complete} now={now} names={names} /> : tasks.map(row => <section key={row.project.id} className="comp-card">
       <div className="comp-cap"><ProjectTitle project={row.project} />
         {row.complete ? <span className="comp-small">{row.tasks.length} running</span> : null}</div>
-      <ul className="comp-divided">{row.tasks.map(task => <WorkRow key={task.id} task={task} now={now} />)}</ul>
+      <ul className="comp-divided">{row.tasks.map(task => <WorkRow key={task.id} project={row.project.id} task={task} now={now}
+        title={task.sliceRef === null ? undefined : names.get(row.project.id)?.titles.get(task.sliceRef)} />)}</ul>
     </section>)}
     {waits.length > 0 ? <section className="comp-group">
       <h2 className="label">Waiting{activity.complete ? ` · ${String(waits.length)}` : ""}</h2>
@@ -326,7 +349,7 @@ function Running({ activity, now, compact }: { activity: Activity; now: number; 
   </>;
 }
 
-function PhoneRunning({ tasks, complete, now }: { tasks: Activity["groups"]; complete: boolean; now: number }) {
+function PhoneRunning({ tasks, complete, now, names }: { tasks: Activity["groups"]; complete: boolean; now: number; names: ReturnType<typeof projectNames> }) {
   const rows = tasks.flatMap(row => row.tasks.map(task => ({ project: row.project, task })));
   const sections = [
     { label: "Quiet too long", rows: rows.filter(row => row.task.quietSince !== null) },
@@ -335,7 +358,7 @@ function PhoneRunning({ tasks, complete, now }: { tasks: Activity["groups"]; com
   return sections.filter(section => section.rows.length > 0).map(section => <section className="comp-group" key={section.label}>
     <h2 className="label">{section.label}{complete ? ` · ${String(section.rows.length)}` : ""}</h2>
     <ul className="comp-task-list" aria-label={section.label === "Running" ? "Running tasks" : "Quiet tasks"}>
-      {section.rows.map(({ project, task }) => <WorkCard key={`${project.id}/${task.id}`} project={project.name} task={task} now={now} />)}
+      {section.rows.map(({ project, task }) => <WorkCard key={`${project.id}/${task.id}`} project={project} task={task} now={now} title={task.sliceRef === null ? undefined : names.get(project.id)?.titles.get(task.sliceRef)} />)}
     </ul>
   </section>);
 }
@@ -349,28 +372,33 @@ function reportAge(at: number, now: number) {
   return now - at < 60_000 ? "<1m ago" : `${shortDuration(now - at)} ago`;
 }
 
-function WorkCard({ project, task, now }: { project: string; task: Task; now: number }) {
+function WorkCard({ project, task, now, title }: { project: ProjectSection; task: Task; now: number; title: string | undefined }) {
+  const child = useVerifiedChild(task);
   const role = ROLE[task.role];
   const machine = taskMachineLabel(task);
   const quiet = task.quietSince === null ? null : Date.parse(task.quietSince);
   return <li className={`comp-card comp-work${quiet === null ? "" : " comp-attention"}`}>
     <div className="comp-meta">
-      <span className="comp-line"><Icon name={role.icon} className={role.color} /><bdi>{project}</bdi></span>
+      <span className="comp-line"><Icon name={role.icon} className={role.color} /><bdi>{project.name}</bdi></span>
       {task.sliceRef === null ? null : <span className={`comp-role ${role.color}`}>{role.name}</span>}
       <span className={`comp-time${quiet === null ? "" : " text-amber"}`}>{task.startedAt === null ? "Start unknown" : reportAge(Date.parse(task.startedAt), now)}</span>
     </div>
-    <b className="comp-workname">{task.sliceRef === null ? role.name : <Reference value={task.sliceRef} />}</b>
+    <b className="comp-workname">{title ?? (task.sliceRef === null ? task.title : <Reference value={task.sliceRef} />)}</b>
     {machine === null ? <span className="comp-machine">Machine unknown</span> : <Machine name={machine} />}
+    {child ? <p className="comp-small">Verified subagent</p> : null}
+    {task.sliceRef === null ? null : <CheckStatus project={project.id} slice={task.sliceRef} />}
     {quiet === null ? null : <p className="comp-small text-amber">Last checkpoint {reportAge(quiet, now)}</p>}
   </li>;
 }
 
-function WorkRow({ task, now }: { task: Task; now: number }) {
+function WorkRow({ project, task, now, title }: { project: string; task: Task; now: number; title: string | undefined }) {
+  const child = useVerifiedChild(task);
   const role = ROLE[task.role];
   const machine = taskMachineLabel(task);
   return <li className="comp-row">
-    <span className="comp-workname">{task.sliceRef === null ? <bdi>{task.title}</bdi> : <Reference value={task.sliceRef} />}</span>
-    <span className={`comp-line comp-role ${role.color}`}><Icon name={role.icon} />{role.name}</span>
+    <div><p className="comp-workname">{title ?? (task.sliceRef === null ? <bdi>{task.title}</bdi> : <Reference value={task.sliceRef} />)}</p>
+      {task.sliceRef === null ? null : <CheckStatus project={project} slice={task.sliceRef} />}</div>
+    <span className={`comp-line comp-role ${role.color}`}><Icon name={role.icon} />{role.name}{child ? " · Subagent" : null}</span>
     {machine === null ? <span className="comp-machine">Machine unknown</span> : <Machine name={machine} />}
     <span className="comp-time">{task.startedAt === null ? "Start unknown" : shortDuration(Math.max(0, now - Date.parse(task.startedAt)))}</span>
   </li>;
@@ -378,30 +406,6 @@ function WorkRow({ task, now }: { task: Task; now: number }) {
 
 function ProjectTitle({ project }: { project: ProjectSection }) {
   return <h2 className="comp-line"><span className="comp-symbol"><Icon name="document" /></span><bdi>{project.name}</bdi></h2>;
-}
-
-type Summaries = ReturnType<typeof useReceiverSummaries>;
-
-function PlanCards({ rows, overview = false, now }: { rows: Summaries; overview?: boolean; now: number }) {
-  return rows.flatMap(({ project, plans, source, readAt, saved, refresh }) => plans.map(plan => {
-    const merged = plan.slices.filter(row => row.state === "merged").length;
-    const progress = plan.slices.filter(row => row.state === "in progress").length;
-    const proposed = plan.slices.filter(row => row.state === "proposed").length;
-    const tone = (state: string) => state === "merged" ? "text-mint" : state === "in progress" ? "text-sky" : "text-sub";
-    return <section className="comp-card comp-plan" key={`${project.id}/${plan.key}`}>
-      <div className="comp-between"><ProjectTitle project={project} /><span className="comp-small">{merged} of {plan.slices.length} merged</span></div>
-      <h3><bdi>{plan.key}</bdi></h3>
-      <div className="comp-slice-bar" aria-hidden="true">{plan.slices.map(slice => <i key={slice.id} className={tone(slice.state)} />)}</div>
-      <p className="comp-small">{progress} in progress · {proposed} proposed</p>
-      {source !== null && readAt !== null
-        ? <SourceTime source={source} at={readAt} now={now} saved={saved} refresh={refresh} /> : null}
-      {!overview && plan.slices.length > 0 ? <details><summary>Slice states</summary>
-        <ul className="comp-divided">{plan.slices.map(slice => <li className="comp-between" key={slice.id}>
-          <span className="font-mono">#{slice.id}</span><span className={`capitalize ${tone(slice.state)}`}>{slice.state}</span>
-        </li>)}</ul>
-      </details> : null}
-    </section>;
-  }));
 }
 
 function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, questionCoverage, planStatus }: {

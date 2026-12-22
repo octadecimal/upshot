@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { ALERT_PATH, alertRequest } from "../../shared/alerts.ts";
 import { CHECKS_PATH, checkSelection, checkSummaries, checkView } from "../../shared/checks.ts";
+import { COMPANION_CHANGES, changePage, changeRead } from "../../shared/companion-changes.ts";
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { QUESTION_ACTIONS, QUESTION_COVERAGE, snapshotViewKey, WORKSPACE_PATH, workspaceViewerView, workspaceView } from "../../shared/receiver-workspace.ts";
@@ -32,6 +33,8 @@ import { ACCESS_REFRESH_MS, accessRequest, accessStatus, ExternalAccess, loadRec
 import { machineSettings } from "./admin-machines.ts";
 import { receiverAdminSession } from "./admin-session.ts";
 import { Alerts } from "./alerts.ts";
+import { companionChangeSources } from "./change-sources.ts";
+import { CompanionChanges } from "./changes.ts";
 import type { PreparePush } from "./push.ts";
 import { deviceSocket, ports } from "./socket.ts";
 import { combinedView } from "./view.ts";
@@ -124,20 +127,46 @@ export async function startReceiver(options: Options) {
       options.github ? new GitHub(now, options.github, () => undefined) : new GitHub(now));
     const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals, checks);
     const refreshActivity = combinedView(receiver, sections, now);
+    const changes = new CompanionChanges();
+    const changeTick = options.tick ?? (() => performance.now());
+    let changeTime = now(), priorChangeTick = changeTick();
+    function changeNow() {
+      const tick = changeTick();
+      changeTime = Math.max(now(), changeTime + Math.max(0, tick - priorChangeTick));
+      priorChangeTick = tick;
+      return Math.floor(changeTime);
+    }
+    function sampleChanges(only?: string) {
+      try {
+        const state = store.read();
+        const at = changeNow();
+        const viewers = new Set(paired.list().map(viewer => viewer.id));
+        changes.retainViewers(viewers);
+        const selected = only === undefined ? viewers : new Set(viewers.has(only) ? [only] : []);
+        for (const [viewer, lanes] of companionChangeSources(receiver, state, viewers, selected)) {
+          changes.sample(viewer, lanes, at);
+        }
+      } catch {
+        changes.clear();
+      }
+    }
     function refresh(discard = false) {
       events.refreshPlanDetails();
       refreshActivity(discard);
       events.refreshWorkspace();
       void alerts.refresh().catch(() => undefined);
+      if (access.ready()) sampleChanges();
     }
     const access = new ExternalAccess(folder, config, {
       run, identity, paired, resume: () => refresh(),
       suspend: () => {
         receiver.suspend();
+        changes.noteGap(changeNow());
         refresh();
       },
       disconnect: () => {
         receiver.disconnect();
+        changes.clear();
         refresh(true);
       },
     }, home, options.network);
@@ -181,6 +210,13 @@ export async function startReceiver(options: Options) {
           void alerts.refresh().catch(() => undefined);
           return result;
         } }),
+        route({ method: "POST", path: COMPANION_CHANGES, body: changeRead, audience: "pc-and-phone", handle: ({ session, body, reply }) => {
+          if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
+          reply.header("Cache-Control", "no-store");
+          // Recheck the original audience and all three authorities even when the live stream is quiet.
+          sampleChanges(session.deviceId);
+          return changePage.nullable().parse(changes.read(session.deviceId, body.project, body.cursor));
+        } }),
         route({ method: "GET", path: WORKSPACE_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session, request, reply }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
           reply.header("Vary", "Accept");
@@ -217,7 +253,7 @@ export async function startReceiver(options: Options) {
         route({ method: "POST", path: "/api/sign-out", body: emptyBody, audience: "pc-and-phone", handle: ({ session }) => {
           const viewer = session.deviceId;
           session.signOut();
-          if (viewer) checks.forget(viewer);
+          if (viewer) { checks.forget(viewer); changes.forget(viewer); }
           return {};
         } }),
       ],
@@ -244,7 +280,7 @@ export async function startReceiver(options: Options) {
         switch (body.action) {
           case "viewer-code": online(); return { code: paired.issue() };
           case "viewer-cancel": paired.cancel(); break;
-          case "viewer-revoke": approvals.reconcileViewers(body.id); paired.remove(body.id); checks.forget(body.id); break;
+          case "viewer-revoke": approvals.reconcileViewers(body.id); paired.remove(body.id); checks.forget(body.id); changes.forget(body.id); break;
           case "viewer-list": return { viewers: paired.list() };
           case "invite":
             if (expected && receiver.invitation()) throw new Error("Cancel the active machine code before issuing another.");

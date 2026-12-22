@@ -6,10 +6,8 @@ import { PAGE } from "../page/index.ts";
 import { LiveData } from "./live.ts";
 import { SavedData } from "./saved.ts";
 
-let streamReadsDetails = false;
 const live = new LiveData({ events: signal => {
-  streamReadsDetails = PAGE.isReceiver && location.pathname.split("/")[1] !== "companion";
-  return events(signal, streamReadsDetails ? PLAN_DETAIL_EVENTS : undefined);
+  return events(signal, PAGE.isReceiver ? PLAN_DETAIL_EVENTS : undefined);
 },
   build: PAGE.build, saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
   ...(PAGE.isReceiver && {
@@ -28,9 +26,7 @@ const live = new LiveData({ events: signal => {
 let isStarted = false;
 
 export function watchPlanDetails(): (() => void) | undefined {
-  const release = live.watchPlanDetails();
-  if (release && !streamReadsDetails && location.pathname.split("/")[1] !== "companion") live.reconnectForPlanDetails();
-  return release;
+  return live.watchPlanDetails();
 }
 
 export function setHistoryProject(project: string | null | undefined): void {

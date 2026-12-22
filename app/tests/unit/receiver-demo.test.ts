@@ -43,7 +43,8 @@ for (const example of RECEIVER_DEMOS) {
     const overview = stream.events.find(event => event.event === "section" && event.section.name === "overview");
     assert.ok(overview?.event === "section" && overview.section.name === "overview");
     const phone = example === "phone";
-    const live = example === "live" || example === "lost" || example === "actions";
+    const live = example === "live" || example === "lost" || example === "actions" || example === "companion";
+    const actions = example === "actions" || example === "companion";
     const restore = example === "restore-seven" || example === "restore-twenty";
     assert.equal(overview.section.data.activeCount.verified, phone || live ? 4 : restore ? 1 : 0);
     assert.deepEqual(overview.section.data.projects.map(project => project.name), phone ? ["Atlas", "Grove", "Relay"]
@@ -63,12 +64,12 @@ for (const example of RECEIVER_DEMOS) {
     }
     assert.ok(!stream.events.some(event => event.event === "section" && ["devices", "inbox", "quota"].includes(event.section.name)));
     const response = await fetch(address + WORKSPACE_PATH, {
-      headers: example === "actions" ? { ...headers, accept: QUESTION_ACTIONS } : headers,
+      headers: actions ? { ...headers, accept: QUESTION_ACTIONS } : headers,
     });
     assert.equal(response.status, 200);
     const workspace = workspaceViewerView.parse(await response.json());
     assert.equal(workspace.now, Date.parse(hello.now));
-    if (example === "actions") {
+    if (actions) {
       const legacy = await fetch(address + WORKSPACE_PATH, { headers });
       assert.ok(workspaceView.safeParse(await legacy.json()).success);
       const coverage = await fetch(address + WORKSPACE_PATH, { headers: { ...headers, accept: QUESTION_COVERAGE } });

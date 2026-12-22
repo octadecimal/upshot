@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
+import type { ChangeFact, ChangeLane } from "../../shared/companion-changes.ts";
 import { ACTION_BYTES, ACTION_FRESH_MS, ACTION_LIMIT, ACTION_MAX_AGE_MS, ACTION_SAVED_MS, actionState, type TransferReceipt } from "../../shared/human-action.ts";
 import { type ActionCopy, type ActionObservation, type ActionPublication, type ActionReceipt, type ReportedAction, SNAPSHOT_SCOPES,
   SNAPSHOT_SKEW, type WorkspaceView } from "../../shared/receiver-workspace.ts";
@@ -226,5 +227,23 @@ export class ActionEvidence {
     return { ...base, now, actions: [...actions.values()].filter(row => row.expiresAt > now),
       ...(aliases.size > 0 && { actionAliases: [...aliases] }),
       ...(gaps.size > 0 && { actionGaps: [...gaps] }) };
+  }
+
+  changeLanes(viewer: string, source: LiveSnapshotSource, authority: SnapshotAuthority | undefined): ChangeLane[] {
+    const now = this.#time();
+    return (authority?.forViewer?.(viewer) ?? []).flatMap(({ peer, scope }) => {
+      if (scope.feed !== "questions" || !source(peer, scope) || !approvedSnapshot(authority, peer, scope)?.viewers.has(viewer)) return [];
+      const key = keyOf(peer, scope);
+      const evidence = this.#evidence.get(key);
+      const fresh = evidence !== undefined && evidence.confirmedUntil > now && evidence.expiresAt > now;
+      const facts = fresh ? evidence.shown.flatMap<ChangeFact>(row => {
+        const fence = this.#fences?.get(identityOf(scope, row.handle));
+        if (fence?.owner !== peer || fence.epoch !== row.epoch || fence.revision !== row.revision || fence.state !== row.state) return [];
+        const state = row.state === "open" ? "request" : row.state === "withdrawn" || row.state === "dismissed" ? "ended" : row.state;
+        return [{ kind: "action", action: row.handle, revision: row.revision, state, ref: row.request.slices[0] ?? null,
+          askedAt: fence.askedAt, at: Math.min(now, evidence.readAt) }];
+      }) : [];
+      return [{ scope: createHash("sha256").update(key).digest("hex"), project: scope.project, complete: fresh && !evidence.gap, facts }];
+    });
   }
 }

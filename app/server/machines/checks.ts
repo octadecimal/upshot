@@ -1,11 +1,12 @@
 import { OPEN_FOR, summarizeChecks, type CheckSummary, type CheckView, type Observation, type Pull } from "../../shared/checks.ts";
+import type { ChangeFact, ChangeLane } from "../../shared/companion-changes.ts";
 import { defaultDetail } from "../../shared/plan-detail.ts";
 import { SNAPSHOT_BYTES, SNAPSHOT_SKEW } from "../../shared/receiver-workspace.ts";
 import { openRegistry } from "../library/index.ts";
 import { GitHub } from "./github.ts";
 import { historySource } from "./history.ts";
 import { originFingerprint } from "./projects.ts";
-import { type MachineStore, peerId, type SavedChecks, validChecks } from "./state.ts";
+import { type MachineStore, peerId, type SavedChecks, type State, validChecks } from "./state.ts";
 import { type PullPublication, pullScope } from "./wire.ts";
 
 interface Target { project: string; scope: string; item: Pull; viewers?: string[] }
@@ -160,8 +161,11 @@ export class Checks {
         catch { return []; }
       });
     }
-    const state = this.#store.read();
-    const current = new Set(this.#viewers());
+    return this.#remoteTargets(this.#store.read(), new Set(this.#viewers()), project);
+  }
+
+  #remoteTargets(state: State, current: ReadonlySet<string>, project?: string): Target[] {
+    const now = this.#now();
     return (state.checks ?? []).flatMap(scope => {
       if ((project && scope.receiver.id !== project) || !validChecks(state, scope)) return [];
       return scope.rows.filter(row => row.confirmed <= now && row.confirmed + OPEN_FOR > now
@@ -204,6 +208,27 @@ export class Checks {
       }
     }
     return [...seen.values()].filter(row => row !== null).slice(0, 8192);
+  }
+
+  changeLanes(state: State, authorized: ReadonlySet<string>, viewers: ReadonlySet<string>) {
+    const targets = this.#remoteTargets(state, authorized);
+    const refs = Map.groupBy(targets.flatMap(target => target.item.refs.map(ref => ({ target, ref }))),
+      ({ target, ref }) => target.project + "/" + ref);
+    const lanes = targets.map(target => {
+      const { result, stale } = this.#view(target);
+      const unique = target.item.refs.filter(ref => refs.get(target.project + "/" + ref)?.length === 1);
+      const state = result?.jobs.some(job => job.outcome === "failed") ? "failed"
+        : result?.jobs.some(job => job.outcome === "pending") ? "pending"
+          : result?.jobs.length && result.jobs.every(job => job.outcome === "passed" || job.outcome === "skipped") ? "passed" : "other";
+      const complete = !!result && !stale && !result.incomplete && unique.length === target.item.refs.length;
+      const facts = result && !stale ? unique.map<ChangeFact>(ref => ({
+        kind: "checks", ref, state, at: Math.min(this.#now(), result.readAt),
+        observation: peerId(JSON.stringify([result.head, result.jobs.map(job => [job.kind, job.id, job.outcome, job.at]).sort()])),
+      })) : [];
+      const lane: ChangeLane = { project: target.project, scope: peerId(JSON.stringify([target.scope, binding(target.item)])), complete, facts };
+      return { target, lane };
+    });
+    return new Map([...viewers].map(viewer => [viewer, lanes.flatMap(({ target, lane }) => this.#allowed(target, viewer) ? [lane] : [])]));
   }
 
   #allowed(target: Target, viewer?: string) {

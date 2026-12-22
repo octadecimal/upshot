@@ -52,13 +52,19 @@ Open the printed link or visit `/demo` on that demo server for a fresh sign-in.
 The examples are `phone` (the phone study's running work and questions),
 `live` (both PCs reporting), `sleep` (one saved question),
 `sleep-empty` (no open questions), `sleep-expired` (the question snapshot expired),
-`lost` (disconnects after loading), and `off` (sharing disabled).
+`lost` (disconnects after loading), `off` (sharing disabled), and
+`companion` (confirmed blockers, rich plans and synthetic changes).
 Stop a receiver example with `upshot dashboard --demo --receiver=CASE stop`.
 
 Open your Companion shortcut or bookmark `/companion` on the private receiver.
 The bottom tabs provide Needs you, Running, Plans and Quota on a phone.
 Use the project chips to filter Running, Plans and Needs you. The receiver indicator opens connection, source and
 sharing status. **Full dashboard** returns to Plans with the selected project.
+Running and Needs you put confirmed blockers first. Requests name the
+source and where to reply. Plans show approved details and dependencies when
+available. Open **Since your last look** to catch up on shared changes and
+mark those you have seen. Each browser keeps its own position for each
+project. The receiver holds changes in memory for up to 24 hours.
 When no source is reporting, compact Running puts an unexpired open question
 before saved plans. Questions, plan summaries and quota readings show their
 source and read time. Use the original PC to reply or see more detail.

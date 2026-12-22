@@ -37,24 +37,33 @@ test("explicit action requests show who needs to act and what an answer unlocks 
     await page.goto(listener.address + "/demo");
     await expect(page.getByRole("heading", { name: "Atlas", exact: true })).toBeVisible();
     await page.goto(listener.address + "/companion");
-    await expect(page.getByRole("region", { name: "Shared action requests" })).toContainText("Test offline maps on your phone");
+    await expect(page.getByRole("region", { name: "Blocked on you" })).toContainText("Test offline maps on your phone");
     await expect(page.getByText("Test offline maps on your phone", { exact: true })).toHaveCount(1);
     await expect(page.getByText("No open questions in this snapshot.")).toHaveCount(0);
     await page.goto(listener.address + (info.project.name === "phone" ? "/companion/needs-you" : "/needs-you"));
-    const actions = page.getByRole("region", { name: "Shared action requests" });
     if (info.project.name === "phone") {
-      await expect(page.getByRole("link", { name: "2 shared questions Needs you" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "1 blocked on you Needs you" })).toBeVisible();
+      const blockers = page.getByRole("region", { name: "Blocked on you" });
+      await blockers.getByText("What’s waiting?", { exact: true }).click();
+      await expect(blockers.getByText("Approve the tested change for merge.")).toBeVisible();
+      await expect(blockers.getByRole("link", { name: "offline-maps/Aa", exact: true })).toBeVisible();
+      await expect(blockers.getByRole("link", { name: "offline-maps/5", exact: true })).toBeVisible();
+      await expect(blockers.getByText("fixture-sha-7", { exact: true })).toBeVisible();
+      await blockers.getByText("Original conversation", { exact: true }).click();
+      await expect(blockers.getByText(/On Desktop, open the original chat/)).toBeVisible();
+      await expect(page.getByRole("region", { name: "Other action requests" })).toContainText("Answered · Awaiting pickup");
     } else {
+      const actions = page.getByRole("region", { name: "Shared action requests" });
       await expect(page.getByRole("link", { name: "Needs you", exact: true })).toHaveAccessibleDescription(/2 open at last report/);
+      await expect(actions).toContainText("Blocked on you");
+      await expect(actions).toContainText("Test offline maps on your phone");
+      await expect(actions).toContainText("offline-maps/Aa, offline-maps/5");
+      await expect(actions).toContainText("Approve the tested change for merge.");
+      await expect(actions).toContainText("fixture-sha-7");
+      await expect(actions).toContainText("Original chat on Desktop");
+      await expect(actions).toContainText("Answered · Awaiting pickup");
+      await expect(actions.getByRole("button")).toHaveCount(0);
     }
-    await expect(actions).toContainText("Blocked on you");
-    await expect(actions).toContainText("Test offline maps on your phone");
-    await expect(actions).toContainText("offline-maps/Aa, offline-maps/5");
-    await expect(actions).toContainText("Approve the tested change for merge.");
-    await expect(actions).toContainText("fixture-sha-7");
-    await expect(actions).toContainText("Original chat on Desktop");
-    await expect(actions).toContainText("Answered · Awaiting pickup");
-    await expect(actions.getByRole("button")).toHaveCount(0);
   } finally {
     await page.close();
     await listener.stop();

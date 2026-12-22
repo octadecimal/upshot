@@ -121,6 +121,15 @@ html:has(.companion) { scrollbar-gutter: auto; }
 .comp-plan details, .comp-note { margin-top: 14px; border-top: 1px solid var(--comp-edge); }
 .comp-plan summary, .comp-plan li, .comp-note { padding-block: 12px; color: var(--color-sub); font-size: 0.8125rem; }
 .comp-plan summary { min-height: 44px; }
+.comp-action-details summary, .comp-changes summary { min-height: 44px; padding-block: 12px; cursor: pointer; }
+.comp-action-details { border-top: 1px solid var(--comp-edge); }
+.comp-action-details .comp-jump { min-height: 44px; }
+.comp-work > a.comp-jump { justify-content: center; width: 100%; background: var(--color-mint); color: var(--color-bg); }
+.comp-changes { padding-block: 3px; }
+.comp-changes details[open] { padding-bottom: 12px; }
+.comp-plan .comp-slice-details { border-top: 0; margin: 0; }
+.comp-slice-details summary span { margin-inline-start: 0.5rem; }
+.comp-slice-details p { margin-block: 0.4rem; }
 .comp-blank { display: grid; text-align: center; justify-items: center; gap: 12px; padding: 42px 30px; }
 .comp-blank p { max-width: 440px; }
 .comp-blank > svg { width: 31px; height: 31px; color: var(--color-sub); }

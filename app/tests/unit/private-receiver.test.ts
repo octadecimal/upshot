@@ -28,6 +28,7 @@ import { combinedView } from "../../server/receiver/view.ts";
 import { SectionStore } from "../../server/sections/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { CHECKS_PATH, checkView } from "../../shared/checks.ts";
+import { COMPANION_CHANGES, changePage } from "../../shared/companion-changes.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
 import { DETAIL_SETTINGS_PATH, PLAN_DETAIL_PATH, PLAN_DETAIL_STATUS, detailCopy, detailIndex } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
@@ -432,6 +433,21 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const addition = { action: "project-add", label: "Atlas", fingerprint, senders: senders.map(({ key }) => peerId(key.publicKey)) };
   const { project } = await command(addition);
   assert.ok(project);
+  const changeFeed = (viewer?: string, cursor: string | null = null) => site.device.inject({
+    method: "POST", url: COMPANION_CHANGES, payload: { project, cursor },
+    headers: viewer === undefined ? headers : { ...headers, authorization: "Bearer " + viewer },
+  });
+  assert.equal((await changeFeed()).statusCode, 401);
+  const initialChanges = await changeFeed(token);
+  assert.equal(initialChanges.statusCode, 200);
+  assert.equal(initialChanges.headers["cache-control"], "no-store");
+  const baseline = changePage.parse(initialChanges.json());
+  assert.deepEqual(baseline.rows, []);
+  const otherViewer = tokens[0];
+  assert.ok(otherViewer);
+  const otherBaseline = changePage.parse((await changeFeed(otherViewer, baseline.cursor)).json());
+  assert.equal(otherBaseline.gap, true);
+  assert.notEqual(otherBaseline.cursor, baseline.cursor);
   // One poll can use separate 10-second exchanges for the peer and the grant.
   const waitForExchange = async <Result>(description: string, observe: () => Promise<Result>) =>
     t.waitFor(observe, { timeout: 25_000 }).catch((cause: unknown) => {
@@ -1312,6 +1328,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await stream.ended;
   assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 401);
   assert.equal((await workspace(token)).statusCode, 401);
+  assert.equal((await changeFeed(token, baseline.cursor)).statusCode, 401);
   const another = tokens[0];
   assert.ok(another);
   const driftStream = await readStream(site, another);

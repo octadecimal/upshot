@@ -7,7 +7,7 @@ import { phoneStudyQuestions } from "./inbox.ts";
 import { demoProject, idOf, type DemoReader } from "./project.ts";
 import { restorationDemo } from "./restoration.ts";
 
-export const RECEIVER_DEMOS = ["phone", "live", "sleep", "sleep-empty", "sleep-expired", "lost", "off", "restore-seven", "restore-twenty", "actions"] as const;
+export const RECEIVER_DEMOS = ["phone", "live", "sleep", "sleep-empty", "sleep-expired", "lost", "off", "restore-seven", "restore-twenty", "actions", "companion"] as const;
 export type ReceiverDemo = (typeof RECEIVER_DEMOS)[number];
 
 export function receiverDemoOf(value: string): ReceiverDemo | undefined {
@@ -62,11 +62,18 @@ export function buildReceiverDemo(scenario: Exclude<ReceiverDemo, "phone">, read
   if (scenario === "restore-seven" || scenario === "restore-twenty") {
     return restorationDemo(scenario === "restore-seven" ? "seven" : "twenty", reader, true);
   }
-  const live = scenario === "live" || scenario === "lost" || scenario === "actions";
+  const live = scenario === "live" || scenario === "lost" || scenario === "actions" || scenario === "companion";
   const projects = scenario === "off" ? [] : [
     project(0xb1, "Atlas", live, [task("offline-maps/Aa", "Implementation", "Desktop", 26), task("offline-maps/Aa", "Review", "Laptop", 8)], reader),
     project(0xb2, "Mosaic", live, [task("color-tools/3", "Implementation", "Laptop", 18), task(null, "Planning", "Desktop", 6)], reader),
   ];
+  if (scenario === "companion") {
+    const study = restorationDemo("seven", reader, true).sections.find(row => row.name.startsWith("project:"))?.data;
+    const atlas = projects[0];
+    if (atlas && study && "state" in study && study.state === "available") {
+      projects[0] = { ...atlas, plans: study.plans, slices: study.slices, graph: study.graph };
+    }
+  }
   return {
     now: NOW, documents: [], stale: [],
     sections: [
@@ -138,6 +145,7 @@ function task(sliceRef: string | null, role: Task["role"], machine: string, minu
 }
 
 export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number, details = false, includeActions = false) {
+  if (scenario === "companion") scenario = "actions";
   const view = (snapshots: SavedSnapshot[], availability: WorkspaceView["availability"], actions?: ActionCopy[]) => {
     const unexpired = currentSnapshots(snapshots, now);
     const questionSources = details ? snapshots.flatMap(row => row.kind === "questions" ? [{

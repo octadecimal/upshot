@@ -33,6 +33,10 @@ export function useCheckRefs(project: string) {
   return new Set([...useContext(Summaries).values()].flatMap(row => row.project === project ? [row.ref] : []));
 }
 
+export function useCheckSummaries() {
+  return useContext(Summaries);
+}
+
 export function CheckStatus({ project, slice }: { project: string; slice: string }) {
   const reading = useContext(Summaries).get(key(project, slice));
   if (!reading) return null;
