@@ -3,13 +3,14 @@ import fs from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { receiverQuestions } from "../../client/data/receiver.ts";
 import { linkTo, PHONE } from "../../client/frame/links.ts";
 import { bindingSnapshot, questionBadge, reportIsRecent } from "../../client/shell/receiver-telemetry.ts";
 import { needsYou, type NeedsYou } from "../../shared/attention.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { ProjectSection } from "../../shared/project.ts";
 import { bindingWindow } from "../../shared/quota.ts";
-import { SNAPSHOT_SKEW, type SavedSnapshot } from "../../shared/receiver-workspace.ts";
+import { SNAPSHOT_SKEW, type SavedSnapshot, type WorkspaceView } from "../../shared/receiver-workspace.ts";
 import { readDemo } from "./demo-server.ts";
 import { newHome } from "./fixtures.ts";
 
@@ -103,6 +104,33 @@ test("the question badge checks every authorized source within the project selec
   assert.equal(questionBadge([open, retained], atlas, now, [
     { ...desk, status: "available" }, { ...missing, status: "failed" },
   ]).text, "2?");
+});
+
+test("shared question coverage ages a retained empty report and keeps known positives after a failed refresh", () => {
+  const { projects } = parts("busy");
+  const [atlas, grove] = projects;
+  assert.ok(atlas && grove);
+  const now = 36_000_000;
+  const report = { kind: "questions", project: atlas.id, source: "Desktop", lastRead: now,
+    expiresAt: now + 86_400_000, refresh: "ok", questions: [] } satisfies SavedSnapshot;
+  const fresh = { ...report, project: grove.id, source: "Laptop", lastRead: now + 60_000 };
+  const workspace: WorkspaceView = {
+    now, availability: { plans: "off", questions: "last-known", quota: "off" }, snapshots: [report, fresh],
+    questionSources: [report, fresh].map(({ project, source }) => ({ project, source, status: "empty" })),
+  };
+  assert.equal(receiverQuestions(workspace, projects, atlas.id, now + 59_999).coverage, "complete");
+  const aged = receiverQuestions(workspace, projects, null, now + 60_000);
+  assert.equal(aged.coverage, "incomplete");
+  assert.equal(aged.count, 0);
+  assert.deepEqual(aged.issues.map(({ source, status, retained }) => [source, status, retained]), [["Desktop", "stale", true]]);
+  assert.equal(receiverQuestions(workspace, projects, grove.id, now + 60_000).coverage, "complete");
+  const failed = { ...report, refresh: "unknown" as const };
+  const retained = { ...workspace, snapshots: [failed] };
+  assert.equal(receiverQuestions(retained, projects, atlas.id, now).coverage, "incomplete");
+  const positives = { ...retained, snapshots: [{ ...failed, questions: [{ id: atlas.id, text: "Earlier question", deadline: null }] }] };
+  const known = receiverQuestions(positives, projects, atlas.id, now);
+  assert.equal(known.coverage, "incomplete");
+  assert.equal(known.count, 1);
 });
 
 test("a lower quota survives as a dated reading until it expires", () => {

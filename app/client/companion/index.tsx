@@ -57,7 +57,7 @@ export function Companion() {
   const unavailableSelection = ready && project !== null && !overview.data.projects.some(row => row.id === project);
   const snapshots = ready ? workspace?.snapshots ?? [] : [];
   const plans = ready ? summaries.filter(row => chosen.some(one => one.id === row.project.id)) : [];
-  const selection = receiverQuestions(ready ? workspace : null, listed, project);
+  const selection = receiverQuestions(ready ? workspace : null, listed, project, activityNow);
   const { reports: questions, count: questionCount } = selection;
   const quota = snapshots.filter(row => row.kind === "quota");
   const badge = questionCount > 0 ? questionCount : undefined;
@@ -90,7 +90,7 @@ export function Companion() {
       }
     }
     if (view === FEED_NAV.questions.path) {
-      const { count, coverage } = receiverQuestions(workspace, listed, id);
+      const { count, coverage } = receiverQuestions(workspace, listed, id, activityNow);
       if (coverage === "complete") return count;
       if (count > 0) return `${String(count)} known`;
     }
@@ -130,7 +130,8 @@ export function Companion() {
     body = <Blank icon="clock" title="Waiting for reports">The receiver has connected. Workspace coverage is still unknown.</Blank>;
   } else if (view === HEALTH) {
     body = <ReceiverHealth activity={allActivity} activityOff={activityOff} offFeeds={offFeeds} now={now}
-      workspace={workspace} hasPlanSummary={summaries.some(row => row.source !== null)} />;
+      workspace={workspace} questionCoverage={receiverQuestions(workspace, listed, null, activityNow).coverage}
+      hasPlanSummary={summaries.some(row => row.source !== null)} />;
   } else if (allOff) {
     body = <><Blank icon="lock" title="Sharing is off">The receiver is reachable. No activity or snapshots are shared with this viewer.</Blank>
       <div className="comp-centered"><Jump to={HEALTH} project={null}>View sharing status</Jump></div></>;
@@ -379,9 +380,10 @@ function PlanCards({ rows, overview = false, now }: { rows: Summaries; overview?
   }));
 }
 
-function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, hasPlanSummary }: {
+function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, questionCoverage, hasPlanSummary }: {
   activity: Activity; activityOff: boolean; offFeeds: typeof FEEDS[number][];
   workspace: ReturnType<typeof useReceiverWorkspace>; now: number; hasPlanSummary: boolean;
+  questionCoverage: ReturnType<typeof receiverQuestions>["coverage"];
 }) {
   const sources = activity.sources.filter(row => row.status !== "sharing off");
   return <div className="comp-grid">
@@ -407,7 +409,7 @@ function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, hasPl
       <dl className="comp-divided mt-2.5">
         <Status label="Activity">{activityOff ? "Off" : activity.complete ? "Live" : activity.current ? "Partial" : "No current reports"}</Status>
         {FEEDS.map(feed => <Status key={feed} label={FEED_NAV[feed].name}>
-          {offFeeds.includes(feed) ? "Off" : feed === "questions" && workspace?.questionSources?.some(row => row.status !== "available" && row.status !== "empty")
+          {offFeeds.includes(feed) ? "Off" : feed === "questions" && questionCoverage === "incomplete"
             ? "Incomplete" : workspace?.availability[feed] === "last-known" ? "Snapshot available"
             : feed === "plans" && hasPlanSummary ? "Summary available" : "Unknown"}
         </Status>)}

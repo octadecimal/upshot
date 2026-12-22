@@ -5,6 +5,7 @@ const descriptions = {
   missing: "No question snapshot received",
   failed: "Question refresh failed",
   expired: "Question snapshot expired",
+  stale: "Question snapshot is out of date",
 };
 
 export function QuestionCoverage({ selection, className }: {

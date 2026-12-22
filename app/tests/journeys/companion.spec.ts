@@ -55,6 +55,39 @@ test("question badges and coverage are independent of running activity", async (
   }
 });
 
+test("a failed question refresh removes the zero from Companion and shared Needs you", async ({ page }, { project }) => {
+  const listener = await startServer({ home: createDemoHome("sleep-empty"), folder: BUILD });
+  assert.ok(listener);
+  let refresh: "ok" | "unknown" = "ok";
+  try {
+    await page.route("**" + WORKSPACE_PATH, async route => {
+      const now = Date.UTC(2026, 11, 19, 18, 30);
+      const workspace = receiverDemoWorkspace("sleep-empty", now, true);
+      await route.fulfill({ json: { ...workspace, snapshots: workspace.snapshots.map(row =>
+        row.kind === "questions" ? { ...row, lastRead: now, refresh } : row) } });
+    });
+    await inCompanion(page, listener.address);
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Needs you" }).click();
+    const freshCount = project.name === "phone" ? page.getByRole("heading", { name: "Questions · 0", exact: true })
+      : page.getByText("0 shared questions", { exact: true });
+    await expect(freshCount).toBeVisible();
+    const chips = page.getByRole("group", { name: "Filter by project" });
+    if (project.name === "phone") await expect(chips.getByRole("link", { name: /Mosaic.*0/ })).toBeVisible();
+
+    refresh = "unknown";
+    await page.reload();
+    await expect(page.getByText("Question coverage is incomplete")).toBeVisible();
+    await expect(freshCount).toHaveCount(0);
+    if (project.name === "phone") await expect(chips.getByRole("link", { name: "Mosaic", exact: true })).toBeVisible();
+    await page.goto(listener.address + "/needs-you");
+    await expect(page.getByText("Question snapshot is out of date · Earlier copy shown")).toBeVisible();
+    await expect(page.getByText("No open questions in this snapshot.")).toBeVisible();
+    await expect(page.getByText("0 shared questions", { exact: true })).toHaveCount(0);
+  } finally {
+    await page.close().finally(listener.stop);
+  }
+});
+
 async function inCompanion(page: Page, address: string) {
   await page.goto(address + "/demo");
   await expect(page.getByRole("link", { name: "Timeline", exact: true })).toBeVisible();
@@ -218,7 +251,7 @@ for (const scenario of ["sleep", "sleep-empty", "sleep-expired", "off"] as const
         await expect(question).toHaveCount(1);
         await expect(page.getByText(/Open at last report/)).toBeVisible();
         await info.attach("R2 comparison, neither source reporting", { body: await page.screenshot(), contentType: "image/png" });
-        await expect(page.getByRole("navigation", { name: "Workspace" }).getByLabel(/shared questions/)).toHaveCount(0);
+        await expect(page.getByRole("navigation", { name: "Workspace" }).getByLabel("1 known shared question")).toBeVisible();
         for (const width of [701, 700, 390]) {
           await page.setViewportSize({ width, height: 844 });
           if (width > 700) await expect(page.getByRole("complementary", { name: "Workspace overview" }).getByText(questionText)).toBeVisible();
@@ -240,6 +273,9 @@ for (const scenario of ["sleep", "sleep-empty", "sleep-expired", "off"] as const
       } else {
         await expect(page.getByText(questionText)).toHaveCount(0);
         await expect(page.getByText(scenario === "sleep-empty" ? "No open questions in this snapshot." : "Question snapshot expired")).toBeVisible();
+        if (scenario === "sleep-empty") {
+          await expect(page.getByText("Question snapshot is out of date · Earlier copy shown")).toBeVisible();
+        }
       }
     } finally {
       await page.close().finally(listener.stop);
