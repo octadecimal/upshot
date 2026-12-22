@@ -17,13 +17,27 @@ export const detailSettings = z.strictObject({
 export type DetailStatus = z.infer<typeof detailSettings>["projects"][number]["status"];
 export const detailChange = z.strictObject({ grant: z.uuid(), enabled: z.boolean(), revision: hashSchema });
 
-// Reject a complete unsafe excerpt before taking any prefix. The receiver checks the same policy.
+// Apply the same exclusions to the complete source text and every received excerpt.
+// A labelled comment or PR description has no reliable end inside a paragraph.
+export function redactExcerpt(text: string) {
+  return text
+    .replace(/\b(?:comments?|PR|pull request)(?:\s+(?:title|body|description))?\s*[:=“"].*|(?:\b(?:PR|pull request)\s*#?\d+|#\d+).*/iu, "…")
+    .replace(/\b(?:main|master|trunk|develop|HEAD|FETCH_HEAD|ORIG_HEAD)\b/gu, "…")
+    .replace(/(?<!\S)\S+(?=\s+branch\b(?!\s+picker(?=$|[\s.,;:!?])))/giu, "…")
+    .replace(/(?<![\p{L}\p{N}_-])branch(?!\s+picker(?=$|[\s.,;:!?]))(?:\s+(?:named?|called|is))?[\s:=]+\S+|\bgit (?:checkout|switch)\s+(?:-\S+\s+)?\S+/giu, "…")
+    .replace(/\S+/gu, word => {
+      if (/^CI\/CD[.,;:!?]?$/u.test(word)) return word;
+      return /[\\/@#]|(?:https?|ftp|file|mailto):|\.[\p{L}_][\p{L}\p{N}_-]*|\b[a-f0-9]{7,64}\b/iu.test(word) ? "…" : word;
+    });
+}
+
 export function safeExcerpt(text: string) {
-  return text.isWellFormed() && !/[\p{C}<>#@*_\x60~\\/\[\]{}]|\b(?:PR|pull request|branch|commit|comment|https?|ftp|file|mailto)\b|\b[\w-]+\.[a-z]{2,}\b|^(?:[-+>]|[0-9]+\.)\s/iu.test(text);
+  return text.isWellFormed() && !/[\p{C}<>*_\x60~\[\]{}]|^(?:[-+>]|[0-9]+\.)\s/iu.test(text)
+    && redactExcerpt(text) === text;
 }
 const excerpt = (max: number) => z.strictObject({
   text: z.string().max(max * 2).refine(value => safeExcerpt(value) && Array.from(value).length <= max),
-  quality: z.enum(["full", "shortened", "omitted"]),
+  quality: z.enum(["full", "shortened", "partial", "omitted"]),
 }).refine(row => row.quality === "omitted" ? !row.text : row.quality === "full" || !!row.text);
 const plan = summaryPlans.element;
 const slice = plan.shape.slices.element.extend({
@@ -36,8 +50,8 @@ export const detailPlans = z.array(plan.extend({ title: excerpt(160), slices: z.
     const slices = plans.flatMap(row => row.slices);
     return slices.length <= 512 && new Set(plans.map(row => row.key)).size === plans.length
       && plans.every(row => new Set(row.slices.map(one => one.id)).size === row.slices.length)
-      && slices.every((row, i) => new Set(row.targets.map(([n]) => n)).size === row.targets.length
-        && row.targets.every(([n]) => n < slices.length && n !== i));
+      && slices.every(row => new Set(row.targets.map(([n]) => n)).size === row.targets.length
+        && row.targets.every(([n]) => n < slices.length));
   });
 export type DetailPlans = z.infer<typeof detailPlans>;
 

@@ -7,7 +7,7 @@ import { encodeDetail, MAX_DETAIL_BYTES } from "./detail-source.ts";
 import { historySource } from "./history.ts";
 import { activeSummaryGrant, type MachineStore, type State } from "./state.ts";
 import { type DetailMessage, type DetailRead } from "./wire.ts";
-import { approvedSnapshot, type SnapshotAuthority } from "./workspace.ts";
+import { approvedSnapshot, type SnapshotAuthority, visibleSnapshot } from "./workspace.ts";
 
 interface Copy {
   plans: DetailPlans;
@@ -98,7 +98,7 @@ export class PlanDetails {
         continue;
       }
       if (copy.saved) {
-        const approval = this.#approval(peer, message, copy.saved);
+        const approval = visibleSnapshot(this.#authority, peer, copy.saved);
         for (const viewer of copy.viewers) if (!approval?.viewers.has(viewer)) copy.viewers.delete(viewer);
         if (!copy.viewers.size) copy.retained = copy.current;
       }
@@ -162,13 +162,16 @@ export class PlanDetails {
     const { revision } = message;
     const viewers = new Set(approval?.viewers);
     let plans: DetailPlans;
+    let token: string;
     let deadline = current;
     if (message.kind === "renew") {
       const copy = entry.copy;
       if (copy?.revision !== revision || !sameSaved(copy.saved, saved) || copy.viewers.size !== viewers.size
         || [...viewers].some(one => !copy.viewers.has(one))) return denied;
       plans = copy.plans;
+      token = copy.token;
     } else {
+      token = randomUUID();
       const { ordinal, count, data } = message;
       const key = JSON.stringify([revision, count, saved]);
       const pending = entry.pending ??= { key, parts: [], bytes: 0, deadline: current };
@@ -189,7 +192,7 @@ export class PlanDetails {
         if (!raw.equals(Buffer.from(JSON.stringify(plans))) || encodeDetail(plans).revision !== revision) return denied;
       } catch { return denied; }
     }
-    entry.copy = { plans, revision, token: randomUUID(), readAt, current: deadline, viewers, saved,
+    entry.copy = { plans, revision, token, readAt, current: deadline, viewers, saved,
       retained: saved ? deadline - SUMMARY_LIFETIME + 72 * 3_600_000 : deadline };
     entry.refresh = "ok";
     return accepted;

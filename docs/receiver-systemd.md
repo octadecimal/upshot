@@ -428,8 +428,11 @@ during guarded startup, when the receiver reads and validates current
 state. If the build cannot open the state, keep access offline until you
 select a compatible build or complete the explicit offline reset and
 fresh pairing. Older builds with strict state readers can reject saved
-plan-summary or detail permission fields. Keep Serve withdrawn in that case too. Never restore
-an older state snapshot. After a compatible rollback check identity
+plan-summary or detail permission fields. A source PC that has used the
+detail switch also stores the per-project permission and revision. If a
+previous build rejects that state, block the PC downgrade and continue
+with a compatible build. Keep Serve withdrawn on an incompatible receiver.
+Never restore an older state snapshot. After a compatible rollback check identity
 continuity, revoked access and effective limits before considering Serve
 activation again.
 

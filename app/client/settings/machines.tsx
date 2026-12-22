@@ -207,7 +207,8 @@ function SenderDetails({ grants, disabled }: { grants: MachineGrant[]; disabled:
                 return next ? "Plan details enabled for approved sharing." : "Plan details turned off on this PC.";
               });
             }} />
-          <span className="text-sub">{!enabled && status !== "off" ? "Off locally · withdrawal pending"
+          <span className="text-sub">{!enabled && status === "incompatible" ? "Off locally · no compatible receiver connected"
+            : !enabled && status !== "off" ? "Off locally · withdrawal pending"
             : !project.summary?.allowed ? "Plan summaries off" : detailStatus[status]}</span>
         </div>;
       })}

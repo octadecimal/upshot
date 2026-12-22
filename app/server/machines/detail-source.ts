@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 
-import { detailPlans, safeExcerpt, type DetailPlans } from "../../shared/plan-detail.ts";
+import { Lexer, type Token } from "marked";
+
+import { detailPlans, redactExcerpt, safeExcerpt, type DetailPlans } from "../../shared/plan-detail.ts";
 import { buildSliceSnapshot, openRegistry, readSummaryPlanTexts, type SliceSnapshot } from "../library/index.ts";
 
 export const MAX_DETAIL_BYTES = 1024 * 1024;
@@ -8,11 +10,35 @@ export const MAX_PARTS = 64;
 // Leave space for the complete authority and publication envelope, including retention.
 const CHUNK = 11_000;
 
-function excerpt(text: string, limit: number) {
-  if (!safeExcerpt(text)) return { text: "", quality: "omitted" };
-  const chars = Array.from(text);
-  if (chars.length <= limit) return { text, quality: "full" };
-  if (!limit) return { text: "", quality: "omitted" };
+function plain(text: string) {
+  const result = { partial: false };
+  const inline = (token: Token): string => {
+    if (token.type === "text") return token.raw;
+    if (token.type === "codespan" && typeof token.text === "string") {
+      if (redactExcerpt(token.text) === token.text) return token.text;
+    }
+    if (token.type === "link") {
+      result.partial = true;
+      if (/\/(?:pulls?|merge_requests|tree|commit)\/|#(?:issue|discussion|comment)/iu.test(token.raw)) return "…";
+    }
+    if (token.type === "strong" || token.type === "em" || token.type === "link") {
+      if (token.tokens) return token.tokens.map(inline).join("");
+    }
+    result.partial = true;
+    return "…";
+  };
+  try {
+    const source = Lexer.lexInline(text).map(inline).join("");
+    const cleaned = redactExcerpt(source);
+    if (safeExcerpt(cleaned) && /[\p{L}\p{N}]/u.test(cleaned)) return { text: cleaned, partial: result.partial || cleaned !== source };
+  } catch { /* Deeply nested Markdown can exceed the parser's stack. Omit this field only. */ }
+  return { text: "", partial: false };
+}
+
+function excerpt({ text, partial }: ReturnType<typeof plain>, limit: number) {
+  const omitted = { text: "", quality: "omitted" };
+  if (!text || !limit) return omitted;
+  if (Array.from(text).length <= limit) return { text, quality: partial ? "partial" : "full" };
   let prefix = "";
   let length = 0;
   for (const { segment } of new Intl.Segmenter().segment(text)) {
@@ -20,8 +46,7 @@ function excerpt(text: string, limit: number) {
     if (length > limit) break;
     prefix += segment;
   }
-  if (!prefix) return { text: "", quality: "omitted" };
-  return safeExcerpt(prefix) ? { text: prefix, quality: "shortened" } : { text: "", quality: "omitted" };
+  return prefix && safeExcerpt(prefix) ? { text: prefix, quality: partial ? "partial" : "shortened" } : omitted;
 }
 
 export function encodeDetail(plans: DetailPlans) {
@@ -42,11 +67,12 @@ export function projectDetail(snapshot: SliceSnapshot) {
   const indices = new Map(ordered.map((row, i) => [row.ref, i]));
   if (indices.size !== snapshot.slices.length) return "failed";
   const plans = snapshot.plans.map(({ name, state, title }) => ({
-    key: name.slice(0, -3), state, title: title === name ? "" : title,
+    key: name.slice(0, -3), state, title: plain(title === name ? "" : title),
     slices: (groups.get(name) ?? []).map(({ id, state, title, summary, merge, gates, ready, dependsOn }) => ({
-      id, state, title, summary, merge, gated: !!gates, ready,
+      id, state, title: plain(title), summary: plain(summary), merge, gated: !!gates, ready,
       waits: dependsOn.filter(dep => !dep.target && !dep.resolved).length,
-      targets: dependsOn.flatMap(dep => dep.target ? [[indices.get(dep.target), dep.resolved]] : []),
+      targets: [...new Map(dependsOn.flatMap(dep =>
+        dep.target ? [[indices.get(dep.target), dep.resolved] as const] : []))],
     })),
   }));
   // Shorten prose first, then headings. Never omit a slice or edge to make a read fit.

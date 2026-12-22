@@ -9,12 +9,12 @@ import { DetailFeed } from "../../server/machines/detail-feed.ts";
 import { encodeDetail, projectDetail } from "../../server/machines/detail-source.ts";
 import { MachineStore, peerId, Receiver, REPORT_CONSENT, revisionOf, SnapshotApprovals } from "../../server/machines/index.ts";
 import { type DetailMessage, type DetailRead, envelope, mutualFeatures, response } from "../../server/machines/wire.ts";
-import { defaultDetail, detailGraph, detailPlans, type DetailPlans } from "../../shared/plan-detail.ts";
+import { defaultDetail, detailGraph, detailPlans, type DetailPlans, safeExcerpt } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { SNAPSHOT_BYTES } from "../../shared/receiver-workspace.ts";
 import { newHome } from "./fixtures.ts";
 
-function fixture() {
+function fixture(retained = new Set<string>()) {
   let clock = 100_000;
   const now = () => clock;
   const source = new Identity();
@@ -44,7 +44,8 @@ function fixture() {
   const viewers = new Set(["desktop"]);
   const owners = new SnapshotApprovals(store, "receive", { now });
   const host = new Receiver(store, identity, now, undefined, now,
-    { lookup: () => ({ scope: saved, viewers, readAfter: 0 }) }, owners);
+    { lookup: () => ({ scope: saved, viewers, readAfter: 0 }),
+      retained: () => ({ scope: saved, viewers: retained, readAfter: 0 }) }, owners);
   const detail = host.details;
   const read = () => ({ ...base, readAt: clock, sentAt: clock, generation, saved });
   const part = (data: string, revision: string, ordinal = 0, count = 1): DetailRead =>
@@ -76,7 +77,55 @@ function largePlans(): DetailPlans {
   })));
 }
 
-test("project reads omit unsafe complete excerpts before shortening and retain exact resolved edges", () => {
+function sample(body: string) {
+  const indexText = "# Planning index\n\n| Document | Read when |\n| --- | --- |\n| [Atlas](plans/atlas.md) | Maps |\n";
+  const text = "# Maps\n\n**Status:** active\n\n[Planning index](../plans.md)\n\n**Goal** Maps\n\n## Slices\n\n" + body;
+  const snapshot = buildSliceSnapshot({ indexText, plans: [{ name: "atlas.md", text }] });
+  assert.deepEqual(snapshot.problems, []);
+  const result = projectDetail(snapshot);
+  assert.ok(typeof result !== "string");
+  const raw = Buffer.concat(result.parts.map(p => Buffer.from(p, "base64url"))).toString();
+  return detailGraph(detailPlans.parse(JSON.parse(raw))).slices;
+}
+
+test("duplicate dependencies collapse while self and cyclic waits remain explicit", () => {
+  const [one, two] = sample("### Slice 1: First\n\n- **Status:** in progress\n- **Depends on:** Slice 2, Slice 2\n\n"
+    + "### Slice 2: Second\n\n- **Status:** in progress\n- **Depends on:** Slice 1, Slice 2\n");
+  assert.deepEqual(one?.dependsOn, [{ target: "atlas/2", resolved: false }]);
+  assert.deepEqual(two?.dependsOn, [{ target: "atlas/1", resolved: false }, { target: "atlas/2", resolved: false }]);
+  assert.deepEqual(two.dependents, ["atlas/1", "atlas/2"]);
+  assert.equal(two.ready, false);
+});
+
+test("repository-sized formatted excerpts keep useful prose and remove unsafe spans", () => {
+  const titles = ["Upload a **file**", "_Branch_ picker", "CI/CD status", "Review PR comments"];
+  const summaries = [
+    "Keep the `file` visible in [the view](https://secret.test/private) and hide **noise**.",
+    "Use branch `secret-name` to stage docs/secret.md with C:\\secret\\test and secret.ts for review.",
+    "Publish CI for a slice's pull request. See PR #873: secret. <!-- secret -->",
+    "Keep the commit list on `main`. Comment: secret",
+  ];
+  const slices = sample(Array.from({ length: 200 }, (_, n) =>
+    "### Slice " + String(n + 1) + ": " + String(titles[n % 4]) + "\n\n- **Status:** in progress\n\n**Outcome** "
+      + String(summaries[n % 4]) + "\n").join("\n"));
+  assert.equal(slices.filter(row => row.summary.text.length >= 12 && row.summary.quality === "partial").length, 200);
+  assert.deepEqual(slices.slice(0, 4).map(row => row.title.text), ["Upload a file", "Branch picker", "CI/CD status", "Review PR comments"]);
+  assert.match(slices[0]?.summary.text ?? "", /Keep the file visible in the view/);
+  for (const row of slices) assert.doesNotMatch(JSON.stringify(row), /secret|873|https|main|[\x60*]/i);
+  for (const unsafe of ["#873", "PR 873", "pull request #873", "branch: private", "branch picker-secret", "git switch -c private",
+    "private branch", "on main", "HEAD", "comment: private", "https://hidden.test", "src/secret", "secret.ts", "`private`", "<b>text</b>"]) {
+    assert.equal(safeExcerpt(unsafe), false, unsafe);
+  }
+});
+
+test("a link to a PR, an HTML comment and residual unsafe markup cannot escape as prose", () => {
+  const [row] = sample("### Slice 1: Keep [secret](https://example.test/pull/17) and <!-- secret --> hide\n\n"
+    + "- **Status:** in progress\n\n**Outcome** Still [unsafe with no closing bracket");
+  assert.deepEqual(row?.title, { text: "Keep … and … hide", quality: "partial" });
+  assert.deepEqual(row.summary, { text: "", quality: "omitted" });
+});
+
+test("project reads remove unsafe spans before shortening and retain exact resolved edges", () => {
   const indexText = "# Planning index\n\n| Document | Read when |\n| --- | --- |\n| [Atlas](plans/atlas.md) | Maps |\n";
   const text = "# Offline maps\n\n**Status:** active\n\n[Planning index](../plans.md)\n\n**Goal** Maps\n\n## Slices\n\n"
     + "### Slice 1: Store maps\n\n- **Status:** merged in #234\n\n**Outcome** " + "x".repeat(500) + " https://example.test\n\n"
@@ -86,16 +135,38 @@ test("project reads omit unsafe complete excerpts before shortening and retain e
   const result = projectDetail(snapshot);
   assert.ok(typeof result !== "string");
   const raw = Buffer.concat(result.parts.map(p => Buffer.from(p, "base64url"))).toString();
-  assert.doesNotMatch(raw, /234|xxx|example|\.md|https|Outcome/);
+  assert.doesNotMatch(raw, /234|example|\.md|https|Outcome/);
   const plans = detailPlans.parse(JSON.parse(raw));
   const { slices } = detailGraph(plans);
-  assert.equal(slices[0]?.summary.quality, "omitted");
+  assert.equal(slices[0]?.summary.quality, "partial");
+  assert.equal(slices[0].summary.text.length, 480);
   assert.equal(slices[1]?.summary.text.length, 480);
   assert.equal(slices[1].summary.quality, "shortened");
   assert.equal(slices[1].merge, "after testing");
   assert.deepEqual(slices[0].dependents, ["atlas/Aa"]);
   assert.deepEqual(slices[1].dependsOn, [{ target: "atlas/1", resolved: true }]);
   assert.equal(projectDetail({ ...snapshot, plans: Array.from({ length: 129 }, () => snapshot.plans[0] ?? assert.fail()) }), "too-large");
+});
+
+test("only the approved subset retains an existing copy, without extending it or authorizing renewals", () => {
+  const retained = new Set<string>();
+  const f = fixture(retained);
+  f.viewers.add("phone");
+  const read = encodeDetail([]);
+  assert.equal(f.apply(f.part(read.parts.join(""), read.revision)), "accepted");
+  const published = f.now();
+  f.viewers.clear();
+  retained.add("desktop");
+  retained.add("guest");
+  f.advance();
+  assert.equal(f.apply({ ...f.read(), kind: "renew", revision: read.revision }), "workspace-denied");
+  f.advance(60_000);
+  assert.equal(f.index("desktop")?.coverage, "last-known");
+  assert.equal(f.index("desktop")?.expiresAt, published + 72 * 3_600_000);
+  assert.equal(f.index("phone")?.coverage, "unavailable");
+  assert.equal(f.index("guest")?.coverage, "unavailable");
+  retained.clear();
+  assert.equal(f.index(), undefined);
 });
 
 test("atomic detail replacement, separate saved audience, monotone withdrawal and immutable failure deadlines", () => {
@@ -110,7 +181,8 @@ test("atomic detail replacement, separate saved audience, monotone withdrawal an
   f.advance();
   const renew = { ...f.read(), kind: "renew", revision } as const;
   assert.equal(f.apply(renew), "accepted");
-  assert.equal(f.detail.copy("desktop", original.project, original.revision), null);
+  assert.equal(f.index()?.revision, original.revision);
+  assert.equal(f.detail.copy("desktop", original.project, original.revision)?.project.readAt, f.now());
   const deadline = f.index()?.expiresAt;
   f.advance();
   assert.equal(f.apply(f.part(data, revision, 0, 2)), "accepted");
@@ -134,6 +206,15 @@ test("atomic detail replacement, separate saved audience, monotone withdrawal an
   assert.equal(f.index(), undefined);
   assert.equal(f.apply(f.part(data, revision)), "workspace-denied");
   assert.equal(new MachineStore(f.store.home).read().grants[0]?.detailPermission?.enabled, false);
+});
+
+test("an authenticated control invalidates an abandoned detail hello", async () => {
+  const f = fixture();
+  await (await f.open("workspace"))({ action: "workspace-decisions", decisions: [], features: [{ name: "plan-detail", versions: [1] }] });
+  const unused = await f.open("detail", true);
+  const check = await f.open("detail");
+  await assert.rejects(unused({ ...f.base, kind: "check" }), /expired or replayed/);
+  assert.equal((await check({ ...f.base, kind: "check" })).status, "detail-selection");
 });
 
 test("channel 4 isolates 64-part reads, reserves controls and preserves v3 decisions byte for byte", async () => {
@@ -162,7 +243,7 @@ test("channel 4 isolates 64-part reads, reserves controls and preserves v3 decis
       total += length;
       const send = await f.open("detail", true);
       if (n === 1) {
-        await assert.rejects(f.open("detail"), /refused/);
+        await assert.rejects(f.open("detail", true), /refused/);
         assert.equal((await negotiate()).status, "workspace-decisions");
       }
       assert.equal((await send(part)).status, "accepted");

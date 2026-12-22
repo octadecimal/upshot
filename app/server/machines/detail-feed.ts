@@ -74,7 +74,7 @@ export class DetailFeed {
   changed() { if (this.#timer) void this.poll(); }
 
   poll() {
-    if (this.#closed || !this.#peer || this.#now() < this.#backoff) return Promise.resolve();
+    if (this.#closed || !this.#peer) return Promise.resolve();
     return this.#running ??= this.#step(this.#peer).catch(() => {
       this.#backoff = this.#now() + 5_000;
     }).finally(() => { this.#running = undefined; });
@@ -111,15 +111,17 @@ export class DetailFeed {
   async #step(peer: Peer) {
     const row = this.#queue(peer)[0];
     // Keep an opening for every project withdrawal even when all projects are due.
-    if (!row || !this.#room(0) || (row.target.permission.enabled && this.#openings.length >= 175)) return;
+    if (!row || !this.#room(0) || (row.target.permission.enabled && (this.#now() < this.#backoff || this.#openings.length >= 175))) return;
     const { target, item } = row;
     const ready = () => !this.#closed && this.#peer?.relationship === peer.relationship
       && targets(this.#store.read(), peer).some(one => JSON.stringify(one) === item.binding);
-    item.due = this.#now() + 30_000;
+    // Retry a withdrawal on the next tick even if we lose the reply or abandon a previous hello.
+    item.due = this.#now() + (target.permission.enabled ? 30_000 : 1_500);
     item.status = target.permission.enabled ? "delayed" : "pending";
     const answer = await this.#exchange(peer, { ...target, kind: "check" }, ready);
     if (answer.status !== "detail-selection" || !ready()) return;
     if (!target.permission.enabled) {
+      this.#backoff = 0;
       item.status = "off";
       item.due = Infinity;
       return;

@@ -695,9 +695,11 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   titles, short outcomes or summaries, dependencies and resolution, wait
   counts, readiness, gate presence and merge policy. Excerpts can disclose
   sensitive project information. Documents, paths, branch names, links, PR
-  details, comments and gate text are excluded. Suspect excerpts are omitted
-  before shortening. Only the last complete read and bounded staging live in
-  receiver memory. Current access ends within a minute of the read. Only
+  details, comments and gate text are excluded. The source removes formatting
+  and unsafe spans before shortening, marks partial omissions and omits
+  fields that still fail validation. Only the last complete read and
+  bounded staging live in receiver memory. Current access ends within a
+  minute of the read. Only
   viewers already approved for saved plans can retain access for up to 72
   hours from that same read. The receiver checks permission on each read.
   Turn off **Plan details** for a project in **Settings → Machines** on

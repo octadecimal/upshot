@@ -341,6 +341,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   let desktopCoverage: "available" | "unavailable" = "available";
   let desktopSlices = ["1"];
   let desktopOversized = false;
+  let afterDetailHello: (() => void) | undefined;
   let dropLaptopSummary = false;
   let laptopContacts = 0;
   const senders = ["Desktop", "Laptop"].map(name => {
@@ -362,6 +363,9 @@ test("a private receiver keeps viewer, sender and command access separate and me
       }
       const answer = await site.device.inject({ method: "POST", url, headers: { ...headers, "content-type": "application/json" }, payload: JSON.stringify(payload) });
       if (answer.statusCode !== 200) throw new Error("Receiver refused the message");
+      if (name === "Laptop" && url === paths.workspaceHello && opening.parse(payload).hello.scope.kind === "detail") {
+        afterDetailHello?.();
+      }
       return answer.json();
     };
     const sender = new Sender(store, key, transport, now, undefined, undefined, id => {
@@ -902,13 +906,27 @@ test("a private receiver keeps viewer, sender and command access separate and me
     method: "POST", url: PLAN_DETAIL_PATH, headers: historyHeaders, payload: { project, revision: shared.revision },
   })).json());
   assert.equal((await openDetails())?.plans[0]?.slices[0]?.summary.text, privateMarker);
-  laptopGrant.store.setDetail(laptopGrant.grant, false, revisionOf(laptopGrant.store.read()));
-  await laptopGrant.sender.details.poll();
-  assert.equal(await openDetails(), null);
-  assert.equal((await active()).summary?.coverage, "available");
-  laptopGrant.store.setDetail(laptopGrant.grant, true, revisionOf(laptopGrant.store.read()));
-  await laptopGrant.sender.details.poll();
-  assert.equal((await getDetails()).projects[0]?.coverage, "current");
+  const switchDetails = (enabled: boolean) => laptopGrant.store.setDetail(laptopGrant.grant, enabled, revisionOf(laptopGrant.store.read()));
+  for (const interrupt of ["change after hello", "lost withdrawal response"]) {
+    if (interrupt === "change after hello") {
+      clock += 30_000;
+      afterDetailHello = () => switchDetails(false);
+    } else {
+      switchDetails(false);
+      afterDetailHello = () => { throw new Error("Lost hello response"); };
+    }
+    await laptopGrant.sender.details.poll();
+    afterDetailHello = undefined;
+    assert.equal((await getDetails()).projects[0]?.coverage, "current");
+    clock += 1_500;
+    await laptopGrant.sender.details.poll();
+    assert.equal((await getDetails()).projects.length, 0, interrupt);
+    assert.equal(await openDetails(), null);
+    assert.equal((await active()).summary?.coverage, "available");
+    switchDetails(true);
+    await laptopGrant.sender.details.poll();
+    assert.equal((await getDetails()).projects[0]?.coverage, "current");
+  }
   const laptopApproval = { scope: laptopScope, viewers: allowedViewers, readAfter: clock };
   fixtureApproval = { peer: laptopGrant.key.publicKey, approval: laptopApproval };
   const laptopRetention = new Sender(laptopGrant.store, laptopGrant.key, laptopGrant.transport, now, undefined, undefined,

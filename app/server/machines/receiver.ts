@@ -280,8 +280,12 @@ export class Receiver {
         else this.#detailRate.delete(key);
       }
       const rates = this.#detailRate.get(client) ?? [];
-      if (!this.#detailPeers.has(scope.relationship) || count || rates.length >= 192 ||
+      // A paired sender can abandon a hello on opt-out. Only a proven control opening
+      // may supersede that unused slot. A pending hello or exchange still owns it.
+      const prior = sessions.find(one => one.client === client);
+      if (!this.#detailPeers.has(scope.relationship) || (prior && (scope.part || !prior.channel)) || rates.length >= 192 ||
         (scope.part && rates.filter(row => row.part).length >= 128)) throw new Refused("Detail opening refused.");
+      if (prior?.channel) this.#sessions.delete(prior.channel.id);
       rates.push({ at: now, part: scope.part });
       this.#detailRate.set(client, rates);
     } else if (count >= (summary ? GRANT_LIMIT : known ? SESSIONS_PER_PEER : UNVERIFIED_SESSIONS) ||
