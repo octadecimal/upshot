@@ -566,6 +566,20 @@ running("while time passes, no row of 200 slices is drawn again, and the open ba
   expect(pressed.rows, "and not those of the others").toBeLessThan(MANY / 4);
 });
 
+test("a stale project pauses its Timeline while the server stays connected", async ({ page, demo }) => {
+  await open(page);
+  await expect(live(page)).toHaveText("Live");
+  await expect(page.getByText("running now", { exact: true }).last()).toBeVisible();
+  const project = demo.data.sections.get(`project:${atlas}`);
+  if (project === undefined || !("state" in project.data)) throw new Error("The demo has no Atlas project.");
+  demo.data.sections.markStale(`project:${atlas}`, "timeout");
+  await expect(live(page)).toHaveText("Paused");
+  await expect(page.getByText(/running at \d/)).toBeVisible();
+  expect(await animationOf(page, "media/2")).toBe("none");
+  demo.data.sections.set({ name: `project:${atlas}`, data: project.data });
+  await expect(live(page)).toHaveText("Live");
+});
+
 away("while the server is away, the bars stop at the last update and the chart can still be used", async ({ page, demo }) => {
   await page.clock.install();
   await open(page);

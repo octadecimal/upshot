@@ -31,8 +31,8 @@ const fills = (node: SliceNode, mode: ColorMode) => piecesOf(node, mode, PLAN).m
 
 test("by status, each phase has its color, and only waiting is striped", () => {
   assert.deepEqual(fills(everyPhase, "status"), [
-    ["planning", "solid", "var(--color-silver)"], ["failed", "low", "var(--color-rose)"], ["implementation", "solid", "var(--color-mint)"],
-    ["review", "solid", "var(--color-sky)"], ["waiting", "hatched", "var(--color-amber)"],
+    ["planning", "solid", "var(--color-sky)"], ["failed", "low", "var(--color-rose)"], ["implementation", "solid", "var(--color-mint)"],
+    ["review", "solid", "var(--color-violet)"], ["waiting", "hatched", "var(--color-amber)"],
   ]);
 });
 

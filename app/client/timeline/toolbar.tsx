@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
 import type { Range } from "../../shared/timeline/index.ts";
-import { useIsConnected } from "../data/index.ts";
 import { Choice, IconButton, iconButtonClass, LiveDot } from "../ui/index.ts";
 import type { LegendEntry } from "./legend.ts";
 import { useMoving } from "./moving.tsx";
@@ -112,18 +111,18 @@ function Readout({ zone }: { zone: Zone }) {
 }
 
 function LivePill({ isLive, onPress }: { isLive: boolean; onPress: () => void }) {
-  const isConnected = useIsConnected();
-  const tone = !isConnected ? "border-edge bg-panel text-sub" : isLive ? "border-mint/30 bg-mint/10 text-mint" : "border-edge text-sub hover:text-ink";
+  const paused = useMoving(({ paused }) => paused);
+  const tone = paused ? "border-edge bg-panel text-sub" : isLive ? "border-mint/30 bg-mint/10 text-mint" : "border-edge text-sub hover:text-ink";
   return (
     <button
       aria-pressed={isLive}
       className={`inline-flex min-h-7.5 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold ${tone}`}
-      title={isConnected ? "Follow now" : "The bars stopped at the last update"}
+      title={paused ? "The bars stopped at the last update" : "Follow now"}
       type="button"
       onClick={onPress}
     >
-      <LiveDot isLive={isLive && isConnected} />
-      {isConnected ? "Live" : "Paused"}
+      <LiveDot isLive={isLive && !paused} />
+      {paused ? "Paused" : "Live"}
     </button>
   );
 }

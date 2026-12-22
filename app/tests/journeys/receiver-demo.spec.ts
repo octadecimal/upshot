@@ -88,8 +88,32 @@ test("changing projects from a receiver slice returns to a useful reader view", 
     await page.goBack();
     await expect(page).toHaveURL(legacy);
     await expect(sliceHeading).toBeVisible();
-    await page.getByRole("link", { name: "Quota", exact: true }).click();
+    await page.getByRole("button", { name: /^Shared capacity left/ }).click();
+    await page.getByRole("group", { name: "Capacity" }).getByRole("link", { name: "Open Quota" }).click();
     await expect(page.getByRole("button", { name: "All plans" })).toHaveCount(0);
+  } finally {
+    await page.close();
+    await listener.stop();
+  }
+});
+
+test("the shared Plan tab uses the exact owning project and keeps Back history @smoke", async ({ page }) => {
+  const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
+  assert.ok(listener);
+  try {
+    await page.goto(listener.address + "/demo");
+    await expect(page.getByRole("heading", { name: "Atlas", exact: true })).toBeVisible();
+    const owner = idOf(0xb1);
+    const graph = `/graph?of=${owner}&slice=offline-maps%2FAa`;
+    await page.goto(listener.address + graph);
+    const tabs = page.getByRole("navigation", { name: "Views" });
+    const plan = tabs.getByRole("link", { name: "Plan", exact: true });
+    const destination = `/plan?project=${owner}&plan=offline-maps&slice=offline-maps%2FAa`;
+    await expect(plan).toHaveAttribute("href", destination);
+    await plan.click();
+    await expect(page).toHaveURL(listener.address + destination);
+    await page.goBack();
+    await expect(page).toHaveURL(listener.address + graph);
   } finally {
     await page.close();
     await listener.stop();
@@ -263,6 +287,37 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
     await expect(desktop).toBeFocused();
 
     const source = atlas.getByRole("combobox", { name: "Reporting source" });
+    if (project.name === "phone") {
+      for (const control of [source, chart.getByRole("button", { name: "Earlier" }), chart.getByRole("button", { name: "Open all rows" }),
+        page.getByRole("link", { name: "Retriever module settings" })]) {
+        const bounds = await control.boundingBox();
+        assert.ok(bounds);
+        expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44);
+      }
+      expect(await page.evaluate<number>("document.documentElement.scrollWidth")).toBeLessThanOrEqual(390);
+    } else {
+      await page.goto(listener.address + "/timeline?project=" + idOf(0xb1) + "&plan=offline-maps");
+      await expect(page.getByRole("complementary", { name: "Inspector" })).toBeVisible();
+      for (const [width, height] of [[1280, 800], [1425, 900], [2000, 739]] as const) {
+        await page.setViewportSize({ width, height });
+        const bar = page.getByRole("banner");
+        const barBounds = await bar.boundingBox();
+        assert.ok(barBounds);
+        expect(barBounds.height).toBeLessThan(50);
+        for (const name of ["Atlas", "offline-maps"]) {
+          const hidden = await page.evaluate<number>(`(() => {
+            const label = document.querySelector('.dashboard-bar [title="${name}"]');
+            return label ? label.scrollWidth - label.clientWidth : Infinity;
+          })()`);
+          expect(hidden, `${name} at ${String(width)}px`).toBeLessThanOrEqual(0);
+        }
+        const rail = await page.getByRole("complementary", { name: "Inspector" }).boundingBox();
+        assert.ok(rail);
+        expect(rail.width).toBe(332);
+        expect(rail.y).toBeGreaterThanOrEqual(barBounds.height);
+      }
+      await page.goto(listener.address + "/timeline");
+    }
     await source.selectOption("Laptop");
     await expect(desktop).toHaveCount(0);
     await expect(laptop).toBeVisible();
@@ -369,6 +424,9 @@ for (const [scenario, expected] of [
       const atlas = page.getByRole("region", { name: "Atlas", exact: true });
       await expect(atlas.getByText(expected)).toBeVisible();
       await expect(atlas.getByText("running total unknown", { exact: true })).toBeVisible();
+      const bar = page.getByRole("banner");
+      await expect(bar.getByRole("link", { name: /^Needs you/ })).toContainText(scenario === "sleep" ? "1?" : "–");
+      await expect(bar.getByRole("button", { name: /^Shared capacity left/ })).toContainText("72%?");
       if (scenario === "sleep") {
         await expect(atlas.getByText(/Last known history/)).toBeVisible();
         await atlas.getByRole("button", { name: "72h", exact: true }).click();

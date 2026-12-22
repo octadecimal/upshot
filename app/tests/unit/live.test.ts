@@ -185,6 +185,27 @@ test("a visibility notice clears the last removed feed immediately while an empt
   assert.equal(currentData().workspace?.availability.quota, "off");
 });
 
+test("a workspace report advances activity time before the next display tick", async context => {
+  const refresh = Promise.withResolvers<WorkspaceView>();
+  const empty: WorkspaceView = { now: START, availability: { plans: "off", questions: "unknown", quota: "off" }, snapshots: [] };
+  const read = context.mock.fn(() => refresh.promise);
+  read.mock.mockImplementationOnce(() => Promise.resolve(empty));
+  const page = openPage(context, { workspace: read });
+  page.live.start();
+  await goLive(page);
+
+  await page.pass(7 * SECOND);
+  const readAt = Date.now();
+  const report = { kind: "questions", project: ATLAS, source: "Desktop", questions: [],
+    lastRead: readAt, expiresAt: readAt + MINUTE, refresh: "ok" } satisfies SavedSnapshot;
+  refresh.resolve({ now: readAt, availability: { ...empty.availability, questions: "last-known" }, snapshots: [report] });
+  await page.settle();
+
+  assert.deepEqual(currentData().workspace?.snapshots, [report]);
+  assert.equal(currentData().now, START);
+  assert.ok(currentData().activityNow >= readAt);
+});
+
 test("the page shows a set only when all of it is there, and then each change", async (context) => {
   const page = openPage(context);
   page.live.start();

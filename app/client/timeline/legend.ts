@@ -5,7 +5,7 @@ import type { Look } from "./pieces.ts";
 export interface LegendEntry {
   name: string;
   color: string;
-  look: Look | "outlined" | "diamond" | "live" | "quiet";
+  look: Look | "outlined" | "dot" | "diamond" | "live" | "quiet";
 }
 
 const PROVIDERS: readonly Provider[] = ["claude", "codex", "antigravity"];
@@ -29,7 +29,7 @@ export function legendOf({ plans, others }: Shown, mode: ColorMode, colors: Read
     ...some({ name: "Queued", color: PHASE_COLORS.queued, look: "dashed" }, has("queued")),
     ...some({ name: "Unknown", color: UNKNOWN_COLOR, look: "outlined" }, plans.some(plan => plan.slices.some(slice => slice.stage === "unknown"))),
     ...some({ name: "Failed", color: PHASE_COLORS.failed, look: "low" }, has("failed")),
-    ...some(solid("Ad-hoc session", SESSION_COLOR), mode !== "model" && (others?.sessions ?? 0) > 0),
+    ...some({ name: "Ad-hoc session", color: SESSION_COLOR, look: "dot" }, mode !== "model" && (others?.sessions ?? 0) > 0),
     ...some(solid("No plan", UNKNOWN_COLOR), mode === "plan" && (others?.unlinked ?? 0) > 0),
     { name: "Waiting", color: PHASE_COLORS.waiting, look: "hatched" },
     { name: "Merged", color: PHASE_COLORS.merged, look: "diamond" },
