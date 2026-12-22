@@ -72,7 +72,7 @@ function foldedIn({ live, slice, tasks }: SliceNode): Task | null {
 }
 
 function hasSliceRows(node: SliceNode): boolean {
-  return (node.tasks.length > 0 && foldedIn(node) === null) || (node.machineWaits?.length ?? 0) > 0;
+  return (node.tasks.length > 0 && foldedIn(node) === null) || (node.live === true && (node.machineWaits?.length ?? 0) > 0);
 }
 
 /** The names of every row that can be opened, for the two buttons that open or close them all. */
@@ -193,7 +193,7 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
   const depth = isFlat ? 0 : 1;
   const folded = foldedIn(node);
   const taskRows = folded === null ? tasks : [];
-  const hasRows = taskRows.length > 0 || (node.machineWaits?.length ?? 0) > 0;
+  const hasRows = taskRows.length > 0 || (node.live === true && (node.machineWaits?.length ?? 0) > 0);
   return (
     <li>
       <Row

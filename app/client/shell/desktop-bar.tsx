@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
@@ -18,6 +19,7 @@ const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/gra
 
 /** The one bar of a wide page. A narrower one leaves out words, and then it wraps. The connection's panel has the whole version. */
 export function DesktopBar() {
+  const bar = useRef<HTMLElement>(null);
   const path = usePath();
   const server = useServer();
   // A tab shows the same plan, slice and filter in another way. What else a screen selects is its own, so another screen's tab drops it.
@@ -27,8 +29,22 @@ export function DesktopBar() {
   const planPlace = planChoices.length === 1 ? planChoices[0]?.place ?? place : place;
   const viewerLink = (to: Path) => linkTo(to, { project });
   const showPlanPicker = !PAGE.isReceiver || path === "/plans" || path === "/slice" || VIEWS.some(([view]) => view === path);
+  useLayoutEffect(() => {
+    const header = bar.current;
+    const shell = header?.parentElement;
+    if (!header || !shell) return;
+    // The chart's sticky axis follows the actual header height at larger text sizes.
+    const measure = () => { shell.style.setProperty("--dashboard-bar-height", `${String(header.getBoundingClientRect().height)}px`); };
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      shell.style.removeProperty("--dashboard-bar-height");
+    };
+  }, []);
   return (
-    <header className="dashboard-bar relative flex min-h-11.5 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-edge bg-surface px-3 py-1 compact:gap-x-1">
+    <header ref={bar} className="dashboard-bar relative flex min-h-11.5 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-edge bg-surface px-3 py-1 compact:gap-x-1">
       <button className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:rounded-lg focus:bg-mint focus:px-3 focus:py-1.5 focus:font-semibold focus:text-on-fill" type="button" onClick={() => { document.querySelector("h1")?.focus(); }}>
         Skip to the content
       </button>
