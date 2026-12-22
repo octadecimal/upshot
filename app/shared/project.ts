@@ -251,7 +251,7 @@ export function expireProjectActivity(project: ProjectSection, now: number): Pro
     .map(row => row.machineExpiresAt !== undefined && row.machineExpiresAt <= now && row.machine !== null
       ? { ...row, machine: null } : row);
   const waits = sharing.waits.filter(row => row.expiresAt > now);
-  const absent = sharing.activityCoverage === undefined ? "offline" : "no report";
+  const absent = sharing.activityCoverage === undefined ? "offline" : "report expired";
   const sources = sharing.sources.map(row => row.expiresAt !== undefined && row.expiresAt <= now && row.status !== absent
     ? { ...row, status: absent } : row);
   const receiver = sharing.receiver && sharing.receiver.expiresAt > now ? sharing.receiver : null;

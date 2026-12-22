@@ -166,6 +166,7 @@ export function RunningPanel({ projectId = null }: { projectId?: string | null }
       {rows.length === 0
         ? <p>{emptyTitle(isCertain, cachedAt)}.</p>
         : <ul className="flex flex-col gap-1.5">{rows.map((one) => <PanelRow key={one.key} work={one} />)}</ul>}
+      {PAGE.isReceiver ? <MachineStatus projectId={projectId} /> : null}
       <Missing projectId={projectId} work={work} />
     </>
   );
@@ -178,7 +179,7 @@ function MachineStatus({ projectId }: { projectId: string | null }) {
     .filter(row => PAGE.isReceiver || row.status !== "current").map(row => ({ ...row, project: name, id })));
   if (!away.length) return null;
   return (
-    <div className="mt-3 flex flex-col gap-1.5 text-compact text-sub">
+    <div className="mt-3 flex flex-col gap-1.5 text-compact wrap-anywhere text-sub">
       {away.map((row, index) => (
         <p key={row.id + String(index)}><bdi>{row.name}</bdi>{projectId === null ? ` · ${row.project}` : ""} · {row.status}
           {row.lastContact === null ? "" : ` · Last contact ${clockTime(row.lastContact, now)}`}

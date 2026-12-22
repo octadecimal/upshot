@@ -106,7 +106,7 @@ html:has(.companion) { scrollbar-gutter: auto; }
 .comp-centered { display: grid; justify-items: center; margin-top: 10px; }
 .comp-health, .comp-computer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .comp-health { margin-top: 6px; }
-.comp-contact-label { flex-basis: 100%; }
+.comp-info dt { min-width: 0; overflow-wrap: anywhere; }
 .comp-computer { gap: 8px; }
 .comp-computer .comp-machine { color: var(--color-ink); font-weight: 620; }
 .comp-computer + .comp-computer { border-left: 1px solid var(--comp-edge); padding-left: 13px; }

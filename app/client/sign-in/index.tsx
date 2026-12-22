@@ -58,6 +58,10 @@ export function SignInGate({ children, keepReceiverShell }: { children: ReactNod
           Another program answers at this address, so the page sent it nothing. <HowToOpen />
         </Problem>
       );
+    case "unverified":
+      return <Problem title="Server identity could not be verified" onRetry={tryAgain}>
+        The server did not provide a readable identity proof. Try again to check this connection.
+      </Problem>;
     case "live":
     case "demo":
     case "updated":

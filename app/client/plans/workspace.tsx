@@ -85,8 +85,8 @@ function SharedWorkspace({ title, ...parts }: WorkspaceProps) {
                 <p className="text-compact text-sub">{label}{source === null ? null : <> · <bdi>{source}</bdi></>}{readAt === null ? null : <> · Read {clockTime(readAt, now)}</>}</p>
               </header>
               {unavailable ? (
-                <EmptyState icon="document" title={chosen === null ? "No shared plans" : "Slice summary unavailable"}>
-                  No permitted plan summary is available for this project.
+                <EmptyState icon="document" title={status === "off" ? "No shared plans" : chosen === null ? "Plans unavailable" : "Slice summary unavailable"}>
+                  {status === "off" ? "Plan summary sharing is off for this project." : "No current plan summary is available for this project."}
                 </EmptyState>
               ) : data === undefined ? (
                 <EmptyState icon="document" title="Plan version unavailable">Worktree versions are available on the source PC.</EmptyState>

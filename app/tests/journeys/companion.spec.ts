@@ -5,11 +5,85 @@ import { expect, test, type Page } from "@playwright/test";
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
 import { receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
+import { idOf } from "../../demo/project.ts";
 import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import { BUILD, Installation } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound } from "./checks.ts";
+import { editProject, test as receiverTest } from "./demo-site.ts";
 
 const questionText = "Keep the last-used palette for this project?";
+
+receiverTest("a gateway failure during a workspace poll keeps authorized questions", async ({ page, startDemo }, { project }) => {
+  const listener = await startDemo({ receiverDemo: "live" });
+  await inCompanion(page, listener.address);
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Needs you" }).click();
+  await expect(page.getByText(questionText, { exact: true })).toBeVisible();
+  let workspaceReads = 0;
+  await page.route("**" + WORKSPACE_PATH, route => {
+    workspaceReads++;
+    return route.continue();
+  });
+  const status = project.name === "phone" ? 502 : 504;
+  await page.route("**/api/proof", route => route.fulfill({ status, body: "Gateway unavailable" }));
+  await expect(page.getByText(/Refresh unknown/)).toBeVisible({ timeout: 12_000 });
+  await expect(page.getByText(questionText, { exact: true })).toBeVisible();
+  expect(workspaceReads).toBe(0);
+  await page.unroute("**/api/proof");
+  await expect(page.getByText(/Refresh unknown/)).toHaveCount(0, { timeout: 12_000 });
+  await expect(page.getByText(questionText, { exact: true })).toBeVisible();
+  expect(workspaceReads).toBeGreaterThan(0);
+});
+
+receiverTest("small phones show verified work before detailed source gaps and timestamps", async ({ page, startDemo }, { project }) => {
+  receiverTest.skip(project.name !== "phone", "This journey checks a 360px phone.");
+  await page.setViewportSize({ width: 360, height: 700 });
+  const listener = await startDemo({ receiverDemo: "live" });
+  const atlas = idOf(0xb1);
+  editProject(listener, atlas, project => {
+    assert.ok(project.sharing);
+    const now = listener.data.now();
+    return {
+      activeCount: { coverage: "incomplete", verified: project.activeCount.verified },
+      sharing: { ...project.sharing, activityCoverage: "partial", sources: [
+        { name: "Desktop", status: "incomplete report", lastContact: now, lastRead: now - 4 * 60_000, expiresAt: now + 60_000 },
+        ...Array.from({ length: 14 }, (_, index) => ({
+          name: `Remote research computer ${String(index + 1)}`, status: index ? "no report" : "report expired",
+          lastContact: now - 20 * 60_000,
+        })),
+      ] },
+    };
+  });
+  await inCompanion(page, listener.address);
+  const tasks = page.getByRole("list", { name: "Running tasks" });
+  await expect(tasks.getByText("Atlas", { exact: true }).first()).toBeInViewport();
+  const gaps = page.getByRole("list", { name: "Activity coverage by project and computer" });
+  await expect(gaps.getByRole("listitem").filter({ hasText: "Desktop" })).toHaveText(/Atlas.*Desktop.*incomplete report.*Last read 4m ago/);
+  await expect(gaps.getByRole("listitem").filter({ hasText: /^Atlas.*computer 1 ·/ })).toHaveText(/report expired.*Last contact/);
+  await expect(gaps.getByRole("listitem").filter({ hasText: "computer 14" })).toHaveText(/no report.*Last contact/);
+  expect(await page.evaluate<number>("document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth")).toBeLessThanOrEqual(0);
+  await page.getByRole("link", { name: "Receiver online" }).click();
+  await expect(page.getByText("incomplete report · Last read 4m ago", { exact: true })).toBeVisible();
+  await expect(page.getByText(/report expired · Last contact/)).toBeVisible();
+});
+
+receiverTest("the receiver explains when a selected plan source needs fresh consent", async ({ page, startDemo }) => {
+  const listener = await startDemo({ receiverDemo: "live" });
+  const atlas = idOf(0xb1);
+  editProject(listener, atlas, () => ({
+    summary: { coverage: "consent-required", source: "Desktop", lastRead: null, expiresAt: null, plans: [] },
+  }));
+  await page.route("**" + WORKSPACE_PATH, route => route.fulfill({ json: {
+    now: listener.data.now(), snapshots: [], availability: { plans: "off", questions: "off", quota: "off" },
+  } }));
+  await inCompanion(page, listener.address);
+  await page.goto(listener.address + "/companion/plans?project=" + atlas);
+  await expect(page.getByText("Plan summary consent required", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Plan summaries are not shared" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Receiver online" }).click();
+  await expect(page.getByText("Consent required", { exact: true })).toBeVisible();
+  await page.goto(listener.address + "/plans?project=" + atlas);
+  await expect(page.getByRole("main")).toContainText("Plan summary consent required");
+});
 
 test("question badges and coverage are independent of running activity", async ({ page }, info) => {
   const listener = await startServer({ home: createDemoHome("sleep"), folder: BUILD });

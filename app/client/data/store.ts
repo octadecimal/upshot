@@ -9,13 +9,13 @@ import { showTimesIn } from "../zone/index.ts";
 
 /** What the event stream does now. `unreadable` means that its data is in a form that this page does not know. */
 export type StreamState =
-  | "connecting" | "live" | "reconnecting" | "unreachable" | "unreadable" | "different-server" | "sign-in-needed" | "signed-out";
+  | "connecting" | "live" | "reconnecting" | "unreachable" | "unreadable" | "unverified" | "different-server" | "sign-in-needed" | "signed-out";
 
 /**
  * How the page stands with its server. `demo` and `updated` are live too: the first shows invented data, and the
  * second comes from another build than the page. The last three leave no app to show.
  */
-export type Connection = "connecting" | "live" | "demo" | "updated" | "reconnecting" | "unreachable" | "different-server" | "sign-in-needed" | "signed-out";
+export type Connection = Exclude<StreamState, "unreadable"> | "demo" | "updated";
 export type Progress = "loading" | "ready" | "failed";
 
 export interface Held {

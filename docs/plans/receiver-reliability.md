@@ -56,17 +56,20 @@ Rules:
 
 ### Slice 3: Explain activity and connection failures
 
-- **Status:** in progress
+- **Status:** merged in #368
 - **Merge:** on green
 - **Depends on:** Slice 2
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/355 (c52307d3f575ade9f6e474b8bc7b68fca2cf654c) on Dec 22, 2026.
+Companion and Dashboard keep verified work visible and explain activity
+gaps by project and computer. Connection warnings distinguish a failed
+request, an unreadable proof and an identity mismatch.
 
-Expose project and machine reasons for incomplete activity while retaining
-verified work. Distinguish failed transport and unreadable proof responses
-from identity mismatch without weakening verification. Avoid reporting
-withdrawal during temporary loss of plan data. Test interrupted connection,
-recovery, invalid proof, partial activity and genuine loss of access.
+Rules:
+
+- Show the last read or contact beside a gap and label retained history.
+- Require a verified identity before sending authenticated requests.
+  A gateway failure never extends a saved question's expiry.
+- Distinguish unavailable summaries, required consent and withdrawn sharing.
 
 ### Slice 4: Reconcile chat decisions
 

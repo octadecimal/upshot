@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for receiver question coverage, receiver access revalidation,
+Last changed: December 22, 2026 (UTC), for receiver activity and connection status, question coverage, receiver access revalidation,
 independent grant retries, verified subagent counts, synthetic plan restoration
 previews, local chat marker reconciliation, shared Dashboard views and recorded
 work in the Dashboard Timeline,
@@ -729,6 +729,13 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   make no network request to the PC. The desktop Timeline uses that channel for current
   verified work, explicit waits and reporting coverage. Authorized plan keys
   and slice IDs group reports. Expired live reports leave the chart.
+  Paired viewers can see the reporting status of the receiver's configured
+  activity sources by project and computer display name. The status explains
+  gaps such as an expired report, an incomplete read or a required update
+  and can include the last contact or successful read time. A gateway error
+  or an interrupted or unreadable response during the identity check prevents
+  authenticated requests.
+  The browser can retry using its existing pairing.
   The original saved-plan feed excludes plan text, titles, links, paths,
   branch names, PR details and worktree versions.
   The shared Dashboard uses those published keys and states for its plan views.

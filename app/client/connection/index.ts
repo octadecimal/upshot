@@ -10,7 +10,7 @@ const SIGN_IN = `${SAVED}sign-in`;
 const DEADLINE = 10_000;
 
 /** Why a request gave no result. `unreadable` means that the answer has a form that this page does not know. */
-export type Reason = "sign-in-needed" | "signed-out" | "different-server" | "unreachable" | "unreadable" | "refused";
+export type Reason = "sign-in-needed" | "signed-out" | "different-server" | "unverified" | "unreachable" | "unreadable" | "refused";
 
 export class ConnectionProblem extends Error {
   readonly reason: Reason;
@@ -92,7 +92,9 @@ export async function ask<Result>(method: Method, path: `/api/${string}`, schema
     return answer.data;
   } catch (error) {
     if (!signal?.aborted && error instanceof ConnectionProblem && error.reason !== "refused" &&
-      (report === "connection" || (error.reason !== "unreadable" && error.reason !== "unreachable"))) tellTrouble(error.reason);
+      (report === "connection" || error.reason === "different-server" || error.reason === "signed-out" || error.reason === "sign-in-needed")) {
+      tellTrouble(error.reason);
+    }
     throw error;
   }
 }
@@ -193,15 +195,23 @@ function removeLateSave(event: StorageEvent): void {
 async function prove({ publicKey }: SignIn, deadline: AbortSignal, run?: string): Promise<void> {
   const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
   const response = await send("POST", "/api/proof", { body: { challenge }, deadline });
-  if (response.status === 503) throw new ConnectionProblem("unreachable");
-  const answer = proofSchema.safeParse(await response.json().catch(() => null));
-  if (!answer.success || (run !== undefined && run !== answer.data.run)) throw new ConnectionProblem("different-server");
+  if ([502, 503, 504].includes(response.status)) throw new ConnectionProblem("unreachable");
+  if (!response.ok) throw new ConnectionProblem("unverified");
+  const answer = proofSchema.safeParse(await readJson(response));
+  if (!answer.success) throw new ConnectionProblem("unverified");
   const text = new TextEncoder().encode(proofText(location.origin, answer.data.run, challenge));
   const algorithm = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
-  const proven = await crypto.subtle.importKey("spki", toBytes(publicKey), algorithm, false, ["verify"])
-    .then((key) => crypto.subtle.verify(algorithm, key, toBytes(answer.data.signature), text))
-    .catch(() => false);
-  if (!proven) throw new ConnectionProblem("different-server");
+  let proven: boolean;
+  try {
+    const signature = toBytes(answer.data.signature);
+    // The server writes the two 32-byte P-256 signature values in IEEE P1363 form.
+    if (signature.length !== 64) throw new ConnectionProblem("unverified");
+    const key = await crypto.subtle.importKey("spki", toBytes(publicKey), algorithm, false, ["verify"]);
+    proven = await crypto.subtle.verify(algorithm, key, signature, text);
+  } catch {
+    throw new ConnectionProblem("unverified");
+  }
+  if (!proven || (run !== undefined && run !== answer.data.run)) throw new ConnectionProblem("different-server");
 }
 
 export interface ReceiverAdminConnection {
@@ -293,11 +303,20 @@ async function send(method: Method, path: string, { body, token, deadline, accep
 
 /** The body of an answer, or the server's reason for refusing. */
 async function readAnswer(response: Response): Promise<unknown> {
-  const body: unknown = await response.json().catch(() => null);
+  const body = await readJson(response);
   if (response.ok) return body;
   const problem = problemSchema.safeParse(body).data?.error;
   if (response.status === 503 && isStopping(problem)) throw new ConnectionProblem("unreachable");
   throw new ConnectionProblem("refused", problem?.code, problem?.message);
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text().catch(() => { throw new ConnectionProblem("unreachable"); });
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 /** A server that is stopping refuses everything. Any other 503 says why the PC could not save something, such as a full disk. */

@@ -65,7 +65,7 @@ export function Companion() {
   const phoneProjects = [{ id: null, name: "All projects" }, ...listed];
   const prioritize = compact && !allActivity.current && questionCount > 0;
   const offFeeds = FEEDS.filter(feed => workspace?.availability[feed] === "off"
-    && (feed !== "plans" || plans.every(row => row.source === null)));
+    && (feed !== "plans" || (view === HEALTH ? summaries : plans).every(row => row.source === null)));
   const activityOff = allActivity.off || (listed.length === 0 && offFeeds.length === FEEDS.length);
   const allOff = activityOff && offFeeds.length === FEEDS.length;
   const full = linkTo("/plans", { project: ready && !unavailableSelection ? project : null });
@@ -75,7 +75,7 @@ export function Companion() {
       : connection === "sign-in-needed" || connection === "signed-out" ? "Signed out"
         : connection === "connecting" || connection === "reconnecting" ? "Connecting to receiver" : "Receiver unavailable";
   const title = view === HEALTH ? "Receiver" : NAV.find(tab => tab.path === view)?.name ?? "Running";
-  const projectPicker = ready && !allOff && !unavailableSelection && (view === RUNNING.path && (activity.current || project !== null)
+  const projectPicker = ready && !allOff && !unavailableSelection && (view === RUNNING.path && (activity.sources.length > 0 || project !== null)
     || view === FEED_NAV.plans.path && (plans.some(row => row.source !== null) || project !== null)
     || view === FEED_NAV.questions.path && listed.length > 0);
   const chipCount = (id: string | null) => {
@@ -131,7 +131,8 @@ export function Companion() {
   } else if (view === HEALTH) {
     body = <ReceiverHealth activity={allActivity} activityOff={activityOff} offFeeds={offFeeds} now={now}
       workspace={workspace} questionCoverage={receiverQuestions(workspace, listed, null, activityNow).coverage}
-      hasPlanSummary={summaries.some(row => row.source !== null)} />;
+      planStatus={summaries.some(row => row.status === "available") ? "Summary available"
+        : summaries.some(row => row.status === "consent-required") ? "Consent required" : "Unknown"} />;
   } else if (allOff) {
     body = <><Blank icon="lock" title="Sharing is off">The receiver is reachable. No activity or snapshots are shared with this viewer.</Blank>
       <div className="comp-centered"><Jump to={HEALTH} project={null}>View sharing status</Jump></div></>;
@@ -149,6 +150,7 @@ export function Companion() {
           <div className="comp-between"><h2 className="label">Last known plans</h2><Jump to="/companion/plans" project={project}>View all slices</Jump></div>
           <PlanCards rows={plans.filter(row => row.saved)} now={now} overview />
         </section> : null}
+        <ActivityGaps sources={activity.sources} now={now} />
       </div>
       <aside className="comp-side" aria-label="Workspace overview">
         {!prioritize && questions.length > 0 ? <QuestionCards reports={questions} project={project} now={now} overview {...(badge === undefined ? {} : { badge })} /> : null}
@@ -169,13 +171,15 @@ export function Companion() {
     </div>;
   } else if (view === FEED_NAV.plans.path) {
     const hasSummary = plans.some(row => row.status === "available");
-    const unavailable = plans.filter(row => row.status === "read-failed" || (hasSummary && row.status === "unavailable"));
+    const unavailable = plans.filter(row => row.status === "consent-required" || row.status === "read-failed"
+      || (row.status === "unavailable" && (row.source !== null || hasSummary)));
     body = !hasSummary && unavailable.length === 0 ? <FeedEmpty feed="plans" workspace={workspace} project={project} />
       : <div className="comp-grid"><div className="comp-column">
         {hasSummary && plans.every(row => row.status !== "available" || row.saved) ? <Notice title="Last known plans">Plan states may have changed since the times shown.</Notice> : null}
         <PlanCards rows={plans} now={now} />
-        {unavailable.map(({ project, label }) => <section key={project.id} className="comp-card comp-pad">
+        {unavailable.map(({ project, label, source }) => <section key={project.id} className="comp-card comp-pad">
           <ProjectTitle project={project} /><p className="comp-small">{label}</p>
+          {source === null ? null : <p className="comp-small">Source <bdi>{source}</bdi></p>}
         </section>)}
         {hasSummary && plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
       </div><ReadOnly project={project}>This summary shows plan keys, slice IDs and states. A slice marked in progress may have no running worker.</ReadOnly></div>;
@@ -230,7 +234,7 @@ export function Companion() {
             <option value="">All projects</option>{listed.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </select> : null}
         {ready && !allOff && !unavailableSelection ? view === RUNNING.path
-          ? <SourceSummary sources={activity.sources} now={now} current={activity.current} />
+          ? <ReportingSources sources={activity.sources} now={now} />
           : subtitles[view] === undefined ? null : <p className="comp-subtitle">{subtitles[view]}</p> : null}
       </div>
       {body}
@@ -249,29 +253,39 @@ function Machine({ name }: { name: string }) {
 }
 
 function sourceStatus(source: Activity["sources"][number], now: number) {
-  if (source.status === "sharing off") return "Sharing off";
-  if (source.status === "T3 read failed" || source.status === "T3 read pending") return source.status;
-  if (source.status === "current" || source.status === "incomplete report" || source.status === "partial coverage") {
-    const report = source.lastRead ?? source.lastContact;
-    const prefix = source.status === "current" ? "" : "Partial · ";
-    if (report === null) return `${prefix}Reporting`;
-    const age = Math.max(0, now - report);
-    const elapsed = age < 60_000 ? `${String(Math.floor(age / 1000))}s` : shortDuration(age);
-    return `${prefix}${source.lastRead == null ? "Contact" : "Read"} ${elapsed} ago`;
+  const { status, lastRead, lastContact } = source;
+  const current = status === "current";
+  const reading = current || ["incomplete report", "T3 read failed", "T3 read pending"].includes(status);
+  const read = reading ? lastRead ?? null : null;
+  const time = read ?? (current ? lastContact : null);
+  if (time === null) {
+    if (current) return "Reporting";
+    return lastContact === null ? status : `${status} · Last contact ${clockTime(lastContact, now)}`;
   }
-  return source.lastContact === null ? "No report" : `Last contact ${clockTime(source.lastContact, now)}`;
+  const age = Math.max(0, now - time);
+  const elapsed = age < 60_000 ? `${String(Math.floor(age / 1000))}s` : shortDuration(age);
+  if (!current) return `${status} · Last read ${elapsed} ago`;
+  return `${read === null ? "Contact" : "Read"} ${elapsed} ago`;
 }
 
-function SourceSummary({ sources, now, current }: { sources: Activity["sources"]; now: number; current: boolean }) {
-  const shown = sources.filter(row => row.status !== "sharing off");
-  return shown.length === 0 ? null : <div className="comp-health">
-    {!current ? <span className="comp-small comp-contact-label">Last contact</span> : null}
-    {shown.map(row => <div className="comp-computer" key={row.name}><Machine name={row.name} />
-      <span className={`comp-small ${current && row.status === "current" ? "" : "text-amber"}`}>
-        {!current && row.lastContact !== null ? clockTime(row.lastContact, now) : sourceStatus(row, now)}
-      </span>
+function ReportingSources({ sources, now }: { sources: Activity["sources"]; now: number }) {
+  const reporting = [...Map.groupBy(sources.filter(row => row.status === "current"), row => row.name).values()]
+    .map(rows => rows.reduce((latest, row) => (row.lastRead ?? row.lastContact ?? 0) > (latest.lastRead ?? latest.lastContact ?? 0) ? row : latest));
+  return reporting.length === 0 ? null : <div className="comp-health">
+    {reporting.map(row => <div className="comp-computer" key={row.name}><Machine name={row.name} />
+      <span className="comp-small">{sourceStatus(row, now)}</span>
     </div>)}
   </div>;
+}
+
+function ActivityGaps({ sources, now }: { sources: Activity["sources"]; now: number }) {
+  const gaps = sources.filter(row => row.status !== "current");
+  return gaps.length === 0 ? null : <section className="comp-card comp-pad">
+    <h2 className="label">Activity coverage</h2>
+    <ul className="comp-group comp-small mt-2 wrap-anywhere" aria-label="Activity coverage by project and computer">
+      {gaps.map((row, index) => <li key={index}><bdi>{row.project.name}</bdi> · <bdi>{row.name}</bdi> · <span className="text-amber">{sourceStatus(row, now)}</span></li>)}
+    </ul>
+  </section>;
 }
 
 function Running({ activity, now, compact }: { activity: Activity; now: number; compact: boolean }) {
@@ -380,12 +394,12 @@ function PlanCards({ rows, overview = false, now }: { rows: Summaries; overview?
   }));
 }
 
-function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, questionCoverage, hasPlanSummary }: {
+function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, questionCoverage, planStatus }: {
   activity: Activity; activityOff: boolean; offFeeds: typeof FEEDS[number][];
-  workspace: ReturnType<typeof useReceiverWorkspace>; now: number; hasPlanSummary: boolean;
+  workspace: ReturnType<typeof useReceiverWorkspace>; now: number; planStatus: string;
   questionCoverage: ReturnType<typeof receiverQuestions>["coverage"];
 }) {
-  const sources = activity.sources.filter(row => row.status !== "sharing off");
+  const sources = activity.sources;
   return <div className="comp-grid">
     <div className="comp-column">
       <section className="comp-card comp-pad"><h2 className="comp-line"><Icon name="computer" />Private receiver</h2>
@@ -397,8 +411,9 @@ function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, quest
       </section>
       <section className="comp-card comp-pad"><h2>Source computers</h2>
         {sources.length === 0 ? <p className="mt-2.5">{activityOff ? "Activity sharing is off." : "No source reports are available."}</p>
-          : <dl className="comp-divided mt-2.5">{sources.map(row => <Status key={row.name} label={<Machine name={row.name} />}>
-            {sourceStatus(row, now)}{row.lastRead != null && row.status !== "current" ? ` · Last read ${clockTime(row.lastRead, now)}` : ""}
+          : <dl className="comp-divided mt-2.5">{sources.map((row, index) => <Status key={index}
+            label={<span><bdi>{row.project.name}</bdi><Machine name={row.name} /></span>}>
+            {sourceStatus(row, now)}
           </Status>)}</dl>}
       </section>
       <section className="comp-card comp-pad"><h2 className="comp-line"><Icon name="lock" />Receiver administration</h2>
@@ -411,7 +426,7 @@ function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, quest
         {FEEDS.map(feed => <Status key={feed} label={FEED_NAV[feed].name}>
           {offFeeds.includes(feed) ? "Off" : feed === "questions" && questionCoverage === "incomplete"
             ? "Incomplete" : workspace?.availability[feed] === "last-known" ? "Snapshot available"
-            : feed === "plans" && hasPlanSummary ? "Summary available" : "Unknown"}
+            : feed === "plans" ? planStatus : "Unknown"}
         </Status>)}
       </dl>
       <p className="comp-note">Each optional feed has separate permission. Saved snapshots and live activity expire independently.</p>
