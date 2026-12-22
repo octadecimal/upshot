@@ -10,7 +10,7 @@ import { openPrivateFolder, type PrivateFolder } from "../../server/private-fold
 import type { Command, CommandResult } from "../command/index.ts";
 import { done, nothingWaiting, refused, taken } from "./output.ts";
 import { forgetOldSessions, type KeptSession, resumeSession, startSession } from "./session.ts";
-import { readPlanName, readQuestion, readResult, readRevision, WrongCall } from "./text.ts";
+import { readExpectedRevision, readPlanName, readQuestion, readResult, readRevision, WrongCall } from "./text.ts";
 
 const LONGEST_INPUT = 64 * 1024;
 const LONGEST_WAIT = 540;
@@ -31,7 +31,7 @@ interface Description {
 }
 
 /**
- * The five commands. They use the same database and the same rules as the server, so they work the same whether or not
+ * The inbox commands. They use the same database and the same rules as the server, so they work the same whether or not
  * it runs, and it hears of a change by itself.
  */
 const COMMANDS: Readonly<Record<string, Description>> = {
@@ -50,13 +50,27 @@ const COMMANDS: Readonly<Record<string, Description>> = {
     },
   },
   revise: {
-    takes: ["input", "key", "id"],
+    takes: ["input", "key", "id", "revision"],
     prepare: async (options, home) => {
       const [key, question] = [needed(options, "key"), needed(options, "id")];
+      const revisionExpected = readExpectedRevision(options["revision"]);
       const changes = readRevision(await readInput(needed(options, "input")), cleanerOf(options, home));
       return ({ inbox, folder }) => {
-        const { id, revision } = inbox.revise(resumeSession(inbox, folder, key), question, changes);
+        const { id, revision } = inbox.revise(resumeSession(inbox, folder, key), question, changes, revisionExpected);
         return done("revised", { question: { id, revision } });
+      };
+    },
+  },
+  list: {
+    takes: ["key"],
+    prepare: (options) => {
+      const key = needed(options, "key");
+      return ({ inbox, folder }) => {
+        const own = resumeSession(inbox, folder, key);
+        const questions = inbox.openChatMarkers(own).map(({ id, revision, projectId, plan, sliceRef, text, askedAt }) => ({
+          id, revision, projectId, plan, sliceRef, text, askedAt,
+        }));
+        return done("listed", { questions });
       };
     },
   },
@@ -88,12 +102,13 @@ const COMMANDS: Readonly<Record<string, Description>> = {
     },
   },
   withdraw: {
-    takes: ["key", "id", "answered-in-chat"],
+    takes: ["key", "id", "revision", "answered-in-chat"],
     prepare: (options) => {
       const [key, question] = [needed(options, "key"), needed(options, "id")];
+      const revisionExpected = readExpectedRevision(options["revision"]);
       const because = options["answered-in-chat"] === undefined ? "withdrawn" : "answered-in-chat";
       return ({ inbox, folder }) => {
-        const { id, revision } = inbox.withdraw(resumeSession(inbox, folder, key), question, because);
+        const { id, revision } = inbox.withdraw(resumeSession(inbox, folder, key), question, because, revisionExpected);
         return done("withdrawn", { question: { id, revision } });
       };
     },

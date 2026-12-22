@@ -84,9 +84,9 @@ export class Inbox {
   }
 
   /** Changes an open question. A waiting reply to the words before it is then outdated. */
-  revise(session: AgentSession, id: string, { reason, ...changes }: Revision): Question {
+  revise(session: AgentSession, id: string, { reason, ...changes }: Revision, revisionExpected?: number): Question {
     return this.#write((sql) => {
-      const question = this.#ownOpenQuestion(sql, session, id);
+      const question = this.#ownOpenQuestion(sql, session, id, revisionExpected);
       const { text, detail, options, allowText } = question;
       const next = {
         text: changes.text ?? text, detail: changes.detail === undefined ? detail : changes.detail, options: changes.options ?? options, allowText: changes.allowText ?? allowText,
@@ -101,13 +101,20 @@ export class Inbox {
   }
 
   /** Drops an open question, and tells the person why a waiting reply was not used. */
-  withdraw(session: AgentSession, id: string, because: "withdrawn" | "answered-in-chat"): Question {
+  withdraw(session: AgentSession, id: string, because: "withdrawn" | "answered-in-chat", revisionExpected?: number): Question {
     return this.#write((sql) => {
-      const withdrawn = this.#closed(this.#ownOpenQuestion(sql, session, id), "withdrawn");
+      const withdrawn = this.#closed(this.#ownOpenQuestion(sql, session, id, revisionExpected), "withdrawn");
       saveQuestion(sql, withdrawn);
       this.#outdateReply(sql, id, because);
       return withdrawn;
     });
+  }
+
+  /** Open chat markers this session can reconcile, oldest first. */
+  openChatMarkers(session: AgentSession): Question[] {
+    return this.#read((sql) => questionsIn(sql,
+      "WHERE session = ? AND state = 'open' AND record ->> '$.answerIn' = 'chat' ORDER BY record ->> '$.askedAt', id", session.id)
+      .map(({ question }) => question));
   }
 
   /**
@@ -329,11 +336,15 @@ export class Inbox {
     return target.kind === "question" ? this.#heldQuestion(sql, target.questionId).question.options : [];
   }
 
-  #ownOpenQuestion(sql: DatabaseSync, { id: own }: AgentSession, id: string): Question {
+  #ownOpenQuestion(sql: DatabaseSync, { id: own }: AgentSession, id: string, revisionExpected: number | undefined): Question {
     const { question, session } = this.#heldQuestion(sql, id);
     if (session !== own) throw new Refused("not-allowed", "wrong-key", "Another session asked this question.");
     switch (question.state) {
-      case "open": return question;
+      case "open":
+        if (revisionExpected !== undefined && question.revision !== revisionExpected) {
+          throw new Refused("conflict", "question-changed", "The question changed. Confirm its current revision before you revise or withdraw it.");
+        }
+        return question;
       case "answered": throw new Refused("conflict", "picked-up", "The reply to this question was already picked up. Finish that instead.");
       case "withdrawn": throw new Refused("conflict", "question-closed", "This question is already withdrawn.");
       case "dismissed": throw new Refused("conflict", "question-closed", "The person dismissed this question.");

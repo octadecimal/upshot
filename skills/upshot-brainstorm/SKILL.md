@@ -27,8 +27,11 @@ formal planning starts in this thread, and never rename a `Plan:`, `Build:`,
 say nothing about it.
 
 If you talk directly with the member, run `upshot inbox ask` for each question
-before you ask it in chat, and `upshot inbox take` when you continue. Its result
-says if no dashboard is set up. Read [dashboard inbox](../../references/dashboard-inbox.md)
+before you ask it in chat, and `upshot inbox take` when you continue. Reconcile
+[open chat decisions](../../references/dashboard-inbox.md#reconcile-chat-decisions)
+after an answer, on resume, and before a handoff, cancellation or finish.
+The first ask reports when the dashboard is unavailable. Read the
+[dashboard inbox guidance](../../references/dashboard-inbox.md)
 before your first question.
 
 ## Work through the choices
