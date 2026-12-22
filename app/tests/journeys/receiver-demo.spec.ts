@@ -96,11 +96,20 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
     await expect(desktop).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "This task is not on the dashboard" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Mosaic", exact: true }).getByRole("list", { name: "Tasks of color-tools/3" })).toBeVisible();
-    const beforeCompanion = historyRequests.length;
-    const companion = page.waitForResponse(response => response.url().endsWith(WORKSPACE_PATH) && response.ok());
-    await page.goto(listener.address + "/companion");
-    await companion;
-    expect(historyRequests).toHaveLength(beforeCompanion);
+    // The filtered Timeline can still finish its own read during navigation.
+    const companion = await page.context().newPage();
+    try {
+      const companionHistory: string[] = [];
+      companion.on("request", request => {
+        if (request.url().endsWith(HISTORY_PATH)) companionHistory.push(request.method());
+      });
+      const workspace = companion.waitForResponse(response => response.url().endsWith(WORKSPACE_PATH) && response.ok());
+      await companion.goto(listener.address + "/companion");
+      await workspace;
+      expect(companionHistory).toEqual([]);
+    } finally {
+      await companion.close();
+    }
   } finally {
     await page.close();
     await listener.stop();

@@ -56,7 +56,7 @@ async function visitDestinations(page: Page) {
     await page.goto(shortcut);
     await expect(page).toHaveURL(receiverOrigin + "/plans");
     await page.getByRole("link", { name: "Timeline", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Timeline", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Timeline", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: "Companion", exact: true })).toHaveCount(0);
     await page.goto(companionAlias);
     await expect(page).toHaveURL(receiverOrigin + "/companion");
@@ -179,7 +179,8 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         for (const pc of [desktopApp, laptopApp]) {
           await local.goto(pc.link());
           await local.getByRole("link", { name: "Timeline", exact: true }).click();
-          await expect(local.getByRole("heading", { name: "Timeline history is unavailable" })).toHaveCount(0);
+          await expect(local.getByRole("heading", { name: "Timeline", exact: true, level: 1 })).toBeVisible();
+          await expect(local.getByRole("link", { name: "Open on this PC", exact: true })).toHaveCount(0);
           await local.getByRole("link", { name: "Settings", exact: true }).click();
           await expect(local.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
         }
