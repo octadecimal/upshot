@@ -56,7 +56,8 @@ async function visitDestinations(page: Page) {
     await expect(page).toHaveURL(receiverOrigin + "/plans");
     await page.getByRole("link", { name: "Timeline", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
-    await page.getByRole("link", { name: "Companion", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Companion", exact: true })).toHaveCount(0);
+    await page.goto(companionAlias);
     await expect(page).toHaveURL(receiverOrigin + "/companion");
     await page.getByRole("link", { name: "Full dashboard", exact: true }).click();
     await expect(page).toHaveURL(receiverOrigin + "/plans");
@@ -182,6 +183,8 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         }
         await local.close();
 
+        // The preceding browser checks may outlast the short-lived task reports.
+        await publishWork();
         // The quiet project makes global coverage partial. Exact filters recover
         // complete counts without pulling in the similarly named project.
         const filter = desktopPage.getByRole("combobox", { name: "Filter by project" });

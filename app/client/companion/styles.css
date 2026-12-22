@@ -1,4 +1,4 @@
-/* Receiver workspace layout, based on the approved R2 wide and compact views. */
+/* Companion uses the phone study palette and keeps the wide workspace overview. */
 html:has(.companion) { scrollbar-gutter: auto; }
 .companion {
   --comp-edge: color-mix(in srgb, var(--color-control) 31%, var(--color-bg));
@@ -6,6 +6,7 @@ html:has(.companion) { scrollbar-gutter: auto; }
   flex-direction: column;
   height: 100dvh;
   background: var(--color-bg);
+  overflow-wrap: anywhere;
   font: 0.875rem/1.45 var(--font-sans);
 }
 .companion h1 { font-size: 1.875rem; font-weight: 700; line-height: 1.22; letter-spacing: -.04em; }
@@ -38,6 +39,10 @@ html:has(.companion) { scrollbar-gutter: auto; }
 .comp-badge { background: color-mix(in srgb, var(--color-amber) 13%, var(--color-surface)); color: var(--color-amber); padding: 1px 6px; border-radius: 6px; font: 600 0.75rem/1.4 var(--font-mono); }
 .comp-status { display: flex; gap: 9px; align-items: center; align-self: center; margin-left: auto; min-height: 44px; padding-inline: 6px; font-size: 0.8125rem; }
 .comp-status svg { color: var(--color-dim); }
+.comp-phone-status { display: none; }
+.comp-title-row { min-width: 0; }
+.comp-tab-icon { position: relative; display: inline-flex; align-items: center; }
+.comp-upper .comp-tab-icon { gap: 5px; }
 .comp-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .comp-dot.text-mint { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 8%, transparent); }
 .comp-bottom { display: none; }
@@ -56,26 +61,39 @@ html:has(.companion) { scrollbar-gutter: auto; }
 .comp-card { min-width: 0; border: 1px solid var(--comp-edge); border-radius: 14px; background: var(--color-surface); }
 .comp-pad { padding: 20px; }
 .comp-cap { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 15px 19px; border-bottom: 1px solid var(--comp-edge); border-radius: 14px 14px 0 0; background: color-mix(in srgb, var(--color-panel) 80%, var(--color-surface)); }
+.comp-row { min-height: 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(6em,112px) minmax(4em,101px) minmax(4em,auto); gap: 12px; align-items: center; padding: 17px 19px; }
+.comp-wait { display: flex; align-items: center; gap: 12px; padding: 15px 18px; }
+.comp-wait .hatched { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.comp-wait .comp-machine { margin-left: auto; }
+.comp-reading { padding-block: 10px; }
+.comp-reading:first-child { padding-top: 0; }
+.comp-reading:last-child { padding-bottom: 0; }
 .comp-symbol { width: 28px; height: 28px; display: inline-grid; flex: none; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--color-sky) 10%, transparent); color: var(--color-sky); }
 .comp-symbol svg { width: 20px; height: 20px; }
-.comp-row { min-height: 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(6em,112px) minmax(4em,101px) minmax(4em,auto); gap: 12px; align-items: center; padding: 17px 19px; }
 .comp-divided > * + * { border-top: 1px solid var(--comp-edge); }
+.comp-task-list { display: grid; gap: 10px; }
+.comp-work { position: relative; display: grid; gap: 6px; padding: 12px 14px; }
+.comp-attention { padding-left: 19px; overflow: hidden; }
+.comp-attention::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 5px;
+  background: repeating-linear-gradient(-45deg, var(--color-amber) 0 2px, transparent 2px 5px);
+}
+.comp-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: var(--color-sub); font-size: 0.8125rem; }
+.comp-meta > :last-child:not(:first-child) { margin-left: auto; }
+.comp-meta svg { width: 16px; height: 16px; flex: none; }
 .comp-workname { font-size: 0.9375rem; font-weight: 580; }
+.comp-work .comp-workname { font-size: 1rem; }
 .comp-ref { margin-left: 6px; color: var(--color-sub); font: 0.8125rem/1.5 var(--font-mono); white-space: nowrap; }
 .comp-machine, .comp-role { font-size: 0.8125rem; gap: 7px; }
 .comp-machine { color: var(--color-sub); }
 .comp-time { color: var(--color-sub); font: 0.8125rem var(--font-mono); text-align: right; }
-.comp-wait { display: flex; align-items: center; gap: 12px; padding: 15px 18px; }
-.comp-wait .hatched { width: 12px; height: 12px; border-radius: 3px; flex: none; }
-.comp-wait .comp-machine { margin-left: auto; }
 .comp-card-link { display: flex; justify-content: space-between; align-items: center; gap: 9px; padding: 17px 19px; min-height: 52px; border-radius: 14px 14px 0 0; }
 .comp-card-link > svg { color: var(--color-dim); }
 .comp-sidebody { padding: 0 19px 18px; }
-.comp-reading { padding-block: 10px; }
-.comp-reading:first-child { padding-top: 0; }
-.comp-reading:last-child { padding-bottom: 0; }
 .companion .comp-question { color: var(--color-ink); font-size: 1rem; line-height: 1.45; font-weight: 570; letter-spacing: -.01em; margin: 6px 0 12px; }
 .comp-source { display: flex; align-items: baseline; gap: 7px; margin-top: 6px; font-size: 0.75rem; }
+.comp-work .comp-question { margin: 0; }
+.comp-work .comp-source { margin-top: 0; }
 .comp-source svg { align-self: center; width: 15px; height: 15px; }
 .comp-pools, .comp-pool { display: grid; gap: 8px; }
 .comp-pool + .comp-pool { margin-top: 8px; }
@@ -119,11 +137,11 @@ html:has(.companion) { scrollbar-gutter: auto; }
   .comp-upper a { padding-inline: 10px; font-size: 0.8125rem; }
   .comp-main { padding: 26px 22px; }
   .comp-grid { gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 284px); }
+  .comp-sidebody { padding: 0 16px 17px; }
+  .comp-card-link { padding: 16px; }
   .comp-row { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 15px; padding: 15px 18px; }
   .comp-role { justify-self: end; }
   .comp-row .comp-machine { grid-row: 2; }
-  .comp-sidebody { padding: 0 16px 17px; }
-  .comp-card-link { padding: 16px; }
 }
 @media (max-width: 800px) {
   .comp-bar { gap: 8px; }
@@ -134,28 +152,45 @@ html:has(.companion) { scrollbar-gutter: auto; }
   .comp-brand { font-size: 1.0625rem; }
 }
 @media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
-  .comp-bar { min-height: 52px; padding-inline: 15px; }
-  .comp-upper { display: none; }
-  .comp-bottom { display: flex; flex: none; gap: 0; background: var(--color-surface); border-top: 1px solid var(--comp-edge); padding-bottom: env(safe-area-inset-bottom); }
-  .comp-bottom a { flex: 1; flex-direction: column; min-height: 62px; padding: 5px 1px; font-size: 0.6875rem; gap: 4px; }
-  .comp-bottom svg { width: 21px; height: 21px; }
-  .comp-bottom .comp-badge { position: absolute; left: calc(50% + 7px); top: 4px; }
-  .comp-bottom [aria-current="page"]::after { top: 0; bottom: auto; }
-  .comp-status { font-size: 0.75rem; }
-  .comp-main { padding: 22px 15px 26px; }
-  .comp-heading { align-items: center; }
-  .companion h1 { font-size: 1.5625rem; }
-  .comp-filter { min-width: 0; padding-inline: 6px; font-size: 0.75rem; }
-  .comp-count { font-size: 0.9375rem; padding: 1px 6px; }
+  .companion { --comp-edge: rgb(210 226 245 / 11%); font-family: system-ui, sans-serif; }
+  .comp-header { display: none; }
+  .comp-heading { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .comp-title-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+  .comp-phone-status { display: block; }
+  .comp-bottom {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: none; gap: 2px; background: var(--color-surface);
+    border-top: 1px solid var(--comp-edge); padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
+  }
+  .comp-bottom a { flex-direction: column; min-height: 50px; padding: 4px 1px; border-radius: 12px; font-size: 0.75rem; gap: 3px; }
+  .comp-bottom svg { width: 22px; height: 22px; }
+  .comp-bottom .comp-badge {
+    position: absolute; left: 13px; top: -5px; min-width: 18px; padding: 0 5px; border-radius: 9px;
+    background: var(--color-amber); color: #1c1204; font-size: 0.6875rem; line-height: 18px;
+    box-shadow: 0 0 0 2px var(--color-surface);
+  }
+  .comp-bottom [aria-current="page"]::after { content: none; }
+  .comp-status {
+    padding-inline: 12px; min-height: 44px; border: 1px solid var(--comp-edge); border-radius: 999px;
+    background: var(--color-surface); color: var(--color-sub); font-weight: 600;
+  }
+  .comp-main { min-height: 0; overscroll-behavior: contain; padding: 10px 16px 28px; }
+  .companion h1 { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.025em; }
+  .comp-filters { display: flex; gap: 8px; overflow-x: auto; padding: 3px 16px; margin-inline: -16px; scrollbar-width: thin; }
+  .comp-filters a {
+    display: inline-flex; flex: none; align-items: center; min-height: 44px; min-width: 44px; padding-inline: 14px;
+    border: 1px solid var(--comp-edge); border-radius: 999px; background: var(--color-surface); color: var(--color-sub);
+    max-width: 90%; font-weight: 550;
+  }
+  .comp-chip-count { margin-inline-start: 6px; color: var(--color-dim); font: 600 0.75rem var(--font-mono); }
+  .comp-filters [aria-current="true"] .comp-chip-count { color: var(--color-amber); }
+  .comp-group > h2 > .comp-card-link { padding-inline: 0; border-radius: 8px; min-height: 44px; }
+  .comp-filters a[aria-current="true"] { background: var(--color-elev); border-color: var(--color-control); color: var(--color-ink); }
+  .comp-count { font-size: 0.875rem; padding: 1px 6px; }
+  .comp-card { border-radius: 16px; }
   .comp-side { grid-template-columns: minmax(0, 1fr); }
   .comp-column { gap: 16px; }
-  .comp-row { padding: 13px 14px; gap: 7px 9px; min-height: 76px; }
-  .comp-workname { font-size: 0.875rem; }
   .comp-ref { margin-left: 4px; font-size: 0.75rem; }
   .comp-machine, .comp-role, .comp-time { font-size: 0.75rem; }
-  .comp-cap { padding: 12px 14px; }
-  .comp-cap h2, .comp-notice h2 { font-size: 0.9375rem; }
-  .comp-wait { padding: 14px; gap: 9px; flex-wrap: wrap; }
   .comp-group, .comp-health { gap: 9px; }
   .comp-pad, .comp-plan, .comp-notice { padding: 16px; }
   .comp-notice { gap: 10px; }
@@ -167,5 +202,4 @@ html:has(.companion) { scrollbar-gutter: auto; }
 @media (max-width: 365px) {
   .comp-health { display: grid; gap: 4px; }
   .comp-computer + .comp-computer { border: 0; padding-left: 0; }
-  .comp-workname { font-size: 0.8125rem; }
 }

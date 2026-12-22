@@ -6,12 +6,13 @@ import { useConnection, useIsConnected, useNow, useOverview, useProjects, useRec
 import { linkTo, type Path, useIsPhone, useParameters, usePath } from "../frame/index.ts";
 import { clockTime, Icon, shortDuration } from "../ui/index.ts";
 import { companionActivity } from "./activity.ts";
-import { Blank, FEEDS, FEED_NAV, FeedEmpty, FeedHeading, Jump, Notice, Questions, Quota, ReadOnly, SourceTime } from "./cards.tsx";
+import { Blank, FEEDS, FEED_NAV, FeedEmpty, FeedHeading, Jump, Notice, PhoneQuestions, Questions, Quota, ReadOnly, SourceTime } from "./cards.tsx";
 
 import "./styles.css";
 
 const RUNNING = { path: "/companion", name: "Running", icon: "pulse" } as const;
 const NAV = [RUNNING, ...Object.values(FEED_NAV)];
+const PHONE_NAV = [FEED_NAV.questions, RUNNING, FEED_NAV.plans, FEED_NAV.quota];
 const HEALTH = "/companion/receiver";
 
 const ROLE = {
@@ -54,14 +55,16 @@ export function Companion() {
   const unavailableSelection = ready && project !== null && !overview.data.projects.some(row => row.id === project);
   const snapshots = ready ? workspace?.snapshots ?? [] : [];
   const plans = ready ? summaries.filter(row => chosen.some(one => one.id === row.project.id)) : [];
-  const questions = snapshots.flatMap(snapshot => {
-    if (snapshot.kind !== "questions") return [];
+  const questionReports = snapshots.filter(row => row.kind === "questions");
+  const questions = questionReports.flatMap(snapshot => {
     const owner = chosen.find(row => row.id === snapshot.project);
     return owner === undefined ? [] : [{ snapshot, name: owner.name }];
   });
   const quota = snapshots.filter(row => row.kind === "quota");
   const questionCount = questions.reduce((total, row) => total + row.snapshot.questions.length, 0);
-  const badge = activity.complete ? questionCount : undefined;
+  const badge = activity.complete && questions.length > 0 ? questionCount : undefined;
+  const QuestionCards = compact ? PhoneQuestions : Questions;
+  const phoneProjects = [{ id: null, name: "All projects" }, ...listed];
   const prioritize = compact && !allActivity.current && questionCount > 0;
   const offFeeds = FEEDS.filter(feed => workspace?.availability[feed] === "off"
     && (feed !== "plans" || plans.every(row => row.source === null)));
@@ -75,18 +78,43 @@ export function Companion() {
         : connection === "connecting" || connection === "reconnecting" ? "Connecting to receiver" : "Receiver unavailable";
   const title = view === HEALTH ? "Receiver" : NAV.find(tab => tab.path === view)?.name ?? "Running";
   const projectPicker = ready && !allOff && !unavailableSelection && (view === RUNNING.path && (activity.current || project !== null)
-    || view === FEED_NAV.plans.path && (plans.some(row => row.source !== null) || project !== null));
+    || view === FEED_NAV.plans.path && (plans.some(row => row.source !== null) || project !== null)
+    || view === FEED_NAV.questions.path && listed.length > 0);
+  const chipCount = (id: string | null) => {
+    if (view === RUNNING.path) {
+      const group = allActivity.groups.find(row => row.project.id === id);
+      return id === null ? allActivity.count : group?.complete ? group.tasks.length : null;
+    }
+    if (view === FEED_NAV.plans.path) {
+      const rows = summaries.filter(row => id === null ? listed.some(project => project.id === row.project.id) : row.project.id === id);
+      if (rows.length > 0 && rows.every(row => row.status === "available")) {
+        return rows.reduce((count, row) => count + row.plans.length, 0);
+      }
+    }
+    if (view === FEED_NAV.questions.path) {
+      const complete = id === null ? allActivity.complete : allActivity.groups.some(row => row.project.id === id && row.complete);
+      const reports = id === null ? questionReports : questionReports.filter(row => row.project === id);
+      if (complete && reports.length > 0) return reports.reduce((count, row) => count + row.questions.length, 0);
+    }
+    return null;
+  };
   const subtitles: Partial<Record<Path, string>> = {
     "/companion/plans": "Shared plan keys, slice IDs and states.",
-    "/companion/needs-you": "Questions shared by your computers.",
+    ...(compact ? {} : { "/companion/needs-you": "Questions shared by your computers." }),
     "/companion/quota": "Shared allowances and their observation times.",
     "/companion/receiver": "Private connection · Paired viewer",
   };
 
+  const receiverLink = <Link className="comp-status" aria-current={view === HEALTH ? "page" : undefined}
+    to={linkTo(HEALTH, { project })}>
+    <span className={`comp-dot ${connected ? "text-mint" : compact ? "text-amber" : "text-rose"}`} aria-hidden="true" />{status}{compact ? null : <Icon name="forward" />}
+  </Link>;
+
   const nav = (compactNav: boolean) => <nav className={compactNav ? "comp-bottom" : "comp-upper"} aria-label="Workspace">
-    {NAV.map(tab => <Link key={tab.path} aria-current={tab.path === view ? "page" : undefined} to={linkTo(tab.path, { project })}>
-      <Icon name={tab.icon} />{tab.name}
-      {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={`${String(badge)} shared ${badge === 1 ? "question" : "questions"}`}>{badge}</span> : null}
+    {(compactNav ? PHONE_NAV : NAV).map(tab => <Link key={tab.path} aria-current={tab.path === view ? "page" : undefined} to={linkTo(tab.path, { project })}>
+      <span className="comp-tab-icon"><Icon name={tab.icon} />
+        {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={`${String(badge)} shared ${badge === 1 ? "question" : "questions"}`}>{badge}</span> : null}
+      </span>{tab.name}
     </Link>)}
   </nav>;
 
@@ -114,15 +142,15 @@ export function Companion() {
       <div className="comp-column">
         {!activity.current ? <Notice icon={activity.off ? "lock" : "offline"} title={activity.off ? "Activity sharing is off" : "Current activity unknown"}>
           {activity.off ? "No activity is shared for this selection." : "No sources are reporting current activity for this selection. The receiver is online."}
-        </Notice> : <Running activity={activity} now={now} />}
-        {prioritize ? <Questions reports={questions.filter(row => row.snapshot.questions.length > 0)} project={project} now={now} overview /> : null}
+        </Notice> : <Running activity={activity} now={now} compact={compact} />}
+        {prioritize ? <QuestionCards reports={questions.filter(row => row.snapshot.questions.length > 0)} project={project} now={now} overview /> : null}
         {!activity.current && plans.some(row => row.saved && row.plans.length > 0) ? <section className="comp-group">
           <div className="comp-between"><h2 className="label">Last known plans</h2><Jump to="/companion/plans" project={project}>View all slices</Jump></div>
           <PlanCards rows={plans.filter(row => row.saved)} now={now} overview />
         </section> : null}
       </div>
       <aside className="comp-side" aria-label="Workspace overview">
-        {!prioritize && questions.length > 0 ? <Questions reports={questions} project={project} now={now} overview {...(badge === undefined ? {} : { badge })} /> : null}
+        {!prioritize && questions.length > 0 ? <QuestionCards reports={questions} project={project} now={now} overview {...(badge === undefined ? {} : { badge })} /> : null}
         {!prioritize && questions.length === 0 && workspace?.availability.questions === "unknown" ? <section className="comp-card">
           <FeedHeading feed="questions" project={project} />
           <p className="comp-sidebody">No unexpired question snapshot is available. Current questions are unknown.</p>
@@ -152,7 +180,7 @@ export function Companion() {
     body = questions.length === 0 ? <FeedEmpty feed="questions" workspace={workspace} project={project} />
       : <div className="comp-grid"><div className="comp-column">
         {!activity.current && questionCount > 0 ? <Notice title="Last known questions">These questions may already have been answered.</Notice> : null}
-        <Questions reports={questions} project={project} now={now} />
+        <QuestionCards reports={questions} project={project} now={now} {...(badge === undefined ? {} : { badge })} />
       </div><ReadOnly project={project}>Only shared questions appear here. A wait for CI or approval alone does not create a question.</ReadOnly></div>;
   } else {
     body = quota.length === 0 ? <FeedEmpty feed="quota" workspace={workspace} project={project} />
@@ -172,21 +200,31 @@ export function Companion() {
         </svg>Upshot
       </Link>
       {nav(false)}
-      <Link className="comp-status" aria-current={view === HEALTH ? "page" : undefined} to={linkTo(HEALTH, { project })}>
-        <span className={`comp-dot ${connected ? "text-mint" : "text-rose"}`} aria-hidden="true" />{status}<Icon name="forward" />
-      </Link>
+      {receiverLink}
     </div></header>
     <main className="comp-main" ref={main}>
       <div className="comp-heading">
-        <div className="comp-line"><h1 id="companion-title" tabIndex={-1} ref={heading}>{title}</h1>
+        <div className="comp-title-row"><div className="comp-line"><h1 id="companion-title" tabIndex={-1} ref={heading}>{title}</h1>
           {view === RUNNING.path && activity.count !== null ? <span className="comp-count" aria-label={`${String(activity.count)} running`}>{activity.count}</span> : null}</div>
-        {projectPicker ? <select className="comp-filter" aria-label="Filter by project" value={project ?? ""}
-          onChange={event => { void navigate(linkTo(view, { project: event.target.value || null })); }}>
-          <option value="">All projects</option>{listed.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-        </select> : null}
+          <div className="comp-phone-status">{receiverLink}</div>
+        </div>
+        {projectPicker ? compact
+          ? <div className="comp-filters" role="group" aria-label="Filter by project">
+            {phoneProjects.map(row => {
+              const count = chipCount(row.id);
+              return <Link key={row.id ?? "all"} to={linkTo(view, { project: row.id })}
+                aria-current={project === row.id ? "true" : undefined}>{row.name}
+                {count === null ? null : <span className="comp-chip-count">{count}</span>}
+              </Link>;
+            })}
+          </div>
+          : <select className="comp-filter" aria-label="Filter by project" value={project ?? ""}
+            onChange={event => { void navigate(linkTo(view, { project: event.target.value || null })); }}>
+            <option value="">All projects</option>{listed.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </select> : null}
         {ready && !allOff && !unavailableSelection ? view === RUNNING.path
           ? <SourceSummary sources={activity.sources} now={now} current={activity.current} />
-          : <p className="comp-subtitle">{subtitles[view]}</p> : null}
+          : subtitles[view] === undefined ? null : <p className="comp-subtitle">{subtitles[view]}</p> : null}
       </div>
       {body}
       <footer className="comp-footer"><span className="comp-line"><Icon name="lock" />Paired viewer · Read only</span>
@@ -228,20 +266,26 @@ function SourceSummary({ sources, now, current }: { sources: Activity["sources"]
   </div>;
 }
 
-function Running({ activity, now }: { activity: Activity; now: number }) {
+function Running({ activity, now, compact }: { activity: Activity; now: number; compact: boolean }) {
   const waits = activity.groups.flatMap(row => row.waits.map(wait => ({ project: row.project, wait })));
   const tasks = activity.groups.filter(row => row.tasks.length > 0);
   return <>
     {!activity.complete ? <Notice title="Activity coverage is partial">The receiver shows verified reports. Some work may be missing.</Notice> : null}
     {tasks.length === 0 ? <Blank icon="pulse" title={activity.complete ? "Nothing is running" : "No running tasks were verified"}>Explicit waits appear separately.</Blank> : null}
-    {tasks.map(row => <section key={row.project.id} className="comp-card">
+    {compact ? <PhoneRunning tasks={tasks} complete={activity.complete} now={now} /> : tasks.map(row => <section key={row.project.id} className="comp-card">
       <div className="comp-cap"><ProjectTitle project={row.project} />
         {row.complete ? <span className="comp-small">{row.tasks.length} running</span> : null}</div>
       <ul className="comp-divided">{row.tasks.map(task => <WorkRow key={task.id} task={task} now={now} />)}</ul>
     </section>)}
     {waits.length > 0 ? <section className="comp-group">
       <h2 className="label">Waiting{activity.complete ? ` · ${String(waits.length)}` : ""}</h2>
-      {waits.map(({ project, wait }) => <div className="comp-card comp-wait" key={`${project.id}/${wait.id}`}>
+      {compact ? waits.map(({ project, wait }) => <div className="comp-card comp-work comp-attention" key={`${project.id}/${wait.id}`}>
+        <div className="comp-meta"><bdi>{project.name}</bdi><span className="comp-time">{reportAge(wait.at, now)}</span></div>
+        <b className="comp-workname"><Reference value={wait.sliceRef} /></b>
+        <div className="comp-meta"><span className="comp-line comp-role text-amber"><Icon name="clock" />{WAIT[wait.state]}</span>
+          <Machine name={wait.machine} /></div>
+      </div>)
+        : waits.map(({ project, wait }) => <div className="comp-card comp-wait" key={`${project.id}/${wait.id}`}>
         <span className="hatched" aria-hidden="true" /><div><b><bdi>{project.name}</bdi> · <Reference value={wait.sliceRef} /></b>
           <p className="comp-small text-amber">{WAIT[wait.state]}</p></div>
         <Machine name={wait.machine} />
@@ -250,9 +294,43 @@ function Running({ activity, now }: { activity: Activity; now: number }) {
   </>;
 }
 
+function PhoneRunning({ tasks, complete, now }: { tasks: Activity["groups"]; complete: boolean; now: number }) {
+  const rows = tasks.flatMap(row => row.tasks.map(task => ({ project: row.project, task })));
+  const sections = [
+    { label: "Quiet too long", rows: rows.filter(row => row.task.quietSince !== null) },
+    { label: "Running", rows: rows.filter(row => row.task.quietSince === null) },
+  ];
+  return sections.filter(section => section.rows.length > 0).map(section => <section className="comp-group" key={section.label}>
+    <h2 className="label">{section.label}{complete ? ` · ${String(section.rows.length)}` : ""}</h2>
+    <ul className="comp-task-list" aria-label={section.label === "Running" ? "Running tasks" : "Quiet tasks"}>
+      {section.rows.map(({ project, task }) => <WorkCard key={`${project.id}/${task.id}`} project={project.name} task={task} now={now} />)}
+    </ul>
+  </section>);
+}
+
 function Reference({ value }: { value: string }) {
   const split = value.lastIndexOf("/");
   return split < 0 ? <bdi>{value}</bdi> : <><bdi>{value.slice(0, split)}</bdi><span className="comp-ref">#{value.slice(split + 1)}</span></>;
+}
+
+function reportAge(at: number, now: number) {
+  return now - at < 60_000 ? "<1m ago" : `${shortDuration(now - at)} ago`;
+}
+
+function WorkCard({ project, task, now }: { project: string; task: Task; now: number }) {
+  const role = ROLE[task.role];
+  const machine = taskMachineLabel(task);
+  const quiet = task.quietSince === null ? null : Date.parse(task.quietSince);
+  return <li className={`comp-card comp-work${quiet === null ? "" : " comp-attention"}`}>
+    <div className="comp-meta">
+      <span className="comp-line"><Icon name={role.icon} className={role.color} /><bdi>{project}</bdi></span>
+      {task.sliceRef === null ? null : <span className={`comp-role ${role.color}`}>{role.name}</span>}
+      <span className={`comp-time${quiet === null ? "" : " text-amber"}`}>{task.startedAt === null ? "Start unknown" : reportAge(Date.parse(task.startedAt), now)}</span>
+    </div>
+    <b className="comp-workname">{task.sliceRef === null ? role.name : <Reference value={task.sliceRef} />}</b>
+    {machine === null ? <span className="comp-machine">Machine unknown</span> : <Machine name={machine} />}
+    {quiet === null ? null : <p className="comp-small text-amber">Last checkpoint {reportAge(quiet, now)}</p>}
+  </li>;
 }
 
 function WorkRow({ task, now }: { task: Task; now: number }) {

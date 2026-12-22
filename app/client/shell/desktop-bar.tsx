@@ -14,7 +14,7 @@ import { ReceiverPlanPicker } from "./receiver-plans.tsx";
 const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/graph", "Graph"], ["/timeline", "Timeline"]] as const satisfies readonly (readonly [Path, string])[];
 
 /** The one bar of a wide page. A narrower one leaves out words, and then it wraps. The connection's panel has the whole version. */
-export function DesktopBar({ hasCompanion }: { hasCompanion: boolean }) {
+export function DesktopBar() {
   const path = usePath();
   const server = useServer();
   // A tab shows the same plan, slice and filter in another way. What else a screen selects is its own, so another screen's tab drops it.
@@ -50,7 +50,6 @@ export function DesktopBar({ hasCompanion }: { hasCompanion: boolean }) {
           <Tab isCurrent={path === "/needs-you"} to={viewerLink("/needs-you")}>Needs you</Tab>
           <Tab isCurrent={path === "/running"} to={viewerLink("/running")}>Running</Tab>
           <Tab isCurrent={path === "/quota"} to={viewerLink("/quota")}>Quota</Tab>
-          {hasCompanion ? <Tab isCurrent={false} to={viewerLink("/companion")}>Companion</Tab> : null}
         </> : <><NeedsYouLink isCurrent={path === "/needs-you"} /><Running /><Capacity /></>}
         <ConnectionButton />
         <Link aria-current={path === "/insights" ? "page" : undefined} aria-label="Insights" className={iconButtonClass} title="Insights" to={PAGE.isReceiver ? viewerLink("/insights") : "/insights"}><Icon name="insights" /></Link>
