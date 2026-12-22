@@ -20,6 +20,7 @@ export interface DemoTask {
 }
 
 export interface DemoSlice {
+  id?: string;
   title: string;
   state: "merged" | "active" | "authorized" | "proposed";
   /** When work on it began, and when it merged. */
@@ -28,7 +29,7 @@ export interface DemoSlice {
   pr?: number;
   tasks?: readonly DemoTask[];
   reports?: readonly [Minutes, SliceReport["state"]][];
-  dependsOn?: readonly number[];
+  dependsOn?: readonly (number | string)[];
   merge?: "on green" | "after testing";
   text?: string;
   done?: readonly string[];
@@ -66,7 +67,7 @@ function sliceText(slice: DemoSlice, index: number): string[] {
     ...(dependsOn.length === 0 ? [] : [`- **Depends on:** ${dependsOn.map((id) => `Slice ${String(id)}`).join(", ")}`]),
   ];
   return [
-    `### Slice ${String(index + 1)}: ${title}`, fields.join("\n"), text,
+    `### Slice ${slice.id ?? String(index + 1)}: ${title}`, fields.join("\n"), text,
     ...(done.length === 0 ? [] : ["#### Done when", done.map((item) => `- ${item}`).join("\n")]),
   ];
 }

@@ -1,8 +1,9 @@
 # Privacy policy
 
 Last changed: December 22, 2026 (UTC), for receiver access revalidation,
-independent grant retries, verified subagent counts, local chat marker reconciliation,
-shared Dashboard views and recorded work in the Dashboard Timeline,
+independent grant retries, verified subagent counts, synthetic plan restoration
+previews, local chat marker reconciliation, shared Dashboard views and recorded
+work in the Dashboard Timeline,
 local Timeline history publication,
 the desktop live Timeline, private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
@@ -468,6 +469,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   demo. Its loopback `/demo` entry issues a short-lived ticket for those
   fixtures. The example opens no pairing store, starts no device listener,
   and skips the receiver's private network setup.
+  The plan restoration examples add invented slice details, checks and
+  counts of running subagents to the receiver demo.
 - **Quota.** Off for each provider until you turn it on, with
   `upshot dashboard quota enable <provider>` or in the dashboard's settings, under
   Providers. Upshot then runs the provider's own program on your PC and reads the limits that it

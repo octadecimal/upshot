@@ -45,7 +45,7 @@ export function demoProject({ number, name, now, plans, worktreePlans = [], sess
   const id = idOf(number);
   const index = indexText(plans);
   const set = reader.set(index, plans.map(fileOf));
-  const described = new Map<string, DemoSlice>(plans.flatMap((plan) => plan.slices.map((slice, position) => [`${plan.name}/${String(position + 1)}`, slice] as const)));
+  const described = new Map<string, DemoSlice>(plans.flatMap((plan) => plan.slices.map((slice, position) => [`${plan.name}/${slice.id ?? String(position + 1)}`, slice] as const)));
 
   const slices = set.slices.map((slice): Slice => {
     const { from, to, pr, state } = described.get(slice.ref) ?? {};

@@ -4,10 +4,11 @@ import { Link } from "react-router";
 import type { Slice } from "../../shared/project.ts";
 import { linkTo, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
+import { EvidenceDetails, gitHubLink } from "./evidence.tsx";
 import { dependencyGraph } from "./graph.ts";
 import { StatusTag } from "./marks.tsx";
 import { SliceLink, useLinkHere, useSearch } from "./place.tsx";
-import { SharedSliceDetail } from "./shared-slice.tsx";
+import { SharedSliceActions, SharedSliceDetail, SliceActivity } from "./shared-slice.tsx";
 import type { View } from "./workspace.tsx";
 
 const link = "font-semibold text-mint underline underline-offset-2 phone:inline-flex phone:min-h-11 phone:items-center";
@@ -15,18 +16,22 @@ const link = "font-semibold text-mint underline underline-offset-2 phone:inline-
 interface CardProps {
   slice: Slice;
   view: View;
+  standalone?: boolean;
   /** Whether the view beside the card shows this slice too. */
   isShown: boolean;
 }
 
 /** Everything that its plan says about one slice, with links to the slices around it. */
-export function SliceCard({ slice, view, isShown }: CardProps) {
+export function SliceCard({ slice, view, isShown, standalone = false }: CardProps) {
   const isPhone = useIsPhone();
-  if (PAGE.isReceiver) return <SharedSliceDetail owner={view.project} slice={slice} showHeading={!isPhone} />;
-  return <LocalSliceCard slice={slice} view={view} isShown={isShown} />;
+  if (!view.hasPlanDetails) return <SharedSliceDetail owner={view.project} slice={slice} showHeading={!isPhone}>
+    {isShown ? null : <Hidden slice={slice} view={view} />}
+    <EvidenceDetails evidence={view.evidence?.get(slice.ref)} />
+  </SharedSliceDetail>;
+  return <DetailedSliceCard slice={slice} view={view} isShown={isShown} standalone={standalone} />;
 }
 
-function LocalSliceCard({ slice, view, isShown }: CardProps) {
+function DetailedSliceCard({ slice, view, isShown, standalone = false }: CardProps) {
   const { project } = view;
   const { ref, title, plan, summary, state, ready, authorizedOn, gates, merge, dependsOn, prs } = slice;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -49,12 +54,12 @@ function LocalSliceCard({ slice, view, isShown }: CardProps) {
       <header>
         <p className="font-mono text-xs text-dim phone:hidden">{ref}</p>
         <h2 ref={heading} className="mt-0.5 text-base/snug font-semibold" tabIndex={-1}>{title}</h2>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1"><StatusTag project={project} slice={slice} /><span className="text-sub">{project.plans.find(({ name }) => name === plan)?.title ?? plan}</span></p>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1"><StatusTag project={project} slice={slice} knowsReadiness={view.knowsReadiness} /><span className="text-sub">{project.plans.find(({ name }) => name === plan)?.title ?? plan}</span></p>
       </header>
       {isShown ? null : <Hidden slice={slice} view={view} />}
       {summary === "" ? null : <p className="whitespace-pre-line">{summary}</p>}
       <dl className="divide-y divide-hair border-y border-hair">
-        {state === "authorized" ? <Fact name="Readiness">{ready ? "Ready to build" : "Blocked by what it depends on"}</Fact> : null}
+        {state === "authorized" && view.knowsReadiness ? <Fact name="Readiness">{ready ? "Ready to build" : "Blocked by what it depends on"}</Fact> : null}
         {authorizedOn === null ? null : <Fact name="Authorized">{authorizedOn}</Fact>}
         {gates === null ? null : <Fact name="Gates">{gates}</Fact>}
         {merge === null ? null : <Fact name="Merge">{merge === "on green" ? "When its checks pass" : "After you test it"}</Fact>}
@@ -75,11 +80,13 @@ function LocalSliceCard({ slice, view, isShown }: CardProps) {
         </Fact>
         <Fact name="Needed by">{neededBy.length === 0 ? "Nothing" : <Lines>{neededBy.map((one) => <span key={one.ref}>{to(one.ref)}</span>)}</Lines>}</Fact>
       </dl>
-      <p className="flex flex-wrap gap-x-4 gap-y-1">
+      <SliceActivity owner={project} slice={slice} />
+      <EvidenceDetails evidence={view.evidence?.get(ref)} />
+      {PAGE.isReceiver ? <SharedSliceActions owner={project.id} slice={slice} standalone={standalone} /> : <p className="flex flex-wrap gap-x-4 gap-y-1">
         <Link className={link} to={linkTo("/slice", { project: project.id, slice: ref })}>Phases and tasks</Link>
         <Link className={link} to={linkTo("/plan", { project: project.id, plan, slice: ref })}>Read it in the plan</Link>
         {section === null ? null : <a className={link} href={section} rel="noopener noreferrer" target="_blank">On GitHub</a>}
-      </p>
+      </p>}
     </article>
   );
 }
@@ -95,13 +102,6 @@ function Lines({ children }: { children: readonly ReactNode[] }) {
 function PullRequest({ number, url }: { number: number; url: string | null }) {
   const name = `PR #${String(number)}`;
   return <span>{url === null ? name : <a className={link} href={url} rel="noopener noreferrer" target="_blank">{name}</a>}</span>;
-}
-
-/** An address in a project's data is only a link when it leads to GitHub. */
-function gitHubLink(address: string | null): string | null {
-  if (address === null || !URL.canParse(address)) return null;
-  const { origin, username, password, href } = new URL(address);
-  return origin === "https://github.com" && username === "" && password === "" ? href : null;
 }
 
 /** Says why the slice is only in the card, and shows it in the view. */

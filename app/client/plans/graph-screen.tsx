@@ -1,26 +1,25 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
 import type { Slice } from "../../shared/project.ts";
-import { useParameters } from "../frame/index.ts";
-import { PAGE } from "../page/index.ts";
 import { Button, EmptyState, Icon, Notice } from "../ui/index.ts";
+import { CheckBadge } from "./evidence.tsx";
 import { type DependencyGraph, dependencyChain, dependencyGraph, type Edge, nextInGraph } from "./graph.ts";
 import { plural, StatusTag } from "./marks.tsx";
 import { List } from "./list.tsx";
-import { SliceLink, useChange } from "./place.tsx";
-import { searchOf, slicesOf } from "./slices.ts";
+import { SliceLink, useChange, useSelectedSlice } from "./place.tsx";
+import { filterSlices, planProgress, searchOf, slicesOf } from "./slices.ts";
 import { type View, Workspace } from "./workspace.tsx";
 
 /** Which slices wait on which. */
 export function GraphScreen() {
-  if (PAGE.isReceiver) return <Workspace shownIn={view => slicesOf(view.project, view.plan)} title="Graph">{view => <>
+  return <Workspace shownIn={shownInGraph} title="Graph">{view => view.hasPlanDetails ? <Graph {...view} /> : <>
     <Notice icon="document" level={2} title="Dependency edges are unavailable">Read the dependency graph on the source PC.</Notice>
     <List {...view} />
   </>}</Workspace>;
-  return <Workspace shownIn={shownInGraph} title="Graph">{(view) => <Graph {...view} />}</Workspace>;
 }
 
 function shownInGraph(view: View): Slice[] {
+  if (!view.hasPlanDetails) return filterSlices(view.project, view).slices;
   const { columns, independent } = dependencyGraph(view.project, view);
   const refs = new Set([...columns.flat(), ...independent]);
   return slicesOf(view.project, view.plan).filter(({ ref }) => refs.has(ref));
@@ -31,7 +30,7 @@ type Relation = "chosen" | "before" | "after" | "match" | "apart" | null;
 
 function Graph(view: View) {
   const { project, plan, showsMerged, query } = view;
-  const { slice: chosen } = useParameters();
+  const chosen = useSelectedSlice();
   const change = useChange();
   const graph = dependencyGraph(project, view);
   const { columns, independent, edges, cycles, hiddenPlans } = graph;
@@ -51,17 +50,19 @@ function Graph(view: View) {
   const chain = chosen !== null && columns.some((column) => column.includes(chosen)) ? dependencyChain(edges, chosen) : null;
   const relationOf = (ref: string): Relation => {
     if (ref === chosen) return "chosen";
+    if (isSearching && found.has(ref)) return "match";
     if (chain !== null) return chain.before.has(ref) ? "before" : chain.after.has(ref) ? "after" : "apart";
-    if (!isSearching) return null;
-    return found.has(ref) ? "match" : "apart";
+    return isSearching ? "apart" : null;
   };
   const nodeOf = (ref: string) => slices.get(ref);
-  const scope = plan === null ? (showsMerged ? "All plans" : "All open plans") : project.plans.find(({ name }) => name === plan)?.title ?? plan;
+  const progress = plan === null ? undefined : planProgress(project).find(({ name }) => name === plan);
+  const scope = progress?.title ?? plan ?? (showsMerged ? "All plans" : "All open plans");
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-edge bg-surface p-3.5">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <p className="flex-1 text-sub" role="status">
           <b className="text-ink">{scope}</b>
+          {progress === undefined ? null : ` · ${String(progress.merged)}/${String(progress.total)} merged`}
           {hiddenPlans === 0 ? null : ` · ${plural(hiddenPlans, "finished plan")} hidden`}
           {isSearching ? ` · ${matches === 0 ? "No slice matches" : plural(matches, "match", "matches")}` : null}
         </p>
@@ -92,7 +93,7 @@ function Graph(view: View) {
 function Legend() {
   return (
     <p className="flex items-center gap-4 text-xs text-sub">
-      {([["Merged", "stroke-merged", undefined], ["Still waiting", "stroke-amber", "4 3"]] as const).map(([name, color, dashes]) => (
+      {([["Merged", "stroke-mint", undefined], ["Still waiting", "stroke-amber", "4 3"]] as const).map(([name, color, dashes]) => (
         <span key={name} className="inline-flex items-center gap-1.5">
           <svg aria-hidden="true" className={`h-2 w-6 stroke-[1.5] ${color}`} viewBox="0 0 24 8"><path d="M0 4h24" strokeDasharray={dashes} /></svg>{name}
         </span>
@@ -102,10 +103,11 @@ function Legend() {
 }
 
 /* The graph's measures, in rem, so that it grows with the text. */
-const WIDTH = 13;
-const HEIGHT = 7;
-const GAP_X = 3.25;
-const GAP_Y = 0.75;
+const WIDTH = 12.25;
+const HEIGHT = 5.625;
+const WAIT_HEIGHT = 7;
+const GAP_X = 3;
+const GAP_Y = 0.625;
 
 interface ColumnsProps {
   graph: DependencyGraph;
@@ -117,9 +119,11 @@ interface ColumnsProps {
 /** The linked slices. One Tab press reaches them, and the arrow keys then move between them. */
 function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
   const { columns, edges, external } = graph;
-  const { slice: chosen } = useParameters();
+  const height = external.size === 0 ? HEIGHT : WAIT_HEIGHT;
+  const chosen = useSelectedSlice();
   const refs = columns.flat();
   const [last, setLast] = useState<string | null>(null);
+  const keys = useId();
   const entry = [last, chosen].find((ref) => ref !== null && refs.includes(ref)) ?? refs[0];
   const area = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -138,20 +142,20 @@ function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
   };
   return (
     <div ref={area} className="max-h-[70dvh] overflow-auto overscroll-x-contain p-1" onKeyDown={move}>
-      <p className="sr-only" id="graph-keys">Left goes to what a slice waits for, and Right to what waits for it. Up and Down stay in the column. Enter shows the slice.</p>
+      <p className="sr-only" id={keys}>Left goes to what a slice waits for, and Right to what waits for it. Up and Down stay in the column. Enter shows the slice.</p>
       <div
-        aria-describedby="graph-keys"
+        aria-describedby={keys}
         aria-label="Dependency graph"
         className="relative grid w-max"
         role="group"
         style={{
           gridTemplateColumns: `repeat(${String(columns.length)}, ${String(WIDTH)}rem)`,
-          gridAutoRows: `${String(HEIGHT)}rem`,
+          gridAutoRows: `${String(height)}rem`,
           gap: `${String(GAP_Y)}rem ${String(GAP_X)}rem`,
           paddingRight: `${String(GAP_X)}rem`,
         }}
       >
-        <Links columns={columns} edges={edges} relationOf={relationOf} />
+        <Links columns={columns} edges={edges} rowHeight={height} relationOf={relationOf} />
         {columns.flatMap((column, x) => column.map((ref, y) => {
           const slice = nodeOf(ref);
           return slice === undefined ? null : (
@@ -170,17 +174,19 @@ function nodeIn(area: HTMLElement, ref: string): HTMLElement | undefined {
 }
 
 /** The links as lines. The list of words below the graph says the same. */
-function Links({ columns, edges, relationOf }: { columns: readonly string[][]; edges: readonly Edge[]; relationOf: ColumnsProps["relationOf"] }) {
-  const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, { x: x * (WIDTH + GAP_X), y: y * (HEIGHT + GAP_Y) + HEIGHT / 2 }] as const)));
+function Links({ columns, edges, rowHeight, relationOf }: {
+  columns: readonly string[][]; edges: readonly Edge[]; rowHeight: number; relationOf: ColumnsProps["relationOf"];
+}) {
+  const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, { x: x * (WIDTH + GAP_X), y: y * (rowHeight + GAP_Y) + rowHeight / 2 }] as const)));
   const width = columns.length * (WIDTH + GAP_X);
-  const height = Math.max(...columns.map(({ length }) => length)) * (HEIGHT + GAP_Y) - GAP_Y;
+  const height = Math.max(...columns.map(({ length }) => length)) * (rowHeight + GAP_Y) - GAP_Y;
   return (
     <svg aria-hidden="true" className="pointer-events-none absolute top-0 left-0" style={{ width: `${String(width)}rem`, height: `${String(height)}rem` }} viewBox={`0 0 ${String(width)} ${String(height)}`}>
       {edges.map(({ from, to, merged }) => {
         const [start, end] = [places.get(from), places.get(to)];
         if (start === undefined || end === undefined) return null;
         const isApart = relationOf(from) === "apart" || relationOf(to) === "apart";
-        const color = isApart ? "stroke-edge-strong text-edge-strong" : merged ? "stroke-merged text-merged" : "stroke-amber text-amber";
+        const color = isApart ? "stroke-edge-strong text-edge-strong" : merged ? "stroke-mint text-mint" : "stroke-amber text-amber";
         return (
           <g key={`${from} ${to}`} className={color} data-edge={`${from} ${to}`}>
             <path d={curve(start, end)} fill="none" strokeDasharray={merged ? undefined : "0.35 0.25"} strokeWidth={isApart ? 0.07 : 0.12} />
@@ -242,8 +248,11 @@ function Node({ slice, view, relation, external = [], tabIndex = 0, onFocus }: N
       onFocus={() => { onFocus?.(); }}
     >
       <span className="truncate font-mono text-xs text-dim">{slice.ref}</span>{" "}
-      <span className="line-clamp-2 text-compact/[1.35] font-medium">{slice.title}</span>{" "}
-      <span className="mt-auto flex items-center gap-2 overflow-hidden"><StatusTag project={view.project} slice={slice} /></span>
+      <span className="line-clamp-2 shrink-0 text-compact/[1.25] font-semibold wrap-anywhere">{slice.title}</span>{" "}
+      <span className="mt-auto flex flex-wrap items-center gap-1">
+        <StatusTag project={view.project} slice={slice} knowsReadiness={view.knowsReadiness} />
+        <CheckBadge compact evidence={view.evidence?.get(slice.ref)} />
+      </span>
       {external.length === 0 ? null : (
         <span className="truncate text-2xs text-sub">
           {" "}Also waits for {external.map(({ ref, merged }) => `${ref} (${merged ? "merged" : "waiting"})`).join(", ")}

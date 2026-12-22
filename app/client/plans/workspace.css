@@ -1,0 +1,26 @@
+/* Short plans use the workspace up to its gutter. Long plans still scroll normally. */
+html:has(.plan-workspace) {
+  scrollbar-gutter: auto;
+}
+
+.plan-workspace [data-plan-status] {
+  border-radius: 0.3rem;
+  padding: 0.125rem 0.35rem;
+  gap: 0.25rem;
+  background: var(--color-hover);
+}
+
+.plan-workspace [data-plan-status="merged"] {
+  color: var(--color-sky);
+  background: color-mix(in srgb, var(--color-sky) 14%, transparent);
+}
+
+.plan-workspace [data-plan-status="implementation"] {
+  color: var(--color-mint);
+  background: color-mix(in srgb, var(--color-mint) 13%, transparent);
+}
+
+.plan-workspace [data-plan-status="waiting"] {
+  color: var(--color-amber);
+  background: color-mix(in srgb, var(--color-amber) 14%, transparent);
+}
