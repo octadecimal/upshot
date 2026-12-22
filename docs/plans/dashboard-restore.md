@@ -333,14 +333,13 @@ expiry and revocation. Confirm no prompts or changes to work records.
 
 ### Slice 9: Alert a phone when work is blocked on you
 
-- **Status:** in progress
+- **Status:** merged in #371
 - **Merge:** on green
 - **Depends on:** Slice 7
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
-
-**Outcome** A paired phone can alert its owner as soon as Slice 7 confirms
-a live blocker, even with Companion closed, under Decisions 9 and 10.
+Paired viewers can enable alerts under Companion’s Receiver screen.
+The private receiver checks current grants and confirmed requests before
+delivery and again when a notification opens Needs you.
 
 **Changes for members** Turn on alerts once per device in Companion.
 Quiet hours are optional and off by default. Before opting in, see that
@@ -348,39 +347,12 @@ delivery uses the browser's external push service. Upshot stays private.
 Delivery may be delayed or missed and a sent alert cannot be recalled
 reliably.
 
-Use standard Web Push on the existing private HTTPS receiver.
+Rules:
 
-- Extend `/sw.js` registered by `app/client/page/index.ts`. Preserve the
-  offline shell and keep push disabled in receiver demo mode. Only a
-  deliberate tap on Enable alerts starts the browser's
-  [subscription flow](https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe).
-  Explain unavailable, denied, offline and expired subscriptions without
-  repeated prompts. Disabling alerts cancels delivery for that device.
-- Add only a paired device's own subscription and quiet-hours settings
-  route. Use an established Web Push library and record bundled licenses
-  in `app/build/packages.ts`. Keep signing keys and subscription secrets
-  private. Bound requests to supported HTTPS push service endpoints,
-  reject redirects and private destinations and add no incoming listener.
-  Send only a generic visible alert and an opaque action reference.
-  Exclude project, question and work details from payloads and logs.
-  Update the dated privacy disclosure.
-- Queue the first confirmed transition immediately. Persist one delivery
-  record per device, stable action and revision across retries, duplicate
-  reports and restarts. Atomically claim delivery before dispatch. Never
-  resend on ambiguous acceptance. A new revision qualifies only if it
-  requires a new action. Recheck current access, subscription, freshness
-  and unresolved status before each send, including after quiet hours.
-  Cancel pending alerts on reply, withdrawal, expiry or lost access.
-- Interpret quiet hours in the selected device time zone across midnight
-  and daylight saving changes. Defer until the next permitted local time.
-  Keep delivery lifetime short. Remove invalid subscriptions. On tap,
-  focus or open Companion's Needs you route at the exact authorized
-  action. Revalidate and show resolved, unavailable or offline when
-  appropriate. Viewing an alert never acts on the work.
-
-**Verify** Mock the browser, clock and all outbound push calls. Cover two
-devices, denied permission, immediate delivery, quiet hours across both
-clock changes, offline recovery, a reply during deferral, duplicate events,
-restart, opt-out, revocation, invalid endpoints and taps after resolution.
-Check payload privacy and unchanged demo and offline behavior. Send no
-real notifications.
+- Only Enable alerts starts a subscription. Keep delivery off in demos.
+- Send a generic alert with a random reference. Never include work
+  details, log subscription secrets or follow push service redirects.
+- Claim each device’s delivery before dispatch. An edit or transfer alone
+  never repeats an alert. Never retry an uncertain delivery.
+- Check quiet hours in the selected time zone. Recheck that the request
+  still blocks this viewer after deferral. Opening an alert never answers it.
