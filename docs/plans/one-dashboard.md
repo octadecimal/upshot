@@ -305,26 +305,27 @@ strings, including in errors. Revoke during an in-flight read.
 
 ### Slice 4: Integrate Retriever into Dashboard and Settings
 
-- **Status:** in progress
+- **Status:** merged in #349
 - **Depends on:** Slice 2
-- **Merge:** after testing
+- **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
+Integrated Retriever into Dashboard navigation and the shared Settings
+layout. Viewers can check reporting sources, freshness, coverage and their
+shared feeds. Source owners can turn Timeline history off in Machines.
+Verified host owners manage machine grants and sources in Machines and
+viewer pairing and snapshot audiences in Devices.
 
-**Outcome** Dashboard uses its existing desktop navigation and Settings
-for the available capabilities. Owners can manage history alongside sharing.
+Rules:
 
-Mockup: [Retriever status and Settings additions](mockups/one-dashboard/4.html)
-
-Use the route audit above. Own the shared navigation, Settings sections,
-safe status and permission controls. Keep the existing admin transport
-and permission checks. Accept independent module changes through the same
-screen bindings. Preserve routes while later slices switch their contents.
-
-**Verify** Compare local owner, private paired viewer and verified host
-owner. Test keyboard access, deep links, Back, expired
-sessions and forged requests. Verify a viewer never requests an owner
-endpoint, including on a direct Settings link or a hidden tab.
+- Derive Settings access from the listener and verified session. Render only
+  the paired viewer's read-only Machines section on the private Dashboard.
+  Viewer links and hidden panels make no owner requests.
+- Keep host administration in its independent verified SSH session and
+  source sharing on the PC. Reuse the source-owned history switch and the
+  existing pairing, project grants and snapshot permission checks.
+- Keep Dashboard route state when opening Retriever and returning to
+  Timeline. Keep Companion on its separate shortcut and limit history reads
+  to Dashboard Timeline.
 
 ### Slice 5: Restore the desktop Timeline for live work
 
