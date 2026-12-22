@@ -740,6 +740,214 @@ test("a legacy listener's sign-in response marks only summary negotiation as upd
   assert.equal(await sender.sendReport(grant, payload(grant)), true);
 });
 
+test("a slow activity grant leaves room for unrelated grants with bounded concurrency", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const [first, ...rest] = await approveProjects(fixture, ["Slow", "Grove", "Cedar", "Maple", "Ash"]);
+  assert.ok(first);
+  const blocked = Promise.withResolvers<undefined>();
+  const reached = Promise.withResolvers<undefined>();
+  let concurrent = 0;
+  let peak = 0;
+  const contacted = new Set<string>();
+  const sender = new Sender(fixture.b, fixture.senderKey, async (address, path, input, signal) => {
+    const scope = path === paths.hello ? opening.parse(input).hello.scope : undefined;
+    if (scope?.kind !== "grant") return fixture.transport(address, path, input, signal);
+    peak = Math.max(peak, ++concurrent);
+    try {
+      if (scope.id === first.grant) await blocked.promise;
+      else {
+        contacted.add(scope.id);
+        if (contacted.size === rest.length) reached.resolve(undefined);
+        // Keep independently admitted requests observable in the same turn.
+        await new Promise<void>(resolve => setImmediate(resolve));
+      }
+      return await fixture.transport(address, path, input, signal);
+    } finally { concurrent--; }
+  }, fixture.now);
+  t.after(() => sender.close());
+  const polling = sender.poll();
+  const timeout = setTimeout(() => reached.reject(new Error("Unrelated grants did not progress")), 8000).unref();
+  try {
+    await reached.promise;
+    assert.ok(peak > 1 && peak <= 3, `Peak grant connections: ${String(peak)}`);
+  } finally {
+    clearTimeout(timeout);
+    blocked.resolve(undefined);
+    assert.equal(await polling, true);
+  }
+});
+
+async function approveProjects(fixture: ReturnType<typeof pairedFixture>, names: readonly string[]) {
+  const projects = names.map(name => {
+    const url = "https://code.example.test/Fixture/" + name;
+    const local = openRegistry(fixture.left).register(repository(fixture.left, name, url));
+    const remote = openRegistry(fixture.right).register(repository(fixture.right, name, url));
+    const grant = fixture.sender.offer(peerId(fixture.receiverKey.publicKey), remote.id, originFingerprint(url));
+    return { grant, local };
+  });
+  assert.equal(await fixture.sender.poll(), true);
+  for (const { grant, local } of projects) fixture.receiver.approve(grant, local.id);
+  assert.equal(await fixture.sender.poll(), true);
+  return projects;
+}
+
+test("a persistently failing activity grant cannot interrupt scheduled reports from a healthy grant", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const [failing, healthy] = await approveProjects(fixture, ["Failing", "Healthy"]);
+  assert.ok(failing && healthy);
+  const start = fixture.now();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: fixture.now() });
+  t.mock.method(performance, "now", fixture.now);
+  const failedAttempts: number[] = [];
+  let withdraw = false;
+  const sender = new Sender(fixture.b, fixture.senderKey, (address, path, body, signal) => {
+    const scope = path === paths.hello ? opening.parse(body).hello.scope : undefined;
+    if (!withdraw && scope?.kind === "grant" && scope.id === failing.grant) {
+      failedAttempts.push(fixture.now() - start);
+      throw new Error("Fixture grant refused");
+    }
+    return fixture.transport(address, path, body, signal);
+  }, fixture.now, undefined, (_project, id) => payload(id));
+  t.after(() => sender.close());
+  const poll = t.mock.method(sender, "poll");
+  sender.start();
+  for (let elapsed = 0; elapsed <= 180_000; elapsed += 5000) {
+    const ms = elapsed === 0 ? 0 : 5000;
+    fixture.advance(ms);
+    t.mock.timers.tick(ms);
+    await poll.mock.calls.at(-1)?.result;
+    assert.deepEqual(fixture.receiver.latest().map(report => report.snapshot.grantId), [healthy.grant],
+      `the healthy grant stays live at ${String(elapsed / 1000)} seconds`);
+  }
+  assert.deepEqual(failedAttempts, [0, 20_000, 60_000, 120_000, 180_000], "backoff skips at most two normal polls");
+  withdraw = true;
+  sender.revoke(failing.grant);
+  t.mock.timers.tick(0);
+  await poll.mock.calls.at(-1)?.result;
+  assert.deepEqual(fixture.receiver.expected(failing.local.id), [], "a grant in backoff can be revoked immediately");
+});
+
+test("a single grant refusal retries on the next scheduled poll and keeps activity live", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("Transient");
+  const start = fixture.now();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: start });
+  t.mock.method(performance, "now", fixture.now);
+  const refused: number[] = [];
+  const sender = new Sender(fixture.b, fixture.senderKey, (address, path, body, signal) => {
+    const scope = path === paths.hello ? opening.parse(body).hello.scope : undefined;
+    const elapsed = fixture.now() - start;
+    if (scope?.kind === "grant" && scope.id === grant && (elapsed === 20_000 || elapsed === 60_000)) {
+      refused.push(elapsed);
+      throw new Error("Fixture transient grant refusal");
+    }
+    return fixture.transport(address, path, body, signal);
+  }, fixture.now, undefined, (_project, id) => payload(id));
+  t.after(() => sender.close());
+  const poll = t.mock.method(sender, "poll");
+  sender.start();
+  for (let elapsed = 0; elapsed <= 80_000; elapsed += 5000) {
+    const tick = elapsed === 0 ? 0 : 5000;
+    fixture.advance(tick);
+    t.mock.timers.tick(tick);
+    await poll.mock.calls.at(-1)?.result;
+    const [report] = fixture.receiver.latest();
+    assert.equal(report?.snapshot.grantId, grant, `grant stays live at ${String(elapsed / 1000)} seconds`);
+    const expected = elapsed < 40_000 ? 0 : elapsed < 80_000 ? 40_000 : 80_000;
+    assert.equal(report.seen, start + expected, "each first refusal is retried at the next poll");
+  }
+  assert.deepEqual(refused, [20_000, 60_000]);
+});
+
+test("summary consent withdrawn while a grant waits for a lane keeps its withdrawal status", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const projects = await approveProjects(fixture, ["Pine", "Elm", "Oak", "Willow"]);
+  const fourth = projects[3];
+  assert.ok(fourth);
+  const blocked = Promise.withResolvers<undefined>();
+  const occupied = Promise.withResolvers<undefined>();
+  const seen = new Set<string>();
+  const sender = new Sender(fixture.b, fixture.senderKey, async (address, path, body, signal) => {
+    if (path === paths.summaryHello) {
+      const { scope } = opening.parse(body).hello;
+      if (scope.kind === "grant") {
+        seen.add(scope.id);
+        if (seen.size === 3) occupied.resolve(undefined);
+        await blocked.promise;
+      }
+    }
+    return fixture.transport(address, path, body, signal);
+  }, fixture.now);
+  t.after(() => sender.close());
+  for (const project of projects) sender.summaryConsent(project.grant, true);
+  const polling = sender.pollSummaries();
+  const timeout = setTimeout(() => occupied.reject(new Error("Summary lanes did not start")), 8000).unref();
+  try {
+    await occupied.promise;
+    sender.summaryConsent(fourth.grant, false);
+  } finally {
+    clearTimeout(timeout);
+    blocked.resolve(undefined);
+    await polling;
+  }
+  const status = sender.summaryStatus(fourth.grant);
+  assert.ok(status === undefined || status === "withdrawal-pending", `Withdrawn summary status: ${String(status)}`);
+});
+
+test("proof of a changed identity during an activity report cancels other grants and clears their keys", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const [first, ...others] = await approveProjects(fixture, ["Fir", "Holly", "Birch"]);
+  assert.ok(first);
+  const wrong = new Receiver(fixture.a, new Identity(), fixture.now);
+  const waiting = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  const cancelled = Promise.withResolvers<undefined>();
+  const signals = new Set<AbortSignal>();
+  let armed = false;
+  let firstExchanges = 0;
+  const sender = new Sender(fixture.b, fixture.senderKey, async (address, path, body, signal) => {
+    const input = path === paths.hello ? opening.parse(body) : undefined;
+    const scope = input?.hello.scope;
+    if (armed && scope?.kind === "grant") {
+      if (scope.id !== first.grant) {
+        signals.add(signal);
+        signal.addEventListener("abort", () => {
+          if ([...signals].every(other => other.aborted)) cancelled.resolve(undefined);
+        }, { once: true });
+        if (signals.size === others.length) waiting.resolve(undefined);
+        await release.promise;
+      } else if (++firstExchanges === 2) {
+        await waiting.promise;
+        assert.ok(input);
+        return wrong.start(address, input);
+      }
+    }
+    return fixture.transport(address, path, body, signal);
+  }, fixture.now, undefined, (_project, id) => payload(id));
+  t.after(() => sender.close());
+  assert.equal(await sender.poll(), true);
+  for (const project of [first, ...others]) assert.ok(sender.correlation(project.grant));
+  armed = true;
+  fixture.advance(1000);
+  const polling = sender.poll();
+  const timeout = setTimeout(() => cancelled.reject(new Error("The other grant requests were still active after trust failed")), 8000).unref();
+  try {
+    await cancelled.promise;
+    assert.equal(sender.contact(peerId(fixture.receiverKey.publicKey))?.status, "pairing required");
+    for (const project of [first, ...others]) assert.equal(sender.correlation(project.grant), undefined);
+  } finally {
+    clearTimeout(timeout);
+    release.resolve(undefined);
+    waiting.resolve(undefined);
+    await polling;
+  }
+});
+
 test("an incomplete summary exchange leaves room for another approved grant on the same sender", async t => {
   const host = new Identity();
   const key = new Identity();

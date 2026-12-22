@@ -163,8 +163,7 @@ export class MachineStore {
     } finally { release(); }
   }
 
-  status() {
-    const value = this.read();
+  status(value = this.read()) {
     const grouping = value.peers.map(peer => ({
       id: peerId(peer.key), label: peer.label, role: peer.role, origin: peer.origin, revoked: peer.revoked, notify: peer.notify,
       grants: value.grants.filter(grant => grant.peer === peer.key).map(({ id, sender, receiver, revoked, notify, summaryPermission, summaryWithdrawalAcknowledged }) =>

@@ -84,25 +84,25 @@ export class ReceiverWorkspace {
     return occupied;
   }
 
-  prune(source: LiveSnapshotSource): void {
+  prune(source: LiveSnapshotSource, authority = this.#authority): void {
     const now = this.#now();
     for (const [key, entry] of this.#entries) {
-      if (!source(entry.peer, entry.scope) || !this.#visibleApproval(entry.peer, entry.scope)) this.#entries.delete(key);
+      if (!source(entry.peer, entry.scope) || !this.#visibleApproval(entry.peer, entry.scope, authority)) this.#entries.delete(key);
       else if (entry.copy && entry.copy.expiresAt <= now) entry.copy = null;
     }
   }
 
-  #visibleApproval(peer: string, scope: SnapshotScope) {
-    return approvedSnapshot(this.#authority, peer, scope) ?? checkedApproval(this.#authority?.retained?.(peer, scope), scope);
+  #visibleApproval(peer: string, scope: SnapshotScope, authority: SnapshotAuthority | undefined) {
+    return approvedSnapshot(authority, peer, scope) ?? checkedApproval(authority?.retained?.(peer, scope), scope);
   }
 
-  accept(peer: string, input: unknown, source: LiveSnapshotSource, historySlots = 0, state?: State): WorkspaceAdmission {
-    this.prune(source);
+  accept(peer: string, input: unknown, source: LiveSnapshotSource, historySlots = 0, state?: State, authority = this.#authority): WorkspaceAdmission {
+    this.prune(source, authority);
     const message = checkedPublication(input);
     if (!message) return "workspace-denied";
     const { scope, sentAt, result } = message;
     const label = source(peer, scope);
-    const approval = approvedSnapshot(this.#authority, peer, scope);
+    const approval = approvedSnapshot(authority, peer, scope);
     if (!label || !approval) return "workspace-denied";
     const received = this.#wall();
     const now = this.#now();
@@ -138,17 +138,26 @@ export class ReceiverWorkspace {
     return "accepted";
   }
 
-  view(viewer: string | undefined, source: LiveSnapshotSource): WorkspaceView {
+  view(viewer: string | undefined, source: LiveSnapshotSource, authority = this.#authority): WorkspaceView {
+    this.prune(source, authority);
+    return this.#view(viewer, this.#now(), source, authority);
+  }
+
+  views(viewers: readonly string[], source: LiveSnapshotSource, authority = this.#authority) {
     const now = this.#now();
+    this.prune(source, authority);
+    return new Map(viewers.map(viewer => [viewer, this.#view(viewer, now, source, authority)]));
+  }
+
+  #view(viewer: string | undefined, now: number, source: LiveSnapshotSource, authority: SnapshotAuthority | undefined): WorkspaceView {
     const availability: WorkspaceView["availability"] = { plans: "off", questions: "off", quota: "off" };
     if (viewer === undefined) return { now, availability, snapshots: [] };
-    this.prune(source);
-    for (const { peer, scope } of this.#authority?.forViewer?.(viewer) ?? []) {
-      if (approvedSnapshot(this.#authority, peer, scope)?.viewers.has(viewer) && source(peer, scope)) availability[scope.feed] = "unknown";
+    for (const { peer, scope } of authority?.forViewer?.(viewer) ?? []) {
+      if (approvedSnapshot(authority, peer, scope)?.viewers.has(viewer) && source(peer, scope)) availability[scope.feed] = "unknown";
     }
     const rows: SavedSnapshot[] = [];
     for (const { peer, scope, copy, viewers } of this.#entries.values()) {
-      if (!viewers.has(viewer) || !this.#visibleApproval(peer, scope)?.viewers.has(viewer)) continue;
+      if (!viewers.has(viewer) || !this.#visibleApproval(peer, scope, authority)?.viewers.has(viewer)) continue;
       const label = source(peer, scope);
       if (!label) continue;
       if (availability[scope.feed] === "off") availability[scope.feed] = "unknown";

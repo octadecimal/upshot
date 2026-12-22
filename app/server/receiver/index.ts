@@ -25,7 +25,7 @@ import { HOST } from "../port/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { SectionStore } from "../sections/index.ts";
 import { CleanStop } from "../stop/index.ts";
-import { accessRequest, accessStatus, ExternalAccess, loadReceiver } from "./access.ts";
+import { ACCESS_REFRESH_MS, accessRequest, accessStatus, ExternalAccess, loadReceiver } from "./access.ts";
 import { machineSettings } from "./admin-machines.ts";
 import { receiverAdminSession } from "./admin-session.ts";
 import { deviceSocket, ports } from "./socket.ts";
@@ -114,15 +114,22 @@ export async function startReceiver(options: Options) {
       now, viewers: () => paired.list(), compatibility: peer => receiver.workspaceCompatibility(peer.relationship),
     });
     const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals);
-    const refreshActivity = combinedView(store, receiver, sections, now);
-    function refresh() {
-      refreshActivity();
+    const refreshActivity = combinedView(receiver, sections, now);
+    function refresh(discard = false) {
+      refreshActivity(discard);
       events.refreshWorkspace();
     }
-    const access = new ExternalAccess(folder, config, { run, identity, paired, disconnect: () => {
-      receiver.disconnect();
-      refresh();
-    } }, home, options.network);
+    const access = new ExternalAccess(folder, config, {
+      run, identity, paired, resume: () => refresh(),
+      suspend: () => {
+        receiver.suspend();
+        refresh();
+      },
+      disconnect: () => {
+        receiver.disconnect();
+        refresh(true);
+      },
+    }, home, options.network);
     const online = () => {
       if (!access.ready()) throw new Error("Verify private Serve access first.");
       return access.origin;
@@ -137,8 +144,10 @@ export async function startReceiver(options: Options) {
       folder: built, data, identity, run, control, stop, now, log,
       process: { home, built, launched: false, stop: () => { void stopOnce(); } },
     };
-    const events = openEvents({ ...shared, build, workspaceKeys: viewer => receiver.workspace(viewer).snapshots.map(snapshotViewKey).sort() });
-    const senderRoutes = machineSenderRoutes(receiver, online, refresh, true);
+    const events = openEvents({ ...shared, build, available: access.ready, workspaceKeys: viewers => new Map(
+      [...receiver.workspaces(viewers)].map(([viewer, view]) => [viewer, view.snapshots.map(snapshotViewKey).sort()]),
+    ) });
+    const senderRoutes = machineSenderRoutes(receiver, online, () => refresh(), true);
     device = createServer({ ...shared, listener: "phone", phone: {
       receiver: true, get owner() { return access.owner; }, get origin() { return access.origin; },
       ready: access.ready, observe: access.observe, paired, routes: [...events.routes, ...senderRoutes,
@@ -254,15 +263,16 @@ export async function startReceiver(options: Options) {
       }),
       routeWithoutSession({
         method: "GET", path: "/api/command/receiver", access: "command", body: noBody,
-        handle: async () => {
-          await access.recheck();
+        handle: () => {
+          const verified = access.status;
+          void access.recheck();
           const saved = store.read();
-          const state = store.status();
+          const state = store.status(saved);
           const projects = (saved.receiverProjects ?? []).map(project => {
             const { coverage, source, lastRead, expiresAt } = receiver.summaries.view(saved, project);
             return { ...project, summary: { coverage, source, lastRead, expiresAt } };
           });
-          return { access: access.status, machines: { ...state, identity: peerId(identity.publicKey) }, projects };
+          return { access: verified, machines: { ...state, identity: peerId(identity.publicKey) }, projects };
         },
       }),
       routeWithoutSession({
@@ -291,7 +301,7 @@ export async function startReceiver(options: Options) {
     store.change(state => { state.receiverProjects ??= []; });
     sections.set({ name: "server", data: { runId: run, version, build, ready, startedAt: new Date(now()).toISOString() } });
     refresh();
-    const health = setInterval(() => { void access.recheck(); }, 15_000).unref();
+    const health = setInterval(() => { void access.recheck(); }, ACCESS_REFRESH_MS).unref();
     const activity = setInterval(refresh, 5000).unref();
     stop.add("streams", () => { clearInterval(health); clearInterval(activity); });
     async function finish() {

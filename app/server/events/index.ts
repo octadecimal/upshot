@@ -13,7 +13,8 @@ interface Context extends AreaContext {
   run: string;
   /** The build that answers, so that a page can tell when it is from another one. */
   build: string;
-  workspaceKeys?: (viewer: string) => string[];
+  available?: () => boolean;
+  workspaceKeys?: (viewers: readonly string[]) => ReadonlyMap<string, string[]>;
 }
 
 type Response = FastifyReply["raw"];
@@ -29,7 +30,7 @@ interface Open {
  * `GET /api/events`: the current state, then each change to it. There is no replay. A page that lost its stream
  * opens another and gets the current state again.
  */
-export function openEvents({ data, log, stop, run, build, workspaceKeys }: Context) {
+export function openEvents({ data, log, stop, run, build, available, workspaceKeys }: Context) {
   const streams = new Set<Open>();
   let heartbeat: NodeJS.Timeout | null = null;
   // Every stream gets the same words, so each section is written as text once.
@@ -40,6 +41,10 @@ export function openEvents({ data, log, stop, run, build, workspaceKeys }: Conte
     return text;
   };
   const send = (open: Open, text: string) => {
+    if (available?.() === false) {
+      void open.close();
+      return;
+    }
     if (open.stream.send(text)) return;
     log("stream-behind");
     void open.close();
@@ -51,9 +56,9 @@ export function openEvents({ data, log, stop, run, build, workspaceKeys }: Conte
       else void open.close();
     }
   };
-  function workspaceOf(session: Session) {
-    try { return session.deviceId === undefined || !session.isOpen() ? [] : workspaceKeys?.(session.deviceId) ?? []; }
-    catch { return []; }
+  function workspaceFor(viewers: readonly string[]) {
+    try { return workspaceKeys?.(viewers); }
+    catch { return undefined; }
   }
 
   const start = (response: Response, session: Session) => {
@@ -63,7 +68,8 @@ export function openEvents({ data, log, stop, run, build, workspaceKeys }: Conte
     const leave = data.sections.subscribe((section) => { if (maySee(session.audience, section.name)) send(open, textOf(section)); });
     const closers = [leave];
     const open: Open = {
-      stream, session, workspace: JSON.stringify(workspaceOf(session)),
+      stream, session, workspace: JSON.stringify(session.deviceId === undefined
+        ? [] : workspaceFor([session.deviceId])?.get(session.deviceId) ?? []),
       close: () => {
         streams.delete(open);
         for (const close of closers.splice(0)) close();
@@ -84,11 +90,13 @@ export function openEvents({ data, log, stop, run, build, workspaceKeys }: Conte
     disconnect: () => { for (const open of streams) void open.close(); },
     refreshWorkspace: () => {
       if (!workspaceKeys) return;
-      const byViewer = new Map<string, string[]>();
-      for (const open of streams) {
-        if (open.session.deviceId === undefined || !open.session.isOpen()) continue;
-        const visible = byViewer.get(open.session.deviceId) ?? workspaceOf(open.session);
-        byViewer.set(open.session.deviceId, visible);
+      const viewers = [...streams].flatMap(open => {
+        const viewer = open.session.deviceId;
+        return viewer !== undefined && open.session.isOpen() ? [{ open, viewer }] : [];
+      });
+      const byViewer = workspaceFor([...new Set(viewers.map(({ viewer }) => viewer))]);
+      for (const { open, viewer } of viewers) {
+        const visible = byViewer?.get(viewer) ?? [];
         const signature = JSON.stringify(visible);
         if (open.workspace === signature) continue;
         open.workspace = signature;
@@ -99,6 +107,8 @@ export function openEvents({ data, log, stop, run, build, workspaceKeys }: Conte
       route({
         method: "GET", path: "/api/events", audience: "pc-and-phone", body: noBody,
         handle: ({ reply, session }) => {
+          if (available?.() === false) throw new Problem(503, "receiver-access", "Private access verification is pending.");
+          if (!session.isOpen()) throw new Problem(401, "sign-in-needed", "Sign in to read the dashboard.");
           if (streams.size >= MOST_STREAMS) throw new Problem(429, "too-many-streams", "The dashboard is open in too many places. Close one of them, then try again.");
           // The checks put their headers on the reply, which Fastify does not send for a stream that this module writes itself.
           reply.hijack();

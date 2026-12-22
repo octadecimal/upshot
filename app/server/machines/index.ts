@@ -24,7 +24,7 @@ export { activityHealth } from "./sender.ts";
 export { publishQuotaWindow, type QuotaWindowSelection } from "./quota-source.ts";
 export { publishOpenQuestions } from "./open-questions.ts";
 export { reportAge, REPORT_CLOCK_TOLERANCE } from "./receiver.ts";
-export { type ReceiverProject, resetOutstanding, revisionOf, SharingConflict, SharingUnavailable, summaryEligible, summarySource } from "./state.ts";
+export { type ReceiverProject, resetOutstanding, revisionOf, SharingConflict, SharingUnavailable, type State, summaryEligible, summarySource } from "./state.ts";
 export { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
 export { type SnapshotApproval, type SnapshotAuthority } from "./workspace.ts";
 export { SnapshotApprovals } from "./snapshot-approvals.ts";

@@ -22,26 +22,19 @@ unresolved decision are independent conditions.
 
 ### Slice 1: Bound receiver refresh work
 
-- **Status:** in progress
+- **Status:** merged in #360
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/355 (c52307d3f575ade9f6e474b8bc7b68fca2cf654c) on Dec 22, 2026.
+The receiver shares validated machine state within a refresh and answers
+status from recent verification. Bounded grant concurrency lets other
+projects progress when one stalls.
 
-Reduce repeated synchronous machine state reads during refresh and viewer
-projection. Share validated state only within a consistent operation. Ensure
-changes and withdrawals are visible immediately. Measure read counts under
-multiple projects, senders, scopes and viewers. Test churn and expiry.
-Keep state reads per refresh bounded independently of scope count for
-two PCs, five projects, 24 approvals and zero, one or three viewers. Never
-reuse state across awaits or writes. Test one slow grant and prevent it
-from starving unrelated grants while bounding concurrency.
+Rules:
 
-Keep receiver status responsive within the three-second CLI timeout
-without waiting for a six-second access check. Require recent verified
-access. On a transient timeout block serving immediately, retain only
-unexpired in-memory copies through at most one retry within 15 seconds,
-and revalidate before serving. Clear on repeated failure or any trust
-mismatch immediately. Test slow checks, recovery and real mismatches.
+- Do not reuse state across asynchronous work or writes.
+- Suspend access on verification timeout. Retain unexpired copies for at
+  most one retry within 15 seconds and revalidate before serving.
+- Clear retained copies on repeated failure or a trust mismatch.
 
 ### Slice 2: Report question coverage independently
 

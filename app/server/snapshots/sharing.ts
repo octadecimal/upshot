@@ -1,6 +1,6 @@
 import { type MachineWait, type ProjectSection, type ProjectSharing, receiverActivityCoverage, type Task } from "../../shared/project.ts";
 import { isClosed, isRunning } from "../../shared/timeline/index.ts";
-import { reportAge, REPORT_CLOCK_TOLERANCE, type Receiver, type Sender } from "../machines/index.ts";
+import { reportAge, REPORT_CLOCK_TOLERANCE, type Receiver, type Sender, type State } from "../machines/index.ts";
 import type { readLocalActivity } from "../builder/index.ts";
 import { type ActivitySource, CombinedActivity, type CombinedWork } from "./combined.ts";
 
@@ -20,8 +20,9 @@ export function sharedProject(
   return projectActivity(project, machines.receiver.activity(project.id), combined, now, { destination: machines.sender.destination(), read });
 }
 
-export function receivedProject(project: ProjectSection, receiver: Pick<Receiver, "activity">, combined: CombinedActivity, now: number): ProjectSection {
-  return projectActivity(project, receiver.activity(project.id, false), combined, now);
+export function receivedProject(project: ProjectSection, receiver: Pick<Receiver, "activity">, combined: CombinedActivity,
+  now: number, state?: State): ProjectSection {
+  return projectActivity(project, receiver.activity(project.id, state), combined, now);
 }
 
 function projectActivity(

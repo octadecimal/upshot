@@ -4,6 +4,7 @@ import { createServer, request } from "node:http";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { run } from "../../cli/index.ts";
 import { findServer } from "../../cli/server/index.ts";
@@ -14,7 +15,7 @@ import { Inbox } from "../../server/inbox/index.ts";
 import { readRecord, RECEIVER_FILE, writeRecord } from "../../server/instance/index.ts";
 import { startServer } from "../../server/listener/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
-import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, revisionOf, Sender, SnapshotApprovals, SummaryEndpointUnavailable, type SnapshotApproval, type Transport } from "../../server/machines/index.ts";
+import { MachineStore, originFingerprint, paths, peerId, Receiver, REPORT_CONSENT, revisionOf, Sender, SnapshotApprovals, SummaryEndpointUnavailable, type SnapshotApproval, type Transport } from "../../server/machines/index.ts";
 import { accept, begin, type Channel } from "../../server/machines/channel.ts";
 import { historyBinding } from "../../server/machines/history.ts";
 import { quotaWindows, SnapshotFeeds } from "../../server/machines/snapshot-feeds.ts";
@@ -23,11 +24,13 @@ import { envelope as machineEnvelope, opening, response as machineResponse } fro
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { ReaderStore } from "../../server/quota/index.ts";
 import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
+import { combinedView } from "../../server/receiver/view.ts";
+import { SectionStore } from "../../server/sections/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
 import { receiverSessionPath, receiverSignIn, receiverTicket, receiverTicketPath } from "../../shared/receiver-admin.ts";
-import { type SnapshotPublication, WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { type SnapshotPublication, type SnapshotScope, WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { type Section, streamEventSchema } from "../../shared/sections.ts";
 import { receiverConsentPath, SNAPSHOT_DISCLOSURE, type SnapshotOwnerAction, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
@@ -116,6 +119,53 @@ test("a receiver refuses PC records without changing mode or inspecting Tailscal
   }
 });
 
+test("refresh and viewer projection bound state reads across five projects and 24 approvals", t => {
+  const store = new MachineStore(newHome());
+  const senderKeys = [newHome(), newHome()].map(home => openIdentity(openPrivateFolder(home, { create: true })).publicKey);
+  const viewers = ["a", "b", "c"].map(name => ({ id: name.repeat(64), name }));
+  let eligible = viewers;
+  const hash = (input: string) => createHash("sha256").update(input).digest("hex");
+  store.change(state => {
+    state.peers = senderKeys.map((key, index) => ({
+      key, origin, role: "receive", label: `Sender ${String(index)}`, relationship: randomUUID(), revoked: false, notify: false,
+    }));
+    state.receiverProjects = Array.from({ length: 5 }, (_, i) => ({
+      id: hash(`project-${String(i)}`), fingerprint: hash(`origin-${String(i)}`), generation: randomUUID(),
+      label: `Project ${String(i)}`, senders: senderKeys.map(peerId),
+    }));
+    state.snapshots = { version: 1, rows: state.peers.flatMap(peer => Array.from({ length: 12 }, (_, i) => {
+      const pool = hash(`pool-${String(i)}`);
+      const scope = { feed: "quota", pool, window: "session", relationship: peer.relationship, disclosureVersion: SNAPSHOT_DISCLOSURE,
+        generation: randomUUID(), audience: randomUUID(), approvalRevision: 1 } as const;
+      const offer = { id: randomUUID(), relationship: peer.relationship, disclosureVersion: SNAPSHOT_DISCLOSURE,
+        target: { feed: "quota", pool, window: "session" } } as const;
+      const selection = { scope, viewers: viewers.slice(0, 2) };
+      return { peer: peer.key, offer, selection, confirmed: { selection, readAfter: 0 }, retained: [], retired: null };
+    })) };
+  });
+  const identity = openIdentity(openPrivateFolder(store.home, { create: true }));
+  const approvals = new SnapshotApprovals(store, "receive", { viewers: () => eligible });
+  const receiver = new Receiver(store, identity, Date.now, undefined, undefined, undefined, approvals);
+  const refresh = combinedView(receiver, new SectionStore(Date.now), Date.now);
+  const reads = t.mock.method(store, "read");
+  for (const count of [0, 1, 3]) {
+    reads.mock.resetCalls();
+    refresh();
+    const projected = receiver.workspaces(viewers.slice(0, count).map(({ id }) => id));
+    viewers.slice(0, count).forEach(({ id }, index) => {
+      assert.equal(projected.get(id)?.availability.quota, index === 2 ? "off" : "unknown");
+    });
+    assert.ok(reads.mock.callCount() <= 4, `${String(reads.mock.callCount())} reads for ${String(count)} viewers`);
+  }
+  const [first, second] = viewers;
+  assert.ok(first && second);
+  eligible = viewers.slice(1);
+  assert.equal(receiver.workspace(first.id).availability.quota, "off");
+  assert.equal(receiver.workspace(second.id).availability.quota, "unknown");
+  senderKeys.forEach(key => { store.revoke(peerId(key)); });
+  assert.equal(receiver.workspace(second.id).availability.quota, "off");
+});
+
 test("a private receiver keeps viewer, sender and command access separate and merges two consented installations", async t => {
   const home = newHome();
   let clock = Date.now();
@@ -138,20 +188,26 @@ test("a private receiver keeps viewer, sender and command access separate and me
   let target: string | null = null;
   let expires: string | null = "2099-01-01T00:00:00Z";
   let workingProbe = true;
+  let checkGate: Promise<unknown> | undefined;
+  let serveGate: Promise<unknown> | undefined;
   let fixtureApproval: { peer: string; approval: SnapshotApproval } | undefined;
+  let expiringApproval: SnapshotApproval | undefined;
   let site: Awaited<ReturnType<typeof startReceiver>>;
   const network: Network = {
     originOf: () => origin,
-    program: args => Promise.resolve().then(() => {
+    program: args => Promise.resolve().then(async () => {
+      await checkGate;
       checked.push(args.join(" "));
       if (!allowed) throw new Error("denied");
       switch (args.join(" ")) {
         case "status --json": return JSON.stringify({ BackendState: backend, Self: { DNSName: "receiver.example.ts.net.", UserID: 1, Tags: tags, KeyExpiry: expires },
           User: { "1": { LoginName: login } }, CertDomains: ["receiver.example.ts.net"] });
-        case "serve status --json": return JSON.stringify({
-          ...(target === null ? {} : { TCP: { "8443": { HTTPS: true } }, Web: { [host]: { Handlers: { "/": { Proxy: target } } } } }),
-          ...(funnel ? { AllowFunnel: { [host]: true } } : {}),
-        });
+        case "serve status --json":
+          await serveGate;
+          return JSON.stringify({
+            ...(target === null ? {} : { TCP: { "8443": { HTTPS: true } }, Web: { [host]: { Handlers: { "/": { Proxy: target } } } } }),
+            ...(funnel ? { AllowFunnel: { [host]: true } } : {}),
+          });
         default: throw new Error("Unexpected program invocation");
       }
     }),
@@ -164,7 +220,10 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const liveOptions = { home, built: build, adminPort, devicePort: 800, network, now, tick,
     socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
   const options = { ...liveOptions,
-    snapshotAuthority: { lookup: (peer: string) => fixtureApproval?.peer === peer ? fixtureApproval.approval : undefined },
+    snapshotAuthority: { lookup: (peer: string, scope: SnapshotScope) => {
+      if (fixtureApproval?.peer !== peer) return undefined;
+      return expiringApproval?.scope.generation === scope.generation ? expiringApproval : fixtureApproval.approval;
+    } },
   };
   site = await startReceiver(options);
   t.after(() => site.stop());
@@ -179,6 +238,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const configure = async (body: object) => (await admin()).tell("/api/command/receiver-access", accessStatus, body);
   const command = async (body: object) => (await admin()).tell("/api/command/receiver", receiverResult, body);
   const status = async () => (await admin()).get("/api/command/receiver", receiverStatus);
+  const accessWhen = (matches: (access: ReturnType<typeof accessStatus.parse>) => boolean) =>
+    waitFor(async () => (await status()).access, matches);
   const preview = { action: "preview", owner, acknowledged: true };
   const local = `http://127.0.0.1:${String(adminPort)}`;
   const localHeaders = { host: new URL(local).host, origin: local };
@@ -222,6 +283,16 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.match((await configure({ action: "confirm" })).problem ?? "", /self-probe/);
   workingProbe = true;
   assert.equal((await configure({ action: "confirm" })).address, origin);
+  const slow = Promise.withResolvers<undefined>();
+  checkGate = slow.promise;
+  try {
+    const cli = await run(["dashboard", "receiver", "status"], { home, folder: build });
+    assert.equal(cli.code, 0, "status must answer within the CLI deadline while a check is pending");
+    assert.match(cli.stdout, /Private viewer address/);
+  } finally {
+    checkGate = undefined;
+    slow.resolve(undefined);
+  }
   const pair = (code: string, name = "Phone", header = headers) => site.device.inject({
     method: "POST", url: "/api/pair", headers: header, payload: { code, name },
   });
@@ -377,12 +448,12 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.ok(fixtureSender);
   const fixturePeer = fixtureSender.store.read().peers[0];
   assert.ok(fixturePeer);
-  const denied: SnapshotPublication = {
+  const denied = {
     action: "workspace-update", version: 1, sentAt: now(),
     scope: { feed: "quota", relationship: fixturePeer.relationship, audience: randomUUID(), disclosureVersion: 1,
       approvalRevision: 1, generation: randomUUID(), pool: "a".repeat(64), window: "session" },
     result: { kind: "quota", readAt: now(), reading: { provider: "codex", remainingPercent: 40, resetAt: null } },
-  };
+  } satisfies SnapshotPublication;
   const noAuthority = new Sender(fixtureSender.store, fixtureSender.key, () => {
     assert.fail("A source without authority must not contact the receiver.");
   }, now);
@@ -392,7 +463,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
     pathsUsed.push(args[1]);
     return fixtureSender.transport(...args);
   }, now, undefined, undefined, undefined, {
-    lookup: () => ({ scope: denied.scope, viewers: new Set(["fixture-viewer"]), readAfter: now() - 1 }),
+    lookup: (_peer, scope) => ({ scope: expiringApproval?.scope.generation === scope.generation ? expiringApproval.scope : denied.scope,
+      viewers: new Set(["fixture-viewer"]), readAfter: now() - 1 }),
   });
   assert.equal(await sourceApproved.publishWorkspace(denied), false);
   assert.deepEqual(pathsUsed, [paths.workspaceHello, paths.workspaceExchange]);
@@ -419,6 +491,92 @@ test("a private receiver keeps viewer, sender and command access separate and me
   allowedViewers.delete(phoneViewer.id);
   assert.deepEqual(await copies(token), [], "an open viewer loses withdrawn access on the next read");
   assert.deepEqual(await copies(desktopToken), desktopCopies, "the remaining audience keeps its snapshot");
+  const expiring: SnapshotPublication = { ...denied,
+    scope: { ...denied.scope, pool: "b".repeat(64), generation: randomUUID() },
+    result: { kind: "quota", readAt: clock, reading: { provider: "codex", remainingPercent: 30, resetAt: clock + 10 } },
+  };
+  expiringApproval = { scope: expiring.scope, viewers: new Set([desktopViewer.id]), readAfter: clock - 1 };
+  assert.equal(await sourceApproved.publishWorkspace(expiring), true);
+  assert.equal((await copies(desktopToken)).length, 2);
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const attempts: AbortController[] = [];
+  const deadlines = t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    if (ms !== 6000) return timeout(ms);
+    const check = new AbortController();
+    attempts.push(check);
+    return check.signal;
+  });
+  const held = Promise.withResolvers<undefined>();
+  const transientStream = await readStream(site, desktopToken);
+  try {
+    checkGate = held.promise;
+    await status();
+    await abortCheck(1);
+    await waitFor(() => workspace(desktopToken), result => result.statusCode === 503);
+    await transientStream.ended;
+    clock += 10;
+    checkGate = undefined;
+    await waitFor(() => workspace(desktopToken), result => result.statusCode === 200);
+    assert.equal(attempts.length, 2);
+    assert.deepEqual(await copies(desktopToken), desktopCopies, "a verified retry keeps only the unexpired copy and its original deadline");
+    assert.deepEqual(await copies(token), [], "a withdrawn viewer stays excluded after the retry");
+
+    checkGate = held.promise;
+    await status();
+    await abortCheck(3);
+    await waitFor(() => workspace(desktopToken), result => result.statusCode === 503);
+    await abortCheck(4);
+    await waitFor(() => workspace(desktopToken), result => result.statusCode === 421);
+    checkGate = undefined;
+    await accessWhen(access => access.address === origin);
+    assert.deepEqual(await copies(desktopToken), [], "a later successful check cannot restore copies after two timeouts");
+  } finally {
+    deadlines.mock.restore();
+    checkGate = undefined;
+    expiringApproval = undefined;
+    held.resolve(undefined);
+    transientStream.close();
+  }
+  async function abortCheck(number: number) {
+    const check = await waitFor(() => attempts[number - 1], value => value !== undefined);
+    assert.ok(check);
+    check.abort(new DOMException("Synthetic verification timeout", "TimeoutError"));
+  }
+  clock++;
+  assert.equal(await sourceApproved.publishWorkspace({ ...denied, sentAt: clock, result: { ...denied.result, readAt: clock } }), true);
+  const pendingServe = Promise.withResolvers<undefined>();
+  serveGate = pendingServe.promise;
+  login = "different@example.test";
+  try {
+    const drift = await accessWhen(access => access.address === null);
+    assert.match(drift.problem ?? "", /owner.*changed/);
+  } finally {
+    login = owner;
+    serveGate = undefined;
+    pendingServe.resolve(undefined);
+  }
+  await accessWhen(access => access.address === origin);
+  assert.deepEqual(await copies(desktopToken), [], "a trust mismatch discards the copy even after the original path is verified");
+  clock++;
+  assert.equal(await sourceApproved.publishWorkspace({ ...denied, sentAt: clock, result: { ...denied.result, readAt: clock } }), true);
+  const staleGate = Promise.withResolvers<undefined>();
+  checkGate = staleGate.promise;
+  const afterFreshnessDeadline = Date.now() + 21_001;
+  const wall = t.mock.method(Date, "now", () => afterFreshnessDeadline);
+  try {
+    const stale = await status();
+    assert.equal(stale.access.address, null);
+    assert.match(stale.access.problem ?? "", /out of date/);
+    assert.notEqual((await workspace(desktopToken)).statusCode, 200);
+  } finally {
+    wall.mock.restore();
+    checkGate = undefined;
+    staleGate.resolve(undefined);
+  }
+  await accessWhen(access => access.address === origin);
+  assert.deepEqual(await copies(desktopToken), []);
+  clock++;
+  assert.equal(await sourceApproved.publishWorkspace({ ...denied, sentAt: clock, result: { ...denied.result, readAt: clock } }), true);
   const publicStream = await readStream(site, desktopToken);
   publicStream.close();
   await publicStream.ended;
@@ -770,7 +928,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.deepEqual(joined.tasks?.map(task => task.machine), ["Laptop"]);
   await site.stop();
   site = await startReceiver(options);
-  await status();
+  await accessWhen(access => access.address === origin);
   assert.equal((await active()).count.verified, 0);
   assert.equal((await active()).summary?.coverage, "unavailable", "a restart keeps the source permission and clears its tree");
   await desktopGrant.sender.pollSummaries();
@@ -788,7 +946,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal((await active()).count.verified, 1);
   await site.stop();
   site = await startReceiver(liveOptions);
-  await status();
+  await accessWhen(access => access.address === origin);
   const adminOwner = await snapshotOwner(site, local, (await (await admin()).tell("/api/command/receiver-admin-ticket", receiverTicket)).ticket);
   try {
     const receiverKey = openIdentity(privateDir);
@@ -975,7 +1133,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
 
     await site.stop();
     site = await startReceiver(liveOptions);
-    await status();
+    await accessWhen(access => access.address === origin);
     assert.deepEqual(await copies(desktopToken), []);
     first.changed();
     await cycle(9);
@@ -1046,21 +1204,20 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.ok(another);
   const driftStream = await readStream(site, another);
   allowed = false;
-  assert.equal((await status()).access.address, null);
+  assert.equal((await accessWhen(access => access.address === null)).address, null);
   await driftStream.ended;
   assert.equal((await pair("AAAAAA")).statusCode, 421);
   allowed = true;
   expires = "2000-01-01T00:00:00Z";
-  assert.match((await status()).access.problem ?? "", /expired/);
+  assert.match((await accessWhen(access => access.problem?.includes("expired") === true)).problem ?? "", /expired/);
   expires = null;
   workingProbe = false;
-  const failed = await status();
-  assert.equal(failed.access.address, null);
-  assert.match(failed.access.problem ?? "", /self-probe/);
+  const failed = await accessWhen(access => access.problem?.includes("self-probe") === true);
+  assert.equal(failed.address, null);
   workingProbe = true;
-  assert.equal((await status()).access.address, origin);
+  assert.equal((await accessWhen(access => access.address === origin)).address, origin);
   target = local;
-  assert.equal((await status()).access.address, null);
+  assert.equal((await accessWhen(access => access.address === null)).address, null);
   assert.match((await configure({ action: "off" })).cleanup ?? "", /operator cleanup/);
   assert.match(readFileSync(privateDir.file(RECEIVER_FILE), "utf8"), /"kind":"off"/);
   const reads = checked.length;
@@ -1150,6 +1307,16 @@ async function snapshotOwner(site: Awaited<ReturnType<typeof startReceiver>>, or
       assert.equal(result.statusCode, 200, result.body);
     },
   };
+}
+
+async function waitFor<T>(read: () => T | Promise<T>, matches: (value: T) => boolean): Promise<T> {
+  const deadline = performance.now() + 4500;
+  for (;;) {
+    const value = await read();
+    if (matches(value)) return value;
+    if (performance.now() >= deadline) assert.fail("The receiver did not reach the expected state");
+    await delay(10);
+  }
 }
 
 async function readStream(site: Awaited<ReturnType<typeof startReceiver>>, token: string) {

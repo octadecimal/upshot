@@ -77,7 +77,8 @@ function json(text: string): unknown {
   try { return JSON.parse(text); } catch { throw new Refused(INVALID); }
 }
 
-export async function inspect(network: Network, signal: AbortSignal, receiver?: { adminPort: number; devicePort: number }) {
+export async function inspect(network: Network, signal: AbortSignal, receiver?: { adminPort: number; devicePort: number },
+  verifyNode?: (node: z.infer<typeof machine> & { keyExpiry: string | null; keyExpired: boolean }) => void) {
   const raw = json(await call(network, ["status", "--json"], signal));
   if (z.object({ BackendState: z.string() }).parse(raw).BackendState !== "Running") throw new Refused(receiver ? "Sign in to Tailscale on the receiver." : "Sign in to Tailscale on this PC.");
   const { Self, User, CertDomains } = status.parse(raw);
@@ -91,6 +92,8 @@ export async function inspect(network: Network, signal: AbortSignal, receiver?: 
   const account = machine.parse({ dns, owner });
   const keyExpiry = receiver ? z.iso.datetime({ offset: true }).nullish().parse(Self.KeyExpiry) ?? null : null;
   const keyExpired = receiver && (Self.Expired === true || (keyExpiry !== null && Date.parse(keyExpiry) <= Date.now()));
+  signal.throwIfAborted();
+  verifyNode?.({ ...account, keyExpiry, keyExpired: keyExpired === true });
   const settings = json(await call(network, ["serve", "status", "--json"], signal));
   const parsed = config.parse(settings);
   if (receiver) {
@@ -180,27 +183,34 @@ function probe(origin: string, marker: string, signal: AbortSignal): Promise<unk
 
 /** Record the headers only for our own outstanding challenge, even when the listener rejects the host. */
 export class PathCheck {
-  #marker: string | undefined;
-  #arrived: { host: string; login: string } | undefined;
+  #observe: ((marker: string, host: string, login: string) => void) | undefined;
 
   observe = (marker: string | undefined, host: string | undefined, login: string | undefined): void => {
-    if (marker && marker === this.#marker) this.#arrived = { host: host ?? "(none)", login: login ?? "(none)" };
+    if (marker) this.#observe?.(marker, host ?? "(none)", login ?? "(none)");
   };
 
   async check(send: typeof probe, origin: string, owner: string, identity: Identity, run: string, signal: AbortSignal): Promise<string | null> {
     const marker = randomText();
-    this.#marker = marker;
-    const response = await send(origin, marker, signal).catch(() => null);
-    const arrived = this.#arrived;
-    this.#arrived = undefined;
-    this.#marker = undefined;
     const host = new URL(origin).host;
-    if (arrived?.host !== host || arrived.login !== owner) {
-      const actual = arrived ? `host ${arrived.host} and login ${arrived.login}` : "no request";
-      return `Expected host ${host} and login ${owner}. Received ${actual}.`;
+    const mismatch = Promise.withResolvers<string>();
+    let arrived = false;
+    const observe = (value: string, actualHost: string, actualLogin: string) => {
+      if (value !== marker || signal.aborted) return;
+      if (actualHost !== host || actualLogin !== owner) {
+        mismatch.resolve(`Expected host ${host} and login ${owner}. Received host ${actualHost} and login ${actualLogin}.`);
+      } else arrived = true;
+    };
+    this.#observe = observe;
+    try {
+      const result = send(origin, marker, signal).catch(() => null).then(response => {
+        if (!arrived) return `Expected host ${host} and login ${owner}. Received no request.`;
+        const proof = proofSchema.safeParse(response).data;
+        return proof?.run === run && identity.proves(origin, run, marker, proof.signature)
+          ? null : "Expected this dashboard’s proof. Serve returned a missing or invalid proof.";
+      });
+      return await Promise.race([result, mismatch.promise]);
+    } finally {
+      if (this.#observe === observe) this.#observe = undefined;
     }
-    const proof = proofSchema.safeParse(response).data;
-    return proof?.run === run && identity.proves(origin, run, marker, proof.signature)
-      ? null : "Expected this dashboard’s proof. Serve returned a missing or invalid proof.";
   }
 }

@@ -24,13 +24,24 @@ type Scope = z.infer<typeof hello>["scope"];
 type Request = z.infer<typeof request>;
 type Answer = z.infer<typeof response>;
 interface SummaryRead { generation: string; started: number; snapshot: SummarySnapshot }
+interface PeerWork { relationship: string; controller: AbortController }
 const CONTACT_INTERVAL = 20_000;
+const MAX_BACKOFF = 60_000;
 
 export type LocalReports = (project: string, grant: string, key: Uint8Array) => ActivityReport;
 export type LocalSummary = (project: string) => SummarySnapshot;
 export type HistoryPublishStatus = "accepted" | "unchanged" | "capacity" | "disabled" | "unavailable" | "denied";
 const HISTORY_REFRESH = 60_000;
 const DEADLINE = 10_000;
+const GRANT_CONCURRENCY = 3;
+const MAX_GRANT_SKIPS = 2;
+
+async function eachGrant(grants: readonly Grant[], run: (grant: Grant) => Promise<void>) {
+  const queue = grants.values();
+  await Promise.all(Array.from({ length: Math.min(grants.length, GRANT_CONCURRENCY) }, async () => {
+    for (const grant of queue) await run(grant);
+  }));
+}
 
 export class PairingBusy extends Error {
   constructor() { super("A machine pairing is already in progress."); }
@@ -50,10 +61,11 @@ export class PairingUnavailable extends Error {
 
 export class Sender {
   readonly #stop = new AbortController();
-  readonly #work = new Map<string, AbortController>();
+  readonly #work = new Map<string, PeerWork>();
+  readonly #grantRetry = new Map<string, { failures: number; skip: number }>();
   readonly #contacts = new Map<string, { at: number | null; status: string; failures?: number }>();
   readonly #reports = new Map<string, { at: number; health: "idle" | "active" | "read-incomplete" }>();
-  readonly #keys = new Map<string, string>();
+  readonly #keys = new Map<string, { relationship: string; correlation: string }>();
   readonly #summaryStatus = new Map<string, SummaryStatus>();
   readonly #summaryWork = new Map<string, AbortController>();
   readonly #summaryLanes = new Map<string, Promise<unknown>>();
@@ -61,6 +73,7 @@ export class Sender {
   readonly #capacity = new Set<string>();
   readonly #historySent = new Map<string, { scope: string; digest: string; at: number }>();
   #historyWork: { scope: string; grant: string; controller: AbortController } | undefined;
+  #pollTrust: PeerWork | undefined;
   #workspacePeer: { relationship: string; status: "ready"; version: number } | { relationship: string; status: "incompatible" } | undefined;
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
@@ -385,7 +398,7 @@ export class Sender {
       const began = Date.now();
       void this.poll().then(online => {
         const next = online ? CONTACT_INTERVAL : this.#delay;
-        this.#delay = online ? CONTACT_INTERVAL : Math.min(next * 2, 60_000);
+        this.#delay = online ? CONTACT_INTERVAL : Math.min(next * 2, MAX_BACKOFF);
         this.#schedule(Math.max(0, next - (Date.now() - began)));
       });
     }, delay).unref();
@@ -460,9 +473,10 @@ export class Sender {
     this.#store.revoke(id, expected);
     for (const grant of this.#store.read().grants) {
       if (!grant.revoked) continue;
-      this.#work.get(grant.id)?.abort();
+      this.#work.get(grant.id)?.controller.abort();
       this.#summaryWork.get(grant.id)?.abort();
       this.#keys.delete(grant.id);
+      this.#grantRetry.delete(grant.id);
     }
     this.#schedule(0);
   }
@@ -499,12 +513,17 @@ export class Sender {
     const grants = state.grants.filter(one => one.peer === peer?.key && !one.revoked && one.summaryPermission);
     for (const id of this.#summaryStatus.keys()) if (!grants.some(one => one.id === id)) this.#summaryStatus.delete(id);
     if (!peer) return;
-    await Promise.all(grants.filter(grant => !grant.summaryWithdrawalAcknowledged).map(grant => {
-      const read = this.#withSummary(grant.id, () => this.#sendSummary(peer, grant))
+    await eachGrant(grants.filter(grant => !grant.summaryWithdrawalAcknowledged), async grant => {
+      const read = this.#withSummary(grant.id, async () => {
+        const current = this.#store.read().grants.find(one => one.id === grant.id && one.peer === peer.key && !one.revoked);
+        if (current?.summaryPermission && current.summaryPermission.revision === grant.summaryPermission?.revision
+          && !current.summaryWithdrawalAcknowledged) return this.#sendSummary(peer, current);
+        return undefined;
+      }).catch(() => undefined)
         .finally(() => { this.#shortReads.delete(grant.id); });
       this.#shortReads.set(grant.id, read);
-      return read;
-    }));
+      await read;
+    });
   }
 
   async #sendSummary(peer: Peer, grant: Grant): Promise<SummaryRead | undefined> {
@@ -592,7 +611,7 @@ export class Sender {
   correlation(id: string): string | undefined {
     const grant = this.#store.read().grants.find(one => one.id === id);
     if (!grant || grant.revoked || checkProject(this.#store.home, grant.sender) !== "current") return undefined;
-    return this.#keys.get(id);
+    return this.#keys.get(id)?.correlation;
   }
 
   /** A caller supplies one current snapshot. Failure drops it and a later call must take a new snapshot. */
@@ -647,9 +666,10 @@ export class Sender {
     for (const id of this.#contacts.keys()) if (!contacts.has(id)) this.#contacts.delete(id);
     const currentGrants = new Set(grants.filter(grant => !grant.revoked).map(grant => grant.id));
     for (const id of this.#keys.keys()) if (!currentGrants.has(id)) this.#keys.delete(id);
+    for (const id of this.#grantRetry.keys()) if (!currentGrants.has(id)) this.#grantRetry.delete(id);
     for (const id of this.#reports.keys()) if (!currentGrants.has(id)) this.#reports.delete(id);
     const active = peers.filter(peer => peer.role === "send" && (!peer.revoked || peer.notify || peer.acknowledge));
-    let success = true;
+    let online = true;
     for (const peer of active) {
       try {
         const action = peer.revoked ? (peer.notify ? "revoke" : "ack") : "check";
@@ -676,39 +696,68 @@ export class Sender {
         }
         if (answer.status !== "paired" || answer.relationship !== peer.relationship) throw new Error("The receiver did not confirm the pinned relationship.");
         const eligible = grants.filter(grant => grant.peer === peer.key && (!grant.revoked || grant.notify || grant.acknowledge));
-        // Sequential checks bound the number of connections, including when a PC has just come back.
-        for (const grant of eligible) {
-          try {
-            const answer = await this.#forGrant(peer, grant, () => grant.revoked
-              ? { action: grant.notify ? "revoke" : "ack" }
-              : { action: "offer", project: grant.sender, consentVersion: grant.consentVersion });
-            const key = this.#keys.get(grant.id);
-            if (this.#report && answer?.status === "approved" && key && grant.consentVersion === REPORT_CONSENT) {
-              const report = this.#report(grant.sender.id, grant.id, Buffer.from(key, "base64url"));
-              await this.sendReport(grant.id, report);
-            }
-          } catch (error) {
-            if (error instanceof PeerProofRefused) this.#lostTrust(peer);
-            this.#keys.delete(grant.id);
-            success = false;
-          }
-        }
+        if (!await this.#pollGrants(peer, eligible)) online = false;
       } catch (error) {
+        if (error instanceof PeerProofRefused) this.#lostTrust(peer);
         const id = peerId(peer.key);
         const previous = this.#contacts.get(id);
         this.#contacts.set(id, { at: previous?.at ?? null, status: error instanceof PeerProofRefused ? "pairing required" : "offline",
           failures: (previous?.failures ?? 0) + 1 });
         for (const grant of grants) if (grant.peer === peer.key) this.#keys.delete(grant.id);
-        success = false;
+        online = false;
       }
     }
-    return success;
+    return online;
+  }
+
+  async #pollGrants(peer: Peer, grants: readonly Grant[]): Promise<boolean> {
+    const controller = new AbortController();
+    this.#pollTrust = { relationship: peer.relationship, controller };
+    const canPoll = () => !controller.signal.aborted && !this.#stop.signal.aborted;
+    try {
+      await eachGrant(grants, async grant => {
+        if (!canPoll()) return;
+        const retry = this.#grantRetry.get(grant.id);
+        if (!grant.revoked && retry && retry.skip > 0) {
+          retry.skip--;
+          return;
+        }
+        try {
+          const answer = await this.#forGrant(peer, grant, () => grant.revoked
+            ? { action: grant.notify ? "revoke" : "ack" }
+            : { action: "offer", project: grant.sender, consentVersion: grant.consentVersion });
+          const key = this.#keys.get(grant.id)?.correlation;
+          if (!canPoll()) return;
+          if (this.#report && answer?.status === "approved" && key && grant.consentVersion === REPORT_CONSENT) {
+            const report = this.#report(grant.sender.id, grant.id, Buffer.from(key, "base64url"));
+            if (!await this.sendReport(grant.id, report)) {
+              if (canPoll()) this.#recordGrantFailure(grant.id);
+              return;
+            }
+          }
+          if (answer !== null) this.#grantRetry.delete(grant.id);
+        } catch (error) {
+          if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+          else if (canPoll() && !grant.revoked) this.#recordGrantFailure(grant.id);
+          this.#keys.delete(grant.id);
+        }
+      });
+      return canPoll();
+    } finally {
+      this.#pollTrust = undefined;
+    }
+  }
+
+  #recordGrantFailure(id: string) {
+    const failures = Math.min((this.#grantRetry.get(id)?.failures ?? 0) + 1, MAX_GRANT_SKIPS + 1);
+    // Count polls so the time spent in a failed exchange cannot delay an extra retry.
+    this.#grantRetry.set(id, { failures, skip: failures - 1 });
   }
 
   async #forGrant(peer: Peer, grant: Grant, message: (version: number | null) => Request) {
     if (this.#work.has(grant.id)) return null;
     const controller = new AbortController();
-    this.#work.set(grant.id, controller);
+    this.#work.set(grant.id, { relationship: peer.relationship, controller });
     const scope = { kind: "grant", id: grant.id, relationship: peer.relationship } as const;
     const ready = () => this.#store.change(state => {
       const currentPeer = state.peers.find(one => one.key === peer.key && one.relationship === peer.relationship && !one.revoked);
@@ -726,6 +775,7 @@ export class Sender {
     try {
       if (!ready()) return null;
       const answer = await this.#exchange(peer, scope, message, ready, controller.signal);
+      controller.signal.throwIfAborted();
       if (!ready()) return null;
       this.#contacts.set(grant.id, { at: this.#now(), status: answer.status });
       const correlation = this.#store.change(state => {
@@ -749,23 +799,30 @@ export class Sender {
           current.approval = answer.approval;
           return answer.correlation;
         }
-        return answer.status === "accepted" || answer.status === "project-unavailable" ? this.#keys.get(grant.id) : undefined;
+        return answer.status === "accepted" || answer.status === "project-unavailable" ? this.#keys.get(grant.id)?.correlation : undefined;
       });
       if (correlation === undefined) this.#keys.delete(grant.id);
-      else this.#keys.set(grant.id, correlation);
-      if (answer.status === "revoked" && !grant.revoked) await this.#confirmRevocation(peer, scope);
+      else this.#keys.set(grant.id, { relationship: peer.relationship, correlation });
+      if (answer.status === "revoked" && !grant.revoked) await this.#confirmRevocation(peer, scope, controller.signal);
       return answer;
     } finally { this.#work.delete(grant.id); }
   }
 
   #lostTrust(peer: Peer): void {
+    if (this.#pollTrust?.relationship === peer.relationship) this.#pollTrust.controller.abort();
+    for (const work of this.#work.values()) {
+      if (work.relationship === peer.relationship) work.controller.abort();
+    }
+    for (const [grant, key] of this.#keys) {
+      if (key.relationship === peer.relationship) this.#keys.delete(grant);
+    }
     const id = peerId(peer.key);
     this.#contacts.set(id, { at: this.#contacts.get(id)?.at ?? null, status: "pairing required" });
     this.#workspacePeer = { relationship: peer.relationship, status: "incompatible" };
   }
 
-  async #confirmRevocation(peer: Peer, scope: Extract<Scope, { kind: "peer" | "grant" }>): Promise<void> {
-    const confirmed = await this.#exchange(peer, scope, { action: "ack" });
+  async #confirmRevocation(peer: Peer, scope: Extract<Scope, { kind: "peer" | "grant" }>, signal?: AbortSignal): Promise<void> {
+    const confirmed = await this.#exchange(peer, scope, { action: "ack" }, undefined, signal);
     if (confirmed.status !== "revoked") return;
     this.#store.change(state => {
       const current = scope.kind === "peer" ? state.peers.find(one => one.key === peer.key && one.relationship === peer.relationship)
@@ -795,7 +852,9 @@ export class Sender {
     onDispatch?.();
     const readable = await this.#transport(peer.origin, workspace ? paths.workspaceExchange : summary ? paths.summaryExchange : paths.exchange, sealed, signal, ready);
     signal.throwIfAborted();
-    return response.parse(await channel.open("response", envelope.parse(readable)));
+    const answer = response.parse(await channel.open("response", envelope.parse(readable)));
+    signal.throwIfAborted();
+    return answer;
   }
 }
 
