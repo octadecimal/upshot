@@ -273,66 +273,27 @@ and block downgrade if the previous reader rejects retained state.
 
 ### Slice 3: Restore List, Board, Graph and the plan inspector
 
-- **Status:** in progress
+- **Status:** merged in #363
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
+Restored compact List, Board and Graph views and a 268px inspector for
+plan progress, verified waits, and selected slice details. The receiver
+has a project overview and a source-ordered Plan outline. The synthetic
+seven- and twenty-slice examples exercise the rich receiver presentation
+while the existing receiver feeds still carry keys and states.
 
-Mockup: [Approved interactive restoration study](mockups/dashboard-restore/3.html)
+**Changes for members** Read titles where plan details are available,
+follow a slice across views and inspect an outline of its shared plan.
 
-**Outcome** Local data and permitted receiver data use the same compact
-views under Decisions 1, 3, 4 and 5. Missing capabilities stay visible.
+Rules:
 
-**Changes for members** Read titles, follow a slice without losing context
-and switch to a focused Plan outline on the receiver.
-
-Own `app/client/plans`, slice detail and Dashboard presentation tests.
-Use local data and a typed fixture for the proposed fields. Keep the
-existing receiver working with only keys and states. Match both study
-states. Omit the study label and density switch. Use actual totals,
-menus and connection state in Slice 1's header.
-
-- Match the tagged dark surfaces, thin rules, mint selection, muted mono
-  references, bold titles and status badges. Use the full workspace
-  between 14px gutters beside a 268px sticky rail. Remove reserved empty
-  columns and repeated source-PC banners. Show freshness, source and any
-  local-only guidance once per project. Size rows and cards to content.
-- List groups by plan with progress, counted filters, search, open and
-  merged choices and roughly 45px two-line rows. Board shows three
-  top-aligned counted lanes with compact cards, blocked tags in Authorized
-  and a collapsible merged row. Keep all other states accessible.
-- Reuse `dependencyGraph` and its keyboard and textual alternatives.
-  Render scoped columns of roughly 196×90px nodes with solid mint merged
-  arrows and dashed amber waits. Preserve merged prerequisites in an
-  open plan. Highlight the selected chain and dim unrelated nodes. Support
-  search, cycles, independent nodes, external waits and scroll within the
-  graph. Distinguish unavailable dependencies from a verified empty set.
-- On first load and after closing a selection, show progress, active
-  slices and known blockers with links in the rail. Reclaim its width
-  when hidden or when there is nothing to inspect.
-  Selection shows title, summary, state, plan, merge and gate facts,
-  linked prerequisites and dependents, verified tasks and waits when
-  available. Under Decisions 6 and 7, add compact CI badges with counts
-  to slice rows, cards and nodes. Include the failed job name, timing,
-  expandable checks, GitHub links and the verified subagent count for
-  that slice in the inspector. Keep selection during refresh, explain
-  hidden or missing selections and allow closing back to overview.
-- Keep `/plans` as a project and plan overview. Make receiver `/plan` a
-  readable outline in source order with progress, slice headings, summary
-  paragraphs and links to inspect or follow dependencies. Keep `/slice`
-  and source-PC guidance. Preserve the local document reader, worktree
-  versions, comments, drafts and replies.
-
-**Verify** Capture the seven- and twenty-slice study states. At 1425×900
-and 2000×739 measure List, Board and Graph from
-x=14 at widths of 1129px and 1704px respectively, allowing 2px rounding
-with the rail open. Check default and selected states. The small fixture shows
-3/7 merged, four open rows, lanes of 2, 1 and 1, and seven nodes in four
-columns with eight edges above the fold. Short plans keep this density
-without filler. A 100-slice plan uses the same row heights and scrolls
-to the final item with details still accessible. Inspect Aa, follow 7
-and return. Test mixed projects, filters, sheets, local reader actions
-and a keys-only receiver with unknown readiness.
+- Keep the graph's arrow directions, keyboard traversal and textual
+  dependencies in sync. Preserve merged prerequisites in a scoped plan.
+- Show known blockers before plan progress in the inspector overview.
+  Keep selection across views and expose controls to close the selection
+  or hide the inspector.
+- Treat readiness, dependencies, checks and subagents as separate
+  evidence. Show unavailable facts explicitly for keys-only feeds.
 
 ### Slice 4: Connect the shared views to the approved source
 
