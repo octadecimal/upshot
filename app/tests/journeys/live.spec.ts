@@ -180,7 +180,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await page.getByLabel("Pairing code").fill("ABC123");
     await page.getByRole("button", { name: "Pair", exact: true }).click();
     await expect(page).toHaveURL(address + bookmark);
-    await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Timeline", exact: true, level: 1 })).toBeVisible();
     await expect.poll(() => historyQueries).toBeGreaterThan(0);
     const views = page.getByRole("navigation", { name: "Views" });
     const viewport = page.viewportSize();

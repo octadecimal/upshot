@@ -27,7 +27,7 @@ test("changing projects from a receiver slice returns to a useful reader view", 
   }
 });
 
-test("receiver Timeline shows concurrent reports and keeps the local Timeline link", async ({ page }) => {
+test("receiver Timeline uses the desktop chart with concurrent reports, waits and source filters", async ({ page }, { project }) => {
   const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
   assert.ok(listener);
   try {
@@ -42,46 +42,60 @@ test("receiver Timeline shows concurrent reports and keeps the local Timeline li
     const first = await records;
     expect(first.headers()["cache-control"]).toBe("no-store");
     expect(historyCopy.parse(await first.json()).records.slices[0]?.[2]).toBe("Cache the walking route");
-    await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open on this PC" })).toHaveAttribute("href", "/open-on-pc");
-    const reports = page.getByRole("region", { name: "Reported work" });
-    const desktop = reports.getByRole("button", { name: /offline-maps\/Aa.*Desktop/ });
-    const laptop = reports.getByRole("button", { name: /offline-maps\/Aa.*Laptop/ });
-    await expect(desktop).toBeVisible();
-    await expect(laptop).toBeVisible();
-    await desktop.click();
-    const inspector = page.getByRole("complementary", { name: "Inspector" });
-    await expect(inspector).toContainText("Desktop");
-    await expect(inspector).toBeFocused();
-    await expect(page.getByRole("status").filter({ hasText: "offline-maps/Aa · Desktop" })).toHaveCount(1);
-    await page.keyboard.press("Escape");
-    await expect(inspector).toHaveCount(0);
-    await expect(desktop).toBeFocused();
-    await laptop.click();
-    await inspector.getByRole("button", { name: "Close" }).click();
-    await expect(laptop).toBeFocused();
-
-    const group = page.getByRole("group", { name: "Range of time" });
-    const initial = group.getByRole("button", { name: "30 minutes", exact: true });
-    const longer = group.getByRole("button", { name: "2 hours", exact: true });
-    await expect(initial).toHaveAttribute("aria-pressed", "true");
-    await expect(longer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await longer.click();
-    await page.mouse.move(0, 0);
-    await expect(longer).toHaveAttribute("aria-pressed", "true");
-    await expect(initial).toHaveAttribute("aria-pressed", "false");
-    await expect(longer).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     const refresh = await page.waitForResponse(response => response.url().endsWith(HISTORY_PATH) && response.request().method() === "GET");
     expect(historyIndex.parse(await refresh.json()).scopes).toHaveLength(1);
     expect(historyRequests).toEqual(["GET", "POST", "GET"]);
+    await expect(page.getByRole("link", { name: "Open on this PC" })).toHaveAttribute("href", "/open-on-pc");
+    const atlas = page.getByRole("region", { name: "Atlas", exact: true });
+    const chart = atlas.getByRole("region", { name: "Timeline", exact: true });
+    const tasks = chart.getByRole("list", { name: "Tasks of offline-maps/Aa" });
+    const desktop = tasks.locator(".tl-row").filter({ hasText: "Desktop" }).getByRole("button");
+    const laptop = tasks.locator(".tl-row").filter({ hasText: "Laptop" }).getByRole("button");
+    await expect(desktop).toBeVisible();
+    await expect(laptop).toBeVisible();
+    await expect(chart.getByRole("img", { name: "Timed reports: 2 verified at once in this window" })).toBeVisible();
+    await expect(chart.getByText("Waiting for CI", { exact: true })).toBeVisible();
+    await desktop.focus();
+    await page.keyboard.press("Enter");
+    const inspector = atlas.getByRole("complementary", { name: "Inspector" });
+    await expect(inspector).toContainText("Desktop");
+    await expect(page).toHaveURL(/[?&]of=/);
+    await page.keyboard.press("Escape");
+    await expect(inspector.getByRole("heading", { name: "Right now" })).toBeVisible();
+    await expect(desktop).toBeFocused();
+
+    const source = atlas.getByRole("combobox", { name: "Reporting source" });
+    await source.selectOption("Laptop");
+    await expect(desktop).toHaveCount(0);
+    await expect(laptop).toBeVisible();
+    await expect(chart.getByText("Waiting for CI", { exact: true })).toHaveCount(0);
+    await source.selectOption("");
+    await expect(desktop).toBeVisible();
+
+    const range = chart.getByRole("group", { name: "Range of time" });
+    await range.getByRole("button", { name: "2h", exact: true }).click();
+    await expect(range.getByRole("button", { name: "2h", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await chart.getByRole("button", { name: "Flat" }).click();
+    await expect(chart.getByRole("list", { name: "Slices", exact: true })).toBeVisible();
+    if (project.name === "desktop") {
+      const axis = await chart.locator("[data-axis]").boundingBox();
+      assert.ok(axis);
+      await page.mouse.move(axis.x + axis.width * 0.2, axis.y + axis.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(axis.x + axis.width * 0.7, axis.y + axis.height / 2, { steps: 8 });
+      await page.mouse.up();
+      const now = chart.getByRole("button", { name: "Live", exact: true });
+      await expect(now).toHaveAttribute("aria-pressed", "false");
+      await now.click();
+      await expect(now).toHaveAttribute("aria-pressed", "true");
+    }
     const address = new URL(page.url());
     address.searchParams.set("plan", "color-tools");
     address.searchParams.set("item", "task:expired");
     await page.goto(address.href);
-    await expect(page).not.toHaveURL(/[?&]item=/);
     await expect(desktop).toHaveCount(0);
-    await expect(reports.getByRole("button", { name: /color-tools\/3.*Laptop/ })).toBeVisible();
-    await expect(inspector).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "This task is not on the dashboard" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Mosaic", exact: true }).getByRole("list", { name: "Tasks of color-tools/3" })).toBeVisible();
     const beforeCompanion = historyRequests.length;
     const companion = page.waitForResponse(response => response.url().endsWith(WORKSPACE_PATH) && response.ok());
     await page.goto(listener.address + "/companion");

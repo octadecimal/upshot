@@ -330,7 +330,7 @@ endpoint, including on a direct Settings link or a hidden tab.
 
 - **Status:** in progress
 - **Depends on:** Slice 1
-- **Merge:** after testing
+- **Merge:** on green
 
 Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 

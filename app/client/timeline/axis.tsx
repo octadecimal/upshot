@@ -9,7 +9,7 @@ import { columnOf, SLACK, swallowClick, timeUnder } from "./zoom.ts";
 const HEIGHT = 44;
 
 /** How many tasks ran at once through the window, as a line. */
-export function Spark({ work, className }: { work: readonly Span[]; className: string }) {
+export function Spark({ work, className, live = false }: { work: readonly Span[]; className: string; live?: boolean }) {
   const { window, at } = useMoment();
   const { counts, peak } = concurrencyIn(work, window, at);
   const top = Math.max(peak, 4) + 0.6;
@@ -19,7 +19,7 @@ export function Spark({ work, className }: { work: readonly Span[]; className: s
   const x = (step: number) => step / counts.length * known;
   const line = counts.map((value, step) => `${step === 0 ? "M0 " : "V"}${y(value).toFixed(2)}H${x(step + 1).toFixed(3)}`).join("");
   return (
-    <svg aria-label={`Work side by side: up to ${String(peak)} at once in this window`} className={className} preserveAspectRatio="none" role="img" viewBox={`0 0 100 ${String(HEIGHT)}`}>
+    <svg aria-label={live ? `Timed reports: ${String(peak)} verified at once in this window` : `Work side by side: up to ${String(peak)} at once in this window`} className={className} preserveAspectRatio="none" role="img" viewBox={`0 0 100 ${String(HEIGHT)}`}>
       {[2, 4, 6, 8].filter((value) => value < top).map((value) => <line key={value} className="tl-level" x1="0" x2="100" y1={y(value)} y2={y(value)} />)}
       <path className="tl-area" d={`${line}V${String(HEIGHT)}H0Z`} />
       <path className="tl-line" d={line} />
@@ -33,19 +33,19 @@ export function usePeak(work: readonly Span[]): number {
 }
 
 /** How many tasks run now, and how many ran at once through the window. */
-export function Navigator({ work, count, isComplete }: { work: readonly Span[]; count: number; isComplete: boolean }) {
+export function Navigator({ work, count, isComplete, live = false }: { work: readonly Span[]; count: number; isComplete: boolean; live?: boolean }) {
   const peak = usePeak(work);
   return (
     <div className="tl-grid items-end pt-0.5">
       <p className="flex items-center gap-2 pb-1.5">
-        <b className="font-mono text-[1.375rem]/none font-semibold tracking-tight">{count}{isComplete ? "" : "+"}</b>
+        <b className="font-mono text-[1.375rem]/none font-semibold tracking-tight">{live && !isComplete && count === 0 ? "–" : `${String(count)}${isComplete ? "" : "+"}`}</b>
         <span className="text-2xs/tight text-sub">
-          <span className="block">{isComplete ? "running now" : "running now at least, because not everything could be read"}</span>
-          <span className="block font-semibold text-sky">peak {peak} in window</span>
+          <span className="block">{isComplete ? "running now" : live && count === 0 ? "running total unknown" : "running now at least, because not everything could be read"}</span>
+          <span className="block font-semibold text-sky">{live ? "verified peak" : "peak"} {peak} in window</span>
         </span>
       </p>
       <div className="relative h-11 select-none" data-track="">
-        <Spark className="absolute inset-0 size-full" work={work} />
+        <Spark className="absolute inset-0 size-full" work={work} live={live} />
         <span aria-hidden="true" className="tl-drag" />
       </div>
     </div>

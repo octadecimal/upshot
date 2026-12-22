@@ -1,17 +1,17 @@
 import { memo, type ReactNode, useId } from "react";
 
-import { taskMachineLabel, type Task } from "../../shared/project.ts";
+import { type MachineWait, taskMachineLabel, type Task } from "../../shared/project.ts";
 import {
   flatSlices, foldedTask, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, showsTasks, type SliceNode,
 } from "../../shared/timeline/index.ts";
 import { ProviderMark } from "../ui/index.ts";
-import { BlipLane, PlanLine, PlanPreview, SliceLane, TaskLane } from "./bars.tsx";
+import { BlipLane, PlanLine, PlanPreview, SliceLane, TaskLane, WaitLane } from "./bars.tsx";
 import { type ColorMode, UNKNOWN_COLOR } from "./colors.ts";
 import { Pips, Ring, STAGE_COLORS } from "./marks.tsx";
 import { useMoving } from "./moving.tsx";
 import { nameIn, type Selection } from "./selection.ts";
 import type { ViewChoice } from "./view.ts";
-import { duration, phasesInWords, quietWords, breakdown, stageWord, statusDetail, taskStatus, type Zone } from "./words.ts";
+import { duration, machineWaitWord, phasesInWords, quietWords, breakdown, stageWord, statusDetail, taskStatus, type Zone } from "./words.ts";
 
 /** Which rows the person opened or closed, or a selection opened, by the same names as a selection. The others are as they come. */
 export type Opened = Readonly<Partial<Record<string, boolean>>>;
@@ -21,14 +21,15 @@ interface RowsProps extends Pick<ViewChoice, "color" | "zone" | "layout"> {
   opened: Opened;
   selected: Selection | null;
   planColors: ReadonlyMap<string, string>;
+  live?: boolean;
 }
 
 /** The rows know nothing of the clock. Only their words that change with it follow it, each for itself. */
-export const Rows = memo(function Rows({ shown, opened, selected, color, zone, layout, planColors }: RowsProps) {
+export const Rows = memo(function Rows({ shown, opened, selected, color, zone, layout, planColors, live = false }: RowsProps) {
   const { others, plans } = shown;
   const colorOf = (plan: string) => planColors.get(plan) ?? UNKNOWN_COLOR;
-  const group = others === null ? null : <OthersGroup key="others" isOpen={opened["sessions"] ?? others.running > 0} mode={color} others={others} selected={selected} zone={zone} />;
-  const isFirst = others !== null && others.running > 0;
+  const group = others === null ? null : <OthersGroup key="others" live={live} isOpen={opened["sessions"] ?? (live || others.running > 0)} mode={color} others={others} selected={selected} zone={zone} />;
+  const isFirst = !live && others !== null && others.running > 0;
   const sliceRows = (nodes: readonly SliceNode[], isFlat: boolean) => nodes.map((node) => (
     <SliceRow
       key={node.slice.ref}
@@ -42,35 +43,33 @@ export const Rows = memo(function Rows({ shown, opened, selected, color, zone, l
       zone={zone}
     />
   ));
+  const planGroup = (plan: ShownPlan, includeSlices: boolean) => (
+    <PlanGroup key={plan.node.name} isOpen={opened[`plan:${plan.node.name}`] ?? true}
+      isSelected={nameIn(selected, "plan") === plan.node.name} mode={color} plan={plan} planColor={colorOf(plan.node.name)}>
+      {includeSlices ? sliceRows(plan.slices, false) : null}
+      {plan.node.tasks?.map(task => <TaskRow key={task.id} live={live} task={task} depth={1} isSelected={nameIn(selected, "task") === task.id}
+        mode={color} planColor={colorOf(plan.node.name)} sliceTitle={null} />)}
+    </PlanGroup>
+  );
   return (
     <ul aria-label={layout === "flat" ? "Slices" : "Plans"} className="relative">
       {isFirst ? group : null}
-      {layout === "flat" ? sliceRows(flatSlices(shown), true) : plans.map((plan) => (
-        <PlanGroup
-          key={plan.node.name}
-          isOpen={opened[`plan:${plan.node.name}`] ?? true}
-          isSelected={nameIn(selected, "plan") === plan.node.name}
-          mode={color}
-          plan={plan}
-          planColor={colorOf(plan.node.name)}
-        >
-          {sliceRows(plan.slices, false)}
-        </PlanGroup>
-      ))}
+      {layout === "flat" ? <>{sliceRows(flatSlices(shown), true)}{plans.filter(plan => plan.node.tasks?.length).map(plan => planGroup(plan, false))}</>
+        : plans.map(plan => planGroup(plan, true))}
       {isFirst ? null : group}
     </ul>
   );
 });
 
 /** A slice starts open when its tasks say more than the slice does. */
-function isOpenAtFirst({ slice, tasks, isRunning: runs }: SliceNode): boolean {
-  return runs && showsTasks(slice, tasks);
+function isOpenAtFirst({ slice, tasks, isRunning: runs, live, machineWaits }: SliceNode): boolean {
+  return live ? tasks.length + (machineWaits?.length ?? 0) > 0 : runs && showsTasks(slice, tasks);
 }
 
 /** The names of every row that can be opened, for the two buttons that open or close them all. */
 export function openable({ plans, others }: Shown): string[] {
   return [
-    ...plans.flatMap(({ node, slices }) => [`plan:${node.name}`, ...slices.filter(({ slice, tasks }) => showsTasks(slice, tasks)).map(({ slice }) => `slice:${slice.ref}`)]),
+    ...plans.flatMap(({ node, slices }) => [`plan:${node.name}`, ...slices.filter(({ slice, tasks, live, machineWaits }) => live ? tasks.length + (machineWaits?.length ?? 0) > 0 : showsTasks(slice, tasks)).map(({ slice }) => `slice:${slice.ref}`)]),
     ...others === null ? [] : ["sessions"],
   ];
 }
@@ -79,7 +78,9 @@ export function openable({ plans, others }: Shown): string[] {
 export function rowWith(task: string, { plans, others }: Shown): string | null {
   const isIt = ({ id }: Task) => id === task;
   if (others?.tasks.some(isIt) === true) return "sessions";
-  const node = plans.flatMap(({ slices }) => slices).find(({ slice, tasks }) => tasks.some(isIt) && showsTasks(slice, tasks));
+  const plan = plans.find(({ node }) => node.tasks?.some(isIt));
+  if (plan) return `plan:${plan.node.name}`;
+  const node = plans.flatMap(({ slices }) => slices).find(({ slice, tasks, live }) => tasks.some(isIt) && (live ?? showsTasks(slice, tasks)));
   return node === undefined ? null : `slice:${node.slice.ref}`;
 }
 
@@ -108,7 +109,7 @@ function Row({ item, isSelected, isMarked = isSelected, title, below, mark = nul
   const isTask = look === "task";
   return (
     <div className="tl-grid tl-row" data-look={look} data-selected={isMarked}>
-      <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: `${String(depth * 1.25)}rem` }}>
+      <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: `calc(${String(depth)} * var(--tl-indent, 1.25rem))` }}>
         {toggle === null ? <span className="w-5 flex-none" /> : (
           <button aria-controls={toggle.isOpen ? toggle.controls : undefined} aria-expanded={toggle.isOpen} aria-label={toggle.name} className="tl-chevron" data-toggle={item} type="button">
             <svg aria-hidden="true" viewBox="0 0 10 10"><path d="M3.5 1.5 7 5 3.5 8.5" /></svg>
@@ -180,15 +181,15 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
   const id = useId();
   const { slice, stage, tasks } = node;
   const depth = isFlat ? 0 : 1;
-  const folded = foldedTask(slice, tasks);
-  const hasRows = tasks.length > 0 && folded === null;
+  const folded = node.live ? null : foldedTask(slice, tasks);
+  const hasRows = (tasks.length > 0 && folded === null) || (node.live && !!node.machineWaits?.length);
   return (
     <li>
       <Row
         below={(
           <>
             <span className="font-mono text-sub">{isFlat ? slice.ref : `#${slice.id}`}</span>
-            {hasRows ? ` · ${String(tasks.length)} ${tasks.length === 1 ? "task" : "tasks"}` : null}
+            {hasRows && tasks.length > 0 ? ` · ${String(tasks.length)} ${tasks.length === 1 ? "task" : "tasks"}` : null}
             {hasRows ? [...new Set(tasks.map(taskMachineLabel).filter(label => label !== null))].map(machine => <span key={machine}> · <bdi>{machine}</bdi></span>) : null}
             {folded === null ? null : <> · <ProviderMark provider={providerOf(folded)} /> {[folded.model === null ? null : modelName(folded.model), folded.role, taskMachineLabel(folded)].filter((part) => part !== null).join(" · ")}</>}
             <Alarm node={node} />
@@ -214,7 +215,8 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
       </Row>
       {isOpen && hasRows ? (
         <ul aria-label={`Tasks of ${slice.title}`} id={id}>
-          {tasks.map((task) => <TaskRow key={task.id} depth={isFlat ? 1 : 2} isSelected={task.id === selectedTask} mode={mode} planColor={planColor} sliceTitle={slice.title} task={task} />)}
+          {tasks.map((task) => <TaskRow key={task.id} live={node.live === true} depth={isFlat ? 1 : 2} isSelected={task.id === selectedTask} mode={mode} planColor={planColor} sliceTitle={node.live ? null : slice.title} task={task} />)}
+          {node.live ? <WaitRows waits={node.machineWaits} depth={isFlat ? 1 : 2} /> : null}
         </ul>
       ) : null}
     </li>
@@ -231,8 +233,9 @@ function Alarm({ node }: { node: SliceNode }) {
   return words === null ? null : <span className="font-semibold text-amber"> · {words}</span>;
 }
 
-const TaskRow = memo(function TaskRow({ task, sliceTitle, depth, isSelected, mode, planColor }: {
+const TaskRow = memo(function TaskRow({ task, sliceTitle, depth, isSelected, mode, planColor, live = false }: {
   task: Task;
+  live?: boolean;
   /** The server gives a slice's tasks its title. Such a task is named after its role. */
   sliceTitle: string | null;
   depth: 0 | 1 | 2;
@@ -257,15 +260,16 @@ const TaskRow = memo(function TaskRow({ task, sliceTitle, depth, isSelected, mod
         lane={<TaskLane mode={mode} planColor={planColor} task={task} />}
         look="task"
         mark={<ProviderMark provider={providerOf(task)} />}
-        status={<TaskDetail task={task} />}
+        status={<TaskDetail task={task} live={live} />}
         title={isNamed ? task.title : task.role}
       />
     </li>
   );
 });
 
-function TaskDetail({ task }: { task: Task }) {
-  return <span className="font-mono text-2xs text-dim">{useMoving(({ at }) => taskStatus(task, at))}</span>;
+function TaskDetail({ task, live }: { task: Task; live: boolean }) {
+  const text = useMoving(({ at }) => taskStatus(task, at));
+  return <span className="font-mono text-2xs text-dim">{live && isRunning(task) && task.startedAt === null ? "Start time unknown" : text}</span>;
 }
 
 function TaskAlarm({ task }: { task: Task }) {
@@ -274,25 +278,25 @@ function TaskAlarm({ task }: { task: Task }) {
 }
 
 /** Sessions and tasks outside the plans. Idle ones stand below the plans. */
-function OthersGroup({ others, isOpen, selected, mode }: { others: Others; isOpen: boolean; selected: Selection | null; mode: ColorMode; zone: Zone }) {
+function OthersGroup({ others, isOpen, selected, mode, live }: { others: Others; isOpen: boolean; selected: Selection | null; mode: ColorMode; zone: Zone; live: boolean }) {
   const id = useId();
   const { tasks, sessions, unlinked, running } = others;
   return (
     <li className="tl-group">
       <Row
-        below={<>{sessions} {sessions === 1 ? "session" : "sessions"}{unlinked === 0 ? null : ` · ${String(unlinked)} unlinked`}</>}
+        below={live ? `${String(tasks.length)} work reports · ${String(others.waits?.length ?? 0)} waits` : <>{sessions} {sessions === 1 ? "session" : "sessions"}{unlinked === 0 ? null : ` · ${String(unlinked)} unlinked`}</>}
         depth={0}
         isSelected={selected === "sessions"}
         item="sessions"
         lane={<BlipLane mode={mode} tasks={tasks} />}
         look="plan"
-        status={running > 0
+        status={live ? <span className="text-2xs text-sub">Project-level</span> : running > 0
           ? <span className="text-2xs font-semibold text-mint">Active · {running}</span>
           : <><span className="text-2xs font-semibold text-dim">Idle</span><LastUse at={others.lastAt} /></>}
-        title="Ad-hoc sessions"
-        toggle={{ name: "Ad-hoc sessions and tasks", isOpen, controls: id }}
+        title={live ? "Project-level reports" : "Ad-hoc sessions"}
+        toggle={{ name: live ? "Project-level work and waits" : "Ad-hoc sessions and tasks", isOpen, controls: id }}
       />
-      {isOpen ? <ul aria-label="Ad-hoc sessions and tasks" id={id}><TaskRows depth={1} mode={mode} selected={selected} tasks={tasks} /></ul> : null}
+      {isOpen ? <ul aria-label="Ad-hoc sessions and tasks" id={id}><TaskRows depth={1} live={live} mode={mode} selected={selected} tasks={tasks} /><WaitRows waits={others.waits} depth={1} /></ul> : null}
     </li>
   );
 }
@@ -302,8 +306,8 @@ function LastUse({ at: last }: { at: number | null }) {
   return words === null ? null : <span className="font-mono text-2xs text-dim">{words}</span>;
 }
 
-function TaskRows({ tasks, depth, mode, selected }: { tasks: readonly Task[]; depth: 0 | 1; mode: ColorMode; selected: Selection | null }) {
-  return tasks.map((task) => <TaskRow key={task.id} depth={depth} isSelected={nameIn(selected, "task") === task.id} mode={mode} planColor={UNKNOWN_COLOR} sliceTitle={null} task={task} />);
+function TaskRows({ tasks, depth, mode, selected, live = false }: { live?: boolean; tasks: readonly Task[]; depth: 0 | 1; mode: ColorMode; selected: Selection | null }) {
+  return tasks.map((task) => <TaskRow key={task.id} live={live} depth={depth} isSelected={nameIn(selected, "task") === task.id} mode={mode} planColor={UNKNOWN_COLOR} sliceTitle={null} task={task} />);
 }
 
 /** A project without plans has only tasks: those that run, and below them the earlier ones. */
@@ -323,3 +327,13 @@ export const TasksOnly = memo(function TasksOnly({ tasks, mode, selected }: { ta
   );
 });
 
+
+function WaitRows({ waits, depth }: { waits: readonly MachineWait[] | undefined; depth: 1 | 2 }) {
+  return waits?.map(wait => <li key={wait.id} className="tl-grid tl-row" data-look="task">
+    <div className="min-w-0 truncate text-compact" style={{ paddingLeft: `calc(${String(depth)} * var(--tl-indent, 1.25rem) + 1.75rem)` }}>
+      <span className="font-semibold text-amber">{machineWaitWord(wait.state)}</span>
+      <span className="text-dim"> · {wait.sliceRef} · <bdi>{wait.machine}</bdi></span>
+    </div>
+    <WaitLane from={wait.at} />
+  </li>);
+}

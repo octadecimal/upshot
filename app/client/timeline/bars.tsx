@@ -117,3 +117,9 @@ function Blip({ task, mode }: { task: Task; mode: ColorMode }) {
   const cap = !isRunning(task) ? null : task.quietSince === null ? "live" : "quiet";
   return <i className="tl-bar tl-blip" data-cap={cap} data-kind={isSession(task) ? "session" : "task"} style={{ "--c": taskColor(task, mode, UNKNOWN_COLOR), ...place(span) }} />;
 }
+
+export function WaitLane({ from }: { from: number }) {
+  return <div aria-hidden="true" className="tl-lane">
+    <Bar piece={{ from, to: Infinity, phase: "waiting", cap: null, color: "var(--color-amber)", look: "hatched", isFirst: true, isLast: true, since: from }} size="thin" />
+  </div>;
+}

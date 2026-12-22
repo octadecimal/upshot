@@ -1,6 +1,6 @@
 import type { InboxSection } from "../inbox.ts";
 import type { AvailableProject, MachineWait, Slice, SliceReport, Task } from "../project.ts";
-import { isClosed, mergeTime, type Segment, sliceSegments, waitsOf } from "./segments.ts";
+import { isClosed, mergeTime, phaseOf, type Segment, sliceSegments, waitsOf } from "./segments.ts";
 import { stageOf, type SliceStage, type StageNow } from "./stage.ts";
 import { isRunning, isSession, type Provider, providerOf, type Span, spanOf, timeOf } from "./work.ts";
 
@@ -14,6 +14,7 @@ export interface SliceNode extends StageNow {
   reportedAt: number | null;
   history: Task[];
   machineWaits?: MachineWait[];
+  live?: boolean;
   mergedAt: number | null;
   isRunning: boolean;
   /** When something last began or ended here, or `-Infinity`. */
@@ -25,6 +26,7 @@ export interface PlanNode {
   plan: Plan;
   /** In the plan's order. */
   slices: SliceNode[];
+  tasks?: Task[];
   isRunning: boolean;
   isComplete: boolean;
   completedAt: number | null;
@@ -35,6 +37,7 @@ export interface PlanNode {
 /** Sessions, and tasks of no known slice. */
 export interface Others {
   tasks: Task[];
+  waits?: MachineWait[];
   sessions: number;
   unlinked: number;
   running: number;
@@ -71,10 +74,13 @@ export interface Shown {
   others: Others | null;
 }
 
-export function timelineOf(project: AvailableProject, inbox: InboxSection | null): Timeline {
+export function timelineOf(project: AvailableProject, inbox: InboxSection | null, live = false): Timeline {
   const known = new Set(project.slices.map(({ ref }) => ref));
-  const isLinked = (task: Task) => !isSession(task) && task.sliceRef !== null && known.has(task.sliceRef);
+  const isLinked = (task: Task) => (live || !isSession(task)) && task.sliceRef !== null && known.has(task.sliceRef);
   const tasks = Map.groupBy(sorted(project.tasks), (task) => isLinked(task) ? task.sliceRef : null);
+  const byPlan = Map.groupBy(tasks.get(null) ?? [], task => live ? task.planKey : undefined);
+  const projectWaits = live ? project.sharing?.waits.filter(wait => !project.slices.some(slice =>
+    slice.ref === wait.sliceRef && slice.state !== "merged" && !isClosed(slice))) ?? [] : [];
   const past = Map.groupBy(project.history ?? [], task => task.sliceRef);
   const transitions = Map.groupBy(project.reports ?? [], report => report.sliceRef);
   const waits = waitsOf(inbox, project.id);
@@ -84,35 +90,38 @@ export function timelineOf(project: AvailableProject, inbox: InboxSection | null
     const history = past.get(slice.ref) ?? [];
     const reports = transitions.get(slice.ref) ?? [];
     const reportedAt = reports.at(-1)?.at ?? null;
-    const segments = sliceSegments(slice, [...history, ...own], waits.get(slice.ref), reports);
-    const times = [reportedAt, ...own.map(latestOf), timeOf(slice.mergedAt), timeOf(slice.startedAt), timeOf(slice.authorizedAt)];
     const machineWaits = project.sharing?.waits.filter(wait => wait.sliceRef === slice.ref && slice.state !== "merged" && !isClosed(slice));
-    return { slice, tasks: own, history, ...(machineWaits && { machineWaits }), reportedAt, segments, mergedAt: mergeTime(slice), isRunning: !isClosed(slice) && slice.state !== "merged" && own.some(isRunning), latest: latest(times), ...stageOfProject(project, slice, own, segments, reports) };
+    const explicit = live ? machineWaits?.map(wait => ({ from: wait.at, to: Infinity, waitsFor: wait.state })) : undefined;
+    const segments = sliceSegments(slice, [...history, ...own], waits.get(slice.ref), reports, explicit, live);
+    const times = [reportedAt, ...own.map(latestOf), timeOf(slice.mergedAt), timeOf(slice.startedAt), timeOf(slice.authorizedAt), ...explicit?.map(wait => wait.from) ?? []];
+    const stage = live ? stageOfLiveSlice(slice, own, segments, machineWaits ?? []) : stageOfProject(project, slice, own, segments, reports);
+    return { slice, tasks: own, history, ...(machineWaits && { machineWaits }), ...(live && { live }), reportedAt, segments, mergedAt: mergeTime(slice), isRunning: !isClosed(slice) && slice.state !== "merged" && own.some(isRunning), latest: latest(times), ...stage };
   };
   return {
     plans: project.plans.map((plan): PlanNode => {
       const own = slices.get(plan.name) ?? [];
       const nodes = own.map(nodeOf);
+      const planTasks = byPlan.get(plan.name) ?? [];
       const counts: PlanNode["counts"] = {};
       for (const { stage } of nodes) counts[stage] = (counts[stage] ?? 0) + 1;
       const isComplete = isPlanComplete(plan, own);
       return {
-        name: plan.name, plan, slices: nodes, counts, isComplete,
+        name: plan.name, plan, slices: nodes, counts, isComplete, ...(live && { tasks: planTasks }),
         isRunning: nodes.some((node) => node.isRunning) || project.tasks.some(task => task.planKey === plan.name && isRunning(task)),
         completedAt: isComplete ? timeOf(plan.completedAt) : null,
         merged: own.filter(({ state }) => state === "merged").length,
       };
     }),
-    others: othersOf(tasks.get(null) ?? []),
+    others: othersOf(byPlan.get(undefined) ?? [], projectWaits),
   };
 }
 
-function othersOf(tasks: Task[]): Others | null {
-  if (tasks.length === 0) return null;
+function othersOf(tasks: Task[], waits: MachineWait[]): Others | null {
+  if (tasks.length === 0 && waits.length === 0) return null;
   const sessions = tasks.filter(isSession).length;
   const last = latest(tasks.map((task) => spanOf(task)?.to ?? null).filter((to) => to !== Infinity));
   return {
-    tasks, sessions, unlinked: tasks.length - sessions, running: tasks.filter(isRunning).length,
+    tasks, ...(waits.length && { waits }), sessions, unlinked: tasks.length - sessions, running: tasks.filter(isRunning).length,
     providers: [...new Set(tasks.map(providerOf))], lastAt: last === -Infinity ? null : last,
   };
 }
@@ -167,23 +176,38 @@ function planLatest(node: PlanNode): number {
   return latest([...node.slices.map((slice) => slice.latest), node.completedAt, timeOf(node.plan.startedAt)]);
 }
 
-export function viewOf({ plans, others }: Timeline, { plan, showsMerged, keep }: View): Shown {
+export function viewOf({ plans, others }: Timeline, { plan, showsMerged, keep }: View, live = false): Shown {
   const chosen = plans.filter(({ name }) => plan === null || name === plan);
   const isKept = ({ slice }: SliceNode) => slice.ref === keep?.slice;
   return {
     plans: chosen
-      .filter((node) => showsMerged || !node.isComplete || node.name === keep?.plan || node.slices.some(isKept))
+      .filter((node) => showsMerged || !node.isComplete || (live && !!node.tasks?.length) || node.name === keep?.plan || node.slices.some(isKept))
       .toSorted(by(planGroup, (node) => -planLatest(node)))
       .map((node) => ({
         node,
         slices: node.slices.filter((slice) => showsMerged || slice.stage !== "merged" || isKept(slice)).toSorted(by(sliceGroup, (slice) => -slice.latest)),
       })),
     mergedSlices: chosen.reduce((sum, { merged }) => sum + merged, 0),
-    others: plan === null ? others : null,
+    others: plan === null || live ? others : null,
   };
 }
 
 const IDLE: ReadonlySet<SliceStage> = new Set(["not-started", "merged", "closed"]);
+
+/** Resolve current reported phases independently of the summary's timing. */
+function stageOfLiveSlice(slice: Slice, tasks: readonly Task[], segments: readonly Segment[], waits: readonly MachineWait[]): StageNow {
+  const running = tasks.filter(isRunning);
+  if (running.length > 0) {
+    const phase = ["implementation", "review", "planning"].find(phase => running.some(task => phaseOf(task) === phase));
+    if (phase === "implementation" || phase === "review" || phase === "planning") {
+      return { stage: phase, since: segments.findLast(segment => segment.phase === phase && segment.isGrowing)?.from ?? null, waitsFor: null };
+    }
+  }
+  const wait = waits.toSorted((a, b) => a.at - b.at)[0];
+  if (wait !== undefined) return { stage: "waiting", since: wait.at, waitsFor: wait.state };
+  if (tasks.some(task => task.state === "reserved" || task.state === "pending")) return { stage: "queued", since: null, waitsFor: null };
+  return stageOf(slice, tasks, segments);
+}
 
 /** Resolve a slice for a plan view using the same evidence as the Timeline. */
 export function currentStage(project: AvailableProject, slice: Slice): StageNow {
@@ -268,7 +292,7 @@ export function summaryOf({ plans }: Timeline): Summary {
 }
 
 function tasksOf({ plans, others }: Shown): Task[] {
-  return [...plans.flatMap(({ slices }) => slices.flatMap(({ tasks, history }) => [...tasks, ...history])), ...others?.tasks ?? []];
+  return [...plans.flatMap(({ node, slices }) => [...node.tasks ?? [], ...slices.flatMap(({ tasks, history }) => [...tasks, ...history])]), ...others?.tasks ?? []];
 }
 
 /** When the shown tasks and sessions worked. One that nothing verifies does not count, also when it says that it ended. */
@@ -290,11 +314,15 @@ export function earliestIn({ milestones }: AvailableProject, shown: Shown, { pla
       ...known(tasksOf(shown).map(({ startedAt }) => startedAt)),
       ...shown.plans.flatMap(({ slices }) => slices.flatMap(({ segments }) => segments.filter(part => part.phase === "queued").map(part => part.from))),
     ],
-    others: known([
-      ...shown.plans.flatMap(({ node, slices }) => [
-        node.plan.startedAt, node.plan.completedAt, ...slices.flatMap(({ slice }) => [slice.authorizedAt, slice.startedAt, slice.mergedAt]),
+    others: [
+      ...shown.others?.waits?.map(wait => wait.at) ?? [],
+      ...shown.plans.flatMap(({ slices }) => slices.flatMap(({ live, machineWaits }) => live ? machineWaits?.map(wait => wait.at) ?? [] : [])),
+      ...known([
+        ...shown.plans.flatMap(({ node, slices }) => [
+          node.plan.startedAt, node.plan.completedAt, ...slices.flatMap(({ slice }) => [slice.authorizedAt, slice.startedAt, slice.mergedAt]),
+        ]),
+        ...milestones.filter((milestone) => plan === null || milestone.plan === plan).map(({ at }) => at),
       ]),
-      ...milestones.filter((milestone) => plan === null || milestone.plan === plan).map(({ at }) => at),
-    ]),
+    ],
   };
 }
