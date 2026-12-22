@@ -40,6 +40,7 @@ function bytes(value: unknown): number {
 
 export type HistoryRead = {
   kind: "history"; readAt: number; evidence: readonly HistoryEvidence[]; missing: number; rejected: number;
+  omittedGroups?: number; omittedEvents?: number;
 } | Extract<HistoryResult, { kind: "failed" }>;
 
 /** Fit whole attempts into the same single-publication budget as other workspace feeds. */
@@ -47,7 +48,7 @@ export function fitHistory(
   header: Omit<HistoryPublication, "result">, read: HistoryRead,
 ): HistoryPublication | undefined {
   if (read.kind === "failed") return checkedHistory({ ...header, result: read });
-  const { missing, readAt } = read;
+  const { missing, readAt, omittedGroups = 0, omittedEvents = 0 } = read;
   const attempts = new Set<string>();
   let rejected = read.rejected;
   const rows = read.evidence.flatMap<HistoryEvidence>(value => {
@@ -68,19 +69,20 @@ export function fitHistory(
   const latest = (row: HistoryEvidence) => Math.max(...row.events.map(item => item[0] === "sample" ? item[2] : item[1]));
   active.sort((a, b) => latest(b) - latest(a) || a.attempt.localeCompare(b.attempt));
   const totalEvents = active.reduce((n, row) => n + row.events.length, 0);
-  function message(count: number): HistoryPublication {
-    const included = active.slice(0, count);
-    const records = packHistory(included, { missing, rejected, omittedGroups: active.length - count,
-      omittedEvents: totalEvents - included.reduce((n, row) => n + row.events.length, 0) });
+  function message(included: readonly HistoryEvidence[]): HistoryPublication {
+    const records = packHistory(included, { missing, rejected, omittedGroups: omittedGroups + active.length - included.length,
+      omittedEvents: omittedEvents + totalEvents - included.reduce((n, row) => n + row.events.length, 0) });
     return { ...header, result: { kind: "history", readAt, records } };
   }
-  let lo = 0, hi = Math.min(1024, active.length);
+  // A group that cannot fit by itself must not displace every smaller group behind it.
+  const eligible = active.filter(row => bytes(message([row])) <= SNAPSHOT_BYTES);
+  let lo = 0, hi = Math.min(1024, eligible.length);
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (bytes(message(mid)) <= SNAPSHOT_BYTES) lo = mid;
+    if (bytes(message(eligible.slice(0, mid))) <= SNAPSHOT_BYTES) lo = mid;
     else hi = mid - 1;
   }
-  return checkedHistory(message(lo));
+  return checkedHistory(message(eligible.slice(0, lo)));
 }
 
 interface Entry {

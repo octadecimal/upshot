@@ -4,7 +4,7 @@ import { isRunning } from "../../shared/timeline/index.ts";
 import type { QuotaPool, QuotaSection } from "../../shared/quota.ts";
 import type { SectionName } from "../../shared/sections.ts";
 import type { ActivityLog } from "../activity/index.ts";
-import { readLocalActivity, storeFolder } from "../builder/index.ts";
+import { HistorySamples, readLocalActivity, readLocalHistory, storeFolder } from "../builder/index.ts";
 import { versionKey } from "../plans/index.ts";
 import { type Cli, T3Sync } from "../t3-sync/index.ts";
 import { SAMPLE_FRESH_MS, type Report, type Sample, type Scan, type Target } from "../protocol/index.ts";
@@ -71,6 +71,7 @@ export class Snapshots {
   readonly #watcher: FolderWatcher;
   readonly #check: NodeJS.Timeout;
   readonly #projects = new Map<string, Held>();
+  readonly #history = new Map<string, { scope: string; samples: HistorySamples }>();
   #burst: NodeJS.Timeout | null = null;
   #running: Promise<void> = Promise.resolve();
   /** The run that has not started yet. Every wish until then joins it. */
@@ -85,6 +86,7 @@ export class Snapshots {
   constructor(options: SnapshotOptions) {
     this.#options = options;
     this.sync = new T3Sync({ home: options.home, now: options.now, cli: options.cli, changed: (id, samples) => {
+      if (!samples.length && this.#history.has(id) && !this.sync.status().enabled) this.#history.delete(id);
       const held = this.#projects.get(id);
       if (!held || this.#closed) return;
       held.samples = samples;
@@ -129,6 +131,34 @@ export class Snapshots {
     return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
       checkouts: activity.samples.map(sample => sample.checkout), discoveryComplete: held?.discoveryComplete === true && !activity.uncovered,
       samples: activity.samples, sampleHealth: activity.sampleHealth, nativeTurns });
+  }
+
+  sampleHistory(targets: readonly { project: string; scope: string; ready: boolean }[]): void {
+    const eligible = new Map(targets.map(target => [target.project, target.scope]));
+    for (const [project, memory] of this.#history) if (eligible.get(project) !== memory.scope) this.#history.delete(project);
+    const now = this.#options.now();
+    for (const { project, scope, ready } of targets) {
+      const held = this.#projects.get(project);
+      if (!held?.target) { this.#history.delete(project); continue; }
+      const activity = this.#sampledActivity(project, held, now);
+      if (activity.sampleHealth === "disabled") { this.#history.delete(project); continue; }
+      const current = this.#history.get(project);
+      if (!current && !ready) continue;
+      const memory = current ?? { scope, samples: new HistorySamples() };
+      this.#history.set(project, memory);
+      memory.samples.observe(activity.samples, now, activity.uncovered || activity.sampleHealth !== "ok");
+    }
+  }
+
+  localHistory(project: string, scope: string, key: Uint8Array, signal: AbortSignal) {
+    const now = this.#options.now();
+    const held = this.#projects.get(project)?.stored;
+    const memory = this.#history.get(project);
+    const enabled = this.sync.status().enabled;
+    return readLocalHistory({ store: storeFolder(this.#options.home), project, key, now, signal,
+      ...(held?.state === "available" && { titles: held }),
+      ...(enabled && { samples: memory?.scope === scope ? memory.samples.read(now)
+        : { samples: [], missing: 1, omittedGroups: 0, omittedEvents: 0 } }) });
   }
 
   #sampledActivity(id: string, held: Held | undefined, now: number) {

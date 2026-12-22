@@ -4,9 +4,9 @@ export {
 } from "./capacity-store.ts";
 export { runDashboard } from "./cli.ts";
 export { CODEX_HOOK_EVENTS, deregisterCodexHooks, inspectCodexHooks, isUpshotCodexHookEntry, registerCodexHooks } from "./codex-hooks.ts";
-export { readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from "./hooks-config.ts";
+export { HOOK_HARNESS_CONFIG, HOOK_HARNESSES, readHooksConfig, resolveHooksStatus, setActivityHooks, setClaudeActivityHook } from "./hooks-config.ts";
 export {
-  ASSIGNMENT_FRESH_MS, mergeAttempt, publishObservation, readObservationRuns, readObservations, sanitizeAttempt,
+  ASSIGNMENT_FRESH_MS, mergeAttempt, publishObservation, readHistoryRuns, readObservationRuns, readObservations, sanitizeAttempt,
   sanitizeMilestone, type ObservedAttempt,
 } from "./observations.ts";
 export { clearPlanHistoryCache, getPlanHistoryCacheStats, parseAuthorizedOnUtc, parseGitLogRawZ, prSetKey, readPlanHistory } from "./plan-history.ts";

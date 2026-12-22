@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { chromium, expect, type BrowserContext, type Page } from "@playwright/test";
 
+import { readLocalHistory } from "../../server/builder/index.ts";
+import { openRegistry, publishObservation } from "../../server/library/index.ts";
+import { HistoryFeed } from "../../server/machines/history-feed.ts";
 import { REPORT_CONSENT } from "../../server/machines/index.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
@@ -205,20 +209,27 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         wall += 10;
         const history = desktopPage.waitForResponse(response => response.url() === receiverOrigin + HISTORY_PATH
           && response.request().method() === "POST");
-        const historyRead = () => desktop.sender.publishHistory(desktopGrant, () => ({
-          kind: "history", readAt: now(), missing: 0, rejected: 0, evidence: [{
-            attempt: "c".repeat(64), run: "d".repeat(64), plan: ["survey", "Synthetic history title"], slice: null,
-            role: "implementation", execution: "reporter", events: [["start", now() - 50]],
-          }],
-        }));
-        expect(await historyRead()).toBe("accepted");
-        expect(historyCopy.parse(await (await history).json()).records.plans[0]?.[1]).toBe("Synthetic history title");
+        const registry = openRegistry(desktopApp.data.home);
+        publishObservation(registry, { version: 1, projectId: atlasDesktop.project.id, runId: randomUUID(), observedAt: now(), assignments: [{
+          id: "survey-recorded", attemptId: "survey-recorded-1", state: "completed", sliceRef: "survey/Aa",
+          startedAt: now() - 50, endedAt: now() - 25, title: "private source note excluded from Timeline",
+        }] }, now());
+        const feed = new HistoryFeed(desktop.sender, { sampleHistory: () => undefined,
+          localHistory: (project, _scope, key, signal) => readLocalHistory({ project, key, signal, store: registry.store, now: now(),
+            titles: { plans: [{ name: "survey.md", title: "Synthetic history title" }], slices: [] } }) });
+        try {
+          feed.changed();
+          const evidence = historyCopy.parse(await (await history).json()).records;
+          expect(evidence.plans[0]?.[1]).toBe("Synthetic history title");
+          expect(evidence.groups[0]?.[6]).toEqual([["start", now() - 50], ["end", now() - 25, "completed"]]);
+          expect(JSON.stringify(evidence)).not.toContain("private source note");
+        } finally { await feed.close(); }
         await local.goto(desktopApp.address + "/settings?section=machines");
         const historySwitch = local.getByRole("switch", { name: /^Share Timeline history for atlas$/i });
         await expect(historySwitch).toBeChecked();
         await historySwitch.click();
         await expect(historySwitch).not.toBeChecked();
-        expect(await historyRead()).toBe("disabled");
+        expect(await desktop.sender.publishHistory(desktopGrant, () => assert.fail("Disabled history must not be read"))).toBe("disabled");
         const cleared = desktopPage.waitForResponse(async response => response.ok() && response.url() === receiverOrigin + HISTORY_PATH
           && response.request().method() === "GET" && historyIndex.parse(await response.json()).scopes.length === 0);
         expect(await syncHistory()).toBe(true);

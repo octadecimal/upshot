@@ -132,6 +132,7 @@ export function ownerRoutes(services: Services) {
             case "revoke":
               sender.revoke(body.id, body.revision);
               receiver.refresh();
+              services.snapshotChanged?.();
               break;
             case "summary-enable":
             case "summary-revoke":

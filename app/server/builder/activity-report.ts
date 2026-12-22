@@ -14,6 +14,8 @@ const CORRELATION_BYTES = 32;
 export function activityKey(key: Uint8Array, ...parts:
   | [type: "assignment", run: string, task: string, attempt: string]
   | [type: "t3-attempt" | "environment" | "coordinator-run", field: string]
+  | [type: "history-transition", run: string, slice: string]
+  | [type: "history-session", session: string, attempt: string, execution: string]
 ): string {
   if (key.byteLength !== CORRELATION_BYTES) throw new Error("Invalid activity correlation key.");
   const [type, ...fields] = parts;
