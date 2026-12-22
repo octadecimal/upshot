@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { activityPlanSchema } from '../../shared/activity-report.ts';
+import { activityPlanSchema, activitySliceRef } from '../../shared/activity-report.ts';
 import { sliceReportSchema, type SliceReport } from '../../shared/project.ts';
 import { executionEnvironmentSchema } from '../../shared/values.ts';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +11,7 @@ import { privateDirectory, readLocalJson, type Registry, type RegistryEntry, wri
 export const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
 export const tokenPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
-export const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+export const sliceRefPattern = activitySliceRef;
 export const t3AttemptPattern = /^t3-[a-f0-9]{24}$/;
 export const ASSIGNMENT_FRESH_MS = 60 * 60_000;
 const sha256Pattern = /^[a-f0-9]{64}$/;

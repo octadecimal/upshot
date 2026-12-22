@@ -203,8 +203,8 @@ export function sourceFixture(site: DemoServer, transport: Transport, now: () =>
 export function report(grantId: string, label: string, at: number, wait: boolean): ActivityReport {
   const key = (name: string) => createHash("sha256").update(`${grantId}/${label}/${name}`).digest("hex");
   return {
-    version: 1, grantId, readHealth: "ok", sampleHealth: "disabled", environments: [], samples: [],
-    assignments: [{ kind: "current", reference: { kind: "slice", key: "survey/1" },
+    version: 2, grantId, readHealth: "ok", sampleHealth: "disabled", environments: [], samples: [],
+    assignments: [{ kind: "current", reference: { kind: "slice", key: "survey/Aa" },
       role: "implementation", state: "started", assignmentKey: key("worker"), runKey: key("run"),
       execution: { source: "reporter" }, observedAt: at, firstObservedAt: at - 10_000, startedAt: at - 10_000 }],
     transitions: wait ? [{ runKey: key("wait"), sliceRef: "survey/2", state: "ci", at: at - 5_000 }] : [],

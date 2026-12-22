@@ -12,8 +12,8 @@ test("changing projects from a receiver slice returns to a useful reader view", 
   assert.ok(listener);
   try {
     await page.goto(listener.address + "/demo");
-    await page.getByRole("link", { name: /offline-maps\/4/ }).first().click();
-    await expect(page.getByRole("heading", { name: "offline-maps/4", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: /offline-maps\/Aa/ }).first().click();
+    await expect(page.getByRole("heading", { name: "offline-maps/Aa", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Project Atlas" }).click();
     await page.getByRole("group", { name: "Choose a project" }).getByRole("link", { name: "Mosaic" }).click();
     await expect(page).toHaveURL(/\/list\?project=/);
@@ -36,15 +36,15 @@ test("receiver Timeline shows concurrent reports and keeps the local Timeline li
     await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open on this PC" })).toHaveAttribute("href", "/open-on-pc");
     const reports = page.getByRole("region", { name: "Reported work" });
-    const desktop = reports.getByRole("button", { name: /offline-maps\/4.*Desktop/ });
-    const laptop = reports.getByRole("button", { name: /offline-maps\/4.*Laptop/ });
+    const desktop = reports.getByRole("button", { name: /offline-maps\/Aa.*Desktop/ });
+    const laptop = reports.getByRole("button", { name: /offline-maps\/Aa.*Laptop/ });
     await expect(desktop).toBeVisible();
     await expect(laptop).toBeVisible();
     await desktop.click();
     const inspector = page.getByRole("complementary", { name: "Inspector" });
     await expect(inspector).toContainText("Desktop");
     await expect(inspector).toBeFocused();
-    await expect(page.getByRole("status").filter({ hasText: "offline-maps/4 · Desktop" })).toHaveCount(1);
+    await expect(page.getByRole("status").filter({ hasText: "offline-maps/Aa · Desktop" })).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(inspector).toHaveCount(0);
     await expect(desktop).toBeFocused();

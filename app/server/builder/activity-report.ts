@@ -48,6 +48,8 @@ interface LocalActivity {
   sampleHealth: ActivityReport["sampleHealth"];
   checkouts: readonly string[];
   discoveryComplete?: boolean;
+  /** Current hook turns that survived the local snapshot's evidence and suppression checks. */
+  nativeTurns?: ReadonlyMap<string, number>;
 }
 
 type Work = Extract<ActivityAssignment, { kind: "current" }>;
@@ -62,16 +64,16 @@ function scopeOf({ sliceRef, kind, planKey }: ObservedAttempt): Reference {
 }
 
 function assignmentOf(
-  key: Uint8Array, run: string, record: ObservedAttempt, reset: number | undefined, now: number,
+  key: Uint8Array, run: string, record: ObservedAttempt, reset: number | undefined, now: number, nativeTurn: boolean,
 ): ActivityAssignment | undefined {
   const { id, attemptId, observedAt, firstObservedAt, startedAt, state } = record;
-  if (record.kind === "session") return undefined;
   const age = now - observedAt;
+  if (record.kind === "session" && (!nativeTurn || !record.source?.endsWith("-hook") || state !== "started" || age >= ASSIGNMENT_FRESH_MS)) return undefined;
   if (age >= ASSIGNMENT_FRESH_MS + BINDING_AFTER_EXPIRY_MS) return undefined;
 
   const assignmentKey = activityKey(key, "assignment", run, id, attemptId);
   const t3Key = record.t3AttemptId === undefined ? undefined : activityKey(key, "t3-attempt", record.t3AttemptId);
-  const execution: Execution = record.executionEnvironment === undefined ? { source: "unknown" }
+  const execution: Execution = record.kind === "session" ? { source: "reporter" } : record.executionEnvironment === undefined ? { source: "unknown" }
     : { source: "environment", key: activityKey(key, "environment", record.executionEnvironment) };
   const match = { assignmentKey, runKey: activityKey(key, "coordinator-run", run), ...(t3Key === undefined ? {} : { t3Key }), execution, observedAt };
   if (state === "completed" || state === "cancelled" || state === "failed") {
@@ -81,7 +83,7 @@ function assignmentOf(
   const retired = reset !== undefined && firstObservedAt <= reset;
   if (state !== "reserved" && state !== "pending" && state !== "started") return undefined;
   const reference = scopeOf(record);
-  const role = record.kind === "plan" ? "planning" : record.kind === "review" ? "review" : "implementation";
+  const role = record.kind === "session" ? "session" : record.kind === "plan" ? "planning" : record.kind === "review" ? "review" : "implementation";
   if (!retired && age < ASSIGNMENT_FRESH_MS) return {
     kind: "current", ...match, reference, role, state, firstObservedAt,
     ...(startedAt !== undefined && startedAt <= observedAt ? { startedAt } : {}),
@@ -143,7 +145,7 @@ export function readLocalActivity(input: LocalActivity): { report: ActivityRepor
     }
     for (const record of run.assignments) {
       const reset = record.sliceRef === undefined ? undefined : resets.get(record.sliceRef);
-      const row = assignmentOf(key, run.runId, record, reset, now);
+      const row = assignmentOf(key, run.runId, record, reset, now, input.nativeTurns?.get(record.id) === record.observedAt);
       if (row) {
         assignments.push(row);
         ids.set(row.assignmentKey, record.id);
@@ -176,7 +178,7 @@ export function readLocalActivity(input: LocalActivity): { report: ActivityRepor
     }
   }
   const report = activityReportSchema.parse({
-    version: 1, grantId, assignments, transitions, environments: [...environments].map(([key, observedAt]) => ({ key, observedAt })),
+    version: 2, grantId, assignments, transitions, environments: [...environments].map(([key, observedAt]) => ({ key, observedAt })),
     samples: joinSamples(assignments, [...samples.values()]),
     readHealth: project.assignmentsReadFailed || (sampleHealth !== "disabled" && input.discoveryComplete === false) ? "partial" : "ok",
     sampleHealth: suppliedSamples.length !== checkedSamples.length ? "failed" : sampleHealth,

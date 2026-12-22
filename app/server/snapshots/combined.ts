@@ -26,7 +26,8 @@ export interface CombinedWork {
   reporter: string;
   group: string | undefined;
   reference: Reference;
-  role: Phase | "session";
+  role: Phase;
+  sampled?: true;
   state: "reserved" | "pending" | "started";
   machine: string | null;
   observedAt: number;
@@ -81,6 +82,7 @@ export class CombinedActivity {
     this.#tick = tick;
     if (allowed) this.forgetRevoked(allowed);
     const fresh = sources.filter(source => source.deadline > at);
+    const correlationIncomplete = fresh.some(source => source.report.correlationIncomplete);
     const rows = fresh.flatMap(source => source.report.assignments.map(row => ({ source, row })));
     const transitions = fresh.flatMap(source => source.report.transitions.map(row => ({ source, row })));
     const observations = Map.groupBy(rows, assignmentGroup);
@@ -173,14 +175,14 @@ export class CombinedActivity {
       }
     }
     for (const sample of samples) {
-      if (sample.boundOnly || claimed.has(sample)) continue;
+      if (sample.boundOnly || claimed.has(sample) || correlationIncomplete) continue;
       const terminal = endings.get(sample.t3Key)?.filter(evidence => matches(evidence, sample));
       const [ended] = terminal ?? [];
       const rivals = published.get(sample.t3Key)?.some(evidence =>
         owner(evidence) !== (ended && owner(ended)) && matches(evidence, sample));
       if (!rivals && ended && terminal?.length === 1 && byAttempt.get(sample.t3Key)?.length === 1
           && this.#published.has(owner(ended))) continue;
-      work.push({ key: sample.t3Key, source: sample.source, reporter: sample.machine, group: undefined, reference: { kind: "project" }, role: "session", state: sample.state,
+      work.push({ key: sample.t3Key, source: sample.source, reporter: sample.machine, group: undefined, reference: { kind: "project" }, role: "session", state: sample.state, sampled: true,
         machine: sample.machine, observedAt: sample.observedAt, startedAt: undefined, expiresAt: sample.expiresAt });
     }
     const waits: MachineWait[] = transitions.flatMap(({ source, row }) => {

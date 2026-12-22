@@ -190,7 +190,8 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   assert.equal(project()?.activeCount.coverage, "incomplete");
   const partial = received();
   assert.equal(partial.state === "available" && partial.activeCount.coverage, "incomplete");
-  assert.deepEqual(partial.tasks?.map(task => task.machine), ["Desktop"]);
+  assert.deepEqual(partial.tasks?.map(task => [task.machine, task.source]), [["Desktop", null], ["Desktop", "t3"]],
+    "eligible native work returns when its T3 replacement cannot be verified");
   rmSync(join(home, "checkout-timeout"));
   await core.refresh();
   assert.equal(report().sampleHealth, "ok");
@@ -235,7 +236,7 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   assert.equal(report().sampleHealth, "disabled");
   assert.equal(report().samples.length, 0);
   assert.equal(project()?.tasks.some(task => task.source === "t3" && task.active), false);
-  assert.equal(received().tasks?.length, 0);
+  assert.deepEqual(received().tasks?.map(task => [task.machine, task.source]), [["Desktop", null]]);
 
   checkout = openStore(join(home, "other")).register("Other").root;
   consent(home, true);
@@ -245,7 +246,7 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   assert.equal(report().readHealth, "partial");
   assert.equal(sync.status().lastSuccess, Date.now(), "a successful CLI poll can have incomplete checkout coverage");
   assert.equal(project()?.tasks.filter(task => task.source === "t3" && task.active).length, 1);
-  assert.deepEqual(received().tasks?.map(task => task.machine), ["Desktop"]);
+  assert.deepEqual(received().tasks?.map(task => [task.machine, task.source]), [["Desktop", null], ["Desktop", "t3"]]);
 
   checkout = linked;
   tick();
@@ -677,6 +678,29 @@ test("a waiting thread needs reliable detail and no unresolved or active childre
   assert.deepEqual(await poll(), []);
 });
 
+test("bounded polls distinguish deferred roots and candidates from a failed read", async t => {
+  const home = temporaryFolder();
+  consent(home, true);
+  const rows = Array.from({ length: 5 }, (_, index) => ({ ...thread, threadId: `worker-${String(index)}` }));
+  const roots = new Map(Array.from({ length: 5 }, (_, index) => {
+    const id = `r${String(index)}`;
+    return [id, { root: home, common: hash(id) }];
+  }));
+  const sync = new T3Sync({ home, now: () => first, changed: () => undefined, cli: query => {
+    if ("list" in query) return Promise.resolve(reply(rows));
+    if (query.show === "worker-2") return Promise.reject(new Error("Read failed"));
+    return Promise.resolve(reply({ thread: rows.find(row => row.threadId === query.show) }));
+  } });
+  t.after(() => sync.close());
+  sync.follow(roots);
+  await until(() => sync.status().failed);
+  assert.equal(sync.activity("r0", first).sampleHealth, "failed");
+  assert.equal(sync.activity("r0", first).deferred, true);
+  assert.equal(sync.activity("r0", first).samples.length, 3);
+  assert.equal(sync.activity("r4", first).sampleHealth, "unread");
+  assert.equal(sync.activity("r4", first).deferred, true);
+});
+
 test("only a confirmed monitor-only wait without an active run leaves the project poll healthy", async t => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
   const home = temporaryFolder();
@@ -931,7 +955,7 @@ test("the first visible T3 batch carries the health of the same read", async t =
   sync.follow(new Map([[id, { root, common: hash(root) }]]));
   await until(() => seen.length > 0);
   assert.deepEqual(seen, ["ok"]);
-  assert.deepEqual(sync.activity(id, first + 60_000), { sampleHealth: "unread", samples: [] });
+  assert.deepEqual(sync.activity(id, first + 60_000), { sampleHealth: "unread", samples: [], deferred: false });
   consent(home, false);
-  assert.deepEqual(sync.activity(id, first), { sampleHealth: "disabled", samples: [] });
+  assert.deepEqual(sync.activity(id, first), { sampleHealth: "disabled", samples: [], deferred: false });
 });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { ActivityReport } from "../../shared/activity-report.ts";
+import { t3AttemptId } from "../library/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { MAX_T3_SHOWS, type Sample, type Target } from "../protocol/index.ts";
 import { type Cli, desktopCli, listThreads, RejectedCheckout, showThread } from "./reader.ts";
@@ -45,7 +46,8 @@ export class T3Sync {
   readonly #cli: Cli;
   readonly #samples = new Map<string, Sample[]>();
   readonly #offsets = new Map<string, number>();
-  readonly #health = new Map<string, { at: number; ok: boolean }>();
+  readonly #health = new Map<string, { at: number; ok: boolean; deferred: boolean }>();
+  #deferredRoots = new Set<string>();
   #roots = new Map<string, Target>();
   #ready = false;
   #offset = 0;
@@ -109,18 +111,21 @@ export class T3Sync {
         for (const id of this.#samples.keys()) this.#set(id, []);
         this.#offsets.clear();
         this.#health.clear();
+        this.#deferredRoots.clear();
       }
     }
     return { enabled, lastSuccess: this.#lastSuccess, failed: this.#failed };
   }
 
-  activity(id: string, now: number): { sampleHealth: ActivityReport["sampleHealth"]; samples: readonly Sample[] } {
-    if (!this.status().enabled) return { sampleHealth: "disabled", samples: [] };
+  activity(id: string, now: number): { sampleHealth: ActivityReport["sampleHealth"]; samples: readonly Sample[]; deferred: boolean } {
+    if (!this.status().enabled) return { sampleHealth: "disabled", samples: [], deferred: false };
     const last = this.#health.get(id);
-    if (!last || last.at > now || now - last.at >= PERIOD * 2) return { sampleHealth: "unread", samples: [] };
+    const deferred = this.#deferredRoots.has(id) || last?.deferred === true;
+    if (!last || last.at > now || now - last.at >= PERIOD * 2) return { sampleHealth: "unread", samples: [], deferred };
     return {
       sampleHealth: last.ok ? "ok" : "failed",
       samples: (this.#samples.get(id) ?? []).filter(sample => sample.observedAt <= now && now - sample.observedAt < PERIOD * 2),
+      deferred,
     };
   }
 
@@ -157,7 +162,7 @@ export class T3Sync {
     const run = new AbortController();
     this.#running = run;
     const signal = AbortSignal.any([run.signal, AbortSignal.timeout(24_000)]);
-    void this.#poll(signal).catch(() => false).then(success => {
+    void this.#poll(signal, run.signal).catch(() => false).then(success => {
       this.#running = undefined;
       if (run.signal.aborted) {
         this.#start();
@@ -172,24 +177,32 @@ export class T3Sync {
     return signal.aborted || !this.status().enabled;
   }
 
-  async #poll(signal: AbortSignal): Promise<boolean> {
+  async #poll(signal: AbortSignal, stopped: AbortSignal): Promise<boolean> {
     let success = true;
     const selected = select([...this.#roots], ([id]) => this.#samples.get(id)?.[0]?.observedAt, this.#offset++, MAX_ROOTS);
+    this.#deferredRoots = new Set(this.#roots.keys());
     for (const [id, target] of selected) {
       if (this.#cancelled(signal)) return false;
       if (this.#roots.get(id) !== target) continue;
+      this.#deferredRoots.delete(id);
       let complete = true;
       try {
         const rows = await listThreads(this.#cli, target, signal);
         if (this.#roots.get(id) !== target) continue;
         const before = new Map(this.#samples.get(id)?.map(sample => [sample.sessionKey, sample]));
-        for (const row of rows) if (row.inactive) before.delete(row.key);
+        for (const { inactive, key, item } of rows) {
+          const prior = before.get(key);
+          if (inactive || (prior && item.latestRunId && prior.attemptId !== t3AttemptId(item.threadId, item.latestRunId))) before.delete(key);
+        }
         const offset = this.#offsets.get(id) ?? 0;
-        const candidates = select(rows.filter(row => row.candidate), row => before.get(row.key)?.observedAt, offset, MAX_T3_SHOWS);
+        const eligible = rows.filter(row => row.candidate);
+        const candidates = select(eligible, row => before.get(row.key)?.observedAt, offset, MAX_T3_SHOWS);
         this.#offsets.set(id, offset + 1);
+        let attempted = 0;
         for (const candidate of candidates) {
-          if (this.#cancelled(signal)) return false;
+          if (this.#cancelled(signal)) break;
           if (this.#roots.get(id) !== target) break;
+          attempted++;
           try {
             const sample = await showThread(this.#cli, target, candidate, signal, this.#options.now);
             if (sample) before.set(sample.sessionKey, sample);
@@ -199,16 +212,17 @@ export class T3Sync {
             if (this.#roots.get(id) === target) complete = false;
           }
         }
-        if (this.#cancelled(signal)) return false;
+        if (this.#cancelled(stopped)) return false;
         if (this.#roots.get(id) !== target) continue;
         const now = this.#options.now();
-        this.#health.set(id, { at: now, ok: complete });
+        complete &&= !signal.aborted;
+        this.#health.set(id, { at: now, ok: complete, deferred: attempted < eligible.length });
         this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2)
           .sort((a, b) => a.observedAt - b.observedAt));
       } catch {
-        if (this.#roots.get(id) === target && this.#enabled) {
+        if (this.#roots.get(id) === target && !this.#cancelled(stopped)) {
           complete = false;
-          this.#health.set(id, { at: this.#options.now(), ok: false });
+          this.#health.set(id, { at: this.#options.now(), ok: false, deferred: false });
         }
       }
       success &&= complete;

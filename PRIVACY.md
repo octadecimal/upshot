@@ -1,7 +1,7 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for letter IDs in shared plan
-summaries, local T3 monitor-only waits, combined receiver operation,
+Last changed: December 21, 2026 (UTC), for live activity coverage and letter
+slice IDs, letter IDs in shared plan summaries, local T3 monitor-only waits, combined receiver operation,
 short plan-summary failure expiry, the responsive receiver companion,
 live snapshot negotiation and approval records, synthetic receiver examples,
 maintainer dashboard rollout and its operator recovery handoff, private
@@ -227,6 +227,8 @@ selected provider. See
   to verify sampled checkouts beyond the display limit. These checks are
   bounded and leave the extra checkout paths in the worker. Shared reports
   include neither checkout paths nor checkout hashes.
+  Unchecked roots or threads indicate partial coverage. Read failures are
+  separate, and neither extends the lifetime of an earlier sample.
   Only opaque task identities, safe checkout labels, activity state and sample
   times reach the live dashboard, including paired devices. Polls add no
   reports or history and send no model requests. A manually reconciled
@@ -241,6 +243,12 @@ selected provider. See
   even when the worker has a coordinator elsewhere. It retains no parent
   identifiers in the sample. Report generation reads local evidence and does
   not send it.
+  The extended activity feed preserves letter slice IDs and includes eligible
+  live turns from enabled activity hooks as opaque session work. It carries
+  no hook provider, session identifier or task text. Older receivers get the
+  compatible subset. Reports at the size limit keep current work with the
+  evidence needed to avoid reviving a reset or ended attempt, and disclose
+  incomplete coverage if some current work cannot be sent.
 - **T3 chat refresh** can read local host thread, run and project metadata to
   confirm already-bound assignments and, when enabled on an explicit refresh
   (`includeUnbound: true`), surface active and recent unbound ad-hoc T3 threads

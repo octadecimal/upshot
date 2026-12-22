@@ -294,7 +294,7 @@ test("owner-issued codes can finish via the command route and stale cancellation
   assert.equal((await host.settings()).invitation, null);
 });
 
-function pairedFixture(t: TestContext, versions?: number[]) {
+function pairedFixture(t: TestContext, versions?: number[], receiverVersions?: number[]) {
   const left = newHome();
   const right = newHome();
   const a = new MachineStore(left);
@@ -303,7 +303,7 @@ function pairedFixture(t: TestContext, versions?: number[]) {
   const now = () => time;
   const receiverKey = openIdentity(openPrivateFolder(left, { create: true }));
   const senderKey = openIdentity(openPrivateFolder(right, { create: true }));
-  let receiver = new Receiver(a, receiverKey, now);
+  let receiver = new Receiver(a, receiverKey, now, receiverVersions);
   let pending: ((signal: AbortSignal) => Promise<void>) | undefined;
   let offline = false;
   const captured: unknown[] = [];
@@ -337,7 +337,7 @@ function pairedFixture(t: TestContext, versions?: number[]) {
     get receiver() { return receiver; },
     async restart(afterVersions = versions) {
       await sender.close();
-      receiver = new Receiver(a, receiverKey, now);
+      receiver = new Receiver(a, receiverKey, now, receiverVersions);
       sender = new Sender(b, senderKey, transport, now, afterVersions);
     },
     pair: () => sender.pair(receiver.invite(destination, "Office"), "Laptop"),
@@ -442,7 +442,7 @@ test("revoking while a report is in flight cancels it and leaves the other proje
 });
 
 test("mixed feed versions and a changed key cannot resume export", async t => {
-  const fixture = pairedFixture(t, [2]);
+  const fixture = pairedFixture(t, [3]);
   await fixture.pair();
   const { grant, local } = await fixture.approve("atlas");
   assert.equal(fixture.sender.contact(grant)?.status, "update-required");
@@ -807,8 +807,46 @@ test("current project approval delivers an activity snapshot and reports oversiz
   const samples = Array.from({ length: 600 }, (_, index) => ({
     t3Key: index.toString(16).padStart(64, "0"), observedAt: fixture.now(), state: "started" as const, execution: { source: "reporter" as const },
   }));
-  assert.equal(await fixture.sender.sendReport(grant, { ...report, assignments: [], samples, sampleHealth: "ok", transitions: [] }), true);
-  assert.equal(fixture.receiver.latest()[0]?.snapshot.readHealth, "partial");
+  const worker = { kind: "current" as const, reference: { kind: "slice" as const, key: "atlas/2a" },
+    assignmentKey: "e".repeat(64), runKey: "c".repeat(64), role: "implementation" as const,
+    execution: { source: "reporter" as const }, state: "started" as const, firstObservedAt: fixture.now(), observedAt: fixture.now() };
+  const suppression = { kind: "suppression" as const, assignmentKey: "f".repeat(64), runKey: worker.runKey,
+    t3Key: "0".repeat(64), execution: worker.execution, observedAt: fixture.now() };
+  const reset = { runKey: worker.runKey, sliceRef: "atlas/2a", state: "reset" as const, at: fixture.now() - 100 };
+  const obsolete = Array.from({ length: 600 }, (_, index) => ({ ...reset, sliceRef: `atlas/${String(index)}`, state: "resumed" as const }));
+  const dense = { ...report, assignments: [worker, suppression], transitions: [reset, ...obsolete] };
+  assert.equal(await fixture.sender.sendReport(grant, dense), true);
+  assert.deepEqual(fixture.receiver.latest()[0]?.snapshot, { ...dense, transitions: [reset] });
+  assert.equal(await fixture.sender.sendReport(grant, { ...dense, samples, sampleHealth: "ok" }), true);
+  const accepted = fixture.receiver.latest()[0]?.snapshot;
+  assert.ok(accepted);
+  assert.equal(accepted.readHealth, "partial");
+  assert.deepEqual(accepted.transitions, [reset]);
+  assert.ok(accepted.assignments.some(row => row.assignmentKey === worker.assignmentKey));
+  assert.ok(accepted.assignments.some(row => row.assignmentKey === suppression.assignmentKey));
+  assert.ok(accepted.samples.length > 0);
+});
+
+test("letter-ID activity falls back for v1 without dropping numeric work", async t => {
+  for (const versions of [[1], [1, 2]]) {
+    const fixture = pairedFixture(t, undefined, versions);
+    await fixture.pair();
+    const { grant } = await fixture.approve("atlas");
+    const at = fixture.now();
+    const refs = ["atlas/Aa", "atlas/2a"];
+    const assignments = refs.map((key, index) => ({ kind: "current" as const, reference: { kind: "slice" as const, key },
+      assignmentKey: String(index).repeat(64), runKey: "a".repeat(64), role: "implementation" as const,
+      execution: { source: "unknown" as const }, state: "started" as const, firstObservedAt: at, observedAt: at,
+      t3Key: String(index + 2).repeat(64) }));
+    const samples = assignments.map(({ t3Key }) => ({ t3Key, observedAt: at, state: "started" as const, execution: { source: "reporter" as const } }));
+    assert.equal(await fixture.sender.sendReport(grant, { ...payload(grant), version: 2, assignments, samples, sampleHealth: "ok" }), true);
+    const snapshot = fixture.receiver.latest()[0]?.snapshot;
+    assert.ok(snapshot);
+    assert.equal(snapshot.version, versions.length);
+    assert.equal(snapshot.readHealth, versions.length === 1 ? "partial" : "ok");
+    assert.deepEqual(snapshot.assignments, versions.length === 1 ? assignments.slice(1) : assignments);
+    assert.deepEqual(snapshot.samples, versions.length === 1 ? samples.slice(1) : samples);
+  }
 });
 
 test("pairing-era grants and timestamps outside tolerance cannot start real reporting", async t => {

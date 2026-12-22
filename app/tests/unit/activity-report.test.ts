@@ -56,6 +56,16 @@ test("incomplete checkout discovery keeps verified work but cannot establish com
   assert.equal(one.read({ discoveryComplete: false, sampleHealth: "failed" }).sampleHealth, "failed");
 });
 
+test("recorded letter refs preserve case through assignments and transitions", () => {
+  const one = pc("LetterRefs");
+  const refs = ["sync/A", "sync/Aa", "sync/2a", "sync/old.2-beta"];
+  one.publish(now - 1, refs.map((sliceRef, index) => ({ id: `job-${String(index)}`, attemptId: `job-${String(index)}`, state: "started", sliceRef })),
+    refs.map(sliceRef => ({ sliceRef, state: "ci", at: now - 1 })));
+  const { assignments, transitions } = one.read();
+  assert.deepEqual(assignments.flatMap(row => row.kind === "current" && row.reference.kind === "slice" ? [row.reference.key] : []).sort(), refs.toSorted());
+  assert.deepEqual(transitions.map(row => row.sliceRef).sort(), refs.toSorted());
+});
+
 test("canonical HMAC values use byte-length fields and distinct domains", () => {
   assert.equal(activityKey(correlationKey, "assignment", "run", "tásk", "attempt"),
     "9f7c9fbfc63d7610523495d522622a197f857fbd0edc4f1b08946ff6adde5af2");
@@ -207,7 +217,7 @@ test("strict wire parsing and local read health reject malformed evidence withou
   assert.ok(!JSON.stringify(report).includes("PRIVATE_CORRUPT"));
   assert.ok(activityReportSchema.safeParse(report).success);
   assert.ok(!activityReportSchema.safeParse({ ...report, quota: [] }).success);
-  assert.ok(!activityReportSchema.safeParse({ ...report, version: 2 }).success);
+  assert.ok(!activityReportSchema.safeParse({ ...report, version: 3 }).success);
   const [row] = report.assignments;
   assert.ok(!activityReportSchema.safeParse({ ...report, assignments: [{ ...row, title: "private" }] }).success);
   assert.ok(!activityReportSchema.safeParse({ ...report, assignments: [{ ...row, execution: { source: "reporter", path: "private" } }] }).success);

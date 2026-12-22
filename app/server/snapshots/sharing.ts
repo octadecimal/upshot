@@ -127,8 +127,8 @@ function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string |
   const reference = row.reference.kind === "project" ? null : row.reference.key;
   const role = ROLE[row.role];
   const task = local ?? {
-    id: row.source + ":" + row.key, title: sliceTitle ?? (reference ?? (role === "Session" ? "T3 session" : role)), role,
-    source: row.role === "session" ? "t3" : null, sliceRef: row.reference.kind === "slice" ? row.reference.key : null,
+    id: row.source + ":" + row.key, title: sliceTitle ?? reference ?? (row.sampled ? "T3 session" : role), role,
+    source: row.sampled ? "t3" : null, sliceRef: row.reference.kind === "slice" ? row.reference.key : null,
     note: null, noteAt: null, quietSince: null, endedAt: null, prOpenedAt: null, ciGreenAt: null,
     harness: null, model: null, subscription: null, rationale: null, learning: null, poolIds: [],
   };
