@@ -38,12 +38,13 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
       if (request.url().endsWith(HISTORY_PATH)) historyRequests.push(request.method());
     });
     const records = page.waitForResponse(response => response.url().endsWith(HISTORY_PATH) && response.request().method() === "POST");
+    const refresh = page.waitForResponse(response => response.ok() && response.url().endsWith(HISTORY_PATH)
+      && response.request().method() === "GET" && historyRequests.filter(method => method === "GET").length > 1);
     await page.getByRole("link", { name: "Timeline", exact: true }).click();
     const first = await records;
     expect(first.headers()["cache-control"]).toBe("no-store");
     expect(historyCopy.parse(await first.json()).records.slices[0]?.[2]).toBe("Cache the walking route");
-    const refresh = await page.waitForResponse(response => response.url().endsWith(HISTORY_PATH) && response.request().method() === "GET");
-    expect(historyIndex.parse(await refresh.json()).scopes).toHaveLength(1);
+    expect(historyIndex.parse(await (await refresh).json()).scopes).toHaveLength(1);
     expect(historyRequests).toEqual(["GET", "POST", "GET"]);
     await expect(page.getByRole("link", { name: "Open on this PC" })).toHaveAttribute("href", "/open-on-pc");
     const atlas = page.getByRole("region", { name: "Atlas", exact: true });
@@ -95,7 +96,10 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
     await page.goto(address.href);
     await expect(desktop).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "This task is not on the dashboard" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Mosaic", exact: true }).getByRole("list", { name: "Tasks of color-tools/3" })).toBeVisible();
+    const mosaic = page.getByRole("region", { name: "Mosaic", exact: true });
+    await expect(mosaic.getByRole("list", { name: "Tasks of color-tools/3" })).toBeVisible();
+    await expect(mosaic.getByRole("button", { name: "Plan the next release", exact: true })).toBeVisible();
+    await expect(mosaic.getByRole("img", { name: "Timed reports: 1 verified at once in this window" })).toBeVisible();
     // The filtered Timeline can still finish its own read during navigation.
     const companion = await page.context().newPage();
     try {

@@ -3,10 +3,10 @@ import { test } from "node:test";
 
 import { liveTimelineProject } from "../../client/timeline/receiver-rows.ts";
 import { expireProjectActivity, type AvailableProject } from "../../shared/project.ts";
-import { runningNow, timelineOf, viewOf, workIn } from "../../shared/timeline/index.ts";
+import { rightNow, runningNow, timelineOf, viewOf, workIn } from "../../shared/timeline/index.ts";
 import { aProject, aTask, at, NOON } from "./timeline-fixture.ts";
 
-const plans = [{ key: "alpha", state: "active", slices: [{ id: "Aa", state: "in progress" }, { id: "2", state: "in progress" }] }] satisfies NonNullable<AvailableProject["summary"]>["plans"];
+const plans = [{ key: "alpha", state: "active", slices: [{ id: "Aa", state: "in progress" }, { id: "2", state: "in progress" }, { id: "4", state: "merged" }] }] satisfies NonNullable<AvailableProject["summary"]>["plans"];
 const sharing: AvailableProject["sharing"] = {
   localOnly: false, receiver: null, activityCoverage: "partial",
   sources: [
@@ -24,6 +24,7 @@ test("current work uses exact plan and letter slice keys, otherwise the project"
     aTask("slice", { sliceRef: "alpha/Aa", role: "Session" }),
     aTask("case", { sliceRef: "alpha/aa" }),
     aTask("missing-slice", { sliceRef: "alpha/3" }),
+    aTask("closed", { sliceRef: "alpha/4" }),
     aTask("plan", { sliceRef: null, planKey: "alpha.md", state: "pending" }),
     aTask("stale", { sliceRef: "alpha/Aa", evidence: "stale" }),
   ] });
@@ -35,7 +36,9 @@ test("current work uses exact plan and letter slice keys, otherwise the project"
   const [active, waiting] = plan.slices;
   assert.ok(active && waiting && timeline.others);
   assert.deepEqual(active.tasks.map(task => task.id), [key("slice")]);
-  assert.deepEqual(plan.tasks?.map(task => task.id), [key("plan")]);
+  assert.deepEqual(plan.tasks?.map(task => task.id), [key("closed"), key("plan")]);
+  assert.deepEqual(runningNow(projected, "alpha", true), { count: 2, isComplete: false });
+  assert.deepEqual(rightNow(projected, timeline, null, "alpha", true).counts.waiting, { count: 1, isAtLeast: true });
   assert.deepEqual(timeline.others.tasks.map(task => task.id), [key("case"), key("missing-slice")]);
   assert.deepEqual(timeline.others.waits?.map(wait => wait.id), ["other"]);
   assert.equal(waiting.stage, "waiting");

@@ -266,9 +266,9 @@ export function previewLanes(slices: readonly SliceNode[], window: Span, at: num
 }
 
 /** How many tasks run now, in the project or in one plan, as far as anyone can verify. */
-export function runningNow({ activeCount, slices, tasks }: AvailableProject, plan: string | null): { count: number; isComplete: boolean } {
+export function runningNow({ activeCount, slices, tasks }: AvailableProject, plan: string | null, live = false): { count: number; isComplete: boolean } {
   const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
-  const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && (task.planKey === plan || (task.sliceRef !== null && refs.has(task.sliceRef)))).length;
+  const inPlan = () => tasks.filter((task) => isRunning(task) && (live || !isSession(task)) && (task.planKey === plan || (task.sliceRef !== null && refs.has(task.sliceRef)))).length;
   return { count: plan === null ? tasks.filter(isRunning).length : inPlan(), isComplete: activeCount.coverage === "complete" };
 }
 

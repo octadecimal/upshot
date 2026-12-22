@@ -44,7 +44,7 @@ export function Chart({ project, inbox, plan, live }: ChartProps) {
   const shown = useMemo(() => viewOf(timeline, { plan, showsMerged, keep }, isLive), [timeline, plan, showsMerged, keep, isLive]);
   const starts = useMemo(() => earliestIn(project, shown, { plan }), [project, shown, plan]);
   const choice = useMemo(() => ({ range, custom }), [range, custom]);
-  const work = useMemo(() => workIn(shown), [shown]);
+  const work = useMemo(() => workIn(isLive && plan !== null ? { ...shown, others: null } : shown), [shown, plan, isLive]);
   const colors = useMemo(() => planColors(project.plans.map(({ name }) => name)), [project]);
   const legend = useMemo(() => legendOf(shown, color, colors, providerName), [shown, color, colors]);
 
@@ -81,7 +81,7 @@ export function Chart({ project, inbox, plan, live }: ChartProps) {
         <div className="tl-head">
           {live?.header}
           <TimeToolbar hasInspector={hasInspector} legend={legend} merged={hasPlans ? shown.mergedSlices : null} starts={starts} view={view} onChange={setView} onInspector={showInspector} />
-          <Navigator work={work} {...runningNow(project, isLive ? null : plan)} live={isLive} />
+          <Navigator work={work} {...runningNow(project, plan, isLive)} live={isLive} />
           <Axis milestones={project.milestones} plan={plan} selected={selected} zone={zone}>
             {hasPlans
               ? <OpenAll onOpen={(isOpen) => { setOpened(Object.fromEntries(openable(shown).map((name) => [name, isOpen]))); }}>Work</OpenAll>

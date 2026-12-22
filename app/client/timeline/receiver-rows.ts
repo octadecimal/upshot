@@ -16,6 +16,7 @@ export function liveTimelineProject(
     anchor: "", authorizedOn: null, merge: null, gates: null, dependsOn: [], summary: "",
     url: null, prs: [], ready: false, authorizedAt: null, startedAt: null, mergedAt: null, mergePr: null,
   })));
+  const slicePlans = new Map(slices.map(slice => [slice.ref, slice.plan]));
   const open = new Map(slices.filter(slice => slice.state !== "merged" && !isClosed(slice)).map(slice => [slice.ref, slice.plan]));
   const known = new Set(plans.map(({ name }) => name));
   const sharing = project.sharing;
@@ -27,7 +28,9 @@ export function liveTimelineProject(
     if (!task.active || task.evidence !== "current" || (source !== null && reportingSource(task) !== source)) return [];
     const candidate = task.planKey?.slice(0, -3);
     const sliceRef = task.sliceRef !== null && open.has(task.sliceRef) ? task.sliceRef : null;
-    const planKey = task.sliceRef === null && candidate !== undefined && known.has(candidate) ? candidate : undefined;
+    const planKey = task.sliceRef === null
+      ? candidate !== undefined && known.has(candidate) ? candidate : undefined
+      : sliceRef === null ? slicePlans.get(task.sliceRef) : undefined;
     const owner = sliceRef === null ? planKey : open.get(sliceRef);
     if (plan !== null && owner !== undefined && owner !== plan) return [];
     const start = timeOf(task.startedAt);

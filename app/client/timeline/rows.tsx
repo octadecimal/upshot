@@ -281,10 +281,11 @@ function TaskAlarm({ task }: { task: Task }) {
 function OthersGroup({ others, isOpen, selected, mode, live }: { others: Others; isOpen: boolean; selected: Selection | null; mode: ColorMode; zone: Zone; live: boolean }) {
   const id = useId();
   const { tasks, sessions, unlinked, running } = others;
+  const waits = others.waits?.length ?? 0;
   return (
     <li className="tl-group">
       <Row
-        below={live ? `${String(tasks.length)} work reports · ${String(others.waits?.length ?? 0)} waits` : <>{sessions} {sessions === 1 ? "session" : "sessions"}{unlinked === 0 ? null : ` · ${String(unlinked)} unlinked`}</>}
+        below={live ? `${String(tasks.length)} work ${tasks.length === 1 ? "report" : "reports"} · ${String(waits)} ${waits === 1 ? "wait" : "waits"}` : <>{sessions} {sessions === 1 ? "session" : "sessions"}{unlinked === 0 ? null : ` · ${String(unlinked)} unlinked`}</>}
         depth={0}
         isSelected={selected === "sessions"}
         item="sessions"

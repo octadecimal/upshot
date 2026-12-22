@@ -219,10 +219,10 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await historySwitch.click();
         await expect(historySwitch).not.toBeChecked();
         expect(await historyRead()).toBe("disabled");
-        expect(await syncHistory()).toBe(true);
-        const cleared = await desktopPage.waitForResponse(async response => response.url() === receiverOrigin + HISTORY_PATH
+        const cleared = desktopPage.waitForResponse(async response => response.ok() && response.url() === receiverOrigin + HISTORY_PATH
           && response.request().method() === "GET" && historyIndex.parse(await response.json()).scopes.length === 0);
-        expect(cleared.ok()).toBe(true);
+        expect(await syncHistory()).toBe(true);
+        expect((await cleared).ok()).toBe(true);
         await local.close();
         await publishWork();
         const reported = desktopPage.getByRole("region", { name: "Timeline", exact: true });
