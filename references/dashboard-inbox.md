@@ -42,18 +42,21 @@ to that session so comments are picked up once by the person-facing agent.
 Check outstanding markers when a session resumes and before handing off,
 cancelling or finishing the work. Run `upshot inbox list --key FILE` with
 the owning session's key file path. It lists that session's open chat
-markers across its registered projects. Use the project, plan, slice, text,
-ID and revision to match each marker to the confirmed decision in chat or
-the private checkpoint. The list does not pick up replies or comments.
+markers across its registered projects. Match the project, plan, slice, ID
+and revision to the decision in chat or the private checkpoint. Review the
+current text, detail, options and free-text setting before acting. The list
+does not pick up replies or comments.
 
 - When chat answers first, withdraw the matching question with `--id`,
   `--revision` and `--answered-in-chat` before acting or taking replies.
   A waiting dashboard reply to that question becomes outdated. If pickup
   already won, it returns `picked-up`: acknowledge that answer in chat,
   act once, and finish the picked-up reply with its reply ID. A later answer
-  does not reopen the decision. If the revision changed, check the current
-  question against the actual answer. An answer to earlier wording does
-  not settle a new revision. A dismissed marker supplies no answer.
+  does not reopen the decision. Require evidence that the answer applies to
+  the exact revision, even when the question text is unchanged. Leave the
+  current marker open if the answer belongs to an earlier revision or you
+  cannot establish which revision it answers. A dismissed marker supplies
+  no answer.
 - Before a handoff, cancellation or finish, withdraw each matching decision
   that was explicitly abandoned or ceased to apply, using its ID and
   revision without `--answered-in-chat`. Leave other open decisions alone.
@@ -65,11 +68,12 @@ the private checkpoint. The list does not pick up replies or comments.
   key file path and unresolved IDs and revisions in the private local
   checkpoint. Pass only that local reference to an authorized continuation
   of the owning session. Keep the file and its contents on that machine.
-  A new session or a handoff to another machine uses its own key. The original
-  owner reconciles its marker before the handoff if the decision moved or
-  ended. Without a usable local key, direct the person to **Needs you →
-  Dismiss question** for the specific stale marker. Ask again only if the
-  decision still needs an answer.
+  When a still-pending decision moves to a distinct owner, the original owner
+  uses its key to withdraw the exact old ID and revision without
+  `--answered-in-chat`. If the original owner lacks a usable local key,
+  direct the person to **Needs you → Dismiss question** for the specific old
+  marker. The new owner asks again with its own key if the decision still
+  needs an answer.
 - If an older build supports the inbox but lacks `list` or `--revision`,
   use the recorded ID and legacy form only for your own decision when you
   can verify that it still refers to the same wording and revision. When
@@ -149,7 +153,7 @@ The inbox verbs return JSON on stdout. Read `result` and the exit status.
 | --- | --- |
 | `asked` | `key` (file path), `question.id`, `question.revision` |
 | `revised`, `withdrawn` | `question.id`, `question.revision` |
-| `listed` | `questions`, each with `id`, `revision`, `projectId`, `plan`, `sliceRef`, `text` and `askedAt`, oldest first. Empty if none are open. |
+| `listed` | `questions`, each with `id`, `revision`, `projectId`, `plan`, `sliceRef`, `text`, `detail`, `options`, `allowText` and `askedAt`, oldest first. Empty if none are open. |
 | `taken` | `key`, `meaning`, `replies`, `comments`, `dismissed` |
 | `finished` | `id` of the reply or comment whose result was saved |
 | `nothing-waiting` | `key`, `message` |

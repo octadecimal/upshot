@@ -528,10 +528,12 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
     seeking authority are answered in chat. A dashboard marker shows that they
     are waiting without accepting an answer. With its local key file, the owning
     session can list its open chat markers and match their IDs and revisions to
-    known decisions before revising or withdrawing them. This prints the open
-    marker text, project identifier, plan, slice, ID, revision and ask time to
-    the local command output. A resumed session on the same machine uses the
-    private file reference. The key stays on the original machine.
+    known decisions before revising or withdrawing them. The local command
+    prints the current text, detail, options, free-text setting, project
+    identifier, plan, slice, ID, revision and ask time for those markers.
+    Earlier wording and reply history are excluded. A resumed session on the
+    same machine uses the private file reference. The key stays on the
+    original machine.
     The plan list compares proposed text
     with the locally known default branch through read-only Git. Provider routing
     can read the dashboard's quota output first.

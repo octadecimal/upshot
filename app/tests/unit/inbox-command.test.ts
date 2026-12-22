@@ -150,7 +150,7 @@ test("list recovers only the owning session's open chat markers without picking 
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 45 * 24 * 60 * 60_000 });
   const listed = await inbox("list", "--key", key);
   assert.deepEqual([listed.code, listed.result, listed.questions], [CODES.ok, "listed", [{
-    ...question, projectId, plan: "sync.md", sliceRef: "sync/3", text: "May I merge?", askedAt,
+    ...question, projectId, plan: "sync.md", sliceRef: "sync/3", text: "May I merge?", detail: null, options: [], allowText: true, askedAt,
   }]]);
   assert.deepEqual((await inbox("list", "--key", otherKey)).questions?.map(({ id }) => id), [other.id]);
   assert.equal(section().replies.find(({ id }) => id === waiting.id)?.state, "waiting");
@@ -162,16 +162,19 @@ test("list recovers only the owning session's open chat markers without picking 
   assert.deepEqual([lost.code, lost.reason, lost.questions], [CODES.notAllowed, "wrong-key", undefined]);
 });
 
-test("revision-checked changes affect only the decision whose current revision the owner confirmed", async () => {
+test("list shows a detail-only revision and revision checks protect the current decision", async () => {
   const { inbox, ask, reply, inputFile, section } = setUp();
-  const { key, question } = await ask({ text: "May I merge revision A?", answerIn: "chat" });
+  const { key, question } = await ask({
+    text: "May I merge?", detail: "Merge commit aaa.", answerIn: "chat", allowText: false,
+    options: [{ label: "Approve", effect: "Permit merge", suggested: true }],
+  });
   const { question: unrelated } = await ask({ text: "May I publish?", answerIn: "chat" }, "--key", key);
   const { key: otherKey } = await ask({ text: "May I deploy?", answerIn: "chat" });
-  const revise = (revision: string, text: string) => inbox("revise", "--key", key, "--id", question.id, "--revision", revision, "--input", inputFile({ text }));
+  const revise = (revision: string, changes: object) => inbox("revise", "--key", key, "--id", question.id, "--revision", revision, "--input", inputFile(changes));
   const withdraw = (revision: string, own = key) => inbox("withdraw", "--key", own, "--id", question.id, "--revision", revision, "--answered-in-chat");
-  const revised = await revise("1", "May I merge revision B?");
+  const revised = await revise("1", { detail: "Merge commit bbb.", reason: "The proposed commit changed." });
   assert.deepEqual(revised.question, { id: question.id, revision: 2 }, revised.stdout);
-  const staleChange = await revise("1", "Use obsolete wording.");
+  const staleChange = await revise("1", { text: "Use obsolete wording." });
   assert.deepEqual([staleChange.code, staleChange.reason], [CODES.conflict, "question-changed"]);
   const staleAnswer = await withdraw("1");
   assert.deepEqual([staleAnswer.code, staleAnswer.reason], [CODES.conflict, "question-changed"]);
@@ -181,7 +184,12 @@ test("revision-checked changes affect only the decision whose current revision t
     assert.equal((await withdraw(invalid)).code, CODES.usage);
   }
   const recovered = await inbox("list", "--key", key);
-  assert.equal(recovered.questions?.find(({ id }) => id === question.id)?.["text"], "May I merge revision B?");
+  const marker = recovered.questions?.find(({ id }) => id === question.id);
+  assert.deepEqual([marker?.["revision"], marker?.["text"], marker?.["detail"], marker?.["options"], marker?.["allowText"]], [
+    2, "May I merge?", "Merge commit bbb.", [{ id: "a", label: "Approve", effect: "Permit merge", suggested: true }], false,
+  ]);
+  assert.equal(marker?.["previous"], undefined);
+  assert.ok(!recovered.stdout.includes("Merge commit aaa."));
   assert.equal((await withdraw("2")).code, CODES.ok);
   assert.deepEqual((await inbox("list", "--key", key)).questions?.map(({ id }) => id), [unrelated.id]);
 

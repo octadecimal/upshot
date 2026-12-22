@@ -67,8 +67,8 @@ const COMMANDS: Readonly<Record<string, Description>> = {
       const key = needed(options, "key");
       return ({ inbox, folder }) => {
         const own = resumeSession(inbox, folder, key);
-        const questions = inbox.openChatMarkers(own).map(({ id, revision, projectId, plan, sliceRef, text, askedAt }) => ({
-          id, revision, projectId, plan, sliceRef, text, askedAt,
+        const questions = inbox.openChatMarkers(own).map(({ id, revision, projectId, plan, sliceRef, text, detail, options, allowText, askedAt }) => ({
+          id, revision, projectId, plan, sliceRef, text, detail, options, allowText, askedAt,
         }));
         return done("listed", { questions });
       };
