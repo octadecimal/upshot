@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { boardLanes, defaultSlice, filterSlices, planProgress, sliceStatus } from "../../client/plans/slices.ts";
+import { boardLanes, filterSlices, planProgress, sliceStatus } from "../../client/plans/slices.ts";
 import { richPlans, slice } from "./plans-fixture.ts";
 
 /* Ported from `tests/slice-view.test.mts`, which tests the 3.x views. */
@@ -89,14 +89,4 @@ test("the board's search also counts the merged slices that it leaves out", () =
   assert.deepEqual(refs(merged), ["release-24/2"]);
   assert.equal(mergedCount, 2);
   assert.deepEqual(lanes.flatMap(({ slices }) => refs(slices)), ["release-24/4"]);
-});
-
-test("the first slice to explain is one in progress, then a blocked one, then an authorized one", () => {
-  const { slices } = richPlans();
-  const without = (...states: string[]) => slices.filter((one) => !states.includes(sliceStatus(one)));
-  assert.equal(defaultSlice(slices)?.ref, "release-24/3");
-  assert.equal(defaultSlice(without("in progress"))?.ref, "release-24/4");
-  assert.equal(defaultSlice(without("in progress", "blocked"))?.ref, "saved-views/1");
-  assert.equal(defaultSlice(without("in progress", "blocked", "ready"))?.ref, "release-24/1");
-  assert.equal(defaultSlice([]), null);
 });

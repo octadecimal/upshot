@@ -2,7 +2,7 @@
 const listener = fact("upshot-listener");
 export const PAGE = {
   build: fact("upshot-build"), isPhoneListener: listener === "phone" || listener === "receiver",
-  isReceiver: listener === "receiver" || listener === "receiver-demo", isReceiverAdmin: listener === "receiver-admin",
+  isReceiver: listener === "receiver" || listener === "receiver-demo", isReceiverAdmin: listener === "receiver-admin", isReceiverDemo: listener === "receiver-demo",
 };
 
 const WORKER = "/sw.js";

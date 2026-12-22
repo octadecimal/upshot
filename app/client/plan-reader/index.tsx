@@ -29,9 +29,10 @@ export function PlanScreen() {
 }
 
 function LocalPlan() {
-  const { project: id, plan, worktree, comment } = useParameters();
+  const { project: id, plan: requested, slice, worktree, comment } = useParameters();
   const project = useProject(id)?.data;
   const inbox = useInbox();
+  const plan = requested ?? (project?.state === "available" ? project.slices.find(row => row.ref === slice)?.plan : null) ?? null;
   if (id === null || plan === null) {
     return <Screen title="Plan"><EmptyState icon="document" title="No plan is open">Choose a project, and then one of its plans.</EmptyState></Screen>;
   }

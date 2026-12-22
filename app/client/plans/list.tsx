@@ -5,6 +5,7 @@ import type { Slice } from "../../shared/project.ts";
 import { linkTo } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { Button, EmptyState } from "../ui/index.ts";
+import { CheckBadge } from "./evidence.tsx";
 import { ProgressBar, StatusTag } from "./marks.tsx";
 import { SliceLink, useChange, useSearch } from "./place.tsx";
 import { filterSlices, planProgress, type PlanProgress, type StatusFilter } from "./slices.ts";
@@ -62,13 +63,18 @@ function Plan({ plan: { title, name, merged, total }, slices, view }: { plan: Pl
         {slices.map((slice) => (
           <li key={slice.ref}>
             <SliceLink
-              className="flex min-h-9 items-center gap-x-3 px-3.5 py-1.5 -outline-offset-2 hover:bg-hover aria-[current=true]:bg-mint/8 aria-[current=true]:inset-ring aria-[current=true]:inset-ring-mint/40
+              className="flex min-h-[45px] items-center gap-x-3 px-2.5 py-1.5 -outline-offset-2 hover:bg-hover aria-[current=true]:bg-mint/8 aria-[current=true]:inset-ring aria-[current=true]:inset-ring-mint/40
                 phone:min-h-14 phone:flex-wrap phone:gap-y-1 phone:py-2.5"
               slice={slice.ref}
             >
-              <span className={PAGE.isReceiver ? "min-w-0 flex-1 font-mono wrap-anywhere" : "w-28 flex-none font-mono text-xs text-dim phone:w-auto phone:flex-1"}>{slice.ref}</span>{" "}
-              {PAGE.isReceiver ? null : <span className="min-w-0 flex-1 phone:order-last phone:basis-full phone:text-[0.9375rem]">{slice.title}</span>}{" "}
-              <StatusTag project={view.project} slice={slice} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">
+                <span className="font-mono text-2xs text-dim">{slice.ref}</span>{" "}
+                {view.hasPlanDetails ? <strong className="text-compact leading-tight phone:text-[0.9375rem]">{slice.title}</strong> : null}
+              </span>{" "}
+              <span className="flex flex-wrap justify-end gap-1">
+                <StatusTag project={view.project} slice={slice} knowsReadiness={view.knowsReadiness} />
+                <CheckBadge evidence={view.evidence?.get(slice.ref)} />
+              </span>
             </SliceLink>
           </li>
         ))}

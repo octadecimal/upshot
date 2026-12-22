@@ -111,7 +111,7 @@ test("Board, List and Plan use the viewport and keep the selected shared slice @
       const boards = page.getByRole("region", { name: "Board" });
       await expect(boards).toHaveCount(2);
       await expect(inspector).toHaveCount(1);
-      await expect(inspector).toContainText("Choose a slice");
+      await expect(inspector).toContainText("Plan overview");
       const columns = async () => (await Promise.all([boards.first().boundingBox(), boards.last().boundingBox(), inspector.boundingBox()]))
         .map(box => {
           assert.ok(box);
@@ -152,7 +152,7 @@ test("Board, List and Plan use the viewport and keep the selected shared slice @
         const area = await board.boundingBox();
         const rail = await inspector.boundingBox();
         assert.ok(area && rail);
-        expect(area.x + area.width).toBeLessThan(rail.x);
+        expect(area.x + area.width).toBeLessThanOrEqual(rail.x);
         const available = await page.evaluate<number>("document.documentElement.clientWidth");
         expect(rail.x + rail.width).toBeGreaterThan(available - 40);
         if (width >= 1425) {

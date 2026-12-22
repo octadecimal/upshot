@@ -8,6 +8,7 @@ import { atlasPlans, CONFLICT_RULES, EARLIER_CONFLICT_RULES, GROVE_PLANS, HOOKS,
 import { demoProject, type DemoReader, fileOf } from "./project.ts";
 import { pairedDevices, phoneQuota, timelineQuota } from "./quota.ts";
 import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
+import { restorationDemo } from "./restoration.ts";
 
 export type { DemoReader } from "./project.ts";
 import { buildReceiverDemo as receiverDemo, phoneStudyReceiver, type ReceiverDemo } from "./receiver.ts";
@@ -17,7 +18,7 @@ export { RECEIVER_DEMOS, receiverDemoHistory, receiverDemoHistorySources, receiv
  * What the demo can show. `busy` is the phone study, `quiet` is its day on which nothing needs the person,
  * `timeline` is the Timeline study, `trouble` has data that cannot be read, and `empty` has no project.
  */
-export const DEMO_SCENARIOS = ["busy", "combined", "quiet", "timeline", "trouble", "empty"] as const;
+export const DEMO_SCENARIOS = ["busy", "combined", "quiet", "timeline", "trouble", "empty", "restore-seven", "restore-twenty", "restore-hundred"] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
 export interface Demo {
@@ -37,6 +38,9 @@ const NO_DEVICES: SectionContent = { name: "devices", data: { devices: [] } };
 /** Invented data for every screen and state. It is the same in every run. */
 export function buildDemo(scenario: DemoScenario, reader: DemoReader): Demo {
   switch (scenario) {
+    case "restore-seven": return restorationDemo("seven", reader);
+    case "restore-twenty": return restorationDemo("twenty", reader);
+    case "restore-hundred": return restorationDemo("hundred", reader);
     case "combined": return phoneDemo(false, reader, true);
     case "busy":
     case "quiet":

@@ -43,9 +43,16 @@ for (const example of RECEIVER_DEMOS) {
     assert.ok(overview?.event === "section" && overview.section.name === "overview");
     const phone = example === "phone";
     const live = example === "live" || example === "lost";
-    assert.equal(overview.section.data.activeCount.verified, phone || live ? 4 : 0);
+    const restore = example === "restore-seven" || example === "restore-twenty";
+    assert.equal(overview.section.data.activeCount.verified, phone || live ? 4 : restore ? 1 : 0);
     assert.deepEqual(overview.section.data.projects.map(project => project.name), phone ? ["Atlas", "Grove", "Relay"]
-      : example === "off" ? [] : ["Atlas", "Mosaic"]);
+      : example === "off" ? [] : restore ? ["Atlas"] : ["Atlas", "Mosaic"]);
+    if (restore) {
+      const project = stream.events.find(event => event.event === "section" && event.section.name.startsWith("project:"));
+      assert.ok(project?.event === "section" && "state" in project.section.data && project.section.data.state === "available");
+      assert.equal(project.section.data.slices.length, example === "restore-seven" ? 7 : 20);
+      assert.equal(project.section.data.planVersions.length, 0);
+    }
     const projects = stream.events.flatMap(event => event.event === "section" && "sharing" in event.section.data ? [event.section.data] : []);
     for (const project of projects) {
       assert.ok(project.sharing);
@@ -59,14 +66,14 @@ for (const example of RECEIVER_DEMOS) {
     const workspace = workspaceView.parse(await response.json());
     assert.equal(workspace.now, Date.parse(hello.now));
     const questions = workspace.snapshots.find(row => row.kind === "questions");
-    const absent = example === "off" || example === "sleep-expired";
+    const absent = example === "off" || example === "sleep-expired" || restore;
     const history = await fetch(address + HISTORY_PATH, { headers });
     assert.equal(history.headers.get("cache-control"), "no-store");
     assert.equal(historyIndex.parse(await history.json()).scopes.length, absent || phone ? 0 : 1);
     assert.equal(questions?.questions.length, absent ? undefined : phone ? 2 : example === "sleep-empty" ? 0 : 1);
     assert.equal(workspace.availability.questions, example === "off" ? "off" : absent ? "unknown" : "last-known");
-    assert.equal(workspace.snapshots.filter(row => row.kind === "plans").length, example === "off" || phone ? 0 : 2);
-    assert.equal(workspace.snapshots.filter(row => row.kind === "quota").length, example === "off" || phone ? 0 : 3);
+    assert.equal(workspace.snapshots.filter(row => row.kind === "plans").length, example === "off" || phone || restore ? 0 : 2);
+    assert.equal(workspace.snapshots.filter(row => row.kind === "quota").length, example === "off" || phone || restore ? 0 : 3);
     const mutation = await fetch(address + "/api/pair", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: "{}" });
     assert.equal(mutation.status, 404);
     if (example === "lost") {

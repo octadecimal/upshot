@@ -5,8 +5,9 @@ import { currentHistory, HISTORY_AGE, type HistoryCopy, type HistoryEvidence, ty
 import type { Demo } from "./index.ts";
 import { phoneStudyQuestions } from "./inbox.ts";
 import { demoProject, idOf, type DemoReader } from "./project.ts";
+import { restorationDemo } from "./restoration.ts";
 
-export const RECEIVER_DEMOS = ["phone", "live", "sleep", "sleep-empty", "sleep-expired", "lost", "off"] as const;
+export const RECEIVER_DEMOS = ["phone", "live", "sleep", "sleep-empty", "sleep-expired", "lost", "off", "restore-seven", "restore-twenty"] as const;
 export type ReceiverDemo = (typeof RECEIVER_DEMOS)[number];
 
 export function receiverDemoOf(value: string): ReceiverDemo | undefined {
@@ -25,7 +26,7 @@ const LAPTOP_GRANT = "a9e1ecce-2b2a-4c43-8c55-236fca5f30be";
 const ATLAS_HISTORY = "166a395b-3223-4cb1-b39c-50e3f985472d";
 
 export function receiverDemoHistorySources(scenario: ReceiverDemo, copy: HistoryCopy | null): HistorySourceStatus[] {
-  if (scenario === "phone" || scenario === "off") return [];
+  if (scenario === "phone" || scenario === "off" || scenario.startsWith("restore-")) return [];
   return [
     { project: ATLAS, liveSource: DESKTOP_GRANT, source: "Desktop", scope: copy?.scope.scope ?? null,
       state: copy ? "available" : "expired" },
@@ -34,7 +35,7 @@ export function receiverDemoHistorySources(scenario: ReceiverDemo, copy: History
 }
 
 export function receiverDemoHistory(scenario: ReceiverDemo, now: number): HistoryCopy | null {
-  if (scenario === "phone" || scenario === "off" || scenario === "sleep-expired" || now >= NOW + HISTORY_AGE) return null;
+  if (scenario === "phone" || scenario === "off" || scenario.startsWith("restore-") || scenario === "sleep-expired" || now >= NOW + HISTORY_AGE) return null;
   const rows: HistoryEvidence[] = scenario === "sleep-empty" ? [] : [{
     attempt: idOf(0xb4), run: idOf(0xb5), plan: ["offline-maps", "Offline maps"], slice: ["Aa", "Cache the walking route"],
     role: "implementation", execution: "reporter", events: [
@@ -58,6 +59,9 @@ export function receiverDemoHistory(scenario: ReceiverDemo, now: number): Histor
 }
 
 export function buildReceiverDemo(scenario: Exclude<ReceiverDemo, "phone">, reader: DemoReader): Demo {
+  if (scenario === "restore-seven" || scenario === "restore-twenty") {
+    return restorationDemo(scenario === "restore-seven" ? "seven" : "twenty", reader, true);
+  }
   const live = scenario === "live" || scenario === "lost";
   const projects = scenario === "off" ? [] : [
     project(0xb1, "Atlas", live, [task("offline-maps/Aa", "Implementation", "Desktop", 26), task("offline-maps/Aa", "Review", "Laptop", 8)], reader),
@@ -134,6 +138,7 @@ function task(sliceRef: string | null, role: Task["role"], machine: string, minu
 }
 
 export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number) {
+  if (scenario.startsWith("restore-")) return workspaceView.parse({ now, snapshots: [], availability: { questions: "unknown", plans: "unknown", quota: "unknown" } });
   if (scenario === "phone") {
     const questions = phoneStudyQuestions(now);
     const snapshots = [

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Slice } from "../../shared/project.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, EmptyState } from "../ui/index.ts";
+import { CheckBadge } from "./evidence.tsx";
 import { StatusTag } from "./marks.tsx";
 import { SliceLink, useChange, useSearch } from "./place.tsx";
 import { boardLanes } from "./slices.ts";
@@ -66,12 +67,15 @@ function Lane({ title, count, children }: { title: string; count: string; childr
   );
 }
 
-function Card({ slice, view: { project } }: { slice: Slice; view: View }) {
+function Card({ slice, view }: { slice: Slice; view: View }) {
   return (
-    <SliceLink className="flex flex-col gap-1 rounded-lg border border-edge bg-panel px-2.5 py-2 -outline-offset-2 hover:border-edge-strong aria-[current=true]:border-mint phone:text-[0.9375rem]" slice={slice.ref}>
-      <span className={PAGE.isReceiver ? "font-mono text-sm wrap-anywhere" : "font-mono text-xs text-dim"}>{slice.ref}</span>{" "}
-      {PAGE.isReceiver ? null : <span className="font-medium">{slice.title}</span>}{" "}
-      <StatusTag project={project} slice={slice} />
+    <SliceLink className="flex min-h-11 flex-col gap-0.5 rounded-lg border border-edge bg-panel px-2.5 py-1.5 wrap-anywhere -outline-offset-2 hover:border-edge-strong aria-[current=true]:border-mint aria-[current=true]:bg-mint/8 phone:text-[0.9375rem]" slice={slice.ref}>
+      <span className="font-mono text-2xs text-dim">{slice.ref}</span>{" "}
+      {view.hasPlanDetails ? <strong>{slice.title}</strong> : null}{" "}
+      <span className="flex flex-wrap gap-1">
+        <StatusTag project={view.project} slice={slice} knowsReadiness={view.knowsReadiness} />
+        <CheckBadge evidence={view.evidence?.get(slice.ref)} />
+      </span>
     </SliceLink>
   );
 }

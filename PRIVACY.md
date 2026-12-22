@@ -1,8 +1,9 @@
 # Privacy policy
 
 Last changed: December 22, 2026 (UTC), for receiver access revalidation,
-independent grant retries, verified subagent counts, local chat marker reconciliation,
-shared Dashboard views and recorded work in the Dashboard Timeline,
+independent grant retries, verified subagent counts, synthetic plan restoration
+previews, local chat marker reconciliation, shared Dashboard views and recorded
+work in the Dashboard Timeline,
 local Timeline history publication,
 the desktop live Timeline, private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
@@ -464,6 +465,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   `upshot dashboard --demo stop` or the server ends normally.
   `~/.upshot-dashboard/app/demo-home` holds the path of that folder.
   A receiver example uses a separate `demo-home-receiver-CASE` pointer.
+  The plan restoration examples include invented slice details, checks and
+  counts of running subagents. These examples use the receiver demo only.
   Its read-only views use invented reports and saved copies in an isolated
   demo. Its loopback `/demo` entry issues a short-lived ticket for those
   fixtures. The example opens no pairing store, starts no device listener,

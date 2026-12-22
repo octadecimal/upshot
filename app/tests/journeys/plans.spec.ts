@@ -463,9 +463,9 @@ test.describe("on a wide page", () => {
     await expect(names).toHaveCount(3);
   });
 
-  test("a first slice is explained, and the tabs keep the chosen one with the filters", async ({ page }) => {
+  test("the inspector opens at the overview, and tabs keep the chosen slice and filters", async ({ page }) => {
     await page.goto(`/list?project=${atlas}&plan=sync.md`);
-    await expect(card(page).getByRole("heading", { name: "Conflict detection on reconnect" })).toBeVisible();
+    await expect(card(page).getByRole("heading", { name: "Plan overview" })).toBeVisible();
     await slice(main(page).getByRole("listitem"), "sync/4").click();
     await expect(slice(main(page).getByRole("listitem"), "sync/4")).toHaveAttribute("aria-current", "true");
     await page.getByRole("button", { name: "Include merged" }).click();
@@ -473,7 +473,8 @@ test.describe("on a wide page", () => {
       await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name }).click();
       await expect(title(page)).toHaveText(name);
       await expect(card(page).getByRole("heading", { name: "Sync status in the header and per-record badges" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Include merged" })).toHaveAttribute("aria-pressed", "true");
+      if (name === "Board") await expect(page.getByRole("button", { name: "Hide merged" })).toHaveAttribute("aria-expanded", "true");
+      else await expect(page.getByRole("button", { name: "Include merged" })).toHaveAttribute("aria-pressed", "true");
     }
     await expect(slice(main(page).getByRole("listitem"), "sync/1")).toBeVisible();
   });
