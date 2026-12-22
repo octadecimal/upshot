@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for receiver access revalidation and independent grant retries,
+Last changed: December 22, 2026 (UTC), for receiver access revalidation,
+independent grant retries, local chat marker reconciliation,
 shared Dashboard views and recorded work in the Dashboard Timeline,
 local Timeline history publication,
 the desktop live Timeline, private Timeline history,
@@ -526,7 +527,15 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
     and plan comments at checkpoints. A private delivery checkpoint keeps the key
     file path and item identifiers, without key contents or inbox text. Questions
     seeking authority are answered in chat. A dashboard marker shows that they
-    are waiting without accepting an answer. The plan list compares proposed text
+    are waiting without accepting an answer. With its local key file, the owning
+    session can list its open chat markers and match their IDs and revisions to
+    known decisions before revising or withdrawing them. The local command
+    prints the current text, detail, options, free-text setting, project
+    identifier, plan, slice, ID, revision and ask time for those markers.
+    Earlier wording and reply history are excluded. A resumed session on the
+    same machine uses the private file reference. The key stays on the
+    original machine.
+    The plan list compares proposed text
     with the locally known default branch through read-only Git. Provider routing
     can read the dashboard's quota output first.
   - **On disk.** `dashboard.sqlite` also holds each question with its options, each reply
@@ -538,8 +547,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   - **The agent's key.** Each agent session that asks gets a random key in a file of its
     own, `~/.upshot-dashboard/app/inbox-<id>.key`. The database keeps only its hash. Only
     the path of the file is printed, and the server's log holds no key and no text.
-  - **Who reads it.** What the agent takes becomes part of its conversation, so your
-    agent's provider receives your reply or comment, as it does what you type in chat.
+  - **Who reads it.** The replies, comments and open chat markers that your agent reads
+    can become part of its conversation with its provider, like what you type in chat.
     Nothing else leaves your machine. Other programs that run as you can read the files.
   - **How long.** A finished, dismissed or closed item is deleted after 30 days, and so are
     read marks of a text that is no longer current and keys that nothing uses. What

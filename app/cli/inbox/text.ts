@@ -7,6 +7,13 @@ import { checkAnswerable, type NewQuestion, type Revision } from "../../server/i
 /** The call itself is wrong: an option, or what the input holds. The message names a field and never its value. */
 export class WrongCall extends Error {}
 
+export function readExpectedRevision(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const revision = Number(value);
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(revision)) throw new WrongCall("--revision takes a positive integer.");
+  return revision;
+}
+
 const LETTERS = "abcdef";
 const { text, detail } = questionTextSchema.shape;
 const fields = {

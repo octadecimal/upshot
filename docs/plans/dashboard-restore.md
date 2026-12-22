@@ -123,8 +123,10 @@ Slice 7 supplies confirmed action transitions.
 
 ### Slice 1: Restore the compact header and Timeline
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
 
 Mockup: [Approved tl-redesign R2](mockups/dashboard-restore/1.html)
 
@@ -167,8 +169,10 @@ Verify an offline or stale source cannot inflate live counts.
 
 ### Slice 2: Share a bounded plan snapshot with approved Dashboard viewers
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
 
 **Outcome** A paired viewer can read a complete, validated project snapshot
 from the selected default plan source under Decisions 3, 4, 8 and 9.
@@ -269,8 +273,10 @@ and block downgrade if the previous reader rejects retained state.
 
 ### Slice 3: Restore List, Board, Graph and the plan inspector
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
 
 Mockup: [Approved interactive restoration study](mockups/dashboard-restore/3.html)
 
@@ -330,9 +336,11 @@ and a keys-only receiver with unknown readiness.
 
 ### Slice 4: Connect the shared views to the approved source
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1, Slice 2, Slice 3, Slice 5, Slice 6
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
 
 **Outcome** The private Dashboard renders the actual published graph and
 details and removes them when access ends, preserving Decisions 3–9.
@@ -378,8 +386,10 @@ Companion requests and responses against the previous version.
 
 ### Slice 5: Count verified running subagents
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
 
 **Outcome** Local and shared Dashboard reads identify verified child
 executions under Decisions 7–9.
@@ -424,9 +434,11 @@ old peers, payload limits, revocation and unchanged legacy feeds.
 
 ### Slice 6: Follow GitHub checks while the source PC sleeps
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 2
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
 
 **Outcome** The receiver and local Dashboard can independently read CI for
 the current head of a slice's pull request under Decisions 4, 6, 8 and 9.
@@ -486,9 +498,11 @@ a trusted association and no change to legacy feeds or CI decision rules.
 
 ### Slice 7: Identify work that needs a human decision
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 2
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
 
 **Outcome** The receiver can distinguish a confirmed request for the
 member's action from work that is merely waiting under Decisions 8 and 9.
@@ -540,9 +554,11 @@ Prove unrelated reviewers and generic waits never count as blocked on you.
 
 ### Slice 8: Put blocked work first on the phone
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 7
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
 
 **Outcome** Companion answers “What needs me now?” before showing other
 work. Keep its familiar read-only phone layout under Decision 9.
@@ -592,9 +608,11 @@ expiry and revocation. Confirm no prompts or changes to work records.
 
 ### Slice 9: Alert a phone when work is blocked on you
 
-- **Status:** proposed
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 7
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
 
 **Outcome** A paired phone can alert its owner as soon as Slice 7 confirms
 a live blocker, even with Companion closed, under Decisions 9 and 10.

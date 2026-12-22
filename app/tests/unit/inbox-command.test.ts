@@ -15,6 +15,7 @@ import { readPlan } from "../../server/plans/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { findCheckout, Inbox, planReader } from "../../server/inbox/index.ts";
 import type { SendRequest } from "../../shared/inbox.ts";
+import { build } from "./fixtures.ts";
 import { commit, git, INDEX, plan, temporaryFolder, write } from "./git-fixture.ts";
 import { PC, replyTo } from "./inbox-fixture.ts";
 import { openStore } from "./store-fixture.ts";
@@ -26,6 +27,7 @@ let homes = 0;
 const printedSchema = z.looseObject({
   result: z.string(), key: z.string().optional(), reason: z.string().optional(), message: z.string().optional(), meaning: z.string().optional(),
   question: z.object({ id: z.string(), revision: z.number() }).optional(),
+  questions: z.array(z.record(z.string(), z.unknown())).optional(),
   replies: z.array(z.record(z.string(), z.unknown())).optional(), comments: z.array(z.record(z.string(), z.unknown())).optional(), dismissed: z.array(z.unknown()).optional(),
 });
 const asked = { text: "Which change wins?", options: [{ label: "Keep the edit", suggested: true }, { label: "Keep the delete", effect: "It stays in Recently deleted." }] };
@@ -43,8 +45,8 @@ function setUp() {
     return file;
   };
   const inbox = async (...args: string[]) => {
-    const { stdout, stderr, code } = await run(["inbox", ...args], { home, folder: parent });
-    assert.equal(stderr, "");
+    const { stdout, stderr, code } = await run(["inbox", ...args], { home, folder: build });
+    assert.equal(stderr, "", stdout);
     return { code, ...printedSchema.parse(JSON.parse(stdout)), stdout };
   };
   /** Uses the same file as the commands, as the server does. */
@@ -133,6 +135,77 @@ test("a session revises and withdraws its questions, and learns that one was dis
   assert.deepEqual([taken.code, taken.dismissed], [CODES.ok, [{ id: second.id, text: asked.text }]]);
   const late = await inbox("withdraw", "--key", key, "--id", second.id);
   assert.deepEqual([late.code, late.reason], [CODES.conflict, "question-closed"]);
+});
+
+test("list recovers only the owning session's open chat markers without picking up a reply or closing an old marker", async (t) => {
+  const { inbox, ask, reply, projectId, section } = setUp();
+  const { key, question } = await ask({ text: "May I merge?", answerIn: "chat", slice: "sync/3" });
+  const { question: closed } = await ask({ text: "Is the preview ready?", answerIn: "chat" }, "--key", key);
+  const { question: dashboard } = await ask(asked, "--key", key);
+  const { key: otherKey, question: other } = await ask({ text: "May I release?", answerIn: "chat" });
+  const waiting = reply(dashboard.id, { option: "a", note: null });
+  assert.equal((await inbox("withdraw", "--key", key, "--id", closed.id)).code, CODES.ok);
+  const askedAt = section().questions.find(({ id }) => id === question.id)?.askedAt;
+
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 45 * 24 * 60 * 60_000 });
+  const listed = await inbox("list", "--key", key);
+  assert.deepEqual([listed.code, listed.result, listed.questions], [CODES.ok, "listed", [{
+    ...question, projectId, plan: "sync.md", sliceRef: "sync/3", text: "May I merge?", detail: null, options: [], allowText: true, askedAt,
+  }]]);
+  assert.deepEqual((await inbox("list", "--key", otherKey)).questions?.map(({ id }) => id), [other.id]);
+  assert.equal(section().replies.find(({ id }) => id === waiting.id)?.state, "waiting");
+  assert.equal(section().questions.find(({ id }) => id === question.id)?.state, "open");
+  assert.equal((await inbox("list", "--provider", "claude")).code, CODES.usage);
+
+  rmSync(key);
+  const lost = await inbox("list", "--key", key);
+  assert.deepEqual([lost.code, lost.reason, lost.questions], [CODES.notAllowed, "wrong-key", undefined]);
+});
+
+test("list shows a detail-only revision and revision checks protect the current decision", async () => {
+  const { inbox, ask, reply, inputFile, section } = setUp();
+  const { key, question } = await ask({
+    text: "May I merge?", detail: "Merge commit aaa.", answerIn: "chat", allowText: false,
+    options: [{ label: "Approve", effect: "Permit merge", suggested: true }],
+  });
+  const { question: unrelated } = await ask({ text: "May I publish?", answerIn: "chat" }, "--key", key);
+  const { key: otherKey } = await ask({ text: "May I deploy?", answerIn: "chat" });
+  const revise = (revision: string, changes: object) => inbox("revise", "--key", key, "--id", question.id, "--revision", revision, "--input", inputFile(changes));
+  const withdraw = (revision: string, own = key) => inbox("withdraw", "--key", own, "--id", question.id, "--revision", revision, "--answered-in-chat");
+  const revised = await revise("1", { detail: "Merge commit bbb.", reason: "The proposed commit changed." });
+  assert.deepEqual(revised.question, { id: question.id, revision: 2 }, revised.stdout);
+  const staleChange = await revise("1", { text: "Use obsolete wording." });
+  assert.deepEqual([staleChange.code, staleChange.reason], [CODES.conflict, "question-changed"]);
+  const staleAnswer = await withdraw("1");
+  assert.deepEqual([staleAnswer.code, staleAnswer.reason], [CODES.conflict, "question-changed"]);
+  const wrongOwner = await withdraw("2", otherKey);
+  assert.deepEqual([wrongOwner.code, wrongOwner.reason], [CODES.notAllowed, "wrong-key"]);
+  for (const invalid of ["0", "1e0", "2.5", "9007199254740992"]) {
+    assert.equal((await withdraw(invalid)).code, CODES.usage);
+  }
+  const recovered = await inbox("list", "--key", key);
+  const marker = recovered.questions?.find(({ id }) => id === question.id);
+  assert.deepEqual([marker?.["revision"], marker?.["text"], marker?.["detail"], marker?.["options"], marker?.["allowText"]], [
+    2, "May I merge?", "Merge commit bbb.", [{ id: "a", label: "Approve", effect: "Permit merge", suggested: true }], false,
+  ]);
+  assert.equal(marker?.["previous"], undefined);
+  assert.ok(!recovered.stdout.includes("Merge commit aaa."));
+  assert.equal((await withdraw("2")).code, CODES.ok);
+  assert.deepEqual((await inbox("list", "--key", key)).questions?.map(({ id }) => id), [unrelated.id]);
+
+  const { question: chatFirst } = await ask(asked, "--key", key);
+  const waiting = reply(chatFirst.id, { option: "b", note: null });
+  const won = await inbox("withdraw", "--key", key, "--id", chatFirst.id, "--revision", "1", "--answered-in-chat");
+  assert.equal(won.code, CODES.ok);
+  assert.equal(section().replies.find((item) => item.id === waiting.id)?.outdatedBecause, "answered-in-chat");
+
+  const { question: dashboard } = await ask(asked, "--key", key);
+  const { id } = reply(dashboard.id, { option: "a", note: null });
+  assert.equal((await inbox("take", "--key", key)).replies?.[0]?.["id"], id);
+  const late = await inbox("withdraw", "--key", key, "--id", dashboard.id, "--revision", "1", "--answered-in-chat");
+  assert.deepEqual([late.code, late.reason], [CODES.conflict, "picked-up"]);
+  assert.equal((await inbox("finish", "--key", key, "--id", id, "--result", "Kept the edit.")).code, CODES.ok);
+  assert.equal(section().replies.find((item) => item.id === id)?.state, "done");
 });
 
 test("the key is in a private file only, and a wrong, lost or pasted one is refused", async () => {
@@ -431,6 +504,10 @@ test("two processes that take at once get the reply once, read a question from s
   reply(question?.id ?? "", { option: "a", note: null });
   const taken = await Promise.all([start(["take", "--key", key]), start(["take", "--key", key])]);
   assert.deepEqual(taken.map(({ code }) => code).sort(), [CODES.ok, CODES.nothing]);
+  const marker = await start(["ask", "--key", key, "--input", "-"], JSON.stringify({ text: "May I merge?", answerIn: "chat" }));
+  assert.equal(marker.code, CODES.ok);
+  const restarted = await start(["list", "--key", key]);
+  assert.deepEqual([restarted.code, restarted.questions?.map(({ id, revision }) => ({ id, revision }))], [CODES.ok, [marker.question]]);
   const secret = readFileSync(key, "utf8").trim();
   assert.ok(secret.length >= 43 && !JSON.stringify(started).includes(secret));
   assert.ok(existsSync(key) && readdirSync(join(home, ".upshot-dashboard", "app")).filter((name) => name.endsWith(".key")).length === 1);

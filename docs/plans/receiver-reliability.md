@@ -69,19 +69,19 @@ recovery, invalid proof, partial activity and genuine loss of access.
 
 ### Slice 4: Reconcile chat decisions
 
-- **Status:** in progress
+- **Status:** merged in #359
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/355 (c52307d3f575ade9f6e474b8bc7b68fca2cf654c) on Dec 22, 2026.
+The owning session can recover its open chat markers and reconcile a
+confirmed decision against the exact revision on resume or completion.
 
-Make the owning session reconcile outstanding chat markers after an answer,
-handoff, cancellation or completion. Preserve revision and ownership checks.
-Give users a safe way to identify stale markers without closing on age or
-inferring approval. Exercise missed cleanup, competing answers, restart and
-an unrelated open decision in workflow scenarios. Add a session-key-scoped
-list of own open chat markers. Resume with a private local key file
-reference only on the same machine. Never transfer key material. Without
-the key, direct the owner to manual dismissal. Support older commands.
+Rules:
+
+- Keep key material local. Without the owning key, leave dismissal to
+  the person who can identify the stale marker.
+- Check ownership, open state and the expected revision in one write.
+  Never infer an answer from age, silence or a merged change.
+- Keep legacy inbox commands usable when listing is unavailable.
 
 ## Limits
 

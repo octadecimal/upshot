@@ -21,18 +21,14 @@ to that session so comments are picked up once by the person-facing agent.
 - Take a go-ahead to build or implement, a slice pick, a merge policy, a
   merge, a release, a deployment, credit spending or permission only in chat.
   Post an `answerIn: chat` marker so Needs you shows what waits in chat
-  without an answer form. Withdraw the marker when chat answers.
+  without an answer form. Reconcile the marker when chat answers.
 - If the member may answer on the dashboard, ask in your chat reply and end
   the turn so the session can resume. If you use a chat question tool that
   waits for input, take once as soon as it returns, before acting or asking
   again. Reconcile any chat answer before pickup.
-- The first answer wins. When chat answers first, withdraw the inbox item with
-  `--answered-in-chat` before the next pickup. If pickup already closed that
-  question, keep the picked-up answer. When dashboard pickup answers first,
-  acknowledge the result in chat and say that the question is closed there.
-  Act once. A later answer does not reopen the decision.
 - When the choice changes, revise the open item and update the chat question.
-  Its revision rises and a waiting answer to the old wording becomes outdated.
+  Supply `--revision` with the revision you are changing. A changed question
+  gets a new revision and a waiting reply to the old wording becomes outdated.
   If the question no longer applies, withdraw it. For a dismissal, close the
   matching chat question and revisit whether anything still needs a decision.
 - Run the first `ask` without guessing whether it will work. If its result says
@@ -40,6 +36,49 @@ to that session so comments are picked up once by the person-facing agent.
   folder is blocked, continue in chat. Mention the fallback at most once per
   session. Skip further inbox calls while the blocker remains. Never register
   a project, repair permissions, or install a plugin just to mirror a question.
+
+## Reconcile chat decisions
+
+Check outstanding markers when a session resumes and before handing off,
+cancelling or finishing the work. Run `upshot inbox list --key FILE` with
+the owning session's key file path. It lists that session's open chat
+markers across its registered projects. Match the project, plan, slice, ID
+and revision to the decision in chat or the private checkpoint. Review the
+current text, detail, options and free-text setting before acting. The list
+does not pick up replies or comments.
+
+- When chat answers first, withdraw the matching question with `--id`,
+  `--revision` and `--answered-in-chat` before acting or taking replies.
+  A waiting dashboard reply to that question becomes outdated. If pickup
+  already won, it returns `picked-up`: acknowledge that answer in chat,
+  act once, and finish the picked-up reply with its reply ID. A later answer
+  does not reopen the decision. Require evidence that the answer applies to
+  the exact revision, even when the question text is unchanged. Leave the
+  current marker open if the answer belongs to an earlier revision or you
+  cannot establish which revision it answers. A dismissed marker supplies
+  no answer.
+- Before a handoff, cancellation or finish, withdraw each matching decision
+  that was explicitly abandoned or ceased to apply, using its ID and
+  revision without `--answered-in-chat`. Leave other open decisions alone.
+  Age, silence and the state of a build or PR supply no decision or approval.
+  If the reason a marker is open is unclear, leave it open for the person
+  to review. `finish` records a result for an already picked-up reply or
+  comment. It does not close a chat marker.
+- If the owning work continues on the same machine, keep the existing
+  key file path and unresolved IDs and revisions in the private local
+  checkpoint. Pass only that local reference to an authorized continuation
+  of the owning session. Keep the file and its contents on that machine.
+  When a still-pending decision moves to a distinct owner, the original owner
+  uses its key to withdraw the exact old ID and revision without
+  `--answered-in-chat`. If the original owner lacks a usable local key,
+  direct the person to **Needs you → Dismiss question** for the specific old
+  marker. The new owner asks again with its own key if the decision still
+  needs an answer.
+- If an older build supports the inbox but lacks `list` or `--revision`,
+  use the recorded ID and legacy form only for your own decision when you
+  can verify that it still refers to the same wording and revision. When
+  you cannot verify the match, leave it for the person to dismiss. Continue
+  to use chat with a build that lacks the inbox entirely.
 
 ## Pick up at checkpoints
 
@@ -78,10 +117,11 @@ as read or that text reaches the default branch. A read mark means the person sa
 
 ```text
 upshot inbox ask --input FILE [--key FILE | --provider NAME]
-upshot inbox revise --key FILE --id QUESTION --input FILE
+upshot inbox revise --key FILE --id QUESTION [--revision NUMBER] --input FILE
+upshot inbox list --key FILE
 upshot inbox take [--key FILE | --provider NAME] [--plan NAME] [--wait SECONDS]
 upshot inbox finish --key FILE --id ID --result TEXT
-upshot inbox withdraw --key FILE --id QUESTION [--answered-in-chat]
+upshot inbox withdraw --key FILE --id QUESTION [--revision NUMBER] [--answered-in-chat]
 ```
 
 All forms accept `--folder PATH` to name the checkout when it differs from the
@@ -104,6 +144,8 @@ Leave `answerIn` out for an ordinary question. Set it to `chat` only for the
 approvals listed above. A chat marker has no dashboard answer form.
 `revise` takes changed text, detail, options or free-text setting, plus an
 optional `reason`. Omitted fields stay as they were.
+`--revision` checks the expected positive revision in the same operation as
+`revise` or `withdraw`. If omitted, those commands retain their legacy forms.
 
 The inbox verbs return JSON on stdout. Read `result` and the exit status.
 
@@ -111,6 +153,7 @@ The inbox verbs return JSON on stdout. Read `result` and the exit status.
 | --- | --- |
 | `asked` | `key` (file path), `question.id`, `question.revision` |
 | `revised`, `withdrawn` | `question.id`, `question.revision` |
+| `listed` | `questions`, each with `id`, `revision`, `projectId`, `plan`, `sliceRef`, `text`, `detail`, `options`, `allowText` and `askedAt`, oldest first. Empty if none are open. |
 | `taken` | `key`, `meaning`, `replies`, `comments`, `dismissed` |
 | `finished` | `id` of the reply or comment whose result was saved |
 | `nothing-waiting` | `key`, `message` |
@@ -129,7 +172,8 @@ The inbox verbs return JSON on stdout. Read `result` and the exit status.
   the question or comment pickup open.
 - **4** means conflict. Reconcile state before retrying. For example, a
   withdrawal or revision after pickup reports `picked-up` with “The reply to
-  this question was already picked up. Finish that instead.”
+  this question was already picked up. Finish that instead.” A stale
+  `--revision` on an open question reports `question-changed`.
 - **5** means not allowed or not found. `not-registered` reports “This folder
   belongs to no registered project, or to more than one. Ask in chat, or
   register it with `upshot dashboard register`.” Use chat for this session.

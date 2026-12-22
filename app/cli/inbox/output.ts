@@ -9,10 +9,11 @@ const EXIT_OF: Readonly<Record<RefusalKind, number>> = { invalid: EXIT.wrongCall
 
 export const USAGE = [
   "upshot inbox ask      --input FILE [--key FILE | --provider NAME]",
-  "upshot inbox revise   --key FILE --id QUESTION --input FILE",
+  "upshot inbox revise   --key FILE --id QUESTION [--revision NUMBER] --input FILE",
+  "upshot inbox list     --key FILE",
   "upshot inbox take     [--key FILE | --provider NAME] [--plan NAME] [--wait SECONDS]",
   "upshot inbox finish   --key FILE --id ID --result TEXT",
-  "upshot inbox withdraw --key FILE --id QUESTION [--answered-in-chat]",
+  "upshot inbox withdraw --key FILE --id QUESTION [--revision NUMBER] [--answered-in-chat]",
   "A session's first `ask` or `take --plan` names its provider (claude, codex, antigravity or other) and prints the path of its key file. Later commands name that file with --key.",
   "--input takes a JSON file, or - for standard input. `ask` reads text, detail, options (label, effect, suggested), allowText, answerIn (dashboard or chat), plan and slice. `revise` reads the same without answerIn, plan and slice, and a reason.",
   "--folder PATH names the checkout, when it is not the current folder. --wait takes at most 540 seconds.",
