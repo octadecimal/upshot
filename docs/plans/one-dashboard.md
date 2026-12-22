@@ -318,6 +318,8 @@ Use the route audit above. Own the shared navigation, Settings sections,
 safe status and permission controls. Keep the existing admin transport
 and permission checks. Accept independent module changes through the same
 screen bindings. Remove the Dashboard link to Companion (Decision 4).
+In the same PR, update journeys that use that link to open the direct
+Companion route. Keep assertions about its outgoing links.
 Preserve routes while later slices switch their contents.
 
 **Verify** Compare local owner, private paired viewer and verified host
@@ -392,6 +394,8 @@ memory, request budgets and live update latency at maximum supported load.
 
 - **Status:** proposed
 
+Mockup: [Original Companion phone study](mockups/one-dashboard/7.html)
+
 **Outcome** Companion matches the supplied original phone mockup using
 the evidence available to paired viewers (Decisions 4 to 6).
 
@@ -410,11 +414,9 @@ navy surface and sticky four-tab navigation.
 - Retain the current actions and permissions. A historical Timeline in
   Companion and replying there would require separate feature decisions.
   Keep existing outgoing links into Dashboard.
-- Where journeys currently enter through Dashboard, open Companion's
-  direct route. Keep assertions about its outgoing links.
 
-**Verify** Compare synthetic Running and Needs you at the reference phone
-width and 390 × 844. Exercise current, partial, sleeping, expired,
+**Verify** Compare synthetic Running and Needs you at 390 × 844 with the
+linked reference. The original is a composite image without an exact viewport. Exercise current, partial, sleeping, expired,
 sharing-off and disconnected states. Check large text, 44-pixel touch
 targets, sticky navigation, project filters and direct bookmarks.
 Verify that Companion does not request history or viewer write access.
