@@ -200,27 +200,50 @@ export class PlanDetails {
     return accepted;
   }
 
-  index(viewer: string) {
+  index(viewer: string, supportsDetail?: (relationship: string) => boolean | undefined, describe = false) {
     const state = this.#store.read();
     this.prune(state, this.#authorityFor(state));
     const now = this.#now();
+    return this.#index(viewer, state, now, supportsDetail, describe);
+  }
+
+  indices(viewers: readonly string[], supportsDetail: (relationship: string) => boolean | undefined) {
+    const state = this.#store.read();
+    this.prune(state, this.#authorityFor(state));
+    const now = this.#now();
+    return new Map(viewers.map(viewer => [viewer, this.#index(viewer, state, now, supportsDetail, true)]));
+  }
+
+  #index(viewer: string, state: State, now: number, supportsDetail: ((relationship: string) => boolean | undefined) | undefined, describe: boolean) {
     const projects: DetailEntry[] = [];
     for (const [project, entry] of this.#entries) {
       const peer = state.grants.find(row => row.id === entry.binding.grant)?.peer;
       const active = peer && source(state, peer, entry.binding);
-      if (!active) continue;
+      if (!active || supportsDetail?.(entry.binding.relationship) === false) continue;
       const copy = entry.copy;
       const visible = copy && (copy.current > now || (copy.retained > now && copy.viewers.has(viewer)));
       const common = { project, source: active.label, refresh: entry.refresh };
       if (visible) projects.push({ ...common, readAt: copy.readAt, revision: copy.token,
         coverage: copy.current > now ? "current" : "last-known", expiresAt: copy.current > now ? copy.current : copy.retained });
-      else projects.push({ ...common, revision: null, readAt: null, expiresAt: null, coverage: "unavailable" });
+      else projects.push({ ...common, revision: null, readAt: null, expiresAt: null, coverage: "unavailable",
+        ...(describe && copy && copy.retained > now ? { reason: "permission" as const } : {}) });
+    }
+    // Report only the selected source, even when it cannot serve a copy.
+    if (describe) for (const project of state.receiverProjects ?? []) {
+      if (projects.some(row => row.project === project.id)) continue;
+      const grant = activeSummaryGrant(state, project);
+      const peer = state.peers.find(row => row.key === grant?.peer && row.role === "receive" && !row.revoked);
+      if (!peer || !grant) continue;
+      const reason = !(grant.detailPermission ?? defaultDetail).enabled ? "off"
+        : supportsDetail?.(peer.relationship) === false ? "incompatible" : "unavailable";
+      projects.push({ project: project.id, source: peer.label, coverage: "unavailable", refresh: "ok",
+        revision: null, readAt: null, expiresAt: null, reason });
     }
     return { projects, now };
   }
 
-  copy(viewer: string, id: string, revision: string): DetailCopy | null {
-    const { projects, now } = this.index(viewer);
+  copy(viewer: string, id: string, revision: string, supportsDetail?: (relationship: string) => boolean | undefined): DetailCopy | null {
+    const { projects, now } = this.index(viewer, supportsDetail);
     const project = projects.find(row => row.project === id && row.revision === revision);
     const copy = this.#entries.get(id)?.copy;
     return project && copy ? { project, now, plans: copy.plans } : null;

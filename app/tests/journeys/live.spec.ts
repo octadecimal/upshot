@@ -12,6 +12,7 @@ import { Identity, randomText } from "../../server/identity/index.ts";
 import { addPages } from "../../server/pages/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
 import { CHECKS_PATH, checkSelection } from "../../shared/checks.ts";
+import { PLAN_DETAIL_PATH } from "../../shared/plan-detail.ts";
 import { overviewOf } from "../../shared/project.ts";
 import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import type { StreamEvent } from "../../shared/sections.ts";
@@ -164,6 +165,11 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     return reply.header("cache-control", "no-store").send(selection.project === project.id && selection.ref === "fixture-plan/1"
       ? { repository: "fixture/private-checks", number: 42, source: "host", result: null, stale: false } : null);
   });
+  // This older receiver has the v1 summary and exact check read, without a detail index.
+  server.get(PLAN_DETAIL_PATH, (request, reply) => {
+    expect(request.headers.authorization).toBe("Bearer " + token);
+    return reply.code(404).send({ error: { code: "not-found", message: "Plan details are unavailable." } });
+  });
   server.get(HISTORY_PATH, (request, reply) => {
     expect(request.headers.authorization).toBe("Bearer " + token);
     historyQueries++;
@@ -194,6 +200,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await page.goto(address + bookmark);
     await expect(page.getByRole("heading", { name: "Pair with the private receiver" })).toBeVisible();
     expect(apiPaths.has(CHECKS_PATH)).toBe(false);
+    expect(apiPaths.has(PLAN_DETAIL_PATH)).toBe(false);
     await page.getByLabel("Pairing code").fill("ABC123");
     await page.getByRole("button", { name: "Pair", exact: true }).click();
     await expect(page).toHaveURL(address + bookmark);
@@ -217,6 +224,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     const sliceRow = page.getByRole("main").getByRole("link", { name: /fixture-plan\/1/ })
       .and(page.locator('[data-slice="fixture-plan/1"]'));
     await expect(sliceRow).toBeVisible();
+    await expect(page.getByText("Plan details need a compatible source and receiver")).toBeVisible();
     expect(checkReads).toEqual([]);
     await sliceRow.click();
     const details = page.getByRole("dialog").or(page.getByRole("complementary", { name: "Slice details" }));
@@ -258,7 +266,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await expect(page.getByRole("link", { name: "Back to Timeline" })).toHaveAttribute("href", bookmark);
     await page.goto(address + `/open-on-pc?project=${project.id}`);
     await expect(page.getByText("upshot dashboard", { exact: true })).toBeVisible();
-    expect([...apiPaths].sort()).toEqual(["/api/events", "/api/pair", "/api/proof", HISTORY_PATH, WORKSPACE_PATH, CHECKS_PATH].sort());
+    expect([...apiPaths].sort()).toEqual(["/api/events", "/api/pair", "/api/proof", HISTORY_PATH, WORKSPACE_PATH, CHECKS_PATH, PLAN_DETAIL_PATH].sort());
     await page.goto(address + "/plans?project=missing");
     await expect(page.getByText("This project is not on the dashboard")).toBeVisible();
     const projectQuery = `?project=${project.id}`;

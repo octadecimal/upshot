@@ -184,53 +184,28 @@ Rules:
 
 ### Slice 4: Connect the shared views to the approved source
 
-- **Status:** in progress
+- **Status:** merged in #370
 - **Merge:** on green
 - **Depends on:** Slice 1, Slice 2, Slice 3, Slice 5, Slice 6
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
+The private Dashboard reads approved plan titles, excerpts and dependencies
+in the picker and workspace. Current check outcomes and verified child
+attempts update independently. [Captures and verification](https://github.com/octadecimal/upshot/pull/370)
 
-**Outcome** The private Dashboard renders the actual published graph and
-details and removes them when access ends, preserving Decisions 3–9.
+**Changes for members** Open shared plans and follow their real dependencies.
+When details are withdrawn or unavailable, the Dashboard explains why and
+keeps the keys and states it can still read.
 
-**Changes for members** Existing permitted viewers see readable titles,
-summaries and connected slices on the first successful detail read after
-both ends upgrade. Explain an opt-out, missing permission, incompatible
-versions or an unavailable source separately. Keep permitted keys and
-states available.
+Rules:
 
-This needs Slice 1's restored picker and chart, Slice 2's viewer read,
-Slice 3's capability-aware workspace, Slice 5's verified child evidence
-and Slice 6's current checks.
-Add a dedicated hook in `app/client/data` for the new reads. Leave
-`useReceiverSummaries` as the legacy source. Expose the same reconciled
-data to Slice 8. Wire the hook through `shell/desktop-bar.tsx`,
-`plans/workspace.tsx`, `timeline/receiver.tsx` and `timeline/slice.tsx`
-for `/slice`. Adapt `timeline/receiver-rows.ts` to keep permitted details
-without changing live evidence, recorded history or source filters.
-Connect current CI and subagent evidence to the local and receiver
-Dashboard, including Running. Expire it independently of retained plans.
-
-Resolve one complete permitted snapshot per project. Prefer current over saved.
-Within that class use the entire detail copy while valid unless a newer
-v1 read contradicts its keys or states. Fall back to v1 in that case.
-Show the chosen copy's own read time. Never join by label or attach edges
-to a different revision. Carry explicit unknowns through filters, counts,
-plan picker and inspector. Drop detail on expiry,
-withdrawal, changed source, logout or lost authorization, including stale
-responses in flight. Revalidate on reconnect and viewer scope changes.
-Preserve separately valid bookmarks.
-
-**Verify** Run the comparison through a real isolated publisher, receiver
-and paired browser, including last known after the source stops. Repeat
-Slice 3's assertions and captures. Repeat Slice 1's All plans journey from
-Aa to its Plan outline, then Back. Test equal keys in two projects,
-cross-plan links, `of`, reload, Back, selection across all five tabs and
-permission loss with a tab open. Check limited and unapproved viewers,
-legacy publishers, history and live updates. Drive a CI retry and a
-child start and stop through the real observation paths. Confirm counts
-and badges change across views without a plan refresh. Compare legacy
-Companion requests and responses against the previous version.
+- Use one complete, permitted plan revision per project. Prefer current
+  over retained reads and fall back to a newer contradictory summary within
+  the same class. Use the chosen read time and resolve edges within that copy.
+- Discard details on expiry, source or access changes, and logout. Revalidate
+  on reconnect and discard late reads from superseded scopes.
+- Keep GitHub checks, generic waits, and child proof independent of plan
+  retention. Attach a child only to its exact running row and qualify the
+  project count when coverage is incomplete.
 
 ### Slice 5: Count verified running subagents
 

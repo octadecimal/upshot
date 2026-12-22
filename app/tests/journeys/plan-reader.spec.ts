@@ -163,7 +163,13 @@ test("while the server is away, the text and a draft stay, and nothing of the pl
   await open(page, demo, "report.md");
   await openThread(page, "One mail for each team.");
   await writing(page).fill("My own words.");
-  await demo.stop();
+  // The stream closes before the listener. Make the reconnect probe reach a closed port.
+  const stopped = Promise.withResolvers<undefined>();
+  await page.route(demo.address + "/api/proof", async route => {
+    await stopped.promise;
+    await route.continue();
+  });
+  await demo.stop().finally(() => { stopped.resolve(undefined); });
   await expect(panel(page).getByText(/You can't send this until .+ is back\./)).toBeVisible();
   await expect(panel(page).getByRole("button", { name: "Send" })).toBeDisabled();
   await expect(writing(page)).toHaveValue("My own words.");

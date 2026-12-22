@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { summaryPlanRows } from "../../shared/plan-summary.ts";
 import { test } from "node:test";
 
 import { liveTimelineProject } from "../../client/timeline/receiver-rows.ts";
@@ -28,7 +29,7 @@ test("current work uses exact plan and letter slice keys, otherwise the project"
     aTask("plan", { sliceRef: null, planKey: "alpha.md", state: "pending" }),
     aTask("stale", { sliceRef: "alpha/Aa", evidence: "stale" }),
   ] });
-  const projected = liveTimelineProject(project, plans, null, "alpha");
+  const projected = liveTimelineProject(project, summaryPlanRows(plans), null, "alpha");
   const timeline = timelineOf(projected, null, true);
   const key = (id: string) => project.id + ":work:" + id;
   const plan = timeline.plans[0];
@@ -52,16 +53,16 @@ test("verified current jobs, waits and coverage are independent of unknown start
     aTask("untimed", { reporter: "Desktop", sliceRef: "alpha/Aa", startedAt: at("12:00") }),
     aTask("pending", { reporter: "Laptop", state: "pending", startedAt: at("11:55"), sliceRef: null, planKey: "alpha.md" }),
   ], history: [aTask("past", { startedAt: at("11:10") })] });
-  const projected = liveTimelineProject(project, plans, null, null);
+  const projected = liveTimelineProject(project, summaryPlanRows(plans), null, null);
   const shown = viewOf(timelineOf(projected, null, true), { plan: null, showsMerged: false, keep: null }, true);
   assert.deepEqual(runningNow(projected, null), { count: 3, isComplete: false });
   assert.deepEqual(workIn(shown), [{ from: Date.parse(at("11:50")), to: Infinity }, { from: Date.parse(at("11:40")), to: Infinity }]);
-  const filtered = liveTimelineProject(project, plans, "Laptop", null);
+  const filtered = liveTimelineProject(project, summaryPlanRows(plans), "Laptop", null);
   assert.deepEqual(runningNow(filtered, null), { count: 1, isComplete: true });
   assert.deepEqual(filtered.sharing?.waits.map(wait => wait.id), ["other"]);
   const expired = expireProjectActivity(project, NOON + 2000);
   assert.equal(expired.state, "available");
-  const after = liveTimelineProject(expired, plans, null, null);
+  const after = liveTimelineProject(expired, summaryPlanRows(plans), null, null);
   assert.deepEqual(runningNow(after, null), { count: 2, isComplete: false });
   assert.deepEqual(after.sharing?.waits, []);
 });

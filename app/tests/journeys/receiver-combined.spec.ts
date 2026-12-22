@@ -10,6 +10,7 @@ import { readLocalHistory } from "../../server/builder/index.ts";
 import { openRegistry, publishObservation } from "../../server/library/index.ts";
 import { HistoryFeed } from "../../server/machines/history-feed.ts";
 import { REPORT_CONSENT } from "../../server/machines/index.ts";
+import type { ActivityReport } from "../../shared/activity-report.ts";
 import { detailCopy, detailIndex, PLAN_DETAIL_PATH } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
@@ -28,6 +29,26 @@ const dashboardAlias = "https://dashboard.example.test/";
 const personalAlias = "https://personal.example.test/";
 const companionAlias = "https://companion.example.test/";
 const unknown = "Current activity unknown";
+
+const atlasSlices = [
+  ["1", "Map tile storage", "merged in #101", "", "Keep downloaded tiles in a bounded local store."],
+  ["2", "Save trail geometry", "merged in #102", "Slice 1", "Record trail coordinates for later use."],
+  ["3", "Download queue", "merged in #103", "Slice 1", "Resume downloads after losing service."],
+  ["Aa", "Cache the walking route", "in progress", "Slice 2, Slice 3", "Store the route and nearby map tiles together."],
+  ["5", "Show download progress", "in progress", "Slice 3", "Show how much of the map is available offline."],
+  ["6", "Retry missing tiles", "proposed", "Slice 5", "Retry incomplete downloads on reconnect."],
+  ["7", "Verify an offline walk", "authorized on Dec 22, 2026", "Slice Aa, Slice 5", "Check the route with the device in airplane mode."],
+] as const;
+
+function atlasPlans(routeTitle: string) {
+  const markdown = "# Offline maps\n\n**Status:** active\n\n[Planning index](../plans.md)\n\n## Slices\n\n"
+    + atlasSlices.map(([id, title, status, depends, summary]) => `### Slice ${id}: ${id === "Aa" ? routeTitle : title}\n\n`
+      + `- **Status:** ${status}\n`
+      + (id === "Aa" ? "- **Merge:** after testing\n" : "")
+      + (depends ? `- **Depends on:** ${depends}\n` : "")
+      + `\n**Outcome** ${summary}\n\n`).join("");
+  return { "offline-maps": { title: "Offline maps", markdown } };
+}
 
 async function shortcuts(context: BrowserContext) {
   for (const [alias, destination] of [[personalAlias, "/plans"], [dashboardAlias, "/plans"], [companionAlias, "/companion"]] as const) {
@@ -84,6 +105,175 @@ async function visitDestinations(page: Page) {
   await expect(page).toHaveURL(receiverOrigin + "/companion");
   await expect(page.getByRole("heading", { name: "Running", exact: true, level: 1 })).toBeVisible();
 }
+
+test("paired Dashboard updates titles, exact checks and child proofs without a plan reload", async ({ startDemo }, info) => {
+  const viewport = info.project;
+  test.skip(viewport.name !== "desktop", "This journey uses separate paired browser profiles and exercises all comparison widths.");
+  test.setTimeout(140_000);
+  const root = mkdtempSync(join(tmpdir(), "upshot-restored-receiver-"));
+  let offset = 0;
+  const now = () => Date.now() + offset;
+  const sha = "a".repeat(40);
+  let retry = false;
+  const receiver = await receiverFixture(root, now, path => {
+    assert.ok(path.startsWith("/repos/Team/Atlas/"));
+    const data = path.endsWith("/pulls/42") ? { state: "open", number: 42, head: { sha }, base: { repo: { full_name: "Team/Atlas" } } }
+      : path.includes("/check-runs?") ? { total_count: 1, check_runs: [{ id: retry ? 2 : 1, app: { id: 1 }, check_suite: { id: 1 },
+        name: "Browser journeys", head_sha: sha, status: retry ? "queued" : "completed", conclusion: retry ? null : "failure",
+        started_at: new Date(now() - 500).toISOString(), completed_at: retry ? null : new Date(now()).toISOString() }] }
+        : { sha, total_count: 0, statuses: [] };
+    return Promise.resolve({ status: 200, headers: {
+      "x-ratelimit-remaining": "4000", "x-ratelimit-reset": String(Math.ceil((now() + hour) / 1000)),
+    }, data });
+  });
+  try {
+    await receiver.start();
+    const sourceApp = await startDemo({ scenario: "combined" });
+    const source = sourceFixture(sourceApp, receiver.transport, now, "Desktop");
+    try {
+      const atlas = checkout(sourceApp.data.home, "atlas", true, {
+        origin: "https://github.com/Team/Atlas", plans: atlasPlans("Cache the walking route"),
+      });
+      const identity = (await receiver.status()).machines.identity;
+      const { code } = await receiver.command({ action: "invite", label: "Fixture receiver" });
+      assert.ok(identity && code);
+      await source.sender.pair(code, source.label);
+      const { project } = await receiver.command({ action: "project-add", label: "Atlas", fingerprint: atlas.fingerprint, senders: [source.id] });
+      assert.ok(project);
+      const grant = source.sender.offer(identity, atlas.project.id, atlas.fingerprint);
+      expect(await source.sender.poll()).toBe(true);
+      await receiver.command({ action: "approve", grant, project, fingerprint: atlas.fingerprint, consentVersion: REPORT_CONSENT });
+      await source.sender.poll();
+      source.sender.summaryConsent(grant, true);
+      await source.sender.pollSummaries();
+      await receiver.command({ action: "summary-select", project, grant, previous: null, consentVersion: SUMMARY_CONSENT });
+      await source.sender.pollSummaries();
+      const peer = source.store.read().peers[0];
+      assert.ok(peer);
+      const publish = async () => {
+        expect(await source.sender.syncWorkspaceDecisions(peer, [], source.approvals)).toBe(true);
+        await source.sender.pollSummaries();
+        await source.sender.details.poll();
+      };
+      await publish();
+      const activity = (state: "started" | "pending", child: boolean): ActivityReport => {
+        const at = now(), childKey = "e".repeat(64);
+        const base = report(grant, source.label, at, false);
+        return { ...base, version: 3 as const, children: { coverage: child ? "partial" as const : "complete" as const,
+          proofs: child ? [{ key: childKey, environment: "d".repeat(64), t3: true, observedAt: at }] : [] },
+        assignments: base.assignments.map(row => row.kind === "current" ? { ...row, state, t3Key: childKey,
+          reference: { kind: "slice", key: "offline-maps/Aa" } } : row) };
+      };
+      expect(await source.sender.sendReport(grant, activity("started", true))).toBe(true);
+      await serveBrowser({}, async ({ args }) => {
+        const edge = process.platform === "win32" && process.env["PLAYWRIGHT_BROWSERS_PATH"] === undefined;
+        const browser = await chromium.launch({ ...(edge ? { channel: "msedge" } : {}), args: [
+          ...args, "--host-resolver-rules=MAP " + receiverHost + " 127.0.0.1:" + String(receiver.browserPort),
+        ] });
+        try {
+          const viewer = await browser.newPage();
+          const limited = await browser.newPage();
+          viewer.setDefaultTimeout(10_000);
+          limited.setDefaultTimeout(10_000);
+          const { token } = await pair(viewer, receiver, "Walking planner", receiverOrigin + "/plans");
+          await pair(limited, receiver, "Activity observer", receiverOrigin + "/companion");
+          const graphPath = receiverOrigin + "/graph?project=" + project + "&plan=offline-maps";
+          const holdCopy = Promise.withResolvers<undefined>();
+          const detailUrl = "**" + PLAN_DETAIL_PATH;
+          await viewer.route(detailUrl, async route => {
+            if (route.request().method() === "POST") await holdCopy.promise;
+            await route.continue();
+          });
+          try {
+            await viewer.goto(graphPath);
+            await expect(viewer.getByText("Loading plan details", { exact: true })).toBeVisible();
+            await expect(viewer.getByText("Dependency edges are unavailable")).toHaveCount(0);
+            await expect(viewer.getByText("Plan details unavailable from the source")).toHaveCount(0);
+          } finally {
+            holdCopy.resolve(undefined);
+          }
+          const graph = viewer.getByRole("group", { name: "Dependency graph" });
+          const route = graph.locator('[data-slice="offline-maps/Aa"]');
+          await expect(graph.locator("[data-edge]")).toHaveCount(8);
+          await viewer.unroute(detailUrl);
+          await expect(route).toContainText("Cache the walking route");
+          await expect(route).toContainText(/1\+ sub/);
+          await route.click();
+          const rail = viewer.getByRole("complementary", { name: "Slice details" });
+          await expect(rail.getByRole("heading", { name: "Cache the walking route" })).toBeVisible();
+          for (const [width, height] of [[1280, 800], [1425, 900], [2000, 739]] as const) {
+            await viewer.setViewportSize({ width, height });
+            expect(await viewer.evaluate<number>("document.documentElement.scrollWidth")).toBeLessThanOrEqual(width);
+          }
+          const registry = openRegistry(sourceApp.data.home);
+          registry.publishPull(atlas.project.id, { run: randomUUID(), number: 42, repository: "Team/Atlas", refs: ["offline-maps/Aa"], published: now() }, false);
+          await publish();
+          await expect(route).toContainText("CI · 1 failed", { timeout: 25_000 });
+          const initial = await readDetails(viewer, token, project);
+          retry = true;
+          offset += 35_000;
+          await publish();
+          const renewed = await readDetails(viewer, token, project);
+          expect(renewed.project.revision).toBe(initial.project.revision);
+          expect(renewed.project.expiresAt).toBeGreaterThan(initial.project.expiresAt ?? 0);
+          offset += 30_000;
+          await expect(route).toContainText("CI · 1 pending", { timeout: 25_000 });
+          const sliceAddress = "&slice=offline-maps%2FAa";
+          for (const view of ["list", "board", "graph", "plan", "timeline"] as const) {
+            expect(await source.sender.sendReport(grant, activity("started", true))).toBe(true);
+            await viewer.goto(`${receiverOrigin}/${view}?project=${project}&plan=offline-maps${sliceAddress}`);
+            await expect(viewer.getByText("Cache the walking route", { exact: true }).first()).toBeVisible();
+            await expect(viewer.getByRole("banner").getByText("1+ sub", { exact: true })).toBeVisible();
+            if (view === "timeline") await expect(viewer.locator('[aria-label="Plan data"]')).toContainText(/Current plan details · Desktop · Read /);
+            for (const [width, height] of [[1280, 800], [1425, 900], [2000, 739]] as const) {
+              await viewer.setViewportSize({ width, height });
+              await viewer.screenshot({ path: info.outputPath(`receiver-${view}-${String(width)}.png`), animations: "disabled" });
+            }
+          }
+          await publish();
+          await viewer.goto(graphPath + sliceAddress);
+          await expect(route).toContainText("CI · 1 pending", { timeout: 25_000 });
+          await expect(route).toContainText("Cache the walking route");
+          expect(await source.sender.sendReport(grant, activity("started", true))).toBe(true);
+          await expect(route).toContainText(/1\+ sub/);
+          expect(await source.sender.sendReport(grant, activity("pending", true))).toBe(true);
+          await expect(route).not.toContainText(/1\+ sub/);
+          const running = viewer.getByRole("banner").getByRole("button", { name: /running/i });
+          await running.click();
+          await expect(viewer.getByRole("group", { name: "Running tasks" })).toContainText("At least 1 running subagent");
+          await running.click();
+          expect(await source.sender.sendReport(grant, activity("pending", false))).toBe(true);
+          await running.click();
+          await expect(viewer.getByRole("group", { name: "Running tasks" })).not.toContainText("At least 1 running subagent");
+          await running.click();
+          await viewer.getByRole("link", { name: "Plan", exact: true }).click();
+          await expect(viewer.getByRole("main").getByRole("heading", { name: "Cache the walking route", level: 3 })).toBeVisible();
+          await viewer.goBack();
+          await expect(route).toHaveAttribute("aria-current", "true");
+          const local = await browser.newPage();
+          local.setDefaultTimeout(10_000);
+          await local.goto(sourceApp.link());
+          await expect(local.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
+          await local.goto(sourceApp.address + "/settings?section=machines");
+          const details = local.getByRole("switch", { name: /^Share plan details for atlas$/i });
+          await expect(details).toBeChecked();
+          await details.click();
+          await publish();
+          await expect(viewer.getByText("Plan details sharing is off at the source")).toBeVisible();
+          await expect(viewer.getByText("Cache the walking route", { exact: true })).toHaveCount(0);
+          await expect(graph).toHaveCount(0);
+          await expect(viewer.getByText("Current summary", { exact: false })).toBeVisible();
+          await limited.goto(graphPath);
+          await expect(limited.getByText("Plan details sharing is off at the source")).toBeVisible();
+          await local.close();
+        } finally { await browser.close(); }
+      });
+    } finally { await source.stop(); }
+  } finally {
+    await receiver.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("two PCs and a phone share activity and only the approved last-known feeds", async ({ startDemo }, { project: viewport }) => {
   test.skip(viewport.name !== "desktop", "This journey opens both widths in independent browser profiles.");
@@ -395,13 +585,27 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         expect(allowance.reading.remainingPercent).toBe(63);
         expect(questions.questions.map(row => row.text)).toEqual([question]);
         expect((await readWorkspace(laptopPage, other.token)).snapshots).toEqual([]);
+        // The source lane is explicitly driven by this fixture. Let its current read lapse
+        // after the retained copy is published, without sending further plan reads.
+        wall += 30_000;
+        await desktop.sender.pollSummaries();
+        await desktop.sender.details.poll();
+        const approved = await readDetails(desktopPage, trusted.token, atlas);
+        expect(approved.project.coverage).toBe("current");
+        wall += 61_000;
+        const retained = await readDetails(desktopPage, trusted.token, atlas);
+        expect(retained.project.coverage).toBe("last-known");
+        expect(retained.project.revision).toBe(approved.project.revision);
         const plansPath = "/list?project=" + atlas;
         await desktopPage.goto(receiverOrigin + plansPath);
+        await expect(desktopPage.getByText("Last known plan details", { exact: false })).toBeVisible();
+        await expect(desktopPage.getByRole("heading", { name: planPrivate, exact: true })).toBeVisible();
         await expect(desktopPage.getByRole("main").locator('[data-slice="survey/1"]')).toBeVisible();
         await desktopPage.getByRole("main").locator('[data-slice="survey/1"]').click();
         await expect(desktopPage.getByRole("complementary", { name: "Slice details" })).toContainText("survey/1");
         await laptopPage.goto(receiverOrigin + plansPath);
         await expect(laptopPage.getByRole("heading", { name: "Plans unavailable" })).toBeVisible();
+        await expect(laptopPage.getByText("Plan details permission required")).toBeVisible();
         // Both projects publish the same plan and slice keys. Match the bookmark by project ID.
         await laptop.sender.pollSummaries();
         await laptopPage.goto(receiverOrigin + "/board?project=" + lab);

@@ -6,6 +6,8 @@ import { summaryPlans } from "./plan-summary.ts";
 import { countSchema, hashSchema } from "./values.ts";
 
 export const PLAN_DETAIL_PATH = "/api/receiver/plan-detail/v1";
+export const PLAN_DETAIL_EVENTS = "application/vnd.upshot.plan-detail-events+json";
+export const PLAN_DETAIL_STATUS = "application/vnd.upshot.plan-detail-status+json";
 export const DETAIL_SETTINGS_PATH = "/api/settings/machines/plan-detail";
 export const detailPermission = z.strictObject({ enabled: z.boolean(), revision: z.int().positive() });
 export const defaultDetail = { enabled: true, revision: 1 };
@@ -80,6 +82,7 @@ const entry = z.strictObject({
   readAt: countSchema.nullable(), expiresAt: countSchema.nullable(),
   coverage: z.enum(["current", "last-known", "unavailable"]),
   refresh: z.enum(["ok", "delayed", "failed", "too-large", "capacity"]),
+  reason: z.enum(["off", "permission", "incompatible", "unavailable"]).optional(),
 });
 export const detailIndex = z.strictObject({ now: countSchema, projects: z.array(entry) });
 export const detailCopy = z.strictObject({ now: countSchema, project: entry, plans: detailPlans });

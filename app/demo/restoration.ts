@@ -43,7 +43,11 @@ export function restorationDemo(count: "seven" | "twenty" | "hundred", reader: D
   }));
   const slices = [...OFFLINE.slices, ...(count === "seven" ? [] : more), ...(count === "hundred" ? tail : [])];
   const { section, documents } = demoProject({ name: "Atlas", number: 0xb3, now, plans: [{ ...OFFLINE, slices }] }, reader);
-  const data = receiver ? { ...section, planVersions: [], worktrees: [], summary: {
+  const until = now + 45_000;
+  const tasks = section.tasks.map(task => task.sliceRef !== "offline-maps/Aa" ? task : { ...task, verifiedChildUntil: until });
+  // One verified child has no matched assignment row.
+  const data = receiver ? { ...section, tasks, subagents: { verified: 2, coverage: "complete" as const, expiresAt: until, deadlines: [until, until] },
+    planVersions: [], worktrees: [], summary: {
     coverage: "available" as const, source: "Desktop", lastRead: now, expiresAt: now + 60_000,
     plans: section.plans.map(plan => ({ key: plan.name.replace(/\.md$/, ""), state: plan.state,
       slices: section.slices.filter(slice => slice.plan === plan.name).map(({ id, state }) => ({ id, state })) })),

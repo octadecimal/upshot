@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Slice } from "../../shared/project.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, EmptyState } from "../ui/index.ts";
-import { CheckBadge } from "./evidence.tsx";
+import { SliceBadges } from "./evidence.tsx";
 import { StatusTag } from "./marks.tsx";
 import { SliceLink, useChange, useSearch } from "./place.tsx";
 import { boardLanes } from "./slices.ts";
@@ -74,7 +74,7 @@ function Card({ slice, view }: { slice: Slice; view: View }) {
       {view.hasPlanDetails ? <strong>{slice.title}</strong> : null}{" "}
       <span className="flex flex-wrap gap-1">
         <StatusTag project={view.project} slice={slice} knowsReadiness={view.knowsReadiness} />
-        <CheckBadge evidence={view.evidence?.get(slice.ref)} />
+        <SliceBadges project={view.project} slice={slice.ref} />
       </span>
     </SliceLink>
   );

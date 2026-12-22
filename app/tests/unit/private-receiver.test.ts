@@ -29,7 +29,7 @@ import { SectionStore } from "../../server/sections/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { CHECKS_PATH, checkView } from "../../shared/checks.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
-import { DETAIL_SETTINGS_PATH, PLAN_DETAIL_PATH, detailCopy, detailIndex } from "../../shared/plan-detail.ts";
+import { DETAIL_SETTINGS_PATH, PLAN_DETAIL_PATH, PLAN_DETAIL_STATUS, detailCopy, detailIndex } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
 import { receiverSessionPath, receiverSignIn, receiverTicket, receiverTicketPath } from "../../shared/receiver-admin.ts";
 import { QUESTION_COVERAGE, type SnapshotPublication, type SnapshotScope, WORKSPACE_PATH, workspaceViewerView, workspaceView } from "../../shared/receiver-workspace.ts";
@@ -919,7 +919,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const laptopApprovals = new SnapshotApprovals(laptopGrant.store, "send", { now });
   assert.equal(await laptopGrant.sender.syncWorkspaceDecisions(laptopPeer, [], laptopApprovals), true);
   await laptopGrant.sender.details.poll();
-  const getDetails = async () => detailIndex.parse((await site.device.inject({ url: PLAN_DETAIL_PATH, headers: historyHeaders })).json());
+  const getDetails = async (accept?: string) => detailIndex.parse((await site.device.inject({ url: PLAN_DETAIL_PATH,
+    headers: accept === undefined ? historyHeaders : { ...historyHeaders, accept } })).json());
   const [shared] = (await getDetails()).projects;
   assert.equal(shared?.coverage, "current");
   assert.ok(shared.revision);
@@ -942,6 +943,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     clock += 1_500;
     await laptopGrant.sender.details.poll();
     assert.equal((await getDetails()).projects.length, 0, interrupt);
+    assert.equal((await getDetails(PLAN_DETAIL_STATUS)).projects.find(row => row.project === project)?.reason, "off", interrupt);
     assert.equal(await openDetails(), null);
     assert.equal((await active()).summary?.coverage, "available");
     switchDetails(true);

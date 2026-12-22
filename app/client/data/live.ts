@@ -2,6 +2,7 @@ import type { Section, StreamEvent } from "../../shared/sections.ts";
 import { currentSnapshots, snapshotViewKey, type WorkspaceView } from "../../shared/receiver-workspace.ts";
 import { currentHistory, type HistoryCopy, historyEvidenceDeadline, type HistoryIndex } from "../../shared/timeline-history.ts";
 import { ConnectionProblem, type Reason } from "../connection/index.ts";
+import { DetailReader, type DetailSource } from "./detail-reader.ts";
 import { isKept, type SavedData } from "./saved.ts";
 import { clear, currentData, currentSections, replaceAll, replaceOne, show, type StreamState } from "./store.ts";
 
@@ -28,6 +29,7 @@ export interface Source {
   build: string | null;
   saved: SavedData;
   workspace?: (signal: AbortSignal) => Promise<WorkspaceView>;
+  details?: DetailSource;
   history?: {
     index: (signal: AbortSignal) => Promise<HistoryIndex>;
     copy: (scope: string, revision: string, signal: AbortSignal) => Promise<HistoryCopy | null>;
@@ -68,9 +70,25 @@ export class LiveData {
   #historyProject: string | null | undefined;
   #historyPoll: Timer;
   #historyRead: AbortController | undefined;
+  readonly #details: DetailReader | undefined;
 
   constructor(source: Source) {
     this.#source = source;
+    if (source.details) this.#details = new DetailReader(source.details, planDetails => {
+      show({ planDetails });
+      this.#scheduleExpiry();
+    }, (server, tick, wall) => {
+      this.#advanceWorkspaceClock(server, tick, wall);
+      return this.#workspaceNow();
+    });
+  }
+
+  watchPlanDetails(): (() => void) | undefined { return this.#details?.subscribe(); }
+
+  reconnectForPlanDetails() {
+    if (currentData().stream !== "live") return;
+    this.#turn("reconnecting");
+    void this.#open();
   }
 
   /** Shows what this browser kept, then opens the stream. */
@@ -168,6 +186,7 @@ export class LiveData {
     clearTimeout(this.#workspacePoll);
     this.#workspaceRead?.abort();
     this.#stopHistory();
+    this.#details?.connect(false);
     attempt?.abort();
     this.#answered(undefined);
   }
@@ -193,6 +212,8 @@ export class LiveData {
         } else if (event.event === "heartbeat") {
           this.#failures = 0;
           if (Date.now() - this.#savedAt >= SAVE_AGAIN) this.#save();
+        } else if (event.event === "plan-detail") {
+          this.#details?.notice(event.index);
         } else if (event.event === "workspace" && this.#source.workspace && currentData().stream === "live") {
           const workspace = currentData().workspace;
           if (workspace) {
@@ -231,6 +252,7 @@ export class LiveData {
     const attempt = this.#attempt;
     if (attempt && this.#source.workspace) void this.#readWorkspace(attempt, this.#source.workspace);
     if (attempt) void this.#readHistory(attempt);
+    this.#details?.connect(true);
     this.#answered(undefined);
   }
 
@@ -466,11 +488,12 @@ export class LiveData {
         if (expiresAt !== null && expiresAt > now) next = Math.min(next, expiresAt);
         for (const at of deadlines) if (at > now) next = Math.min(next, at);
       }
-      if (!("sharing" in data) || !data.sharing) continue;
-      const { waits, sources, receiver } = data.sharing;
-      for (const row of data.tasks ?? []) {
+      for (const row of "tasks" in data ? data.tasks ?? [] : []) {
+        if (row.verifiedChildUntil !== undefined && row.verifiedChildUntil > now) next = Math.min(next, row.verifiedChildUntil);
         if (row.machineExpiresAt !== undefined && row.machineExpiresAt > now) next = Math.min(next, row.machineExpiresAt);
       }
+      if (!("sharing" in data) || !data.sharing) continue;
+      const { waits, sources, receiver } = data.sharing;
       for (const value of [...waits, ...sources, ...data.tasks ?? [], ...receiver ? [receiver] : []]) {
         if (value.expiresAt !== undefined && value.expiresAt > now) next = Math.min(next, value.expiresAt);
       }
@@ -479,6 +502,9 @@ export class LiveData {
     for (const row of currentData().workspace?.actions ?? []) {
       if (row.expiresAt > workspaceNow) next = Math.min(next, now + row.expiresAt - workspaceNow);
       if (row.confirmedUntil > workspaceNow) next = Math.min(next, now + row.confirmedUntil - workspaceNow);
+    }
+    for (const { expiresAt } of currentData().planDetails?.index ?? []) {
+      if (expiresAt !== null) next = Math.min(next, now + Math.max(0, expiresAt - workspaceNow));
     }
     for (const snapshot of currentData().workspace?.snapshots ?? []) {
       next = Math.min(next, now + Math.max(0, snapshot.expiresAt - workspaceNow));
@@ -495,6 +521,7 @@ export class LiveData {
   /** Lets ages grow, and lets go of data that is a day old. */
   #tick(): void {
     show({ now: this.#now(), activityNow: this.#activityNow() });
+    this.#details?.expire(this.#workspaceNow());
     const workspace = currentData().workspace;
     if (workspace?.snapshots.length || workspace?.actions?.length) {
       const now = this.#workspaceNow();

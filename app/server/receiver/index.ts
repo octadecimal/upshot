@@ -2,11 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
-import { CHECKS_PATH, checkSelection, checkView } from "../../shared/checks.ts";
+import { CHECKS_PATH, checkSelection, checkSummaries, checkView } from "../../shared/checks.ts";
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { QUESTION_ACTIONS, QUESTION_COVERAGE, snapshotViewKey, WORKSPACE_PATH, workspaceViewerView, workspaceView } from "../../shared/receiver-workspace.ts";
-import { PLAN_DETAIL_PATH, detailCopy, detailIndex, detailSelection } from "../../shared/plan-detail.ts";
+import { PLAN_DETAIL_PATH, PLAN_DETAIL_STATUS, detailCopy, detailIndex, detailSelection } from "../../shared/plan-detail.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historyCopy, historyIndex, historySelection } from "../../shared/timeline-history.ts";
 import { receiverConsentPath } from "../../shared/snapshot-consent.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
@@ -121,6 +121,7 @@ export async function startReceiver(options: Options) {
     const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals, checks);
     const refreshActivity = combinedView(receiver, sections, now);
     function refresh(discard = false) {
+      events.refreshPlanDetails();
       refreshActivity(discard);
       events.refreshWorkspace();
     }
@@ -149,7 +150,7 @@ export async function startReceiver(options: Options) {
       folder: built, data, identity, run, control, stop, now, log,
       process: { home, built, launched: false, stop: () => { void stopOnce(); } },
     };
-    const events = openEvents({ ...shared, build, available: access.ready, workspaceKeys: viewers => new Map(
+    const events = openEvents({ ...shared, build, available: access.ready, planDetailIndices: viewers => receiver.planDetailIndices(viewers), workspaceKeys: viewers => new Map(
       [...receiver.workspaces(viewers)].map(([viewer, view]) => {
         const visible = view.snapshots.map(snapshotViewKey).sort();
         const actions = view.actions?.map(row => [row.project, row.source, row.id, row.revision, row.state, row.confirmedUntil > view.now]);
@@ -172,13 +173,18 @@ export async function startReceiver(options: Options) {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
           return checkView.parse(checks.view(body.project, body.ref, session.deviceId));
         } }),
-        route({ method: "GET", path: PLAN_DETAIL_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session }) => {
+        route({ method: "GET", path: CHECKS_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
-          return detailIndex.parse(receiver.details.index(session.deviceId));
+          return checkSummaries.parse(checks.summaries(session.deviceId));
+        } }),
+        route({ method: "GET", path: PLAN_DETAIL_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session, request, reply }) => {
+          if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
+          reply.header("Vary", "Accept");
+          return detailIndex.parse(receiver.planDetailIndex(session.deviceId, request.headers.accept === PLAN_DETAIL_STATUS));
         } }),
         route({ method: "POST", path: PLAN_DETAIL_PATH, body: detailSelection, audience: "pc-and-phone", handle: ({ session, body }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
-          return detailCopy.nullable().parse(receiver.details.copy(session.deviceId, body.project, body.revision));
+          return detailCopy.nullable().parse(receiver.planDetailCopy(session.deviceId, body.project, body.revision));
         } }),
         route({ method: "GET", path: HISTORY_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session, request }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");

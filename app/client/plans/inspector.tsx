@@ -66,13 +66,14 @@ export function PlanOverview({ views, shared = false }: {
       const slices = slicesOf(project, plan);
       const plans = planProgress(project).filter(row => plan === null || row.name === plan);
       const active = slices.filter(slice => slice.state === "in progress").map(slice => ({ slice }));
-      const sharedWaits = new Map(project.sharing?.waits.map(wait => [wait.sliceRef, wait.state]));
+      const sharedWaits = Map.groupBy(project.sharing?.waits ?? [], wait => wait.sliceRef);
       const blocked = slices.flatMap(slice => {
-        const wait = sharedWaits.get(slice.ref);
-        const label = waitingOn(inbox, project.id, slice)?.label
-          ?? (wait === "ci" ? "Waiting for CI" : wait === "approval" ? "Waiting for approval" : wait === "dependency" ? "Waiting for a dependency" : null)
-          ?? (knowsReadiness && sliceStatus(slice) === "blocked" ? "Blocked" : null);
-        return label === null ? [] : [{ slice, label }];
+        const action = waitingOn(inbox, project.id, slice)?.label;
+        const waits = sharedWaits.get(slice.ref)?.map(({ state }) => state === "ci" ? "Waiting for CI"
+          : state === "approval" ? "Waiting for approval" : "Waiting for a dependency") ?? [];
+        const labels = [...new Set(action ? [action, ...waits] : waits)];
+        if (!labels.length && knowsReadiness && sliceStatus(slice) === "blocked") labels.push("Blocked");
+        return labels.length ? [{ slice, label: labels.join(" · ") }] : [];
       });
       return <SliceLinks key={project.id} owner={shared ? project.id : undefined} shown={null}>
         <section className="space-y-2 border-t border-hair pt-2">

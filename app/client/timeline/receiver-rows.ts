@@ -1,4 +1,3 @@
-import { summaryPlanRows, type SummaryView } from "../../shared/plan-summary.ts";
 import { type AvailableProject, type ProjectSharing, type Task, receiverActivityCoverage } from "../../shared/project.ts";
 import { isClosed, isRunning, timeOf } from "../../shared/timeline/index.ts";
 
@@ -6,11 +5,11 @@ export function reportingSource(task: Task): string | null {
   return task.reporter ?? task.machine ?? null;
 }
 
-/** Use only the permitted summary keys and reconciled current activity. */
+/** Use the permitted plan copy and reconciled current activity. */
 export function liveTimelineProject(
-  project: AvailableProject, summary: SummaryView["plans"], source: string | null, plan: string | null,
+  project: AvailableProject, rows: Pick<AvailableProject, "plans" | "slices">, source: string | null, plan: string | null,
 ): AvailableProject {
-  const { plans, slices } = summaryPlanRows(summary);
+  const { plans, slices } = rows;
   const slicePlans = new Map(slices.map(slice => [slice.ref, slice.plan]));
   const open = new Map(slices.filter(slice => slice.state !== "merged" && !isClosed(slice)).map(slice => [slice.ref, slice.plan]));
   const known = new Set(plans.map(({ name }) => name));
@@ -42,7 +41,7 @@ export function liveTimelineProject(
   return {
     ...project, plans, slices, tasks, sharing: visibleSharing, history: [], reports: [], milestones: [], planVersions: [],
     activeCount: { coverage: activityCoverage === "complete" ? "complete" : "incomplete", verified: tasks.filter(isRunning).length },
-    sources: { ...project.sources, plans: summary.length ? "available" : "unavailable",
+    sources: { ...project.sources, plans: plans.length ? "available" : "unavailable",
       assignments: activityCoverage === "complete" ? "available" : activityCoverage === "partial" ? "partial" : "unavailable" },
   };
 }

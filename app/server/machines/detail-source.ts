@@ -62,6 +62,15 @@ export function encodeDetail(plans: DetailPlans) {
 }
 
 export function projectDetail(snapshot: SliceSnapshot) {
+  const plans = projectDetailPlans(snapshot);
+  return typeof plans === "string" ? plans : encodeDetail(plans);
+}
+
+type DetailSource = Pick<SliceSnapshot, "plans" | "problems"> & {
+  slices: readonly Pick<SliceSnapshot["slices"][number], "plan" | "ref" | "id" | "state" | "title" | "summary" | "merge" | "gates" | "ready" | "dependsOn">[];
+};
+
+export function projectDetailPlans(snapshot: DetailSource): DetailPlans | "failed" | "too-large" {
   if (snapshot.problems.length) return "failed";
   if (snapshot.plans.length > 128 || snapshot.slices.length > 512) return "too-large";
   const groups = Map.groupBy(snapshot.slices, slice => slice.plan);
@@ -83,8 +92,7 @@ export function projectDetail(snapshot: SliceSnapshot) {
       slices: plan.slices.map(row => ({ ...row, title: excerpt(row.title, heading), summary: excerpt(row.summary, body) })),
     })));
     if (!parsed.success) return "failed";
-    const encoded = encodeDetail(parsed.data);
-    if (encoded.parts.length <= MAX_PARTS) return encoded;
+    if (Buffer.byteLength(JSON.stringify(parsed.data)) <= MAX_PARTS * CHUNK) return parsed.data;
   }
   return "too-large";
 }

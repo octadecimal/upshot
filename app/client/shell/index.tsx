@@ -1,6 +1,7 @@
 import { type ComponentType, type ReactNode, useEffect } from "react";
 import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration, useLocation } from "react-router";
 
+import { CheckSummaryProvider } from "../checks/index.tsx";
 import { Companion } from "../companion/index.tsx";
 import { setHistoryProject, useOverview, useProgress } from "../data/index.ts";
 import { ConnectionSheet, ConnectionStatus, isCompanionPath, linkTo, PARENTS, type Path, RECEIVER_PARENTS, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
@@ -84,13 +85,15 @@ function Shell() {
   const showBar = PAGE.isReceiver ? !companion : !isPhone;
   return (
     <SignInGate keepReceiverShell={companion}>
-      <div className="flex min-h-dvh flex-col" onClickCapture={rememberLink}>
-        {showBar ? <DesktopBar /> : null}
-        <Content />
-        {isPhone ? <>{PAGE.isReceiver ? null : <PhoneTabs />}<ConnectionSheet /></> : null}
-        <ConnectionStatus />
-        <ScrollRestoration storageKey="upshot.scroll" />
-      </div>
+      <CheckSummaryProvider enabled={path !== null && ["/running", "/timeline", "/plan", "/slice", "/list", "/board", "/graph"].includes(path)}>
+        <div className="flex min-h-dvh flex-col" onClickCapture={rememberLink}>
+          {showBar ? <DesktopBar /> : null}
+          <Content />
+          {isPhone ? <>{PAGE.isReceiver ? null : <PhoneTabs />}<ConnectionSheet /></> : null}
+          <ConnectionStatus />
+          <ScrollRestoration storageKey="upshot.scroll" />
+        </div>
+      </CheckSummaryProvider>
     </SignInGate>
   );
 }

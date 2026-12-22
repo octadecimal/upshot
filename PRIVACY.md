@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for shared human-action requests, GitHub check reads, receiver activity
+Last changed: December 22, 2026 (UTC), for shared Dashboard plan reads,
+shared human-action requests, GitHub check reads, receiver activity
 and connection status, question coverage, receiver access revalidation,
 independent grant retries, verified subagent counts, synthetic plan restoration
 previews, local chat marker reconciliation, shared Dashboard views and recorded
@@ -706,6 +707,9 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   minute of the read. Only
   viewers already approved for saved plans can retain access for up to 72
   hours from that same read. The receiver checks permission on each read.
+  The Dashboard requests an index of permitted revisions and reads each
+  selected revision independently. It holds details in memory for the open
+  session and discards them on access or source changes.
   Turn off **Plan details** for a project in **Settings → Machines** on
   the source PC to withdraw both copies on contact while keeping summaries.
   Offline copies keep their original deadlines. Machines stores the switch
@@ -719,7 +723,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   confirmation time in machine settings. It checks current access again
   after restart and on every read. Job names, outcomes, head SHA, times,
   durations and GitHub links can disclose private work. Results stay in
-  memory. Turn off **Share plan details** on the source to withdraw on
+  memory. Dashboard lists can read check outcome counts for those same
+  bindings. Turn off **Share plan details** on the source to withdraw on
   contact. Associations end on withdrawal, replacement, closure or loss
   of access, or after 24 hours without open confirmation. Summary expiry
   alone does not stop the receiver from refreshing. While the source

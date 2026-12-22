@@ -34,3 +34,17 @@ export const checkView = z.strictObject({
   stale: z.boolean(), result: observation.nullable(),
 }).nullable();
 export type CheckView = z.infer<typeof checkView>;
+
+const checkSummary = checkSelection.extend({
+  stale: z.boolean(), source: z.enum(["host", "source"]),
+  outcomes: z.partialRecord(z.enum(outcomes), countSchema).nullable(), incomplete: z.boolean(),
+});
+export const checkSummaries = z.array(checkSummary).max(8192);
+export type CheckSummary = z.infer<typeof checkSummary>;
+
+export function summarizeChecks(selection: z.infer<typeof checkSelection>, view: NonNullable<CheckView>): CheckSummary {
+  const counts: NonNullable<CheckSummary["outcomes"]> = {};
+  for (const { outcome } of view.result?.jobs ?? []) counts[outcome] = (counts[outcome] ?? 0) + 1;
+  return { ...selection, stale: view.stale, source: view.source,
+    outcomes: view.result ? counts : null, incomplete: view.result?.incomplete ?? false };
+}

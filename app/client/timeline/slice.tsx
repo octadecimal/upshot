@@ -2,8 +2,9 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 
 import type { AvailableProject } from "../../shared/project.ts";
+import { SliceChecks } from "../checks/index.tsx";
 import { timelineOf } from "../../shared/timeline/index.ts";
-import { useInbox, useProject } from "../data/index.ts";
+import { useInbox, useProject, useSliceSubagents } from "../data/index.ts";
 import { linkTo, Screen, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { SharedSliceScreen } from "../plans/index.tsx";
@@ -40,6 +41,7 @@ function Unnamed() {
 
 function SliceContent({ project, sliceRef }: { project: AvailableProject; sliceRef: string | null }) {
   const zone = useZone();
+  const subagents = useSliceSubagents(project, sliceRef ?? "");
   const inbox = useInbox()?.data ?? null;
   const timeline = useMemo(() => timelineOf(project, inbox), [project, inbox]);
   const node = timeline.plans.flatMap(({ slices }) => slices).find(({ slice }) => slice.ref === sliceRef);
@@ -58,8 +60,10 @@ function SliceContent({ project, sliceRef }: { project: AvailableProject; sliceR
         <StateLine node={node} />
       </div>
       <Callouts inbox={inbox} node={node} projectId={project.id} zone={zone} />
+      <SliceChecks project={project.id} slice={slice.ref} />
       <Phases node={node} zone={zone} />
       <Group count={tasks.length} title="Tasks">
+        {subagents && <p className="text-sm text-sub">{subagents.complete ? null : "At least "}{subagents.verified} verified running {subagents.verified === 1 ? "subagent" : "subagents"}</p>}
         {tasks.length === 0 ? <p className="text-sm text-sub">No agent reported a task for this slice.</p> : <TaskList slice={slice} tasks={tasks} zone={zone} />}
       </Group>
       <Group title="Details"><div className="rounded-2xl border border-edge bg-surface px-3.5 py-3"><SliceFacts node={node} zone={zone} /></div></Group>

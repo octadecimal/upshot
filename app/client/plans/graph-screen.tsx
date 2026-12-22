@@ -1,8 +1,10 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
+import { useCheckRefs } from "../checks/index.tsx";
 import type { Slice } from "../../shared/project.ts";
+import { isVerifiedChild, useActivityNow } from "../data/index.ts";
 import { Button, EmptyState, Icon, Notice } from "../ui/index.ts";
-import { CheckBadge } from "./evidence.tsx";
+import { SliceBadges } from "./evidence.tsx";
 import { type DependencyGraph, dependencyChain, dependencyGraph, type Edge, nextInGraph } from "./graph.ts";
 import { plural, StatusTag } from "./marks.tsx";
 import { List } from "./list.tsx";
@@ -13,7 +15,7 @@ import { type View, Workspace } from "./workspace.tsx";
 /** Which slices wait on which. */
 export function GraphScreen() {
   return <Workspace shownIn={shownInGraph} title="Graph">{view => view.hasPlanDetails ? <Graph {...view} /> : <>
-    <Notice icon="document" level={2} title="Dependency edges are unavailable">Read the dependency graph on the source PC.</Notice>
+    {view.detailLoading ? null : <Notice icon="document" level={2} title="Dependency edges are unavailable">Read the dependency graph on the source PC.</Notice>}
     <List {...view} />
   </>}</Workspace>;
 }
@@ -105,7 +107,7 @@ function Legend() {
 /* The graph's measures, in rem, so that it grows with the text. */
 const WIDTH = 12.25;
 const HEIGHT = 5.625;
-const WAIT_HEIGHT = 7;
+const WAIT_HEIGHT = 7.75;
 const GAP_X = 3;
 const GAP_Y = 0.625;
 
@@ -119,13 +121,38 @@ interface ColumnsProps {
 /** The linked slices. One Tab press reaches them, and the arrow keys then move between them. */
 function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
   const { columns, edges, external } = graph;
-  const height = external.size === 0 ? HEIGHT : WAIT_HEIGHT;
+  const checks = useCheckRefs(view.project.id);
+  const now = useActivityNow();
+  const childRefs = new Set(view.project.tasks.filter(task => isVerifiedChild(task, now)).map(task => task.sliceRef));
+  const rowHeights: number[] = [];
+  for (const column of columns) column.forEach((ref, row) => {
+    if (checks.has(ref) || childRefs.has(ref) || external.has(ref)) rowHeights[row] = WAIT_HEIGHT;
+    else rowHeights[row] ??= HEIGHT;
+  });
   const chosen = useSelectedSlice();
   const refs = columns.flat();
   const [last, setLast] = useState<string | null>(null);
   const keys = useId();
   const entry = [last, chosen].find((ref) => ref !== null && refs.includes(ref)) ?? refs[0];
   const area = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const [laidOutRows, setLaidOutRows] = useState<readonly number[]>([]);
+  useLayoutEffect(() => {
+    const element = grid.current;
+    if (!element) return;
+    const measure = () => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const heights = getComputedStyle(element).gridTemplateRows.split(" ").map(track => Number.parseFloat(track) / rem);
+      if (!heights.every(Number.isFinite)) return;
+      setLaidOutRows(previous => heights.length === previous.length && heights.every((height, row) => height === previous[row]) ? previous : heights);
+    };
+    measure();
+    // Two rows can change height while the outside of the grid stays the same size.
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    for (const cell of element.children) if (cell instanceof HTMLElement) observer.observe(cell);
+    return () => { observer.disconnect(); };
+  }, [columns]);
   useEffect(() => {
     if (chosen !== null && area.current !== null) nodeIn(area.current, chosen)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [chosen]);
@@ -144,18 +171,19 @@ function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
     <div ref={area} className="max-h-[70dvh] overflow-auto overscroll-x-contain p-1" onKeyDown={move}>
       <p className="sr-only" id={keys}>Left goes to what a slice waits for, and Right to what waits for it. Up and Down stay in the column. Enter shows the slice.</p>
       <div
+        ref={grid}
         aria-describedby={keys}
         aria-label="Dependency graph"
         className="relative grid w-max"
         role="group"
         style={{
           gridTemplateColumns: `repeat(${String(columns.length)}, ${String(WIDTH)}rem)`,
-          gridAutoRows: `${String(height)}rem`,
+          gridTemplateRows: rowHeights.map(height => `minmax(${String(height)}rem, auto)`).join(" "),
           gap: `${String(GAP_Y)}rem ${String(GAP_X)}rem`,
           paddingRight: `${String(GAP_X)}rem`,
         }}
       >
-        <Links columns={columns} edges={edges} rowHeight={height} relationOf={relationOf} />
+        <Links columns={columns} edges={edges} rowHeights={laidOutRows.length === rowHeights.length ? laidOutRows : rowHeights} relationOf={relationOf} />
         {columns.flatMap((column, x) => column.map((ref, y) => {
           const slice = nodeOf(ref);
           return slice === undefined ? null : (
@@ -174,12 +202,18 @@ function nodeIn(area: HTMLElement, ref: string): HTMLElement | undefined {
 }
 
 /** The links as lines. The list of words below the graph says the same. */
-function Links({ columns, edges, rowHeight, relationOf }: {
-  columns: readonly string[][]; edges: readonly Edge[]; rowHeight: number; relationOf: ColumnsProps["relationOf"];
+function Links({ columns, edges, rowHeights, relationOf }: {
+  columns: readonly string[][]; edges: readonly Edge[]; rowHeights: readonly number[]; relationOf: ColumnsProps["relationOf"];
 }) {
-  const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, { x: x * (WIDTH + GAP_X), y: y * (rowHeight + GAP_Y) + rowHeight / 2 }] as const)));
+  let top = 0;
+  const centers: number[] = [];
+  for (const height of rowHeights) {
+    centers.push(top + height / 2);
+    top += height + GAP_Y;
+  }
+  const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, { x: x * (WIDTH + GAP_X), y: centers[y] ?? 0 }] as const)));
   const width = columns.length * (WIDTH + GAP_X);
-  const height = Math.max(...columns.map(({ length }) => length)) * (rowHeight + GAP_Y) - GAP_Y;
+  const height = top - GAP_Y;
   return (
     <svg aria-hidden="true" className="pointer-events-none absolute top-0 left-0" style={{ width: `${String(width)}rem`, height: `${String(height)}rem` }} viewBox={`0 0 ${String(width)} ${String(height)}`}>
       {edges.map(({ from, to, merged }) => {
@@ -247,11 +281,11 @@ function Node({ slice, view, relation, external = [], tabIndex = 0, onFocus }: N
       title={slice.title}
       onFocus={() => { onFocus?.(); }}
     >
-      <span className="truncate font-mono text-xs text-dim">{slice.ref}</span>{" "}
+      <span className="shrink-0 truncate font-mono text-xs text-dim">{slice.ref}</span>{" "}
       <span className="line-clamp-2 shrink-0 text-compact/[1.25] font-semibold wrap-anywhere">{slice.title}</span>{" "}
       <span className="mt-auto flex flex-wrap items-center gap-1">
         <StatusTag project={view.project} slice={slice} knowsReadiness={view.knowsReadiness} />
-        <CheckBadge compact evidence={view.evidence?.get(slice.ref)} />
+        <SliceBadges project={view.project} slice={slice.ref} />
       </span>
       {external.length === 0 ? null : (
         <span className="truncate text-2xs text-sub">

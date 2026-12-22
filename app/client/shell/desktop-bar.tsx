@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { needsYou } from "../../shared/attention.ts";
 import { findVersion } from "../../shared/plan.ts";
 import { withoutActionCopies } from "../../shared/receiver-workspace.ts";
-import { useActivityNow, useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverSummaries, useReceiverWorkspace, useServer } from "../data/index.ts";
+import { excerptTitle, useActivityNow, useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverPlans, useReceiverWorkspace, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
 import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel, subagentWords, useRunningSubagents } from "../running/index.tsx";
@@ -116,21 +116,23 @@ function SharedPlanPicker() {
   const { project, of, plan, show, status } = useParameters();
   const path = usePath();
   const owner = project ?? of;
-  const summary = useReceiverSummaries().find(row => row.project.id === owner);
+  const summary = useReceiverPlans().find(row => row.project.id === owner);
   const plans = summary?.plans ?? [];
   if (plans.length === 0) return <span className="truncate px-1.5 text-dim">
-    {owner === null ? "No project chosen" : summary?.status === "off" || summary?.status === "available" ? "No shared plans" : "Plans unavailable"}
+    {owner === null ? "No project chosen" : summary?.detailLoading ? "Loading plans"
+      : summary?.status === "off" || summary?.status === "available" ? "No shared plans" : "Plans unavailable"}
   </span>;
   const to = path === "/slice" || path === "/plans" ? "/plan" : path ?? "/plan";
   const selected = plans.find(row => row.key === plan);
+  const titleFor = (key: string) => excerptTitle(summary?.detail?.find(row => row.key === key)?.title.text, key);
   const progress = selected === undefined
     ? `${String(plans.filter(row => row.slices.some(slice => slice.state !== "merged")).length)} open`
     : mergedProgress(selected.slices);
   return <Popover buttonClass={picker} label="Choose a plan" button={<>
-    <PickerLabel title={selected?.key ?? "All plans"} progress={progress} cached={summary?.saved === true} />
+    <PickerLabel title={selected ? titleFor(selected.key) : "All plans"} progress={progress} cached={summary?.saved === true} />
   </>}>
     {[null, ...plans.map(row => row.key)].map(key => <Link key={key ?? ""} aria-current={key === plan ? "true" : undefined}
-      className={choice + " wrap-anywhere"} to={linkTo(to, { project, of, plan: key, show, status })}>{key ?? "All plans"}</Link>)}
+      className={choice + " wrap-anywhere"} to={linkTo(to, { project, of, plan: key, show, status })}>{key === null ? "All plans" : titleFor(key)}</Link>)}
   </Popover>;
 }
 
@@ -225,16 +227,19 @@ function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: str
 
 function Running({ project }: { project: string | null }) {
   const scope = PAGE.isReceiver ? project : null;
-  const { text, words, label, isCached, isSome } = useRunningCount(scope);
+  const { text, words, label, isCached, isSome, verified } = useRunningCount(scope);
   const subagents = useRunningSubagents(scope);
   const isConnected = useIsConnected();
+  const separateProofs = subagents.verified > verified;
   return (
     <Popover
       button={(
         <>
-          <LiveDot isLive={isSome && isConnected && !isCached} />
-          <span className="sr-only">{words}</span>
-          <span aria-hidden="true" className="inline-flex gap-1"><b className="font-mono font-semibold text-ink">{text}</b><span>{label}</span></span>
+          <LiveDot isLive={(isSome || subagents.verified > 0) && isConnected && !isCached} />
+          <span className="sr-only">{separateProofs ? "Running assignments. " : null}{words}</span>
+          <span aria-hidden="true" className="inline-flex gap-1"><b className="font-mono font-semibold text-ink">{text}</b>
+            <span>{separateProofs ? verified === 1 ? "task" : "tasks" : label}</span>
+          </span>
           {subagents.verified > 0 || subagents.coverage === "complete" ? <small className="rounded border border-edge px-1 text-dim" title={subagentWords(subagents)}>
             {subagents.verified}{subagents.coverage === "partial" ? "+" : ""} sub
           </small> : null}

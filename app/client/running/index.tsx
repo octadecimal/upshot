@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { useInbox, useIsConnected, useLastContact, useNow, useOldProjects, useOverview, useProjects } from "../data/index.ts";
+import { receiverPlanRows, useInbox, useIsConnected, useLastContact, useNow, useOldProjects, useOverview, useProjects, useReceiverPlans } from "../data/index.ts";
 import { linkTo, ProjectFilter, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
@@ -13,7 +13,10 @@ export { subagentWords, useRunningSubagents } from "./subagents.ts";
 
 function useWork(projectId: string | null): RunningWork {
   const listed = useOverview()?.data.projects ?? [];
-  const projects = useProjects();
+  const local = useProjects();
+  const shared = useReceiverPlans();
+  const projects = PAGE.isReceiver ? shared.map(row => row.project.state === "available"
+    ? { ...row.project, ...receiverPlanRows(row) } : row.project) : local;
   const inbox = useInbox()?.data ?? null;
   return runningWork({ listed, projects, inbox, projectId });
 }
@@ -56,11 +59,13 @@ export function RunningScreen() {
   };
   const showCounts = !PAGE.isReceiver || isCertain;
   const projects = useProjects().filter(({ id }) => project === null || id === project);
+  const plans = useReceiverPlans().filter(row => (project === null || row.project.id === project)
+    && row.project.state === "available" && (row.project.summary !== undefined || row.detail !== null || row.saved));
   const unknown = PAGE.isReceiver && projects.every(one => one.sharing?.activityCoverage === "unknown");
   const machineWaits = projects.flatMap(one => (one.sharing?.waits ?? []).filter(wait =>
     one.state !== "available" || !one.slices.some(slice => slice.ref === wait.sliceRef && ["merged", "superseded", "not kept"].includes(slice.state)))
     .map(wait => ({ ...wait, project: one.name, projectId: one.id })));
-  const placements = placeSummaryRows(projects, [...work.quiet, ...work.running, ...work.waiting], machineWaits);
+  const placements = placeSummaryRows(plans, [...work.quiet, ...work.running, ...work.waiting], machineWaits);
   const outside = (row: (typeof work.running)[number]) => !placements.attachedWork.has(row.key);
   const quiet = work.quiet.filter(outside);
   const running = work.running.filter(outside);
@@ -73,8 +78,9 @@ export function RunningScreen() {
         <p className="mt-2 text-compact text-sub">{subagentWords(subagents)}</p>
         <MachineStatus projectId={project} />
         {(!PAGE.isReceiver || overview !== null) && work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0
-          ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain}
-            cachedAt={cachedAt} unknown={unknown} /></div> : null}
+          ? <div className="mt-4">{subagents.verified > 0
+            ? <p className="text-sub">No running assignments are listed.</p>
+            : <Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain} cachedAt={cachedAt} unknown={unknown} />}</div> : null}
         <SummaryPlans {...placements} />
         {quiet.length === 0 ? null : (
           <Group count={showCounts ? quiet.length : null} title="Quiet too long"><ul className="flex flex-col gap-2.5">{quiet.map((one) => <QuietCard key={one.key} work={one} />)}</ul></Group>
@@ -164,7 +170,7 @@ export function RunningPanel({ projectId = null }: { projectId?: string | null }
     <>
       <p>{subagentWords(subagents)}</p>
       {rows.length === 0
-        ? <p>{emptyTitle(isCertain, cachedAt)}.</p>
+        ? <p>{subagents.verified > 0 ? "No running assignments are listed" : emptyTitle(isCertain, cachedAt)}.</p>
         : <ul className="flex flex-col gap-1.5">{rows.map((one) => <PanelRow key={one.key} work={one} />)}</ul>}
       {PAGE.isReceiver ? <MachineStatus projectId={projectId} /> : null}
       <Missing projectId={projectId} work={work} />
