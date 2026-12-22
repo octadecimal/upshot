@@ -11,6 +11,50 @@ import { boxOf, enlargeText, expectSound } from "./checks.ts";
 
 const questionText = "Keep the last-used palette for this project?";
 
+test("question badges and coverage are independent of running activity", async ({ page }, info) => {
+  const listener = await startServer({ home: createDemoHome("sleep"), folder: BUILD });
+  assert.ok(listener);
+  let legacy = false;
+  try {
+    await page.route("**" + WORKSPACE_PATH, async route => {
+      expect(route.request().headers()["accept"]).toBe("application/vnd.upshot.question-coverage+json");
+      const workspace = receiverDemoWorkspace("sleep", Date.UTC(2026, 11, 19, 18, 30));
+      const copy = workspace.snapshots.find(row => row.kind === "questions");
+      assert.ok(copy);
+      await route.fulfill({ json: legacy ? workspace : { ...workspace, questionSources: [
+        { project: copy.project, source: copy.source, status: "available" },
+        { project: copy.project, source: "Fixture station", status: "expired" },
+        { project: copy.project, source: "Fixture tablet", status: "missing" },
+        { project: copy.project, source: "Fixture laptop", status: "failed" },
+      ] } });
+    });
+    await inCompanion(page, listener.address);
+    await expect(page.getByRole("navigation", { name: "Workspace" }).getByLabel("1 known shared question")).toBeVisible();
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Needs you" }).click();
+    await expect(page.getByText("Question coverage is incomplete")).toBeVisible();
+    await expect(page.getByText("Fixture station", { exact: true })).toBeVisible();
+    await expect(page.getByText("Question snapshot expired")).toBeVisible();
+    await expect(page.getByText("No question snapshot received")).toBeVisible();
+    await expect(page.getByText("Question refresh failed")).toBeVisible();
+    if (info.project.name === "phone") {
+      const mosaic = page.getByRole("group", { name: "Filter by project" }).getByRole("link", { name: /Mosaic/ });
+      await expect(mosaic).toContainText("1");
+      await expect(mosaic).toContainText("known");
+    }
+    await page.goto(listener.address + "/needs-you");
+    await expect(page.getByText(questionText)).toBeVisible();
+    await expect(page.getByText("Question coverage is incomplete")).toBeVisible();
+    await expect(page.getByText("Fixture station", { exact: true })).toBeVisible();
+    legacy = true;
+    await page.reload();
+    await expect(page.getByText(questionText)).toBeVisible();
+    await expect(page.getByText("Question coverage is unknown.")).toBeVisible();
+    await expect(page.getByText("Fixture station", { exact: true })).toHaveCount(0);
+  } finally {
+    await page.close().finally(listener.stop);
+  }
+});
+
 async function inCompanion(page: Page, address: string) {
   await page.goto(address + "/demo");
   await expect(page.getByRole("link", { name: "Timeline", exact: true })).toBeVisible();
@@ -193,7 +237,7 @@ for (const scenario of ["sleep", "sleep-empty", "sleep-expired", "off"] as const
         await expectSound(page, "compact companion at larger text");
       } else {
         await expect(page.getByText(questionText)).toHaveCount(0);
-        await expect(page.getByText(scenario === "sleep-empty" ? "No open questions in this snapshot." : /No unexpired question snapshot/)).toBeVisible();
+        await expect(page.getByText(scenario === "sleep-empty" ? "No open questions in this snapshot." : "Question snapshot expired")).toBeVisible();
       }
     } finally {
       await page.close().finally(listener.stop);

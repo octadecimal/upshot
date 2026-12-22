@@ -14,7 +14,7 @@ interface Context extends AreaContext {
   /** The build that answers, so that a page can tell when it is from another one. */
   build: string;
   available?: () => boolean;
-  workspaceKeys?: (viewers: readonly string[]) => ReadonlyMap<string, string[]>;
+  workspaceKeys?: (viewers: readonly string[]) => ReadonlyMap<string, { visible: string[]; questionRevision: string }>;
 }
 
 type Response = FastifyReply["raw"];
@@ -69,7 +69,7 @@ export function openEvents({ data, log, stop, run, build, available, workspaceKe
     const closers = [leave];
     const open: Open = {
       stream, session, workspace: JSON.stringify(session.deviceId === undefined
-        ? [] : workspaceFor([session.deviceId])?.get(session.deviceId) ?? []),
+        ? null : workspaceFor([session.deviceId])?.get(session.deviceId) ?? null),
       close: () => {
         streams.delete(open);
         for (const close of closers.splice(0)) close();
@@ -96,11 +96,11 @@ export function openEvents({ data, log, stop, run, build, available, workspaceKe
       });
       const byViewer = workspaceFor([...new Set(viewers.map(({ viewer }) => viewer))]);
       for (const { open, viewer } of viewers) {
-        const visible = byViewer?.get(viewer) ?? [];
-        const signature = JSON.stringify(visible);
+        const workspace = byViewer?.get(viewer);
+        const signature = JSON.stringify(workspace ?? null);
         if (open.workspace === signature) continue;
         open.workspace = signature;
-        send(open, toText({ event: "workspace", visible }));
+        send(open, toText({ event: "workspace", visible: workspace?.visible ?? [] }));
       }
     },
     routes: [

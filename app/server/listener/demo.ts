@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 
 import { receiverDemoHistory, receiverDemoHistorySources, receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
-import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
+import { QUESTION_COVERAGE, WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import { TICKET_NAME } from "../../shared/sign-in.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historySelection } from "../../shared/timeline-history.ts";
 import { openEvents } from "../events/index.ts";
@@ -33,15 +33,16 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
   }
   addRoutes(server, [...events.routes, route({
     method: "GET", path: WORKSPACE_PATH, body: noBody,
-    handle: ({ session }) => {
+    handle: ({ session, request, reply }) => {
       if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
+      reply.header("Vary", "Accept");
       if (scenario === "lost") {
         loss ??= setTimeout(() => {
           offline = true;
           events.disconnect();
         }, LOSS_DELAY).unref();
       }
-      return receiverDemoWorkspace(scenario, context.data.now());
+      return receiverDemoWorkspace(scenario, context.data.now(), request.headers.accept === QUESTION_COVERAGE);
     },
   }), route({
     method: "GET", path: HISTORY_PATH, body: noBody,

@@ -126,13 +126,13 @@ export class Receiver {
     this.#sessions.clear();
   }
 
-  workspace(viewer: string | undefined) {
+  workspace(viewer: string | undefined, details = false) {
     const state = this.#store.read();
-    return this.#workspace.view(viewer, this.#snapshotSource(state), this.#workspaceAuthority(state));
+    return this.#workspace.view(viewer, this.#snapshotSource(state), this.#workspaceAuthority(state), details);
   }
 
-  workspaces(viewers: readonly string[]) {
-    if (!viewers.length) return new Map<string, ReturnType<ReceiverWorkspace["view"]>>();
+  workspaces(viewers: readonly string[]): ReturnType<ReceiverWorkspace["views"]> {
+    if (!viewers.length) return new Map();
     const state = this.#store.read();
     return this.#workspace.views(viewers, this.#snapshotSource(state), this.#workspaceAuthority(state));
   }

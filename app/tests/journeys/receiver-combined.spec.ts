@@ -256,6 +256,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await expect(tasks).toHaveCount(2);
         await desktopPage.getByRole("banner").getByRole("link", { name: "Running", exact: true }).click();
         await expect(desktopPage.getByRole("main").getByText("survey/Aa", { exact: true })).toHaveCount(2);
+        await send(laptop, labGrant);
         await desktopPage.goto(receiverOrigin + "/timeline?project=" + lab);
         await expect(tasks.filter({ hasText: "Laptop" })).toBeVisible();
         await expect(tasks.filter({ hasText: "Desktop" })).toHaveCount(0);
@@ -383,6 +384,11 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         }))).toBe(true);
         const failedRenewal = (await readWorkspace(desktopPage, trusted.token)).snapshots.find(row => row.kind === "questions");
         expect(failedRenewal).toEqual({ ...questions, refresh: "unknown" });
+        await send(laptop, laptopGrant);
+        await phone.goto(running);
+        await expect(phone.getByRole("heading", { name: "Activity coverage is partial" })).toBeVisible();
+        await expect(phone.getByRole("navigation", { name: "Workspace" }).getByLabel("1 known shared question")).toBeVisible();
+        await expect(phone.getByText("Question refresh failed · Earlier copy shown")).toBeVisible();
         const lastKnown = snapshots.snapshots.map(row => row.kind === "questions" ? { ...row, refresh: "unknown" } : row);
         await desktopPage.goto(questionAddress);
         await expect(desktopPage.getByRole("main")).toContainText("Refresh unknown");
@@ -456,7 +462,9 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         expect((await readWorkspace(freshPhone, trusted.token)).snapshots.some(row => row.kind === "quota")).toBe(false);
         wall = empty.expiresAt;
         await freshPhone.reload();
-        await expect(freshPhone.getByText(/no unexpired question snapshot/i)).toBeVisible();
+        const coverage = freshPhone.getByRole("region", { name: "Question coverage" });
+        await expect(coverage.getByText("Question snapshot expired")).toBeVisible();
+        await expect(coverage.getByText("Desktop", { exact: true })).toBeVisible();
         expect((await readWorkspace(freshPhone, trusted.token)).snapshots.map(row => row.kind)).toEqual(["plans"]);
 
         receiver.disconnect();

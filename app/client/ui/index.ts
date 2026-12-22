@@ -10,3 +10,4 @@ export { Choice, Tab, Tabs } from "./tabs.tsx";
 export { clockTime, longDuration, shortDuration } from "./time.ts";
 export { SnapshotOwner } from "./snapshot-owner.tsx";
 export { SnapshotReadAt } from "./snapshot-read-at.tsx";
+export { QuestionCoverage } from "./question-coverage.tsx";

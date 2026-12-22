@@ -58,6 +58,9 @@ export function SnapshotOwner({ data, disabled, write }: {
     {data.records.filter(row => row.state !== "off").map(row => <article className="grid gap-2 rounded-lg border border-edge p-3 wrap-anywhere" key={row.offer.id}>
       <p><strong>{snapshotDisclosures[row.offer.target.feed].name}</strong> · {labels[row.state]}</p>
       {row.capacity ? <p className="text-sub">The receiver is at capacity. Free a sharing slot to send this snapshot.</p> : null}
+      {row.questionOverflow ? <p className="text-sub">{row.questionOverflow === "question-limit"
+        ? "This project has more than 32 open questions. No updated copy was sent."
+        : "The open questions exceed the 24 KiB snapshot limit. No updated copy was sent."}</p> : null}
       <p className="text-sub">{data.side === "send" ? "Destination" : "Source"} <bdi>{row.peer}</bdi> · <bdi>{row.source}</bdi></p>
       {row.selection ? <BrowserList viewers={row.selection.viewers} heading="Selected audience" /> : null}
       {row.state !== "withdrawal-pending" ? <div><Button tone="danger" disabled={blocked} onClick={() => {

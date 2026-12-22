@@ -737,8 +737,16 @@ transitions appear on the time axis. Queued work and reports with unknown
 start times stay visible without a mark. Expired reports disappear and
 their inspectors close.
 
-Needs you and Quota show only separately permitted, unexpired snapshots,
-with source and read time. A quota window with no reported reset shows
+Needs you and Quota show separately permitted, unexpired snapshots with source
+and read time. Question counts use the available snapshots independently of
+Running. A count marked **known** covers the visible copies while question
+coverage is incomplete or unknown. An empty read applies to the named project
+and source. Missing, failed and expired reads are listed for authorized feeds.
+An earlier copy can still appear after a failed refresh until its original
+expiry. The source PC's **Settings → Machines** shows when a question read
+exceeds 32 questions or 24 KiB.
+
+A quota window with no reported reset shows
 **Reset unknown**. Use **Open on this PC** for plan text, dependencies,
 history, replies, current local readings or settings. The receiver page
 never opens a connection to the PC dashboard. Use the Connection menu

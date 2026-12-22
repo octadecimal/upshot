@@ -185,6 +185,30 @@ test("a visibility notice clears the last removed feed immediately while an empt
   assert.equal(currentData().workspace?.availability.quota, "off");
 });
 
+test("a coverage notice rechecks question access even when a replacement keeps the same source label", async context => {
+  const questions = { source: "Desktop", lastRead: START, expiresAt: START + MINUTE, refresh: "ok",
+    kind: "questions", project: ATLAS, questions: [{ id: ATLAS, text: "Original scope question", deadline: null }] } satisfies SavedSnapshot;
+  const initial: WorkspaceView = {
+    now: START, availability: { plans: "off", questions: "last-known", quota: "off" }, snapshots: [questions],
+    questionSources: [{ project: ATLAS, source: "Desktop", status: "available" }],
+  };
+  const pending = Promise.withResolvers<WorkspaceView>();
+  const read = context.mock.fn(() => pending.promise);
+  read.mock.mockImplementationOnce(() => Promise.resolve(initial));
+  const page = openPage(context, { workspace: read });
+  page.live.start();
+  await goLive(page);
+  assert.deepEqual(currentData().workspace, initial);
+  page.latest().send({ event: "workspace", visible: [snapshotViewKey(questions)] });
+  await page.settle();
+  assert.deepEqual(currentData().workspace?.snapshots, []);
+  assert.equal(currentData().workspace?.questionSources, undefined);
+  pending.resolve({ ...initial, snapshots: [{ ...questions, questions: [] }],
+    questionSources: [{ project: ATLAS, source: "Desktop", status: "empty" }] });
+  await page.settle();
+  assert.equal(currentData().workspace?.questionSources?.[0]?.status, "empty");
+});
+
 test("the page shows a set only when all of it is there, and then each change", async (context) => {
   const page = openPage(context);
   page.live.start();

@@ -2,15 +2,16 @@ import { createHash } from "node:crypto";
 
 import type { Question } from "../../shared/inbox.ts";
 import {
-  type SnapshotPublication, type SnapshotScope, WORKSPACE_QUESTION_LIMIT, WORKSPACE_QUESTION_TEXT_LIMIT, WORKSPACE_VERSION,
+  SNAPSHOT_BYTES, snapshotPublication, type SnapshotPublication, type SnapshotScope, WORKSPACE_QUESTION_LIMIT, WORKSPACE_QUESTION_TEXT_LIMIT, WORKSPACE_VERSION,
   workspaceQuestion,
 } from "../../shared/receiver-workspace.ts";
+import type { QuestionOverflow } from "../../shared/snapshot-consent.ts";
 import type { Inbox } from "../inbox/index.ts";
 import { checkProject } from "./projects.ts";
 import type { Sender } from "./sender.ts";
 import type { MachineStore } from "./state.ts";
 import { REPORT_CONSENT } from "./wire.ts";
-import { approvedSnapshot, checkedPublication, type SnapshotAuthority } from "./workspace.ts";
+import { approvedSnapshot, type SnapshotAuthority } from "./workspace.ts";
 
 type QuestionScope = Extract<SnapshotScope, { feed: "questions" }>;
 interface QuestionSource {
@@ -18,6 +19,7 @@ interface QuestionSource {
   authority?: SnapshotAuthority;
   inbox: Pick<Inbox, "openQuestionsFor">;
   now: () => number;
+  diagnose?: (problem: QuestionOverflow | undefined) => void;
 }
 
 /** Reads one approved local inbox and sends a complete replacement on the shared queue. */
@@ -26,7 +28,7 @@ export function publishOpenQuestions(scope: QuestionScope, source: QuestionSourc
   return source.sender.publishWorkspaceFrom(() => readPublication(scope, source), signal);
 }
 
-function readPublication(scope: QuestionScope, { store, authority, inbox, now }: QuestionSource): SnapshotPublication | undefined {
+function readPublication(scope: QuestionScope, { store, authority, inbox, now, diagnose }: QuestionSource): SnapshotPublication | undefined {
   if (!authority) return undefined;
   const state = store.read();
   const peer = state.peers.find(one => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
@@ -39,19 +41,23 @@ function readPublication(scope: QuestionScope, { store, authority, inbox, now }:
   if (started < approval.readAfter) return undefined;
 
   let result: SnapshotPublication["result"] = { kind: "failed", readAt: started };
+  let problem: QuestionOverflow | undefined;
   try {
     const rows = inbox.openQuestionsFor(grant.sender.id);
     const readAt = now();
     if (readAt < started) return undefined;
     result = { kind: "failed", readAt };
-    const inScope = rows.length <= WORKSPACE_QUESTION_LIMIT
-      && rows.every(row => row.projectId === grant.sender.id && row.state === "open" && Date.parse(row.askedAt) <= readAt);
-    if (inScope) result = { kind: "questions", readAt, questions: rows.map(row => projectQuestion(scope, row)) };
+    const inScope = rows.every(row => row.projectId === grant.sender.id && row.state === "open" && Date.parse(row.askedAt) <= readAt);
+    if (inScope && rows.length > WORKSPACE_QUESTION_LIMIT) problem = "question-limit";
+    else if (inScope) result = { kind: "questions", readAt, questions: rows.map(row => projectQuestion(scope, row)) };
   } catch {
     // Report a failed read without exposing diagnostics or replacing an earlier successful copy.
   }
   const message = { action: "workspace-update", version: WORKSPACE_VERSION, scope, sentAt: now(), result } as const;
-  return checkedPublication(message) ?? { ...message, result: { kind: "failed", readAt: result.readAt } };
+  const parsed = snapshotPublication.safeParse(message);
+  if (parsed.success && Buffer.byteLength(JSON.stringify(parsed.data)) > SNAPSHOT_BYTES) problem = "byte-limit";
+  diagnose?.(problem);
+  return parsed.success && problem === undefined ? parsed.data : { ...message, result: { kind: "failed", readAt: result.readAt } };
 }
 
 function projectQuestion(scope: QuestionScope, row: Question) {

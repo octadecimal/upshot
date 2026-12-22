@@ -85,6 +85,7 @@ function workspaceFixture(t: TestContext) {
     let readDuration = 0;
     let sendLag = 0;
     let observed = false;
+    const problems: (string | undefined)[] = [];
     const reads: string[] = [];
     const read = { openQuestionsFor: (id: string) => {
       reads.push(id);
@@ -102,7 +103,7 @@ function workspaceFixture(t: TestContext) {
       return time;
     };
     return {
-      inbox, session, database, ask, scope, reads,
+      inbox, session, database, ask, scope, reads, problems,
       approve: (readAfter = now()) => {
         approved = { scope, readAfter, viewers: new Set([viewer]) };
         approvals.set(key, approved);
@@ -111,6 +112,7 @@ function workspaceFixture(t: TestContext) {
       delays: (read: number, send: number) => { readDuration = read; sendLag = send; },
       publish: (requested = scope) => publishOpenQuestions(requested, {
         store, authority: localAuthority, inbox: read, sender, now: sourceClock,
+        diagnose: (problem: string | undefined) => problems.push(problem),
       }),
       blockNextSend: () => {
         const parked = Promise.withResolvers<undefined>();
@@ -238,25 +240,61 @@ test("keeps sources independent and retains a bounded copy only until its origin
   f.time(start + 10);
   const large = Array.from({ length: 10 }, () => desktop.ask("問".repeat(500), { detail: "詳".repeat(512) }));
   assert.equal(await desktop.publish(), true, "a set within the item cap can exceed the wire byte limit");
+  assert.equal(desktop.problems.at(-1), "byte-limit");
   assert.equal(f.read()[0]?.refresh, "unknown");
   assert.equal(f.read()[0]?.questions[0]?.text, original.text);
   for (const question of large) desktop.inbox.dismiss(question.id);
 
   f.time(start + 15);
-  for (let i = 0; i < 32; i++) desktop.ask("Oversized set");
+  for (let i = 0; i < 31; i++) desktop.ask("Bounded set");
+  assert.equal(await desktop.publish(), true);
+  assert.equal(f.read()[0]?.questions.length, 32);
+  assert.equal(desktop.problems.at(-1), undefined);
+  f.time(start + 16);
+  desktop.ask("One over the question limit");
   assert.equal(await desktop.publish(), true, "the receiver acknowledges a failed observation");
+  assert.equal(desktop.problems.at(-1), "question-limit");
   assert.equal(f.read()[0]?.refresh, "unknown");
   assert.equal(f.read()[0]?.questions[0]?.text, original.text);
-  assert.equal(f.read()[0]?.expiresAt, start + day);
+  assert.equal(f.read()[0]?.expiresAt, start + 15 + day);
 
   f.time(start + 20);
   desktop.database.close();
   assert.equal(await desktop.publish(), true);
-  assert.equal(f.read()[0]?.lastRead, start);
-  assert.equal(f.read()[0]?.questions.length, 1);
+  assert.equal(desktop.problems.at(-1), undefined);
+  assert.equal(f.read()[0]?.lastRead, start + 15);
+  assert.equal(f.read()[0]?.questions.length, 32);
   laptop.deny();
   assert.equal(await laptop.publish(), false);
   assert.deepEqual(f.read().map(row => row.source), ["Desktop"]);
-  f.time(start + day);
+  f.time(start + 15 + day);
   assert.deepEqual(f.read(), []);
+});
+
+test("the local sender accepts exactly 24 KiB and diagnoses one excess UTF-8 byte", async t => {
+  const f = workspaceFixture(t);
+  const pc = f.pc("Desktop");
+  pc.approve();
+  const text = "問".repeat(460);
+  const detail = "詳".repeat(512);
+  for (let i = 0; i < 7; i++) pc.ask(text, { detail });
+  const sizing = { action: "workspace-update", version: 1, scope: pc.scope, sentAt: start,
+    result: { kind: "questions", readAt: start, questions: Array.from({ length: 8 }, (_, i) => ({
+      id: "a".repeat(64), text, detail: i < 7 ? detail : "", deadline: null, askedAt: start, revision: 1, plan: "fixture", slice: "1a",
+    })) } };
+  const remaining = 24 * 1024 - Buffer.byteLength(JSON.stringify(sizing));
+  const lastDetail = "詳".repeat(Math.floor(remaining / 3)) + "x".repeat(remaining % 3);
+  assert.ok(lastDetail.length > 0 && lastDetail.length < 512);
+  const last = pc.ask(text, { detail: lastDetail });
+  assert.equal(await pc.publish(), true);
+  assert.equal(f.read()[0]?.questions.length, 8);
+  assert.equal(f.read()[0]?.refresh, "ok");
+  assert.equal(pc.problems.at(-1), undefined);
+
+  f.time(start + 1);
+  pc.inbox.revise(pc.session, last.id, { detail: lastDetail + "x", reason: null });
+  assert.equal(await pc.publish(), true);
+  assert.equal(pc.problems.at(-1), "byte-limit");
+  assert.equal(f.read()[0]?.refresh, "unknown");
+  assert.equal(f.read()[0]?.lastRead, start);
 });

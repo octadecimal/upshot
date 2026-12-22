@@ -195,9 +195,12 @@ export class LiveData {
         } else if (event.event === "workspace" && this.#source.workspace && currentData().stream === "live") {
           const workspace = currentData().workspace;
           if (workspace) {
+            const { questionSources, ...held } = workspace;
             const visible = new Set(event.visible);
-            const snapshots = workspace.snapshots.filter(row => visible.has(snapshotViewKey(row)));
-            show({ workspace: this.#expireWorkspace({ ...workspace, snapshots }) });
+            // The richer notice can signal a scope change that preserves a source label.
+            const snapshots = held.snapshots.filter(row => visible.has(snapshotViewKey(row))
+              && (row.kind !== "questions" || (questionSources === undefined && row.questions.length === 0)));
+            show({ workspace: this.#expireWorkspace({ ...held, snapshots }) });
           }
           void this.#readWorkspace(attempt, this.#source.workspace);
         }
@@ -334,7 +337,14 @@ export class LiveData {
     for (const feed of ["plans", "questions", "quota"] as const) {
       if (availability[feed] === "last-known" && !snapshots.some(row => row.kind === feed)) availability[feed] = "unknown";
     }
-    return { ...workspace, availability, snapshots };
+    const questionSources = workspace.questionSources?.map(row => {
+      const copy = workspace.snapshots.find(snapshot => snapshot.kind === "questions" && snapshot.project === row.project && snapshot.source === row.source);
+      if (copy?.kind !== "questions") return row;
+      if (copy.expiresAt <= now) return { ...row, status: "expired" as const };
+      return row.status === "available" && copy.questions.every(question => question.deadline !== null && question.deadline <= now)
+        ? { ...row, status: "empty" as const } : row;
+    });
+    return { ...workspace, availability, snapshots, ...(questionSources === undefined ? {} : { questionSources }) };
   }
 
   #change(section: Section): void {

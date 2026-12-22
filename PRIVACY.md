@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for receiver access revalidation,
+Last changed: December 22, 2026 (UTC), for receiver question coverage, receiver access revalidation,
 independent grant retries, verified subagent counts, local chat marker reconciliation,
 shared Dashboard views and recorded work in the Dashboard Timeline,
 local Timeline history publication,
@@ -728,7 +728,13 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   controls use the authenticated, paired machine channel to exchange decisions.
   The source refreshes approved feeds while its dashboard server runs, even
   with every browser closed. A viewer receives a scoped refresh notice when
-  its visible copies change and reads the current workspace separately.
+  its visible copies or question coverage change and reads the current workspace separately.
+  Viewers that request question coverage receive the project, source display name
+  and read status for feeds authorized for that browser. A failed renewal can
+  show an earlier authorized copy until its original deadline. Excluded feeds
+  contribute no source names, statuses or counts. The source PC's settings can
+  show that a question read exceeded the count or size limit. That diagnostic
+  stays in local memory and contains no question content or machine identifiers.
   Quota sharing uses the approved local reader's existing observations.
   The receiver gets one approved window at a time with a provider label,
   opaque pool reference, percentage, observation time and reported reset.

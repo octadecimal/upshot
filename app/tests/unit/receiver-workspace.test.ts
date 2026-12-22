@@ -163,3 +163,77 @@ test("expected live sources distinguish complete, partial and unknown activity",
   assert.equal(receiverActivityCoverage([complete]), "complete");
   assert.equal(receiverActivityCoverage([complete, { ...row, status: "no report" }]), "partial");
 });
+
+test("ten authorized question feeds distinguish expiry, missing reads, failure and a surviving empty read", () => {
+  let now = start;
+  const feeds = Array.from({ length: 11 }, (_, index) => ({
+    peer: `Synthetic source ${String(index)}`,
+    scope: { ...questions, relationship: randomUUID(), grant: randomUUID(), generation: randomUUID(),
+      project: index === 10 ? "b".repeat(64) : key },
+    viewers: new Set([index === 10 ? "other" : "first"]),
+    readAfter: start,
+  }));
+  const workspace = new ReceiverWorkspace(() => now, () => now - start, {
+    lookup: (name, scope) => feeds.find(feed => feed.peer === name && feed.scope.generation === scope.generation),
+    forViewer: viewer => feeds.filter(feed => feed.viewers.has(viewer)),
+  });
+  const lookup = (name: string) => name;
+  const publish = (index: number, result: SnapshotPublication["result"]) => {
+    const feed = feeds[index];
+    assert.ok(feed);
+    assert.equal(workspace.accept(feed.peer, { action: "workspace-update", version: 1, scope: feed.scope, sentAt: now, result }, lookup), "accepted");
+  };
+  for (let index = 0; index < 9; index++) {
+    publish(index, { kind: "questions", readAt: now, questions: [{ id: key, text: "Earlier question", deadline: null }] });
+  }
+  now += 10;
+  const read = () => workspace.view("first", lookup, undefined, true);
+  const states = () => new Map(read().questionSources?.map(row => [row.source, row.status]));
+  assert.equal(states().get("Synthetic source 9"), "missing");
+  publish(0, { kind: "failed", readAt: now });
+  assert.equal(states().get("Synthetic source 0"), "failed");
+  assert.equal(read().snapshots.find(row => row.source === "Synthetic source 0")?.expiresAt, start + DAY);
+  publish(9, { kind: "questions", readAt: now, questions: [] });
+  now = start + DAY;
+  assert.deepEqual([...states().values()].sort(), ["empty", ...Array<string>(9).fill("expired")].sort());
+  assert.equal(read().snapshots.length, 1);
+  assert.ok(read().questionSources?.every(row => row.project === key));
+  feeds[9]?.viewers.delete("first");
+  assert.equal(states().size, 9);
+  assert.deepEqual(read().snapshots, []);
+});
+
+test("a failed renewal after narrowing keeps the original deadline and serves only the remaining audience", () => {
+  let now = start;
+  const narrow = { ...questions, generation: randomUUID(), audience: randomUUID(), approvalRevision: 2 };
+  const initial = { scope: questions, readAfter: start, viewers: new Set(["removed", "remaining"]) };
+  let approval: SnapshotAuthority["lookup"] = () => initial;
+  const narrowed = { scope: narrow, readAfter: start + 1, viewers: new Set(["remaining"]) };
+  const workspace = new ReceiverWorkspace(() => now, () => now - start, {
+    lookup: (peer, scope) => approval(peer, scope),
+    retained: () => now > start ? { ...initial, viewers: narrowed.viewers } : undefined,
+    forViewer: viewer => now > start && narrowed.viewers.has(viewer) ? [{ peer, scope: narrow }] : [],
+  });
+  const publish = (scope: SnapshotScope, result: SnapshotPublication["result"]) => workspace.accept(
+    peer, { action: "workspace-update", version: 1, scope, sentAt: now, result }, source,
+  );
+  const view = (viewer: string) => workspace.view(viewer, source, undefined, true);
+  assert.equal(publish(questions, { kind: "questions", readAt: now, questions: [{ id: key, text: "Retained question", deadline: null }] }), "accepted");
+  now++;
+  approval = () => narrowed;
+  assert.deepEqual(view("removed").questionSources, []);
+  assert.deepEqual(view("removed").snapshots, []);
+  assert.equal(view("remaining").questionSources?.[0]?.status, "missing");
+  assert.equal(publish(narrow, { kind: "failed", readAt: now }), "accepted");
+  assert.equal(view("remaining").questionSources?.[0]?.status, "failed");
+  assert.equal(view("remaining").snapshots[0]?.refresh, "unknown");
+  assert.equal(view("remaining").snapshots[0]?.expiresAt, start + DAY);
+  assert.deepEqual(view("removed").questionSources, []);
+  assert.deepEqual(view("removed").snapshots, []);
+  now = start + DAY;
+  assert.deepEqual(view("remaining").snapshots, []);
+  assert.equal(view("remaining").questionSources?.[0]?.status, "expired");
+  now++;
+  assert.equal(publish(narrow, { kind: "questions", readAt: now, questions: [] }), "accepted");
+  assert.equal(view("remaining").questionSources?.[0]?.status, "empty");
+});

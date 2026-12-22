@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { idOf } from "../../demo/project.ts";
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
-import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { BUILD } from "./built-server.ts";
 
@@ -338,7 +338,7 @@ test("the receiver demo clears its verified viewer data on connection loss @smok
   try {
     const reading = page.waitForResponse(response => response.url().endsWith(WORKSPACE_PATH) && response.ok());
     await page.goto(listener.address + "/demo");
-    const workspace = workspaceView.parse(await (await reading).json());
+    const workspace = workspaceViewerView.parse(await (await reading).json());
     expect(workspace.snapshots).toHaveLength(6);
     await expect(page).toHaveURL(listener.address + "/plans");
     await expect(page.getByRole("heading", { name: "Plans", exact: true }).first()).toBeVisible();

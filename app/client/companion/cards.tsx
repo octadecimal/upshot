@@ -49,9 +49,10 @@ export function Notice({ icon = "clock", title, children }: { icon?: IconName; t
   return <section className="comp-notice"><Icon name={icon} /><div><h2>{title}</h2><p>{children}</p></div></section>;
 }
 
-export function FeedEmpty({ feed, workspace, project }: { feed: Feed; workspace: WorkspaceView | null; project: string | null }) {
+export function FeedEmpty({ feed, workspace, project, off = workspace?.availability[feed] === "off" }: {
+  feed: Feed; workspace: WorkspaceView | null; project: string | null; off?: boolean;
+}) {
   const [name, message] = EMPTY_FEED[feed];
-  const off = workspace?.availability[feed] === "off";
   return <>
     <Blank icon={off ? "lock" : FEED_NAV[feed].icon} title={off ? `${name} are not shared` : `${name} unavailable`}>
       {off ? "This feed requires its own permission. No saved copy is available to this viewer."
@@ -83,7 +84,7 @@ export function Questions({ reports, project, now, overview = false, badge }: {
     <div className={overview ? "comp-sidebody" : "comp-pad"}>
       <div className="comp-divided">{reports.map(({ snapshot, name }, index) => (
         <div key={index} className="comp-reading">
-          {snapshot.questions.length === 0 ? <p>No open questions in this snapshot.</p>
+          {snapshot.questions.length === 0 ? <><p><bdi>{name}</bdi></p><p>No open questions in this snapshot.</p></>
             : <ul className="comp-divided">{snapshot.questions.map(question =>
               <li key={question.id} className="comp-reading">
                 <p className="comp-small text-amber">Open at last report · <bdi>{name}</bdi></p>
@@ -108,6 +109,7 @@ export function PhoneQuestions({ reports, project, now, overview = false, badge 
     <div className="comp-group">
       {reports.map(({ snapshot, name }) => snapshot.questions.length === 0
         ? <div className="comp-card comp-pad" key={`${snapshot.project}/${snapshot.source}`}>
+          <p><bdi>{name}</bdi></p>
           <p>No open questions in this snapshot.</p>
           <SourceTime source={snapshot.source} at={snapshot.lastRead} saved now={now} refresh={snapshot.refresh} />
         </div>

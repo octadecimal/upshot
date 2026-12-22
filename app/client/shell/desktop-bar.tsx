@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
 import { findVersion } from "../../shared/plan.ts";
-import { useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverSummaries, useServer } from "../data/index.ts";
+import { questionCountLabel, useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverQuestions, useReceiverSummaries, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
 import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel } from "../running/index.tsx";
@@ -48,7 +48,7 @@ export function DesktopBar() {
       </Tabs>
       <div className="ml-auto flex flex-wrap items-center gap-2 compact:gap-1">
         {PAGE.isReceiver ? <>
-          <Tab isCurrent={path === "/needs-you"} to={viewerLink("/needs-you")}>Needs you</Tab>
+          <SharedNeedsYouTab project={project} isCurrent={path === "/needs-you"} />
           <Tab isCurrent={path === "/running"} to={viewerLink("/running")}>Running</Tab>
           <Tab isCurrent={path === "/quota"} to={viewerLink("/quota")}>Quota</Tab>
         </> : <><NeedsYouLink isCurrent={path === "/needs-you"} /><Running /><Capacity /></>}
@@ -58,6 +58,15 @@ export function DesktopBar() {
       </div>
     </header>
   );
+}
+
+function SharedNeedsYouTab({ project, isCurrent }: { project: string | null; isCurrent: boolean }) {
+  const { count, coverage } = useReceiverQuestions(project);
+  return <Tab isCurrent={isCurrent} to={linkTo("/needs-you", { project })}
+    description={count === 0 ? undefined : questionCountLabel(count, coverage)}>Needs you
+    {count === 0 ? null : <span aria-hidden="true" className="rounded-full bg-amber px-1.5 text-2xs font-bold text-on-fill">
+      {count}{coverage === "complete" ? "" : " known"}</span>}
+  </Tab>;
 }
 
 const bare = "inline-flex min-h-7.5 items-center gap-1.75 whitespace-nowrap rounded-lg border border-transparent px-2.25 text-sub compact:gap-1 compact:px-1.5 hover:border-edge hover:bg-hover hover:text-ink aria-expanded:border-edge aria-expanded:bg-hover aria-expanded:text-ink";
