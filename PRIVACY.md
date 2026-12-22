@@ -8,7 +8,7 @@ local Timeline history publication,
 the desktop live Timeline, private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
 summaries, local T3 monitor-only waits, combined receiver operation,
-short plan-summary failure expiry, the responsive receiver companion,
+bounded plan details, short plan-summary failure expiry, the responsive receiver companion,
 live snapshot negotiation and approval records, synthetic receiver examples,
 maintainer dashboard rollout and its operator recovery handoff, private
 receiver dashboard routes, Timeline reports and workspace coverage, browser
@@ -692,6 +692,23 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   read. A reported read failure is current for up to one minute. Both consent
   records carry the disclosure version. The source persists
   a withdrawal until the authenticated receiver acknowledges that revision.
+- **Private plan details.** After compatible upgrades, channel 4 shares
+  additional fields automatically for a selected, approved summary source.
+  All paired Dashboard and Companion viewers can read current plan and slice
+  titles, short outcomes or summaries, dependencies and resolution, wait
+  counts, readiness, gate presence and merge policy. Excerpts can disclose
+  sensitive project information. Documents, paths, branch names, links, PR
+  details, comments and gate text are excluded. The source removes formatting
+  and unsafe spans before shortening, marks partial omissions and omits
+  fields that still fail validation. Only the last complete read and
+  bounded staging live in receiver memory. Current access ends within a
+  minute of the read. Only
+  viewers already approved for saved plans can retain access for up to 72
+  hours from that same read. The receiver checks permission on each read.
+  Turn off **Plan details** for a project in **Settings → Machines** on
+  the source PC to withdraw both copies on contact while keeping summaries.
+  Offline copies keep their original deadlines. Machines stores the switch
+  and revision. Neither this setting nor history approval grants the other.
 - **Receiver workspace snapshots.** The private receiver distinguishes source
   contact from a successful activity read. The separate snapshot channel
   requires current source and receiver approval, including the browser
@@ -712,8 +729,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   make no network request to the PC. The desktop Timeline uses that channel for current
   verified work, explicit waits and reporting coverage. Authorized plan keys
   and slice IDs group reports. Expired live reports leave the chart.
-  Plan text, titles, links, paths, branch names, PR details and worktree
-  versions stay on the source.
+  The original saved-plan feed excludes plan text, titles, links, paths,
+  branch names, PR details and worktree versions.
   The shared Dashboard uses those published keys and states for its plan views.
   It opens question details from the current permitted snapshot and shows
   quota with its source, read time, reset and expiry.

@@ -898,6 +898,27 @@ test("summary consent withdrawn while a grant waits for a lane keeps its withdra
   assert.ok(status === undefined || status === "withdrawal-pending", `Withdrawn summary status: ${String(status)}`);
 });
 
+test("proof of a changed identity on the detail channel clears activity keys and stops detail publication", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("Details");
+  const wrong = new Receiver(fixture.a, new Identity(), fixture.now);
+  const sender = new Sender(fixture.b, fixture.senderKey, (address, path, body, signal) =>
+    path === paths.workspaceHello ? wrong.start(address, opening.parse(body), "workspace")
+      : fixture.transport(address, path, body, signal), fixture.now);
+  t.after(() => sender.close());
+  assert.equal(await sender.poll(), true);
+  assert.ok(sender.correlation(grant));
+  const peer = fixture.b.read().peers[0];
+  assert.ok(peer);
+  sender.summaryConsent(grant, true);
+  sender.details.negotiate(peer, true);
+  await sender.details.poll();
+  assert.equal(sender.contact(peerId(peer.key))?.status, "pairing required");
+  assert.equal(sender.correlation(grant), undefined);
+  assert.equal(sender.details.status(grant), "incompatible");
+});
+
 test("proof of a changed identity during an activity report cancels other grants and clears their keys", async t => {
   const fixture = pairedFixture(t);
   await fixture.pair();

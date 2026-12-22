@@ -25,6 +25,11 @@ export function approvedSnapshot(lookup: SnapshotAuthority | undefined, peer: st
   return requested.success ? checkedApproval(lookup?.lookup(peer, requested.data), requested.data) : undefined;
 }
 
+/** Retained approvals may only narrow access to a copy that was already admitted. */
+export function visibleSnapshot(authority: SnapshotAuthority | undefined, peer: string, scope: SnapshotScope) {
+  return approvedSnapshot(authority, peer, scope) ?? checkedApproval(authority?.retained?.(peer, scope), scope);
+}
+
 function checkedApproval(approval: SnapshotApproval | undefined, scope: SnapshotScope) {
   const requested = snapshotScope.safeParse(scope);
   if (!requested.success) return undefined;
@@ -99,17 +104,13 @@ export class ReceiverWorkspace {
   prune(source: LiveSnapshotSource, authority = this.#authority): void {
     const now = this.#now();
     for (const [key, entry] of this.#entries) {
-      if (!source(entry.peer, entry.scope) || !this.#visibleApproval(entry.peer, entry.scope, authority)) this.#entries.delete(key);
+      if (!source(entry.peer, entry.scope) || !visibleSnapshot(authority, entry.peer, entry.scope)) this.#entries.delete(key);
       else if (entry.copy && entry.copy.expiresAt <= now) {
         entry.copy = null;
         entry.status = "expired";
         delete entry.renewal;
       }
     }
-  }
-
-  #visibleApproval(peer: string, scope: SnapshotScope, authority: SnapshotAuthority | undefined) {
-    return approvedSnapshot(authority, peer, scope) ?? checkedApproval(authority?.retained?.(peer, scope), scope);
   }
 
   accept(peer: string, input: unknown, source: LiveSnapshotSource, historySlots = 0, state?: State, authority = this.#authority): WorkspaceAdmission {

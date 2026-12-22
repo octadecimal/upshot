@@ -175,7 +175,7 @@ export function Companion() {
           <ProjectTitle project={project} /><p className="comp-small">{label}</p>
         </section>)}
         {hasSummary && plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
-      </div><ReadOnly project={project}>Only plan keys, slice IDs and states are shared. A slice marked in progress may have no running worker.</ReadOnly></div>;
+      </div><ReadOnly project={project}>This summary shows plan keys, slice IDs and states. A slice marked in progress may have no running worker.</ReadOnly></div>;
   } else if (view === FEED_NAV.questions.path) {
     body = questions.length === 0 && selection.coverage !== "incomplete"
       ? <FeedEmpty feed="questions" workspace={workspace} project={project} off={selection.coverage === "off"} />

@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Link } from "react-router";
 
 import { type MachineAction, machineAnswer, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings, machineSettings, machineSettingsPath } from "../../shared/machines.ts";
+import { DETAIL_SETTINGS_PATH, detailSettings } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT, summaryDisclosure } from "../../shared/plan-summary.ts";
 import { sourceConsentPath, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
 import { HISTORY_SETTINGS_PATH, historySettings } from "../../shared/timeline-history.ts";
@@ -168,10 +169,58 @@ function MachineSettingsForm({ data, request, sending, disabled }: {
       <PeerCard key={data.receiver.id + data.revision} peer={data.receiver} {...{ data, request, sending, disabled: busy }}
         focusPeers={focusReceiver} onRemoved={receiverRemoved} />
       {data.receiver.health !== "revoked" && data.receiver.grants.some(grant => grant.state !== "revoked")
-        ? <SenderHistory grants={data.receiver.grants} disabled={disabled} /> : null}
+        ? <>
+          <SenderDetails grants={data.receiver.grants} disabled={disabled} />
+          <SenderHistory grants={data.receiver.grants} disabled={disabled} />
+        </> : null}
     </Part> : null}
   </>;
 }
+
+function SenderDetails({ grants, disabled }: { grants: MachineGrant[]; disabled: boolean }) {
+  const answer = useAnswer(DETAIL_SETTINGS_PATH, detailSettings, 0);
+  const { reload } = answer;
+  const sending = useSending();
+  useEffect(() => {
+    if (disabled || sending.isBusy) return;
+    const timer = window.setInterval(() => { if (!document.hidden) void reload(); }, 5_000);
+    return () => { window.clearInterval(timer); };
+  }, [disabled, reload, sending.isBusy]);
+  return <Answered answer={answer} title="Plan details">
+    {data => data.projects.length ? <Part title="Plan details" sending={sending}>
+      <p className="text-sub">When this PC is the selected plan source, all paired viewers can read titles, outcomes,
+        dependencies, readiness, gate presence and merge policies for one minute. Excerpts may reveal sensitive information.
+        Approved saved-plan viewers can see the last copy for up to 72 hours. Turning this off keeps summaries and
+        withdraws details on contact. Offline copies expire at their original deadlines.</p>
+      {data.projects.map(({ grant, enabled, status }) => {
+        const project = grants.find(one => one.id === grant);
+        if (!project) return null;
+        const name = project.project ?? "Shared project";
+        return <div key={grant} className="flex flex-wrap items-center gap-2">
+          <bdi>{name}</bdi>
+          <Switch label={`Share plan details for ${name}`} isOn={enabled}
+            pending={sending.outcome.kind === "busy" && sending.outcome.what === grant}
+            disabled={disabled || sending.isBusy || answer.problem !== null} onChange={next => {
+              void sending.run(grant, async () => {
+                try { await ask("POST", DETAIL_SETTINGS_PATH, z.strictObject({}), { grant, enabled: next, revision: data.revision }); }
+                finally { await reload(); }
+                return next ? "Plan details enabled for approved sharing." : "Plan details turned off on this PC.";
+              });
+            }} />
+          <span className="text-sub">{!enabled && status === "incompatible" ? "Off locally · no compatible receiver connected"
+            : !enabled && status !== "off" ? "Off locally · withdrawal pending"
+            : !project.summary?.allowed ? "Plan summaries off" : detailStatus[status]}</span>
+        </div>;
+      })}
+    </Part> : null}
+  </Answered>;
+}
+
+const detailStatus = {
+  waiting: "Waiting for plan source selection", off: "Off", pending: "Withdrawal pending",
+  current: "Last refresh sent", delayed: "Refresh delayed", failed: "Read failed", capacity: "Receiver at capacity",
+  "too-large": "Plan details exceed the size limit", incompatible: "Waiting for a compatible receiver",
+};
 
 function SenderHistory({ grants, disabled }: { grants: MachineGrant[]; disabled: boolean }) {
   const answer = useAnswer(HISTORY_SETTINGS_PATH, historySettings, 0);

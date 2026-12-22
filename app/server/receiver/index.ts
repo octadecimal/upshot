@@ -5,6 +5,7 @@ import { z } from "zod";
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { QUESTION_COVERAGE, snapshotViewKey, WORKSPACE_PATH, workspaceViewerView, workspaceView } from "../../shared/receiver-workspace.ts";
+import { PLAN_DETAIL_PATH, detailCopy, detailIndex, detailSelection } from "../../shared/plan-detail.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historyCopy, historyIndex, historySelection } from "../../shared/timeline-history.ts";
 import { receiverConsentPath } from "../../shared/snapshot-consent.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
@@ -158,6 +159,14 @@ export async function startReceiver(options: Options) {
           reply.header("Vary", "Accept");
           return request.headers.accept === QUESTION_COVERAGE ? workspaceViewerView.parse(receiver.workspace(session.deviceId, true))
             : workspaceView.parse(receiver.workspace(session.deviceId));
+        } }),
+        route({ method: "GET", path: PLAN_DETAIL_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session }) => {
+          if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
+          return detailIndex.parse(receiver.details.index(session.deviceId));
+        } }),
+        route({ method: "POST", path: PLAN_DETAIL_PATH, body: detailSelection, audience: "pc-and-phone", handle: ({ session, body }) => {
+          if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
+          return detailCopy.nullable().parse(receiver.details.copy(session.deviceId, body.project, body.revision));
         } }),
         route({ method: "GET", path: HISTORY_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session, request }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");

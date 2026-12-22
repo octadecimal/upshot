@@ -900,6 +900,21 @@ receiver identity. Wait for the PC's consent to appear under that grant in
 source identity. Selecting another approved grant retires the prior source and
 clears its tree in the same change.
 
+When both ends support plan details, an approved plan source automatically
+shares titles, short summaries, dependencies, readiness, gate presence and
+merge policy with all paired viewers. Excerpts may reveal sensitive
+information. The source removes unsafe spans before shortening the text
+and marks partial or omitted fields. Current details expire within one
+minute of the read. Only approved saved-plan viewers can see the last
+copy for up to 72 hours from that same read.
+
+To keep summaries but stop sharing details, turn off **Share plan details**
+for the project in **Settings → Machines** on the source PC. This withdraws
+current and saved details on contact. Offline copies keep their deadlines.
+The choice persists on that PC. Older builds can reject the saved setting.
+Keep the PC on a compatible build if it cannot read the current state.
+Never delete permission records or restore an older copy to downgrade.
+
 Running shows the source and last successful read. A read can fail when the
 default branch or planning index is missing, unreadable or too large. The
 summary clears after a reported failed read or after a minute without a fresh
