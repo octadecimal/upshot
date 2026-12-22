@@ -1,4 +1,4 @@
-import { A as union, C as number, D as string, E as strictObject, M as url, N as uuid, O as templateLiteral, S as map, T as record, _ as int, b as literal, g as discriminatedUnion, h as custom, j as unknown, l as datetime, m as boolean, p as array, u as _enum, v as json, w as object, x as looseObject, y as lazy } from "./zod.mjs";
+import { A as union, C as number, D as string, E as strictObject, M as url, N as uuid, O as templateLiteral, S as map, T as record, _ as int, b as literal, g as discriminatedUnion, h as custom, j as unknown, k as tuple, l as datetime, m as boolean, p as array, u as _enum, v as json, w as object, x as looseObject, y as lazy } from "./zod.mjs";
 import { homedir } from "node:os";
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -37,9 +37,9 @@ function isClosed({ state }) {
 }
 
 // shared/timeline/plans.ts
-function runningNow({ activeCount, slices, tasks }, plan) {
+function runningNow({ activeCount, slices, tasks }, plan, live = false) {
 	const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
-	const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && (task.planKey === plan || task.sliceRef !== null && refs.has(task.sliceRef))).length;
+	const inPlan = () => tasks.filter((task) => isRunning(task) && (live || !isSession(task)) && (task.planKey === plan || task.sliceRef !== null && refs.has(task.sliceRef))).length;
 	return {
 		count: plan === null ? tasks.filter(isRunning).length : inPlan(),
 		isComplete: activeCount.coverage === "complete"
@@ -316,7 +316,7 @@ const sliceReportSchema = object({
 		"reset"
 	])
 });
-const time = timeSchema.nullable();
+const time$1 = timeSchema.nullable();
 const line = string().nullable();
 const taskStateSchema = _enum([
 	"reserved",
@@ -349,15 +349,15 @@ const taskSchema = object({
 		"stale",
 		"unverified"
 	]),
-	reportedAt: time,
-	queuedAt: time.optional(),
+	reportedAt: time$1,
+	queuedAt: time$1.optional(),
 	note: line,
-	noteAt: time,
-	quietSince: time,
-	startedAt: time,
-	endedAt: time,
-	prOpenedAt: time,
-	ciGreenAt: time,
+	noteAt: time$1,
+	quietSince: time$1,
+	startedAt: time$1,
+	endedAt: time$1,
+	prOpenedAt: time$1,
+	ciGreenAt: time$1,
 	harness: line,
 	model: line,
 	subscription: line,
@@ -389,17 +389,17 @@ const sliceSchema = object({
 		url: url().nullable()
 	})),
 	ready: boolean(),
-	authorizedAt: time,
-	startedAt: time,
-	mergedAt: time,
+	authorizedAt: time$1,
+	startedAt: time$1,
+	mergedAt: time$1,
 	mergePr: countSchema.nullable()
 });
 const planSchema = object({
 	name: planNameSchema,
 	title: string(),
 	state: planStateSchema.nullable(),
-	startedAt: time,
-	completedAt: time
+	startedAt: time$1,
+	completedAt: time$1
 });
 const graphSchema = object({
 	columns: array(array(sliceRefSchema)),
@@ -436,19 +436,19 @@ const worktreeSchema = object({
 	ahead: countSchema.nullable(),
 	behind: countSchema.nullable()
 });
-const coverage = _enum([
+const coverage$1 = _enum([
 	"available",
 	"partial",
 	"stale",
 	"unavailable"
 ]);
 const sourcesSchema = object({
-	plans: coverage,
+	plans: coverage$1,
 	noPlans: boolean(),
-	assignments: coverage,
+	assignments: coverage$1,
 	assignmentsReadFailed: boolean().optional(),
-	worktrees: coverage,
-	assignmentsObservedAt: time,
+	worktrees: coverage$1,
+	assignmentsObservedAt: time$1,
 	plansRef: line,
 	plansBehindRef: line,
 	plansCheckoutBehind: countSchema.nullable(),
@@ -498,7 +498,12 @@ const sharingSchema = object({
 });
 function receiverActivityCoverage(sources) {
 	if (sources.length && sources.every((row) => row.status === "current")) return "complete";
-	return sources.some((row) => row.expiresAt !== void 0 && (row.status === "current" || row.status === "incomplete report")) ? "partial" : "unknown";
+	return sources.some((row) => row.expiresAt !== void 0 && [
+		"current",
+		"incomplete report",
+		"T3 read failed",
+		"T3 read pending"
+	].includes(row.status)) ? "partial" : "unknown";
 }
 const identity = {
 	id: hashSchema,
@@ -585,23 +590,23 @@ const machineOrigin = string().max(263).regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-
 const machineCode = string().regex(/^[\w-]{1,1024}$/);
 const machineConsent = "A guessed repository name can be checked against its fingerprint. Upshot shares this machine’s chosen name, the project fingerprint and opaque registration identifiers with the named receiver. Activity includes plan and slice references, roles, states and times, run correlation keys, read health and, if separately enabled, verified local T3 activity. The receiver’s operator, paired browsers and host administrators can see activity. Reports and short-lived completion evidence stay in memory.";
 const machineConsentVersion = 1;
-const revision$2 = { revision: hashSchema };
+const revision$3 = { revision: hashSchema };
 const projectConsent = {
 	project: hashSchema,
 	fingerprint: hashSchema,
 	consentVersion: literal(1),
-	...revision$2
+	...revision$3
 };
 const machineAction = discriminatedUnion("action", [
 	strictObject({
 		action: literal("mode"),
 		mode: machineMode,
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("invite"),
 		label: machineLabel,
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("cancel"),
@@ -616,7 +621,7 @@ const machineAction = discriminatedUnion("action", [
 		code: machineCode,
 		identity: hashSchema,
 		label: machineLabel,
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("inspect-project"),
@@ -635,18 +640,18 @@ const machineAction = discriminatedUnion("action", [
 	strictObject({
 		action: literal("revoke"),
 		id: union([hashSchema, uuid()]),
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("summary-enable"),
 		grant: uuid(),
 		consentVersion: literal(1),
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("summary-revoke"),
 		grant: uuid(),
-		...revision$2
+		...revision$3
 	})
 ]);
 const invitationInfo = strictObject({
@@ -711,7 +716,7 @@ const machinePeer = strictObject({
 	grants: array(machineGrant)
 });
 const machineSettings = strictObject({
-	...revision$2,
+	...revision$3,
 	mode: machineMode,
 	label: machineLabel.nullable(),
 	identity: hashSchema,
@@ -895,6 +900,252 @@ function currentSnapshots(rows, now) {
 		...row,
 		questions: row.questions.filter((question) => question.deadline === null || question.deadline > now)
 	}] : [row]);
+}
+
+// shared/timeline-history.ts
+const HISTORY_AGE = 2592e5;
+const HISTORY_PATH = "/api/receiver/history/v1";
+const HISTORY_DETAILS = "application/vnd.upshot.timeline-index+json";
+const HISTORY_SETTINGS_PATH = "/api/settings/machines/history";
+const time = countSchema.max(Date.UTC(9999, 0));
+const index = countSchema.max(1023);
+const title = string().min(1).max(160).regex(/^[^\p{C}]+$/u).nullable();
+const planKey = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+const sliceKey = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/);
+const sampleState = _enum(["pending", "started"]);
+const endState = _enum([
+	"completed",
+	"cancelled",
+	"failed"
+]);
+const transitionState = _enum([
+	"queued",
+	"dependency",
+	"ci",
+	"approval",
+	"resumed",
+	"cancelled",
+	"reset"
+]);
+const event = union([
+	tuple([literal("start"), time]),
+	tuple([
+		literal("sample"),
+		time,
+		time,
+		sampleState
+	]).refine(([, first, last]) => first <= last),
+	tuple([
+		literal("transition"),
+		time,
+		transitionState
+	]),
+	tuple([
+		literal("end"),
+		time,
+		endState
+	])
+]);
+const historyEvidence = strictObject({
+	attempt: hashSchema,
+	run: hashSchema,
+	plan: tuple([planKey, title]).nullable(),
+	slice: tuple([sliceKey, title]).nullable(),
+	role: _enum([
+		"implementation",
+		"planning",
+		"review",
+		"session",
+		"coordinator"
+	]),
+	execution: union([_enum(["unknown", "reporter"]), hashSchema]),
+	events: array(event).min(1).max(1024)
+}).refine((row) => row.plan !== null || row.slice === null);
+const group = tuple([
+	hashSchema,
+	index,
+	index.nullable(),
+	index.nullable(),
+	historyEvidence.shape.role,
+	historyEvidence.shape.execution,
+	historyEvidence.shape.events
+]);
+const coverage = strictObject({
+	earliest: time.nullable(),
+	missing: countSchema,
+	rejected: countSchema,
+	omittedGroups: countSchema,
+	omittedEvents: countSchema
+});
+const historyRecords = strictObject({
+	runs: array(hashSchema).max(1024),
+	plans: array(tuple([planKey, title])).max(1024),
+	slices: array(tuple([
+		index,
+		sliceKey,
+		title
+	])).max(1024),
+	groups: array(group).max(1024),
+	coverage
+}).refine(({ runs, plans, slices, groups, coverage }) => {
+	const unique = (keys) => new Set(keys).size === keys.length;
+	if (!unique(runs) || !unique(plans.map((row) => row[0])) || !unique(slices.map(([plan, key]) => JSON.stringify([plan, key]))) || !unique(groups.map((row) => row[0]))) return false;
+	const usedRuns = /* @__PURE__ */ new Set(), usedPlans = /* @__PURE__ */ new Set(), usedSlices = /* @__PURE__ */ new Set();
+	let earliest = 1e400;
+	for (const [, run, plan, slice, , , events] of groups) {
+		if (!runs[run] || plan !== null && !plans[plan] || slice !== null && (plan === null || slices[slice]?.[0] !== plan)) return false;
+		usedRuns.add(run);
+		if (plan !== null) usedPlans.add(plan);
+		if (slice !== null) usedSlices.add(slice);
+		let previous = -1;
+		for (const [, at] of events) {
+			if (at < previous) return false;
+			earliest = Math.min(earliest, at);
+			previous = at;
+		}
+	}
+	return usedRuns.size === runs.length && usedPlans.size === plans.length && usedSlices.size === slices.length && coverage.earliest === (Number.isFinite(earliest) ? earliest : null);
+}, "Invalid history references, ordering or coverage");
+const historyResult = discriminatedUnion("kind", [strictObject({
+	kind: literal("history"),
+	readAt: time,
+	records: historyRecords
+}), strictObject({
+	kind: literal("failed"),
+	readAt: time
+})]);
+const historyPermission = strictObject({
+	revision: int().positive(),
+	enabled: boolean()
+});
+const DEFAULT_HISTORY_PERMISSION = {
+	revision: 1,
+	enabled: true
+};
+const historySettings = strictObject({
+	revision: hashSchema,
+	compatibility: _enum([
+		"ready",
+		"incompatible",
+		"unavailable"
+	]),
+	projects: array(strictObject({
+		grant: uuid(),
+		enabled: boolean(),
+		capacity: literal(true).optional()
+	})).max(16)
+});
+const historySettingChange = strictObject({
+	revision: hashSchema,
+	grant: uuid(),
+	enabled: boolean()
+});
+const revision$2 = uuid();
+const historySelection = strictObject({
+	scope: uuid(),
+	revision: revision$2
+});
+const historyEntry = historySelection.extend({
+	project: hashSchema,
+	source: machineLabel,
+	readAt: time,
+	expiresAt: time,
+	evidenceOffset: int().min(-5e3).max(0),
+	refresh: _enum(["ok", "stale"]),
+	coverage
+});
+const historySourceStatus = strictObject({
+	project: hashSchema,
+	source: machineLabel,
+	liveSource: uuid(),
+	scope: revision$2.nullable(),
+	state: _enum([
+		"available",
+		"off",
+		"expired",
+		"waiting"
+	])
+});
+const historyIndex = strictObject({
+	now: time,
+	scopes: array(historyEntry).max(32),
+	sources: array(historySourceStatus).optional()
+});
+const historyCopy = strictObject({
+	now: time,
+	scope: historyEntry,
+	records: historyRecords
+});
+function unpackHistory({ runs, plans, slices, groups }) {
+	return groups.flatMap(([attempt, runIndex, planIndex, sliceIndex, role, execution, events]) => {
+		const run = runs[runIndex];
+		const plan = planIndex === null ? null : plans[planIndex];
+		const slice = sliceIndex === null ? null : slices[sliceIndex];
+		if (!run || plan === void 0 || slice === void 0) return [];
+		return [{
+			attempt,
+			run,
+			plan,
+			slice: slice && [slice[1], slice[2]],
+			role,
+			execution,
+			events
+		}];
+	});
+}
+function packHistory(rows, counts) {
+	const runs = [], plans = [], slices = [];
+	const runIndexes = /* @__PURE__ */ new Map(), planIndexes = /* @__PURE__ */ new Map(), sliceIndexes = /* @__PURE__ */ new Map();
+	function add(items, indexes, key, item) {
+		const known = indexes.get(key);
+		if (known !== void 0) return known;
+		const next = items.length;
+		items.push(item);
+		indexes.set(key, next);
+		return next;
+	}
+	let earliest = 1e400;
+	return {
+		runs,
+		plans,
+		slices,
+		groups: rows.map(({ attempt, run, plan, slice, role, execution, events }) => {
+			for (const [, at] of events) earliest = Math.min(earliest, at);
+			const runIndex = add(runs, runIndexes, run, run);
+			const planIndex = plan && add(plans, planIndexes, plan[0], plan);
+			return [
+				attempt,
+				runIndex,
+				planIndex,
+				planIndex !== null && slice ? add(slices, sliceIndexes, JSON.stringify([planIndex, slice[0]]), [planIndex, ...slice]) : null,
+				role,
+				execution,
+				events
+			];
+		}),
+		coverage: {
+			...counts,
+			earliest: Number.isFinite(earliest) ? earliest : null
+		}
+	};
+}
+function currentHistory(records, now, skew = 0) {
+	const boundary = now - HISTORY_AGE - skew;
+	return packHistory(unpackHistory(records).flatMap((row) => {
+		const events = row.events.flatMap((item) => {
+			if (item[0] === "sample") return item[2] <= boundary ? [] : [[
+				"sample",
+				Math.max(item[1], boundary),
+				item[2],
+				item[3]
+			]];
+			return item[1] <= boundary ? [] : [item];
+		});
+		return events.length ? [{
+			...row,
+			events
+		}] : [];
+	}), records.coverage);
 }
 
 // shared/sign-in.ts
@@ -3253,7 +3504,9 @@ function openOwnershipLedger(gitCommonDir) {
 
 // shared/activity-report.ts
 const activityPlanSchema = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
-const slice = string().regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/);
+const legacyActivitySliceRef = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+const activitySliceRef = /^[a-z0-9][a-z0-9-]*\/(?:[a-z0-9][a-z0-9.-]*|[A-Z][a-z]?)$/;
+const slice = string().regex(activitySliceRef);
 const grant = string().regex(/^[A-Za-z0-9_-]{16,128}$/);
 const reference = discriminatedUnion("kind", [
 	strictObject({ kind: literal("project") }),
@@ -3284,7 +3537,8 @@ const match = {
 const role = _enum([
 	"implementation",
 	"planning",
-	"review"
+	"review",
+	"session"
 ]);
 const currentState = _enum([
 	"reserved",
@@ -3334,11 +3588,15 @@ const sampleHealthSchema = _enum([
 	"ok",
 	"failed"
 ]);
+function legacyAssignment(row) {
+	return row.kind === "suppression" || row.role !== "session" && (row.reference.kind !== "slice" || legacyActivitySliceRef.test(row.reference.key));
+}
 const activityReportSchema = strictObject({
-	version: literal(1),
+	version: union([literal(1), literal(2)]),
 	grantId: grant,
 	readHealth: _enum(["ok", "partial"]),
 	sampleHealth: sampleHealthSchema,
+	correlationIncomplete: literal(true).optional(),
 	environments: array(strictObject({
 		key: hashSchema,
 		observedAt: countSchema
@@ -3346,7 +3604,7 @@ const activityReportSchema = strictObject({
 	assignments: array(assignments),
 	samples: array(sample),
 	transitions: array(transition)
-}).refine((report) => report.assignments.every((row) => row.kind === "suppression" || row.firstObservedAt <= row.observedAt && (row.kind !== "current" || row.startedAt === void 0 || row.startedAt <= row.observedAt)) && report.transitions.every((row) => row.lastResetAt === void 0 || row.lastResetAt <= row.at), "Invalid activity evidence time").refine((report) => report.sampleHealth === "ok" || report.sampleHealth === "failed" || report.samples.length === 0 && report.environments.length === 0, "Sampling must run before a report can include samples");
+}).refine((report) => report.version === 2 || report.correlationIncomplete === void 0 && report.assignments.every(legacyAssignment) && report.transitions.every((row) => legacyActivitySliceRef.test(row.sliceRef)), "Activity requires feed version 2").refine((report) => report.assignments.every((row) => row.kind === "suppression" || row.firstObservedAt <= row.observedAt && (row.kind !== "current" || row.startedAt === void 0 || row.startedAt <= row.observedAt)) && report.transitions.every((row) => row.lastResetAt === void 0 || row.lastResetAt <= row.at), "Invalid activity evidence time").refine((report) => report.sampleHealth === "ok" || report.sampleHealth === "failed" || report.samples.length === 0 && report.environments.length === 0, "Sampling must run before a report can include samples");
 
 // server/plan-tools/plan-status.ts
 const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
@@ -4176,7 +4434,8 @@ const snapshotOwnerSettings = strictObject({
 			"ready",
 			"incompatible",
 			"unavailable"
-		])
+		]),
+		capacity: literal(true).optional()
 	}))
 });
 
@@ -4518,4 +4777,4 @@ const startupSchema = object({
 });
 const startupChangeSchema = strictObject({ login: _enum(["on", "off"]) });
 
-export { attachProfile as $, planTextQuerySchema as $n, readerProblemSchema as $t, hasNoResult as A, graphSchema as An, pairRequest as At, checkPlanDocs as B, worktreeSchema as Bn, readingsSchema as Bt, snapshotWindow as C, workspaceView as Cn, modelRevision as Ct, closeRequestSchema as D, machineMode as Dn, estimateBuild as Dt, CLOSED_BY_PERSON as E, machineLabel as En, capacityEvidence as Et, replySchema as F, receiverActivityCoverage as Fn, learningChangeSchema as Ft, sampleHealthSchema as G, isSameSource as Gn, READER_PROVIDERS as Gt, sliceFields as H, summaryDisclosure as Hn, routingCheckSchema as Ht, sendRequestSchema as I, sliceReportSchema as In, learningForgetSchema as It, ownershipRecordSchema as J, planContentSchema as Jn, enableReaderSchema as Jt, openOwnershipLedger as K, paragraphKey as Kn, describeReaderProblem as Kt, sliceViewCode as L, sliceSchema as Ln, learningResetSchema as Lt, questionSchema as M, overviewOf as Mn, DEFAULT_GENERAL as Mt, questionTextSchema as N, planSchema as Nn, generalChangeSchema as Nt, dismissRequestSchema as O, machineOrigin as On, interpretCapacity as Ot, readRequestSchema as P, projectSectionSchema as Pn, generalSchema as Pt, PROFILE_KEYS as Q, planStateSchema as Qn, quotaWindowSchema as Qt, loadPlans as R, sourcesSchema as Rn, readingChangeSchema as Rt, snapshotSelection as S, workspaceQuestion as Sn, EFFORT_SUFFIXES as St, sourceConsentPath as T, machineConsent as Tn, sameDispatchedModel as Tt, activityPlanSchema as U, summarySnapshot as Un, routingClearSchema as Ut, parsePlans as V, SUMMARY_LIFETIME as Vn, routingChangeSchema as Vt, activityReportSchema as W, summaryView as Wn, routingValuesSchema as Wt, MODEL_PROVIDERS as X, planReadSchema as Xn, quotaReaderSchema as Xt, ownershipReleaseDigest as Y, planDocumentSchema as Yn, quotaPoolSchema as Yt, PROFILES as Z, planSliceSchema as Zn, quotaSectionSchema as Zt, receiverConsentPath as _, currentSnapshots as _n, codexBuckets as _t, learningGroupSchema as a, SIGNED_OUT as an, providerSchema as ar, parseRoutingPreferences as at, snapshotOffer as b, snapshotScope as bn, routeAssignments as bt, receiverHeartbeat as c, proofRequestSchema as cn, timeSchema as cr, readRoutingPreferences as ct, receiverSessionPath as d, randomTextSchema as dn, isRunning as dr, allowanceCost as dt, readerProviderSchema as en, countSchema as er, modelFamily as et, receiverTicket as f, sessionSchema as fn, buildInfoSchema as fr, antigravityGroupFor as ft, narrowerAudience as g, WORKSPACE_PATH as gn, codexRoutingEvidence as gt, receiverViewersPath as h, SNAPSHOT_SKEW as hn, claudeRoutingEvidence as ht, insightsSchema as i, SESSION_ENDED as in, planNameSchema as ir, mergeRoutingPreferences as it, optionSchema as j, milestoneSchema as jn, phoneStatus as jt, editRequestSchema as k, machineSettingsPath as kn, devicesSectionSchema as kt, receiverMachineAction as l, proofSchema as ln, tokenSchema as lr, runLearning as lt, receiverViewerAction as m, SNAPSHOT_BYTES as mn, antigravityRoutingEvidence as mt, costSchema as n, windowName as nn, hashSchema as nr, PROJECT_PREFERENCES_FILE as nt, maySee as o, TICKET_NAME as on, sliceRefSchema as or, personalPreferencesPath as ot, receiverTicketPath as p, signInRequestSchema as pn, describeBuild as pr, antigravityQuestionGroups as pt, ownershipManifestSchema as q, plainText$1 as qn, disableReaderSchema as qt, filterSchema as r, SERVER_STOPPING as rn, lineSchema as rr, loadRoutingPreferences as rt, sectionSchema as s, problemSchema as sn, textSchema as sr, projectPreferencesPath as st, startupChangeSchema as t, scopeSchema as tn, executionEnvironmentSchema as tr, profileFor as tt, receiverMachinesPath as u, proofText as un, isClosed as ur, ANTIGRAVITY_GROUPS as ut, snapshotDestination as v, snapshotDeadline as vn, codexCapacity as vt, snapshotWithdrawal as w, machineAction as wn, openLearningStore as wt, snapshotOwnerAction as x, snapshotViewKey as xn, selectAssignment as xt, snapshotDisclosures as y, snapshotPublication as yn, reconcileAssignment as yt, statusSlices as z, taskSchema as zn, readingRemovalSchema as zt };
+export { MODEL_PROVIDERS as $, receiverActivityCoverage as $n, quotaReaderSchema as $t, hasNoResult as A, historySettings as An, buildInfoSchema as Ar, estimateBuild as At, checkPlanDocs as B, workspaceQuestion as Bn, learningResetSchema as Bt, snapshotWindow as C, historyCopy as Cn, providerSchema as Cr, routeAssignments as Ct, closeRequestSchema as D, historyResult as Dn, tokenSchema as Dr, openLearningStore as Dt, CLOSED_BY_PERSON as E, historyPermission as En, timeSchema as Er, modelRevision as Et, replySchema as F, currentSnapshots as Fn, DEFAULT_GENERAL as Ft, activitySliceRef as G, machineMode as Gn, routingCheckSchema as Gt, sliceFields as H, machineAction as Hn, readingRemovalSchema as Ht, sendRequestSchema as I, snapshotDeadline as In, generalChangeSchema as It, sampleHealthSchema as J, graphSchema as Jn, READER_PROVIDERS as Jt, legacyActivitySliceRef as K, machineOrigin as Kn, routingClearSchema as Kt, sliceViewCode as L, snapshotPublication as Ln, generalSchema as Lt, questionSchema as M, SNAPSHOT_BYTES as Mn, devicesSectionSchema as Mt, questionTextSchema as N, SNAPSHOT_SKEW as Nn, pairRequest as Nt, dismissRequestSchema as O, historySelection as On, isClosed as Or, sameDispatchedModel as Ot, readRequestSchema as P, WORKSPACE_PATH as Pn, phoneStatus as Pt, ownershipReleaseDigest as Q, projectSectionSchema as Qn, quotaPoolSchema as Qt, loadPlans as R, snapshotScope as Rn, learningChangeSchema as Rt, snapshotSelection as S, currentHistory as Sn, planNameSchema as Sr, reconcileAssignment as St, sourceConsentPath as T, historyIndex as Tn, textSchema as Tr, EFFORT_SUFFIXES as Tt, activityPlanSchema as U, machineConsent as Un, readingsSchema as Ut, parsePlans as V, workspaceView as Vn, readingChangeSchema as Vt, activityReportSchema as W, machineLabel as Wn, routingChangeSchema as Wt, ownershipManifestSchema as X, overviewOf as Xn, disableReaderSchema as Xt, openOwnershipLedger as Y, milestoneSchema as Yn, describeReaderProblem as Yt, ownershipRecordSchema as Z, planSchema as Zn, enableReaderSchema as Zt, receiverConsentPath as _, DEFAULT_HISTORY_PERMISSION as _n, planTextQuerySchema as _r, antigravityRoutingEvidence as _t, learningGroupSchema as a, windowName as an, SUMMARY_LIFETIME as ar, PROJECT_PREFERENCES_FILE as at, snapshotOffer as b, HISTORY_PATH as bn, hashSchema as br, codexBuckets as bt, receiverHeartbeat as c, SIGNED_OUT as cn, summaryView as cr, parseRoutingPreferences as ct, receiverSessionPath as d, proofRequestSchema as dn, plainText$1 as dr, readRoutingPreferences as dt, quotaSectionSchema as en, sliceReportSchema as er, PROFILES as et, receiverTicket as f, proofSchema as fn, planContentSchema as fr, runLearning as ft, narrowerAudience as g, signInRequestSchema as gn, planStateSchema as gr, antigravityQuestionGroups as gt, receiverViewersPath as h, sessionSchema as hn, planSliceSchema as hr, antigravityGroupFor as ht, insightsSchema as i, scopeSchema as in, worktreeSchema as ir, profileFor as it, optionSchema as j, packHistory as jn, describeBuild as jr, interpretCapacity as jt, editRequestSchema as k, historySettingChange as kn, isRunning as kr, capacityEvidence as kt, receiverMachineAction as l, TICKET_NAME as ln, isSameSource as lr, personalPreferencesPath as lt, receiverViewerAction as m, randomTextSchema as mn, planReadSchema as mr, allowanceCost as mt, costSchema as n, readerProblemSchema as nn, sourcesSchema as nr, attachProfile as nt, maySee as o, SERVER_STOPPING as on, summaryDisclosure as or, loadRoutingPreferences as ot, receiverTicketPath as p, proofText as pn, planDocumentSchema as pr, ANTIGRAVITY_GROUPS as pt, legacyAssignment as q, machineSettingsPath as qn, routingValuesSchema as qt, filterSchema as r, readerProviderSchema as rn, taskSchema as rr, modelFamily as rt, sectionSchema as s, SESSION_ENDED as sn, summarySnapshot as sr, mergeRoutingPreferences as st, startupChangeSchema as t, quotaWindowSchema as tn, sliceSchema as tr, PROFILE_KEYS as tt, receiverMachinesPath as u, problemSchema as un, paragraphKey as ur, projectPreferencesPath as ut, snapshotDestination as v, HISTORY_AGE as vn, countSchema as vr, claudeRoutingEvidence as vt, snapshotWithdrawal as w, historyEvidence as wn, sliceRefSchema as wr, selectAssignment as wt, snapshotOwnerAction as x, HISTORY_SETTINGS_PATH as xn, lineSchema as xr, codexCapacity as xt, snapshotDisclosures as y, HISTORY_DETAILS as yn, executionEnvironmentSchema as yr, codexRoutingEvidence as yt, statusSlices as z, snapshotViewKey as zn, learningForgetSchema as zt };

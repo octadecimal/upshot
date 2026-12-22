@@ -4,14 +4,14 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, ran
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { t as require_fastify } from "./fastify.mjs";
-import { $n as planTextQuerySchema, $t as readerProblemSchema, A as hasNoResult, At as pairRequest, Bt as readingsSchema, Cn as workspaceView, D as closeRequestSchema, E as CLOSED_BY_PERSON, F as replySchema$1, Fn as receiverActivityCoverage, Ft as learningChangeSchema, Gn as isSameSource, Gt as READER_PROVIDERS, Ht as routingCheckSchema, I as sendRequestSchema, It as learningForgetSchema, Jt as enableReaderSchema, Kn as paragraphKey, Lt as learningResetSchema, M as questionSchema, Mn as overviewOf, Mt as DEFAULT_GENERAL, Nt as generalChangeSchema, O as dismissRequestSchema, P as readRequestSchema, Pt as generalSchema, Rt as readingChangeSchema, Ut as routingClearSchema, Vt as routingChangeSchema, Wt as routingValuesSchema, Xn as planReadSchema, Xt as quotaReaderSchema, Yn as planDocumentSchema, _n as currentSnapshots, a as learningGroupSchema, an as SIGNED_OUT$1, ar as providerSchema, at as parseRoutingPreferences, cn as proofRequestSchema, dr as isRunning, dt as allowanceCost, en as readerProviderSchema, ft as antigravityGroupFor, gn as WORKSPACE_PATH, gt as codexRoutingEvidence, i as insightsSchema, in as SESSION_ENDED, k as editRequestSchema, lr as tokenSchema, mt as antigravityRoutingEvidence, n as costSchema$1, o as maySee, on as TICKET_NAME, pn as signInRequestSchema, qn as plainText$1, qt as disableReaderSchema, r as filterSchema, rn as SERVER_STOPPING, s as sectionSchema, t as startupChangeSchema, tn as scopeSchema, un as proofText, ur as isClosed, vn as snapshotDeadline, wt as openLearningStore, zt as readingRemovalSchema } from "./library.mjs";
-import { $ as listCapacity, D as buildDashboardInsights, E as t3SessionKey, M as parseWorktreePorcelainZ, Q as describePoolIdentity, T as t3AttemptId, Z as clearCapacity, _ as readPlan, _t as replace, a as readRegistrations, c as SAMPLE_FRESH_MS, d as messageSchema, ft as takeLock, g as versionKey, gt as removeFile, h as loadedPlansSchema, i as isRegistered, it as canonicalPath, l as SNAPSHOT_DEADLINE_MS, mt as openPrivateFolder, n as readPlanSet, nt as readPersistedCapacity, o as storeFolder, ot as openRegistry, p as scanSchema, pt as waitForLock, rt as saveCapacity, s as readLocalActivity, tt as normalizePoolId, u as builtProjectSchema, vt as readBuildInfo, x as writeUiPrefs, y as readUiPrefs } from "./builder.mjs";
+import { $n as receiverActivityCoverage, $t as quotaReaderSchema, A as hasNoResult, Bt as learningResetSchema, Cr as providerSchema, D as closeRequestSchema, Dr as tokenSchema, Dt as openLearningStore, E as CLOSED_BY_PERSON, F as replySchema$1, Fn as currentSnapshots, Ft as DEFAULT_GENERAL, Gt as routingCheckSchema, Ht as readingRemovalSchema, I as sendRequestSchema, In as snapshotDeadline, It as generalChangeSchema, Jt as READER_PROVIDERS, Kt as routingClearSchema, Lt as generalSchema, M as questionSchema, Nt as pairRequest, O as dismissRequestSchema, On as historySelection, Or as isClosed, P as readRequestSchema, Pn as WORKSPACE_PATH, Rt as learningChangeSchema, Sn as currentHistory, Ut as readingsSchema, Vn as workspaceView, Vt as readingChangeSchema, Wt as routingChangeSchema, Xn as overviewOf, Xt as disableReaderSchema, Zt as enableReaderSchema, _r as planTextQuerySchema, _t as antigravityRoutingEvidence, a as learningGroupSchema, bn as HISTORY_PATH, cn as SIGNED_OUT$1, ct as parseRoutingPreferences, dn as proofRequestSchema, dr as plainText$1, gn as signInRequestSchema, ht as antigravityGroupFor, i as insightsSchema, in as scopeSchema, jn as packHistory, k as editRequestSchema, kr as isRunning, ln as TICKET_NAME, lr as isSameSource, mr as planReadSchema, mt as allowanceCost, n as costSchema$1, nn as readerProblemSchema, o as maySee, on as SERVER_STOPPING, pn as proofText, pr as planDocumentSchema, qt as routingValuesSchema, r as filterSchema, rn as readerProviderSchema, s as sectionSchema, sn as SESSION_ENDED, t as startupChangeSchema, ur as paragraphKey, vn as HISTORY_AGE, yn as HISTORY_DETAILS, yt as codexRoutingEvidence, zt as learningForgetSchema } from "./library.mjs";
+import { $ as clearCapacity, C as writeUiPrefs, D as t3AttemptId, O as t3SessionKey, P as parseWorktreePorcelainZ, _ as loadedPlansSchema, at as saveCapacity, bt as readBuildInfo, c as storeFolder, ct as openRegistry, d as SNAPSHOT_DEADLINE_MS, et as describePoolIdentity, f as builtProjectSchema, gt as openPrivateFolder, h as scanSchema, ht as waitForLock, i as HistorySamples, it as readPersistedCapacity, k as buildDashboardInsights, l as readLocalActivity, mt as takeLock, n as readPlanSet, o as isRegistered, ot as canonicalPath, p as messageSchema, r as readLocalHistory, rt as normalizePoolId, s as readRegistrations, tt as listCapacity, u as SAMPLE_FRESH_MS, v as versionKey, vt as removeFile, x as readUiPrefs, y as readPlan, yt as replace } from "./builder.mjs";
 import fs, { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, watch, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { a as runProgram, d as localWindowsPath, f as t3Launch, i as runGitText, l as findProgram, p as EXIT_CODES, u as isT3Id } from "./programs.mjs";
 import { Worker } from "node:worker_threads";
-import { C as resetOutstanding, F as loadProjectPlans, H as safePlanSource, P as isLocalPath, _ as openMachines, d as turnOn, f as LoginRefused, l as loginEntry, m as Pairing, p as openDevices, u as readStartup, v as REPORT_CLOCK_TOLERANCE, y as reportAge } from "./machines.mjs";
+import { F as loadProjectPlans, H as safePlanSource, P as isLocalPath, _ as openMachines, d as turnOn, f as LoginRefused, l as loginEntry, m as Pairing, p as openDevices, u as readStartup, v as REPORT_CLOCK_TOLERANCE, w as resetOutstanding, y as reportAge } from "./machines.mjs";
 import { rm } from "node:fs/promises";
 import { once } from "node:events";
 import { gzipSync } from "node:zlib";
@@ -684,6 +684,14 @@ const QUESTIONS = [
 		options: [["Yes"], ["No"]]
 	}
 ];
+function phoneStudyQuestions(now) {
+	return QUESTIONS.filter(({ number }) => number === 1 || number === 2 || number === 5).map(({ number, ref, asked, text }) => ({
+		number,
+		ref,
+		text,
+		askedAt: Date.parse(timeAt(now)(number === 5 ? -9 : asked))
+	}));
+}
 function busyInbox({ now, documents, projectOf, conflictRules }) {
 	const at = timeAt(now);
 	const questions = QUESTIONS.map(({ number, ref, provider, asked, text, detail, options, suggested, more }) => {
@@ -1144,6 +1152,7 @@ const SESSIONS = [
 
 // demo/receiver.ts
 const RECEIVER_DEMOS = [
+	"phone",
 	"live",
 	"sleep",
 	"sleep-empty",
@@ -1161,11 +1170,152 @@ const NOW = Date.UTC(2026, 11, 19, 18, 30);
 const ATLAS = idOf(177);
 const MOSAIC = idOf(178);
 const MACHINES = ["Desktop", "Laptop"];
-function buildReceiverDemo(scenario, reader) {
+const DESKTOP_GRANT = "f0b8b8b4-095d-4705-8c4a-8c31fab5f60f";
+const LAPTOP_GRANT = "a9e1ecce-2b2a-4c43-8c55-236fca5f30be";
+const ATLAS_HISTORY = "166a395b-3223-4cb1-b39c-50e3f985472d";
+function receiverDemoHistorySources(scenario, copy) {
+	if (scenario === "phone" || scenario === "off") return [];
+	return [{
+		project: ATLAS,
+		liveSource: DESKTOP_GRANT,
+		source: "Desktop",
+		scope: copy?.scope.scope ?? null,
+		state: copy ? "available" : "expired"
+	}, {
+		project: ATLAS,
+		liveSource: LAPTOP_GRANT,
+		source: "Laptop",
+		scope: null,
+		state: "off"
+	}];
+}
+function receiverDemoHistory(scenario, now) {
+	if (scenario === "phone" || scenario === "off" || scenario === "sleep-expired" || now >= NOW + 2592e5) return null;
+	const rows = scenario === "sleep-empty" ? [] : [{
+		attempt: idOf(180),
+		run: idOf(181),
+		plan: ["offline-maps", "Offline maps"],
+		slice: ["Aa", "Cache the walking route"],
+		role: "implementation",
+		execution: "reporter",
+		events: [
+			["start", NOW - 60 * HOUR$3],
+			[
+				"sample",
+				NOW - 59 * HOUR$3,
+				NOW - 56 * HOUR$3,
+				"started"
+			],
+			[
+				"end",
+				NOW - 55 * HOUR$3,
+				"completed"
+			]
+		]
+	}];
+	if (scenario === "live" || scenario === "lost") rows.push({
+		attempt: idOf(182),
+		run: idOf(183),
+		plan: ["offline-maps", "Offline maps"],
+		slice: ["Aa", "Cache the walking route"],
+		role: "implementation",
+		execution: "reporter",
+		events: [["start", NOW - 26 * MINUTE$10], [
+			"sample",
+			NOW - 25 * MINUTE$10,
+			NOW - 6 * SECOND$1,
+			"started"
+		]]
+	});
+	const records = currentHistory(packHistory(rows, scenario === "sleep" ? {
+		missing: 2,
+		rejected: 1,
+		omittedGroups: 18,
+		omittedEvents: 42
+	} : {
+		missing: 0,
+		rejected: 0,
+		omittedGroups: 0,
+		omittedEvents: 0
+	}), now);
+	return {
+		now,
+		records,
+		scope: {
+			scope: ATLAS_HISTORY,
+			revision: "db733ed5-cfa2-4cc6-aad7-a2bb77d3632e",
+			readAt: NOW,
+			expiresAt: NOW + HISTORY_AGE,
+			evidenceOffset: 0,
+			project: ATLAS,
+			source: "Desktop",
+			refresh: scenario === "live" ? "ok" : "stale",
+			coverage: records.coverage
+		}
+	};
+}
+function buildReceiverDemo$1(scenario, reader) {
 	const live = scenario === "live" || scenario === "lost";
-	const projects = scenario === "off" ? [] : [project(177, "Atlas", live, [task("offline-maps/4", "Implementation", "Desktop", 26), task("offline-maps/4", "Review", "Laptop", 8)], reader), project(178, "Mosaic", live, [task("color-tools/3", "Implementation", "Laptop", 18), task(null, "Planning", "Desktop", 6)], reader)];
+	const projects = scenario === "off" ? [] : [project(177, "Atlas", live, [task("offline-maps/Aa", "Implementation", "Desktop", 26), task("offline-maps/Aa", "Review", "Laptop", 8)], reader), project(178, "Mosaic", live, [task("color-tools/3", "Implementation", "Laptop", 18), task(null, "Planning", "Desktop", 6)], reader)];
 	return {
 		now: NOW,
+		documents: [],
+		stale: [],
+		sections: [...projects.map((data) => ({
+			name: `project:${data.id}`,
+			data
+		})), {
+			name: "overview",
+			data: overviewOf(projects)
+		}]
+	};
+}
+function phoneStudyReceiver({ sections, now }, reader) {
+	const inbox = sections.find((section) => section.name === "inbox");
+	const paused = new Set(inbox?.data.questions.filter((question) => question.state === "open").map((question) => question.sliceRef));
+	const projects = sections.flatMap(({ data }) => {
+		if (!("state" in data) || data.state !== "available") return [];
+		const source = data.name === "Grove" ? MACHINES[1] : MACHINES[0];
+		const tasks = data.tasks.filter((task) => isRunning(task) && !paused.has(task.sliceRef)).map(({ id, role, sliceRef, startedAt, quietSince }) => ({
+			...task(sliceRef, role, source, 0),
+			id,
+			startedAt,
+			quietSince,
+			reportedAt: (/* @__PURE__ */ new Date(now - SECOND$1)).toISOString(),
+			expiresAt: now + MINUTE$10
+		}));
+		const { section } = demoProject({
+			number: 0,
+			name: data.name,
+			now,
+			plans: []
+		}, reader);
+		return [{
+			...section,
+			id: data.id,
+			progress: null,
+			tasks,
+			activeCount: {
+				coverage: "complete",
+				verified: tasks.length
+			},
+			sharing: {
+				localOnly: false,
+				receiver: null,
+				waits: [],
+				activityCoverage: "complete",
+				sources: [{
+					name: source,
+					status: "current",
+					lastContact: now,
+					lastRead: now - SECOND$1,
+					expiresAt: now + MINUTE$10
+				}]
+			}
+		}];
+	});
+	return {
+		now,
 		documents: [],
 		stale: [],
 		sections: [...projects.map((data) => ({
@@ -1229,7 +1379,7 @@ function project(number, name, live, tasks, reader) {
 function task(sliceRef, role, machine, minutes) {
 	const read = NOW - 6 * SECOND$1;
 	return {
-		id: `demo-receiver-${machine}-${role}`,
+		id: sliceRef === "offline-maps/Aa" && machine === "Desktop" && role === "Implementation" ? DESKTOP_GRANT + ":" + idOf(182) : `demo-receiver-${machine}-${role}`,
 		title: sliceRef ?? "Plan the next release",
 		sliceRef,
 		role,
@@ -1256,6 +1406,54 @@ function task(sliceRef, role, machine, minutes) {
 	};
 }
 function receiverDemoWorkspace(scenario, now) {
+	if (scenario === "phone") {
+		const questions = phoneStudyQuestions(now);
+		const snapshots = [{
+			project: idOf(161),
+			source: MACHINES[0],
+			rows: questions.filter((row) => row.ref !== "search/3")
+		}, {
+			project: idOf(162),
+			source: MACHINES[1],
+			rows: questions.filter((row) => row.ref === "search/3")
+		}].map(({ project, source, rows }) => {
+			const questions = rows.map(({ number, text, askedAt, ref }) => {
+				const [plan, slice] = ref.split("/");
+				return {
+					id: idOf(number),
+					text,
+					askedAt,
+					deadline: null,
+					...plan && slice ? {
+						plan,
+						slice
+					} : {}
+				};
+			});
+			return {
+				kind: "questions",
+				project,
+				source,
+				questions,
+				lastRead: now,
+				refresh: "ok",
+				expiresAt: snapshotDeadline({
+					kind: "questions",
+					questions,
+					readAt: now
+				}, now, now)
+			};
+		});
+		return workspaceView.parse({
+			now,
+			snapshots,
+			availability: {
+				questions: "last-known",
+				plans: "unknown",
+				quota: "unknown"
+			}
+		});
+	}
 	if (scenario === "off") return workspaceView.parse({
 		now,
 		availability: {
@@ -1279,8 +1477,8 @@ function receiverDemoWorkspace(scenario, now) {
 			key,
 			state: "active",
 			slices: Array.from({ length: count }, (_, index) => ({
-				id: String(index + 1),
-				state: index < merged ? "merged" : index < merged + ongoing ? "in progress" : "proposed"
+				id: key === "offline-maps" && index === 3 ? "Aa" : String(index + 1),
+				state: index < merged ? "merged" : index < merged + ongoing ? "in progress" : index === count - 1 ? "authorized" : "proposed"
 			}))
 		}];
 		return {
@@ -1301,7 +1499,7 @@ function receiverDemoWorkspace(scenario, now) {
 		deadline: NOW + HOUR$3
 	}];
 	const snapshots = currentSnapshots([
-		plan(ATLAS, "offline-maps", 3, 2, 6, desktop, "Desktop"),
+		plan(ATLAS, "offline-maps", 3, 2, 7, desktop, "Desktop"),
 		plan(MOSAIC, "color-tools", 2, 1, 5, laptop, "Laptop"),
 		{
 			kind: "questions",
@@ -1417,6 +1615,9 @@ function buildDemo(scenario, reader) {
 			NO_DEVICES
 		]);
 	}
+}
+function buildReceiverDemo(scenario, reader) {
+	return scenario === "phone" ? phoneStudyReceiver(phoneDemo(false, reader), reader) : buildReceiverDemo$1(scenario, reader);
 }
 function phoneDemo(quiet, reader, combined = false) {
 	const now = PHONE_NOW;
@@ -4923,6 +5124,7 @@ var T3Sync = class {
 	#samples = /* @__PURE__ */ new Map();
 	#offsets = /* @__PURE__ */ new Map();
 	#health = /* @__PURE__ */ new Map();
+	#deferredRoots = /* @__PURE__ */ new Set();
 	#roots = /* @__PURE__ */ new Map();
 	#ready = false;
 	#offset = 0;
@@ -4952,6 +5154,7 @@ var T3Sync = class {
 				this.#set(id, []);
 				this.#offsets.delete(id);
 				this.#health.delete(id);
+				this.#deferredRoots.delete(id);
 			} else roots.set(id, before);
 		}
 		this.#roots = roots;
@@ -4981,6 +5184,7 @@ var T3Sync = class {
 				for (const id of this.#samples.keys()) this.#set(id, []);
 				this.#offsets.clear();
 				this.#health.clear();
+				this.#deferredRoots.clear();
 			}
 		}
 		return {
@@ -4992,16 +5196,20 @@ var T3Sync = class {
 	activity(id, now) {
 		if (!this.status().enabled) return {
 			sampleHealth: "disabled",
-			samples: []
+			samples: [],
+			deferred: false
 		};
 		const last = this.#health.get(id);
+		const deferred = this.#deferredRoots.has(id) || last?.deferred === true;
 		if (!last || last.at > now || now - last.at >= PERIOD * 2) return {
 			sampleHealth: "unread",
-			samples: []
+			samples: [],
+			deferred
 		};
 		return {
 			sampleHealth: last.ok ? "ok" : "failed",
-			samples: (this.#samples.get(id) ?? []).filter((sample) => sample.observedAt <= now && now - sample.observedAt < PERIOD * 2)
+			samples: (this.#samples.get(id) ?? []).filter((sample) => sample.observedAt <= now && now - sample.observedAt < PERIOD * 2),
+			deferred
 		};
 	}
 	close() {
@@ -5034,7 +5242,7 @@ var T3Sync = class {
 		const run = new AbortController();
 		this.#running = run;
 		const signal = AbortSignal.any([run.signal, AbortSignal.timeout(24e3)]);
-		this.#poll(signal).catch(() => false).then((success) => {
+		this.#poll(signal, run.signal).catch(() => false).then((success) => {
 			this.#running = void 0;
 			if (run.signal.aborted) {
 				this.#start();
@@ -5047,24 +5255,37 @@ var T3Sync = class {
 	#cancelled(signal) {
 		return signal.aborted || !this.status().enabled;
 	}
-	async #poll(signal) {
+	async #poll(signal, stopped) {
 		let success = true;
-		const selected = select([...this.#roots], ([id]) => this.#samples.get(id)?.[0]?.observedAt, this.#offset++, MAX_ROOTS);
+		const selected = new Map(select([...this.#roots], ([id]) => this.#samples.get(id)?.[0]?.observedAt, this.#offset++, MAX_ROOTS));
+		for (const id of this.#roots.keys()) if (!selected.has(id)) this.#deferredRoots.add(id);
 		for (const [id, target] of selected) {
-			if (this.#cancelled(signal)) return false;
+			if (this.#cancelled(signal)) {
+				if (!this.#cancelled(stopped)) {
+					for (const [skipped, root] of selected) if (this.#roots.get(skipped) === root) this.#deferredRoots.add(skipped);
+				}
+				return false;
+			}
+			selected.delete(id);
 			if (this.#roots.get(id) !== target) continue;
 			let complete = true;
 			try {
 				const rows = await listThreads(this.#cli, target, signal);
 				if (this.#roots.get(id) !== target) continue;
 				const before = new Map(this.#samples.get(id)?.map((sample) => [sample.sessionKey, sample]));
-				for (const row of rows) if (row.inactive) before.delete(row.key);
+				for (const { inactive, key, item } of rows) {
+					const prior = before.get(key);
+					if (inactive || prior && item.latestRunId && prior.attemptId !== t3AttemptId(item.threadId, item.latestRunId)) before.delete(key);
+				}
 				const offset = this.#offsets.get(id) ?? 0;
-				const candidates = select(rows.filter((row) => row.candidate), (row) => before.get(row.key)?.observedAt, offset, 4);
+				const eligible = rows.filter((row) => row.candidate);
+				const candidates = select(eligible, (row) => before.get(row.key)?.observedAt, offset, 4);
 				this.#offsets.set(id, offset + 1);
+				let attempted = 0;
 				for (const candidate of candidates) {
-					if (this.#cancelled(signal)) return false;
+					if (this.#cancelled(signal)) break;
 					if (this.#roots.get(id) !== target) break;
+					attempted++;
 					try {
 						const sample = await showThread(this.#cli, target, candidate, signal, this.#options.now);
 						if (sample) before.set(sample.sessionKey, sample);
@@ -5074,20 +5295,25 @@ var T3Sync = class {
 						if (this.#roots.get(id) === target) complete = false;
 					}
 				}
-				if (this.#cancelled(signal)) return false;
+				if (this.#cancelled(stopped)) return false;
 				if (this.#roots.get(id) !== target) continue;
 				const now = this.#options.now();
+				complete &&= !signal.aborted;
+				this.#deferredRoots.delete(id);
 				this.#health.set(id, {
 					at: now,
-					ok: complete
+					ok: complete,
+					deferred: attempted < eligible.length
 				});
 				this.#set(id, [...before.values()].filter((s) => now - s.observedAt < PERIOD * 2).sort((a, b) => a.observedAt - b.observedAt));
 			} catch {
-				if (this.#roots.get(id) === target && this.#enabled) {
+				if (this.#roots.get(id) === target && !this.#cancelled(stopped)) {
 					complete = false;
+					this.#deferredRoots.delete(id);
 					this.#health.set(id, {
 						at: this.#options.now(),
-						ok: false
+						ok: false,
+						deferred: false
 					});
 				}
 			}
@@ -5237,6 +5463,7 @@ var CombinedActivity = class {
 		this.#tick = tick;
 		if (allowed) this.forgetRevoked(allowed);
 		const fresh = sources.filter((source) => source.deadline > at);
+		const correlationIncomplete = fresh.some((source) => source.report.correlationIncomplete);
 		const rows = fresh.flatMap((source) => source.report.assignments.map((row) => ({
 			source,
 			row
@@ -5355,7 +5582,7 @@ var CombinedActivity = class {
 			});
 		}
 		for (const sample of samples) {
-			if (sample.boundOnly || claimed.has(sample)) continue;
+			if (sample.boundOnly || claimed.has(sample) || correlationIncomplete) continue;
 			const terminal = endings.get(sample.t3Key)?.filter((evidence) => matches(evidence, sample));
 			const [ended] = terminal ?? [];
 			if (!published.get(sample.t3Key)?.some((evidence) => owner(evidence) !== (ended && owner(ended)) && matches(evidence, sample)) && ended && terminal?.length === 1 && byAttempt.get(sample.t3Key)?.length === 1 && this.#published.has(owner(ended))) continue;
@@ -5367,6 +5594,7 @@ var CombinedActivity = class {
 				reference: { kind: "project" },
 				role: "session",
 				state: sample.state,
+				sampled: true,
 				machine: sample.machine,
 				observedAt: sample.observedAt,
 				startedAt: void 0,
@@ -5457,7 +5685,7 @@ function projectActivity(project, activity, combined, now, desktop) {
 				lastContact: authenticatedAt ?? null,
 				lastRead,
 				expiresAt,
-				status: current ? health(current.snapshot) === "current" ? "current" : "incomplete report" : off ? "sharing off" : "no report"
+				status: current ? health(current.snapshot) : off ? "sharing off" : "no report"
 			};
 		})
 	};
@@ -5548,9 +5776,9 @@ function taskOf(row, local, sliceTitle) {
 	return {
 		...local ?? {
 			id: row.source + ":" + row.key,
-			title: sliceTitle ?? reference ?? (role === "Session" ? "T3 session" : role),
+			title: sliceTitle ?? reference ?? (row.sampled ? "T3 session" : role),
 			role,
-			source: row.role === "session" ? "t3" : null,
+			source: row.sampled ? "t3" : null,
 			sliceRef: row.reference.kind === "slice" ? row.reference.key : null,
 			note: null,
 			noteAt: null,
@@ -5627,6 +5855,7 @@ var Snapshots = class {
 	#watcher;
 	#check;
 	#projects = /* @__PURE__ */ new Map();
+	#history = /* @__PURE__ */ new Map();
 	#burst = null;
 	#running = Promise.resolve();
 	#next = null;
@@ -5642,6 +5871,7 @@ var Snapshots = class {
 			now: options.now,
 			cli: options.cli,
 			changed: (id, samples) => {
+				if (!samples.length && this.#history.has(id) && !this.sync.status().enabled) this.#history.delete(id);
 				const held = this.#projects.get(id);
 				if (!held || this.#closed) return;
 				held.samples = samples;
@@ -5676,6 +5906,8 @@ var Snapshots = class {
 		const held = this.#projects.get(projectId);
 		const now = this.#options.now();
 		const activity = this.#sampledActivity(projectId, held, now);
+		const project = held?.live && this.#currentProject(held.live, held, activity.samples);
+		const nativeTurns = new Map(project?.tasks?.flatMap((task) => task.source?.endsWith("-hook") && isRunning(task) && task.reportedAt !== null ? [[task.id, Date.parse(task.reportedAt)]] : []) ?? []);
 		return readLocalActivity({
 			projectId,
 			grantId,
@@ -5685,7 +5917,53 @@ var Snapshots = class {
 			checkouts: activity.samples.map((sample) => sample.checkout),
 			discoveryComplete: held?.discoveryComplete === true && !activity.uncovered,
 			samples: activity.samples,
-			sampleHealth: activity.sampleHealth
+			sampleHealth: activity.sampleHealth,
+			nativeTurns
+		});
+	}
+	sampleHistory(targets) {
+		const eligible = new Map(targets.map((target) => [target.project, target.scope]));
+		for (const [project, memory] of this.#history) if (eligible.get(project) !== memory.scope) this.#history.delete(project);
+		const now = this.#options.now();
+		for (const { project, scope, ready } of targets) {
+			const held = this.#projects.get(project);
+			if (!held?.target) {
+				this.#history.delete(project);
+				continue;
+			}
+			const activity = this.#sampledActivity(project, held, now);
+			if (activity.sampleHealth === "disabled") {
+				this.#history.delete(project);
+				continue;
+			}
+			const current = this.#history.get(project);
+			if (!current && !ready) continue;
+			const memory = current ?? {
+				scope,
+				samples: new HistorySamples()
+			};
+			this.#history.set(project, memory);
+			memory.samples.observe(activity.samples, now, activity.uncovered || activity.sampleHealth !== "ok");
+		}
+	}
+	localHistory(project, scope, key, signal) {
+		const now = this.#options.now();
+		const held = this.#projects.get(project)?.stored;
+		const memory = this.#history.get(project);
+		const enabled = this.sync.status().enabled;
+		return readLocalHistory({
+			store: storeFolder(this.#options.home),
+			project,
+			key,
+			now,
+			signal,
+			...held?.state === "available" && { titles: held },
+			...enabled && { samples: memory?.scope === scope ? memory.samples.read(now) : {
+				samples: [],
+				missing: 1,
+				omittedGroups: 0,
+				omittedEvents: 0
+			} }
 		});
 	}
 	#sampledActivity(id, held, now) {
@@ -5693,7 +5971,7 @@ var Snapshots = class {
 		const samples = (held?.accepted ?? []).filter((old) => old.observedAt <= now && now - old.observedAt < 6e4 && raw.samples.some((sample) => sameRun(old, sample)));
 		return {
 			samples,
-			uncovered: raw.samples.some((sample) => !samples.some((old) => sameRun(old, sample))),
+			uncovered: raw.deferred || raw.samples.some((sample) => !samples.some((old) => sameRun(old, sample))),
 			sampleHealth: raw.sampleHealth
 		};
 	}
@@ -5724,9 +6002,9 @@ var Snapshots = class {
 		const { sections, now } = this.#options;
 		const name = `project:${id}`;
 		const before = sections.get(name);
-		const { uncovered, samples } = this.#sampledActivity(id, held, now());
+		const { uncovered, samples, sampleHealth } = this.#sampledActivity(id, held, now());
 		let data = this.#currentProject(held.live, held, samples);
-		if (data.state === "available" && uncovered) data = {
+		if (data.state === "available" && (uncovered || sampleHealth === "failed" || sampleHealth === "unread")) data = {
 			...data,
 			activeCount: {
 				...data.activeCount,
@@ -6122,6 +6400,12 @@ function openDataCore({ home, build, version, runId = randomUUID(), workerFile =
 		isDemo: false,
 		sync: snapshots.sync,
 		activityReport: (project, grant, key) => snapshots.localActivity(project, grant, key).report,
+		history: {
+			sampleHistory: (targets) => {
+				snapshots.sampleHistory(targets);
+			},
+			localHistory: (project, scope, key, signal) => snapshots.localHistory(project, scope, key, signal)
+		},
 		followMachines: (machines) => {
 			snapshots.followMachines(machines);
 		},
@@ -7329,22 +7613,52 @@ function addReceiverDemo(server, scenario, context) {
 	});
 	server.get("/demo", { config: { access: "page" } }, async (_request, reply) => reply.redirect(`/#${TICKET_NAME}=${context.sessions.createTicket()}`));
 	server.addHook("preHandler", (request, _reply, done) => {
-		if (offline && (request.routeOptions.url === "/api/receiver/workspace" || request.routeOptions.url === "/api/events")) done(new Problem(503, "receiver-unreachable", "The demo receiver is unreachable."));
+		if (offline && (request.routeOptions.url === "/api/receiver/workspace" || request.routeOptions.url === "/api/receiver/history/v1" || request.routeOptions.url === "/api/events")) done(new Problem(503, "receiver-unreachable", "The demo receiver is unreachable."));
 		else done();
 	});
-	addRoutes(server, [...events.routes, route({
-		method: "GET",
-		path: WORKSPACE_PATH,
-		body: noBody,
-		handle: ({ session }) => {
-			if (session.deviceId === void 0 || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
-			if (scenario === "lost") loss ??= setTimeout(() => {
-				offline = true;
-				events.disconnect();
-			}, LOSS_DELAY).unref();
-			return receiverDemoWorkspace(scenario, context.data.now());
-		}
-	})]);
+	function checkedHistory(session) {
+		if (session.deviceId === void 0 || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
+		return receiverDemoHistory(scenario, context.data.now());
+	}
+	addRoutes(server, [
+		...events.routes,
+		route({
+			method: "GET",
+			path: WORKSPACE_PATH,
+			body: noBody,
+			handle: ({ session }) => {
+				if (session.deviceId === void 0 || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
+				if (scenario === "lost") loss ??= setTimeout(() => {
+					offline = true;
+					events.disconnect();
+				}, LOSS_DELAY).unref();
+				return receiverDemoWorkspace(scenario, context.data.now());
+			}
+		}),
+		route({
+			method: "GET",
+			path: HISTORY_PATH,
+			body: noBody,
+			handle: ({ session, request }) => {
+				const copy = checkedHistory(session);
+				const sources = request.headers.accept === "application/vnd.upshot.timeline-index+json" ? receiverDemoHistorySources(scenario, copy) : void 0;
+				return {
+					now: context.data.now(),
+					scopes: copy ? [copy.scope] : [],
+					sources
+				};
+			}
+		}),
+		route({
+			method: "POST",
+			path: HISTORY_PATH,
+			body: historySelection,
+			handle: ({ session, body }) => {
+				const copy = checkedHistory(session);
+				return copy?.scope.scope === body.scope && copy.scope.revision === body.revision ? copy : null;
+			}
+		})
+	]);
 }
 
 // server/listener/index.ts

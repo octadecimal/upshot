@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { buildDashboardSnapshot, runDashboard, runSliceBrowser } from "../../../dist/cli.mjs";
+import packageManifest from "../../../package.json" with { type: "json" };
 
 const fixture = join(import.meta.dirname, "../../../tests/fixtures");
 const now = Date.parse("2026-12-19T12:00:00Z");
@@ -52,6 +53,8 @@ test("installed dashboard snapshots and diagnostics match Slice 19 on every fixt
     views,
     errors,
   }, null, 2) + "\n";
-  const expected = readFileSync(join(fixture, "dashboard-slice-19.json"), "utf8").replaceAll("\r\n", "\n");
+  const expected = readFileSync(join(fixture, "dashboard-slice-19.json"), "utf8")
+    .replaceAll("\r\n", "\n")
+    .replaceAll(/(?<="upshotVersion": ")[^"]+/g, packageManifest.version);
   assert.equal(actual, expected);
 });

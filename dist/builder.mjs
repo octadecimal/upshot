@@ -1,12 +1,13 @@
 import { C as number, D as string, E as strictObject, N as uuid, b as literal, g as discriminatedUnion, h as custom, j as unknown, k as tuple, l as datetime, m as boolean, p as array, u as _enum, w as object } from "./zod.mjs";
-import { An as graphSchema, B as checkPlanDocs, Bn as worktreeSchema, Et as capacityEvidence$1, G as sampleHealthSchema, H as sliceFields, In as sliceReportSchema, Jn as planContentSchema, L as sliceViewCode, Ln as sliceSchema, Nn as planSchema, Pn as projectSectionSchema, Qn as planStateSchema, Qt as quotaWindowSchema, R as loadPlans, Rn as sourcesSchema, U as activityPlanSchema, V as parsePlans, W as activityReportSchema, Yt as quotaPoolSchema, Z as PROFILES, Zn as planSliceSchema, Zt as quotaSectionSchema, at as parseRoutingPreferences, cr as timeSchema, er as countSchema, fr as buildInfoSchema, ht as claudeRoutingEvidence, ir as planNameSchema, it as mergeRoutingPreferences, jn as milestoneSchema, mt as antigravityRoutingEvidence, nr as hashSchema, nt as PROJECT_PREFERENCES_FILE, qn as plainText, tr as executionEnvironmentSchema, vt as codexCapacity, wt as openLearningStore, z as statusSlices, zn as taskSchema$1 } from "./library.mjs";
+import { Ar as buildInfoSchema, B as checkPlanDocs, Dt as openLearningStore, Er as timeSchema, G as activitySliceRef, H as sliceFields, J as sampleHealthSchema, Jn as graphSchema, L as sliceViewCode, Qn as projectSectionSchema, Qt as quotaPoolSchema, R as loadPlans, Sr as planNameSchema, U as activityPlanSchema, V as parsePlans, W as activityReportSchema, Yn as milestoneSchema, Zn as planSchema, _t as antigravityRoutingEvidence, at as PROJECT_PREFERENCES_FILE, br as hashSchema, ct as parseRoutingPreferences, dr as plainText, en as quotaSectionSchema, er as sliceReportSchema, et as PROFILES, fr as planContentSchema, gr as planStateSchema, hr as planSliceSchema, ir as worktreeSchema, kt as capacityEvidence$1, nr as sourcesSchema, rr as taskSchema$1, st as mergeRoutingPreferences, tn as quotaWindowSchema, tr as sliceSchema, vn as HISTORY_AGE, vr as countSchema, vt as claudeRoutingEvidence, wn as historyEvidence, xt as codexCapacity, yr as executionEnvironmentSchema, z as statusSlices } from "./library.mjs";
 import { i as runGitText, t as gitRegistrationRoot } from "./programs.mjs";
 import { A as prSetKey, B as resolveRemoteCommit, F as loadProjectPlans, H as safePlanSource, I as readDefaultPlanTexts, L as resolveCommit, M as COMMIT_OID, N as inspectLocalGitRoot, O as parseAuthorizedOnUtc, P as isLocalPath, R as resolveDefaultRef, V as revListCounts, j as readPlanHistory, z as resolveDisabledFilterConfigArgs } from "./machines.mjs";
 import { a as Ir } from "./vendor.mjs";
 import { homedir } from "node:os";
-import fs, { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import fs, { constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, normalize, posix, relative, resolve, sep } from "node:path";
 import { setTimeout } from "node:timers/promises";
+import { lstat, open, opendir } from "node:fs/promises";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
@@ -1824,7 +1825,7 @@ function setClaudeActivityHook(store, enabled, env = process.env, options = {}) 
 const runIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const filePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/;
 const tokenPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
-const sliceRefPattern = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+const sliceRefPattern = activitySliceRef;
 const t3AttemptPattern = /^t3-[a-f0-9]{24}$/;
 const ASSIGNMENT_FRESH_MS = 36e5;
 const sha256Pattern$1 = /^[a-f0-9]{64}$/;
@@ -2037,7 +2038,10 @@ function readRun(path, projectId, runId, now) {
 	const stat = lstatSync(path, { throwIfNoEntry: false });
 	if (!stat) return void 0;
 	if (process.platform !== "win32" && (stat.mode & 63) !== 0) throw new Error("Unsafe dashboard observation file.");
-	const input = recordSchema.safeParse(readLocalJson(path)).data;
+	return parseRun(readLocalJson(path), projectId, runId, now);
+}
+function parseRun(raw, projectId, runId, now) {
+	const input = recordSchema.safeParse(raw).data;
 	const records = arraySchema.safeParse(input?.["assignments"]).data;
 	if (input?.["version"] !== 1 || input["projectId"] !== projectId || input["runId"] !== runId || !isTime(input["observedAt"], now) || !records) throw new Error("Invalid stored dashboard observation.");
 	const { observedAt } = input;
@@ -2286,6 +2290,100 @@ function readObservationRuns(store, projectId, now) {
 	return {
 		runs,
 		assignmentsReadFailed
+	};
+}
+const HISTORY_DIRECTORY_LIMIT = 16384;
+const HISTORY_RUN_LIMIT = 1024;
+const HISTORY_STAT_BATCH = 32;
+const HISTORY_READ_BYTES = 4194304;
+const HISTORY_FILE_BYTES = 524288;
+async function readHistoryRuns(store, projectId, now, signal) {
+	const runs = [];
+	let missing = 0;
+	let rejected = 0;
+	let bytes = 0;
+	const path = projectDirectory(store, projectId);
+	if (path === null) {
+		for (const parent of [
+			store,
+			join(store, "observations"),
+			join(store, "observations", projectId)
+		]) {
+			if (!lstatSync(parent, { throwIfNoEntry: false })) return {
+				runs,
+				missing,
+				rejected
+			};
+			if (!privateDirectory(parent)) throw new Error("Unsafe local history directory.");
+		}
+		throw new Error("Local history directory changed during the read.");
+	}
+	const dir = await opendir(path);
+	const candidates = [];
+	const pending = [];
+	async function inspect(directory) {
+		signal.throwIfAborted();
+		const inspected = await Promise.all(pending.splice(0).map(async (name) => ({
+			name,
+			info: await lstat(join(directory, name))
+		})));
+		for (const candidate of inspected) {
+			const { info } = candidate;
+			if (!info.isFile() || info.nlink !== 1 || process.platform !== "win32" && (info.mode & 63) !== 0) rejected++;
+			else candidates.push(candidate);
+		}
+	}
+	let entries = 0;
+	for await (const entry of dir) {
+		signal.throwIfAborted();
+		if (++entries > HISTORY_DIRECTORY_LIMIT) {
+			missing++;
+			break;
+		}
+		if (!filePattern.test(entry.name)) continue;
+		pending.push(entry.name);
+		if (pending.length === HISTORY_STAT_BATCH) await inspect(path);
+	}
+	if (pending.length) await inspect(path);
+	candidates.sort((a, b) => b.info.mtimeMs - a.info.mtimeMs || a.name.localeCompare(b.name));
+	let reads = 0;
+	for (const { name, info: before } of candidates) {
+		signal.throwIfAborted();
+		if (before.size > HISTORY_FILE_BYTES) {
+			missing++;
+			continue;
+		}
+		if (reads >= HISTORY_RUN_LIMIT || bytes + before.size + 1 > HISTORY_READ_BYTES) {
+			missing++;
+			continue;
+		}
+		reads++;
+		const file = join(path, name);
+		const handle = await open(file, constants.O_RDONLY | (process.platform === "win32" ? 0 : constants.O_NOFOLLOW));
+		try {
+			const stat = await handle.stat();
+			if (stat.dev !== before.dev || stat.ino !== before.ino || !stat.isFile() || stat.nlink !== 1 || process.platform !== "win32" && (stat.mode & 63) !== 0) {
+				rejected++;
+				continue;
+			}
+			const buffer = Buffer.alloc(before.size + 1);
+			const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+			bytes += buffer.length;
+			if (bytesRead !== before.size) throw new Error("Local observation changed during the history read.");
+			try {
+				const raw = JSON.parse(buffer.toString("utf8", 0, bytesRead));
+				runs.push(parseRun(raw, projectId, name.slice(0, -5), now));
+			} catch {
+				rejected++;
+			}
+		} finally {
+			await handle.close();
+		}
+	}
+	return {
+		runs,
+		missing,
+		rejected
 	};
 }
 function readProject$1(store, projectId, now) {
@@ -5639,14 +5737,14 @@ function scopeOf({ sliceRef, kind, planKey }) {
 	};
 	return { kind: "project" };
 }
-function assignmentOf(key, run, record, reset, now) {
+function assignmentOf(key, run, record, reset, now, nativeTurn) {
 	const { id, attemptId, observedAt, firstObservedAt, startedAt, state } = record;
-	if (record.kind === "session") return void 0;
 	const age = now - observedAt;
+	if (record.kind === "session" && (!nativeTurn || !record.source?.endsWith("-hook") || state !== "started" || age >= 36e5)) return void 0;
 	if (age >= 36e5 + BINDING_AFTER_EXPIRY_MS) return void 0;
 	const assignmentKey = activityKey(key, "assignment", run, id, attemptId);
 	const t3Key = record.t3AttemptId === void 0 ? void 0 : activityKey(key, "t3-attempt", record.t3AttemptId);
-	const execution = record.executionEnvironment === void 0 ? { source: "unknown" } : {
+	const execution = record.kind === "session" ? { source: "reporter" } : record.executionEnvironment === void 0 ? { source: "unknown" } : {
 		source: "environment",
 		key: activityKey(key, "environment", record.executionEnvironment)
 	};
@@ -5668,7 +5766,7 @@ function assignmentOf(key, run, record, reset, now) {
 	const retired = reset !== void 0 && firstObservedAt <= reset;
 	if (state !== "reserved" && state !== "pending" && state !== "started") return void 0;
 	const reference = scopeOf(record);
-	const role = record.kind === "plan" ? "planning" : record.kind === "review" ? "review" : "implementation";
+	const role = record.kind === "session" ? "session" : record.kind === "plan" ? "planning" : record.kind === "review" ? "review" : "implementation";
 	if (!retired && age < 36e5) return {
 		kind: "current",
 		...match,
@@ -5732,7 +5830,7 @@ function readLocalActivity(input) {
 		}
 		for (const record of run.assignments) {
 			const reset = record.sliceRef === void 0 ? void 0 : resets.get(record.sliceRef);
-			const row = assignmentOf(key, run.runId, record, reset, now);
+			const row = assignmentOf(key, run.runId, record, reset, now, input.nativeTurns?.get(record.id) === record.observedAt);
 			if (row) {
 				assignments.push(row);
 				ids.set(row.assignmentKey, record.id);
@@ -5768,7 +5866,7 @@ function readLocalActivity(input) {
 	}
 	return {
 		report: activityReportSchema.parse({
-			version: 1,
+			version: 2,
 			grantId,
 			assignments,
 			transitions,
@@ -6123,6 +6221,369 @@ function verifySampleCheckouts({ home, id, root, samples, display, cached, deadl
 	return accepted;
 }
 
+// server/builder/history-samples.ts
+const MAX_GROUPS = 1024;
+const MAX_SPANS = 32;
+var HistorySamples = class {
+	#groups = /* @__PURE__ */ new Map();
+	#lostGroups = 0;
+	#lostEvents = 0;
+	#lastLoss = 0;
+	#uncheckedAt;
+	observe(samples, now, missing) {
+		this.#prune(now);
+		if (missing || this.#uncheckedAt === void 0) this.#uncheckedAt = now;
+		const present = /* @__PURE__ */ new Set();
+		for (const sample of samples) {
+			const { attemptId, sessionKey, checkout, observedAt, state, executionEnvironment, crossEnvironmentParent } = sample;
+			if (observedAt > now || now - observedAt >= 6e4) continue;
+			const key = JSON.stringify([
+				attemptId,
+				sessionKey,
+				checkout,
+				executionEnvironment,
+				crossEnvironmentParent
+			]);
+			present.add(key);
+			const prior = this.#groups.get(key);
+			const last = prior?.spans.at(-1);
+			if (last && observedAt <= last[2]) continue;
+			const group = prior ?? {
+				sample,
+				spans: [],
+				continuous: false
+			};
+			if (prior?.continuous && last?.[3] === state && observedAt - last[2] < 6e4) last[2] = observedAt;
+			else group.spans.push([
+				"sample",
+				observedAt,
+				observedAt,
+				state
+			]);
+			group.continuous = !missing;
+			group.sample = sample;
+			const removed = group.spans.length > MAX_SPANS ? group.spans.shift() : void 0;
+			if (removed) this.#omit(0, 1, removed[2]);
+			this.#groups.set(key, group);
+		}
+		for (const [key, group] of this.#groups) if (!present.has(key) || missing) group.continuous = false;
+		if (this.#groups.size > MAX_GROUPS) {
+			const oldest = [...this.#groups].sort(([, a], [, b]) => a.sample.observedAt - b.sample.observedAt);
+			for (const [key, group] of oldest.slice(0, this.#groups.size - MAX_GROUPS)) {
+				this.#omit(1, group.spans.length, group.sample.observedAt);
+				this.#groups.delete(key);
+			}
+		}
+	}
+	#omit(groups, events, at) {
+		this.#lostGroups += groups;
+		this.#lostEvents += events;
+		this.#lastLoss = Math.max(this.#lastLoss, at);
+	}
+	#prune(now) {
+		const cutoff = now - HISTORY_AGE;
+		for (const [key, group] of this.#groups) {
+			group.spans = group.spans.filter((span) => span[2] > cutoff);
+			if (!group.spans.length) this.#groups.delete(key);
+		}
+		if (this.#lastLoss <= cutoff) this.#lostGroups = this.#lostEvents = this.#lastLoss = 0;
+	}
+	read(now) {
+		this.#prune(now);
+		return {
+			samples: [...this.#groups.values()].map((row) => ({
+				...row,
+				spans: row.spans.map(([kind, first, last, state]) => [
+					kind,
+					first,
+					last,
+					state
+				])
+			})),
+			missing: Number(this.#uncheckedAt !== void 0 && now - this.#uncheckedAt < 2592e5),
+			omittedGroups: this.#lostGroups,
+			omittedEvents: this.#lostEvents
+		};
+	}
+};
+
+// server/builder/recorded-history.ts
+function plainTitle(title) {
+	const text = title?.replace(/\p{C}/gu, " ").trim().slice(0, 160).toWellFormed().trimEnd();
+	return text === "" ? null : text ?? null;
+}
+function titleLookup(titles) {
+	const plans = new Map(titles?.plans.map((plan) => [plan.name, plainTitle(plan.title)]));
+	const slices = new Map(titles?.slices.map((slice) => [slice.ref, plainTitle(slice.title)]));
+	return (plan, ref) => {
+		const [planKey, sliceKey] = ref?.split("/") ?? [plan];
+		return {
+			plan: planKey ? [planKey, plans.get(`${planKey}.md`) ?? null] : null,
+			slice: planKey && sliceKey && ref ? [sliceKey, slices.get(ref) ?? null] : null
+		};
+	};
+}
+function endState(state) {
+	return state === "completed" || state === "cancelled" || state === "failed" ? state : void 0;
+}
+function assignmentEvents(record, before, cutoff) {
+	const events = [];
+	const { queuedAt, startedAt, endedAt, observedAt, state } = record;
+	const eligible = (at) => at !== void 0 && at <= observedAt && at <= before && at > cutoff;
+	if (eligible(queuedAt) && queuedAt <= (startedAt ?? 1e400)) events.push([
+		"transition",
+		queuedAt,
+		"queued"
+	]);
+	if (eligible(startedAt) && startedAt <= (endedAt ?? 1e400)) events.push(["start", startedAt]);
+	if ((state === "started" || state === "pending") && eligible(observedAt)) events.push([
+		"sample",
+		observedAt,
+		observedAt,
+		state
+	]);
+	const end = endState(state);
+	if (end && eligible(endedAt) && endedAt >= (startedAt ?? 0)) events.push([
+		"end",
+		endedAt,
+		end
+	]);
+	return events;
+}
+function coordinatorReports(runs) {
+	const bySlice = /* @__PURE__ */ new Map();
+	for (const run of runs) for (const [ref, reports] of Map.groupBy(run.reports, (row) => row.sliceRef)) {
+		const events = reports.toSorted((a, b) => a.at - b.at);
+		const entry = {
+			run: run.runId,
+			events,
+			first: events[0]?.at ?? 0
+		};
+		const groups = bySlice.get(ref);
+		if (groups) groups.push(entry);
+		else bySlice.set(ref, [entry]);
+	}
+	return [...bySlice].flatMap(([ref, groups]) => {
+		groups.sort((a, b) => a.first - b.first || a.run.localeCompare(b.run));
+		return groups.map(({ run, events }, i) => ({
+			ref,
+			run,
+			events: events.filter((event) => event.at < (groups[i + 1]?.first ?? 1e400))
+		}));
+	});
+}
+function withinAttempt(candidate, at) {
+	return at >= candidate.record.firstObservedAt && at <= candidate.before;
+}
+function checkoutOf(record, project) {
+	return record.worktreeKey ?? project;
+}
+function matchesT3Hints(record, sessionKey, checkout) {
+	return (record.sessionKey === void 0 || record.sessionKey === sessionKey) && (record.worktreeKey === void 0 || record.worktreeKey === checkout);
+}
+async function readLocalHistory({ store, project, key, now, titles, samples, signal }) {
+	const input = await readHistoryRuns(store, project, now, signal);
+	signal.throwIfAborted();
+	let { rejected, missing } = input;
+	missing += samples?.missing ?? 0;
+	let omittedEvents = samples?.omittedEvents ?? 0;
+	let omittedGroups = samples?.omittedGroups ?? 0;
+	const cutoff = now - HISTORY_AGE;
+	const reference = titleLookup(titles);
+	const evidence = [];
+	const config = readHooksConfig(store);
+	const hooks = new Set(HOOK_HARNESSES.filter((harness) => {
+		const { key, envVar } = HOOK_HARNESS_CONFIG[harness];
+		const override = process.env[envVar];
+		return override !== "0" && (override === "1" || config[key]);
+	}).map((harness) => `${harness}-hook`));
+	const reports = coordinatorReports(input.runs);
+	const resets = /* @__PURE__ */ new Map();
+	const seen = /* @__PURE__ */ new Map();
+	function add(row) {
+		if (!row.events.length) return;
+		row.events = [...new Map(row.events.map((event) => [JSON.stringify(event), event])).values()];
+		if (row.events.length > 1024) {
+			omittedGroups++;
+			omittedEvents += row.events.length;
+			return;
+		}
+		if (!historyEvidence.safeParse(row).success) {
+			rejected++;
+			return;
+		}
+		const prior = seen.get(row.attempt);
+		if (prior) {
+			if (prior.role !== row.role || prior.execution !== row.execution || JSON.stringify(prior.slice) !== JSON.stringify(row.slice) || JSON.stringify(prior.plan) !== JSON.stringify(row.plan)) {
+				rejected++;
+				return;
+			}
+			const unique = new Map([...prior.events, ...row.events].map((event) => [JSON.stringify(event), event]));
+			if (unique.size <= 1024) prior.events = [...unique.values()];
+			else omittedEvents += unique.size - prior.events.length;
+			return;
+		}
+		seen.set(row.attempt, row);
+		evidence.push(row);
+	}
+	for (const { ref, run, events } of reports) {
+		const boundaries = events.filter((row) => row.state === "reset").map((row) => row.at);
+		if (boundaries.length) resets.set(ref, [...resets.get(ref) ?? [], ...boundaries]);
+		const transitions = events.filter((row) => row.at > cutoff).map(({ at, state }) => [
+			"transition",
+			at,
+			state
+		]);
+		add({
+			...reference(void 0, ref),
+			attempt: activityKey(key, "history-transition", run, ref),
+			run: activityKey(key, "coordinator-run", run),
+			role: "coordinator",
+			execution: "unknown",
+			events: transitions
+		});
+	}
+	const candidates = /* @__PURE__ */ new Map();
+	const records = [];
+	const nativeTurns = /* @__PURE__ */ new Map();
+	for (const run of input.runs.toSorted((a, b) => a.runId.localeCompare(b.runId))) {
+		const runKey = activityKey(key, "coordinator-run", run.runId);
+		for (const record of run.assignments) {
+			const { kind, source, id, attemptId, sessionKey, t3AttemptId, executionEnvironment, sliceRef, planKey } = record;
+			if (kind === "session" && (source === "t3" ? !sessionKey : !source || !hooks.has(source))) continue;
+			const reset = sliceRef === void 0 ? void 0 : resets.get(sliceRef)?.find((at) => at >= record.firstObservedAt);
+			const before = Math.min(reset ?? 1e400, endState(record.state) ? record.endedAt ?? record.observedAt : 1e400);
+			const execution = kind === "session" ? "reporter" : executionEnvironment === void 0 ? "unknown" : activityKey(key, "environment", executionEnvironment);
+			const attempt = source === "t3" ? activityKey(key, "t3-attempt", attemptId) : activityKey(key, "assignment", run.runId, id, attemptId);
+			const role = kind === "session" ? "session" : kind === "plan" ? "planning" : kind === "review" ? "review" : "implementation";
+			if (record.observedAt > cutoff && ((record.startedAt ?? 0) > record.observedAt || (record.endedAt ?? 0) > record.observedAt || (record.endedAt ?? 1e400) < (record.startedAt ?? 0))) rejected++;
+			const row = {
+				...reference(planKey, sliceRef),
+				attempt,
+				run: runKey,
+				role,
+				execution,
+				events: assignmentEvents(record, before, cutoff)
+			};
+			if (kind === "session" && source !== "t3" && sessionKey) {
+				const identity = JSON.stringify([
+					source,
+					sessionKey,
+					id,
+					attemptId,
+					checkoutOf(record, project)
+				]);
+				const prior = nativeTurns.get(identity);
+				if (prior) {
+					prior.events.push(...row.events);
+					continue;
+				}
+				nativeTurns.set(identity, row);
+			}
+			records.push(row);
+			const binding = kind === "session" && source === "t3" ? attemptId : t3AttemptId;
+			if (binding && before > cutoff) {
+				const candidate = {
+					record,
+					row,
+					before
+				};
+				const existing = candidates.get(binding);
+				if (existing) existing.push(candidate);
+				else candidates.set(binding, [candidate]);
+			}
+		}
+	}
+	const sampled = Map.groupBy(samples?.samples ?? [], (row) => row.sample.attemptId);
+	const joinedSessions = /* @__PURE__ */ new Set();
+	for (const group of candidates.values()) {
+		const sessions = group.filter((candidate) => candidate.record.source === "t3");
+		const [session] = sessions;
+		if (!session || sessions.length > 1) continue;
+		const checkout = checkoutOf(session.record, project);
+		const owners = group.filter((owner) => owner.record.kind !== "session" && matchesT3Hints(owner.record, session.record.sessionKey, checkout));
+		const [owner] = owners;
+		if (!owner || owners.length > 1) continue;
+		const environments = new Set(sampled.get(session.record.attemptId)?.filter(({ sample }) => !sample.crossEnvironmentParent && sample.sessionKey === session.record.sessionKey && sample.checkout === checkout).flatMap(({ sample }) => sample.executionEnvironment ?? []));
+		if (environments.size > 1 || environments.size > 0 && owner.record.executionEnvironment !== void 0 && !environments.has(owner.record.executionEnvironment)) continue;
+		const events = session.row.events.filter((event) => withinAttempt(owner, event[1]) && (event[0] !== "sample" || withinAttempt(owner, event[2])));
+		if (!events.length) continue;
+		joinedSessions.add(session.row);
+		if (events.length < session.row.events.length) missing++;
+		const hasStart = owner.row.events.some((event) => event[0] === "start");
+		const hasEnd = owner.row.events.some((event) => event[0] === "end");
+		owner.row.events.push(...events.filter((event) => !(event[0] === "start" && hasStart) && !(event[0] === "end" && hasEnd)));
+	}
+	for (const { sample, spans } of samples?.samples ?? []) {
+		const { attemptId, sessionKey, checkout, executionEnvironment, crossEnvironmentParent } = sample;
+		const execution = executionEnvironment === void 0 ? "reporter" : activityKey(key, "environment", executionEnvironment);
+		const possible = candidates.get(attemptId) ?? [];
+		const matches = possible.filter(({ record }) => {
+			if (!matchesT3Hints(record, sessionKey, checkout)) return false;
+			return record.kind === "session" ? !crossEnvironmentParent && checkoutOf(record, project) === checkout : record.executionEnvironment === void 0 || record.executionEnvironment === executionEnvironment;
+		});
+		const owned = matches.filter(({ record }) => record.kind !== "session");
+		const eligible = owned.length ? owned : matches;
+		if (eligible.length > 1 || crossEnvironmentParent && !owned.length) {
+			missing++;
+			continue;
+		}
+		const match = eligible[0];
+		if (match) {
+			const executions = new Set(sampled.get(attemptId)?.map((row) => row.sample.executionEnvironment));
+			if (!match.record.executionEnvironment && executions.size > 1) {
+				missing++;
+				continue;
+			}
+			const before = match.row.events.length;
+			const within = (at) => withinAttempt(match, at);
+			for (const [, first, last, state] of spans) if (within(first) && within(last)) match.row.events.push([
+				"sample",
+				first,
+				last,
+				state
+			]);
+			else {
+				if (within(first)) match.row.events.push([
+					"sample",
+					first,
+					first,
+					state
+				]);
+				if (last !== first && within(last)) match.row.events.push([
+					"sample",
+					last,
+					last,
+					state
+				]);
+				missing++;
+			}
+			if (before < match.row.events.length && match.row.execution === "unknown") match.row.execution = execution;
+		} else if (!possible.length) {
+			const attempt = activityKey(key, "t3-attempt", attemptId);
+			add({
+				attempt,
+				run: attempt,
+				plan: null,
+				slice: null,
+				role: "session",
+				execution,
+				events: [...spans]
+			});
+		} else missing++;
+	}
+	for (const row of records) if (!joinedSessions.has(row)) add(row);
+	return {
+		kind: "history",
+		readAt: now,
+		evidence,
+		missing,
+		rejected,
+		omittedEvents,
+		omittedGroups
+	};
+}
+
 // server/builder/index.ts
 const BUILD_INFO = {
 	upshotVersion: null,
@@ -6366,4 +6827,4 @@ function hasNoPlansFolder(path) {
 	}
 }
 
-export { listCapacity as $, MAX_WORKTREES as A, sanitizeMilestone as B, publishT3Sessions as C, buildDashboardInsights as D, t3SessionKey as E, runSliceBrowser as F, CODEX_HOOK_EVENTS as G, resolveHooksStatus as H, mergeAttempt as I, isUpshotCodexHookEntry as J, deregisterCodexHooks as K, publishObservation as L, parseWorktreePorcelainZ as M, buildSliceSnapshot as N, buildDashboardSnapshot as O, renderSliceBrowser as P, describePoolIdentity as Q, readObservations as R, runDashboard as S, t3AttemptId as T, setActivityHooks as U, readHooksConfig as V, setClaudeActivityHook as W, CAPACITY_PRUNE_AGE_MS as X, registerCodexHooks as Y, clearCapacity as Z, readPlan as _, replace as _t, readRegistrations as a, linkedWorktreeKey as at, validateUiPrefs as b, SAMPLE_FRESH_MS as c, readLocalJson as ct, messageSchema as d, formatValue as dt, mergeCapacityEvidence as et, questionSchema as f, takeLock as ft, versionKey as g, removeFile as gt, loadedPlansSchema as h, readLegacyServer as ht, isRegistered as i, canonicalPath as it, inspectProjectWorktrees as j, summarizeLearningOutcomes as k, SNAPSHOT_DEADLINE_MS as l, writePrivate as lt, workerDataSchema as m, openPrivateFolder as mt, readPlanSet as n, readPersistedCapacity as nt, storeFolder as o, openRegistry as ot, scanSchema as p, waitForLock as pt, inspectCodexHooks as q, pathCleaner as r, saveCapacity as rt, readLocalActivity as s, privateDirectory as st, answer as t, normalizePoolId as tt, builtProjectSchema as u, arraySchema as ut, DEFAULT_UI_PREFS as v, readBuildInfo$1 as vt, reconcileT3Observations as w, writeUiPrefs as x, readUiPrefs as y, sanitizeAttempt as z };
+export { clearCapacity as $, buildDashboardSnapshot as A, readObservations as B, writeUiPrefs as C, t3AttemptId as D, reconcileT3Observations as E, buildSliceSnapshot as F, setActivityHooks as G, sanitizeMilestone as H, renderSliceBrowser as I, deregisterCodexHooks as J, setClaudeActivityHook as K, runSliceBrowser as L, MAX_WORKTREES as M, inspectProjectWorktrees as N, t3SessionKey as O, parseWorktreePorcelainZ as P, CAPACITY_PRUNE_AGE_MS as Q, mergeAttempt as R, validateUiPrefs as S, publishT3Sessions as T, readHooksConfig as U, sanitizeAttempt as V, resolveHooksStatus as W, isUpshotCodexHookEntry as X, inspectCodexHooks as Y, registerCodexHooks as Z, loadedPlansSchema as _, readLegacyServer as _t, pathCleaner as a, saveCapacity as at, DEFAULT_UI_PREFS as b, readBuildInfo$1 as bt, storeFolder as c, openRegistry as ct, SNAPSHOT_DEADLINE_MS as d, writePrivate as dt, describePoolIdentity as et, builtProjectSchema as f, arraySchema as ft, workerDataSchema as g, openPrivateFolder as gt, scanSchema as h, waitForLock as ht, HistorySamples as i, readPersistedCapacity as it, summarizeLearningOutcomes as j, buildDashboardInsights as k, readLocalActivity as l, privateDirectory as lt, questionSchema as m, takeLock as mt, readPlanSet as n, mergeCapacityEvidence as nt, isRegistered as o, canonicalPath as ot, messageSchema as p, formatValue as pt, CODEX_HOOK_EVENTS as q, readLocalHistory as r, normalizePoolId as rt, readRegistrations as s, linkedWorktreeKey as st, answer as t, listCapacity as tt, SAMPLE_FRESH_MS as u, readLocalJson as ut, versionKey as v, removeFile as vt, runDashboard as w, readUiPrefs as x, readPlan as y, replace as yt, publishObservation as z };

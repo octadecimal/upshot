@@ -1,7 +1,7 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { C as config, S as uuid, _ as strictObject, a as datetime, b as union, c as boolean, d as json, f as lazy, g as record, h as object, i as require_jsx_runtime, l as discriminatedUnion, m as number, n as hookstate, o as _enum, p as literal, r as useHookstate, s as array, u as int, v as string, x as url, y as templateLiteral } from "./vendor.js";
+import { C as uuid, S as url, _ as strictObject, a as datetime, b as tuple, c as boolean, d as json, f as lazy, g as record, h as object, i as useHookstate, l as discriminatedUnion, m as number, n as require_jsx_runtime, o as _enum, p as literal, r as hookstate, s as array, u as int, v as string, w as config, x as union, y as templateLiteral } from "./vendor.js";
 import { r as require_react } from "./react-dom.js";
-import { c as useLocation, i as useSearchParams, l as useNavigate, t as Link } from "./router.js";
+import { a as useSearchParams, l as useLocation, n as Link, u as useNavigate } from "./router.js";
 // client/setup.ts
 config({ jitless: true });
 // client/page/index.ts
@@ -278,6 +278,37 @@ var summaryView = strictObject({
 	expiresAt: countSchema.nullable(),
 	plans: summaryPlans
 });
+function summaryPlanRows(summary) {
+	return {
+		plans: summary.map(({ key, state }) => ({
+			name: key,
+			title: key,
+			state,
+			startedAt: null,
+			completedAt: null
+		})),
+		slices: summary.flatMap(({ key, slices }) => slices.map(({ id, state }) => ({
+			id,
+			state,
+			ref: key + "/" + id,
+			title: key + "/" + id,
+			plan: key,
+			anchor: "",
+			authorizedOn: null,
+			merge: null,
+			gates: null,
+			dependsOn: [],
+			summary: "",
+			url: null,
+			prs: [],
+			ready: false,
+			authorizedAt: null,
+			startedAt: null,
+			mergedAt: null,
+			mergePr: null
+		})))
+	};
+}
 // shared/machines.ts
 var machineSettingsPath = "/api/settings/machines";
 var machineMode = _enum([
@@ -289,23 +320,23 @@ var machineLabel = string().trim().min(1).max(64).regex(/^[^\p{C}]+$/u);
 var machineOrigin = string().max(263).regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net:8443$/);
 var machineCode = string().regex(/^[\w-]{1,1024}$/);
 var machineConsent = "A guessed repository name can be checked against its fingerprint. Upshot shares this machine’s chosen name, the project fingerprint and opaque registration identifiers with the named receiver. Activity includes plan and slice references, roles, states and times, run correlation keys, read health and, if separately enabled, verified local T3 activity. The receiver’s operator, paired browsers and host administrators can see activity. Reports and short-lived completion evidence stay in memory.";
-var revision$2 = { revision: hashSchema };
+var revision$3 = { revision: hashSchema };
 var projectConsent = {
 	project: hashSchema,
 	fingerprint: hashSchema,
 	consentVersion: literal(1),
-	...revision$2
+	...revision$3
 };
 discriminatedUnion("action", [
 	strictObject({
 		action: literal("mode"),
 		mode: machineMode,
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("invite"),
 		label: machineLabel,
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("cancel"),
@@ -320,7 +351,7 @@ discriminatedUnion("action", [
 		code: machineCode,
 		identity: hashSchema,
 		label: machineLabel,
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("inspect-project"),
@@ -339,18 +370,18 @@ discriminatedUnion("action", [
 	strictObject({
 		action: literal("revoke"),
 		id: union([hashSchema, uuid()]),
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("summary-enable"),
 		grant: uuid(),
 		consentVersion: literal(1),
-		...revision$2
+		...revision$3
 	}),
 	strictObject({
 		action: literal("summary-revoke"),
 		grant: uuid(),
-		...revision$2
+		...revision$3
 	})
 ]);
 var invitationInfo = strictObject({
@@ -415,7 +446,7 @@ var machinePeer = strictObject({
 	grants: array(machineGrant)
 });
 var machineSettings = strictObject({
-	...revision$2,
+	...revision$3,
 	mode: machineMode,
 	label: machineLabel.nullable(),
 	identity: hashSchema,
@@ -787,14 +818,14 @@ var receiverSessionPath = "/api/receiver-admin/session";
 var receiverSignIn = signInSchema.extend({ run: uuid() }).strict();
 strictObject({ ticket: randomTextSchema });
 var receiverHeartbeat = 3e3;
-var revision$1 = { revision: hashSchema };
+var revision$2 = { revision: hashSchema };
 var senders = array(hashSchema).min(1).max(32);
 var project$2 = { project: hashSchema };
 discriminatedUnion("action", [
 	strictObject({
 		action: literal("invite"),
 		label: machineLabel,
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("invite-cancel"),
@@ -803,25 +834,25 @@ discriminatedUnion("action", [
 	strictObject({
 		action: literal("revoke"),
 		id: union([hashSchema, uuid()]),
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("project-add"),
 		label: machineLabel,
 		fingerprint: hashSchema,
 		senders,
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("project-expect"),
 		id: hashSchema,
 		senders,
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("project-remove"),
 		id: hashSchema,
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("approve"),
@@ -829,7 +860,7 @@ discriminatedUnion("action", [
 		...project$2,
 		fingerprint: hashSchema,
 		consentVersion: literal(1),
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("summary-select"),
@@ -837,13 +868,13 @@ discriminatedUnion("action", [
 		...project$2,
 		previous: uuid().nullable(),
 		consentVersion: literal(1),
-		...revision$1
+		...revision$2
 	}),
 	strictObject({
 		action: literal("summary-revoke"),
 		...project$2,
 		previous: uuid(),
-		...revision$1
+		...revision$2
 	})
 ]);
 discriminatedUnion("action", [
@@ -865,7 +896,7 @@ var invitation = strictObject({
 	expiresAt: countSchema
 });
 var receiverMachines = strictObject({
-	...revision$1,
+	...revision$2,
 	label: machineLabel.nullable(),
 	identity: hashSchema,
 	invitation: invitation.nullable(),
@@ -1143,15 +1174,15 @@ strictObject({
 	offer: snapshotOffer,
 	token: uuid()
 });
-var revision = { revision: hashSchema };
+var revision$1 = { revision: hashSchema };
 var review = {
-	...revision,
+	...revision$1,
 	disclosureVersion: literal(1)
 };
 var snapshotRevoke = strictObject({
 	action: literal("withdraw"),
 	id: uuid(),
-	...revision
+	...revision$1
 });
 discriminatedUnion("action", [
 	strictObject({
@@ -1182,7 +1213,7 @@ discriminatedUnion("action", [
 	snapshotRevoke
 ]);
 var snapshotOwnerSettings = strictObject({
-	...revision,
+	...revision$1,
 	side: _enum(["send", "receive"]),
 	destination: strictObject({
 		name: machineLabel,
@@ -1220,7 +1251,8 @@ var snapshotOwnerSettings = strictObject({
 			"ready",
 			"incompatible",
 			"unavailable"
-		])
+		]),
+		capacity: literal(true).optional()
 	}))
 });
 // shared/inbox.ts
@@ -1463,6 +1495,20 @@ function spanOf(task) {
 		to
 	};
 }
+function workSpansOf(task) {
+	const live = spanOf(task);
+	if (!task.recorded) return live ? [live] : [];
+	return uniteSpans([...task.recorded.work, ...live ? [live] : []]);
+}
+function uniteSpans(spans) {
+	const joined = [];
+	for (const span of spans.toSorted((a, b) => a.from - b.from)) {
+		const last = joined.at(-1);
+		if (last && span.from <= last.to) last.to = Math.max(last.to, span.to);
+		else joined.push({ ...span });
+	}
+	return joined;
+}
 function before(span, end) {
 	return span.from >= end ? null : {
 		from: span.from,
@@ -1540,11 +1586,11 @@ function phaseOf({ state, role }) {
 	if (role === "Review") return "review";
 	return role === "Planning" ? "planning" : "implementation";
 }
-function sliceSegments(slice, linked, waits = [], reports = []) {
+function sliceSegments(slice, linked, waits = [], reports = [], machineWaits = [], live = false) {
 	const mergedAt = mergeTime(slice);
 	const end = mergedAt ?? 1e400;
 	const isOver = isClosed(slice) || slice.state === "merged";
-	const tasks = linked.filter((task) => !isSession(task));
+	const tasks = linked.filter((task) => live || !isSession(task));
 	const part = (span, phase, more = {}) => {
 		const inside = span === null || span.to <= span.from ? null : before(span, end);
 		return inside === null ? [] : [{
@@ -1556,9 +1602,8 @@ function sliceSegments(slice, linked, waits = [], reports = []) {
 			...more
 		}];
 	};
-	const work = tasks.flatMap((task) => {
-		const span = spanOf(task);
-		if (span?.to === 1e400 && isOver && mergedAt === null) {
+	const work = tasks.flatMap((task) => workSpansOf(task).flatMap((span) => {
+		if (span.to === 1e400 && isOver && mergedAt === null) {
 			const to = timeOf(task.reportedAt);
 			return to === null ? [] : part({
 				from: span.from,
@@ -1566,7 +1611,11 @@ function sliceSegments(slice, linked, waits = [], reports = []) {
 			}, phaseOf(task));
 		}
 		return part(span, phaseOf(task), { task });
-	});
+	}));
+	const recordedWaits = tasks.flatMap((task) => task.recorded?.waits.flatMap((wait) => wait.state === "queued" ? part(wait, "queued") : part(wait, "waiting", {
+		waitsFor: wait.state,
+		rank: 2.5
+	})) ?? []);
 	const asked = waits.flatMap((wait) => wait.to === 1e400 && isOver && mergedAt === null ? [] : part(wait, "waiting", {
 		waitsFor: wait.waitsFor,
 		rank: rankOf(wait)
@@ -1590,7 +1639,7 @@ function sliceSegments(slice, linked, waits = [], reports = []) {
 		return [];
 	});
 	const reservations = tasks.flatMap((task) => {
-		if (task.evidence === "unverified") return [];
+		if (live || task.evidence === "unverified") return [];
 		const prestart = task.state === "reserved" || task.state === "pending";
 		const from = timeOf(task.queuedAt ?? (prestart ? task.reportedAt : null));
 		if (from === null) return [];
@@ -1603,11 +1652,17 @@ function sliceSegments(slice, linked, waits = [], reports = []) {
 			to: Math.min(to, transition?.at ?? 1e400)
 		}, "queued");
 	});
+	const sharedWaits = machineWaits.flatMap((wait) => part(wait, "waiting", {
+		waitsFor: wait.waitsFor,
+		rank: 2.5
+	}));
 	const parts = [
 		...work,
 		...asked,
 		...reported,
-		...reservations
+		...reservations,
+		...sharedWaits,
+		...recordedWaits
 	];
 	const from = timeOf(slice.startedAt);
 	if (!parts.length && mergedAt !== null && from !== null) return joined(part({
@@ -1740,10 +1795,12 @@ function foldedTask(slice, tasks) {
 	return showsTasks(slice, tasks) ? null : tasks[0] ?? null;
 }
 // shared/timeline/plans.ts
-function timelineOf(project, inbox) {
+function timelineOf(project, inbox, live = false) {
 	const known = new Set(project.slices.map(({ ref }) => ref));
-	const isLinked = (task) => !isSession(task) && task.sliceRef !== null && known.has(task.sliceRef);
+	const isLinked = (task) => (live || !isSession(task)) && task.sliceRef !== null && known.has(task.sliceRef);
 	const tasks = Map.groupBy(sorted(project.tasks), (task) => isLinked(task) ? task.sliceRef : null);
+	const byPlan = Map.groupBy(tasks.get(null) ?? [], (task) => live ? task.planKey : void 0);
+	const projectWaits = live ? project.sharing?.waits.filter((wait) => !project.slices.some((slice) => slice.ref === wait.sliceRef && slice.state !== "merged" && !isClosed(slice))) ?? [] : [];
 	const past = Map.groupBy(project.history ?? [], (task) => task.sliceRef);
 	const transitions = Map.groupBy(project.reports ?? [], (report) => report.sliceRef);
 	const waits = waitsOf(inbox, project.id);
@@ -1753,32 +1810,41 @@ function timelineOf(project, inbox) {
 		const history = past.get(slice.ref) ?? [];
 		const reports = transitions.get(slice.ref) ?? [];
 		const reportedAt = reports.at(-1)?.at ?? null;
-		const segments = sliceSegments(slice, [...history, ...own], waits.get(slice.ref), reports);
+		const machineWaits = project.sharing?.waits.filter((wait) => wait.sliceRef === slice.ref && slice.state !== "merged" && !isClosed(slice));
+		const explicit = live ? machineWaits?.map((wait) => ({
+			from: wait.at,
+			to: 1e400,
+			waitsFor: wait.state
+		})) : void 0;
+		const segments = sliceSegments(slice, [...history, ...own], waits.get(slice.ref), reports, explicit, live);
 		const times = [
 			reportedAt,
 			...own.map(latestOf),
 			timeOf(slice.mergedAt),
 			timeOf(slice.startedAt),
-			timeOf(slice.authorizedAt)
+			timeOf(slice.authorizedAt),
+			...explicit?.map((wait) => wait.from) ?? []
 		];
-		const machineWaits = project.sharing?.waits.filter((wait) => wait.sliceRef === slice.ref && slice.state !== "merged" && !isClosed(slice));
+		const stage = live ? stageOfLiveSlice(slice, own, segments, machineWaits ?? []) : stageOfProject(project, slice, own, segments, reports);
 		return {
 			slice,
 			tasks: own,
 			history,
 			...machineWaits && { machineWaits },
+			...live && { live },
 			reportedAt,
 			segments,
 			mergedAt: mergeTime(slice),
 			isRunning: !isClosed(slice) && slice.state !== "merged" && own.some(isRunning),
 			latest: latest(times),
-			...stageOfProject(project, slice, own, segments, reports)
+			...stage
 		};
 	};
 	return {
 		plans: project.plans.map((plan) => {
 			const own = slices.get(plan.name) ?? [];
 			const nodes = own.map(nodeOf);
+			const planTasks = byPlan.get(plan.name) ?? [];
 			const counts = {};
 			for (const { stage } of nodes) counts[stage] = (counts[stage] ?? 0) + 1;
 			const isComplete = isPlanComplete(plan, own);
@@ -1788,20 +1854,22 @@ function timelineOf(project, inbox) {
 				slices: nodes,
 				counts,
 				isComplete,
+				...live && { tasks: planTasks },
 				isRunning: nodes.some((node) => node.isRunning) || project.tasks.some((task) => task.planKey === plan.name && isRunning(task)),
 				completedAt: isComplete ? timeOf(plan.completedAt) : null,
 				merged: own.filter(({ state }) => state === "merged").length
 			};
 		}),
-		others: othersOf(tasks.get(null) ?? [])
+		others: othersOf(byPlan.get(void 0) ?? [], projectWaits)
 	};
 }
-function othersOf(tasks) {
-	if (tasks.length === 0) return null;
+function othersOf(tasks, waits) {
+	if (tasks.length === 0 && waits.length === 0) return null;
 	const sessions = tasks.filter(isSession).length;
 	const last = latest(tasks.map((task) => spanOf(task)?.to ?? null).filter((to) => to !== 1e400));
 	return {
 		tasks,
+		...waits.length && { waits },
 		sessions,
 		unlinked: tasks.length - sessions,
 		running: tasks.filter(isRunning).length,
@@ -1851,23 +1919,58 @@ function planLatest(node) {
 		timeOf(node.plan.startedAt)
 	]);
 }
-function viewOf({ plans, others }, { plan, showsMerged, keep }) {
+function viewOf({ plans, others }, { plan, showsMerged, keep }, live = false) {
 	const chosen = plans.filter(({ name }) => plan === null || name === plan);
 	const isKept = ({ slice }) => slice.ref === keep?.slice;
 	return {
-		plans: chosen.filter((node) => showsMerged || !node.isComplete || node.name === keep?.plan || node.slices.some(isKept)).toSorted(by(planGroup, (node) => -planLatest(node))).map((node) => ({
+		plans: chosen.filter((node) => showsMerged || !node.isComplete || live && (!!node.tasks?.length || node.slices.some(hasRecorded)) || node.name === keep?.plan || node.slices.some(isKept)).toSorted(by(planGroup, (node) => -planLatest(node))).map((node) => ({
 			node,
-			slices: node.slices.filter((slice) => showsMerged || slice.stage !== "merged" || isKept(slice)).toSorted(by(sliceGroup, (slice) => -slice.latest))
+			slices: node.slices.filter((slice) => showsMerged || slice.stage !== "merged" || live && hasRecorded(slice) || isKept(slice)).toSorted(by(sliceGroup, (slice) => -slice.latest))
 		})),
 		mergedSlices: chosen.reduce((sum, { merged }) => sum + merged, 0),
-		others: plan === null ? others : null
+		others: plan === null || live ? others : null
 	};
+}
+function hasRecorded(slice) {
+	return slice.tasks.some((task) => task.recorded);
 }
 var IDLE = new Set([
 	"not-started",
 	"merged",
 	"closed"
 ]);
+function stageOfLiveSlice(slice, tasks, segments, waits) {
+	const running = tasks.filter(isRunning);
+	if (running.length > 0) {
+		const phase = [
+			"implementation",
+			"review",
+			"planning"
+		].find((phase) => running.some((task) => phaseOf(task) === phase));
+		if (phase === "implementation" || phase === "review" || phase === "planning") return {
+			stage: phase,
+			since: segments.findLast((segment) => segment.phase === phase && segment.isGrowing)?.from ?? null,
+			waitsFor: null
+		};
+	}
+	const wait = waits.toSorted((a, b) => a.at - b.at)[0];
+	if (wait !== void 0) return {
+		stage: "waiting",
+		since: wait.at,
+		waitsFor: wait.state
+	};
+	if (tasks.some((task) => task.state === "reserved" || task.state === "pending")) return {
+		stage: "queued",
+		since: null,
+		waitsFor: null
+	};
+	if (slice.state === "proposed" && tasks.some((task) => task.recorded)) return {
+		stage: "unknown",
+		since: null,
+		waitsFor: null
+	};
+	return stageOf(slice, tasks.filter((task) => task.active), segments.filter((segment) => segment.to === 1e400));
+}
 function currentStage(project, slice) {
 	const tasks = project.tasks.filter((task) => !isSession(task) && task.sliceRef === slice.ref);
 	const reports = project.reports?.filter((report) => report.sliceRef === slice.ref);
@@ -1925,9 +2028,9 @@ function previewLanes(slices, window, at) {
 		left: Math.max(0, all.length - MOST_LANES)
 	};
 }
-function runningNow({ activeCount, slices, tasks }, plan) {
+function runningNow({ activeCount, slices, tasks }, plan, live = false) {
 	const refs = new Set(slices.filter((slice) => slice.plan === plan).map(({ ref }) => ref));
-	const inPlan = () => tasks.filter((task) => isRunning(task) && !isSession(task) && (task.planKey === plan || task.sliceRef !== null && refs.has(task.sliceRef))).length;
+	const inPlan = () => tasks.filter((task) => isRunning(task) && (live || !isSession(task)) && (task.planKey === plan || task.sliceRef !== null && refs.has(task.sliceRef))).length;
 	return {
 		count: plan === null ? tasks.filter(isRunning).length : inPlan(),
 		isComplete: activeCount.coverage === "complete"
@@ -1948,24 +2051,28 @@ function summaryOf({ plans }) {
 	};
 }
 function tasksOf({ plans, others }) {
-	return [...plans.flatMap(({ slices }) => slices.flatMap(({ tasks, history }) => [...tasks, ...history])), ...others?.tasks ?? []];
+	return [...plans.flatMap(({ node, slices }) => [...node.tasks ?? [], ...slices.flatMap(({ tasks, history }) => [...tasks, ...history])]), ...others?.tasks ?? []];
 }
 function workIn(shown) {
-	return tasksOf(shown).flatMap((task) => task.evidence === "unverified" ? [] : spanOf(task) ?? []);
+	return tasksOf(shown).flatMap((task) => task.evidence === "unverified" ? [] : workSpansOf(task));
 }
 function earliestIn({ milestones }, shown, { plan }) {
 	const known = (times) => times.flatMap((time) => timeOf(time) ?? []);
 	return {
 		tasks: [...known(tasksOf(shown).map(({ startedAt }) => startedAt)), ...shown.plans.flatMap(({ slices }) => slices.flatMap(({ segments }) => segments.filter((part) => part.phase === "queued").map((part) => part.from)))],
-		others: known([...shown.plans.flatMap(({ node, slices }) => [
-			node.plan.startedAt,
-			node.plan.completedAt,
-			...slices.flatMap(({ slice }) => [
-				slice.authorizedAt,
-				slice.startedAt,
-				slice.mergedAt
-			])
-		]), ...milestones.filter((milestone) => plan === null || milestone.plan === plan).map(({ at }) => at)])
+		others: [
+			...shown.others?.waits?.map((wait) => wait.at) ?? [],
+			...shown.plans.flatMap(({ slices }) => slices.flatMap(({ live, machineWaits }) => live ? machineWaits?.map((wait) => wait.at) ?? [] : [])),
+			...known([...shown.plans.flatMap(({ node, slices }) => [
+				node.plan.startedAt,
+				node.plan.completedAt,
+				...slices.flatMap(({ slice }) => [
+					slice.authorizedAt,
+					slice.startedAt,
+					slice.mergedAt
+				])
+			]), ...milestones.filter((milestone) => plan === null || milestone.plan === plan).map(({ at }) => at)])
+		]
 	};
 }
 // shared/timeline/overview.ts
@@ -1996,12 +2103,14 @@ function gapsOf({ sources: { plans, noPlans, assignments }, activeCount }, inbox
 		}] : []
 	];
 }
-function rightNow(project, timeline, inbox, plan) {
+function rightNow(project, timeline, inbox, plan, live = false) {
+	const plans = timeline.plans.filter(({ name }) => plan === null || name === plan);
 	const { counts, ...lists } = summaryOf({
 		...timeline,
-		plans: timeline.plans.filter(({ name }) => plan === null || name === plan)
+		plans
 	});
-	const gaps = gapsOf(project, inbox);
+	const explicitWaits = plan === null ? project.sharing?.waits.length ?? 0 : plans.flatMap(({ slices }) => slices.flatMap(({ machineWaits }) => machineWaits ?? [])).length;
+	const gaps = gapsOf(project, inbox).filter((gap) => !live || gap.what !== "questions");
 	const countOf = (name, count) => {
 		const missing = gaps.filter(({ what }) => RESTS_ON[name].includes(what));
 		return count === 0 && missing.some(({ state }) => state === "unavailable") ? null : {
@@ -2013,26 +2122,20 @@ function rightNow(project, timeline, inbox, plan) {
 		...lists,
 		gaps,
 		counts: {
-			running: countOf("running", runningNow(project, plan).count),
-			waiting: countOf("waiting", counts.waiting),
+			running: countOf("running", runningNow(project, plan, live).count),
+			waiting: countOf("waiting", live ? explicitWaits : counts.waiting),
 			inReview: countOf("inReview", counts.inReview),
 			merged: countOf("merged", counts.merged)
 		}
 	};
 }
 // shared/timeline/window.ts
-var RANGES = [
-	"30m",
-	"2h",
-	"6h",
-	"24h",
-	"all"
-];
 var LENGTHS = {
 	"30m": 30 * MINUTE$1,
 	"2h": 2 * HOUR$1,
 	"6h": 6 * HOUR$1,
-	"24h": DAY$1
+	"24h": DAY$1,
+	"72h": 3 * DAY$1
 };
 var LONGEST = 30 * DAY$1;
 var SHORTEST = MINUTE$1;
@@ -2173,7 +2276,7 @@ var sliceReportSchema = object({
 		"reset"
 	])
 });
-var time = timeSchema.nullable();
+var time$1 = timeSchema.nullable();
 var line = string().nullable();
 var taskStateSchema = _enum([
 	"reserved",
@@ -2206,15 +2309,15 @@ var taskSchema = object({
 		"stale",
 		"unverified"
 	]),
-	reportedAt: time,
-	queuedAt: time.optional(),
+	reportedAt: time$1,
+	queuedAt: time$1.optional(),
 	note: line,
-	noteAt: time,
-	quietSince: time,
-	startedAt: time,
-	endedAt: time,
-	prOpenedAt: time,
-	ciGreenAt: time,
+	noteAt: time$1,
+	quietSince: time$1,
+	startedAt: time$1,
+	endedAt: time$1,
+	prOpenedAt: time$1,
+	ciGreenAt: time$1,
 	harness: line,
 	model: line,
 	subscription: line,
@@ -2250,17 +2353,17 @@ var sliceSchema = object({
 		url: url().nullable()
 	})),
 	ready: boolean(),
-	authorizedAt: time,
-	startedAt: time,
-	mergedAt: time,
+	authorizedAt: time$1,
+	startedAt: time$1,
+	mergedAt: time$1,
 	mergePr: countSchema.nullable()
 });
 var planSchema = object({
 	name: planNameSchema,
 	title: string(),
 	state: planStateSchema.nullable(),
-	startedAt: time,
-	completedAt: time
+	startedAt: time$1,
+	completedAt: time$1
 });
 var graphSchema = object({
 	columns: array(array(sliceRefSchema)),
@@ -2297,19 +2400,19 @@ var worktreeSchema = object({
 	ahead: countSchema.nullable(),
 	behind: countSchema.nullable()
 });
-var coverage = _enum([
+var coverage$1 = _enum([
 	"available",
 	"partial",
 	"stale",
 	"unavailable"
 ]);
 var sourcesSchema = object({
-	plans: coverage,
+	plans: coverage$1,
 	noPlans: boolean(),
-	assignments: coverage,
+	assignments: coverage$1,
 	assignmentsReadFailed: boolean().optional(),
-	worktrees: coverage,
-	assignmentsObservedAt: time,
+	worktrees: coverage$1,
+	assignmentsObservedAt: time$1,
 	plansRef: line,
 	plansBehindRef: line,
 	plansCheckoutBehind: countSchema.nullable(),
@@ -2359,7 +2462,12 @@ var sharingSchema = object({
 });
 function receiverActivityCoverage(sources) {
 	if (sources.length && sources.every((row) => row.status === "current")) return "complete";
-	return sources.some((row) => row.expiresAt !== void 0 && (row.status === "current" || row.status === "incomplete report")) ? "partial" : "unknown";
+	return sources.some((row) => row.expiresAt !== void 0 && [
+		"current",
+		"incomplete report",
+		"T3 read failed",
+		"T3 read pending"
+	].includes(row.status)) ? "partial" : "unknown";
 }
 var identity = {
 	id: hashSchema,
@@ -2601,18 +2709,19 @@ var tellTrouble = () => void 0;
 function onTrouble(listener) {
 	tellTrouble = listener;
 }
-async function ask(method, path, schema, body, signal) {
+async function ask(method, path, schema, body, signal, report = "connection", accept) {
 	try {
 		const timeout = AbortSignal.timeout(DEADLINE);
 		const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
 		const answer = schema.safeParse(await readAnswer(await request(method, path, {
 			body,
-			deadline
+			deadline,
+			accept
 		})));
 		if (!answer.success) throw new ConnectionProblem("unreadable");
 		return answer.data;
 	} catch (error) {
-		if (!signal?.aborted && error instanceof ConnectionProblem && error.reason !== "refused") tellTrouble(error.reason);
+		if (!signal?.aborted && error instanceof ConnectionProblem && error.reason !== "refused" && (report === "connection" || error.reason !== "unreadable" && error.reason !== "unreachable")) tellTrouble(error.reason);
 		throw error;
 	}
 }
@@ -2787,13 +2896,14 @@ async function enterReceiverAdmin(ticket, leave) {
 		throw error;
 	}
 }
-async function send(method, path, { body, token, deadline }) {
+async function send(method, path, { body, token, deadline, accept }) {
 	try {
 		return await fetch(path, {
 			method,
 			headers: {
 				...body === void 0 ? {} : { "content-type": "application/json" },
-				...token === void 0 ? {} : { authorization: `Bearer ${token}` }
+				...token === void 0 ? {} : { authorization: `Bearer ${token}` },
+				...accept === void 0 ? {} : { accept }
 			},
 			...body === void 0 ? {} : { body: JSON.stringify(body) },
 			cache: "no-store",
@@ -2820,6 +2930,1159 @@ function toText(bytes) {
 }
 function toBytes(text) {
 	return Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (character) => character.charCodeAt(0));
+}
+// client/zone/index.ts
+var chosen;
+function showTimesIn(zone) {
+	chosen = zone === "utc" ? "UTC" : void 0;
+}
+function shownZone() {
+	return chosen;
+}
+// client/data/store.ts
+var nothing = (stream) => ({
+	stream,
+	isDemo: false,
+	isUpdated: false,
+	refusal: null,
+	now: 0,
+	activityNow: 0,
+	contactAt: null,
+	sections: {},
+	workspace: null,
+	history: [],
+	historySources: null
+});
+var held = hookstate(nothing("connecting"));
+function currentData() {
+	return held.get({ noproxy: true });
+}
+function show(changes) {
+	held.merge(changes);
+}
+function replaceAll(sections) {
+	const server = sections.find(({ name }) => name === "server");
+	if (server !== void 0) applyZone(server);
+	held.sections.set(Object.fromEntries(sections.map((section) => [section.name, section])));
+}
+function replaceOne(section) {
+	if (section.name !== "overview") {
+		applyZone(section);
+		held.sections.merge({ [section.name]: section });
+		return;
+	}
+	const listed = new Set(section.data.projects.map(({ id }) => `project:${id}`));
+	replaceAll([...currentSections().filter(({ name }) => name !== "overview" && (!name.startsWith("project:") || listed.has(name))), section]);
+}
+function applyZone(section) {
+	if (section.name === "server") showTimesIn(section.data.settings?.general.timeZone ?? DEFAULT_GENERAL.timeZone);
+}
+function currentSections() {
+	return Object.values(currentData().sections).filter((section) => section !== void 0);
+}
+function clear(stream) {
+	held.set({
+		...nothing(stream),
+		isDemo: currentData().isDemo
+	});
+}
+function useConnection() {
+	const stream = useHookstate(held.stream).get();
+	const isDemo = useHookstate(held.isDemo).get();
+	const isUpdated = useHookstate(held.isUpdated).get();
+	if (stream === "unreadable") return "updated";
+	if (stream !== "live") return stream;
+	if (isUpdated) return "updated";
+	return isDemo ? "demo" : "live";
+}
+function useIsConnected() {
+	return useHookstate(held.stream).get() === "live";
+}
+function useReceiverWorkspace() {
+	return useHookstate(held.workspace).get({ noproxy: true });
+}
+function useTimelineHistory() {
+	return useHookstate(held.history).get({ noproxy: true });
+}
+function useHistorySources() {
+	return useHookstate(held.historySources).get({ noproxy: true });
+}
+function useIsDemo() {
+	return useHookstate(held.isDemo).get();
+}
+function useRefusal() {
+	return useHookstate(held.refusal).get();
+}
+function useNow() {
+	useGeneral();
+	return useHookstate(held.now).get();
+}
+function useLastContact() {
+	return useHookstate(held.contactAt).get();
+}
+function useDataTime() {
+	const now = useNow();
+	const contact = useLastContact();
+	return useIsConnected() || contact === null ? now : contact;
+}
+function useHasData() {
+	return useHookstate(held.sections).keys.length > 0;
+}
+function useProgress() {
+	const overview = useOverview();
+	const server = useServer();
+	if (overview !== null) return "ready";
+	return server?.data.ready === true ? "failed" : "loading";
+}
+function useSection(name) {
+	return useHookstate(held.sections).nested(name).get({ noproxy: true }) ?? null;
+}
+function useOverview() {
+	const section = useSection("overview");
+	const sections = useHookstate(held.sections);
+	const now = useHookstate(held.activityNow).get();
+	if (section?.name !== "overview") return null;
+	const projects = section.data.projects.flatMap(({ id }) => {
+		const one = sections.nested(`project:${id}`).get({ noproxy: true });
+		return one && isProject(one) ? [one.data] : [];
+	});
+	const current = projects.map((project) => expireProjectActivity(project, now));
+	return current.length === section.data.projects.length && current.some((project, i) => project !== projects[i]) ? {
+		...section,
+		data: overviewOf(current)
+	} : section;
+}
+function useQuota() {
+	const section = useSection("quota");
+	return section?.name === "quota" ? section : null;
+}
+function useInbox() {
+	const section = useSection("inbox");
+	return section?.name === "inbox" ? section : null;
+}
+function useDevices() {
+	const section = useSection("devices");
+	return section?.name === "devices" ? section : null;
+}
+function useServer() {
+	const section = useSection("server");
+	return section?.name === "server" ? section : null;
+}
+function useGeneral() {
+	return useServer()?.data.settings?.general ?? DEFAULT_GENERAL;
+}
+function useSettingsVersion() {
+	return useServer()?.data.settings?.changes ?? 0;
+}
+function useProject(id) {
+	const section = useSection(`project:${id ?? ""}`);
+	const now = useHookstate(held.activityNow).get();
+	if (section === null || !isProject(section)) return null;
+	const data = expireProjectActivity(section.data, now);
+	return data === section.data ? section : {
+		...section,
+		data
+	};
+}
+function useProjects() {
+	const overview = useOverview();
+	const sections = useHookstate(held.sections);
+	const now = useHookstate(held.activityNow).get();
+	return (overview?.data.projects ?? []).flatMap(({ id }) => {
+		const section = sections.nested(`project:${id}`).get({ noproxy: true });
+		return section !== void 0 && isProject(section) ? [expireProjectActivity(section.data, now)] : [];
+	});
+}
+function useOldProjects() {
+	const overview = useOverview();
+	const sections = useHookstate(held.sections);
+	return (overview?.data.projects ?? []).flatMap(({ id, name }) => {
+		const stale = sections.nested(`project:${id}`).get({ noproxy: true })?.stale ?? null;
+		return stale === null ? [] : [{
+			id,
+			name,
+			since: stale.since
+		}];
+	});
+}
+function isProject(section) {
+	return section.name.startsWith("project:");
+}
+// client/data/answer.ts
+function useAnswer(path, schema, version) {
+	const isConnected = useIsConnected();
+	const [held, setHeld] = import_react.useState({
+		data: null,
+		problem: null
+	});
+	const asked = import_react.useRef(0);
+	const reload = import_react.useCallback(async () => {
+		asked.current += 1;
+		const own = asked.current;
+		try {
+			const data = await ask("GET", path, schema);
+			if (own === asked.current) setHeld({
+				data,
+				problem: null
+			});
+			return data;
+		} catch (error) {
+			if (!(error instanceof ConnectionProblem)) throw error;
+			if (own === asked.current) setHeld(({ data }) => ({
+				data,
+				problem: error
+			}));
+			return null;
+		}
+	}, [path, schema]);
+	const accept = import_react.useCallback((data) => {
+		asked.current += 1;
+		setHeld({
+			data,
+			problem: null
+		});
+	}, []);
+	import_react.useEffect(() => {
+		if (isConnected) reload();
+	}, [
+		isConnected,
+		reload,
+		version
+	]);
+	return {
+		...held,
+		reload,
+		accept
+	};
+}
+// shared/timeline-history.ts
+var HISTORY_AGE = 2592e5;
+var HISTORY_SETTINGS_PATH = "/api/settings/machines/history";
+var time = countSchema.max(Date.UTC(9999, 0));
+var index = countSchema.max(1023);
+var title = string().min(1).max(160).regex(/^[^\p{C}]+$/u).nullable();
+var planKey$1 = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+var sliceKey = string().regex(/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$/);
+var sampleState = _enum(["pending", "started"]);
+var endState = _enum([
+	"completed",
+	"cancelled",
+	"failed"
+]);
+var transitionState = _enum([
+	"queued",
+	"dependency",
+	"ci",
+	"approval",
+	"resumed",
+	"cancelled",
+	"reset"
+]);
+var event = union([
+	tuple([literal("start"), time]),
+	tuple([
+		literal("sample"),
+		time,
+		time,
+		sampleState
+	]).refine(([, first, last]) => first <= last),
+	tuple([
+		literal("transition"),
+		time,
+		transitionState
+	]),
+	tuple([
+		literal("end"),
+		time,
+		endState
+	])
+]);
+var historyEvidence = strictObject({
+	attempt: hashSchema,
+	run: hashSchema,
+	plan: tuple([planKey$1, title]).nullable(),
+	slice: tuple([sliceKey, title]).nullable(),
+	role: _enum([
+		"implementation",
+		"planning",
+		"review",
+		"session",
+		"coordinator"
+	]),
+	execution: union([_enum(["unknown", "reporter"]), hashSchema]),
+	events: array(event).min(1).max(1024)
+}).refine((row) => row.plan !== null || row.slice === null);
+var group = tuple([
+	hashSchema,
+	index,
+	index.nullable(),
+	index.nullable(),
+	historyEvidence.shape.role,
+	historyEvidence.shape.execution,
+	historyEvidence.shape.events
+]);
+var coverage = strictObject({
+	earliest: time.nullable(),
+	missing: countSchema,
+	rejected: countSchema,
+	omittedGroups: countSchema,
+	omittedEvents: countSchema
+});
+var historyRecords = strictObject({
+	runs: array(hashSchema).max(1024),
+	plans: array(tuple([planKey$1, title])).max(1024),
+	slices: array(tuple([
+		index,
+		sliceKey,
+		title
+	])).max(1024),
+	groups: array(group).max(1024),
+	coverage
+}).refine(({ runs, plans, slices, groups, coverage }) => {
+	const unique = (keys) => new Set(keys).size === keys.length;
+	if (!unique(runs) || !unique(plans.map((row) => row[0])) || !unique(slices.map(([plan, key]) => JSON.stringify([plan, key]))) || !unique(groups.map((row) => row[0]))) return false;
+	const usedRuns = new Set(), usedPlans = new Set(), usedSlices = new Set();
+	let earliest = 1e400;
+	for (const [, run, plan, slice, , , events] of groups) {
+		if (!runs[run] || plan !== null && !plans[plan] || slice !== null && (plan === null || slices[slice]?.[0] !== plan)) return false;
+		usedRuns.add(run);
+		if (plan !== null) usedPlans.add(plan);
+		if (slice !== null) usedSlices.add(slice);
+		let previous = -1;
+		for (const [, at] of events) {
+			if (at < previous) return false;
+			earliest = Math.min(earliest, at);
+			previous = at;
+		}
+	}
+	return usedRuns.size === runs.length && usedPlans.size === plans.length && usedSlices.size === slices.length && coverage.earliest === (Number.isFinite(earliest) ? earliest : null);
+}, "Invalid history references, ordering or coverage");
+discriminatedUnion("kind", [strictObject({
+	kind: literal("history"),
+	readAt: time,
+	records: historyRecords
+}), strictObject({
+	kind: literal("failed"),
+	readAt: time
+})]);
+strictObject({
+	revision: int().positive(),
+	enabled: boolean()
+});
+var historySettings = strictObject({
+	revision: hashSchema,
+	compatibility: _enum([
+		"ready",
+		"incompatible",
+		"unavailable"
+	]),
+	projects: array(strictObject({
+		grant: uuid(),
+		enabled: boolean(),
+		capacity: literal(true).optional()
+	})).max(16)
+});
+strictObject({
+	revision: hashSchema,
+	grant: uuid(),
+	enabled: boolean()
+});
+var revision = uuid();
+var historyEntry = strictObject({
+	scope: uuid(),
+	revision
+}).extend({
+	project: hashSchema,
+	source: machineLabel,
+	readAt: time,
+	expiresAt: time,
+	evidenceOffset: int().min(-5e3).max(0),
+	refresh: _enum(["ok", "stale"]),
+	coverage
+});
+var historySourceStatus = strictObject({
+	project: hashSchema,
+	source: machineLabel,
+	liveSource: uuid(),
+	scope: revision.nullable(),
+	state: _enum([
+		"available",
+		"off",
+		"expired",
+		"waiting"
+	])
+});
+var historyIndex = strictObject({
+	now: time,
+	scopes: array(historyEntry).max(32),
+	sources: array(historySourceStatus).optional()
+});
+var historyCopy = strictObject({
+	now: time,
+	scope: historyEntry,
+	records: historyRecords
+});
+function unpackHistory({ runs, plans, slices, groups }) {
+	return groups.flatMap(([attempt, runIndex, planIndex, sliceIndex, role, execution, events]) => {
+		const run = runs[runIndex];
+		const plan = planIndex === null ? null : plans[planIndex];
+		const slice = sliceIndex === null ? null : slices[sliceIndex];
+		if (!run || plan === void 0 || slice === void 0) return [];
+		return [{
+			attempt,
+			run,
+			plan,
+			slice: slice && [slice[1], slice[2]],
+			role,
+			execution,
+			events
+		}];
+	});
+}
+function packHistory(rows, counts) {
+	const runs = [], plans = [], slices = [];
+	const runIndexes = new Map(), planIndexes = new Map(), sliceIndexes = new Map();
+	function add(items, indexes, key, item) {
+		const known = indexes.get(key);
+		if (known !== void 0) return known;
+		const next = items.length;
+		items.push(item);
+		indexes.set(key, next);
+		return next;
+	}
+	let earliest = 1e400;
+	return {
+		runs,
+		plans,
+		slices,
+		groups: rows.map(({ attempt, run, plan, slice, role, execution, events }) => {
+			for (const [, at] of events) earliest = Math.min(earliest, at);
+			const runIndex = add(runs, runIndexes, run, run);
+			const planIndex = plan && add(plans, planIndexes, plan[0], plan);
+			return [
+				attempt,
+				runIndex,
+				planIndex,
+				planIndex !== null && slice ? add(slices, sliceIndexes, JSON.stringify([planIndex, slice[0]]), [planIndex, ...slice]) : null,
+				role,
+				execution,
+				events
+			];
+		}),
+		coverage: {
+			...counts,
+			earliest: Number.isFinite(earliest) ? earliest : null
+		}
+	};
+}
+function currentHistory(records, now, skew = 0) {
+	const boundary = now - HISTORY_AGE - skew;
+	return packHistory(unpackHistory(records).flatMap((row) => {
+		const events = row.events.flatMap((item) => {
+			if (item[0] === "sample") return item[2] <= boundary ? [] : [[
+				"sample",
+				Math.max(item[1], boundary),
+				item[2],
+				item[3]
+			]];
+			return item[1] <= boundary ? [] : [item];
+		});
+		return events.length ? [{
+			...row,
+			events
+		}] : [];
+	}), records.coverage);
+}
+function historyEvidenceDeadline(copy) {
+	let next = copy.scope.expiresAt;
+	for (const row of copy.records.groups) for (const item of row[6]) {
+		const at = item[0] === "sample" ? item[2] : item[1];
+		next = Math.min(next, at + copy.scope.evidenceOffset + HISTORY_AGE);
+	}
+	return next;
+}
+// client/data/saved.ts
+var NAME = "upshot.last-data";
+var KEPT_FOR = 864e5;
+var copySchema = object({
+	heardAt: number(),
+	contactAt: number(),
+	isDemo: boolean(),
+	sections: array(sectionSchema)
+});
+var SavedData = class {
+	#storage;
+	#isSignedIn;
+	#receiver;
+	constructor(storage, isSignedIn, receiver = false) {
+		this.#storage = storage;
+		this.#isSignedIn = isSignedIn;
+		this.#receiver = receiver;
+		if (receiver) this.delete();
+	}
+	read(now) {
+		if (this.#receiver) return null;
+		const text = this.#storage.getItem(NAME);
+		if (text === null) return null;
+		const copy = this.#isSignedIn() ? parse(text) : null;
+		if (copy !== null && isKept(copy.heardAt, now)) return copy;
+		this.delete();
+		return null;
+	}
+	write(copy) {
+		if (this.#receiver || !this.#isSignedIn()) return;
+		try {
+			this.#storage.setItem(NAME, JSON.stringify({
+				...copy,
+				sections: copy.sections.flatMap((section) => listData(section) ?? [])
+			}));
+		} catch {
+			this.delete();
+		}
+	}
+	delete() {
+		this.#storage.removeItem(NAME);
+	}
+};
+function isKept(heardAt, now) {
+	return Math.abs(now - heardAt) < KEPT_FOR;
+}
+function parse(text) {
+	try {
+		const value = JSON.parse(text);
+		return copySchema.parse(value);
+	} catch {
+		return null;
+	}
+}
+function listData(section) {
+	if (section.name === "inbox") {
+		const replies = section.data.replies.map((reply) => reply.target.kind === "paragraph" ? {
+			...reply,
+			target: {
+				...reply.target,
+				excerpt: ""
+			}
+		} : reply);
+		return {
+			...section,
+			data: {
+				...section.data,
+				replies
+			}
+		};
+	}
+	if ("summary" in section.data && section.data.summary) {
+		const data = { ...section.data };
+		delete data.summary;
+		return {
+			...section,
+			name: `project:${data.id}`,
+			data
+		};
+	}
+	return section.name === "overview" || section.name === "quota" || section.name === "server" || section.name.startsWith("project:") ? section : null;
+}
+// client/data/live.ts
+var SECOND = 1e3;
+var SILENCE = 40 * SECOND;
+var FRESH = 20 * SECOND;
+var LONGEST_PAUSE = 30 * SECOND;
+var HIDDEN_FOR = 60 * SECOND;
+var CLOCK_STEP = 10 * SECOND;
+var SAVE_AFTER = 5 * SECOND;
+var SAVE_AGAIN = 60 * SECOND;
+var WORKSPACE_REFRESH = 5 * SECOND;
+var RESTING = new Set(["sign-in-needed", "signed-out"]);
+var LiveData = class {
+	#source;
+	#attempt = null;
+	#answered = () => void 0;
+	#answer = Promise.resolve(void 0);
+	#failures = 0;
+	#isAsleep = false;
+	#revisions = new Map();
+	#signAt = 0;
+	#heardAt = null;
+	#savedAt = 0;
+	#ahead = 0;
+	#clockAnchor = {
+		server: 0,
+		tick: 0
+	};
+	#expiry;
+	#standsAt = null;
+	#clock;
+	#retry;
+	#silence;
+	#hiding;
+	#saving;
+	#workspacePoll;
+	#workspaceRead;
+	#workspaceClock = {
+		server: 0,
+		tick: 0,
+		wall: 0
+	};
+	#receiverTime = 0;
+	#historyProject;
+	#historyPoll;
+	#historyRead;
+	constructor(source) {
+		this.#source = source;
+	}
+	start() {
+		const copy = this.#source.saved.read(Date.now());
+		if (copy !== null) {
+			const { heardAt, contactAt, isDemo, sections } = copy;
+			this.#heardAt = heardAt;
+			this.#setClock(contactAt, heardAt, isDemo);
+			show({
+				contactAt,
+				isDemo
+			});
+			replaceAll(sections);
+		}
+		this.#tick();
+		this.connect();
+	}
+	connect() {
+		return this.#attempt === null ? this.#open() : this.#answer;
+	}
+	setHistoryProject(project) {
+		if (!this.#source.history || project === this.#historyProject) return;
+		this.#stopHistory();
+		this.#historyProject = project;
+		if (this.#attempt && project !== void 0) this.#readHistory(this.#attempt);
+	}
+	#stopHistory() {
+		clearTimeout(this.#historyPoll);
+		this.#historyRead?.abort();
+		if (currentData().history.length || currentData().historySources !== null) show({
+			history: [],
+			historySources: null
+		});
+	}
+	report(reason) {
+		if (reason === "sign-in-needed" || reason === "signed-out") {
+			if (!RESTING.has(currentData().stream)) this.#lose(reason);
+		} else if (reason !== "refused" && currentData().stream === "live") {
+			this.#turn(reason);
+			this.#open();
+		}
+	}
+	setVisible(isVisible) {
+		clearTimeout(this.#hiding);
+		if (isVisible) {
+			this.#isAsleep = false;
+			this.#look();
+		} else {
+			this.#save();
+			this.#hiding = setTimeout(() => {
+				this.#sleep();
+			}, HIDDEN_FOR);
+		}
+	}
+	wake() {
+		if (!this.#isAsleep) this.#look();
+	}
+	forget() {
+		this.#close();
+		clearInterval(this.#clock);
+		clearTimeout(this.#expiry);
+		clearTimeout(this.#hiding);
+		clearTimeout(this.#saving);
+		this.#clock = this.#saving = void 0;
+		this.#failures = 0;
+		this.#heardAt = null;
+		clear("signed-out");
+		this.#source.saved.delete();
+	}
+	#open() {
+		this.#close();
+		const attempt = new AbortController();
+		this.#attempt = attempt;
+		({promise: this.#answer, resolve: this.#answered} = Promise.withResolvers());
+		if (RESTING.has(currentData().stream)) show({ stream: "connecting" });
+		this.#clock ??= setInterval(() => {
+			this.#tick();
+		}, CLOCK_STEP);
+		this.#expectMore();
+		this.#read(attempt);
+		return this.#answer;
+	}
+	#close() {
+		const attempt = this.#attempt;
+		this.#attempt = null;
+		clearTimeout(this.#retry);
+		clearTimeout(this.#silence);
+		clearTimeout(this.#workspacePoll);
+		this.#workspaceRead?.abort();
+		this.#stopHistory();
+		attempt?.abort();
+		this.#answered(void 0);
+	}
+	async #read(attempt) {
+		let problem = new ConnectionProblem("unreachable");
+		try {
+			const first = [];
+			let hello = null;
+			for await (const event of this.#source.events(attempt.signal)) {
+				if (this.#attempt !== attempt) return;
+				this.#hear();
+				if (event.event === "hello") {
+					hello = event;
+					this.#revisions = new Map();
+					this.#setClock(Date.parse(event.now), Date.now(), event.isDemo);
+				} else if (event.event === "section") {
+					if (!this.#isNext(event.section)) break;
+					if (currentData().stream === "live") this.#change(event.section);
+					else first.push(event.section);
+				} else if (event.event === "ready" && hello !== null) this.#goLive(first, hello.isDemo, hello.build);
+				else if (event.event === "heartbeat") {
+					this.#failures = 0;
+					if (Date.now() - this.#savedAt >= SAVE_AGAIN) this.#save();
+				} else if (event.event === "workspace" && this.#source.workspace && currentData().stream === "live") {
+					const workspace = currentData().workspace;
+					if (workspace) {
+						const visible = new Set(event.visible);
+						const snapshots = workspace.snapshots.filter((row) => visible.has(snapshotViewKey(row)));
+						show({ workspace: this.#expireWorkspace({
+							...workspace,
+							snapshots
+						}) });
+					}
+					this.#readWorkspace(attempt, this.#source.workspace);
+				}
+			}
+		} catch (error) {
+			if (error instanceof ConnectionProblem) problem = error;
+		}
+		if (this.#attempt === attempt) this.#lose(problem.reason, problem);
+	}
+	#isNext({ name, revision }) {
+		const known = this.#revisions.get(name);
+		this.#revisions.set(name, revision);
+		return known === void 0 || revision === known + 1;
+	}
+	#goLive(sections, isDemo, build) {
+		replaceAll(sections);
+		show({
+			stream: "live",
+			isDemo,
+			isUpdated: this.#source.build !== null && build !== this.#source.build,
+			refusal: null,
+			contactAt: this.#now(),
+			now: this.#now(),
+			activityNow: this.#activityNow()
+		});
+		this.#scheduleExpiry();
+		this.#saveSoon();
+		const attempt = this.#attempt;
+		if (attempt && this.#source.workspace) this.#readWorkspace(attempt, this.#source.workspace);
+		if (attempt) this.#readHistory(attempt);
+		this.#answered(void 0);
+	}
+	async #readHistory(attempt) {
+		const read = this.#source.history;
+		const project = this.#historyProject;
+		if (!read || project === void 0 || this.#attempt !== attempt || currentData().stream !== "live") return;
+		const controller = this.#historyRead = new AbortController();
+		const active = () => this.#attempt === attempt && !controller.signal.aborted && currentData().stream === "live";
+		try {
+			let missed = null;
+			for (let pass = 0; pass < 2; pass++) {
+				const tick = performance.now(), wall = Date.now();
+				const answer = await read.index(controller.signal);
+				if (!active()) return;
+				this.#advanceWorkspaceClock(answer.now, tick, wall);
+				const now = this.#workspaceNow();
+				const historySources = (answer.sources ?? []).filter((row) => project === null || row.project === project);
+				const unavailable = new Set(historySources.filter((row) => row.state !== "available").map((row) => row.scope));
+				const scopes = answer.scopes.filter((scope) => scope.expiresAt > now && !unavailable.has(scope.scope) && (project === null || scope.project === project));
+				const prior = new Map(currentData().history.map((copy) => [copy.scope.scope, copy]));
+				const kept = [];
+				const pending = [];
+				const changed = [];
+				for (const scope of scopes) {
+					const old = prior.get(scope.scope);
+					if (old?.scope.project === scope.project && old.scope.revision === scope.revision) {
+						kept.push({
+							now,
+							scope,
+							records: currentHistory(old.records, now, scope.evidenceOffset)
+						});
+						continue;
+					}
+					if (missed) {
+						const missedRevision = missed.get(scope.scope);
+						if (missedRevision === scope.revision || missedRevision === void 0 && old === void 0) continue;
+					}
+					if (old?.scope.project === scope.project && old.scope.expiresAt > now && scope.coverage.earliest !== null) pending.push({
+						...old,
+						records: currentHistory(old.records, now, scope.evidenceOffset)
+					});
+					changed.push(scope);
+				}
+				show({
+					history: [...kept, ...pending],
+					historySources
+				});
+				this.#scheduleExpiry();
+				if (changed.length === 0) break;
+				const fetched = await Promise.all(changed.map(async (scope) => {
+					return {
+						scope,
+						copy: await read.copy(scope.scope, scope.revision, controller.signal).catch(() => void 0)
+					};
+				}));
+				if (!active()) return;
+				const retry = new Map();
+				for (const { scope, copy } of fetched) {
+					if (copy === null && pass === 0) retry.set(scope.scope, scope.revision);
+					if (copy?.scope.scope === scope.scope && copy.scope.revision === scope.revision && copy.scope.project === scope.project) kept.push(copy);
+				}
+				const latest = this.#workspaceNow();
+				show({ history: [...kept, ...pending.filter((copy) => retry.has(copy.scope.scope))].flatMap((copy) => copy.scope.expiresAt > latest ? [{
+					...copy,
+					records: currentHistory(copy.records, latest, copy.scope.evidenceOffset)
+				}] : []) });
+				this.#scheduleExpiry();
+				if (retry.size === 0) break;
+				missed = retry;
+			}
+		} catch {
+			if (active()) show({
+				history: [],
+				historySources: null
+			});
+		}
+		if (active()) this.#historyPoll = setTimeout(() => {
+			this.#readHistory(attempt);
+		}, WORKSPACE_REFRESH);
+	}
+	#advanceWorkspaceClock(server, tick, wall) {
+		const elapsed = Math.max(performance.now() - tick, Date.now() - wall);
+		this.#workspaceClock = {
+			server: Math.max(server, this.#workspaceNow() - elapsed),
+			tick,
+			wall
+		};
+	}
+	async #readWorkspace(attempt, read) {
+		if (this.#attempt !== attempt || currentData().stream !== "live") return;
+		clearTimeout(this.#workspacePoll);
+		this.#workspaceRead?.abort();
+		const controller = this.#workspaceRead = new AbortController();
+		const active = () => this.#attempt === attempt && !controller.signal.aborted && currentData().stream === "live";
+		const tick = performance.now();
+		const wall = Date.now();
+		try {
+			const answer = await read(controller.signal);
+			if (!active()) return;
+			this.#advanceWorkspaceClock(answer.now, tick, wall);
+			show({ workspace: this.#expireWorkspace(answer) });
+			this.#scheduleExpiry();
+		} catch {
+			if (!active()) return;
+			show({ workspace: null });
+		}
+		this.#workspacePoll = setTimeout(() => {
+			this.#readWorkspace(attempt, read);
+		}, WORKSPACE_REFRESH);
+	}
+	#workspaceNow() {
+		if (this.#standsAt !== null) return this.#standsAt;
+		const { server, tick, wall } = this.#workspaceClock;
+		if (server === 0) return this.#activityNow();
+		this.#receiverTime = Math.max(this.#activityNow(), server + Math.max(performance.now() - tick, Date.now() - wall));
+		return this.#receiverTime;
+	}
+	#expireWorkspace(workspace) {
+		const now = this.#workspaceNow();
+		const snapshots = currentSnapshots(workspace.snapshots, now);
+		const availability = { ...workspace.availability };
+		for (const feed of [
+			"plans",
+			"questions",
+			"quota"
+		]) if (availability[feed] === "last-known" && !snapshots.some((row) => row.kind === feed)) availability[feed] = "unknown";
+		return {
+			...workspace,
+			availability,
+			snapshots
+		};
+	}
+	#change(section) {
+		replaceOne(section);
+		this.#scheduleExpiry();
+		this.#saveSoon();
+	}
+	#hear() {
+		this.#heardAt = Date.now();
+		this.#expectMore();
+		if (currentData().stream === "live") show({ contactAt: this.#now() });
+	}
+	#expectMore() {
+		this.#signAt = Date.now();
+		clearTimeout(this.#silence);
+		this.#silence = setTimeout(() => {
+			this.#turn("unreachable");
+			this.#lose("unreachable");
+		}, SILENCE);
+	}
+	#turn(stream, refusal = null) {
+		this.#save();
+		if (this.#source.workspace) {
+			this.#heardAt = null;
+			this.#workspaceClock = {
+				server: 0,
+				tick: 0,
+				wall: 0
+			};
+			replaceAll([]);
+			show({
+				workspace: null,
+				contactAt: null
+			});
+		}
+		show({
+			stream,
+			refusal
+		});
+	}
+	#lose(reason, { message } = {}) {
+		const wasLive = currentData().stream === "live";
+		this.#close();
+		if (reason === "signed-out") {
+			this.forget();
+			return;
+		}
+		if (wasLive && reason === "unreachable") this.#turn("reconnecting");
+		else {
+			this.#turn(reason === "refused" ? "unreachable" : reason, reason === "refused" ? message ?? null : null);
+			this.#failures = Math.max(this.#failures, 1);
+		}
+		if (reason === "sign-in-needed" || this.#isAsleep) return;
+		const pause = this.#failures === 0 ? 0 : Math.min(LONGEST_PAUSE, SECOND * 2 ** (this.#failures - 1));
+		this.#failures += 1;
+		if (pause === 0) this.#open();
+		else this.#retry = setTimeout(() => {
+			this.#open();
+		}, pause);
+	}
+	#look() {
+		this.#tick();
+		if (RESTING.has(currentData().stream)) return;
+		if (!this.#source.workspace && this.#attempt !== null && Date.now() - this.#signAt < FRESH) return;
+		if (currentData().stream === "live") this.#turn("reconnecting");
+		this.#failures = 0;
+		this.#open();
+	}
+	#sleep() {
+		this.#isAsleep = true;
+		if (currentData().stream === "live") this.#turn("reconnecting");
+		this.#close();
+	}
+	#setClock(serverTime, at, isDemo) {
+		this.#ahead = serverTime - at;
+		this.#clockAnchor = {
+			server: serverTime,
+			tick: performance.now()
+		};
+		this.#standsAt = isDemo ? serverTime : null;
+	}
+	#now() {
+		return this.#standsAt ?? Date.now() + this.#ahead;
+	}
+	#activityNow() {
+		if (this.#standsAt !== null) return this.#standsAt;
+		const { server, tick } = this.#clockAnchor;
+		const now = Math.max(this.#now(), Math.floor(server + performance.now() - tick));
+		if (!this.#source.workspace || server === 0) return now;
+		this.#receiverTime = Math.max(this.#receiverTime, now);
+		return Math.floor(this.#receiverTime);
+	}
+	#scheduleExpiry() {
+		clearTimeout(this.#expiry);
+		if (this.#standsAt !== null) return;
+		const now = this.#activityNow();
+		let next = 1e400;
+		for (const { data } of currentSections()) {
+			if ("summary" in data && data.summary?.expiresAt != null && data.summary.expiresAt > now) next = Math.min(next, data.summary.expiresAt);
+			if (!("sharing" in data) || !data.sharing) continue;
+			const { waits, sources, receiver } = data.sharing;
+			for (const row of data.tasks ?? []) if (row.machineExpiresAt !== void 0 && row.machineExpiresAt > now) next = Math.min(next, row.machineExpiresAt);
+			for (const value of [
+				...waits,
+				...sources,
+				...data.tasks ?? [],
+				...receiver ? [receiver] : []
+			]) if (value.expiresAt !== void 0 && value.expiresAt > now) next = Math.min(next, value.expiresAt);
+		}
+		const workspaceNow = this.#workspaceNow();
+		for (const snapshot of currentData().workspace?.snapshots ?? []) {
+			next = Math.min(next, now + Math.max(0, snapshot.expiresAt - workspaceNow));
+			if (snapshot.kind === "questions") {
+				for (const { deadline } of snapshot.questions) if (deadline !== null) next = Math.min(next, now + Math.max(0, deadline - workspaceNow));
+			}
+		}
+		for (const copy of currentData().history) next = Math.min(next, now + Math.max(0, historyEvidenceDeadline(copy) - workspaceNow));
+		if (Number.isFinite(next)) this.#expiry = setTimeout(() => {
+			this.#tick();
+		}, Math.max(1, next - now));
+	}
+	#tick() {
+		show({
+			now: this.#now(),
+			activityNow: this.#activityNow()
+		});
+		const workspace = currentData().workspace;
+		if (workspace?.snapshots.length) {
+			const now = this.#workspaceNow();
+			if (workspace.snapshots.some((row) => row.expiresAt <= now || row.kind === "questions" && row.questions.some((question) => question.deadline !== null && question.deadline <= now))) show({ workspace: this.#expireWorkspace(workspace) });
+		}
+		const history = currentData().history;
+		if (history.length) {
+			const now = this.#workspaceNow();
+			if (history.some((copy) => historyEvidenceDeadline(copy) <= now)) {
+				const remaining = history.flatMap((copy) => copy.scope.expiresAt > now ? [{
+					...copy,
+					records: currentHistory(copy.records, now, copy.scope.evidenceOffset)
+				}] : []);
+				const visible = new Set(remaining.filter((copy) => copy.records.groups.length > 0).map((copy) => copy.scope.scope));
+				const agedOut = new Set(history.filter((copy) => copy.records.groups.length > 0 || copy.scope.expiresAt <= now).filter((copy) => !visible.has(copy.scope.scope)).map((copy) => copy.scope.scope));
+				show({
+					history: remaining,
+					historySources: currentData().historySources?.map((row) => row.scope && agedOut.has(row.scope) ? {
+						...row,
+						state: "expired"
+					} : row) ?? null
+				});
+			}
+		}
+		this.#scheduleExpiry();
+		if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;
+		this.#heardAt = null;
+		replaceAll([]);
+		this.#source.saved.delete();
+	}
+	#saveSoon() {
+		if (this.#source.workspace) return;
+		this.#saving ??= setTimeout(() => {
+			this.#save();
+		}, SAVE_AFTER);
+	}
+	#save() {
+		clearTimeout(this.#saving);
+		this.#saving = void 0;
+		if (this.#source.workspace) return;
+		const { stream, isDemo, contactAt } = currentData();
+		const sections = currentSections();
+		if (stream !== "live" || this.#heardAt === null || contactAt === null || !sections.some(({ name }) => name === "overview")) return;
+		this.#savedAt = Date.now();
+		this.#source.saved.write({
+			heardAt: this.#heardAt,
+			contactAt,
+			isDemo,
+			sections
+		});
+	}
+};
+// client/data/start.ts
+var live = new LiveData({
+	events,
+	build: PAGE.build,
+	saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
+	...PAGE.isReceiver && {
+		workspace: (signal) => ask("GET", "/api/receiver/workspace", workspaceView, void 0, signal),
+		history: {
+			index: (signal) => ask("GET", "/api/receiver/history/v1", historyIndex, void 0, signal, "optional", "application/vnd.upshot.timeline-index+json"),
+			copy: (scope, revision, signal) => ask("POST", "/api/receiver/history/v1", historyCopy.nullable(), {
+				scope,
+				revision
+			}, signal, "optional")
+		}
+	}
+});
+var isStarted = false;
+function setHistoryProject(project) {
+	live.setHistoryProject(project);
+}
+function startLive() {
+	if (isStarted) {
+		live.connect();
+		return;
+	}
+	isStarted = true;
+	onTrouble((reason) => {
+		live.report(reason);
+	});
+	document.addEventListener("visibilitychange", () => {
+		live.setVisible(!document.hidden);
+	});
+	addEventListener("online", () => {
+		live.wake();
+	});
+	if (PAGE.isReceiver) {
+		addEventListener("offline", () => {
+			live.report("unreachable");
+		});
+		addEventListener("pageshow", (event) => {
+			if (event.persisted) live.wake();
+		});
+	}
+	live.start();
+	if (document.hidden) live.setVisible(false);
+}
+function endData() {
+	live.report("sign-in-needed");
+}
+function tryAgain() {
+	return live.connect();
+}
+function forgetData() {
+	live.forget();
+}
+// client/data/receiver.ts
+function useReceiverSummaries() {
+	const projects = useProjects();
+	const workspace = useReceiverWorkspace();
+	return projects.map((project) => {
+		const live = project.state === "available" ? project.summary : void 0;
+		const saved = workspace?.snapshots.find((row) => row.kind === "plans" && row.project === project.id);
+		if (live?.coverage === "available") return {
+			project,
+			plans: live.plans,
+			label: "Current summary",
+			source: live.source,
+			status: "available",
+			readAt: live.lastRead,
+			saved: false,
+			refresh: "ok"
+		};
+		if (saved?.kind === "plans") return {
+			project,
+			plans: saved.plans,
+			label: saved.refresh === "unknown" ? "Last known · Refresh unknown" : "Last known",
+			source: saved.source,
+			status: "available",
+			readAt: saved.lastRead,
+			saved: true,
+			refresh: saved.refresh
+		};
+		const status = live?.coverage === "off" ? "off" : live?.coverage === "unavailable" && live.expiresAt !== null ? "read-failed" : "unavailable";
+		return {
+			project,
+			plans: [],
+			status,
+			label: status === "off" ? "Plan summary sharing is off" : "Plan summary unavailable",
+			source: null,
+			readAt: null,
+			saved: false,
+			refresh: "ok"
+		};
+	});
 }
 // client/ui/icon.tsx
 var import_jsx_runtime = require_jsx_runtime();
@@ -3396,14 +4659,6 @@ function Choice({ label, options, value, onChange }) {
 		}, option.value))
 	});
 }
-// client/zone/index.ts
-var chosen;
-function showTimesIn(zone) {
-	chosen = zone === "utc" ? "UTC" : void 0;
-}
-function shownZone() {
-	return chosen;
-}
 // shared/duration.ts
 var MINUTE = 6e4;
 var HOUR = 60 * MINUTE;
@@ -3559,6 +4814,10 @@ function SnapshotOwner({ data, disabled, write }) {
 						" · ",
 						labels[row.state]
 					] }),
+					row.capacity ? import_jsx_runtime.jsx("p", {
+						className: "text-sub",
+						children: "The receiver is at capacity. Free a sharing slot to send this snapshot."
+					}) : null,
 					import_jsx_runtime.jsxs("p", {
 						className: "text-sub",
 						children: [
@@ -3823,764 +5082,18 @@ function SelectAudience({ row, data, disabled, review }) {
 		]
 	});
 }
-// client/data/store.ts
-var nothing = (stream) => ({
-	stream,
-	isDemo: false,
-	isUpdated: false,
-	refusal: null,
-	now: 0,
-	activityNow: 0,
-	contactAt: null,
-	sections: {},
-	workspace: null
-});
-var held = hookstate(nothing("connecting"));
-function currentData() {
-	return held.get({ noproxy: true });
-}
-function show(changes) {
-	held.merge(changes);
-}
-function replaceAll(sections) {
-	const server = sections.find(({ name }) => name === "server");
-	if (server !== void 0) applyZone(server);
-	held.sections.set(Object.fromEntries(sections.map((section) => [section.name, section])));
-}
-function replaceOne(section) {
-	if (section.name !== "overview") {
-		applyZone(section);
-		held.sections.merge({ [section.name]: section });
-		return;
-	}
-	const listed = new Set(section.data.projects.map(({ id }) => `project:${id}`));
-	replaceAll([...currentSections().filter(({ name }) => name !== "overview" && (!name.startsWith("project:") || listed.has(name))), section]);
-}
-function applyZone(section) {
-	if (section.name === "server") showTimesIn(section.data.settings?.general.timeZone ?? DEFAULT_GENERAL.timeZone);
-}
-function currentSections() {
-	return Object.values(currentData().sections).filter((section) => section !== void 0);
-}
-function clear(stream) {
-	held.set({
-		...nothing(stream),
-		isDemo: currentData().isDemo
-	});
-}
-function useConnection() {
-	const stream = useHookstate(held.stream).get();
-	const isDemo = useHookstate(held.isDemo).get();
-	const isUpdated = useHookstate(held.isUpdated).get();
-	if (stream === "unreadable") return "updated";
-	if (stream !== "live") return stream;
-	if (isUpdated) return "updated";
-	return isDemo ? "demo" : "live";
-}
-function useIsConnected() {
-	return useHookstate(held.stream).get() === "live";
-}
-function useReceiverWorkspace() {
-	return useHookstate(held.workspace).get({ noproxy: true });
-}
-function useIsDemo() {
-	return useHookstate(held.isDemo).get();
-}
-function useRefusal() {
-	return useHookstate(held.refusal).get();
-}
-function useNow() {
-	useGeneral();
-	return useHookstate(held.now).get();
-}
-function useLastContact() {
-	return useHookstate(held.contactAt).get();
-}
-function useDataTime() {
+// client/ui/snapshot-read-at.tsx
+function SnapshotReadAt({ row }) {
 	const now = useNow();
-	const contact = useLastContact();
-	return useIsConnected() || contact === null ? now : contact;
-}
-function useHasData() {
-	return useHookstate(held.sections).keys.length > 0;
-}
-function useProgress() {
-	const overview = useOverview();
-	const server = useServer();
-	if (overview !== null) return "ready";
-	return server?.data.ready === true ? "failed" : "loading";
-}
-function useSection(name) {
-	return useHookstate(held.sections).nested(name).get({ noproxy: true }) ?? null;
-}
-function useOverview() {
-	const section = useSection("overview");
-	const sections = useHookstate(held.sections);
-	const now = useHookstate(held.activityNow).get();
-	if (section?.name !== "overview") return null;
-	const projects = section.data.projects.flatMap(({ id }) => {
-		const one = sections.nested(`project:${id}`).get({ noproxy: true });
-		return one && isProject(one) ? [one.data] : [];
-	});
-	const current = projects.map((project) => expireProjectActivity(project, now));
-	return current.length === section.data.projects.length && current.some((project, i) => project !== projects[i]) ? {
-		...section,
-		data: overviewOf(current)
-	} : section;
-}
-function useQuota() {
-	const section = useSection("quota");
-	return section?.name === "quota" ? section : null;
-}
-function useInbox() {
-	const section = useSection("inbox");
-	return section?.name === "inbox" ? section : null;
-}
-function useDevices() {
-	const section = useSection("devices");
-	return section?.name === "devices" ? section : null;
-}
-function useServer() {
-	const section = useSection("server");
-	return section?.name === "server" ? section : null;
-}
-function useGeneral() {
-	return useServer()?.data.settings?.general ?? DEFAULT_GENERAL;
-}
-function useSettingsVersion() {
-	return useServer()?.data.settings?.changes ?? 0;
-}
-function useProject(id) {
-	const section = useSection(`project:${id ?? ""}`);
-	const now = useHookstate(held.activityNow).get();
-	if (section === null || !isProject(section)) return null;
-	const data = expireProjectActivity(section.data, now);
-	return data === section.data ? section : {
-		...section,
-		data
-	};
-}
-function useProjects() {
-	const overview = useOverview();
-	const sections = useHookstate(held.sections);
-	const now = useHookstate(held.activityNow).get();
-	return (overview?.data.projects ?? []).flatMap(({ id }) => {
-		const section = sections.nested(`project:${id}`).get({ noproxy: true });
-		return section !== void 0 && isProject(section) ? [expireProjectActivity(section.data, now)] : [];
-	});
-}
-function useOldProjects() {
-	const overview = useOverview();
-	const sections = useHookstate(held.sections);
-	return (overview?.data.projects ?? []).flatMap(({ id, name }) => {
-		const stale = sections.nested(`project:${id}`).get({ noproxy: true })?.stale ?? null;
-		return stale === null ? [] : [{
-			id,
-			name,
-			since: stale.since
-		}];
-	});
-}
-function isProject(section) {
-	return section.name.startsWith("project:");
-}
-// client/data/answer.ts
-function useAnswer(path, schema, version) {
-	const isConnected = useIsConnected();
-	const [held, setHeld] = import_react.useState({
-		data: null,
-		problem: null
-	});
-	const asked = import_react.useRef(0);
-	const reload = import_react.useCallback(async () => {
-		asked.current += 1;
-		const own = asked.current;
-		try {
-			const data = await ask("GET", path, schema);
-			if (own === asked.current) setHeld({
-				data,
-				problem: null
-			});
-			return data;
-		} catch (error) {
-			if (!(error instanceof ConnectionProblem)) throw error;
-			if (own === asked.current) setHeld(({ data }) => ({
-				data,
-				problem: error
-			}));
-			return null;
-		}
-	}, [path, schema]);
-	const accept = import_react.useCallback((data) => {
-		asked.current += 1;
-		setHeld({
-			data,
-			problem: null
-		});
-	}, []);
-	import_react.useEffect(() => {
-		if (isConnected) reload();
-	}, [
-		isConnected,
-		reload,
-		version
-	]);
-	return {
-		...held,
-		reload,
-		accept
-	};
-}
-// client/data/saved.ts
-var NAME = "upshot.last-data";
-var KEPT_FOR = 864e5;
-var copySchema = object({
-	heardAt: number(),
-	contactAt: number(),
-	isDemo: boolean(),
-	sections: array(sectionSchema)
-});
-var SavedData = class {
-	#storage;
-	#isSignedIn;
-	#receiver;
-	constructor(storage, isSignedIn, receiver = false) {
-		this.#storage = storage;
-		this.#isSignedIn = isSignedIn;
-		this.#receiver = receiver;
-		if (receiver) this.delete();
-	}
-	read(now) {
-		if (this.#receiver) return null;
-		const text = this.#storage.getItem(NAME);
-		if (text === null) return null;
-		const copy = this.#isSignedIn() ? parse(text) : null;
-		if (copy !== null && isKept(copy.heardAt, now)) return copy;
-		this.delete();
-		return null;
-	}
-	write(copy) {
-		if (this.#receiver || !this.#isSignedIn()) return;
-		try {
-			this.#storage.setItem(NAME, JSON.stringify({
-				...copy,
-				sections: copy.sections.flatMap((section) => listData(section) ?? [])
-			}));
-		} catch {
-			this.delete();
-		}
-	}
-	delete() {
-		this.#storage.removeItem(NAME);
-	}
-};
-function isKept(heardAt, now) {
-	return Math.abs(now - heardAt) < KEPT_FOR;
-}
-function parse(text) {
-	try {
-		const value = JSON.parse(text);
-		return copySchema.parse(value);
-	} catch {
-		return null;
-	}
-}
-function listData(section) {
-	if (section.name === "inbox") {
-		const replies = section.data.replies.map((reply) => reply.target.kind === "paragraph" ? {
-			...reply,
-			target: {
-				...reply.target,
-				excerpt: ""
-			}
-		} : reply);
-		return {
-			...section,
-			data: {
-				...section.data,
-				replies
-			}
-		};
-	}
-	if ("summary" in section.data && section.data.summary) {
-		const data = { ...section.data };
-		delete data.summary;
-		return {
-			...section,
-			name: `project:${data.id}`,
-			data
-		};
-	}
-	return section.name === "overview" || section.name === "quota" || section.name === "server" || section.name.startsWith("project:") ? section : null;
-}
-// client/data/live.ts
-var SECOND = 1e3;
-var SILENCE = 40 * SECOND;
-var FRESH = 20 * SECOND;
-var LONGEST_PAUSE = 30 * SECOND;
-var HIDDEN_FOR = 60 * SECOND;
-var CLOCK_STEP = 10 * SECOND;
-var SAVE_AFTER = 5 * SECOND;
-var SAVE_AGAIN = 60 * SECOND;
-var WORKSPACE_REFRESH = 5 * SECOND;
-var RESTING = new Set(["sign-in-needed", "signed-out"]);
-var LiveData = class {
-	#source;
-	#attempt = null;
-	#answered = () => void 0;
-	#answer = Promise.resolve(void 0);
-	#failures = 0;
-	#isAsleep = false;
-	#revisions = new Map();
-	#signAt = 0;
-	#heardAt = null;
-	#savedAt = 0;
-	#ahead = 0;
-	#clockAnchor = {
-		server: 0,
-		tick: 0
-	};
-	#expiry;
-	#standsAt = null;
-	#clock;
-	#retry;
-	#silence;
-	#hiding;
-	#saving;
-	#workspacePoll;
-	#workspaceRead;
-	#workspaceClock = {
-		server: 0,
-		tick: 0,
-		wall: 0
-	};
-	#receiverTime = 0;
-	constructor(source) {
-		this.#source = source;
-	}
-	start() {
-		const copy = this.#source.saved.read(Date.now());
-		if (copy !== null) {
-			const { heardAt, contactAt, isDemo, sections } = copy;
-			this.#heardAt = heardAt;
-			this.#setClock(contactAt, heardAt, isDemo);
-			show({
-				contactAt,
-				isDemo
-			});
-			replaceAll(sections);
-		}
-		this.#tick();
-		this.connect();
-	}
-	connect() {
-		return this.#attempt === null ? this.#open() : this.#answer;
-	}
-	report(reason) {
-		if (reason === "sign-in-needed" || reason === "signed-out") {
-			if (!RESTING.has(currentData().stream)) this.#lose(reason);
-		} else if (reason !== "refused" && currentData().stream === "live") {
-			this.#turn(reason);
-			this.#open();
-		}
-	}
-	setVisible(isVisible) {
-		clearTimeout(this.#hiding);
-		if (isVisible) {
-			this.#isAsleep = false;
-			this.#look();
-		} else {
-			this.#save();
-			this.#hiding = setTimeout(() => {
-				this.#sleep();
-			}, HIDDEN_FOR);
-		}
-	}
-	wake() {
-		if (!this.#isAsleep) this.#look();
-	}
-	forget() {
-		this.#close();
-		clearInterval(this.#clock);
-		clearTimeout(this.#expiry);
-		clearTimeout(this.#hiding);
-		clearTimeout(this.#saving);
-		this.#clock = this.#saving = void 0;
-		this.#failures = 0;
-		this.#heardAt = null;
-		clear("signed-out");
-		this.#source.saved.delete();
-	}
-	#open() {
-		this.#close();
-		const attempt = new AbortController();
-		this.#attempt = attempt;
-		({promise: this.#answer, resolve: this.#answered} = Promise.withResolvers());
-		if (RESTING.has(currentData().stream)) show({ stream: "connecting" });
-		this.#clock ??= setInterval(() => {
-			this.#tick();
-		}, CLOCK_STEP);
-		this.#expectMore();
-		this.#read(attempt);
-		return this.#answer;
-	}
-	#close() {
-		const attempt = this.#attempt;
-		this.#attempt = null;
-		clearTimeout(this.#retry);
-		clearTimeout(this.#silence);
-		clearTimeout(this.#workspacePoll);
-		this.#workspaceRead?.abort();
-		attempt?.abort();
-		this.#answered(void 0);
-	}
-	async #read(attempt) {
-		let problem = new ConnectionProblem("unreachable");
-		try {
-			const first = [];
-			let hello = null;
-			for await (const event of this.#source.events(attempt.signal)) {
-				if (this.#attempt !== attempt) return;
-				this.#hear();
-				if (event.event === "hello") {
-					hello = event;
-					this.#revisions = new Map();
-					this.#setClock(Date.parse(event.now), Date.now(), event.isDemo);
-				} else if (event.event === "section") {
-					if (!this.#isNext(event.section)) break;
-					if (currentData().stream === "live") this.#change(event.section);
-					else first.push(event.section);
-				} else if (event.event === "ready" && hello !== null) this.#goLive(first, hello.isDemo, hello.build);
-				else if (event.event === "heartbeat") {
-					this.#failures = 0;
-					if (Date.now() - this.#savedAt >= SAVE_AGAIN) this.#save();
-				} else if (event.event === "workspace" && this.#source.workspace && currentData().stream === "live") {
-					const workspace = currentData().workspace;
-					if (workspace) {
-						const visible = new Set(event.visible);
-						const snapshots = workspace.snapshots.filter((row) => visible.has(snapshotViewKey(row)));
-						show({ workspace: this.#expireWorkspace({
-							...workspace,
-							snapshots
-						}) });
-					}
-					this.#readWorkspace(attempt, this.#source.workspace);
-				}
-			}
-		} catch (error) {
-			if (error instanceof ConnectionProblem) problem = error;
-		}
-		if (this.#attempt === attempt) this.#lose(problem.reason, problem);
-	}
-	#isNext({ name, revision }) {
-		const known = this.#revisions.get(name);
-		this.#revisions.set(name, revision);
-		return known === void 0 || revision === known + 1;
-	}
-	#goLive(sections, isDemo, build) {
-		replaceAll(sections);
-		show({
-			stream: "live",
-			isDemo,
-			isUpdated: this.#source.build !== null && build !== this.#source.build,
-			refusal: null,
-			contactAt: this.#now(),
-			now: this.#now(),
-			activityNow: this.#activityNow()
-		});
-		this.#scheduleExpiry();
-		this.#saveSoon();
-		const attempt = this.#attempt;
-		if (attempt && this.#source.workspace) this.#readWorkspace(attempt, this.#source.workspace);
-		this.#answered(void 0);
-	}
-	async #readWorkspace(attempt, read) {
-		if (this.#attempt !== attempt || currentData().stream !== "live") return;
-		clearTimeout(this.#workspacePoll);
-		this.#workspaceRead?.abort();
-		const controller = this.#workspaceRead = new AbortController();
-		const active = () => this.#attempt === attempt && !controller.signal.aborted && currentData().stream === "live";
-		const tick = performance.now();
-		const wall = Date.now();
-		try {
-			const answer = await read(controller.signal);
-			if (!active()) return;
-			const oldNow = this.#workspaceNow();
-			const elapsed = Math.max(performance.now() - tick, Date.now() - wall);
-			this.#workspaceClock = {
-				server: Math.max(answer.now, oldNow - elapsed),
-				tick,
-				wall
-			};
-			show({ workspace: this.#expireWorkspace(answer) });
-			this.#scheduleExpiry();
-		} catch {
-			if (!active()) return;
-			show({ workspace: null });
-		}
-		this.#workspacePoll = setTimeout(() => {
-			this.#readWorkspace(attempt, read);
-		}, WORKSPACE_REFRESH);
-	}
-	#workspaceNow() {
-		if (this.#standsAt !== null) return this.#standsAt;
-		const { server, tick, wall } = this.#workspaceClock;
-		if (server === 0) return this.#activityNow();
-		this.#receiverTime = Math.max(this.#activityNow(), server + Math.max(performance.now() - tick, Date.now() - wall));
-		return this.#receiverTime;
-	}
-	#expireWorkspace(workspace) {
-		const now = this.#workspaceNow();
-		const snapshots = currentSnapshots(workspace.snapshots, now);
-		const availability = { ...workspace.availability };
-		for (const feed of [
-			"plans",
-			"questions",
-			"quota"
-		]) if (availability[feed] === "last-known" && !snapshots.some((row) => row.kind === feed)) availability[feed] = "unknown";
-		return {
-			...workspace,
-			availability,
-			snapshots
-		};
-	}
-	#change(section) {
-		replaceOne(section);
-		this.#scheduleExpiry();
-		this.#saveSoon();
-	}
-	#hear() {
-		this.#heardAt = Date.now();
-		this.#expectMore();
-		if (currentData().stream === "live") show({ contactAt: this.#now() });
-	}
-	#expectMore() {
-		this.#signAt = Date.now();
-		clearTimeout(this.#silence);
-		this.#silence = setTimeout(() => {
-			this.#turn("unreachable");
-			this.#lose("unreachable");
-		}, SILENCE);
-	}
-	#turn(stream, refusal = null) {
-		this.#save();
-		if (this.#source.workspace) {
-			this.#heardAt = null;
-			this.#workspaceClock = {
-				server: 0,
-				tick: 0,
-				wall: 0
-			};
-			replaceAll([]);
-			show({
-				workspace: null,
-				contactAt: null
-			});
-		}
-		show({
-			stream,
-			refusal
-		});
-	}
-	#lose(reason, { message } = {}) {
-		const wasLive = currentData().stream === "live";
-		this.#close();
-		if (reason === "signed-out") {
-			this.forget();
-			return;
-		}
-		if (wasLive && reason === "unreachable") this.#turn("reconnecting");
-		else {
-			this.#turn(reason === "refused" ? "unreachable" : reason, reason === "refused" ? message ?? null : null);
-			this.#failures = Math.max(this.#failures, 1);
-		}
-		if (reason === "sign-in-needed" || this.#isAsleep) return;
-		const pause = this.#failures === 0 ? 0 : Math.min(LONGEST_PAUSE, SECOND * 2 ** (this.#failures - 1));
-		this.#failures += 1;
-		if (pause === 0) this.#open();
-		else this.#retry = setTimeout(() => {
-			this.#open();
-		}, pause);
-	}
-	#look() {
-		this.#tick();
-		if (RESTING.has(currentData().stream)) return;
-		if (!this.#source.workspace && this.#attempt !== null && Date.now() - this.#signAt < FRESH) return;
-		if (currentData().stream === "live") this.#turn("reconnecting");
-		this.#failures = 0;
-		this.#open();
-	}
-	#sleep() {
-		this.#isAsleep = true;
-		if (currentData().stream === "live") this.#turn("reconnecting");
-		this.#close();
-	}
-	#setClock(serverTime, at, isDemo) {
-		this.#ahead = serverTime - at;
-		this.#clockAnchor = {
-			server: serverTime,
-			tick: performance.now()
-		};
-		this.#standsAt = isDemo ? serverTime : null;
-	}
-	#now() {
-		return this.#standsAt ?? Date.now() + this.#ahead;
-	}
-	#activityNow() {
-		if (this.#standsAt !== null) return this.#standsAt;
-		const { server, tick } = this.#clockAnchor;
-		const now = Math.max(this.#now(), Math.floor(server + performance.now() - tick));
-		if (!this.#source.workspace || server === 0) return now;
-		this.#receiverTime = Math.max(this.#receiverTime, now);
-		return Math.floor(this.#receiverTime);
-	}
-	#scheduleExpiry() {
-		clearTimeout(this.#expiry);
-		if (this.#standsAt !== null) return;
-		const now = this.#activityNow();
-		let next = 1e400;
-		for (const { data } of currentSections()) {
-			if ("summary" in data && data.summary?.expiresAt != null && data.summary.expiresAt > now) next = Math.min(next, data.summary.expiresAt);
-			if (!("sharing" in data) || !data.sharing) continue;
-			const { waits, sources, receiver } = data.sharing;
-			for (const row of data.tasks ?? []) if (row.machineExpiresAt !== void 0 && row.machineExpiresAt > now) next = Math.min(next, row.machineExpiresAt);
-			for (const value of [
-				...waits,
-				...sources,
-				...data.tasks ?? [],
-				...receiver ? [receiver] : []
-			]) if (value.expiresAt !== void 0 && value.expiresAt > now) next = Math.min(next, value.expiresAt);
-		}
-		const workspaceNow = this.#workspaceNow();
-		for (const snapshot of currentData().workspace?.snapshots ?? []) {
-			next = Math.min(next, now + Math.max(0, snapshot.expiresAt - workspaceNow));
-			if (snapshot.kind === "questions") {
-				for (const { deadline } of snapshot.questions) if (deadline !== null) next = Math.min(next, now + Math.max(0, deadline - workspaceNow));
-			}
-		}
-		if (Number.isFinite(next)) this.#expiry = setTimeout(() => {
-			this.#tick();
-		}, Math.max(1, next - now));
-	}
-	#tick() {
-		show({
-			now: this.#now(),
-			activityNow: this.#activityNow()
-		});
-		const workspace = currentData().workspace;
-		if (workspace?.snapshots.length) {
-			const now = this.#workspaceNow();
-			if (workspace.snapshots.some((row) => row.expiresAt <= now || row.kind === "questions" && row.questions.some((question) => question.deadline !== null && question.deadline <= now))) show({ workspace: this.#expireWorkspace(workspace) });
-		}
-		this.#scheduleExpiry();
-		if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;
-		this.#heardAt = null;
-		replaceAll([]);
-		this.#source.saved.delete();
-	}
-	#saveSoon() {
-		if (this.#source.workspace) return;
-		this.#saving ??= setTimeout(() => {
-			this.#save();
-		}, SAVE_AFTER);
-	}
-	#save() {
-		clearTimeout(this.#saving);
-		this.#saving = void 0;
-		if (this.#source.workspace) return;
-		const { stream, isDemo, contactAt } = currentData();
-		const sections = currentSections();
-		if (stream !== "live" || this.#heardAt === null || contactAt === null || !sections.some(({ name }) => name === "overview")) return;
-		this.#savedAt = Date.now();
-		this.#source.saved.write({
-			heardAt: this.#heardAt,
-			contactAt,
-			isDemo,
-			sections
-		});
-	}
-};
-// client/data/start.ts
-var live = new LiveData({
-	events,
-	build: PAGE.build,
-	saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
-	...PAGE.isReceiver && { workspace: (signal) => ask("GET", "/api/receiver/workspace", workspaceView, void 0, signal) }
-});
-var isStarted = false;
-function startLive() {
-	if (isStarted) {
-		live.connect();
-		return;
-	}
-	isStarted = true;
-	onTrouble((reason) => {
-		live.report(reason);
-	});
-	document.addEventListener("visibilitychange", () => {
-		live.setVisible(!document.hidden);
-	});
-	addEventListener("online", () => {
-		live.wake();
-	});
-	if (PAGE.isReceiver) {
-		addEventListener("offline", () => {
-			live.report("unreachable");
-		});
-		addEventListener("pageshow", (event) => {
-			if (event.persisted) live.wake();
-		});
-	}
-	live.start();
-	if (document.hidden) live.setVisible(false);
-}
-function endData() {
-	live.report("sign-in-needed");
-}
-function tryAgain() {
-	return live.connect();
-}
-function forgetData() {
-	live.forget();
-}
-// client/data/receiver.ts
-function useReceiverSummaries() {
-	const projects = useProjects();
-	const workspace = useReceiverWorkspace();
-	return projects.map((project) => {
-		const live = project.state === "available" ? project.summary : void 0;
-		const saved = workspace?.snapshots.find((row) => row.kind === "plans" && row.project === project.id);
-		if (live?.coverage === "available") return {
-			project,
-			plans: live.plans,
-			label: "Current summary",
-			source: live.source,
-			status: "available",
-			readAt: live.lastRead,
-			saved: false,
-			refresh: "ok"
-		};
-		if (saved?.kind === "plans") return {
-			project,
-			plans: saved.plans,
-			label: saved.refresh === "unknown" ? "Last known · Refresh unknown" : "Last known",
-			source: saved.source,
-			status: "available",
-			readAt: saved.lastRead,
-			saved: true,
-			refresh: saved.refresh
-		};
-		const status = live?.coverage === "off" ? "off" : live?.coverage === "unavailable" && live.expiresAt !== null ? "read-failed" : "unavailable";
-		return {
-			project,
-			plans: [],
-			status,
-			label: status === "off" ? "Plan summary sharing is off" : "Plan summary unavailable",
-			source: null,
-			readAt: null,
-			saved: false,
-			refresh: "ok"
-		};
+	return import_jsx_runtime.jsxs("p", {
+		className: "text-compact text-sub wrap-anywhere",
+		children: [
+			"Last known · ",
+			import_jsx_runtime.jsx("bdi", { children: row.source }),
+			" · Read ",
+			clockTime(row.lastRead, now),
+			row.refresh === "unknown" ? " · Refresh unknown" : null
+		]
 	});
 }
 // client/frame/answered.tsx
@@ -5281,6 +5794,15 @@ function ProjectFilter({ path, countOf }) {
 		})
 	});
 }
+// client/frame/open-on-pc.tsx
+function OpenOnPC({ owner }) {
+	const { project, of } = useParameters();
+	return import_jsx_runtime.jsx(Link, {
+		className: buttonClass("quiet") + " self-start",
+		to: linkTo("/open-on-pc", { project: owner ?? project ?? of }),
+		children: "Open on this PC"
+	});
+}
 // client/frame/screen.tsx
 function Screen({ title, place = null, actions = null, top = null, bottom = null, children }) {
 	const isPhone = useIsPhone();
@@ -5572,4 +6094,4 @@ function planKey({ projectId, plan, hash }) {
 		hash
 	]);
 }
-export { ErrorState as $, providerOf as $t, useGeneral as A, bindingWindow as An, rightNow as At, useProjects as B, machineSettings as Bn, workIn as Bt, startSignIn as C, phoneStatus as Cn, taskMachineLabel as Ct, useConnection as D, generalAnswerSchema as Dn, ticksIn as Dt, useAnswer as E, deletedSchema as En, panned as Et, useNow as F, windowName as Fn, isInside as Ft, SnapshotOwner as G, paragraphKey as Gn, phaseOf as Gt, useReceiverWorkspace as H, summaryDisclosure as Hn, showsTasks as Ht, useOldProjects as I, machineAnswer as In, previewLanes as It, shortDuration as J, sliceStateSchema as Jn, MINUTE$1 as Jt, clockTime as K, plainText$1 as Kn, waitedFor as Kt, useOverview as L, machineCode as Ln, runningNow as Lt, useIsConnected as M, poolState as Mn, earliestIn as Mt, useIsDemo as N, readerSettingsSchema as Nn, flatSlices as Nt, useDataTime as O, readingsSchema as On, windowOf as Ot, useLastContact as P, scopeSchema as Pn, isAtWork as Pt, EmptyState as Q, modelName as Qt, useProgress as R, machineConsent as Rn, timelineOf as Rt, SignInGate as S, randomTextSchema as Sn, enterReceiverAdmin as St, useReceiverSummaries as T, allowanceSchema as Tn, concurrencyIn as Tt, useServer as U, findVersion as Un, isLongWait as Ut, useQuota as V, machineSettingsPath as Vn, foldedTask as Vt, useSettingsVersion as W, isSameSource as Wn, phaseDuration as Wt, Tab as X, PAGE as Xn, isSession as Xt, Choice as Y, hashSchema as Yn, isRunning as Yt, Tabs as Z, installWorker as Zn, lastNote as Zt, useIsPhone as _, receiverMachines as _n, buttonClass as _t, startupSchema as a, cluster as an, Sheet as at, useSheet as b, receiverViewers as bn, ConnectionProblem as bt, Screen as c, closeRequestSchema as cn, ProviderMark as ct, ConnectionButton as d, replyBodySchema as dn, isLow as dt, spanOf as en, Loading as et, ConnectionSheet as f, replySchema as fn, providerName as ft, linkTo as g, receiverMachineResult as gn, IconButton as gt, isCompanionPath as h, sourceConsentPath as hn, Button as ht, sendWords as i, waitingOn as in, Dialog as it, useInbox as j, describeReaderProblem as jn, currentStage as jt, useDevices as k, routingAnswerSchema as kn, zoomedTo as kt, ProjectFilter as l, dismissRequestSchema as ln, ReplyMark as lt, RECEIVER_PARENTS as m, snapshotOwnerSettings as mn, Field as mt, isSame as n, openQuestions as nn, SaveStatus as nt, describeBuild as o, milestonesIn as on, LiveDot as ot, ConnectionStatus as p, receiverConsentPath as pn, stageName as pt, longDuration as q, planDocumentSchema as qn, DAY$1 as qt, post as r, waitingLabel as rn, Popover as rt, insightsSchema as s, CLOSED_BY_PERSON as sn, Meter as st, needsYou as t, timeOf as tn, Notice as tt, useFirstView as u, hasNoResult as un, StageMark as ut, useParameters as v, receiverMachinesPath as vn, iconButtonClass as vt, Answered as w, LIMITS as wn, RANGES as wt, OpenCommand as x, receiverViewersPath as xn, ask as xt, usePath as y, receiverViewerResult as yn, Icon as yt, useProject as z, machineLabel as zn, viewOf as zt };
+export { buttonClass as $, machineLabel as $n, isLongWait as $t, shortDuration as A, receiverMachineResult as An, ask as At, Dialog as B, deletedSchema as Bn, currentStage as Bt, SignInGate as C, hasNoResult as Cn, useProjects as Ct, SnapshotOwner as D, snapshotOwnerSettings as Dn, useSettingsVersion as Dt, SnapshotReadAt as E, receiverConsentPath as En, useServer as Et, ErrorState as F, receiverViewersPath as Fn, panned as Ft, ReplyMark as G, describeReaderProblem as Gn, previewLanes as Gt, LiveDot as H, readingsSchema as Hn, flatSlices as Ht, Loading as I, randomTextSchema as In, ticksIn as It, providerName as J, scopeSchema as Jn, viewOf as Jt, StageMark as K, poolState as Kn, runningNow as Kt, Notice as L, phoneStatus as Ln, windowOf as Lt, Tab as M, receiverMachinesPath as Mn, receiverActivityCoverage as Mt, Tabs as N, receiverViewerResult as Nn, taskMachineLabel as Nt, clockTime as O, sourceConsentPath as On, useTimelineHistory as Ot, EmptyState as P, receiverViewers as Pn, concurrencyIn as Pt, IconButton as Q, machineConsent as Qn, isClosed as Qt, SaveStatus as R, LIMITS as Rn, zoomedTo as Rt, OpenCommand as S, dismissRequestSchema as Sn, useProject as St, Answered as T, replySchema as Tn, useReceiverWorkspace as Tt, Meter as U, routingAnswerSchema as Un, isAtWork as Ut, Sheet as V, generalAnswerSchema as Vn, earliestIn as Vt, ProviderMark as W, bindingWindow as Wn, isInside as Wt, Field as X, machineAnswer as Xn, foldedTask as Xt, stageName as Y, windowName as Yn, workIn as Yt, Button as Z, machineCode as Zn, showsTasks as Zt, linkTo as _, waitingOn as _n, useLastContact as _t, startupSchema as a, MINUTE$1 as an, isSameSource as ar, HISTORY_SETTINGS_PATH as at, usePath as b, CLOSED_BY_PERSON as bn, useOverview as bt, Screen as c, lastNote as cn, planDocumentSchema as cr, useAnswer as ct, useFirstView as d, spanOf as dn, installWorker as dr, useDevices as dt, phaseDuration as en, machineSettings as er, iconButtonClass as et, ConnectionButton as f, timeOf as fn, useGeneral as ft, isCompanionPath as g, waitingLabel as gn, useIsDemo as gt, RECEIVER_PARENTS as h, openQuestions as hn, useIsConnected as ht, sendWords as i, HOUR$1 as in, findVersion as ir, HISTORY_AGE as it, Choice as j, receiverMachines as jn, enterReceiverAdmin as jt, longDuration as k, snapshotViewKey as kn, ConnectionProblem as kt, OpenOnPC as l, modelName as ln, hashSchema as lr, useConnection as lt, ConnectionStatus as m, workSpansOf as mn, useInbox as mt, isSame as n, waitedFor as nn, summaryDisclosure as nr, useReceiverSummaries as nt, describeBuild as o, isRunning as on, paragraphKey as or, historySettings as ot, ConnectionSheet as p, uniteSpans as pn, useHistorySources as pt, isLow as q, readerSettingsSchema as qn, timelineOf as qt, post as r, DAY$1 as rn, summaryPlanRows as rr, setHistoryProject as rt, insightsSchema as s, isSession as sn, plainText$1 as sr, unpackHistory as st, needsYou as t, phaseOf as tn, machineSettingsPath as tr, Icon as tt, ProjectFilter as u, providerOf as un, PAGE as ur, useDataTime as ut, useIsPhone as v, cluster as vn, useNow as vt, startSignIn as w, replyBodySchema as wn, useQuota as wt, useSheet as x, closeRequestSchema as xn, useProgress as xt, useParameters as y, milestonesIn as yn, useOldProjects as yt, Popover as z, allowanceSchema as zn, rightNow as zt };

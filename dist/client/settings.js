@@ -1,8 +1,8 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { _ as strictObject, d as json, g as record, h as object, i as require_jsx_runtime, t as qrcode, v as string } from "./vendor.js";
-import { $t as providerOf, B as useProjects, Bn as machineSettings, Cn as phoneStatus, Ct as taskMachineLabel, D as useConnection, Dn as generalAnswerSchema, E as useAnswer, En as deletedSchema, F as useNow, Fn as windowName, G as SnapshotOwner, Hn as summaryDisclosure, I as useOldProjects, In as machineAnswer, K as clockTime, L as useOverview, Ln as machineCode, M as useIsConnected, N as useIsDemo, Nn as readerSettingsSchema, O as useDataTime, On as readingsSchema, P as useLastContact, Pn as scopeSchema, Q as EmptyState, Rn as machineConsent, Sn as randomTextSchema, St as enterReceiverAdmin, Tn as allowanceSchema, V as useQuota, Vn as machineSettingsPath, W as useSettingsVersion, X as Tab, Xn as PAGE, Y as Choice, Yn as hashSchema, Yt as isRunning, Z as Tabs, _ as useIsPhone, _n as receiverMachines, a as startupSchema, bn as receiverViewers, bt as ConnectionProblem, c as Screen, ct as ProviderMark, ft as providerName, g as linkTo, gn as receiverMachineResult, hn as sourceConsentPath, ht as Button, it as Dialog, j as useInbox, jn as describeReaderProblem, k as useDevices, kn as routingAnswerSchema, l as ProjectFilter, mn as snapshotOwnerSettings, mt as Field, o as describeBuild, ot as LiveDot, pn as receiverConsentPath, q as longDuration, s as insightsSchema, t as needsYou, tt as Notice, ut as StageMark, v as useParameters, vn as receiverMachinesPath, w as Answered, wn as LIMITS, xn as receiverViewersPath, xt as ask, yn as receiverViewerResult, yt as Icon, zn as machineLabel } from "./base.js";
+import { _ as strictObject, d as json, g as record, h as object, n as require_jsx_runtime, t as qrcode, v as string } from "./vendor.js";
+import { $ as buttonClass, $n as machineLabel, An as receiverMachineResult, At as ask, B as Dialog, Bn as deletedSchema, Ct as useProjects, D as SnapshotOwner, Dn as snapshotOwnerSettings, Dt as useSettingsVersion, En as receiverConsentPath, Fn as receiverViewersPath, Gn as describeReaderProblem, H as LiveDot, Hn as readingsSchema, In as randomTextSchema, J as providerName, Jn as scopeSchema, K as StageMark, L as Notice, Ln as phoneStatus, M as Tab, Mn as receiverMachinesPath, N as Tabs, Nn as receiverViewerResult, Nt as taskMachineLabel, O as clockTime, On as sourceConsentPath, P as EmptyState, Pn as receiverViewers, Qn as machineConsent, Rn as LIMITS, T as Answered, Tt as useReceiverWorkspace, Un as routingAnswerSchema, Vn as generalAnswerSchema, W as ProviderMark, X as Field, Xn as machineAnswer, Yn as windowName, Z as Button, Zn as machineCode, _ as linkTo, _t as useLastContact, a as startupSchema, at as HISTORY_SETTINGS_PATH, b as usePath, bt as useOverview, c as Screen, ct as useAnswer, dt as useDevices, er as machineSettings, gt as useIsDemo, ht as useIsConnected, j as Choice, jn as receiverMachines, jt as enterReceiverAdmin, k as longDuration, kt as ConnectionProblem, lr as hashSchema, lt as useConnection, mt as useInbox, nr as summaryDisclosure, o as describeBuild, on as isRunning, ot as historySettings, qn as readerSettingsSchema, s as insightsSchema, t as needsYou, tr as machineSettingsPath, tt as Icon, u as ProjectFilter, un as providerOf, ur as PAGE, ut as useDataTime, v as useIsPhone, vt as useNow, wt as useQuota, y as useParameters, yt as useOldProjects, zn as allowanceSchema } from "./base.js";
 import { n as require_react_dom, r as require_react } from "./react-dom.js";
-import { t as Link } from "./router.js";
+import { a as useSearchParams, n as Link } from "./router.js";
 // client/settings/parts.tsx
 var import_react_dom = require_react_dom();
 var import_react = __toESM(require_react(), 1);
@@ -731,6 +731,37 @@ function LearningFields({ learning, reload }) {
 function resultsOf(count) {
 	return count === 1 ? "1 result" : `${String(count)} results`;
 }
+// client/settings/layout.tsx
+function SettingsLayout({ sections, open, address }) {
+	return import_jsx_runtime.jsxs("div", {
+		className: "grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 min-[1041px]:grid-cols-[12.5rem_minmax(0,1fr)]",
+		children: [import_jsx_runtime.jsxs("nav", {
+			"aria-label": "Settings",
+			className: "flex flex-wrap gap-0.5 rounded-xl border border-edge bg-surface px-2 py-3 min-[1041px]:flex-col",
+			children: [import_jsx_runtime.jsx("p", {
+				className: "label w-full px-2 pt-1 pb-1.5",
+				children: "Settings"
+			}), sections.map(({ id, name }) => import_jsx_runtime.jsx(Link, {
+				"aria-current": id === open ? "page" : void 0,
+				to: address(id),
+				className: "inline-flex min-h-8 items-center rounded-[0.4375rem] px-2 text-compact text-sub hover:bg-hover hover:text-ink aria-[current=page]:bg-mint/10 aria-[current=page]:font-semibold aria-[current=page]:text-mint phone:min-h-11",
+				children: name
+			}, id))]
+		}), sections.map(({ id, name, lead, content }) => import_jsx_runtime.jsxs("section", {
+			"aria-labelledby": `settings-${id}`,
+			hidden: id !== open,
+			className: id === open ? "flex min-w-0 flex-col gap-4.5 rounded-xl border border-edge bg-surface px-6 pt-5.5 pb-6.5 phone:px-4" : void 0,
+			children: [import_jsx_runtime.jsxs("header", { children: [import_jsx_runtime.jsx("h2", {
+				className: "text-[1.1875rem] font-bold tracking-tight",
+				id: `settings-${id}`,
+				children: name
+			}), import_jsx_runtime.jsx("p", {
+				className: "mt-1 max-w-160 text-[0.84375rem] text-sub",
+				children: lead
+			})] }), content]
+		}, id))]
+	});
+}
 // client/settings/machine-forms.tsx
 var field$1 = "min-h-11 w-full rounded-lg border border-control bg-bg px-3 text-ink";
 function MachineCodeCard({ data, request, nameLabel = "This PC’s name", connected }) {
@@ -1379,10 +1410,10 @@ function MachineSettingsForm({ data, request, sending, disabled }) {
 				focusReceiver();
 			}
 		}) : null,
-		data.receiver ? import_jsx_runtime.jsx(Part, {
+		data.receiver ? import_jsx_runtime.jsxs(Part, {
 			title: "Receiver",
 			headingRef: receiverHeading,
-			children: import_jsx_runtime.jsx(PeerCard, {
+			children: [import_jsx_runtime.jsx(PeerCard, {
 				peer: data.receiver,
 				data,
 				request,
@@ -1390,9 +1421,82 @@ function MachineSettingsForm({ data, request, sending, disabled }) {
 				disabled: busy,
 				focusPeers: focusReceiver,
 				onRemoved: receiverRemoved
-			}, data.receiver.id + data.revision)
+			}, data.receiver.id + data.revision), data.receiver.health !== "revoked" && data.receiver.grants.some((grant) => grant.state !== "revoked") ? import_jsx_runtime.jsx(SenderHistory, {
+				grants: data.receiver.grants,
+				disabled
+			}) : null]
 		}) : null
 	] });
+}
+function SenderHistory({ grants, disabled }) {
+	const answer = useAnswer(HISTORY_SETTINGS_PATH, historySettings, 0);
+	const { reload } = answer;
+	const sending = useSending();
+	import_react.useEffect(() => {
+		if (disabled || sending.isBusy) return;
+		const timer = window.setInterval(() => {
+			if (!document.hidden) reload();
+		}, 5e3);
+		return () => {
+			window.clearInterval(timer);
+		};
+	}, [
+		disabled,
+		reload,
+		sending.isBusy
+	]);
+	return import_jsx_runtime.jsx(Answered, {
+		answer,
+		title: "Timeline history",
+		children: (data) => data.projects.length > 0 ? import_jsx_runtime.jsxs(Part, {
+			title: "Timeline history",
+			sending,
+			children: [
+				data.compatibility === "incompatible" ? import_jsx_runtime.jsx("p", {
+					className: "text-sub",
+					children: "Update the receiver to share Timeline history."
+				}) : null,
+				import_jsx_runtime.jsx("p", {
+					className: "text-sub",
+					children: "Share up to 72 hours of recorded work, including plan and slice titles. An offline receiver clears its copy when it receives the change or when it expires."
+				}),
+				data.projects.map(({ grant, enabled, capacity }) => {
+					const project = grants.find((one) => one.id === grant);
+					if (!project) return null;
+					return import_jsx_runtime.jsxs("div", {
+						className: "flex flex-wrap items-center gap-2",
+						children: [
+							import_jsx_runtime.jsx("bdi", { children: project.project ?? "Shared project" }),
+							import_jsx_runtime.jsx(Switch, {
+								label: `Share Timeline history for ${project.project ?? "shared project"}`,
+								isOn: enabled,
+								pending: sending.outcome.kind === "busy" && sending.outcome.what === grant,
+								disabled: disabled || sending.isBusy || answer.problem !== null,
+								onChange: (next) => {
+									sending.run(grant, async () => {
+										try {
+											await ask("POST", HISTORY_SETTINGS_PATH, strictObject({}), {
+												grant,
+												enabled: next,
+												revision: data.revision
+											});
+										} finally {
+											await reload();
+										}
+										return next ? "Timeline history turned on." : "Timeline history turned off on this PC.";
+									});
+								}
+							}),
+							capacity ? import_jsx_runtime.jsx("span", {
+								className: "text-sub",
+								children: "The receiver is at capacity."
+							}) : null
+						]
+					}, grant);
+				})
+			]
+		}) : null
+	});
 }
 function PeerCard({ peer, data, request, sending, disabled, focusPeers, onRemoved = focusPeers }) {
 	const now = useNow();
@@ -2649,6 +2753,142 @@ function ProjectFiles() {
 		})
 	});
 }
+// client/settings/retriever.tsx
+function RetrieverLink() {
+	const place = useParameters();
+	const path = usePath();
+	const connected = useIsConnected();
+	const statusId = import_react.useId();
+	return import_jsx_runtime.jsxs(Link, {
+		className: "inline-flex min-h-7.5 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sub hover:bg-hover hover:text-ink aria-[current=page]:bg-mint/10 aria-[current=page]:text-mint phone:min-h-11",
+		to: linkTo("/settings", {
+			...timelinePlace(place),
+			section: "machines"
+		}),
+		"aria-current": path === "/settings" ? "page" : void 0,
+		"aria-label": "Retriever module settings",
+		"aria-describedby": statusId,
+		title: "Retriever module settings",
+		children: [import_jsx_runtime.jsx(Icon, { name: "settings" }), import_jsx_runtime.jsxs("span", {
+			className: "text-compact compact:sr-only",
+			children: ["Retriever ", import_jsx_runtime.jsxs("span", {
+				className: connected ? "text-sub" : "text-amber",
+				children: [import_jsx_runtime.jsx("span", {
+					"aria-hidden": "true",
+					children: "· "
+				}), import_jsx_runtime.jsx("span", {
+					id: statusId,
+					children: connected ? "Connected" : "Reconnecting"
+				})]
+			})]
+		})]
+	});
+}
+function RetrieverSettings() {
+	const place = useParameters();
+	const projects = useProjects().filter((project) => place.project === null || project.id === place.project);
+	const workspace = useReceiverWorkspace();
+	const now = useNow();
+	const contact = useLastContact();
+	if (!useIsConnected()) return import_jsx_runtime.jsx("p", {
+		role: "status",
+		className: "text-amber",
+		children: "Reconnecting to verify viewer access."
+	});
+	const [onlyProject] = projects.length === 1 ? projects : [];
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		import_jsx_runtime.jsxs(Part, {
+			title: onlyProject ? `${onlyProject.name} · Reporting sources` : "Reporting sources",
+			children: [projects.every((project) => !project.sharing?.sources.some((row) => row.status !== "sharing off")) ? import_jsx_runtime.jsx("p", {
+				className: "text-sub",
+				children: "No reporting sources are available to this viewer."
+			}) : null, projects.map((project) => {
+				const sources = project.sharing?.sources.filter((row) => row.status !== "sharing off") ?? [];
+				if (sources.length === 0) return null;
+				const coverage = project.sharing?.activityCoverage;
+				return import_jsx_runtime.jsxs("div", {
+					className: "grid gap-2",
+					children: [
+						projects.length > 1 ? import_jsx_runtime.jsx("h4", {
+							className: "font-semibold",
+							children: import_jsx_runtime.jsx("bdi", { children: project.name })
+						}) : null,
+						import_jsx_runtime.jsx("p", {
+							className: "text-compact text-sub",
+							children: coverage === "complete" ? "Complete coverage" : coverage === "partial" ? "Partial coverage" : "Current coverage unknown"
+						}),
+						import_jsx_runtime.jsx("ul", {
+							className: "grid gap-2",
+							children: sources.map((row, index) => import_jsx_runtime.jsxs("li", {
+								className: "rounded-lg border border-edge bg-bg px-3 py-2.5",
+								children: [import_jsx_runtime.jsxs("div", {
+									className: "flex flex-wrap justify-between gap-x-3",
+									children: [import_jsx_runtime.jsx("bdi", {
+										className: "break-words font-semibold",
+										children: row.name
+									}), import_jsx_runtime.jsx("span", {
+										className: row.status === "current" ? "text-mint" : "text-amber",
+										children: row.status === "current" ? "Reporting" : row.status === "no report" || row.status === "offline" ? "No current report" : row.status
+									})]
+								}), import_jsx_runtime.jsxs("p", {
+									className: "text-compact text-sub",
+									children: ["Last read ", row.lastRead == null ? "unknown" : clockTime(row.lastRead, now)]
+								})]
+							}, index))
+						})
+					]
+				}, project.id);
+			})]
+		}),
+		import_jsx_runtime.jsxs(Part, {
+			title: "Sharing on this device",
+			about: "This paired browser can read approved work. Machine owners manage pairing and sharing.",
+			children: [
+				import_jsx_runtime.jsxs("p", {
+					className: "text-compact text-sub",
+					children: ["Connected", contact === null ? null : ` · Last contact ${clockTime(contact, now)}`]
+				}),
+				import_jsx_runtime.jsx("dl", {
+					className: "grid gap-1 text-compact",
+					children: [
+						["plans", "Plan snapshots"],
+						["questions", "Question snapshots"],
+						["quota", "Quota snapshots"]
+					].map(([feed, label]) => {
+						const state = workspace?.availability[feed];
+						return import_jsx_runtime.jsxs("div", {
+							className: "flex flex-wrap justify-between gap-x-3",
+							children: [import_jsx_runtime.jsx("dt", { children: label }), import_jsx_runtime.jsx("dd", {
+								className: "text-sub",
+								children: state === "off" ? "Off" : state === "last-known" ? "Available" : "Unknown"
+							})]
+						}, feed);
+					})
+				}),
+				import_jsx_runtime.jsx("p", {
+					className: "text-compact text-sub",
+					children: "Timeline history is managed on each source PC."
+				})
+			]
+		}),
+		import_jsx_runtime.jsx(Link, {
+			className: `${buttonClass("quiet")} self-start`,
+			to: linkTo("/timeline", timelinePlace(place)),
+			children: "Back to Timeline"
+		})
+	] });
+}
+function timelinePlace({ project, plan, slice, item, of, show, status }) {
+	return {
+		project,
+		plan,
+		slice,
+		item,
+		of,
+		show,
+		status
+	};
+}
 // client/settings/startup-words.ts
 var UNAVAILABLE = {
 	unsupported: "Upshot starts the dashboard at login on Windows only. On this PC you start it yourself.",
@@ -2829,41 +3069,47 @@ var SECTIONS = [
 	{
 		id: "machines",
 		name: "Machines",
-		lead: "Pair computers and choose which projects can share live activity.",
+		lead: "Retriever module · Source owner",
 		Content: MachinesSettings
 	}
 ];
 function SettingsScreen() {
-	const { section } = useParameters();
-	const open = SECTIONS.find(({ id }) => id === section)?.id ?? "general";
+	const place = useParameters();
+	if (PAGE.isReceiver) return import_jsx_runtime.jsx(Screen, {
+		title: "Settings",
+		children: import_jsx_runtime.jsx(SettingsLayout, {
+			open: "machines",
+			address: (section) => linkTo("/settings", {
+				...timelinePlace(place),
+				section
+			}),
+			sections: [{
+				id: "machines",
+				name: "Machines",
+				lead: "Retriever module · Paired viewer",
+				content: import_jsx_runtime.jsx(RetrieverSettings, {})
+			}]
+		})
+	});
+	if (PAGE.isPhoneListener) return import_jsx_runtime.jsx(Screen, {
+		title: "Settings",
+		children: import_jsx_runtime.jsx("p", {
+			className: "text-sub",
+			children: "Manage settings on the source PC."
+		})
+	});
+	const open = SECTIONS.find(({ id }) => id === place.section)?.id ?? "general";
 	return import_jsx_runtime.jsx(Screen, {
 		title: "Settings",
-		children: import_jsx_runtime.jsxs("div", {
-			className: "grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 min-[1041px]:grid-cols-[12.5rem_minmax(0,1fr)]",
-			children: [import_jsx_runtime.jsxs("nav", {
-				"aria-label": "Settings",
-				className: "flex flex-wrap gap-0.5 rounded-xl border border-edge bg-surface px-2 py-3 min-[1041px]:flex-col",
-				children: [import_jsx_runtime.jsx("p", {
-					className: "label w-full px-2 pt-1 pb-1.5",
-					children: "Settings"
-				}), SECTIONS.map(({ id, name }) => import_jsx_runtime.jsx(Link, {
-					"aria-current": id === open ? "page" : void 0,
-					to: linkTo("/settings", { section: id }),
-					className: "inline-flex min-h-8 items-center rounded-[0.4375rem] px-2 text-compact text-sub hover:bg-hover hover:text-ink aria-[current=page]:bg-mint/10 aria-[current=page]:font-semibold aria-[current=page]:text-mint phone:min-h-11",
-					children: name
-				}, id))]
-			}), SECTIONS.map(({ id, name, lead, Content }) => import_jsx_runtime.jsxs("section", {
-				"aria-labelledby": `settings-${id}`,
-				className: id === open ? "flex min-w-0 flex-col gap-4.5 rounded-xl border border-edge bg-surface px-6 pt-5.5 pb-6.5 phone:px-4" : "hidden",
-				children: [import_jsx_runtime.jsxs("header", { children: [import_jsx_runtime.jsx("h2", {
-					className: "text-[1.1875rem] font-bold tracking-tight",
-					id: `settings-${id}`,
-					children: name
-				}), import_jsx_runtime.jsx("p", {
-					className: "mt-1 max-w-160 text-[0.84375rem] text-sub",
-					children: lead
-				})] }), id !== "machines" || open === id ? import_jsx_runtime.jsx(Content, {}) : null]
-			}, id))]
+		children: import_jsx_runtime.jsx(SettingsLayout, {
+			open,
+			address: (section) => linkTo("/settings", { section }),
+			sections: SECTIONS.map(({ id, name, lead, Content }) => ({
+				id,
+				name,
+				lead,
+				content: id !== "machines" || open === id ? import_jsx_runtime.jsx(Content, {}) : null
+			}))
 		})
 	});
 }
@@ -2886,15 +3132,9 @@ var senderHealth = {
 function Machines({ data, shown, viewViewers, ...controls }) {
 	const { access, revision } = data;
 	const activePeers = data.peers.filter((peer) => !peer.revoked);
-	return import_jsx_runtime.jsxs("section", {
-		"aria-labelledby": "receiver-machines",
+	return import_jsx_runtime.jsxs("div", {
 		className: "grid gap-5",
 		children: [
-			import_jsx_runtime.jsx("h2", {
-				id: "receiver-machines",
-				className: "text-xl font-semibold",
-				children: "Machines"
-			}),
 			import_jsx_runtime.jsxs("div", {
 				className: "grid gap-1",
 				children: [
@@ -3662,14 +3902,14 @@ function ReceiverAdmin() {
 		}
 	}
 	return import_jsx_runtime.jsxs("main", {
-		className: "mx-auto grid max-w-5xl gap-5 px-4 py-6 text-ink sm:px-8",
+		className: "grid gap-5 px-3.5 py-3 text-ink",
 		children: [import_jsx_runtime.jsxs("header", {
 			className: "flex flex-wrap items-center justify-between gap-3",
 			children: [import_jsx_runtime.jsx("h1", {
 				ref: heading,
 				tabIndex: -1,
 				className: "text-2xl font-semibold",
-				children: "Private receiver administration"
+				children: active ? "Settings" : "Private receiver administration"
 			}), active ? import_jsx_runtime.jsx(Button, {
 				onClick: () => {
 					signOut(active);
@@ -3721,20 +3961,24 @@ function ReceiverAdmin() {
 	});
 }
 function AdminSettings({ connection }) {
+	const [search, setSearch] = useSearchParams();
+	const open = search.get("section") === "devices" ? "devices" : "machines";
 	const [data, setData] = import_react.useState(null);
 	const [outcome, setOutcome] = import_react.useState(null);
 	const [refreshProblem, setRefreshProblem] = import_react.useState("");
-	const [focus, setFocus] = import_react.useState(null);
 	const [busy, setBusy] = import_react.useState(false);
 	const [question, setQuestion] = import_react.useState(null);
 	const [shown, setShown] = import_react.useState(!document.hidden);
 	const writing = import_react.useRef(false);
 	const sequence = import_react.useRef(0);
 	const result = import_react.useRef(null);
+	const pendingFocus = import_react.useRef(null);
 	import_react.useLayoutEffect(() => {
-		if (focus?.target === "result") result.current?.focus();
-		if (focus?.target === "viewers") document.getElementById("receiver-viewers")?.focus();
-	}, [focus]);
+		const target = pendingFocus.current === "result" ? result.current : pendingFocus.current === "viewers" && open === "devices" ? document.getElementById("receiver-viewers") : null;
+		if (target === null) return;
+		pendingFocus.current = null;
+		target.focus();
+	});
 	const load = import_react.useCallback(async () => {
 		const current = ++sequence.current;
 		try {
@@ -3798,18 +4042,20 @@ function AdminSettings({ connection }) {
 	};
 	const apply = async (choice) => {
 		setQuestion(null);
+		let next;
 		try {
-			setOutcome({
+			next = {
 				kind: "success",
 				text: await choice.work()
-			});
+			};
 		} catch (error) {
-			setOutcome({
+			next = {
 				kind: "error",
 				text: messageOf(error)
-			});
+			};
 		}
-		setFocus({ target: "result" });
+		pendingFocus.current = "result";
+		setOutcome(next);
 	};
 	const blocked = busy || Boolean(refreshProblem);
 	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
@@ -3835,34 +4081,45 @@ function AdminSettings({ connection }) {
 				}) : null
 			]
 		}),
-		data ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-			import_jsx_runtime.jsx(Machines, {
-				data: data.machines,
-				request: machine,
-				busy: blocked,
-				confirm,
-				shown,
-				viewViewers: () => {
-					setQuestion(null);
-					setFocus({ target: "viewers" });
-				}
-			}),
-			import_jsx_runtime.jsx(Viewers, {
-				data: data.viewers,
-				request: viewer,
-				busy: blocked,
-				confirm,
-				shown,
-				onOutcome: setOutcome
-			}),
-			import_jsx_runtime.jsx(SnapshotOwner, {
-				data: data.snapshots,
-				disabled: blocked || !shown,
-				write: async (body) => {
-					await change(() => connection.ask("POST", receiverConsentPath, strictObject({}), body));
-				}
-			})
-		] }) : null,
+		import_jsx_runtime.jsx(SettingsLayout, {
+			open,
+			address: (section) => `?section=${section}`,
+			sections: [{
+				id: "devices",
+				name: "Devices",
+				lead: "Pair viewers and manage their access to shared snapshots.",
+				content: data && import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Viewers, {
+					data: data.viewers,
+					request: viewer,
+					busy: blocked,
+					confirm,
+					shown: shown && open === "devices",
+					onOutcome: setOutcome
+				}), import_jsx_runtime.jsx(SnapshotOwner, {
+					data: data.snapshots,
+					disabled: blocked || !shown || open !== "devices",
+					write: async (body) => {
+						await change(() => connection.ask("POST", "/api/receiver-admin/machines/snapshots", strictObject({}), body));
+					}
+				})] })
+			}, {
+				id: "machines",
+				name: "Machines",
+				lead: "Retriever module · Verified host owner",
+				content: data && import_jsx_runtime.jsx(Machines, {
+					data: data.machines,
+					request: machine,
+					busy: blocked,
+					confirm,
+					shown: shown && open === "machines",
+					viewViewers: () => {
+						setQuestion(null);
+						pendingFocus.current = "viewers";
+						setSearch({ section: "devices" });
+					}
+				})
+			}]
+		}),
 		question ? import_jsx_runtime.jsx(Dialog, {
 			title: question.title,
 			onClose: () => {
@@ -4556,4 +4813,4 @@ function MachineStatus({ projectId }) {
 		] }, row.id + String(index)))
 	});
 }
-export { ReceiverAdmin as a, useCachedTime as i, RunningScreen as n, SettingsScreen as o, RunningTabs as r, RunningPanel as t };
+export { ReceiverAdmin as a, useCachedTime as i, RunningScreen as n, SettingsScreen as o, RunningTabs as r, RetrieverLink as s, RunningPanel as t };

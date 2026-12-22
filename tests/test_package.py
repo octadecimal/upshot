@@ -32,7 +32,7 @@ EXPECTED_SKILLS = {
     "upshot-tdd", "upshot-review", "upshot-worktrees", "upshot-verify",
     "upshot-author-skills", "upshot-update", "upshot-init",
 }
-EXPECTED_VERSION = "4.3.1"
+EXPECTED_VERSION = "4.4.0"
 README_HEADING = (
     '<h1 align="center"><picture>'
     '<source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png">'
@@ -743,6 +743,10 @@ LARGE_FILES = (
     # Approved for 4.3.0 and 4.3.1: keep the generated receiver UI bundle intact.
     "dist/client/app.js",
 )
+# Dylan approved up to 270 KiB for the generated machine and receiver bundle
+# on 2026-12-22 to ship the shared Dashboard and Timeline history together.
+MACHINES_BUNDLE = "dist/machines.mjs"
+MACHINES_BUNDLE_LIMIT = 270 * 1024
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
@@ -755,8 +759,11 @@ def budget_problems(names: list[str], sizes: dict[str, int]) -> list[str]:
             problems.append(f"{folder or 'the repository'} holds {count} files, and the limit is {limit}")
     problems += [
         f"{name} is 256 KiB or more" for name, size in sorted(sizes.items())
-        if size >= 256 * 1024 and PurePosixPath(name).suffix.lower() not in IMAGES and name not in LARGE_FILES
+        if name != MACHINES_BUNDLE and size >= 256 * 1024
+        and PurePosixPath(name).suffix.lower() not in IMAGES and name not in LARGE_FILES
     ]
+    if sizes.get(MACHINES_BUNDLE, 0) > MACHINES_BUNDLE_LIMIT:
+        problems.append(f"{MACHINES_BUNDLE} exceeds 270 KiB")
     return problems
 
 
@@ -1989,6 +1996,8 @@ class PackageTests(unittest.TestCase):
         limit = 256 * 1024
         self.assertEqual(budget_problems([], {"dist/x.mjs": limit - 1, "assets/x.png": limit, **dict.fromkeys(LARGE_FILES, limit)}), [])
         self.assertEqual(budget_problems([], {"dist/x.mjs": limit}), ["dist/x.mjs is 256 KiB or more"])
+        self.assertEqual(budget_problems([], {MACHINES_BUNDLE: 270 * 1024}), [])
+        self.assertEqual(budget_problems([], {MACHINES_BUNDLE: 270 * 1024 + 1}), ["dist/machines.mjs exceeds 270 KiB"])
 
     def test_app_and_dist_have_lf_line_endings(self) -> None:
         for name in ("app/package.json", "app/client/main.tsx", "dist/command.mjs", "dist/client/index.css", "dist/build.json"):
