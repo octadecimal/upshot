@@ -3,12 +3,14 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 import type { ActivityReport } from "../../shared/activity-report.ts";
+import { DEFAULT_HISTORY_PERMISSION, HISTORY_CHANNEL_VERSION } from "../../shared/timeline-history.ts";
 import { type Identity, randomText } from "../identity/index.ts";
 import { accept, authentic, type Channel, refusal } from "./channel.ts";
+import { historySource, ReceiverHistory } from "./history.ts";
 import { PlanSummaries } from "./plan-summaries.ts";
 import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
 import { activeSummaryGrant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict, type State } from "./state.ts";
-import { envelope, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection, WORKSPACE_CHANNEL_VERSION } from "./wire.ts";
+import { envelope, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection, WORKSPACE_CHANNEL_VERSIONS } from "./wire.ts";
 import type { SnapshotApprovals } from "./snapshot-approvals.ts";
 import { type LiveSnapshotSource, ReceiverWorkspace, type SnapshotAuthority } from "./workspace.ts";
 
@@ -79,6 +81,7 @@ export class Receiver {
   readonly #tick: () => number;
   readonly summaries: PlanSummaries;
   readonly #workspace: ReceiverWorkspace;
+  readonly #history: ReceiverHistory;
   readonly #snapshotOwners: SnapshotApprovals | undefined;
   readonly #workspacePeers = new Set<string>();
   #epoch = 0;
@@ -93,6 +96,7 @@ export class Receiver {
     this.summaries = new PlanSummaries(store, now, tick);
     this.#snapshotOwners = snapshotOwners;
     this.#workspace = new ReceiverWorkspace(now, tick, authority ?? snapshotOwners);
+    this.#history = new ReceiverHistory(now, tick);
   }
 
   workspaceCompatibility(relationship: string) {
@@ -109,11 +113,20 @@ export class Receiver {
     this.#seen.clear();
     this.summaries.clear();
     this.#workspace.clear();
+    this.#history.clear();
     this.#workspacePeers.clear();
   }
 
   workspace(viewer: string | undefined) {
     return this.#workspace.view(viewer, this.#snapshotSource(this.#store.read()));
+  }
+
+  history() {
+    return this.#history.index(this.#store.read());
+  }
+
+  historyCopy(scope: string, revision: string) {
+    return this.#history.copy(this.#store.read(), scope, revision);
   }
 
   #snapshotSource(state: State): LiveSnapshotSource {
@@ -241,7 +254,7 @@ export class Receiver {
     const session: Session = { channel: null, client, scope: scopeKey, unverified: !known, origin: address, until: now + SESSION_MS, feed };
     this.#sessions.set(id, session);
     try {
-      const { answer, channel } = await accept(this.#identity, address, input, id, workspace ? [WORKSPACE_CHANNEL_VERSION] : this.#versions);
+      const { answer, channel } = await accept(this.#identity, address, input, id, workspace ? WORKSPACE_CHANNEL_VERSIONS : this.#versions);
       if (this.#sessions.get(id) !== session) throw new Refused("Machine session expired.");
       session.channel = channel;
       return answer;
@@ -263,7 +276,7 @@ export class Receiver {
     if (input.sequence !== 1) throw new Refused("Machine sequence refused.");
     const message = request.parse(await channel.open("request", input));
     if (epoch !== this.#epoch || session.until <= this.#now()) throw new Refused("Machine session expired.");
-    const answer = message.action === "workspace-update" || message.action === "workspace-decisions"
+    const answer = message.action === "workspace-update" || message.action === "workspace-decisions" || message.action === "timeline-history"
       ? this.#applyWorkspace(address, channel, feed, message)
       : this.#store.change(state => {
       if (message.action === "summary-check" || message.action === "summary-update") {
@@ -290,27 +303,46 @@ export class Receiver {
   }
 
   #applyWorkspace(address: string, channel: Channel, feed: Feed,
-    message: Extract<Request, { action: "workspace-update" | "workspace-decisions" }>): Response {
+    message: Extract<Request, { action: "workspace-update" | "workspace-decisions" | "timeline-history" }>): Response {
     if (feed !== "workspace" || channel.scope.kind !== "workspace") throw new Refused("Machine feed refused.");
-    if (channel.version !== WORKSPACE_CHANNEL_VERSION) return { status: "update-required" };
+    if (channel.version === null) return { status: "update-required" };
     const { relationship } = channel.scope;
     const state = this.#store.read();
     const peer = state.peers.find(one => one.key === channel.peer && one.origin === address && one.role === "receive"
       && one.relationship === relationship && !one.revoked);
     if (!peer) return { status: "revoked" };
+    if (message.action === "timeline-history") {
+      if (channel.version !== HISTORY_CHANNEL_VERSION) return { status: "update-required" };
+      this.#workspace.prune(this.#snapshotSource(state));
+      return { status: this.#history.accept(state, peer.key, relationship, message, this.#workspace.size) };
+    }
     if (message.action === "workspace-decisions") {
       const approvals = this.#snapshotOwners;
       if (!approvals || !state.receiverProjects) return { status: "update-required" };
       if (message.decisions.some(({ offer }) => offer.relationship !== relationship)) throw new Refused("Machine feed refused.");
+      if (message.history !== undefined) {
+        if (channel.version !== HISTORY_CHANNEL_VERSION) return { status: "update-required" };
+        const settings = message.history;
+        this.#store.change(saved => {
+          for (const setting of settings) {
+            const source = historySource(saved, peer.key, relationship, setting);
+            if (!source) continue;
+            const previous = source.grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
+            if (setting.permission.revision > previous.revision) source.grant.historyPermission = setting.permission;
+          }
+        });
+        this.#history.prune(this.#store.read());
+      }
       this.#workspacePeers.add(relationship);
       return { status: "workspace-decisions", decisions: message.decisions.map(decision => approvals.receiveDecision(peer.key, decision)) };
     }
     if (message.scope.relationship !== relationship) throw new Refused("Machine feed refused.");
     this.#seen.set(peer.key, this.#now());
-    return { status: this.#workspace.accept(peer.key, message, this.#snapshotSource(state)) ? "accepted" : "workspace-denied" };
+    this.#history.prune(state);
+    return { status: this.#workspace.accept(peer.key, message, this.#snapshotSource(state), this.#history.size) ? "accepted" : "workspace-denied" };
   }
 
-  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "summary-check" | "summary-update" | "workspace-update" | "workspace-decisions" }>): Response {
+  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "summary-check" | "summary-update" | "workspace-update" | "workspace-decisions" | "timeline-history" }>): Response {
     const { peer: key, scope } = channel;
     if (scope.kind === "pair" && message.action === "pair") {
       const invite = this.#invite;
@@ -458,6 +490,7 @@ export class Receiver {
     for (const relationship of this.#workspacePeers) if (!relationships.has(relationship)) this.#workspacePeers.delete(relationship);
     this.summaries.prune(saved);
     this.#workspace.prune(this.#snapshotSource(saved));
+    this.#history.prune(saved);
     if (!saved.correlations.length && !saved.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
       this.#latest.clear();
       this.#seen.clear();

@@ -1,6 +1,7 @@
 import { overviewOf, type AvailableProject, type Task } from "../shared/project.ts";
 import { currentSnapshots, snapshotDeadline, workspaceView, type SavedSnapshot, type SuccessfulSnapshot } from "../shared/receiver-workspace.ts";
 import { isRunning } from "../shared/timeline/index.ts";
+import { currentHistory, HISTORY_AGE, type HistoryCopy, packHistory } from "../shared/timeline-history.ts";
 import type { Demo } from "./index.ts";
 import { phoneStudyQuestions } from "./inbox.ts";
 import { demoProject, idOf, type DemoReader } from "./project.ts";
@@ -19,6 +20,21 @@ const NOW = Date.UTC(2026, 11, 19, 18, 30);
 const ATLAS = idOf(0xb1);
 const MOSAIC = idOf(0xb2);
 const MACHINES = ["Desktop", "Laptop"] as const;
+
+export function receiverDemoHistory(scenario: ReceiverDemo, now: number): HistoryCopy | null {
+  if (scenario === "phone" || scenario === "off" || scenario === "sleep-expired" || now >= NOW + HISTORY_AGE) return null;
+  const records = currentHistory(packHistory([{
+    attempt: idOf(0xb4), run: idOf(0xb5), plan: ["offline-maps", "Offline maps"], slice: ["Aa", "Cache the walking route"],
+    role: "implementation", execution: "reporter", events: [
+      ["start", NOW - 60 * HOUR], ["sample", NOW - 59 * HOUR, NOW - 56 * HOUR, "started"], ["end", NOW - 55 * HOUR, "completed"],
+    ],
+  }], { missing: 0, rejected: 0, omittedGroups: 0, omittedEvents: 0 }), now);
+  return { now, records, scope: {
+    scope: "166a395b-3223-4cb1-b39c-50e3f985472d", revision: "db733ed5-cfa2-4cc6-aad7-a2bb77d3632e",
+    readAt: NOW, expiresAt: NOW + HISTORY_AGE, evidenceOffset: 0, project: ATLAS, source: "Desktop",
+    refresh: scenario === "live" ? "ok" : "stale", coverage: records.coverage,
+  } };
+}
 
 export function buildReceiverDemo(scenario: Exclude<ReceiverDemo, "phone">, reader: DemoReader): Demo {
   const live = scenario === "live" || scenario === "lost";

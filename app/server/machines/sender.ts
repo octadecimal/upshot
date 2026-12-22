@@ -6,16 +6,18 @@ import { activityReportSchema, type ActivityReport } from "../../shared/activity
 import type { SenderSummaryStatus as SummaryStatus } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
 import { type SnapshotPublication, type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
+import { DEFAULT_HISTORY_PERMISSION, HISTORY_CHANNEL_VERSION } from "../../shared/timeline-history.ts";
 import type { Identity } from "../identity/index.ts";
 import { boundActivityMessage } from "./activity-publication.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
+import { fitHistory, historyBinding, type HistoryRead } from "./history.ts";
 import { checkProject, registeredProject } from "./projects.ts";
 import type { SnapshotApprovals } from "./snapshot-approvals.ts";
 import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict } from "./state.ts";
 import { summaryRevision } from "./summary-source.ts";
 import { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
 import { changedProof, envelope, hello, invitation, paths, REPORT_CONSENT, request, response, sameProject,
-  WORKSPACE_CHANNEL_VERSION, type WorkspaceDecision } from "./wire.ts";
+  WORKSPACE_CHANNEL_VERSIONS, type WorkspaceDecision } from "./wire.ts";
 import { approvedSnapshot, checkedPublication, type SnapshotAuthority } from "./workspace.ts";
 
 type Scope = z.infer<typeof hello>["scope"];
@@ -26,6 +28,7 @@ const CONTACT_INTERVAL = 20_000;
 
 export type LocalReports = (project: string, grant: string, key: Uint8Array) => ActivityReport;
 export type LocalSummary = (project: string) => SummarySnapshot;
+export type HistoryPublishStatus = "accepted" | "capacity" | "disabled" | "unavailable" | "denied";
 const DEADLINE = 10_000;
 
 export class PairingBusy extends Error {
@@ -54,7 +57,7 @@ export class Sender {
   readonly #summaryWork = new Map<string, AbortController>();
   readonly #summaryLanes = new Map<string, Promise<unknown>>();
   readonly #shortReads = new Map<string, Promise<SummaryRead | undefined>>();
-  #workspacePeer: { relationship: string; status: "ready" | "incompatible" } | undefined;
+  #workspacePeer: { relationship: string; status: "ready"; version: number } | { relationship: string; status: "incompatible" } | undefined;
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
   #summaryTimer: NodeJS.Timeout | undefined;
@@ -87,12 +90,12 @@ export class Sender {
   publishWorkspace(input: unknown, signal = this.#stop.signal, sourceReady?: () => boolean): Promise<boolean> {
     const message = checkedPublication(input);
     if (!message || message.scope.feed === "plans") return Promise.resolve(false);
-    return this.#queueWorkspace(() => this.#publishWorkspace(message, signal, sourceReady));
+    return this.#queueWorkspace(() => this.#publishWorkspace(message, signal, sourceReady), false);
   }
 
   /** Plan retention always starts with a fresh read of the selected source. */
   publishPlanSummary(scope: Extract<SnapshotScope, { feed: "plans" }>, signal = this.#stop.signal): Promise<boolean> {
-    return this.#queueWorkspace(() => this.#publishPlanSummary(scope, signal));
+    return this.#queueWorkspace(() => this.#publishPlanSummary(scope, signal), false);
   }
 
   /** Takes a new observation once the workspace channel is ready for this send. */
@@ -101,18 +104,66 @@ export class Sender {
       if (signal.aborted || this.#stop.signal.aborted) return Promise.resolve(false);
       const message = checkedPublication(read());
       return message && message.scope.feed !== "plans" ? this.#publishWorkspace(message, signal) : Promise.resolve(false);
-    });
+    }, false);
   }
 
-  #queueWorkspace(send: () => Promise<boolean>): Promise<boolean> {
+  #queueWorkspace<T>(send: () => Promise<T>, failed: T): Promise<T> {
     // Workspace exchanges use one receiver session slot per relationship.
-    const pending = this.#workspaceRunning.then(send).catch(() => false);
+    const pending = this.#workspaceRunning.then(send).catch(() => failed);
     this.#workspaceRunning = pending;
     return pending;
   }
 
   workspaceCompatibility(relationship: string) {
     return this.#workspacePeer?.relationship === relationship ? this.#workspacePeer.status : "unavailable";
+  }
+
+  historyCompatibility(relationship: string): "ready" | "incompatible" | "unavailable" {
+    const peer = this.#workspacePeer;
+    if (peer?.relationship !== relationship) return "unavailable";
+    return peer.status === "ready" && peer.version === HISTORY_CHANNEL_VERSION ? "ready" : "incompatible";
+  }
+
+  /** Obtain each read inside the authenticated, serialized workspace lane. */
+  publishHistory(grantId: string, read: (project: string) => HistoryRead, signal = this.#stop.signal): Promise<HistoryPublishStatus> {
+    return this.#queueWorkspace<HistoryPublishStatus>(async () => {
+      const state = this.#store.read();
+      const grant = state.grants.find(one => one.id === grantId);
+      const peer = state.peers.find(one => one.key === grant?.peer && one.role === "send" && !one.revoked);
+      const binding = grant && historyBinding(grant);
+      const permission = grant?.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
+      if (!permission.enabled) return "disabled";
+      if (!peer || !binding || this.historyCompatibility(peer.relationship) !== "ready") return "unavailable";
+      const ready = () => {
+        if (signal.aborted || this.#stop.signal.aborted) return false;
+        const current = this.#store.read();
+        const active = current.grants.find(one => one.id === grantId && one.peer === peer.key);
+        const currentBinding = active && historyBinding(active);
+        const policy = active?.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
+        return currentBinding?.approval === binding.approval && sameProject(currentBinding.project, binding.project)
+          && sameProject(currentBinding.receiver, binding.receiver) && policy.enabled && policy.revision === permission.revision
+          && current.peers.some(one => one.key === peer.key && one.origin === peer.origin && one.relationship === peer.relationship
+            && one.role === "send" && !one.revoked)
+          && checkProject(this.#store.home, binding.project) === "current";
+      };
+      if (!ready()) return "unavailable";
+      try {
+        const answer = await this.#exchange(peer, { kind: "workspace", relationship: peer.relationship }, version => {
+          const noop = { action: "workspace-decisions", decisions: [] } as const;
+          if (version !== HISTORY_CHANNEL_VERSION) return { ...noop, decisions: [] };
+          let result: HistoryRead;
+          try { result = read(binding.project.id); }
+          catch { result = { kind: "failed", readAt: this.#now() }; }
+          return fitHistory({ action: "timeline-history", version: 1, ...binding, permission, sentAt: this.#now() }, result)
+            ?? { ...noop, decisions: [] };
+        }, ready, signal);
+        if (answer.status === "workspace-capacity") return "capacity";
+        return answer.status === "accepted" && ready() ? "accepted" : "denied";
+      } catch (error) {
+        if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+        return "unavailable";
+      }
+    }, "unavailable");
   }
 
   syncWorkspaceDecisions(peer: Peer, decisions: WorkspaceDecision[], approvals: SnapshotApprovals): Promise<boolean> {
@@ -122,7 +173,17 @@ export class Sender {
       if (!ready()) return false;
       const scope = { kind: "workspace", relationship: peer.relationship } as const;
       try {
-        const answer = await this.#exchange(peer, scope, { action: "workspace-decisions", decisions }, ready);
+        let negotiated = 0;
+        const answer = await this.#exchange(peer, scope, version => {
+          negotiated = version ?? 0;
+          const base = { action: "workspace-decisions", decisions } as const;
+          if (version !== HISTORY_CHANNEL_VERSION) return base;
+          const history = this.#store.read().grants.flatMap(grant => {
+            const binding = grant.peer === peer.key && historyBinding(grant);
+            return binding && grant.historyPermission ? [{ ...binding, permission: grant.historyPermission }] : [];
+          });
+          return history.length ? { ...base, history } : base;
+        }, ready);
         if (!ready()) return false;
         if (answer.status !== "workspace-decisions") {
           if (answer.status === "update-required" || answer.status === "revoked") this.#workspacePeer = { relationship: peer.relationship, status: "incompatible" };
@@ -130,7 +191,7 @@ export class Sender {
         }
         if (answer.decisions.length !== decisions.length
           || answer.decisions.some((result, index) => result.id !== decisions[index]?.offer.id)) return false;
-        this.#workspacePeer = { relationship: peer.relationship, status: "ready" };
+        this.#workspacePeer = { relationship: peer.relationship, status: "ready", version: negotiated };
         for (const [index, result] of answer.decisions.entries()) {
           const offered = decisions[index];
           if (!offered) continue;
@@ -148,7 +209,7 @@ export class Sender {
         else if (this.#workspacePeer?.relationship === peer.relationship && this.#workspacePeer.status === "ready") this.#workspacePeer = undefined;
         return false;
       }
-    });
+    }, false);
   }
 
   #withSummary<T>(id: string, run: () => Promise<T>): Promise<T> {
@@ -648,14 +709,14 @@ export class Sender {
     ready = () => true, abort = this.#stop.signal, onDispatch?: () => void, summary = false): Promise<Answer> {
     const signal = AbortSignal.any([this.#stop.signal, abort, AbortSignal.timeout(DEADLINE)]);
     const workspace = scope.kind === "workspace";
-    const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, workspace ? [WORKSPACE_CHANNEL_VERSION] : this.#versions, summary ? [1] : undefined);
+    const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, workspace ? WORKSPACE_CHANNEL_VERSIONS : this.#versions, summary ? [1] : undefined);
     const hello = await this.#transport(peer.origin, workspace ? paths.workspaceHello : summary ? paths.summaryHello : paths.hello, opening, signal);
     signal.throwIfAborted();
     const changed = changedProof.safeParse(hello);
     if (changed.success && changedIdentity(peer.origin, opening.hello, changed.data.key, changed.data.signature)) throw new PeerProofRefused();
     const channel = finish(hello);
     if (summary && (channel.summaryVersion !== 1 || channel.version === null)) return { status: "update-required" };
-    if (workspace && channel.version !== WORKSPACE_CHANNEL_VERSION) return { status: "update-required" };
+    if (workspace && channel.version === null) return { status: "update-required" };
     if (!ready()) throw new Error("Approval changed before sending.");
     const data = typeof message === "function" ? message(channel.version) : message;
     const sealed = await channel.seal("request", 1, data);
@@ -675,7 +736,7 @@ function summaryStatusOf(answer: Answer, enabled: boolean): SummaryStatus {
     case "revoked": case "pending": return "grant-inactive";
     case "consent-required": case "project-unavailable": case "update-required":
     case "summary-unsupported": case "summary-unavailable": return answer.status;
-    case "approved": case "paired": case "summary-withdrawn": case "workspace-denied": case "workspace-decisions":
+    case "approved": case "paired": case "summary-withdrawn": case "workspace-denied": case "workspace-capacity": case "workspace-decisions":
       return enabled ? "offline" : "withdrawal-pending";
   }
 }

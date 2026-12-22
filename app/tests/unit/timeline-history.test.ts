@@ -1,0 +1,173 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+
+import { Identity } from "../../server/identity/index.ts";
+import { checkedHistory, fitHistory, historyBinding, type HistoryRead, ReceiverHistory } from "../../server/machines/history.ts";
+import { peerId, type Grant, type State } from "../../server/machines/state.ts";
+import type { HistoryPublication } from "../../server/machines/wire.ts";
+import { SNAPSHOT_BYTES, SNAPSHOT_SCOPES } from "../../shared/receiver-workspace.ts";
+import { DEFAULT_HISTORY_PERMISSION, HISTORY_AGE, type HistoryEvidence, unpackHistory } from "../../shared/timeline-history.ts";
+
+const now = Date.UTC(2026, 11, 21, 18);
+const key = (n: number) => n.toString(16).padStart(64, "0");
+const selection = (n: number) => ({ id: key(n), fingerprint: key(99), generation: randomUUID() });
+const sourceKey = new Identity().publicKey;
+const relationship = randomUUID();
+const source = { key: sourceKey, label: "Fixture sender", role: "receive", origin: "https://fixture.example.ts.net:8443",
+  relationship, revoked: false, notify: false } as const;
+
+function fixture() {
+  const receiver = selection(1);
+  const grant: Grant = { id: randomUUID(), peer: sourceKey, sender: selection(2), receiver, approval: randomUUID(),
+    consentVersion: 1, revoked: false, notify: false };
+  const binding = historyBinding(grant);
+  assert.ok(binding);
+  const state: State = { label: "Fixture receiver", peers: [source], grants: [grant],
+    receiverProjects: [{ ...receiver, label: "Sample project", senders: [peerId(sourceKey)] }],
+    version: 1, resetting: false, correlations: [] };
+  const header = (sentAt = now): Omit<HistoryPublication, "result"> =>
+    ({ ...binding, action: "timeline-history", version: 1, sentAt, permission: DEFAULT_HISTORY_PERMISSION });
+  let wall = now;
+  let tick = 0;
+  const make = () => new ReceiverHistory(() => wall, () => tick);
+  const history = make();
+  return { grant, state, header, history, make,
+    at: (time: number, ticks = time - now) => { wall = time; tick = ticks; },
+    accept: (message: unknown, occupied = 0) => history.accept(state, sourceKey, relationship, message, occupied),
+    scope: () => history.index(state).scopes[0],
+  };
+}
+
+function evidence(at: number, index = 0): HistoryEvidence {
+  return { attempt: key(index + 1), run: key(10000 + Math.floor(index / 4)), role: "implementation", execution: "reporter",
+    plan: [`dashboard-${String(index % 3)}`, `Publish Dashboard ${String(index % 3)}`],
+    slice: [`${String(index % 12 + 1)}a`, `Validate retries and retain confirmed observations ${String(index % 12)}`],
+    events: [["start", at], ["sample", at + 12_000, at + 180_000, "started"],
+      ["sample", at + 190_000, at + 200_000, "started"], ["end", at + 213_000, "completed"]] };
+}
+
+function read(rows: HistoryEvidence[], readAt = now): HistoryRead {
+  return { kind: "history", evidence: rows, readAt, missing: 2, rejected: 1 };
+}
+
+test("a 72-hour dense fixture keeps the newest coherent evidence and reports the exact omitted groups", () => {
+  const f = fixture();
+  const times = (n: number) => Array.from({ length: n }, (_, i) => evidence(now - HISTORY_AGE + 1 + Math.floor(i * HISTORY_AGE / n), i));
+  const sparse = fitHistory(f.header(), read(times(18)));
+  assert.ok(sparse?.result.kind === "history");
+  assert.equal(sparse.result.records.groups.length, 18);
+  assert.equal(sparse.result.records.coverage.omittedGroups, 0);
+  const input = times(576);
+  const dense = fitHistory(f.header(), read(input));
+  assert.ok(dense?.result.kind === "history");
+  const { coverage, groups, runs, plans, slices } = dense.result.records;
+  assert.ok(Buffer.byteLength(JSON.stringify(dense)) <= SNAPSHOT_BYTES);
+  assert.ok(groups.length > 75 && groups.length < 576);
+  assert.equal(coverage.omittedGroups, 576 - groups.length);
+  assert.equal(coverage.omittedEvents, coverage.omittedGroups * 4);
+  assert.equal(coverage.earliest, input[coverage.omittedGroups]?.events[0]?.[1]);
+  assert.deepEqual(groups.map(row => row[0]), input.slice(coverage.omittedGroups).reverse().map(row => row.attempt));
+  assert.equal(plans.length, 3);
+  assert.equal(slices.length, 12);
+  assert.ok(runs.length < groups.length);
+  assert.ok(groups.every(row => row[6].length === 4));
+  assert.deepEqual([coverage.missing, coverage.rejected], [2, 1]);
+  assert.equal(f.accept(dense), "accepted");
+});
+
+test("history rejects malformed fields, timestamp bounds, wrong projects and oversized transport data", () => {
+  const f = fixture();
+  const row = evidence(now - 300_000);
+  const good = fitHistory(f.header(), read([row]));
+  assert.ok(good?.result.kind === "history");
+  assert.equal(f.accept({ ...good, receiver: selection(30) }), "workspace-denied");
+  assert.equal(f.accept({ ...good, project: selection(31) }), "workspace-denied");
+  assert.equal(f.accept({ ...good, sentAt: now + 5_001 }), "workspace-denied");
+  const extra = { ...row, path: "/synthetic/private" };
+  const invalid: HistoryEvidence[] = [
+    extra,
+    { ...row, plan: ["dashboard", "hidden\u202etitle"] },
+    { ...row, events: [["end", now + 1, "completed"]] },
+  ];
+  const checked = fitHistory(f.header(), read(invalid));
+  assert.ok(checked?.result.kind === "history");
+  assert.equal(checked.result.records.coverage.rejected, 4);
+  assert.deepEqual(checked.result.records.groups, []);
+  const { records } = good.result;
+  assert.equal(checkedHistory({ ...good, result: { ...good.result, records: { ...records, runs: [] } } }), undefined);
+  const groups = Array.from({ length: 300 }, (_, i) => {
+    const group = records.groups[0];
+    assert.ok(group);
+    return [key(i + 1), ...group.slice(1)];
+  });
+  assert.equal(checkedHistory({ ...good, result: { ...good.result, records: { ...records, groups } } }), undefined);
+});
+
+test("history replacement is atomic, failures do not renew it and capacity preserves existing copies", () => {
+  const f = fixture();
+  const row = evidence(now - 300_000);
+  const fresh = fitHistory(f.header(), read([row]));
+  assert.equal(f.accept(fresh, SNAPSHOT_SCOPES), "workspace-capacity");
+  assert.equal(f.accept(fresh, SNAPSHOT_SCOPES - 1), "accepted");
+  const first = f.scope();
+  assert.ok(first);
+  f.at(now + 1);
+  assert.equal(f.accept(fitHistory(f.header(now + 1), read([row], now + 1)), SNAPSHOT_SCOPES - 1), "accepted");
+  assert.equal(f.scope()?.revision, first.revision, "unchanged records use the same revision");
+  f.at(now + 2);
+  assert.equal(f.accept(fitHistory(f.header(now + 2), { kind: "failed", readAt: now + 2 })), "accepted");
+  assert.equal(f.scope()?.refresh, "stale");
+  assert.equal(f.scope()?.expiresAt, now + 1 + HISTORY_AGE);
+  assert.equal(f.accept(fresh), "workspace-denied");
+  f.at(now + 3);
+  assert.equal(f.accept(fitHistory(f.header(now + 3), read([], now + 3))), "accepted");
+  const empty = f.scope();
+  assert.ok(empty);
+  assert.equal(f.history.copy(f.state, first.scope, first.revision), null);
+  assert.deepEqual(f.history.copy(f.state, empty.scope, empty.revision)?.records.groups, []);
+});
+
+test("a monotonic boundary clips samples and removes old titles even with a backwards wall clock", () => {
+  const f = fixture();
+  const at = now - HISTORY_AGE + 100;
+  assert.equal(f.accept(fitHistory(f.header(), read([evidence(at)]))), "accepted");
+  f.at(now - 1000, 12_200);
+  const scope = f.scope();
+  assert.ok(scope);
+  const copy = f.history.copy(f.state, scope.scope, scope.revision);
+  assert.ok(copy);
+  assert.deepEqual(unpackHistory(copy.records)[0]?.events[0], ["sample", at + 12_100, at + 180_000, "started"]);
+  f.at(now - 1000, 213_100);
+  const expired = f.scope();
+  assert.ok(expired);
+  const records = f.history.copy(f.state, expired.scope, expired.revision)?.records;
+  assert.ok(records);
+  assert.deepEqual(records.runs, []);
+  assert.deepEqual(records.plans, []);
+  assert.deepEqual(records.slices, []);
+  f.at(now - 1000, HISTORY_AGE);
+  f.history.prune(f.state);
+  assert.equal(f.history.size, 0);
+});
+
+test("opt-out, binding loss and restart clear private copies and reject earlier revisions", () => {
+  const f = fixture();
+  const good = fitHistory(f.header(), read([evidence(now - 300_000)]));
+  assert.equal(f.accept(good), "accepted");
+  f.grant.historyPermission = { revision: 2, enabled: false };
+  f.history.prune(f.state);
+  assert.equal(f.history.size, 0);
+  assert.equal(f.accept(good), "workspace-denied");
+  f.grant.historyPermission = { revision: 3, enabled: true };
+  f.at(now + 1);
+  const header = { ...f.header(now + 1), permission: f.grant.historyPermission };
+  const next = fitHistory(header, read([evidence(now - 300_000)], now + 1));
+  assert.equal(f.accept(next), "accepted");
+  f.at(now + 2);
+  const restarted = f.make();
+  assert.deepEqual(restarted.index(f.state).scopes, []);
+  assert.equal(restarted.accept(f.state, sourceKey, relationship, next, 0), "workspace-denied");
+  f.grant.revoked = true;
+  assert.equal(f.scope(), undefined);
+});

@@ -6,6 +6,7 @@ import { summarySnapshot } from "../../shared/plan-summary.ts";
 import { snapshotPublication } from "../../shared/receiver-workspace.ts";
 import { randomTextSchema as secret } from "../../shared/sign-in.ts";
 import { snapshotOffer, snapshotSelection } from "../../shared/snapshot-consent.ts";
+import { HISTORY_CHANNEL_VERSION, historyPermission, historyResult } from "../../shared/timeline-history.ts";
 import { countSchema, hashSchema } from "../../shared/values.ts";
 
 export const publicKey = z.string().regex(/^[\w-]{40,128}$/);
@@ -26,7 +27,7 @@ export type Path = (typeof paths)[keyof typeof paths];
 export const versions = z.array(z.int().min(1).max(255)).max(16);
 export const supported = [1];
 // Version 2 requires the durable, two-owner decision exchange before publication.
-export const WORKSPACE_CHANNEL_VERSION = 2;
+export const WORKSPACE_CHANNEL_VERSIONS = [HISTORY_CHANNEL_VERSION, 2];
 const DECISIONS_PER_REQUEST = 2;
 const decision = z.strictObject({
   offer: snapshotOffer, confirmation: z.uuid().nullable(), withdrawal: z.uuid().nullable(),
@@ -61,6 +62,15 @@ export const summaryPermission = z.strictObject({
   revision: z.int().positive(), enabled: z.boolean(), consentVersion: summaryConsentVersion.optional(),
 });
 const grantBinding = { project: selection, receiver: selection, approval: z.uuid() };
+export const historyBinding = z.strictObject({ grant: z.uuid(), ...grantBinding });
+export type HistoryBinding = z.infer<typeof historyBinding>;
+const historySetting = historyBinding.extend({ permission: historyPermission });
+export type HistorySetting = z.infer<typeof historySetting>;
+export const historyPublication = historySetting.extend({
+  action: z.literal("timeline-history"), version: z.literal(1), sentAt: countSchema, result: historyResult,
+}).refine(({ result, sentAt }) => result.readAt <= sentAt && (result.kind === "failed" ||
+  result.records.groups.every(row => row[6].every(item => (item[0] === "sample" ? item[2] : item[1]) <= result.readAt))));
+export type HistoryPublication = z.infer<typeof historyPublication>;
 export const request = z.union([z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pair"), secret, label, relationship: z.uuid() }),
   z.strictObject({ action: z.literal("check") }),
@@ -71,11 +81,12 @@ export const request = z.union([z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("summary-check"), ...grantBinding, permission: summaryPermission }),
   z.strictObject({ action: z.literal("summary-update"), ...grantBinding, generation: z.uuid(), permissionRevision: countSchema,
     version: z.literal(1), sentAt: countSchema, snapshot: summarySnapshot }),
-  z.strictObject({ action: z.literal("workspace-decisions"), decisions: z.array(decision).max(DECISIONS_PER_REQUEST) }),
-]), snapshotPublication]);
+  z.strictObject({ action: z.literal("workspace-decisions"), decisions: z.array(decision).max(DECISIONS_PER_REQUEST),
+    history: z.array(historySetting).max(16).refine(rows => new Set(rows.map(row => row.grant)).size === rows.length).optional() }),
+]), snapshotPublication, historyPublication]);
 export const response = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("paired"), label, relationship: z.uuid() }),
-  z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable", "consent-required", "summary-unsupported", "summary-unavailable", "workspace-denied"]) }),
+  z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable", "consent-required", "summary-unsupported", "summary-unavailable", "workspace-denied", "workspace-capacity"]) }),
   z.strictObject({ status: z.literal("approved"), project: selection, approval: z.uuid(), correlation: secret }),
   z.strictObject({ status: z.literal("summary-selection"), generation: z.uuid().nullable() }),
   z.strictObject({ status: z.literal("summary-withdrawn"), revision: z.int().positive() }),

@@ -3,9 +3,11 @@ import { z } from "zod";
 import { machineAction, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings, machineSettingsPath } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { sourceConsentPath } from "../../shared/snapshot-consent.ts";
+import { DEFAULT_HISTORY_PERMISSION, HISTORY_SETTINGS_PATH, historySettingChange, historySettings } from "../../shared/timeline-history.ts";
 import { noBody, Problem, route } from "../http/index.ts";
 import { openRegistry } from "../library/index.ts";
 import { PeerProofRefused } from "./channel.ts";
+import { historyBinding } from "./history.ts";
 import { projectFingerprint } from "./projects.ts";
 import type { Receiver } from "./receiver.ts";
 import { activityHealth, PairingBusy, PairingUnavailable, type Sender } from "./sender.ts";
@@ -39,6 +41,31 @@ export function ownerRoutes(services: Services) {
   }
   return [
     ...snapshotOwnerRoutes(sourceConsentPath, services.approvals ?? new SnapshotApprovals(store, "send", { now: services.now }), undefined, services.snapshotChanged),
+    route({
+      method: "GET", path: HISTORY_SETTINGS_PATH, body: noBody,
+      handle: () => {
+        const state = store.read();
+        const peer = state.peers.find(one => one.role === "send" && !one.revoked);
+        const projects = peer ? state.grants.flatMap(grant => grant.peer === peer.key && historyBinding(grant)
+          ? [{ grant: grant.id, enabled: (grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION).enabled }] : []) : [];
+        return historySettings.parse({ revision: revisionOf(state),
+          compatibility: peer ? sender.historyCompatibility(peer.relationship) : "unavailable", projects });
+      },
+    }),
+    route({
+      method: "POST", path: HISTORY_SETTINGS_PATH, body: historySettingChange,
+      handle: ({ body }) => {
+        try {
+          store.setHistory(body.grant, body.enabled, body.revision);
+          services.snapshotChanged?.();
+          return {};
+        } catch (error) {
+          if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
+          if (error instanceof SharingConflict || error instanceof SharingBusy) throw new Problem(409, "machine-sharing-changed", error.message);
+          throw new Problem(409, "machine-sharing-refused", "Choose an approved grant on the source PC.");
+        }
+      },
+    }),
     route({
       method: "GET", path: machineSettingsPath, body: noBody,
       handle: () => {

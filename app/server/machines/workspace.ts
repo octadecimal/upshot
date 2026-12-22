@@ -71,6 +71,8 @@ export class ReceiverWorkspace {
     for (const entry of this.#entries.values()) entry.copy = null;
   }
 
+  get size(): number { return this.#entries.size; }
+
   prune(source: LiveSnapshotSource): void {
     const now = this.#now();
     for (const [key, entry] of this.#entries) {
@@ -83,7 +85,7 @@ export class ReceiverWorkspace {
     return approvedSnapshot(this.#authority, peer, scope) ?? checkedApproval(this.#authority?.retained?.(peer, scope), scope);
   }
 
-  accept(peer: string, input: unknown, source: LiveSnapshotSource): boolean {
+  accept(peer: string, input: unknown, source: LiveSnapshotSource, occupied = 0): boolean {
     this.prune(source);
     const message = checkedPublication(input);
     if (!message) return false;
@@ -96,7 +98,7 @@ export class ReceiverWorkspace {
     if (Math.abs(received - sentAt) > SNAPSHOT_SKEW || result.readAt < Math.max(this.#started, approval.readAfter) || result.readAt > sentAt) return false;
     const key = keyOf(peer, scope);
     const previous = this.#entries.get(key);
-    if (previous === undefined && this.#entries.size >= SNAPSHOT_SCOPES) return false;
+    if (previous === undefined && this.size + occupied >= SNAPSHOT_SCOPES) return false;
     if (previous && result.readAt <= previous.observed) return false;
     const sameGeneration = previous?.scope.generation === scope.generation;
     const viewers = sameGeneration ? previous.viewers : new Set(approval.viewers);

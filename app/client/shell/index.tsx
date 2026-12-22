@@ -1,8 +1,8 @@
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useEffect } from "react";
 import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration, useLocation } from "react-router";
 
 import { Companion } from "../companion/index.tsx";
-import { useOverview, useProgress } from "../data/index.ts";
+import { setHistoryProject, useOverview, useProgress } from "../data/index.ts";
 import { ConnectionSheet, ConnectionStatus, isCompanionPath, linkTo, PARENTS, type Path, RECEIVER_PARENTS, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
 import { InsightsScreen } from "../insights/index.tsx";
 import { NeedsYouScreen, QuestionScreen, RepliesScreen } from "../needs-you/index.tsx";
@@ -78,6 +78,12 @@ export const routes: RouteObject[] = [
 
 function BoundReceiverScreen() {
   const path = usePath();
+  const { project } = useParameters();
+  useEffect(() => {
+    if (path !== "/timeline") return;
+    setHistoryProject(project);
+    return () => setHistoryProject(undefined);
+  }, [path, project]);
   if (path === null) return <UnknownAddress />;
   const Component = RECEIVER_SCREENS[path];
   if (Component) return <Component />;

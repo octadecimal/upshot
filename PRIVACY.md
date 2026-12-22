@@ -1,7 +1,8 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for live activity coverage and letter
-slice IDs, letter IDs in shared plan summaries, local T3 monitor-only waits, combined receiver operation,
+Last changed: December 21, 2026 (UTC), for private Timeline history,
+live activity coverage and letter slice IDs, letter IDs in shared plan
+summaries, local T3 monitor-only waits, combined receiver operation,
 short plan-summary failure expiry, the responsive receiver companion,
 live snapshot negotiation and approval records, synthetic receiver examples,
 maintainer dashboard rollout and its operator recovery handoff, private
@@ -617,6 +618,20 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   directly to the certified receiver origin for pairing and normal use.
   The offline configuration tool reads local files and makes no connections.
   [Private receiver shortcuts](docs/receiver-shortcuts.md)
+- **Private Timeline history.** Version 3 of the existing authenticated
+  workspace channel can carry Timeline evidence and bounded plan and slice
+  titles for an approved machine project. Existing project grants enable this
+  feed by default for paired receiver browsers. The source owner can turn it
+  off for a project using local Machines settings. The receiver discards the
+  copy when it learns of an opt-out, withdrawal or lost project binding.
+  Evidence and titles stay in memory and expire within 72 hours of their
+  original observation and the source read. Coverage identifies omissions or
+  failed reads. A restart clears the copy. Sharing settings and revisions
+  persist separately. The full Dashboard has a dedicated no-store read that
+  checks pairing on each request. Routine reads return coverage and revisions.
+  Task prose, raw paths, questions, account identifiers and conversation
+  contents are outside this feed. History is excluded from the event stream
+  and Companion responses.
 - **Private plan summaries.** Separate source and receiver consent applies to
   one active grant and one source generation per receiver project. The source
   reads the default plan set from local Git. Its separate authenticated feed
