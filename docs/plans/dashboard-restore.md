@@ -169,107 +169,23 @@ Verify an offline or stale source cannot inflate live counts.
 
 ### Slice 2: Share a bounded plan snapshot with approved Dashboard viewers
 
-- **Status:** in progress
+- **Status:** merged in #364
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
+Approved Dashboard viewers can read plan and slice titles, short summaries
+and dependency details from one complete default-branch read. Settings →
+Machines explains who can see the excerpts and lets the source owner turn
+them off for each project without changing other feeds.
 
-**Outcome** A paired viewer can read a complete, validated project snapshot
-from the selected default plan source under Decisions 3, 4, 8 and 9.
+Rules:
 
-**Changes for members** After compatible upgrades, already shared plans
-include titles, summaries and dependency details automatically. Settings
-→ Machines shows the additional fields, audience, retention and a visible
-project opt-out. No new pairing, offer, approval or viewer selection.
-
-Own the contracts in `app/shared`, publisher, machine exchange, receiver
-read route, owner controls and dated privacy and recovery documentation.
-
-- Own channel 4 negotiation in `machines/wire.ts`, sender and receiver.
-  Preserve history on 3 and 4 and every older feed. Only after both ends
-  negotiate 4, exchange supported feature names and versions. Ignore unknown
-  names. Send only mutually supported variants and validate each strictly.
-  Slice 2 registers plan detail. Slices 6 and 7 register PR associations
-  and actions independently. Test mixed feature sets and downgrade without
-  adding fields to legacy messages or disabling unrelated feeds.
-- Update the disclosure and upgrade notes. Default detail on only for a current
-  approved plan source. Honor prior opt-outs. Persist the source owner's
-  per-project detail switch and revision. Turning detail off withdraws
-  both current and retained detail while preserving permitted v1 feeds.
-- Bind relationship, grant and approval, both project generations, selected
-  source generation, summary permission revision and detail switch revision.
-  Keep the current summary's audience. Bind retention separately to the
-  existing saved-plan approval generation, revision and viewer set. Check
-  authority at export, admission and every viewer read. A changed source
-  or wider audience needs a fresh read under current permissions. Keep
-  opt-outs effective across retries, restarts, upgrades and re-selection.
-- From one fresh `readSummaryPlanTexts` and `buildSliceSnapshot` result,
-  publish ordered keys and states, readable titles (up to 160 characters),
-  a slice outcome or summary (up to 480 characters), explicit merge policy if set, gate
-  presence, parser readiness, exact target references and their resolved
-  flags. Derive linked dependents and progress from this same read.
-  Count unaddressable waits separately. Omit unsafe text before
-  shortening and mark omissions. Exclude raw Markdown, arbitrary dependency
-  and gate text, paths, branches, links, PR details and comments. Warn that
-  excerpts may reveal sensitive project information. Validate strictly at
-  both ends. Budget text by encoded byte length too. Mark shortened text
-  and preserve complete characters, keys, states and edges first.
-  Never transmit the parser object.
-- At `8892084f` the parser returned 32 plans, 187 slices and 173 dependency
-  entries. Keys and states took 7,206 UTF-8 JSON bytes. Flat slice refs,
-  states, titles and targets took 24,777 bytes, already over 24 KiB.
-  Including summaries, readiness and merge policy took 96,700 bytes.
-  Keep support for 128 plans and 512 slices. Split one immutable read
-  into parts of at most 24 KiB each including the publication envelope.
-  Retain the 64 KiB transport cap. Limit a read to 1 MiB across up to 64 parts,
-  one pending read per scope and 32 scopes. Discard unfinished reads after
-  a minute. Use compact target indices, a revision covering all fields,
-  read time, part count and ordinal. Validate uniqueness, bounds, references,
-  revision and completeness before atomic replacement. Reject mixed,
-  superseded or replayed reads. Surface capacity or size failures. Never silently truncate
-  the graph or depend on fitting a parallel v1 message.
-- The workspace permits 35 openings per peer scope per minute, shared
-  with snapshot ticks every 2.5 seconds and history. Use a separate
-  detail-only scope, session slot, admission budget and sender queue per
-  paired peer. Keep one fresh mutual proof per request. Allow one in flight
-  and 192 openings per minute per peer, at most 128 for parts. Reserve
-  the rest for control messages, withdrawals and refreshes. Enforce these bounds
-  at the receiver, leaving existing limits and feeds untouched.
-- Prioritize withdrawals, stagger refreshes and take changed projects in
-  round-robin order. Start a fresh read when a transfer can run, send
-  successive parts without waiting for workspace ticks and yield between
-  parts for control traffic. After a fresh successful source read, renew
-  by content revision and new read time alone only for identical content,
-  unchanged authority and a complete unexpired receiver copy. Otherwise
-  send a full read. Back off on overload, report delayed coverage and
-  discard expired work. Never present a queued or partial read as current.
-- Keep only the last complete copy in receiver memory plus bounded staging.
-  Current lasts at most one minute. Permit last known up to 72 hours from
-  the same read only with disclosed retention and matching saved-plan
-  approval for that viewer at publication and read. Apply existing skew
-  and deadline rules. Failure, retry and reconnect never extend them.
-  Label failed refresh. Clear on restart, expiry, replacement or loss of
-  authority, including staged data.
-  A retention withdrawal leaves only any still-permitted current access.
-- Follow the Dashboard history route's pattern for a versioned, uncached
-  viewer index and project read by opaque revision. Filter both by the
-  authenticated device. Reject stale revisions. Include source, read time,
-  deadline, coverage and refresh state. Keep owner routes off the viewer.
-
-**Verify** Test with disposable source Git, real owner actions, sender,
-receiver and paired read. Upgrade an already approved project without any
-new owner actions and check current and saved audiences independently.
-Test opt-out, re-enable and denied access. Cover all fields, redaction,
-grant changes mid-transfer, source switches, revocation, bad parts, skew,
-restart and deadlines. Round-trip a repository-sized fixture and 128 plans
-with 512 long multilingual slices. Run a 64-part transfer through actual
-admission within a minute alongside ordinary traffic. Test competing
-large projects, unchanged renewal, changed content, missing copy, overload
-and recovery. Check per-minute limits, fair progress, stale labels and
-uninterrupted summary, history, question, quota and withdrawal service.
-Exercise explicit over-limit errors. Compare v1 bytes, test both
-upgrade orders against 4.4.0 and old tabs. Preserve revocations on rollback
-and block downgrade if the previous reader rejects retained state.
+- Negotiate each new feature independently on workspace channel 4. Keep
+  history on channels 3 and 4 and leave older messages unchanged.
+- Use the device-filtered plan detail index and fetch the project by its
+  opaque revision. Resolve progress and graph edges within that one read.
+- Current access follows summary permission and expires within a minute.
+  Retained access also requires the saved-plan audience and ends within
+  72 hours of that read. Honor the source project's opt-out for both.
 
 ### Slice 3: Restore List, Board, Graph and the plan inspector
 

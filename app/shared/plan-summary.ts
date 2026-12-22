@@ -5,7 +5,7 @@ import type { PlanSet } from "./project.ts";
 import { countSchema, hashSchema } from "./values.ts";
 
 export const SUMMARY_CONSENT = 1;
-export const summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Plan text, titles, paths, branches and PR details stay on this PC.";
+export const summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Compatible receivers also get titles, short excerpts and dependency details by default. Excerpts may be sensitive. Turn off Plan details in Machines to share only the summary. Documents, paths, branches and PR details stay on this PC.";
 export const SUMMARY_LIFETIME = 60_000;
 
 const key = z.string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);

@@ -174,10 +174,10 @@ test("no route of the settings or the insights is marked for phones", (t) => {
   const own = routes.filter(({ path }) => /^\/api\/(settings\/|insights$)/.test(path));
   assert.deepEqual(own.map(({ method, path, access }) => `${method} ${path} ${access}`).sort(), [
     "GET /api/insights session", "GET /api/settings/general session", "GET /api/settings/machines session",
-    "GET /api/settings/machines/history session", "GET /api/settings/machines/snapshots session",
+    "GET /api/settings/machines/history session", "GET /api/settings/machines/plan-detail session", "GET /api/settings/machines/snapshots session",
     "GET /api/settings/readings session", "GET /api/settings/routing session",
     "POST /api/settings/learning/forget session", "POST /api/settings/learning/reset session", "POST /api/settings/machines session",
-    "POST /api/settings/machines/history session", "POST /api/settings/machines/snapshots session", "POST /api/settings/readings session",
+    "POST /api/settings/machines/history session", "POST /api/settings/machines/plan-detail session", "POST /api/settings/machines/snapshots session", "POST /api/settings/readings session",
     "POST /api/settings/readings/remove session", "POST /api/settings/routing/check session", "POST /api/settings/routing/clear session",
     "PUT /api/settings/general session", "PUT /api/settings/learning session", "PUT /api/settings/routing session",
   ]);

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { machineMode } from "../../shared/machines.ts";
+import { defaultDetail, detailPermission } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
 import { DEFAULT_HISTORY_PERMISSION, historyPermission } from "../../shared/timeline-history.ts";
@@ -29,6 +30,7 @@ const grant = z.strictObject({
   approval: z.uuid().nullable(), consentVersion: z.literal(REPORT_CONSENT).optional(),
   summaryPermission: summaryPermission.optional(),
   historyPermission: historyPermission.optional(),
+  detailPermission: detailPermission.optional(),
   summaryWithdrawalAcknowledged: z.literal(true).optional(),
   revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
 });
@@ -41,6 +43,7 @@ const state = z.strictObject({
   peers: z.array(peer).max(PEER_LIMIT), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
   receiverProjects: z.array(receiverProject).max(GRANT_LIMIT * PEER_LIMIT).optional(),
   snapshots: snapshotRecords.optional(),
+  details: z.record(hashSchema, detailPermission).optional(),
   correlations: z.array(z.strictObject({ project: selection, key: randomTextSchema })).max(512),
 }).superRefine((value, context) => {
   const active = value.peers.filter(one => !one.revoked);
@@ -72,8 +75,8 @@ export function modeOf(state: State): z.infer<typeof machineMode> {
   return active ? (active.role === "send" ? "send" : "host") : state.mode ?? "standalone";
 }
 
-export function revisionOf({ label, mode, peers, grants, receiverProjects, snapshots }: State): string {
-  return peerId(JSON.stringify({ label, mode, peers, grants, receiverProjects, snapshots }));
+export function revisionOf({ label, mode, peers, grants, receiverProjects, snapshots, details }: State): string {
+  return peerId(JSON.stringify({ label, mode, peers, grants, receiverProjects, snapshots, details }));
 }
 
 export class SharingConflict extends Error {
@@ -190,6 +193,21 @@ export class MachineStore {
       if ((permission?.enabled ?? false) === enabled && (!enabled || permission?.consentVersion === SUMMARY_CONSENT)) return;
       grant.summaryPermission = { enabled, consentVersion: SUMMARY_CONSENT, revision: (permission?.revision ?? 0) + 1 };
       delete grant.summaryWithdrawalAcknowledged;
+    });
+  }
+
+  setDetail(id: string, enabled: boolean, expected: string): void {
+    this.change(state => {
+      requireRevision(state, expected);
+      const grant = state.grants.find(one => one.id === id && !one.revoked && one.approval && one.consentVersion === REPORT_CONSENT);
+      if (!grant || !state.peers.some(peer => peer.key === grant.peer && !peer.revoked && peer.role === "send")) {
+        throw new Error("Choose an approved grant on the source PC.");
+      }
+      const previous = state.details?.[grant.sender.id] ?? defaultDetail;
+      if (previous.enabled !== enabled) {
+        state.details ??= {};
+        state.details[grant.sender.id] = { revision: previous.revision + 1, enabled };
+      }
     });
   }
 

@@ -10,6 +10,7 @@ import { readLocalHistory } from "../../server/builder/index.ts";
 import { openRegistry, publishObservation } from "../../server/library/index.ts";
 import { HistoryFeed } from "../../server/machines/history-feed.ts";
 import { REPORT_CONSENT } from "../../server/machines/index.ts";
+import { detailCopy, detailIndex, PLAN_DETAIL_PATH } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
@@ -53,6 +54,18 @@ async function readWorkspace(page: Page, token: string) {
     if (response.headers.get("cache-control") !== "no-store") throw new Error("Workspace is cacheable.");
     return response.json();
   }, { path: WORKSPACE_PATH, token }));
+}
+
+async function readDetails(page: Page, token: string, project: string) {
+  const path = PLAN_DETAIL_PATH;
+  const headers = { authorization: "Bearer " + token };
+  const index = detailIndex.parse(await page.evaluate(async ({ path, headers }) =>
+    (await fetch(path, { headers })).json(), { path, headers }));
+  const revision = index.projects.find(row => row.project === project)?.revision;
+  assert.ok(revision);
+  return detailCopy.parse(await page.evaluate(async ({ path, headers, body }) => (await fetch(path, {
+    method: "POST", headers: { ...headers, "content-type": "application/json" }, body,
+  })).json(), { path, headers, body: JSON.stringify({ project, revision }) }));
 }
 
 async function visitDestinations(page: Page) {
@@ -219,6 +232,10 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         assert.ok(peer);
         const syncHistory = () => desktop.sender.syncWorkspaceDecisions(peer, [], desktop.approvals);
         expect(await syncHistory()).toBe(true);
+        await desktop.sender.details.poll();
+        const details = await readDetails(desktopPage, trusted.token, atlas);
+        expect(details.project.coverage).toBe("current");
+        expect(details.plans[0]?.slices[0]?.summary.text).toBe(planPrivate);
         wall += 10;
         const history = desktopPage.waitForResponse(response => response.url() === receiverOrigin + HISTORY_PATH
           && response.request().method() === "POST");
@@ -238,6 +255,16 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
           expect(JSON.stringify(evidence)).not.toContain("private source note");
         } finally { await feed.close(); }
         await local.goto(desktopApp.address + "/settings?section=machines");
+        const detailSwitch = local.getByRole("switch", { name: /^Share plan details for atlas$/i });
+        await expect(detailSwitch).toBeChecked();
+        await expect(local.getByText(/Excerpts may reveal sensitive information/)).toBeVisible();
+        await detailSwitch.click();
+        await expect(detailSwitch).not.toBeChecked();
+        await local.reload();
+        await expect(detailSwitch).not.toBeChecked();
+        await detailSwitch.click();
+        await expect(detailSwitch).toBeChecked();
+        await local.reload();
         const historySwitch = local.getByRole("switch", { name: /^Share Timeline history for atlas$/i });
         await expect(historySwitch).toBeChecked();
         await historySwitch.click();

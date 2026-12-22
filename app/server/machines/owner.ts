@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { machineAction, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings, machineSettingsPath } from "../../shared/machines.ts";
+import { DETAIL_SETTINGS_PATH, defaultDetail, detailChange, detailSettings } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { sourceConsentPath } from "../../shared/snapshot-consent.ts";
 import { DEFAULT_HISTORY_PERMISSION, HISTORY_SETTINGS_PATH, historySettingChange, historySettings } from "../../shared/timeline-history.ts";
@@ -41,6 +42,33 @@ export function ownerRoutes(services: Services) {
   }
   return [
     ...snapshotOwnerRoutes(sourceConsentPath, services.approvals ?? new SnapshotApprovals(store, "send", { now: services.now }), undefined, services.snapshotChanged),
+    route({
+      method: "GET", path: DETAIL_SETTINGS_PATH, body: noBody,
+      handle: () => {
+        const state = store.read();
+        const peer = state.peers.find(one => one.role === "send" && !one.revoked);
+        const projects = state.grants.flatMap(grant => {
+          if (grant.peer !== peer?.key || !historyBinding(grant)) return [];
+          const { enabled } = state.details?.[grant.sender.id] ?? defaultDetail;
+          return [{ grant: grant.id, enabled, status: sender.details.status(grant.id) }];
+        });
+        return detailSettings.parse({ revision: revisionOf(state), projects });
+      },
+    }),
+    route({
+      method: "POST", path: DETAIL_SETTINGS_PATH, body: detailChange,
+      handle: ({ body }) => {
+        try {
+          store.setDetail(body.grant, body.enabled, body.revision);
+          sender.details.changed();
+          return {};
+        } catch (error) {
+          if (error instanceof SharingUnavailable) throw new Problem(503, "machine-sharing-unreadable", error.message);
+          if (error instanceof SharingConflict || error instanceof SharingBusy) throw new Problem(409, "machine-sharing-changed", error.message);
+          throw new Problem(409, "machine-sharing-refused", "Choose an approved grant on the source PC.");
+        }
+      },
+    }),
     route({
       method: "GET", path: HISTORY_SETTINGS_PATH, body: noBody,
       handle: () => {
