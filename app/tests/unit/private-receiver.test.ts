@@ -28,6 +28,7 @@ import { combinedView } from "../../server/receiver/view.ts";
 import { SectionStore } from "../../server/sections/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
+import { DETAIL_SETTINGS_PATH, PLAN_DETAIL_PATH, detailCopy, detailIndex } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
 import { receiverSessionPath, receiverSignIn, receiverTicket, receiverTicketPath } from "../../shared/receiver-admin.ts";
 import { type SnapshotPublication, type SnapshotScope, WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
@@ -253,6 +254,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/command/ticket" }), false);
   assert.equal(site.admin.hasRoute({ method: "GET", url: machineSettingsPath }), false);
   assert.equal(site.device.hasRoute({ method: "GET", url: machineSettingsPath }), false);
+  assert.equal(site.device.hasRoute({ method: "GET", url: DETAIL_SETTINGS_PATH }), false);
+  assert.equal(site.device.hasRoute({ method: "POST", url: DETAIL_SETTINGS_PATH }), false);
   assert.equal(site.device.hasRoute({ method: "POST", url: HISTORY_SETTINGS_PATH }), false);
   assert.equal(site.admin.hasRoute({ method: "GET", url: HISTORY_PATH }), false);
   assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: { ...controls, "x-forwarded-for": "127.0.0.1" } })).statusCode, 403);
@@ -708,6 +711,9 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.deepEqual(firstSummary?.plans.map(plan => plan.key), ["atlas"]);
   assert.equal(firstSummary.lastRead, clock);
   assert.equal(firstSummary.expiresAt, clock + 60_000);
+  const details = await site.device.inject({ url: PLAN_DETAIL_PATH, headers: historyHeaders });
+  assert.equal(details.statusCode, 200);
+  assert.equal(details.headers["cache-control"], "no-store");
   const oldConsent = await selection();
   assert.ok(oldConsent);
   persisted.change(state => {
@@ -885,6 +891,24 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const laptopScope = { ...planScope, relationship: laptopPeer.relationship, generation: randomUUID(), grant: laptopGrant.grant,
     senderGeneration: laptopLocal.sender.generation, receiverGeneration: laptopLocal.receiver.generation, sourceGeneration: laptopGeneration };
   clock++;
+  const laptopApprovals = new SnapshotApprovals(laptopGrant.store, "send", { now });
+  assert.equal(await laptopGrant.sender.syncWorkspaceDecisions(laptopPeer, [], laptopApprovals), true);
+  await laptopGrant.sender.details.poll();
+  const getDetails = async () => detailIndex.parse((await site.device.inject({ url: PLAN_DETAIL_PATH, headers: historyHeaders })).json());
+  const [shared] = (await getDetails()).projects;
+  assert.equal(shared?.coverage, "current");
+  assert.ok(shared.revision);
+  const openDetails = async () => detailCopy.nullable().parse((await site.device.inject({
+    method: "POST", url: PLAN_DETAIL_PATH, headers: historyHeaders, payload: { project, revision: shared.revision },
+  })).json());
+  assert.equal((await openDetails())?.plans[0]?.slices[0]?.summary.text, privateMarker);
+  laptopGrant.store.setDetail(laptopGrant.grant, false, revisionOf(laptopGrant.store.read()));
+  await laptopGrant.sender.details.poll();
+  assert.equal(await openDetails(), null);
+  assert.equal((await active()).summary?.coverage, "available");
+  laptopGrant.store.setDetail(laptopGrant.grant, true, revisionOf(laptopGrant.store.read()));
+  await laptopGrant.sender.details.poll();
+  assert.equal((await getDetails()).projects[0]?.coverage, "current");
   const laptopApproval = { scope: laptopScope, viewers: allowedViewers, readAfter: clock };
   fixtureApproval = { peer: laptopGrant.key.publicKey, approval: laptopApproval };
   const laptopRetention = new Sender(laptopGrant.store, laptopGrant.key, laptopGrant.transport, now, undefined, undefined,

@@ -238,6 +238,16 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
           expect(JSON.stringify(evidence)).not.toContain("private source note");
         } finally { await feed.close(); }
         await local.goto(desktopApp.address + "/settings?section=machines");
+        const detailSwitch = local.getByRole("switch", { name: /^Share plan details for atlas$/i });
+        await expect(detailSwitch).toBeChecked();
+        await expect(local.getByText(/Excerpts may reveal sensitive information/)).toBeVisible();
+        await detailSwitch.click();
+        await expect(detailSwitch).not.toBeChecked();
+        await local.reload();
+        await expect(detailSwitch).not.toBeChecked();
+        await detailSwitch.click();
+        await expect(detailSwitch).toBeChecked();
+        await local.reload();
         const historySwitch = local.getByRole("switch", { name: /^Share Timeline history for atlas$/i });
         await expect(historySwitch).toBeChecked();
         await historySwitch.click();

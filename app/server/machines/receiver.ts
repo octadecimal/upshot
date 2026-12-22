@@ -3,14 +3,15 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 import type { ActivityReport } from "../../shared/activity-report.ts";
-import { DEFAULT_HISTORY_PERMISSION, HISTORY_CHANNEL_VERSION } from "../../shared/timeline-history.ts";
+import { DEFAULT_HISTORY_PERMISSION } from "../../shared/timeline-history.ts";
 import { type Identity, randomText } from "../identity/index.ts";
 import { accept, authentic, type Channel, refusal } from "./channel.ts";
 import { historySource, ReceiverHistory } from "./history.ts";
+import { PlanDetails } from "./plan-details.ts";
 import { PlanSummaries } from "./plan-summaries.ts";
 import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
 import { activeSummaryGrant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict, type State } from "./state.ts";
-import { envelope, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection, WORKSPACE_CHANNEL_VERSIONS } from "./wire.ts";
+import { envelope, hasHistory, mutualFeatures, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection, WORKSPACE_CHANNEL_VERSIONS } from "./wire.ts";
 import type { SnapshotApprovals } from "./snapshot-approvals.ts";
 import { type LiveSnapshotSource, ReceiverWorkspace, type SnapshotAuthority } from "./workspace.ts";
 
@@ -51,7 +52,7 @@ function evidenceFits(report: ActivityReport, limit: number): boolean {
     && report.transitions.every(row => row.at <= limit);
 }
 type Feed = boolean | "workspace";
-interface Session { channel: Channel | null; client: string; scope: string; unverified: boolean; origin: string; until: number; feed: Feed }
+interface Session { detail: boolean; channel: Channel | null; client: string; scope: string; unverified: boolean; origin: string; until: number; feed: Feed }
 
 export class Refused extends Error {}
 
@@ -68,6 +69,9 @@ export class Receiver {
   readonly #sessions = new Map<string, Session>();
   readonly #rate = new Map<string, { until: number; count: number }>();
   readonly #summaryRate = new Map<string, { until: number; count: number }>();
+  readonly details: PlanDetails;
+  readonly #detailPeers = new Set<string>();
+  readonly #detailRate = new Map<string, { at: number; part: boolean }[]>();
   readonly #workspaceRate = new Map<string, { until: number; count: number }>();
   readonly #latest = new Map<string, Report>();
   readonly #seen = new Map<string, number>();
@@ -99,6 +103,7 @@ export class Receiver {
     this.#snapshotOwners = snapshotOwners;
     this.#snapshotAuthority = authority;
     this.#workspace = new ReceiverWorkspace(now, tick);
+    this.details = new PlanDetails(store, now, tick, authority ?? snapshotOwners);
     this.#history = new ReceiverHistory(now, tick);
   }
 
@@ -115,6 +120,8 @@ export class Receiver {
     this.#paused.clear();
     this.#upgrade.clear();
     this.summaries.clear();
+    this.details.clear();
+    this.#detailPeers.clear();
     this.#workspace.clear();
     this.#history.clear();
     this.#workspacePeers.clear();
@@ -243,13 +250,14 @@ export class Receiver {
     const workspace = feed === "workspace";
     const now = this.#now();
     for (const [id, row] of this.#sessions) if (row.until <= now) this.#sessions.delete(id);
-    const sessions = [...this.#sessions.values()].filter(one => one.feed === feed);
+    const detail = input.hello.scope.kind === "detail";
+    const sessions = [...this.#sessions.values()].filter(one => one.feed === feed && one.detail === detail);
     if (sessions.length >= (summary ? PEER_LIMIT * GRANT_LIMIT : PEER_LIMIT * SESSIONS_PER_PEER + UNVERIFIED_SESSIONS)) {
       throw new Refused("Machine requests exceeded their limit.");
     }
     const { client, scope } = input.hello;
     if (summary !== (input.hello.feeds.summary !== undefined) || (summary && scope.kind !== "grant")
-      || workspace !== (scope.kind === "workspace")) {
+      || workspace !== (scope.kind === "workspace" || detail)) {
       throw new Refused("Machine feed refused.");
     }
     const state = this.#store.read();
@@ -258,20 +266,31 @@ export class Receiver {
     if (feed && (!known || peer.revoked)) throw new Refused("Separate machine feeds require a paired source.");
     const rate = workspace ? this.#workspaceRate : summary ? this.#summaryRate : this.#rate;
     const admission = known ? client + "/admission" : "unverified";
-    if (!this.#budget(admission, known ? 240 : 60, rate)) throw new Refused("Machine requests exceeded their limit.");
+    if (!detail && !this.#budget(admission, known ? 240 : 60, rate)) throw new Refused("Machine requests exceeded their limit.");
     if (!authentic(address, input)) throw new Refused("Machine pairing or proof refused.");
     if (input.hello.server !== this.#identity.publicKey) return refusal(this.#identity, address, input);
     const pairing = scope.kind === "pair" && this.#invite?.origin === address && this.#invite.until > now && (!peer || peer.revoked);
     if (!known && !pairing && scope.kind !== "peer") throw new Refused("Machine pairing or proof refused.");
     const scopeKey = JSON.stringify([scope, feed]);
     const count = sessions.filter(one => known ? one.client === client : one.unverified).length;
-    if (count >= (summary ? GRANT_LIMIT : known ? SESSIONS_PER_PEER : UNVERIFIED_SESSIONS) ||
+    if (scope.kind === "detail") {
+      for (const [key, rates] of this.#detailRate) {
+        const active = rates.filter(row => row.at > now - 60_000);
+        if (active.length) this.#detailRate.set(key, active);
+        else this.#detailRate.delete(key);
+      }
+      const rates = this.#detailRate.get(client) ?? [];
+      if (!this.#detailPeers.has(scope.relationship) || count || rates.length >= 192 ||
+        (scope.part && rates.filter(row => row.part).length >= 128)) throw new Refused("Detail opening refused.");
+      rates.push({ at: now, part: scope.part });
+      this.#detailRate.set(client, rates);
+    } else if (count >= (summary ? GRANT_LIMIT : known ? SESSIONS_PER_PEER : UNVERIFIED_SESSIONS) ||
         sessions.some(one => one.client === client && one.scope === scopeKey) ||
         (known && !this.#budget(client + "/" + scopeKey, 35, rate))) throw new Refused("Machine requests exceeded their limit.");
     if (!summary && known && scope.kind === "grant" && !state.grants.some(grant => grant.id === scope.id && grant.peer === client) &&
         !this.#budget(client + "/new-grant", 40)) throw new Refused("Machine requests exceeded their limit.");
     const id = randomUUID();
-    const session: Session = { channel: null, client, scope: scopeKey, unverified: !known, origin: address, until: now + SESSION_MS, feed };
+    const session: Session = { detail, channel: null, client, scope: scopeKey, unverified: !known, origin: address, until: now + SESSION_MS, feed };
     this.#sessions.set(id, session);
     try {
       const { answer, channel } = await accept(this.#identity, address, input, id, workspace ? WORKSPACE_CHANNEL_VERSIONS : this.#versions);
@@ -292,10 +311,29 @@ export class Receiver {
     const { channel } = session;
     const epoch = this.#epoch;
     // One request and one response per key pair. A new exchange requires fresh mutual proof.
-    this.#sessions.delete(input.id);
+    session.channel = null;
+    if (!session.detail) this.#sessions.delete(input.id);
+    try {
+      return await this.#respond(address, input, feed, channel, session.until, epoch);
+    } finally { if (session.detail) this.#sessions.delete(input.id); }
+  }
+
+  async #respond(address: string, input: z.infer<typeof envelope>, feed: Feed, channel: Channel, until: number, epoch: number) {
     if (input.sequence !== 1) throw new Refused("Machine sequence refused.");
     const message = request.parse(await channel.open("request", input));
-    if (epoch !== this.#epoch || session.until <= this.#now()) throw new Refused("Machine session expired.");
+    if (epoch !== this.#epoch || until <= this.#now()) throw new Refused("Machine session expired.");
+    if (channel.scope.kind === "detail") {
+      const { relationship, part } = channel.scope;
+      if (channel.version !== 4 || message.action !== "plan-detail" || part !== (message.kind === "part")
+        || !this.#detailPeers.has(relationship) || message.relationship !== relationship
+        || !this.#store.read().peers.some(peer => peer.key === channel.peer && peer.relationship === relationship
+          && peer.origin === address && !peer.revoked && peer.role === "receive")) throw new Refused("Detail feed refused.");
+      const result = this.details.accept(channel.peer, message);
+      const sealed = await channel.seal("response", input.sequence, result);
+      if (epoch !== this.#epoch) throw new Refused("Machine session expired.");
+      return sealed;
+    }
+    if (message.action === "plan-detail") throw new Refused("Detail feed refused.");
     const answer = message.action === "workspace-update" || message.action === "workspace-decisions" || message.action === "timeline-history"
       ? this.#applyWorkspace(address, channel, feed, message)
       : this.#store.change(state => {
@@ -332,7 +370,7 @@ export class Receiver {
       && one.relationship === relationship && !one.revoked);
     if (!peer) return { status: "revoked" };
     if (message.action === "timeline-history") {
-      if (channel.version !== HISTORY_CHANNEL_VERSION) return { status: "update-required" };
+      if (!hasHistory(channel.version)) return { status: "update-required" };
       this.#workspace.prune(this.#snapshotSource(state), this.#workspaceAuthority(state));
       return { status: this.#history.accept(state, peer.key, relationship, message, this.#workspace.occupied(state).size) };
     }
@@ -340,8 +378,12 @@ export class Receiver {
       const approvals = this.#snapshotOwners;
       if (!approvals || !state.receiverProjects) return { status: "update-required" };
       if (message.decisions.some(({ offer }) => offer.relationship !== relationship)) throw new Refused("Machine feed refused.");
+      if (message.features && channel.version !== 4) return { status: "update-required" };
+      const features = mutualFeatures(message.features);
+      if (channel.version === 4 && features.some(row => row.name === "plan-detail")) this.#detailPeers.add(relationship);
+      else this.#detailPeers.delete(relationship);
       if (message.history !== undefined) {
-        if (channel.version !== HISTORY_CHANNEL_VERSION) return { status: "update-required" };
+        if (!hasHistory(channel.version)) return { status: "update-required" };
         const settings = message.history;
         const newer = settings.filter(setting => {
           const source = historySource(state, peer.key, relationship, setting);
@@ -361,17 +403,17 @@ export class Receiver {
         this.#history.prune(state);
       }
       this.#workspacePeers.add(relationship);
-      return { status: "workspace-decisions", decisions: message.decisions.map(decision =>
-        approvals.receiveDecision(peer.key, decision, this.#history.size, channel.version === HISTORY_CHANNEL_VERSION)) };
+      return { status: "workspace-decisions", ...(channel.version === 4 && { features }), decisions: message.decisions.map(decision =>
+        approvals.receiveDecision(peer.key, decision, this.#history.size, hasHistory(channel.version))) };
     }
     if (message.scope.relationship !== relationship) throw new Refused("Machine feed refused.");
     this.#seen.set(peer.key, this.#now());
     this.#history.prune(state);
     const status = this.#workspace.accept(peer.key, message, this.#snapshotSource(state), this.#history.size, state, this.#workspaceAuthority(state));
-    return { status: channel.version !== HISTORY_CHANNEL_VERSION && status === "workspace-capacity" ? "workspace-denied" : status };
+    return { status: !hasHistory(channel.version) && status === "workspace-capacity" ? "workspace-denied" : status };
   }
 
-  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "summary-check" | "summary-update" | "workspace-update" | "workspace-decisions" | "timeline-history" }>): Response {
+  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "plan-detail" | "summary-check" | "summary-update" | "workspace-update" | "workspace-decisions" | "timeline-history" }>): Response {
     const { peer: key, scope } = channel;
     if (scope.kind === "pair" && message.action === "pair") {
       const invite = this.#invite;
@@ -528,6 +570,8 @@ export class Receiver {
     const state = hasGrants ? this.#store.read() : saved;
     const relationships = new Set(state.peers.filter(peer => peer.role === "receive" && !peer.revoked).map(peer => peer.relationship));
     for (const relationship of this.#workspacePeers) if (!relationships.has(relationship)) this.#workspacePeers.delete(relationship);
+    for (const id of this.#detailPeers) if (!relationships.has(id)) this.#detailPeers.delete(id);
+    this.details.prune(state);
     this.summaries.prune(state);
     this.#workspace.prune(this.#snapshotSource(state), this.#workspaceAuthority(state));
     this.#history.prune(state);

@@ -351,10 +351,21 @@ demo. Restart `lost` before opening it at a second width.
 
 ### Stage a Dashboard and Retriever update
 
-1. In isolated homes, run the released 4.3.1 package and the candidate in both
+**December 22, 2026 upgrade notice.** When both ends negotiate channel 4
+and plan detail v1, existing selected summary sources automatically share
+titles, short outcomes, dependencies, readiness, gate presence and merge
+policies. Excerpts may reveal sensitive information. Paired viewers get
+one minute of current access. Existing saved-plan approvals allow those
+viewers up to 72 hours from the same read. To decline before rollout,
+upgrade the source first with publishing disconnected, then turn off
+**Settings → Machines → Plan details** for each affected project before
+reconnecting. A withdrawal takes effect at the receiver on contact.
+Short summaries, saved keys and Timeline history remain independent.
+
+1. In isolated homes, run the released 4.4.0 package and the candidate in both
    upgrade orders. Check activity, existing snapshot feeds and permission
    withdrawal with the mixed pairs. A workspace v2 peer keeps the v2 feeds.
-   Timeline history needs v3. Check an already-open Dashboard and a fresh
+   Timeline history works on v3 and v4. Check an already-open Dashboard and a fresh
    browser session at both shortcut targets before proceeding.
 2. With separate rollout approval, stage a versioned receiver package and
    verify the service and private bindings using the checks above. Update the
@@ -417,7 +428,7 @@ during guarded startup, when the receiver reads and validates current
 state. If the build cannot open the state, keep access offline until you
 select a compatible build or complete the explicit offline reset and
 fresh pairing. Older builds with strict state readers can reject saved
-plan-summary fields. Keep Serve withdrawn in that case too. Never restore
+plan-summary or detail permission fields. Keep Serve withdrawn in that case too. Never restore
 an older state snapshot. After a compatible rollback check identity
 continuity, revoked access and effective limits before considering Serve
 activation again.
