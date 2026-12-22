@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for Retriever Settings, private Timeline history,
+Last changed: December 22, 2026 (UTC), for private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
 summaries, local T3 monitor-only waits, combined receiver operation,
 short plan-summary failure expiry, the responsive receiver companion,
@@ -19,8 +19,8 @@ built plan and routing tools, the local cross-machine activity report, and
 opt-in machine pairing, project grants, combined dashboard activity,
 local administration in Settings → Machines, the private VPS receiver,
 its optional systemd setup and optional private plan summaries. It also
-covers feasibility evidence in plan handoffs, review briefs and delivery
-verification.
+covers Retriever Settings and feasibility evidence in plan handoffs,
+review briefs and delivery verification.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at

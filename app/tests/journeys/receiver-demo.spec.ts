@@ -4,10 +4,8 @@ import { expect, test } from "@playwright/test";
 
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
-import { receiverMachinesPath, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
-import { receiverConsentPath, sourceConsentPath } from "../../shared/snapshot-consent.ts";
-import { HISTORY_PATH, HISTORY_SETTINGS_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
+import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { BUILD } from "./built-server.ts";
 
 test("Retriever settings keeps viewer access and the Timeline address @smoke", async ({ page }) => {
@@ -17,14 +15,16 @@ test("Retriever settings keeps viewer access and the Timeline address @smoke", a
     const requests: string[] = [];
     page.on("request", request => {
       const url = new URL(request.url());
-      if (url.pathname.startsWith("/api/")) requests.push(url.pathname);
+      if (url.pathname.startsWith("/api/")) requests.push(`${request.method()} ${url.origin}${url.pathname}`);
     });
     await page.goto(listener.address + "/demo");
     await expect(page).toHaveURL(listener.address + "/plans");
     await page.getByRole("link", { name: "Timeline", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Reported work" })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("heading", { name: "Timeline", level: 1 })).toBeAttached();
+    await expect(page.getByRole("main").getByRole("heading", { name: "Atlas", exact: true })).toBeVisible();
     const address = page.url();
     const retriever = page.getByRole("link", { name: "Retriever module settings" });
+    await expect(retriever).toHaveAccessibleDescription("Connected");
     await retriever.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/settings\?section=machines$/);
@@ -36,6 +36,7 @@ test("Retriever settings keeps viewer access and the Timeline address @smoke", a
     await expect(page).toHaveURL(address);
     await page.goBack();
     await expect(page.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
+    const directReadsFrom = requests.length;
     for (const section of ["devices", "routing", "machines"]) {
       await page.goto(listener.address + "/settings?section=" + section);
       await expect(page).toHaveURL(listener.address + "/settings?section=" + section);
@@ -44,8 +45,14 @@ test("Retriever settings keeps viewer access and the Timeline address @smoke", a
       await expect(page.getByRole("switch", { includeHidden: true })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Paired viewers", includeHidden: true })).toHaveCount(0);
     }
-    const forbidden = new Set([receiverMachinesPath, receiverViewersPath, receiverConsentPath, sourceConsentPath, HISTORY_SETTINGS_PATH]);
-    expect(requests.filter(path => forbidden.has(path) || path.startsWith("/api/settings/"))).toEqual([]);
+    const viewerReads = [
+      `POST ${listener.address}/api/proof`, `POST ${listener.address}/api/sign-in`,
+      `GET ${listener.address}/api/events`, `GET ${listener.address}${WORKSPACE_PATH}`,
+    ];
+    const timelineReads = [`GET ${listener.address}${HISTORY_PATH}`, `POST ${listener.address}${HISTORY_PATH}`];
+    expect(requests).toContain(`GET ${listener.address}/api/events`);
+    expect(requests.filter(request => ![...viewerReads, ...timelineReads].includes(request))).toEqual([]);
+    expect(requests.slice(directReadsFrom).filter(request => !viewerReads.includes(request))).toEqual([]);
   } finally {
     await page.close();
     await listener.stop();

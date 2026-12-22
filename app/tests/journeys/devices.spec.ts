@@ -53,6 +53,15 @@ test("pair on the private network, see a live change and lose access on removal 
   await opened(page);
   const token = await page.evaluate("JSON.parse(localStorage.getItem('upshot.sign-in')).token");
   expect(urls.some((url) => url.includes(code) || url.includes(String(token)))).toBe(false);
+  const pairedRequests = urls.length;
+  await page.goto(new URL("/settings?section=machines", demo.address).href);
+  await expect(page.getByText("Manage settings on the source PC.")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Settings", includeHidden: true })).toHaveCount(0);
+  await expect(page.getByRole("switch", { includeHidden: true })).toHaveCount(0);
+  const settingsReads = urls.slice(pairedRequests).map(url => new URL(url)).filter(url => url.pathname.startsWith("/api/"));
+  const phoneReads = [new URL("/api/events", demo.address).href, new URL("/api/proof", demo.address).href];
+  expect(settingsReads.map(url => url.href)).toContain(phoneReads[0]);
+  expect(settingsReads.map(url => url.href).filter(url => !phoneReads.includes(url))).toEqual([]);
   const inbox = new Inbox(demo.data.database, demo.data.now);
   const agent: AgentSession = { id: randomUUID(), provider: "claude" };
   inbox.addSession(agent, randomUUID());

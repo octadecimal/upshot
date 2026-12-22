@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Link } from "react-router";
 
 import { useIsConnected, useLastContact, useNow, useProjects, useReceiverWorkspace } from "../data/index.ts";
@@ -9,11 +10,14 @@ export function RetrieverLink() {
   const place = useParameters();
   const path = usePath();
   const connected = useIsConnected();
+  const statusId = useId();
   return <Link className="inline-flex min-h-7.5 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sub hover:bg-hover hover:text-ink aria-[current=page]:bg-mint/10 aria-[current=page]:text-mint phone:min-h-11"
     to={linkTo("/settings", { ...timelinePlace(place), section: "machines" })}
-    aria-current={path === "/settings" ? "page" : undefined} aria-label="Retriever module settings" title="Retriever module settings">
+    aria-current={path === "/settings" ? "page" : undefined} aria-label="Retriever module settings" aria-describedby={statusId} title="Retriever module settings">
     <Icon name="settings" />
-    <span className="text-compact compact:sr-only">Retriever <span className={connected ? "text-sub" : "text-amber"}>· {connected ? "Connected" : "Reconnecting"}</span></span>
+    <span className="text-compact compact:sr-only">Retriever <span className={connected ? "text-sub" : "text-amber"}>
+      <span aria-hidden="true">· </span><span id={statusId}>{connected ? "Connected" : "Reconnecting"}</span>
+    </span></span>
   </Link>;
 }
 

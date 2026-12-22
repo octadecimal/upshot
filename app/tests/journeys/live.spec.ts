@@ -212,9 +212,14 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await expect(page.getByRole("button", { name: /reply|answer/i })).toHaveCount(0);
     await page.getByRole("link", { name: "Quota", exact: true }).click();
     await expect(page.getByText("Reset unknown")).toBeVisible();
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Receiver health" })).toBeVisible();
-    await page.getByRole("link", { name: "Open on this PC", exact: true }).click();
+    await page.getByRole("link", { name: "Retriever module settings", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
+    const sources = page.getByRole("region", { name: "Fixture private project · Reporting sources" });
+    await expect(sources).toContainText("Fixture Laptop");
+    await expect(sources).toContainText("Partial coverage");
+    await expect(page.getByRole("region", { name: "Sharing on this device" })).toContainText("This paired browser can read approved work.");
+    await expect(page.getByRole("link", { name: "Back to Timeline" })).toHaveAttribute("href", bookmark);
+    await page.goto(address + `/open-on-pc?project=${project.id}`);
     await expect(page.getByText("upshot dashboard", { exact: true })).toBeVisible();
     expect([...apiPaths].sort()).toEqual(["/api/events", "/api/pair", "/api/proof", HISTORY_PATH, WORKSPACE_PATH].sort());
     await page.goto(address + "/plans?project=missing");

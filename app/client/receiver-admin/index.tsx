@@ -111,17 +111,20 @@ function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) 
     snapshots: z.infer<typeof snapshotOwnerSettings> } | null>(null);
   const [outcome, setOutcome] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [refreshProblem, setRefreshProblem] = useState("");
-  const [focus, setFocus] = useState<{ target: "result" | "viewers" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState<Confirm | null>(null);
   const [shown, setShown] = useState(!document.hidden);
   const writing = useRef(false);
   const sequence = useRef(0);
   const result = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<"result" | "viewers" | null>(null);
   useLayoutEffect(() => {
-    if (focus?.target === "result") result.current?.focus();
-    if (focus?.target === "viewers" && open === "devices") document.getElementById("receiver-viewers")?.focus();
-  }, [focus, open]);
+    const target = pendingFocus.current === "result" ? result.current
+      : pendingFocus.current === "viewers" && open === "devices" ? document.getElementById("receiver-viewers") : null;
+    if (target === null) return;
+    pendingFocus.current = null;
+    target.focus();
+  });
   const load = useCallback(async () => {
     const current = ++sequence.current;
     try {
@@ -170,9 +173,11 @@ function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) 
   const confirm = (choice: Confirm) => { setOutcome(null); setQuestion(choice); };
   const apply = async (choice: Confirm) => {
     setQuestion(null);
-    try { setOutcome({ kind: "success", text: await choice.work() }); }
-    catch (error) { setOutcome({ kind: "error", text: messageOf(error) }); }
-    setFocus({ target: "result" });
+    let next: { kind: "success" | "error"; text: string };
+    try { next = { kind: "success", text: await choice.work() }; }
+    catch (error) { next = { kind: "error", text: messageOf(error) }; }
+    pendingFocus.current = "result";
+    setOutcome(next);
   };
   const blocked = busy || Boolean(refreshProblem);
 
@@ -193,8 +198,8 @@ function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) 
       { id: "machines", name: "Machines", lead: "Retriever module · Verified host owner",
         content: data && <Machines data={data.machines} request={machine} busy={blocked} confirm={confirm} shown={shown && open === "machines"} viewViewers={() => {
           setQuestion(null);
+          pendingFocus.current = "viewers";
           setSearch({ section: "devices" });
-          setFocus({ target: "viewers" });
         }} /> },
     ]} />
     {question ? <Dialog title={question.title} onClose={() => { setQuestion(null); }} footer={<>

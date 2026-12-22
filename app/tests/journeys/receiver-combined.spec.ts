@@ -65,7 +65,7 @@ async function visitDestinations(page: Page) {
   }
   await page.goto(companionAlias);
   await expect(page).toHaveURL(receiverOrigin + "/companion");
-  await expect(page.getByRole("heading", { level: 1, name: "Running", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Running", exact: true, level: 1 })).toBeVisible();
 }
 
 test("two PCs and a phone share activity and only the approved last-known feeds", async ({ startDemo }, { project: viewport }) => {
