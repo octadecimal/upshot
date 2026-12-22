@@ -254,67 +254,25 @@ Rules:
 
 ### Slice 6: Follow GitHub checks while the source PC sleeps
 
-- **Status:** in progress
+- **Status:** merged in #367
 - **Merge:** on green
 - **Depends on:** Slice 2
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
+Build and Deliver associate registered slices with verified GitHub pull
+requests. Dashboard and the private receiver read the current head, show
+check runs and commit statuses, and distinguish stale source readings
+from direct observations.
 
-**Outcome** The receiver and local Dashboard can independently read CI for
-the current head of a slice's pull request under Decisions 4, 6, 8 and 9.
+Rules:
 
-**Changes for members** See the associated PR, latest checks and links
-automatically. The receiver can refresh while the PC is offline if GitHub
-is reachable and the receiver has access. No per-PR setup or new grants.
-
-Add one server reader shared by the two hosts and a separate viewer
-read route. Update upgrade guidance, disclosures and dated privacy notes.
-
-- Have Build and Deliver publish the verified repository, PR number, exact
-  slice refs and build generation when a PR opens, changes or resumes.
-  Use Slice 2's negotiated PR capability under the existing project grant.
-  Check repository identity against GitHub.
-  Conflicting or missing evidence leaves CI unknown. Never guess by title.
-- Disclose and persist the minimal association on the receiver independently
-  of one-minute summary expiry. Bind source and grant generations and the
-  eligible viewer set at publication. Require continuing project access.
-  Restore after restart only after revalidation. Drop viewer state on
-  logout. Remove the association on closure, supersession, withdrawal or
-  access loss, or after 24 hours without confirmation the PR remains open.
-- Read public data anonymously where possible and reuse credentials
-  already configured for GitHub on the reading host for private checks.
-  A receiver without an interactive login can use one optional host-wide
-  read-only token file explicitly configured for the server. Document
-  systemd credential setup outside the repository. Never invoke `gh`,
-  log secrets or forward credentials. If only the source has access, forward
-  the observed result and time over the same project channel and show
-  when it goes stale. No new GitHub App, webhook or CLI process required.
-- Use the [pull request](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request)
-  head SHA for both [check runs](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference)
-  and [commit statuses](https://docs.github.com/en/rest/commits/statuses#get-the-combined-status-for-a-specific-reference).
-  Page through results, reconcile reruns by provider and job or context
-  and recheck the head before display. Clear old results on changes,
-  retries, closure or revocation. Ignore late responses. Share a single
-  poll across slices on one PR and schedule within the available budget.
-- Show observed pending, passed, failed, cancelled, skipped and unknown
-  results with counts, safe names, observed times, available durations
-  and read time. Show PR and check links on GitHub. Keep no-check,
-  unavailable, incomplete and stale results distinct.
-  `--report ci` denotes a wait and `ciGreenAt` a historical event.
-  The display never grants [delivery authority](../../references/ci-completion.md#observe-the-current-revision).
-- Use fixed HTTPS GitHub endpoints and reject redirects. Bound paging and
-  timeouts, respect rate and retry headers and back off on errors. Mark
-  results stale on missed refresh. Apply the slice's existing access and
-  opt-out. Clear obsolete associations and cached checks on source change,
-  withdrawal or access loss. Exclude logs, PR bodies, comments and secrets.
-
-**Verify** Stub all outbound requests. Exercise real binding publication
-and authenticated reads with the publisher stopped. Cover shared PRs,
-forks, head changes in flight, reruns, duplicate names, old passes, failed
-jobs, missing checks, paging, timeouts, rate limits, redirects, credential
-expiry, service token files, source-only access, restart after summary
-expiry, logout and revocation. Verify no network call without
-a trusted association and no change to legacy feeds or CI decision rules.
+- Display current-head GitHub checks only for an explicit slice binding.
+  Treat checks, CI waits and historical green milestones as separate
+  evidence. Dashboard results never authorize delivery.
+- Keep the PR capability independent of legacy feeds. Retain only the
+  approved binding and audience across receiver restarts, subject to the
+  selected source, current access and the 24-hour open-confirmation deadline.
+- Honor the source's plan detail opt-out. Keep credentials on the reading
+  host, reject redirects and discard results after head or access changes.
 
 ### Slice 7: Identify work that needs a human decision
 
