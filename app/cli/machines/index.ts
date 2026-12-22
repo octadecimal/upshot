@@ -32,13 +32,15 @@ async function current(home: string): Promise<z.infer<typeof sharingStatus>> {
   return { ...new MachineStore(home).status(), identity: identity ? peerId(identity.publicKey) : null };
 }
 
-function show({ identity, label, peers }: z.infer<typeof sharingStatus>): string {
+function show({ identity, label, peers }: z.infer<typeof sharingStatus>, relationships: ReadonlyMap<string, string>): string {
   const lines = [identity ? "Local machine identity: " + identity : "The local dashboard has no installation identity."];
   if (label) lines.push("Local machine: " + label);
   if (!peers.some(peer => !peer.revoked)) lines.push("Machine sharing is off.");
   for (const peer of peers) {
     lines.push([peer.label, peer.id, peer.origin, peer.revoked ? (peer.notify ? "revoked, notification pending" : "revoked")
       : [peer.role, peer.problem, peer.contact == null ? "no verified contact" : "last contact " + new Date(peer.contact).toISOString()].filter(Boolean).join(", ")].join(" | "));
+    const relationship = relationships.get(peer.id);
+    if (!peer.revoked && relationship !== undefined) lines.push("  Relationship " + relationship);
     for (const grant of peer.grants) {
       const state = grant.revoked ? (grant.notify ? "revoked, notification pending" : "revoked")
         : grant.status ?? (grant.receiver ? "approved | receiver project " + grant.receiver.id : "pending approval");
@@ -109,7 +111,12 @@ async function configure(args: readonly string[], { home }: CommandContext) {
   const [action, first, second] = args;
   const snapshots = snapshotCommand(new SnapshotApprovals(new MachineStore(home), "send"), args);
   if (snapshots) return snapshots;
-  if (args.length === 1 && action === "status") return succeeded(show(await current(home)));
+  if (args.length === 1 && action === "status") {
+    const state = await current(home);
+    const relationships = new Map(new MachineStore(home).read().peers.filter(peer => !peer.revoked)
+      .map(peer => [peerId(peer.key), peer.relationship]));
+    return succeeded(show(state, relationships));
+  }
   if (args.length === 2 && first && action === "fingerprint") return succeeded(projectFingerprint(home, first));
   if (args.length === 2 && first && action === "invite") {
     if (!stdin.isTTY || !process.stdout.isTTY) return failed("Generate the invitation in a private interactive terminal.");

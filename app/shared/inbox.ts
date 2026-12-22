@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { localAction } from "./human-action.ts";
 import { paragraphSchema, planReadSchema, planSourceSchema } from "./plan.ts";
 import { hashSchema, lineSchema, planNameSchema, providerSchema, sliceRefSchema, textSchema, timeSchema } from "./values.ts";
 
@@ -38,6 +39,7 @@ export const questionSchema = z.object({
   askedAt: timeSchema,
   answerIn: z.enum(["dashboard", "chat"]),
   state: z.enum(["open", "answered", "withdrawn", "dismissed"]),
+  action: localAction.optional(),
   /** When it stopped being open. */
   closedAt: timeSchema.optional(),
 });

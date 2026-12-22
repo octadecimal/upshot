@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { OPEN_FOR, pull, pulls, type Pull } from "../../shared/checks.ts";
 import { takeLock } from '../lock/index.ts';
 import { openPrivateFolder } from '../private-folder/index.ts';
-import { gitRegistrationRoot, runGitText } from '../programs/index.ts';
+import { gitRegistrationRoot, runGitText, runGitTextAsync } from '../programs/index.ts';
 
 export interface RegistryEntry {
   id: string;
@@ -90,6 +90,8 @@ function isUncPath(path: string) {
   return path.startsWith('\\\\') || /^[\\/]{2}/.test(path);
 }
 
+const gitPathArgs = ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'];
+
 function gitPaths(input: unknown) {
   if (typeof input !== 'string' || !input.trim()) return null;
   if (isUncPath(input)) throw new Error('Expected a local path.');
@@ -106,10 +108,14 @@ function gitPaths(input: unknown) {
   if (!status?.isDirectory()) return null;
   let output;
   try {
-    output = runGitText(path, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'], [], { maxBuffer: 1024 * 1024 });
+    output = runGitText(path, gitPathArgs, [], { maxBuffer: 1024 * 1024 });
   } catch {
     return null;
   }
+  return parseGitPaths(output);
+}
+
+function parseGitPaths(output: string) {
   const [rawTop, rawGitDir, rawCommon] = output.trimEnd().split(/\r?\n/);
   if (!rawTop || !rawGitDir || !rawCommon) return null;
   if (isUncPath(rawTop) || isUncPath(rawGitDir) || isUncPath(rawCommon)) return null;
@@ -220,12 +226,32 @@ export function openRegistry(home = homedir()) {
   }
 
   /** A missing record or different generation is definitive. A failed read leaves the decision pending. */
-  function inspectSharing(id: string, generation: string): string | null {
+  function sharingPath(id: string, generation: string): string | null {
     const name = id + '.json';
     if (!entryName.test(name) || !privateDirectory(store) || !privateDirectory(directory)) throw new Error('Registrations are unavailable.');
     if (!statIfPresent(join(directory, name))) return null;
     const entry = record(name);
-    return entry.generation === generation ? sharingOrigin(entry.path) : null;
+    return entry.generation === generation ? entry.path : null;
+  }
+
+  function inspectSharing(id: string, generation: string): string | null {
+    const path = sharingPath(id, generation);
+    return path === null ? null : sharingOrigin(path);
+  }
+
+  async function inspectSharingAsync(id: string, generation: string): Promise<string | null> {
+    const path = sharingPath(id, generation);
+    if (path === null) return null;
+    if (isUncPath(path) || canonicalPath(path) !== path) throw new Error('The registered Git repository is unavailable.');
+    const paths = await runGitTextAsync(path, gitPathArgs, { maxBuffer: 1024 * 1024 });
+    if (parseGitPaths(paths)?.top !== path) throw new Error('The registered Git repository is unavailable.');
+    try {
+      const text = await runGitTextAsync(path, ['config', '--includes', '--null', '--get-all', 'remote.origin.url'], { maxBuffer: 16_384 });
+      return sharingUrl(text);
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 1) return null;
+      throw error;
+    }
   }
 
   function rotateGenerations() {
@@ -369,7 +395,7 @@ export function openRegistry(home = homedir()) {
     });
   }
 
-  return { publishPull, currentPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, inspectSharing, rotateGenerations };
+  return { publishPull, currentPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, inspectSharing, inspectSharingAsync, rotateGenerations };
 }
 
 function originName(url: string) {
@@ -390,6 +416,10 @@ function sharingOrigin(path: string): string | null {
     if (error instanceof Error && 'status' in error && error.status === 1) return null;
     throw error;
   }
+  return sharingUrl(text);
+}
+
+function sharingUrl(text: string) {
   const urls = text.split('\0');
   const [url, end] = urls;
   return url && end === '' && urls.length === 2 ? url : null;

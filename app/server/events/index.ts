@@ -22,6 +22,7 @@ type Response = FastifyReply["raw"];
 interface WorkspaceVisibility {
   visible: readonly string[];
   questionRevision: string;
+  actionRevision?: string;
   questionCopies: readonly (readonly [key: string, generations: string])[];
 }
 

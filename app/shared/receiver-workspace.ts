@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { ACTION_LIMIT, actionIdentity, actionRequest, actionState, transferReceipt } from "./human-action.ts";
 import { machineLabel } from "./machines.ts";
 import { summaryPlans } from "./plan-summary.ts";
 import { countSchema, hashSchema, providerSchema, textSchema } from "./values.ts";
@@ -7,6 +8,7 @@ import { countSchema, hashSchema, providerSchema, textSchema } from "./values.ts
 export const WORKSPACE_VERSION = 1;
 export const WORKSPACE_PATH = "/api/receiver/workspace";
 export const QUESTION_COVERAGE = "application/vnd.upshot.question-coverage+json";
+export const QUESTION_ACTIONS = "application/vnd.upshot.question-actions+json";
 export const SNAPSHOT_BYTES = 24 * 1024;
 export const SNAPSHOT_SCOPES = 32;
 export const SNAPSHOT_SKEW = 5_000;
@@ -34,6 +36,41 @@ export const workspaceQuestion = z.strictObject({
 }).refine(row => row.slice === undefined || row.plan !== undefined);
 const questions = z.array(workspaceQuestion).max(WORKSPACE_QUESTION_LIMIT)
   .refine(rows => new Set(rows.map(row => row.id)).size === rows.length);
+export const questionScope = snapshotScope.options[1];
+export const reportedAction = actionIdentity.extend({
+  request: actionRequest, state: actionState, text: plainText, legacyId: hashSchema,
+  replyIn: z.enum(["chat", "dashboard"]), transfer: z.uuid().nullable().optional(),
+  offer: z.uuid().optional(), adoption: z.uuid().optional(), adopted: z.literal(true).optional(),
+}).refine(row => (row.transfer === undefined && row.offer === undefined) ||
+  (row.state === "open" && row.transfer !== undefined && row.offer !== undefined))
+  .refine(row => row.epoch === 1 ? row.adoption === undefined : row.adoption !== undefined);
+const actionCopy = z.strictObject({
+  id: z.uuid(), revision: z.int().positive(), request: actionRequest, state: actionState, text: plainText,
+  legacyId: hashSchema, replyIn: z.enum(["chat", "dashboard"]), project: hashSchema,
+  source: machineLabel, askedAt: countSchema, confirmedUntil: countSchema, expiresAt: countSchema,
+});
+export type ActionCopy = z.infer<typeof actionCopy>;
+export const actionObservation = z.strictObject({
+  scope: questionScope, readAt: countSchema,
+  result: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("full"), rows: z.array(reportedAction).max(ACTION_LIMIT), gap: z.boolean() }),
+    z.strictObject({ kind: z.literal("renew"), digest: hashSchema }),
+    z.strictObject({ kind: z.literal("failed") }),
+  ]),
+});
+export const actionPublication = z.strictObject({
+  action: z.literal("human-actions"), version: z.literal(1), sentAt: countSchema,
+  observations: z.array(actionObservation).min(1).max(SNAPSHOT_SCOPES),
+}).refine(({ observations, sentAt }) => observations.every(row => row.readAt <= sentAt)
+  && new Set(observations.map(row => row.scope.grant)).size === observations.length);
+export type ActionPublication = z.infer<typeof actionPublication>;
+export type ActionObservation = z.infer<typeof actionObservation>;
+export type ReportedAction = z.infer<typeof reportedAction>;
+export const actionReceipt = z.strictObject({
+  generation: z.uuid(), result: z.enum(["accepted", "denied", "copy-missing"]),
+  transfers: z.array(transferReceipt).max(ACTION_LIMIT).optional(),
+});
+export type ActionReceipt = z.infer<typeof actionReceipt>;
 const reading = z.strictObject({
   provider: providerSchema, remainingPercent: z.number().min(0).max(100),
   resetAt: countSchema.max(Date.UTC(9999, 0)).nullable(),
@@ -84,11 +121,22 @@ const questionSource = z.strictObject({
 });
 export type QuestionSource = z.infer<typeof questionSource>;
 // A viewer can request coverage and still read a legacy receiver's strict response.
-export const workspaceViewerView = workspaceView.extend({ questionSources: z.array(questionSource).max(SNAPSHOT_SCOPES).optional() });
+export const workspaceViewerView = workspaceView.extend({
+  questionSources: z.array(questionSource).max(SNAPSHOT_SCOPES).optional(),
+  actions: z.array(actionCopy).max(SNAPSHOT_SCOPES * 2 * ACTION_LIMIT).optional(),
+  actionAliases: z.array(hashSchema).max(SNAPSHOT_SCOPES * 2 * ACTION_LIMIT).optional(),
+  actionGaps: z.array(hashSchema).max(SNAPSHOT_SCOPES).optional(),
+});
 export type WorkspaceView = z.infer<typeof workspaceViewerView>;
 
 export function questionSourceKey({ project, source }: Pick<QuestionSource, "project" | "source">): string {
   return JSON.stringify(["questions", project, source]);
+}
+
+export function withoutActionCopies(workspace: WorkspaceView | null) {
+  const visibleActions = new Set([...(workspace?.actionAliases ?? []), ...(workspace?.actions?.map(action => action.legacyId) ?? [])]);
+  return workspace?.snapshots.map(row => row.kind === "questions" ?
+    { ...row, questions: row.questions.filter(question => !visibleActions.has(question.id)) } : row) ?? [];
 }
 
 export function snapshotViewKey(row: WorkspaceView["snapshots"][number]) {

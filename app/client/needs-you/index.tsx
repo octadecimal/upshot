@@ -55,3 +55,4 @@ function NoInbox() {
   if (isConnected || connection === "connecting" || connection === "reconnecting") return <Loading>Loading your questions</Loading>;
   return <EmptyState icon="offline" title="Your questions are not here">{`They are only on your PC, and show again once ${HERE.server} answers. Your drafts are safe ${HERE.place}.`}</EmptyState>;
 }
+export { SharedActions } from "./actions.tsx";

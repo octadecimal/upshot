@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
 import { CHECKS_PATH, checkSelection, checkView } from "../../shared/checks.ts";
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
-import { QUESTION_COVERAGE, snapshotViewKey, WORKSPACE_PATH, workspaceViewerView, workspaceView } from "../../shared/receiver-workspace.ts";
+import { QUESTION_ACTIONS, QUESTION_COVERAGE, snapshotViewKey, WORKSPACE_PATH, workspaceViewerView, workspaceView } from "../../shared/receiver-workspace.ts";
 import { PLAN_DETAIL_PATH, detailCopy, detailIndex, detailSelection } from "../../shared/plan-detail.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historyCopy, historyIndex, historySelection } from "../../shared/timeline-history.ts";
 import { receiverConsentPath } from "../../shared/snapshot-consent.ts";
@@ -150,9 +150,12 @@ export async function startReceiver(options: Options) {
       process: { home, built, launched: false, stop: () => { void stopOnce(); } },
     };
     const events = openEvents({ ...shared, build, available: access.ready, workspaceKeys: viewers => new Map(
-      [...receiver.workspaces(viewers)].map(([viewer, view]) => [viewer, {
-        visible: view.snapshots.map(snapshotViewKey).sort(), questionRevision: view.questionRevision, questionCopies: view.questionCopies,
-      }]),
+      [...receiver.workspaces(viewers)].map(([viewer, view]) => {
+        const visible = view.snapshots.map(snapshotViewKey).sort();
+        const actions = view.actions?.map(row => [row.project, row.source, row.id, row.revision, row.state, row.confirmedUntil > view.now]);
+        const actionRevision = createHash("sha256").update(JSON.stringify([actions, view.actionGaps, view.actionAliases])).digest("hex");
+        return [viewer, { visible, questionRevision: view.questionRevision, questionCopies: view.questionCopies, actionRevision }];
+      }),
     ) });
     const senderRoutes = machineSenderRoutes(receiver, online, () => refresh(), true);
     device = createServer({ ...shared, listener: "phone", phone: {
@@ -161,7 +164,8 @@ export async function startReceiver(options: Options) {
         route({ method: "GET", path: WORKSPACE_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session, request, reply }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
           reply.header("Vary", "Accept");
-          return request.headers.accept === QUESTION_COVERAGE ? workspaceViewerView.parse(receiver.workspace(session.deviceId, true))
+          const actions = request.headers.accept === QUESTION_ACTIONS;
+          return actions || request.headers.accept === QUESTION_COVERAGE ? workspaceViewerView.parse(receiver.workspace(session.deviceId, true, actions))
             : workspaceView.parse(receiver.workspace(session.deviceId));
         } }),
         route({ method: "POST", path: CHECKS_PATH, body: checkSelection, audience: "pc-and-phone", handle: ({ session, body }) => {

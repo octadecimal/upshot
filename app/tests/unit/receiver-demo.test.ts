@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { run } from "../../cli/index.ts";
 import { RECEIVER_DEMOS, receiverDemoWorkspace } from "../../demo/index.ts";
 import { createDemoHome } from "../../server/demo-home/index.ts";
-import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { isCurrentMemberBlocker } from "../../shared/human-action.ts";
+import { QUESTION_ACTIONS, QUESTION_COVERAGE, WORKSPACE_PATH, workspaceView, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { HISTORY_PATH, historyIndex } from "../../shared/timeline-history.ts";
 import { build, newHome, start } from "./fixtures.ts";
@@ -42,7 +43,7 @@ for (const example of RECEIVER_DEMOS) {
     const overview = stream.events.find(event => event.event === "section" && event.section.name === "overview");
     assert.ok(overview?.event === "section" && overview.section.name === "overview");
     const phone = example === "phone";
-    const live = example === "live" || example === "lost";
+    const live = example === "live" || example === "lost" || example === "actions";
     const restore = example === "restore-seven" || example === "restore-twenty";
     assert.equal(overview.section.data.activeCount.verified, phone || live ? 4 : restore ? 1 : 0);
     assert.deepEqual(overview.section.data.projects.map(project => project.name), phone ? ["Atlas", "Grove", "Relay"]
@@ -61,10 +62,22 @@ for (const example of RECEIVER_DEMOS) {
         phone ? [project.name === "Grove" ? "Laptop" : "Desktop"] : ["Desktop", "Laptop"]);
     }
     assert.ok(!stream.events.some(event => event.event === "section" && ["devices", "inbox", "quota"].includes(event.section.name)));
-    const response = await fetch(address + WORKSPACE_PATH, { headers });
+    const response = await fetch(address + WORKSPACE_PATH, {
+      headers: example === "actions" ? { ...headers, accept: QUESTION_ACTIONS } : headers,
+    });
     assert.equal(response.status, 200);
-    const workspace = workspaceView.parse(await response.json());
+    const workspace = workspaceViewerView.parse(await response.json());
     assert.equal(workspace.now, Date.parse(hello.now));
+    if (example === "actions") {
+      const legacy = await fetch(address + WORKSPACE_PATH, { headers });
+      assert.ok(workspaceView.safeParse(await legacy.json()).success);
+      const coverage = await fetch(address + WORKSPACE_PATH, { headers: { ...headers, accept: QUESTION_COVERAGE } });
+      const covered = workspaceViewerView.parse(await coverage.json());
+      assert.equal(covered.actions, undefined);
+      assert.equal(covered.questionSources?.length, 2);
+      assert.deepEqual(workspace.actions?.map(action => action.state), ["open", "answered"]);
+      assert.equal(workspace.actions.filter(action => isCurrentMemberBlocker(action, workspace.now)).length, 1);
+    }
     const questions = workspace.snapshots.find(row => row.kind === "questions");
     const absent = example === "off" || example === "sleep-expired" || restore;
     const history = await fetch(address + HISTORY_PATH, { headers });

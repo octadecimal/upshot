@@ -5,6 +5,7 @@ import { type ProjectSection, taskMachineLabel, type Task } from "../../shared/p
 import { reportIsRecent } from "../../shared/receiver-workspace.ts";
 import { questionCountLabel, receiverQuestions, useActivityNow, useConnection, useIsConnected, useNow, useOverview, useProjects, useReceiverSummaries, useReceiverWorkspace } from "../data/index.ts";
 import { linkTo, type Path, useIsPhone, useParameters, usePath } from "../frame/index.ts";
+import { SharedActions } from "../needs-you/index.tsx";
 import { clockTime, Icon, QuestionCoverage, shortDuration } from "../ui/index.ts";
 import { companionActivity } from "./activity.ts";
 import { Blank, FEEDS, FEED_NAV, FeedEmpty, FeedHeading, Jump, Notice, PhoneQuestions, Questions, Quota, ReadOnly, SourceTime } from "./cards.tsx";
@@ -58,7 +59,9 @@ export function Companion() {
   const snapshots = ready ? workspace?.snapshots ?? [] : [];
   const plans = ready ? summaries.filter(row => chosen.some(one => one.id === row.project.id)) : [];
   const selection = receiverQuestions(ready ? workspace : null, listed, project, activityNow);
-  const { reports: questions, count: questionCount } = selection;
+  const { reports: questions, actions, count: questionCount } = selection;
+  const hasActions = actions.length > 0;
+  const shownQuestions = hasActions ? questions.filter(row => row.snapshot.questions.length > 0) : questions;
   const quota = snapshots.filter(row => row.kind === "quota");
   const badge = questionCount > 0 ? questionCount : undefined;
   const QuestionCards = compact ? PhoneQuestions : Questions;
@@ -145,7 +148,9 @@ export function Companion() {
         {!activity.current ? <Notice icon={activity.off ? "lock" : "offline"} title={activity.off ? "Activity sharing is off" : "Current activity unknown"}>
           {activity.off ? "No activity is shared for this selection." : "No sources are reporting current activity for this selection. The receiver is online."}
         </Notice> : <Running activity={activity} now={now} compact={compact} />}
-        {prioritize ? <QuestionCards reports={questions.filter(row => row.snapshot.questions.length > 0)} project={project} now={now} overview /> : null}
+        {prioritize ? <SharedActions project={project} /> : null}
+        {prioritize && shownQuestions.some(row => row.snapshot.questions.length > 0) ?
+          <QuestionCards reports={shownQuestions.filter(row => row.snapshot.questions.length > 0)} project={project} now={now} overview /> : null}
         {!activity.current && plans.some(row => row.saved && row.plans.length > 0) ? <section className="comp-group">
           <div className="comp-between"><h2 className="label">Last known plans</h2><Jump to="/companion/plans" project={project}>View all slices</Jump></div>
           <PlanCards rows={plans.filter(row => row.saved)} now={now} overview />
@@ -153,10 +158,11 @@ export function Companion() {
         <ActivityGaps sources={activity.sources} now={now} />
       </div>
       <aside className="comp-side" aria-label="Workspace overview">
-        {!prioritize && questions.length > 0 ? <QuestionCards reports={questions} project={project} now={now} overview {...(badge === undefined ? {} : { badge })} /> : null}
+        {!prioritize ? <SharedActions project={project} /> : null}
+        {!prioritize && shownQuestions.length > 0 ? <QuestionCards reports={shownQuestions} project={project} now={now} overview {...(badge === undefined ? {} : { badge })} /> : null}
         {selection.coverage === "incomplete" || selection.coverage === "unknown" && questionCount > 0
           ? <QuestionCoverage selection={selection} className="comp-card comp-pad" /> : null}
-        {selection.coverage === "unknown" && questions.length === 0 && workspace?.availability.questions === "unknown" ? <section className="comp-card">
+        {selection.coverage === "unknown" && !hasActions && questions.length === 0 && workspace?.availability.questions === "unknown" ? <section className="comp-card">
           <FeedHeading feed="questions" project={project} />
           <p className="comp-sidebody">No unexpired question snapshot is available. Current questions are unknown.</p>
         </section> : null}
@@ -184,13 +190,15 @@ export function Companion() {
         {hasSummary && plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
       </div><ReadOnly project={project}>This summary shows plan keys, slice IDs and states. A slice marked in progress may have no running worker.</ReadOnly></div>;
   } else if (view === FEED_NAV.questions.path) {
-    body = questions.length === 0 && selection.coverage !== "incomplete"
+    const actionGap = workspace?.actionGaps?.some(id => project === null || id === project) ?? false;
+    body = shownQuestions.length === 0 && !hasActions && !actionGap && selection.coverage !== "incomplete"
       ? <FeedEmpty feed="questions" workspace={workspace} project={project} off={selection.coverage === "off"} />
       : <div className="comp-grid"><div className="comp-column">
-        {questions.some(({ snapshot }) => snapshot.questions.length > 0 && !reportIsRecent(snapshot, activityNow))
+        <SharedActions project={project} />
+        {shownQuestions.some(({ snapshot }) => snapshot.questions.length > 0 && !reportIsRecent(snapshot, activityNow))
           ? <Notice title="Last known questions">These questions may already have been answered.</Notice> : null}
         {!compact || selection.coverage !== "complete" ? <QuestionCoverage selection={selection} className="comp-card comp-pad" /> : null}
-        {questions.length > 0 ? <QuestionCards reports={questions} project={project} now={now}
+        {shownQuestions.length > 0 ? <QuestionCards reports={shownQuestions} project={project} now={now}
           {...(compact && selection.coverage === "complete" && { badge: questionCount })} /> : null}
       </div><ReadOnly project={project}>Only shared questions appear here. A wait for CI or approval alone does not create a question.</ReadOnly></div>;
   } else {

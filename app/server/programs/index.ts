@@ -1,6 +1,7 @@
-import { type ChildProcess, type ExecFileSyncOptions, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, type ExecFileSyncOptions, execFile, execFileSync, spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { promisify } from "node:util";
 
 import { type Ending, LAUNCHED, readEnding } from "../ending/index.ts";
 
@@ -268,6 +269,17 @@ function gitOptions(input: Buffer | undefined, options: GitOptions): ExecFileSyn
 /** Reads a local Git checkout with filters supplied by the caller and network protocols disabled. */
 export function runGitText(root: string, args: readonly string[], config: readonly string[] = [], options: GitOptions = {}): string {
   return execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, ...args], { ...gitOptions(undefined, options), encoding: "utf8" });
+}
+
+/** Shares the same offline environment and bounded output with the synchronous reader. */
+const execFileAsync = promisify(execFile);
+
+export async function runGitTextAsync(root: string, args: readonly string[], options: GitOptions = {}): Promise<string> {
+  const { env, maxBuffer, timeout } = gitOptions(undefined, options);
+  const { stdout } = await execFileAsync("git", [...OFFLINE_GIT, "-C", root, ...args], {
+    env, maxBuffer, timeout, killSignal: "SIGKILL", windowsHide: true, encoding: "utf8",
+  });
+  return stdout;
 }
 
 export function runGitBuffer(root: string, args: readonly string[], input?: Buffer, config: readonly string[] = [], options: GitOptions = {}): Buffer {

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { z } from "zod";
 import { providerSchema } from "../../shared/values.ts";
 import { isRegistered, pathCleaner } from "../../server/builder/index.ts";
 import { type Database, openDatabase } from "../../server/database/index.ts";
@@ -67,8 +68,9 @@ const COMMANDS: Readonly<Record<string, Description>> = {
       const key = needed(options, "key");
       return ({ inbox, folder }) => {
         const own = resumeSession(inbox, folder, key);
-        const questions = inbox.openChatMarkers(own).map(({ id, revision, projectId, plan, sliceRef, text, detail, options, allowText, askedAt }) => ({
+        const questions = inbox.openChatMarkers(own).map(({ id, revision, projectId, plan, sliceRef, text, detail, options, allowText, askedAt, action }) => ({
           id, revision, projectId, plan, sliceRef, text, detail, options, allowText, askedAt,
+          ...(action && { action: action.request }),
         }));
         return done("listed", { questions });
       };
@@ -110,6 +112,37 @@ const COMMANDS: Readonly<Record<string, Description>> = {
       return ({ inbox, folder }) => {
         const { id, revision } = inbox.withdraw(resumeSession(inbox, folder, key), question, because, revisionExpected);
         return done("withdrawn", { question: { id, revision } });
+      };
+    },
+  },
+  handoff: {
+    takes: ["key", "id", "revision", "to", "cancel"],
+    prepare: options => {
+      const key = needed(options, "key");
+      const id = needed(options, "id");
+      const revision = readExpectedRevision(needed(options, "revision"));
+      const cancel = options["cancel"] !== undefined;
+      const target = z.uuid().safeParse(options["to"]);
+      if (revision === undefined || (cancel ? options["to"] !== undefined : !target.success)) {
+        throw new WrongCall("Give the exact revision and either --to with a machine relationship or --cancel.");
+      }
+      return ({ inbox, folder }) => {
+        const handoff = inbox.handoff(resumeSession(inbox, folder, key), id, revision, target.data ?? null);
+        return cancel ? done("cancellation-requested", { id, revision }) : done("handoff-requested", { handoff });
+      };
+    },
+  },
+  acknowledge: {
+    takes: ["key", "id", "revision", "event"],
+    prepare: options => {
+      const key = needed(options, "key");
+      const id = needed(options, "id");
+      const revision = readExpectedRevision(needed(options, "revision"));
+      const event = needed(options, "event");
+      if (revision === undefined || (event !== "picked-up" && event !== "resumed")) throw new WrongCall("Give picked-up or resumed and the exact revision.");
+      return ({ inbox, folder }) => {
+        inbox.acknowledgeAction(resumeSession(inbox, folder, key), id, revision, event);
+        return done("acknowledged", { id, revision, event });
       };
     },
   },
@@ -171,7 +204,7 @@ async function take({ database }: Open, { file }: KeptSession, { look, seconds, 
 
 function readOptions(args: readonly string[], takes: readonly string[]): Options {
   try {
-    const options = Object.fromEntries([...takes, "folder"].map((name) => [name, { type: name === "answered-in-chat" ? "boolean" as const : "string" as const }]));
+    const options = Object.fromEntries([...takes, "folder"].map((name) => [name, { type: name === "answered-in-chat" || name === "cancel" ? "boolean" as const : "string" as const }]));
     const { values } = parseArgs({ args: [...args], options, strict: true, allowPositionals: false });
     return Object.fromEntries(Object.entries(values).map(([name, value]) => [name, String(value)]));
   } catch {

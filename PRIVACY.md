@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for GitHub check reads, receiver activity
+Last changed: December 22, 2026 (UTC), for shared human-action requests, GitHub check reads, receiver activity
 and connection status, question coverage, receiver access revalidation,
 independent grant retries, verified subagent counts, synthetic plan restoration
 previews, local chat marker reconciliation, shared Dashboard views and recorded
@@ -797,6 +797,20 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   session identifiers and chat metadata. The receiver replaces the entire
   open set, including when it becomes empty. Failed or oversized reads
   leave the last successful set under its original 24-hour deadline.
+
+  When both ends support action requests, existing question grants also
+  share explicit requests for a person to decide, test or approve work.
+  A request carries its intended actor, reason, work it unlocks, affected
+  slices, revision, ask time, reply destination and recorded lifecycle.
+  Reply text, inbox keys and chat links stay on the source. A receiver
+  only shows a current blocker after a confirmed source read within the
+  last minute. It keeps displayed action evidence in memory for up to
+  24 hours from a successful read. Its private
+  `human-action-ownership.json` file keeps opaque ownership bindings,
+  action identifiers, revision and lifecycle fences, and a content digest
+  for up to 30 days from the request. Expired entries are pruned on the
+  next action publication. The sender checks the selected local checkout
+  and its registered Git origin before publishing action evidence.
 
 ## What reaches a network
 

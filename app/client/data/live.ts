@@ -201,7 +201,11 @@ export class LiveData {
             const questionKeysVerified = event.questionCoverageUnchanged !== undefined || !this.#questionCoverageReported;
             const snapshots = held.snapshots.filter(row => visible.has(snapshotViewKey(row)) && (row.kind !== "questions" || questionKeysVerified));
             const coverage = event.questionCoverageUnchanged ? questionSources : undefined;
-            show({ workspace: this.#expireWorkspace({ ...held, snapshots, ...(coverage === undefined ? {} : { questionSources: coverage }) }) });
+            const next = { ...held, snapshots, ...(coverage === undefined ? {} : { questionSources: coverage }) };
+            delete next.actions;
+            delete next.actionAliases;
+            delete next.actionGaps;
+            show({ workspace: this.#expireWorkspace(next) });
           }
           void this.#readWorkspace(attempt, this.#source.workspace);
         }
@@ -352,7 +356,8 @@ export class LiveData {
       return row.status === "available" && copy.questions.every(question => question.deadline !== null && question.deadline <= now)
         ? { ...row, status: "empty" as const } : row;
     });
-    return { ...workspace, availability, snapshots, ...(questionSources === undefined ? {} : { questionSources }) };
+    return { ...workspace, availability, snapshots, ...(questionSources === undefined ? {} : { questionSources }),
+      ...(workspace.actions && { now, actions: workspace.actions.filter(row => row.expiresAt > now) }) };
   }
 
   #change(section: Section): void {
@@ -471,6 +476,10 @@ export class LiveData {
       }
     }
     const workspaceNow = this.#workspaceNow();
+    for (const row of currentData().workspace?.actions ?? []) {
+      if (row.expiresAt > workspaceNow) next = Math.min(next, now + row.expiresAt - workspaceNow);
+      if (row.confirmedUntil > workspaceNow) next = Math.min(next, now + row.confirmedUntil - workspaceNow);
+    }
     for (const snapshot of currentData().workspace?.snapshots ?? []) {
       next = Math.min(next, now + Math.max(0, snapshot.expiresAt - workspaceNow));
       if (snapshot.kind === "questions") {
@@ -487,10 +496,11 @@ export class LiveData {
   #tick(): void {
     show({ now: this.#now(), activityNow: this.#activityNow() });
     const workspace = currentData().workspace;
-    if (workspace?.snapshots.length) {
+    if (workspace?.snapshots.length || workspace?.actions?.length) {
       const now = this.#workspaceNow();
-      if (workspace.snapshots.some(row => row.expiresAt <= now || (row.kind === "questions"
-        && row.questions.some(question => question.deadline !== null && question.deadline <= now)))) {
+      if (workspace.actions?.some(row => row.expiresAt <= now || (row.confirmedUntil <= now && row.confirmedUntil > workspace.now)) ||
+        workspace.snapshots.some(row => row.expiresAt <= now || (row.kind === "questions"
+          && row.questions.some(question => question.deadline !== null && question.deadline <= now)))) {
         show({ workspace: this.#expireWorkspace(workspace) });
       }
     }

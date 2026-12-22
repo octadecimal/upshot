@@ -37,6 +37,39 @@ to that session so comments are picked up once by the person-facing agent.
   session. Skip further inbox calls while the blocker remains. Never register
   a project, repair permissions, or install a plugin just to mirror a question.
 
+## Record an action request
+
+When you ask someone to decide, test or approve work, add `action` to the
+same `ask` input. Use `actor` of `member`, `reviewer` or `other`,
+`kind` of `decision`, `test` or `approval`, and write a short `reason`
+and `unlocks`. List the affected `slices` by full reference and give the
+exact tested or requested `revision`. Set `blocks` when this action is
+required to continue. One request can cover several slices. Keep the
+existing reply destination, including `answerIn: "chat"` for merge approval.
+Ordinary questions can omit `action`.
+
+Revise the same question with the new `action` and expected question
+revision when the request or tested revision changes. The owning session's
+`list` includes a chat marker's action fields when present. Reconcile a chat
+answer with `withdraw --answered-in-chat` at the matching revision. Run
+`acknowledge --event picked-up` when the owner takes that chat answer into
+account. Dashboard pickup records this event itself. Run
+`acknowledge --event resumed` only after explicitly continuing the
+affected attempt. Supply `--key`, `--id` and `--revision` for these events.
+
+For an explicit move to another machine, the source owner can run
+`handoff --key FILE --id QUESTION --revision NUMBER --to RELATIONSHIP`
+with the destination's approved question-sharing relationship for that
+receiver project. The destination's `machines status` shows its relationship.
+Pass the returned `handoff` privately into the new owner's `ask` with the
+same request, wording and reply destination. The old question stays open
+while the receiver checks both sources. It closes after the receiver confirms
+adoption. Until then, use `--cancel` in place of `--to` or retry with the
+correct relationship. Reconcile replies after adoption or cancellation so
+the answer is taken by one owner.
+After a cancellation, withdraw the old provisional question at the
+destination before using a newly issued offer for the same request.
+
 ## Reconcile chat decisions
 
 Check outstanding markers when a session resumes and before handing off,
@@ -68,7 +101,7 @@ does not pick up replies or comments.
   key file path and unresolved IDs and revisions in the private local
   checkpoint. Pass only that local reference to an authorized continuation
   of the owning session. Keep the file and its contents on that machine.
-  When a still-pending decision moves to a distinct owner, the original owner
+  When a pending decision moves to a distinct owner without an action transfer, the original owner
   uses its key to withdraw the exact old ID and revision without
   `--answered-in-chat`. If the original owner lacks a usable local key,
   direct the person to **Needs you → Dismiss question** for the specific old

@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 
 import { demoChecks, receiverDemoHistory, receiverDemoHistorySources, receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
 import { CHECKS_PATH, checkSelection } from "../../shared/checks.ts";
-import { QUESTION_COVERAGE, WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
+import { QUESTION_ACTIONS, QUESTION_COVERAGE, WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import { TICKET_NAME } from "../../shared/sign-in.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historySelection } from "../../shared/timeline-history.ts";
 import { openEvents } from "../events/index.ts";
@@ -48,7 +48,8 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
           events.disconnect();
         }, LOSS_DELAY).unref();
       }
-      return receiverDemoWorkspace(scenario, context.data.now(), request.headers.accept === QUESTION_COVERAGE);
+      const actions = request.headers.accept === QUESTION_ACTIONS;
+      return receiverDemoWorkspace(scenario, context.data.now(), actions || request.headers.accept === QUESTION_COVERAGE, actions);
     },
   }), route({
     method: "GET", path: HISTORY_PATH, body: noBody,

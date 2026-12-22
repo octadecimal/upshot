@@ -1,4 +1,4 @@
-import { QUESTION_COVERAGE, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
+import { QUESTION_ACTIONS, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { ask, events, isSignedIn, onTrouble } from "../connection/index.ts";
 import { PAGE } from "../page/index.ts";
@@ -7,7 +7,7 @@ import { SavedData } from "./saved.ts";
 
 const live = new LiveData({ events, build: PAGE.build, saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
   ...(PAGE.isReceiver && {
-    workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceViewerView, undefined, signal, "optional", QUESTION_COVERAGE),
+    workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceViewerView, undefined, signal, "optional", QUESTION_ACTIONS),
     history: {
       index: (signal: AbortSignal) => ask("GET", HISTORY_PATH, historyIndex, undefined, signal, "optional", HISTORY_DETAILS),
       copy: (scope: string, revision: string, signal: AbortSignal) => ask("POST", HISTORY_PATH, historyCopy.nullable(), { scope, revision }, signal, "optional"),

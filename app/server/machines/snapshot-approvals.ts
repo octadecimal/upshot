@@ -371,13 +371,13 @@ export class SnapshotApprovals implements SnapshotAuthority {
   }
 
   #approval(state: State, row: SnapshotRecord, approval: ConfirmedSnapshot | null, retained = false,
-    eligible: ReadonlySet<string> | undefined = this.#eligibleViewers()): SnapshotApproval | undefined {
+    eligible: ReadonlySet<string> | undefined = this.#eligibleViewers(), checkLocal = true): SnapshotApproval | undefined {
     const peer = livePeer(state, row);
     if (!approval || peer?.role !== this.#side || this.#compatibility(peer) === "incompatible"
       || !usable(state, row) || !liveBinding(state, row, approval.selection.scope)) return;
     if (this.#side === "send" && row.offer.target.feed === "quota" && !this.#hasQuota(peer, row.offer.target)) return;
     const { scope, viewers } = approval.selection;
-    if (this.#side === "send" && scope.feed !== "quota") {
+    if (checkLocal && this.#side === "send" && scope.feed !== "quota") {
       const grant = state.grants.find(grant => grant.id === scope.grant);
       if (!grant || checkProject(this.#store.home, grant.sender) !== "current") return;
     }
@@ -387,6 +387,10 @@ export class SnapshotApprovals implements SnapshotAuthority {
   }
 
   lookup(peer: string, scope: SnapshotScope) { return this.#lookup(peer, scope, false); }
+  /** The action lane verifies the selected project separately with bounded asynchronous Git reads. */
+  actionApproval(peer: string, scope: Extract<SnapshotScope, { feed: "questions" }>) {
+    return this.#lookup(peer, scope, false, this.#store.read(), undefined, false);
+  }
   retained(peer: string, scope: SnapshotScope) { return this.#lookup(peer, scope, true); }
 
   #eligibleViewers() {
@@ -403,13 +407,13 @@ export class SnapshotApprovals implements SnapshotAuthority {
     };
   }
 
-  #lookup(peer: string, input: SnapshotScope, retained: boolean, state = this.#store.read(), eligible = this.#eligibleViewers()) {
+  #lookup(peer: string, input: SnapshotScope, retained: boolean, state = this.#store.read(), eligible = this.#eligibleViewers(), checkLocal = true) {
     const scope = snapshotScope.parse(input);
     for (const row of rows(state)) {
       if (row.peer !== peer) continue;
       const approvals = retained ? row.retained : [row.confirmed];
       const approval = approvals.find(approval => exact(approval?.selection.scope, scope));
-      if (approval) return this.#approval(state, row, approval, retained, eligible);
+      if (approval) return this.#approval(state, row, approval, retained, eligible, checkLocal);
     }
     return undefined;
   }
