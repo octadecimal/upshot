@@ -2,6 +2,23 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [4.4.0] - 2026-12-22
+
+### Added
+
+- **Shared Dashboard and Retriever (#348, #349, #352).** Use the desktop Timeline for verified live work and waits, check source freshness and coverage in Retriever, and browse shared Board, List and Plan layouts with a slice inspector. Needs you and Quota show approved snapshots.
+- **Private Timeline history (#347, #350, #351).** Browse up to 72 hours of recorded work alongside live work, filter by reporting source, and inspect coverage and gaps. Source owners can opt out of sharing Timeline history in Machines settings.
+- **Companion phone layout (#345).** Use compact Running and Needs you cards and bottom navigation on phones. Companion retains its separate private shortcut.
+
+### Fixed
+
+- **Verified live activity (#346).** Keep verified jobs visible during partial reads and oversized reports, and disclose incomplete live coverage.
+
+### Maintenance
+
+- **Planning and CI (#342, #343, #344, #353).** Record and close the One Dashboard build. Skip installed runtime tests for docs-only pull requests.
+- **Guarded receiver rollback (#352).** Preserve current revocations. If a prior build cannot read newer permission records, keep access blocked until a compatible build or the documented offline reset can use the current revocations. See the [receiver runbook](docs/receiver-systemd.md#withdraw-roll-back-or-remove).
+
 ## [4.3.1] - 2026-12-21
 
 ### Fixed

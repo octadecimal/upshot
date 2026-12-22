@@ -4986,6 +4986,31 @@ function deserializeErrors(errors) {
 	} else serialized[key] = val;
 	return serialized;
 }
+function BrowserRouter({ basename, children, useTransitions, window }) {
+	let historyRef = import_react.useRef(null);
+	if (historyRef.current == null) historyRef.current = createBrowserHistory({
+		window,
+		v5Compat: true
+	});
+	let history = historyRef.current;
+	let [state, setStateImpl] = import_react.useState({
+		action: history.action,
+		location: history.location
+	});
+	let setState = import_react.useCallback((newState) => {
+		if (useTransitions === false) setStateImpl(newState);
+		else import_react.startTransition(() => setStateImpl(newState));
+	}, [useTransitions]);
+	import_react.useLayoutEffect(() => history.listen(setState), [history, setState]);
+	return import_react.createElement(Router, {
+		basename,
+		children,
+		location: state.location,
+		navigationType: state.action,
+		navigator: history,
+		useTransitions
+	});
+}
 function HistoryRouter({ basename, children, history, useTransitions }) {
 	let [state, setStateImpl] = import_react.useState({
 		action: history.action,
@@ -5402,4 +5427,4 @@ function useViewTransitionState(to, { relative } = {}) {
 	let nextPath = stripBasename(vtContext.nextLocation.pathname, basename) || vtContext.nextLocation.pathname;
 	return matchPath(path.pathname, nextPath) != null || matchPath(path.pathname, currentPath) != null;
 }
-export { Navigate as a, useLocation as c, Action as d, useSearchParams as i, useNavigate as l, ScrollRestoration as n, Outlet as o, createBrowserRouter as r, RouterProvider as s, Link as t, useNavigationType as u };
+export { useSearchParams as a, RouterProvider as c, useNavigationType as d, Action as f, createBrowserRouter as i, useLocation as l, Link as n, Navigate as o, ScrollRestoration as r, Outlet as s, BrowserRouter as t, useNavigate as u };

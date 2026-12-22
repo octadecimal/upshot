@@ -1,8 +1,8 @@
 import "./rolldown-runtime.mjs";
 import { C as number, D as string, E as strictObject, N as uuid, P as ZodError, _ as int, b as literal, g as discriminatedUnion, k as tuple, m as boolean, p as array, u as _enum, w as object } from "./zod.mjs";
 import { homedir, tmpdir } from "node:os";
-import { M as parseWorktreePorcelainZ, ft as takeLock, gt as removeFile, ht as readLegacyServer, i as isRegistered, mt as openPrivateFolder, r as pathCleaner, vt as readBuildInfo } from "./builder.mjs";
-import { Gt as READER_PROVIDERS, Hn as summaryDisclosure, K as openOwnershipLedger, Kt as describeReaderProblem, N as questionTextSchema, Tn as machineConsent, ar as providerSchema, dn as randomTextSchema, en as readerProviderSchema, f as receiverTicket, fn as sessionSchema, ir as planNameSchema, j as optionSchema, jt as phoneStatus, ln as proofSchema, nn as windowName, on as TICKET_NAME, or as sliceRefSchema, pr as describeBuild, rn as SERVER_STOPPING, rr as lineSchema, sn as problemSchema, sr as textSchema, tn as scopeSchema, y as snapshotDisclosures } from "./library.mjs";
+import { P as parseWorktreePorcelainZ, _t as readLegacyServer, a as pathCleaner, bt as readBuildInfo, gt as openPrivateFolder, mt as takeLock, o as isRegistered, vt as removeFile } from "./builder.mjs";
+import { Cr as providerSchema, Jt as READER_PROVIDERS, N as questionTextSchema, Pt as phoneStatus, Sr as planNameSchema, Tr as textSchema, Un as machineConsent, Y as openOwnershipLedger, Yt as describeReaderProblem, an as windowName, f as receiverTicket, fn as proofSchema, hn as sessionSchema, in as scopeSchema, j as optionSchema, jr as describeBuild, ln as TICKET_NAME, mn as randomTextSchema, on as SERVER_STOPPING, or as summaryDisclosure, rn as readerProviderSchema, un as problemSchema, wr as sliceRefSchema, xr as lineSchema, y as snapshotDisclosures } from "./library.mjs";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, opendirSync, readSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { $ as createDemoHome, C as noLog, D as openDatabase, F as installBuild, H as hasFailed, I as judge, J as RECEIVER_FILE, K as nameOf$1, L as removeInstalled, N as randomText, P as readIdentity, R as messagesOf, U as readState, V as changeState, W as buildOf, X as readRecord, Z as receiverConfigured, _ as storageRefusal, et as isDemoHome, f as findCheckout, g as Refused, h as checkAnswerable, k as isAnswered, m as Inbox, nt as RECEIVER_DEMOS, o as consent, p as planReader, q as readBuild, rt as receiverDemoOf, s as syncStatus, tt as removeDemoHome, u as Quota, z as tryEach } from "./listener.mjs";
@@ -14,7 +14,7 @@ import { Duplex } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { stderr, stdin as stdin$1, stdout } from "node:process";
-import { P as isLocalPath, S as peerId, T as invitation, a as accessRequest, b as SnapshotApprovals, c as describeUnavailable, d as turnOn, g as adminResult, h as admin, i as startReceiver, l as loginEntry, n as receiverResult, o as accessStatus, r as receiverStatus, s as ports, t as receiverCommandBody, u as readStartup, w as projectFingerprint, x as MachineStore } from "./machines.mjs";
+import { C as peerId, P as isLocalPath, S as MachineStore, T as invitation, a as accessRequest, b as SnapshotApprovals, c as describeUnavailable, d as turnOn, g as adminResult, h as admin, i as startReceiver, l as loginEntry, n as receiverResult, o as accessStatus, r as receiverStatus, s as ports, t as receiverCommandBody, u as readStartup, x as projectFingerprint } from "./machines.mjs";
 import { DatabaseSync } from "node:sqlite";
 
 // cli/command/index.ts
