@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { planStateSchema, sliceStateSchema } from "./plan.ts";
+import type { PlanSet } from "./project.ts";
 import { countSchema, hashSchema } from "./values.ts";
 
 export const SUMMARY_CONSENT = 1;
@@ -31,3 +32,15 @@ export const summaryView = z.strictObject({
   plans: summaryPlans,
 });
 export type SummaryView = z.infer<typeof summaryView>;
+
+/** Keys stand in for unavailable titles. View capabilities govern the other absent fields. */
+export function summaryPlanRows(summary: SummaryView["plans"]): Pick<PlanSet, "plans" | "slices"> {
+  return {
+    plans: summary.map(({ key, state }) => ({ name: key, title: key, state, startedAt: null, completedAt: null })),
+    slices: summary.flatMap(({ key, slices }) => slices.map(({ id, state }) => ({
+      id, state, ref: key + "/" + id, title: key + "/" + id, plan: key, anchor: "", authorizedOn: null,
+      merge: null, gates: null, dependsOn: [], summary: "", url: null, prs: [], ready: false,
+      authorizedAt: null, startedAt: null, mergedAt: null, mergePr: null,
+    }))),
+  };
+}

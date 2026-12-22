@@ -102,20 +102,24 @@ export function NeedRows({ needs: all, projects, selected, linkOf }: { needs: Ne
       <ul className="divide-y divide-edge">
         {needs.map(({ key, to, kind, where, text, time, isUrgent, foot }) => (
           <li key={key}>
-            <Link preventScrollReset aria-current={key === selected ? "true" : undefined} className={ROW} to={to}>
-              <span aria-hidden="true" className={`mt-0.5 size-3.25 flex-none rounded-full border-[1.5px] ${DOTS[kind]}`} />
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-3 font-semibold">{text}</span>
-                <span className="mt-0.5 flex items-center gap-1.5 text-xs text-sub">{where}</span>
-                <span className={`block text-xs ${kind === "changed" ? "text-rose" : "text-dim"}`}>{kind === "changed" ? "Question changed" : foot}</span>
-              </span>
-              {time === null ? null : <span className={`flex-none font-mono text-xs ${isUrgent ? "text-amber" : "text-dim"}`}>{time}</span>}
-            </Link>
+            <NeedRow {...{ to, kind, where, text, time, isUrgent, foot }} selected={key === selected} />
           </li>
         ))}
       </ul>
     </RowGroup>
   ));
+}
+
+export function NeedRow({ to, kind, where, text, time, isUrgent, foot, selected }: Omit<Need, "key" | "action"> & { selected: boolean }) {
+  return <Link preventScrollReset aria-current={selected ? "true" : undefined} className={ROW} to={to}>
+    <span aria-hidden="true" className={`mt-0.5 size-3.25 flex-none rounded-full border-[1.5px] ${DOTS[kind]}`} />
+    <span className="min-w-0 flex-1">
+      <span className="line-clamp-3 font-semibold wrap-anywhere">{text}</span>
+      <span className="mt-0.5 flex items-center gap-1.5 text-xs text-sub">{where}</span>
+      <span className={`block text-xs ${kind === "changed" ? "text-rose" : "text-dim"}`}>{kind === "changed" ? "Question changed" : foot}</span>
+    </span>
+    {time === null ? null : <span className={`flex-none font-mono text-xs ${isUrgent ? "text-amber" : "text-dim"}`}>{time}</span>}
+  </Link>;
 }
 
 export function RowGroup({ title, children }: { title: string; children: ReactNode }) {

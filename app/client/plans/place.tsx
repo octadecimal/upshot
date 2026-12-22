@@ -31,14 +31,17 @@ const SlicesContext = createContext<Slices>({ shown: null, linkOf: () => ({ to: 
  * Lets everything inside link to a slice. The address holds which one it is. A wide page has the slice's card beside the
  * list, so a press only changes the card. A phone shows the card in a sheet, which Back closes.
  */
-export function SliceLinks({ shown, children }: { shown: string | null; children: ReactNode }) {
+export function SliceLinks({ shown, owner, children }: { shown: string | null; owner?: string | undefined; children: ReactNode }) {
   const isPhone = useIsPhone();
+  const { project } = useParameters();
   const linkHere = useLinkHere();
   const { isOpen, link, state } = useSheet(SHEET);
   const linkOf = (slice: string) => {
-    if (!isPhone) return { to: linkHere({ slice }), replace: true };
+    const of = owner !== undefined && project === null ? owner : null;
+    if (!isPhone) return { to: linkHere(of === null ? { slice } : { slice, of }), replace: true };
     const to = new URL(link, location.origin);
     to.searchParams.set("slice", slice);
+    if (of !== null) to.searchParams.set("of", of);
     return { to: `${to.pathname}${to.search}`, state, replace: isOpen };
   };
   return <SlicesContext value={{ shown, linkOf }}>{children}</SlicesContext>;

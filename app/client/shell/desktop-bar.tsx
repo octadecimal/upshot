@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
 import { findVersion } from "../../shared/plan.ts";
-import { useInbox, useIsConnected, useOverview, useProject, useProjects, useServer } from "../data/index.ts";
+import { useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverSummaries, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
 import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel } from "../running/index.tsx";
@@ -10,7 +10,6 @@ import { RetrieverLink } from "../settings/index.tsx";
 import { Icon, iconButtonClass, LiveDot, Popover, Tab, Tabs } from "../ui/index.ts";
 import { useRunningCount } from "./counts.ts";
 import { PAGE } from "../page/index.ts";
-import { ReceiverPlanPicker } from "./receiver-plans.tsx";
 
 const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/graph", "Graph"], ["/timeline", "Timeline"]] as const satisfies readonly (readonly [Path, string])[];
 
@@ -40,11 +39,12 @@ export function DesktopBar() {
         <ProjectPicker />
         {showPlanPicker ? <>
           <span aria-hidden="true" className="text-dim">/</span>
-          {PAGE.isReceiver ? <ReceiverPlanPicker buttonClass={picker} choiceClass={choice} /> : <PlanPicker />}
+          <PlanPicker />
         </> : null}
       </nav>
       <Tabs label="Views">
-        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, to === "/timeline" ? { ...place, item, of } : place)}>{name}</Tab>)}
+        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, to === "/timeline"
+          ? { ...place, item, of } : PAGE.isReceiver ? { ...place, of } : place)}>{name}</Tab>)}
       </Tabs>
       <div className="ml-auto flex flex-wrap items-center gap-2 compact:gap-1">
         {PAGE.isReceiver ? <>
@@ -89,6 +89,27 @@ function ProjectPicker() {
 }
 
 function PlanPicker() {
+  return PAGE.isReceiver ? <SharedPlanPicker /> : <LocalPlanPicker />;
+}
+
+function SharedPlanPicker() {
+  const { project, of, plan, slice, show, status } = useParameters();
+  const path = usePath();
+  const owner = project ?? of;
+  const plans = useReceiverSummaries().find(row => row.project.id === owner)?.plans ?? [];
+  if (plans.length === 0) return <span className="px-1.5 text-dim">{owner === null ? "No project chosen" : "No shared plans"}</span>;
+  const to = path === "/slice" || path === "/plans" ? "/plan" : path ?? "/plan";
+  const selected = plan ?? slice?.split("/")[0] ?? null;
+  return <Popover buttonClass={picker} label="Choose a plan" button={<>
+    <span className="max-w-72 truncate compact:max-w-44">{plans.find(row => row.key === selected)?.key ?? "All plans"}</span>
+    <Icon className="size-3.5 text-dim" name="down" />
+  </>}>
+    {[null, ...plans.map(row => row.key)].map(key => <Link key={key ?? ""} aria-current={key === selected ? "true" : undefined}
+      className={choice + " wrap-anywhere"} to={linkTo(to, { project, of, plan: key, show, status })}>{key ?? "All plans"}</Link>)}
+  </Popover>;
+}
+
+function LocalPlanPicker() {
   const view = useView();
   const first = useFirstView();
   const { project: id, plan, worktree, show } = useParameters();

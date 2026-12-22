@@ -18,8 +18,8 @@ export function readFilter(text: string | null): StatusFilter | null {
   return FILTERS.find((filter) => filter === text) ?? null;
 }
 
-function passes(slice: Slice, filter: StatusFilter | null): boolean {
-  return filter === null || (filter === "blocked" ? sliceStatus(slice) === "blocked" : slice.state === filter);
+function passes(slice: Slice, filter: StatusFilter | null, knowsReadiness: boolean): boolean {
+  return filter === null || (filter === "blocked" ? knowsReadiness && sliceStatus(slice) === "blocked" : slice.state === filter);
 }
 
 export interface PlanProgress {
@@ -58,10 +58,11 @@ export interface ListOptions {
   showsMerged: boolean;
   status: StatusFilter | null;
   query: string;
+  knowsReadiness?: boolean;
 }
 
 /** What the list shows, with the number behind each of its state buttons. */
-export function filterSlices(plans: PlansOf, { plan, showsMerged, status: wanted, query }: ListOptions): {
+export function filterSlices(plans: PlansOf, { plan, showsMerged, status: wanted, query, knowsReadiness = true }: ListOptions): {
   slices: Slice[];
   status: StatusFilter | null;
   chips: { key: StatusFilter | null; count: number }[];
@@ -71,9 +72,9 @@ export function filterSlices(plans: PlansOf, { plan, showsMerged, status: wanted
   const inPlan = slicesOf(plans, plan);
   const found = inPlan.filter((slice) => showsMerged || slice.state !== "merged").filter(searchOf(plans, query));
   const status = !showsMerged && wanted === "merged" ? null : wanted;
-  const counts = FILTERS.map((key) => ({ key, count: found.filter((slice) => passes(slice, key)).length }));
+  const counts = FILTERS.map((key) => ({ key, count: found.filter((slice) => passes(slice, key, knowsReadiness)).length }));
   return {
-    slices: found.filter((slice) => passes(slice, status)),
+    slices: found.filter((slice) => passes(slice, status, knowsReadiness)),
     status,
     chips: [{ key: null, count: found.length }, ...counts.filter(({ key, count }) => count > 0 || key === status)],
     mergedCount: inPlan.filter(({ state }) => state === "merged").length,
@@ -85,14 +86,14 @@ export function slicesOf({ slices }: PlansOf, plan: string | null): Slice[] {
 }
 
 /** The board's lanes. Merged slices are apart, because there are many of them and nothing happens to them any more. */
-export function boardLanes(plans: PlansOf, { plan, query }: Pick<ListOptions, "plan" | "query">): {
+export function boardLanes(plans: PlansOf, { plan, query, status = null, knowsReadiness = true }: Pick<ListOptions, "plan" | "query" | "knowsReadiness"> & { status?: StatusFilter | null }): {
   lanes: { title: string; slices: Slice[] }[];
   merged: Slice[];
   /** The merged slices before the search. */
   mergedCount: number;
 } {
   const inPlan = slicesOf(plans, plan);
-  const found = inPlan.filter(searchOf(plans, query));
+  const found = inPlan.filter(searchOf(plans, query)).filter(slice => passes(slice, status, knowsReadiness));
   const lane = (state: Slice["state"]) => found.filter((slice) => slice.state === state);
   const [notKept, superseded] = [lane("not kept"), lane("superseded")];
   const ended = notKept.length === 0 ? "Superseded" : superseded.length === 0 ? "Not kept" : "Not kept or superseded";
@@ -102,7 +103,7 @@ export function boardLanes(plans: PlansOf, { plan, query }: Pick<ListOptions, "p
       { title: "Authorized", slices: lane("authorized") },
       { title: "Proposed", slices: lane("proposed") },
       ...(notKept.length + superseded.length === 0 ? [] : [{ title: ended, slices: [...notKept, ...superseded] }]),
-    ],
+    ].filter(({ slices }) => status === null || slices.length > 0),
     merged: lane("merged"),
     mergedCount: inPlan.filter(({ state }) => state === "merged").length,
   };

@@ -1,5 +1,6 @@
 import type { AvailableProject, Slice } from "../../shared/project.ts";
 import { useInbox } from "../data/index.ts";
+import { PAGE } from "../page/index.ts";
 import { currentStage, waitingOn } from "../../shared/timeline/index.ts";
 import { type Stage, StageMark, stageName } from "../ui/index.ts";
 import { type SliceStatus, sliceStatus } from "./slices.ts";
@@ -16,12 +17,22 @@ const STATUSES: Readonly<Record<SliceStatus, { name: string; stage: Stage }>> = 
 
 /** Plan filters use recorded status. The mark shows what is happening now. */
 export function StatusTag({ slice, project }: { slice: Slice; project: AvailableProject }) {
+  if (PAGE.isReceiver) return <StatusMark stage={slice.state === "merged" ? "merged" : "unknown"}
+    name={slice.state.charAt(0).toUpperCase() + slice.state.slice(1)} />;
+  return <LocalStatusTag slice={slice} project={project} />;
+}
+
+function LocalStatusTag({ slice, project }: { slice: Slice; project: AvailableProject }) {
   const wait = waitingOn(useInbox()?.data ?? null, project.id, slice);
   const status = sliceStatus(slice);
   const current = currentStage(project, slice).stage;
   const phase = current === "closed" || current === "not-started" ? null : current;
   const stage = wait ? "waiting" : phase ?? STATUSES[status].stage;
   const name = wait?.label ?? (phase === null ? STATUSES[status].name : stageName(phase));
+  return <StatusMark stage={stage} name={name} />;
+}
+
+function StatusMark({ stage, name }: { stage: Stage; name: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-sub phone:text-compact">
       <span aria-hidden="true" className="inline-flex"><StageMark stage={stage} /></span>

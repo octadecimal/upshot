@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for recorded work in the Dashboard Timeline,
+Last changed: December 22, 2026 (UTC), for shared Dashboard views and recorded work in the Dashboard Timeline,
 local Timeline history publication,
 the desktop live Timeline, private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
@@ -680,13 +680,17 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   settings APIs. Receiver tabs
   remove older saved list data and discard workspace data when the connection
   or sign-in ends. The browser's bookmarks and address history may include
-  selected project and plan keys or an ID for the inspected report or wait. The
+  selected project, plan and slice keys or an opaque ID for an inspected
+  question, report or wait. The
   service worker caches only app files. The local dashboard instructions
   make no network request to the PC. The desktop Timeline uses that channel for current
   verified work, explicit waits and reporting coverage. Authorized plan keys
   and slice IDs group reports. Expired live reports leave the chart.
   Plan text, titles, links, paths, branch names, PR details and worktree
   versions stay on the source.
+  The shared Dashboard uses those published keys and states for its plan views.
+  It opens question details from the current permitted snapshot and shows
+  quota with its source, read time, reset and expiry.
   Saved plans require the selected source's current short-summary permission
   and separate retention approval. The source reads the verified default
   branch again and sends only complete plan and slice keys and states. An

@@ -3,9 +3,11 @@ import { Link } from "react-router";
 
 import type { Slice } from "../../shared/project.ts";
 import { linkTo, useParameters } from "../frame/index.ts";
+import { PAGE } from "../page/index.ts";
 import { dependencyGraph } from "./graph.ts";
 import { StatusTag } from "./marks.tsx";
 import { SliceLink, useLinkHere, useSearch } from "./place.tsx";
+import { SharedSliceDetail } from "./shared-slice.tsx";
 import type { View } from "./workspace.tsx";
 
 const link = "font-semibold text-mint underline underline-offset-2 phone:inline-flex phone:min-h-11 phone:items-center";
@@ -19,6 +21,11 @@ interface CardProps {
 
 /** Everything that its plan says about one slice, with links to the slices around it. */
 export function SliceCard({ slice, view, isShown }: CardProps) {
+  if (PAGE.isReceiver) return <SharedSliceDetail owner={view.project} slice={slice} />;
+  return <LocalSliceCard slice={slice} view={view} isShown={isShown} />;
+}
+
+function LocalSliceCard({ slice, view, isShown }: CardProps) {
   const { project } = view;
   const { ref, title, plan, summary, state, ready, authorizedOn, gates, merge, dependsOn, prs } = slice;
   const heading = useRef<HTMLHeadingElement>(null);

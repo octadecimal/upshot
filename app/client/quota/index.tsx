@@ -1,8 +1,11 @@
+import type { ReactNode } from "react";
+
 import { type QuotaPool, type QuotaWindow, windowName } from "../../shared/quota.ts";
-import { useConnection, useLastContact, useNow, useQuota } from "../data/index.ts";
-import { Screen } from "../frame/index.ts";
+import { snapshotViewKey } from "../../shared/receiver-workspace.ts";
+import { useConnection, useLastContact, useNow, useQuota, useReceiverWorkspace } from "../data/index.ts";
+import { OpenOnPC, Screen } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
-import { clockTime, EmptyState, isLow, Meter, ProviderMark, providerName } from "../ui/index.ts";
+import { clockTime, EmptyState, isLow, Meter, type Provider, ProviderMark, providerName, SnapshotReadAt } from "../ui/index.ts";
 import { OldReadings, StaleTag } from "./notes.tsx";
 import { amount, fullPoolName, isShare, limitOf, poolName, type ProviderQuota, quotaByProvider, summaryOf } from "./pools.ts";
 import { ReaderNote } from "./reader.tsx";
@@ -13,7 +16,37 @@ export { CapacityMeters, CapacityPanel } from "./capacity.tsx";
 /** What is left of each provider's limits, and when they reset. */
 export function QuotaScreen() {
   const quota = useQuota();
-  return <Screen title="Quota">{quota === null ? <NoReadings title="Quota has not arrived yet" /> : <Providers pools={quota.data.pools} providers={quotaByProvider(quota.data)} />}</Screen>;
+  return <Screen title="Quota">{PAGE.isReceiver ? <SharedCapacity /> : quota === null
+    ? <NoReadings title="Quota has not arrived yet" /> : <Providers pools={quota.data.pools} providers={quotaByProvider(quota.data)} />}</Screen>;
+}
+
+function SharedCapacity() {
+  const workspace = useReceiverWorkspace();
+  const now = useNow();
+  const snapshots = workspace?.snapshots.filter(row => row.kind === "quota") ?? [];
+  return <div className="flex flex-col gap-3.5">
+    {snapshots.length === 0 ? <EmptyState icon="gauge" title="No shared quota readings">
+      {workspace?.availability.quota === "off" ? "Sharing is off for this viewer." : "No permitted, unexpired quota reading is available."}
+    </EmptyState> : (
+      <CapacityGrid>{snapshots.map(row => <QuotaCard key={snapshotViewKey(row)} provider={row.reading.provider}>
+        <div className="grid grid-cols-[1fr_2fr_auto] items-center gap-2">
+          <h3 className="font-semibold wrap-anywhere">{row.window}</h3>
+          <Meter className="w-full" isStale={row.refresh === "unknown"} label={providerName(row.reading.provider) + " " + row.window} left={row.reading.remainingPercent} />
+          <span className="font-mono font-semibold">{row.reading.remainingPercent}% <small className="font-sans text-sub">left</small></span>
+        </div>
+        <div>
+          <SnapshotReadAt row={row} />
+          <p className="text-compact text-sub">{row.reading.resetAt === null ? "Reset unknown" : `Resets ${clockTime(row.reading.resetAt, now)}`}
+            {" · "}Reading expires {clockTime(row.expiresAt, now)}</p>
+        </div>
+      </QuotaCard>)}</CapacityGrid>
+    )}
+    <OpenOnPC />
+  </div>;
+}
+
+function CapacityGrid({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-start gap-2.5">{children}</div>;
 }
 
 function NoReadings({ title }: { title: string }) {
@@ -26,9 +59,9 @@ function Providers({ pools, providers }: { pools: readonly QuotaPool[]; provider
     <div className="flex flex-col gap-3.5">
       <Summary pools={pools} />
       <OldReadings />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-start gap-2.5">
+      <CapacityGrid>
         {providers.map((one) => <ProviderCard key={one.provider} quota={one} />)}
-      </div>
+      </CapacityGrid>
       <Source />
     </div>
   );
@@ -67,15 +100,21 @@ function Source() {
 function ProviderCard({ quota: { provider, pools, reader } }: { quota: ProviderQuota }) {
   const now = useNow();
   const readAt = reader?.state === "on" ? reader.readAt : null;
+  return <QuotaCard provider={provider} age={readAt === null ? null : capitalized(readAge(readAt, now))}>
+    {pools.map((pool) => <Pool key={pool.id} pool={pool} />)}
+    {reader === null ? null : <div className="text-compact text-sub empty:hidden"><ReaderNote hasPools={pools.length > 0} reader={reader} /></div>}
+  </QuotaCard>;
+}
+
+function QuotaCard({ provider, age = null, children }: { provider: Provider; age?: string | null; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3.5 rounded-2xl border border-edge bg-surface p-3.5">
       <header className="flex flex-wrap items-center gap-2">
         <span aria-hidden="true" className="inline-flex"><ProviderMark provider={provider} /></span>
         <h2 className="text-base font-bold phone:text-[1.0625rem]">{providerName(provider)}</h2>
-        {readAt === null ? null : <span className="ml-auto text-xs text-dim">{capitalized(readAge(readAt, now))}</span>}
+        {age === null ? null : <span className="ml-auto text-xs text-dim">{age}</span>}
       </header>
-      {pools.map((pool) => <Pool key={pool.id} pool={pool} />)}
-      {reader === null ? null : <div className="text-compact text-sub empty:hidden"><ReaderNote hasPools={pools.length > 0} reader={reader} /></div>}
+      {children}
     </section>
   );
 }

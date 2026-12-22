@@ -339,13 +339,48 @@ npm run journeys -- receiver-combined.spec.ts companion.spec.ts receiver-demo.sp
 ```
 
 For a walkthrough without the automated fixture, build the app and run
-`npm run demo -- --no-open --receiver=live`. Follow the demo link to
-Timeline, then use **Companion** to see Running. Try the project filter
-and switch back using **Full dashboard**. Replace `live` with `sleep`,
+`npm run demo -- --no-open --receiver=live`. Choose Atlas and select a slice
+in Board, List or Plan. Check the selected reference, state and current work in
+the inspector. Graph shows the authorized summary and where to read dependencies.
+Open Timeline and check 72h. Open `/companion` directly to see Running, try the
+project filter and switch back using **Full dashboard**. Replace `live` with `sleep`,
 `sleep-empty`, `sleep-expired`, `lost` or `off` to check the other states
 at desktop and phone widths. Use
 `npm run demo -- stop --receiver=CASE` with the matching case to stop each
 demo. Restart `lost` before opening it at a second width.
+
+### Stage a Dashboard and Retriever update
+
+1. In isolated homes, run the released 4.3.1 package and the candidate in both
+   upgrade orders. Check activity, existing snapshot feeds and permission
+   withdrawal with the mixed pairs. A workspace v2 peer keeps the v2 feeds.
+   Timeline history needs v3. Check an already-open Dashboard and a fresh
+   browser session at both shortcut targets before proceeding.
+2. With separate rollout approval, stage a versioned receiver package and
+   verify the service and private bindings using the checks above. Update the
+   receiver first. Check both Dashboard shortcuts and the separate Companion
+   shortcut, the viewers and their existing approvals, and current activity
+   from each PC. Update one publisher and repeat before updating the second.
+3. On the same receiver, inspect 72h and current reports from both publishers.
+   Confirm the source and coverage at each project, an approved viewer's
+   summaries and a second viewer's restricted feeds. Check the source's
+   Timeline history opt-out and restore the original setting after the check.
+   Verify a reconnect clears the previous browser copy before any refill and
+   that Companion still follows its direct shortcut and links to Dashboard.
+
+History stays in memory. Each publication is at most 24 KiB with at most 32
+active scopes across workspace feeds. It retains at most 72 hours of evidence.
+Truncation shows the earliest retained evidence and omission counts. The
+five-second index refresh fetches changed copies on Dashboard Timeline.
+Restart clears retained history and saved snapshots until sources send fresh
+copies. Report missing sources separately from an empty or limited history.
+
+If a step fails, pause the publisher updates and use the guarded rollback
+below. Preserve the current state and revocations. A strict prior build may
+fail to read a newer permission record. Keep access blocked until a compatible
+build or the offline reset documented below can start using the current
+revocations. Validate both viewer identities before publishing the shortcut
+again.
 
 ## Withdraw, roll back or remove
 
