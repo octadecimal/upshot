@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-import type { ChangeFact, ChangeLane } from "../../shared/companion-changes.ts";
+import { type ChangeFact, type ChangeLane, changeRef } from "../../shared/companion-changes.ts";
 import { ACTION_BYTES, ACTION_FRESH_MS, ACTION_LIMIT, ACTION_MAX_AGE_MS, ACTION_SAVED_MS, actionState, type TransferReceipt } from "../../shared/human-action.ts";
 import { type ActionCopy, type ActionObservation, type ActionPublication, type ActionReceipt, type ReportedAction, SNAPSHOT_SCOPES,
   SNAPSHOT_SKEW, type WorkspaceView } from "../../shared/receiver-workspace.ts";
@@ -240,7 +240,8 @@ export class ActionEvidence {
         const fence = this.#fences?.get(identityOf(scope, row.handle));
         if (fence?.owner !== peer || fence.epoch !== row.epoch || fence.revision !== row.revision || fence.state !== row.state) return [];
         const state = row.state === "open" ? "request" : row.state === "withdrawn" || row.state === "dismissed" ? "ended" : row.state;
-        return [{ kind: "action", action: row.handle, revision: row.revision, state, ref: row.request.slices[0] ?? null,
+        const ref = changeRef.safeParse(row.request.slices[0]);
+        return [{ kind: "action", action: row.handle, revision: row.revision, state, ref: ref.success ? ref.data : null,
           askedAt: fence.askedAt, at: Math.min(now, evidence.readAt) }];
       }) : [];
       return [{ scope: createHash("sha256").update(key).digest("hex"), project: scope.project, complete: fresh && !evidence.gap, facts }];

@@ -8,12 +8,13 @@ export const COMPANION_CHANGES = "/api/receiver/companion-changes/v1";
 export const CHANGE_AGE = 86_400_000;
 export const CHANGE_PAGE = 24;
 const state = z.enum(["pending", "passed", "failed", "other"]);
+export const changeRef = z.string().max(193).regex(activitySliceRef);
 export const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.enum(["request", "answered", "picked-up", "resumed"]), action: z.uuid(),
-    ref: z.string().max(128).regex(activitySliceRef).nullable(), at: countSchema }),
-  z.strictObject({ kind: z.literal("slice"), ref: z.string().max(128).regex(activitySliceRef),
+    ref: changeRef.nullable(), at: countSchema }),
+  z.strictObject({ kind: z.literal("slice"), ref: changeRef,
     from: sliceStateSchema, to: sliceStateSchema, at: countSchema }),
-  z.strictObject({ kind: z.literal("checks"), ref: z.string().max(128).regex(activitySliceRef), state, at: countSchema }),
+  z.strictObject({ kind: z.literal("checks"), ref: changeRef, state, at: countSchema }),
 ]);
 export type Change = z.infer<typeof change>;
 type ActionChange = Extract<Change, { action: string }>;
