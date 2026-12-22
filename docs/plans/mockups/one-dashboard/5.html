@@ -1,428 +1,569 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dashboard · Timeline and Retriever · R2</title>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timeline redesign · study tl-redesign r2</title>
 <style>
-:root{color-scheme:dark;--color-bg:#0b0f14;--color-surface:#11171f;--color-panel:#161e28;--color-elev:#1c2532;--color-edge:rgb(210 226 245 / .11);--color-edge-strong:rgb(210 226 245 / .22);--color-hair:rgb(210 226 245 / .075);--color-hover:rgb(255 255 255 / .06);--color-ink:#eef3f8;--color-control:#6f7e91;--color-sub:#a7b4c3;--color-dim:#8f9cad;--color-mint:#5ce1b0;--color-amber:#f7b96b;--color-sky:#7cb6ff;--color-merged:#e078f4;--color-rose:#f57e8a;--color-on-fill:#06120d;--font-sans:system-ui,sans-serif;--font-mono:ui-monospace,Consolas,monospace;--text-2xs:11px;--text-xs:12px}
-*{box-sizing:border-box}body{margin:0}button,select,input{font:inherit;accent-color:var(--color-mint);cursor:pointer}button,select{color:inherit;background:none;border:0;border-radius:7px;padding:6px 9px;min-height:30px}button:hover{background:var(--color-hover);color:#fff}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--color-mint);outline-offset:2px}select{background:var(--color-panel);border:1px solid var(--color-edge-strong);max-width:100%}button[aria-pressed=true],button[aria-current=page]{background:#19332f;color:var(--color-mint);font-weight:600}
-p,h1,h2,h3,dl,dd{margin:0}h1{font-size:23px;letter-spacing:-.04em}h2{font-size:18px;line-height:1.28;letter-spacing:-.02em}h3{font-size:14px}small,.sub,dt{color:var(--color-sub)}small{font-size:12px}b,strong{font-weight:620}svg{display:block}
-#app,.study{font:13px/1.45 var(--font-sans);color:var(--color-ink)}#app{background:var(--color-bg);border-radius:10px;overflow:clip;min-height:650px}.study{color:var(--foreground,light-dark(#273345,#dbe5f0));font-size:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 9px}.study select,.study button{color:var(--color-ink);background:#19232f}.study label{display:flex;align-items:center;gap:6px}.study button{margin-left:auto}
-/*
- * The Timeline's chart. A bar holds its times, and the panel the window's, all in minutes from one origin. The
- * browser places the bars from those, so that nothing but the panel changes while time passes.
- */
-.tl {
-  --tl-plan-1: #5ce1b0;
-  --tl-plan-2: #7cb6ff;
-  --tl-plan-3: #ff9b71;
-  --tl-plan-4: #52d6e8;
-  --tl-plan-5: #a3e665;
-  --tl-plan-6: #f48fb1;
-  --tl-plan-7: #63e2c6;
-  --tl-plan-8: #8fa8ff;
-  --tl-plan-9: #d4e157;
-  --tl-plan-10: #ff85a1;
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:#06090d;color:#eef3f8;color-scheme:dark;
+  font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:1px solid transparent;cursor:pointer;padding:0;text-align:left}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+
+/* ---------- study frame (not part of the product) ---------- */
+.study{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;background:#06090d;
+  border-bottom:1px dashed rgba(210,226,245,.18);color:#9aa9ba;font-size:12px}
+.study b{color:#eef3f8}
+.study .tag{font:600 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;
+  padding:4px 7px;border-radius:999px;border:1px solid rgba(210,226,245,.18)}
+.study a{color:#5ce1b0;margin-left:auto}
+.notes{max-width:1500px;margin:0 auto;padding:28px 16px 60px;color:#9aa9ba}
+.notes h2{color:#eef3f8;font-size:16px;margin:0 0 4px}
+.notes ol{columns:2 420px;column-gap:36px;padding-left:20px;margin:14px 0 0}
+.notes li{break-inside:avoid;margin-bottom:12px}
+.notes li b{color:#eef3f8}
+
+/* ---------- product tokens (existing .upshot-work palette) ---------- */
+.app{--bg:#0b0f14;--surface:#11171f;--panel:#161e28;--elev:#1c2532;
+  --edge:rgba(210,226,245,.10);--edge-strong:rgba(210,226,245,.18);--hair:rgba(210,226,245,.055);
+  --ink:#eef3f8;--sub:#9aa9ba;--dim:#6f7f91;
+  --mint:#5ce1b0;--amber:#f7b96b;--sky:#7cb6ff;--violet:#b99cff;--rose:#f57e8a;--merged:#e078f4;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --cols:minmax(240px,31%) minmax(0,1fr) 124px;
+  background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;min-height:100vh}
+
+/* shell (unchanged product chrome, drawn quietly for context) */
+.topbar{display:flex;align-items:center;gap:8px;padding:9px 14px;background:var(--surface);border-bottom:1px solid var(--edge);flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:-.02em;margin-right:4px}
+.brand small{font:600 10px var(--mono);color:var(--sub);border:1px solid var(--edge);border-radius:999px;padding:1px 6px;margin-left:4px}
+.fake{border:1px solid var(--edge);background:var(--panel);border-radius:7px;padding:5px 10px;color:var(--sub);font-size:12px;white-space:nowrap}
+.fake b{color:var(--ink);font-weight:600}
+.fake i{font:600 9.5px var(--mono);letter-spacing:.06em;font-style:normal;color:var(--dim);margin-right:6px}
+.spacer{flex:1}
+.strip{display:flex;align-items:center;gap:8px;padding:7px 14px;border-bottom:1px solid var(--edge);flex-wrap:wrap}
+.chip{border:1px solid var(--edge);border-radius:7px;padding:4px 9px;font-size:11.5px;color:var(--sub);white-space:nowrap}
+.chip em{font-style:normal;color:var(--mint);font-weight:600}
+.gauge{font-size:11px;color:var(--sub);display:flex;flex-direction:column;gap:4px;width:150px}
+.gauge u{display:block;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--mint) var(--v),rgba(255,255,255,.08) 0)}
+.tabs{display:flex;gap:2px;padding:9px 14px 0}
+.tabs span{padding:5px 11px;border-radius:7px;color:var(--sub);font-size:12.5px}
+.tabs span.on{color:var(--mint);background:rgba(92,225,176,.10);border:1px solid rgba(92,225,176,.3)}
+
+.body{display:grid;grid-template-columns:minmax(0,1fr) 332px;gap:14px;padding:12px 14px 20px;align-items:start}
+
+/* ---------- timeline panel ---------- */
+.tl{border:1px solid var(--edge);border-radius:12px;background:var(--surface);min-width:0}
+.tl-head{position:sticky;top:0;z-index:20;background:rgba(17,23,31,.94);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--edge);border-radius:12px 12px 0 0}
+
+/* toolbar: time navigation left, view options right */
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px 8px}
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:2px;gap:1px}
+.seg button{padding:4px 10px;border-radius:6px;font-size:12px;color:var(--sub);font-weight:500;min-height:24px}
+.seg button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.seg button[aria-pressed=true]{color:var(--ink);background:var(--elev);box-shadow:inset 0 0 0 1px var(--edge-strong);font-weight:600}
+.seg.sm button{padding:2px 8px;font-size:11px;min-height:20px}
+.win{display:inline-flex;align-items:center;gap:2px;font:500 12px var(--mono);color:var(--ink)}
+.win>button{width:24px;height:24px;border-radius:6px;color:var(--sub);text-align:center}
+.win>button:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+.win span{padding:0 4px}
+.win small{color:var(--dim);font-size:11px;margin-left:6px}
+.live{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:600;
+  color:var(--mint);background:rgba(92,225,176,.10);border:1px solid rgba(92,225,176,.28)}
+.live i{width:6px;height:6px;border-radius:50%;background:var(--mint);animation:pulse 2.4s ease-in-out infinite}
+.toggle{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;border:1px solid var(--edge);font-size:12px;color:var(--sub);min-height:28px}
+.toggle:hover{color:var(--ink);border-color:var(--edge-strong)}
+.toggle .dia{width:7px;height:7px;transform:rotate(45deg);border-radius:1.5px;border:1.5px solid var(--merged)}
+.toggle[aria-pressed=true]{color:var(--merged);background:rgba(224,120,244,.12);border-color:rgba(224,120,244,.38)}
+.toggle[aria-pressed=true] .dia{background:var(--merged)}
+.toggle small{font:600 10px var(--mono);opacity:.8}
+
+.sub{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:0 12px 9px;font-size:11px;color:var(--sub)}
+.lbl{font:600 9.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--dim)}
+.legend{display:flex;gap:4px 13px;flex-wrap:wrap;align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.sw{width:14px;height:6px;border-radius:2px;background:var(--c)}
+.sw.hatch{background:repeating-linear-gradient(-45deg,rgba(247,185,107,.75) 0 2px,rgba(247,185,107,.18) 2px 5px)}
+.sw.dia{width:7px;height:7px;transform:rotate(45deg);border-radius:1.5px}
+.sw.livehead{background:linear-gradient(90deg,rgba(92,225,176,.25),var(--mint) 75%,#eafff6)}
+
+/* navigator + axis share the row grid so everything lines up */
+.grid{display:grid;grid-template-columns:var(--cols);column-gap:10px;padding-inline:12px}
+.nav{align-items:end;padding-top:2px}
+.nav .now{display:flex;align-items:baseline;gap:8px;padding-bottom:6px}
+.nav .big{font:600 22px/1 var(--mono);color:var(--ink);letter-spacing:-.02em}
+.nav .cap{font-size:11px;color:var(--sub);line-height:1.25}
+.nav .cap b{color:var(--sky);font-weight:600}
+.spark{position:relative;height:44px}
+.spark svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.spark .area{fill:url(#sg)}
+.spark .line{fill:none;stroke:var(--sky);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.spark .lvl{stroke:var(--hair);stroke-width:1;vector-effect:non-scaling-stroke}
+.axis{height:26px;align-items:center;border-top:1px solid var(--hair)}
+.axis .work{display:flex;align-items:center;gap:6px}
+.icon{width:22px;height:22px;border-radius:6px;color:var(--sub);display:inline-grid;place-items:center}
+.icon:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+.icon svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ticks{position:relative;height:100%;font:500 10px var(--mono);color:var(--dim)}
+.ticks span{position:absolute;left:var(--x);top:50%;transform:translate(-50%,-50%);white-space:nowrap}
+.ticks span.first{transform:translate(0,-50%)}
+.ticks .nowpill{color:#08120e;background:var(--mint);font-weight:700;padding:2px 6px;border-radius:999px;z-index:3;letter-spacing:.02em}
+.ticks .ms{width:8px;height:8px;top:auto;bottom:-4px;transform:translate(-50%,0) rotate(45deg);background:var(--merged);border-radius:1.5px;box-shadow:0 0 0 2px var(--surface);z-index:2}
+.axis .r{text-align:right}
+
+/* chart body */
+.rows{position:relative;padding-bottom:6px}
+.layer{position:absolute;inset:0;pointer-events:none;z-index:1}
+.layer .col{grid-column:2;position:relative}
+.layer i{position:absolute;top:0;bottom:0;left:var(--x);width:1px;background:var(--hair)}
+.layer .future{left:var(--now);right:0;width:auto;background:linear-gradient(90deg,rgba(11,15,20,.55),rgba(11,15,20,.2))}
+.layer .nowline{left:var(--now);background:linear-gradient(180deg,var(--mint),rgba(92,225,176,.25));opacity:.9;z-index:3}
+.layer .cross{background:rgba(238,243,248,.35);display:none;z-index:4}
+.layer .cross b{position:absolute;top:2px;left:5px;font:600 10px var(--mono);color:var(--ink);background:var(--elev);
+  border:1px solid var(--edge-strong);border-radius:5px;padding:1px 5px;white-space:nowrap}
+
+.group{border-top:1px solid var(--edge)}
+.group:first-of-type{border-top:0}
+.row{position:relative;z-index:2;align-items:center;min-height:42px;cursor:pointer;border-left:2px solid transparent;
+  transition:background-color .12s ease}
+.row:hover{background:rgba(255,255,255,.03)}
+.row[aria-pressed=true]{background:linear-gradient(90deg,rgba(92,225,176,.11),rgba(92,225,176,.035) 45%,rgba(92,225,176,.02));border-left-color:var(--mint)}
+.row.plan{min-height:48px;background:rgba(255,255,255,.018)}
+.row.plan:hover{background:rgba(255,255,255,.04)}
+.row.task{min-height:30px}
+.row + .row{box-shadow:inset 0 1px 0 var(--hair)}
+
+.meta{display:flex;align-items:center;gap:8px;min-width:0;padding-left:calc(var(--d,0)*20px)}
+.chev{width:20px;height:20px;flex:none;border-radius:5px;display:grid;place-items:center;color:var(--dim)}
+.chev:hover{background:rgba(255,255,255,.09);color:var(--ink)}
+.chev svg{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s ease}
+.chev[aria-expanded=true] svg{transform:rotate(90deg)}
+.chev.none{visibility:hidden}
+.txt{min-width:0;display:flex;flex-direction:column;gap:1px}
+.title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.plan .title{font-weight:650;font-size:13.5px;letter-spacing:-.005em}
+.task .title{font-size:12px;color:var(--sub);font-weight:450}
+.line2{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;min-width:0}
+.line2 .ref{font:500 10.5px var(--mono);color:var(--sub)}
+.prov{font-size:11px;line-height:1;color:var(--pc)}
+/* lifecycle glyph: a pie that fills as the slice advances */
+.glyph{width:13px;height:13px;border-radius:50%;flex:none;border:1.5px solid var(--c);
+  background:conic-gradient(var(--c) var(--p,0%),transparent 0)}
+.glyph.wait{background:repeating-linear-gradient(-45deg,rgba(247,185,107,.8) 0 2px,transparent 2px 4px)}
+.glyph.done{background:var(--c);display:grid;place-items:center}
+.glyph.done::after{content:"";width:6px;height:3px;border-left:1.5px solid #14091a;border-bottom:1.5px solid #14091a;transform:rotate(-45deg) translate(.5px,-.5px)}
+
+.lane{position:relative;height:100%;min-height:inherit;min-width:0}
+.seg-b{position:absolute;top:50%;left:var(--x);width:var(--w);min-width:3px;height:16px;transform:translateY(-50%);
+  background:color-mix(in srgb,var(--c) 78%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent);
+  display:flex;align-items:center;overflow:hidden}
+.seg-b.first{border-radius:5px 0 0 5px}.seg-b.last{border-radius:0 5px 5px 0}.seg-b.first.last{border-radius:5px}
+.seg-b.clip{border-radius:0 5px 5px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 34px);mask-image:linear-gradient(90deg,transparent,#000 34px)}
+.seg-b.clip:not(.last){border-radius:0}
+.seg-b b{font:650 10px/1 system-ui,sans-serif;color:#06120d;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em}
+.seg-b.clip b{padding-left:30px}
+.seg-b.wait{background:repeating-linear-gradient(-45deg,rgba(247,185,107,.55) 0 3px,rgba(247,185,107,.13) 3px 7px);
+  box-shadow:inset 0 0 0 1px rgba(247,185,107,.5)}
+.seg-b.wait b{color:var(--amber);background:var(--surface);border-radius:3px;margin-left:5px;padding:3px 6px}
+.seg-b.merged{background:color-mix(in srgb,var(--c) 30%,transparent)}
+.seg-b.merged b{color:var(--ink)}
+.seg-b.thin{height:6px;border-radius:3px}
+.seg-b.mini{height:4px;border-radius:2px;top:var(--y);transform:none;box-shadow:none;background:color-mix(in srgb,var(--c) 85%,transparent)}
+.seg-b.mini.wait{background:repeating-linear-gradient(-45deg,var(--amber) 0 2px,transparent 2px 4px)}
+.seg-b.span{height:2px;border-radius:1px;background:var(--edge-strong);box-shadow:none}
+/* the live head: the only animated thing on the chart */
+.seg-b.livehead{overflow:visible}
+.seg-b.livehead::after{content:"";position:absolute;right:-1px;top:-2px;bottom:-2px;width:3px;border-radius:2px;background:#eafff6;
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 60%,transparent),0 0 12px 2px var(--c);animation:pulse 2.4s ease-in-out infinite}
+.seg-b.thin.livehead::after{top:-3px;bottom:-3px;width:2px}
+.seg-b.mini.livehead::after{display:none}
+.seg-b.livehead b{overflow:hidden}
+.capd{position:absolute;top:50%;left:var(--x);width:10px;height:10px;transform:translate(-50%,-50%) rotate(45deg);
+  background:var(--merged);border-radius:2px;box-shadow:0 0 0 2.5px var(--surface);z-index:2}
+.hint{position:absolute;top:50%;transform:translateY(-50%);left:8px;font-size:10.5px;color:var(--dim);white-space:nowrap}
+.hint.r{left:auto;right:calc(100% - var(--now) + 10px)}
+.blip{position:absolute;top:50%;left:var(--x);width:max(var(--w),4px);height:8px;transform:translateY(-50%);border-radius:2px;background:color-mix(in srgb,var(--violet) 65%,transparent)}
+
+.stat{text-align:right;min-width:0;display:flex;flex-direction:column;align-items:flex-end;gap:2px;padding-right:2px}
+.stat .s{font-size:11px;font-weight:600;color:var(--c);white-space:nowrap}
+.stat .e{font:500 10.5px var(--mono);color:var(--dim);white-space:nowrap}
+.pips{display:flex;gap:2.5px;justify-content:flex-end;flex-wrap:wrap}
+.pips i{width:8px;height:8px;border-radius:2px;background:var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 70%,transparent)}
+.pips i.q{background:transparent;box-shadow:inset 0 0 0 1px var(--edge-strong)}
+.pips i.w{background:repeating-linear-gradient(-45deg,var(--amber) 0 2px,transparent 2px 4px)}
+.adhoc .title{color:var(--sub)}
+
+/* ---------- inspector ---------- */
+.insp{position:sticky;top:12px;border:1px solid var(--edge);border-radius:12px;background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.crumb{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sub);min-width:0}
+.crumb span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb .ref{font:600 10.5px var(--mono);color:var(--ink);background:var(--elev);border:1px solid var(--edge);padding:1px 6px;border-radius:5px;flex:none}
+.pin{margin-left:auto;font:600 9.5px var(--mono);letter-spacing:.06em;color:var(--dim);border:1px solid var(--edge);border-radius:5px;padding:2px 6px;flex:none}
+.insp h3{margin:0;font-size:15px;line-height:1.3;font-weight:650;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.state{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--c)}
+.state small{color:var(--sub);font:500 11px var(--mono)}
+.sum{margin:0;color:var(--sub);font-size:12px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.phases{display:flex;flex-direction:column;gap:7px;padding:10px;border-radius:9px;background:var(--bg);border:1px solid var(--edge)}
+.pbar{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:1px}
+.pbar i{flex:var(--f) 0 0;background:var(--c);min-width:3px}
+.pbar i.wait{background:repeating-linear-gradient(-45deg,var(--amber) 0 2px,rgba(247,185,107,.2) 2px 5px)}
+.prow{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--sub)}
+.prow .sw{width:8px;height:8px}
+.prow span:last-child{margin-left:auto;font:500 11px var(--mono);color:var(--ink)}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:0;font-size:12px}
+.facts dt{color:var(--dim)}.facts dd{margin:0;text-align:right;color:var(--ink);font-family:var(--mono);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sect{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--edge);padding-top:11px}
+.trow{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 8px;border-radius:7px;background:var(--panel);border:1px solid var(--edge);min-width:0}
+.trow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trow span:last-child{margin-left:auto;font:500 11px var(--mono);color:var(--sub);flex:none}
+.cta{display:flex;gap:8px}
+.cta button{flex:1;text-align:center;padding:8px 10px;border-radius:8px;font-weight:600;font-size:12.5px;color:var(--mint);
+  background:rgba(92,225,176,.10);border:1px solid rgba(92,225,176,.32)}
+.cta button:hover{background:rgba(92,225,176,.18)}
+.cta button.ghost{flex:none;color:var(--sub);background:transparent;border-color:var(--edge)}
+
+
+/* ---------- r2: one-bar shell ---------- */
+.t2{gap:10px;padding:8px 14px;position:relative;z-index:40}
+.picks{display:inline-flex;align-items:center;gap:2px}
+.pick{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:7px;font-size:12.5px;color:var(--sub)}
+.pick:hover{background:rgba(255,255,255,.06)}
+.pick b{color:var(--ink);font-weight:600}.pick i{font:600 9.5px var(--mono);letter-spacing:.06em;font-style:normal;color:var(--dim)}
+.pick em{font-style:normal;font-size:11px;color:var(--dim)}.pick s{text-decoration:none;font-size:9px;color:var(--dim)}
+.slash{color:var(--dim);opacity:.6}
+.tabs2{display:inline-flex;gap:1px;margin-left:8px;padding:2px;border-radius:9px;background:var(--bg);border:1px solid var(--edge)}
+.tabs2 button{padding:4px 12px;border-radius:7px;font-size:12.5px;color:var(--sub);font-weight:500}
+.tabs2 button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.tabs2 button[aria-current]{color:var(--mint);background:rgba(92,225,176,.12);box-shadow:inset 0 0 0 1px rgba(92,225,176,.3);font-weight:600}
+.pop{position:relative}
+.pop>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:5px 9px;border-radius:8px;font-size:12px;color:var(--sub);border:1px solid transparent;white-space:nowrap}
+.pop>summary::-webkit-details-marker{display:none}
+.pop>summary:hover,.pop[open]>summary{background:rgba(255,255,255,.06);border-color:var(--edge);color:var(--ink)}
+.pop>summary b{color:var(--ink);font-weight:650;font-family:var(--mono)}
+.run i,.conn i{width:7px;height:7px;border-radius:50%;background:var(--mint);animation:pulse 2.4s ease-in-out infinite}
+.m{display:inline-flex;align-items:center;gap:5px;font:500 11px var(--mono)}
+.m+.m{margin-left:7px;padding-left:9px;border-left:1px solid var(--edge)}
+.m>span{color:var(--sub);font-family:system-ui}
+.m u{width:34px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--mint) var(--v),rgba(255,255,255,.1) 0)}
+.m.low u{background:linear-gradient(90deg,var(--amber) var(--v),rgba(255,255,255,.1) 0)}
+.m.stale{opacity:.5}.m.none b{font:400 11px system-ui;color:var(--dim)}
+.conn.down{color:var(--amber)!important;background:rgba(247,185,107,.12)!important;border-color:rgba(247,185,107,.4)!important}
+.conn.down i{background:var(--amber);animation:none;border-radius:2px}
+.panel{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:320px;background:var(--elev);border:1px solid var(--edge-strong);border-radius:11px;padding:11px;
+  box-shadow:0 20px 44px -12px rgba(0,0,0,.75);display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--sub)}
+.panel .lbl{margin-bottom:1px}
+.panel .trow{background:var(--panel)}
+.caprow{display:grid;grid-template-columns:86px 1fr auto;gap:4px 10px;align-items:center;padding:7px 8px;border-radius:7px;background:var(--panel);border:1px solid var(--edge)}
+.caprow u{height:5px;border-radius:3px;background:linear-gradient(90deg,var(--mint) var(--v),rgba(255,255,255,.1) 0)}
+.caprow b{color:var(--ink);font:600 11px var(--mono)}.caprow small{grid-column:2/-1;color:var(--dim);font-size:10.5px}
+.caprow.stale u{opacity:.45}.caprow .tagw{font:600 9px var(--mono);letter-spacing:.06em;color:var(--amber);border:1px solid rgba(247,185,107,.4);border-radius:4px;padding:0 4px;margin-left:5px}
+.pbtn{align-self:flex-start;padding:5px 11px;border-radius:7px;font-weight:600;color:var(--amber);background:rgba(247,185,107,.12);border:1px solid rgba(247,185,107,.4)}
+.t2 .icon{width:28px;height:28px;font-size:13px}
+/* r2: inspector chrome */
+.crumb .icon{flex:none}.crumb .icon.first{margin-left:auto}
+.crumb .icon[aria-pressed=true]{color:var(--mint);background:rgba(92,225,176,.1)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.kpis div{display:flex;flex-direction:column;gap:2px;padding:9px 8px;border-radius:9px;background:var(--bg);border:1px solid var(--edge);font-size:10.5px;color:var(--sub)}
+.kpis b{font:600 19px/1 var(--mono);color:var(--c,var(--ink))}
+.trow[data-sel]{cursor:pointer}.trow[data-sel]:hover{border-color:var(--edge-strong);background:var(--elev)}
+.body.norail{grid-template-columns:minmax(0,1fr)}.body.norail .insp{display:none}
+#rail[aria-pressed=true]{color:var(--mint);background:rgba(92,225,176,.1)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:1100px){.body{grid-template-columns:1fr}.insp{position:static}}
+@media (max-width:700px){
+  .app{--cols:minmax(0,1fr) max-content}
+  .nav .spark,.axis .ticks{grid-column:1/-1}.axis .work,.axis .r{display:none}.axis{height:30px}
+  .row{row-gap:0;padding:7px 0 4px}.row .lane{grid-column:1/-1;grid-row:2;min-height:24px}
+  .layer{display:none}.meta{padding-left:calc(var(--d,0)*10px)}
 }
-/* Also for the cards that explain a slice outside the chart. */
-:root { --tl-fill: 78%; }
+</style>
+</head>
+<body>
+<div class="study">
+  <span class="tag">Design study</span><b>Timeline redesign</b><span>tl-redesign · r2 (adds shell and inspector) · synthetic data · time is frozen at 00:48</span>
+  <label style="display:inline-flex;gap:6px;align-items:center">Simulate connection <select id="connT" style="background:#11171f;color:#eef3f8;border:1px solid rgba(210,226,245,.18);border-radius:6px;padding:2px 6px"><option>Live</option><option>Server stopped</option></select></label>
+  <a href="#notes">What changed and why ↓</a>
+</div>
 
-/* The inspector stands beside the chart where there is room for both, and otherwise below it. */
-.tl-beside { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.875rem; }
-.tl-rail { display: flex; min-width: 0; flex-direction: column; gap: 0.75rem; border: 1px solid var(--color-edge); border-radius: 0.75rem; padding: 0.75rem 0.875rem 0.875rem; background: var(--color-surface); }
-@media all {
-  .tl-beside { grid-template-columns: minmax(0, 1fr) 20.75rem; }
-  .tl-rail { position: sticky; top: 0.75rem; max-height: calc(900px - 1.5rem); overflow-y: auto; }
-}
+<div class="app">
+  <div class="topbar t2">
+    <span class="brand">Upshot<small>v3.5.0</small></span>
+    <span class="picks"><button class="pick"><i>PROJECT</i><b>Atlas</b><s>▼</s></button><span class="slash">/</span><button class="pick"><b>All plans</b><em>5 open</em><s>▼</s></button></span>
+    <nav class="tabs2" aria-label="Views"><button>List</button><button>Board</button><button>Graph</button><button aria-current="page">Timeline</button></nav>
+    <span class="spacer"></span>
+    <details class="pop"><summary class="run" title="Tasks running now"><i></i><b id="runCount"></b>running</summary><div class="panel" id="runList"></div></details>
+    <details class="pop"><summary title="Provider capacity left">
+      <span class="m" style="--v:62%"><span>✳</span><u></u><b>62%</b></span>
+      <span class="m stale" style="--v:36%"><span>◎</span><u></u><b>36%</b></span>
+      <span class="m none"><span>✦</span><b>no reading</b></span></summary>
+      <div class="panel"><span class="lbl">Capacity left</span>
+        <div class="caprow" style="--v:62%"><span>✳ Claude</span><u></u><b>62%</b><small>5-hour window · resets 03:10 · week 81% left</small></div>
+        <div class="caprow stale" style="--v:36%"><span>◎ Codex<span class="tagw">STALE</span></span><u></u><b>36%</b><small>5-hour window · read 47m ago, may have changed</small></div>
+        <div class="caprow"><span>✦ Gemini</span><span style="color:var(--dim)">No reading yet</span><b></b><small>Appears after the next Gemini task reports usage</small></div></div></details>
+    <details class="pop" id="conn"></details>
+    <button class="icon" title="Insights" aria-label="Insights">✦</button><button class="icon" title="Settings" aria-label="Settings">⚙</button>
+  </div>
 
-.tl-head {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-bottom: 1px solid var(--color-edge);
-  border-radius: 0.75rem 0.75rem 0 0;
-  background: var(--color-surface);
-}
-/* The head, the lines behind the rows and each row share these columns, so that they line up. */
-.tl-grid {
-  display: grid;
-  grid-template-columns: minmax(240px, 31%) minmax(0, 1fr) 7.75rem;
-  column-gap: 0.625rem;
-  padding-inline: 0.75rem;
-}
+  <div class="body">
+    <section class="tl" aria-label="Timeline">
+      <div class="tl-head">
+        <div class="bar">
+          <div class="seg" id="range" role="group" aria-label="Time range"></div>
+          <div class="win"><button aria-label="Earlier" title="Earlier">‹</button><span id="winText"></span><button aria-label="Later" title="Later">›</button>
+            <div class="seg sm" id="tz" role="group" aria-label="Time zone"></div></div>
+          <button class="live" title="Following now. Click to return here after panning or zooming."><i></i>Live</button>
+          <span class="spacer"></span>
+          <div class="seg" id="layout" role="group" aria-label="Grouping"></div>
+          <button class="toggle" id="merged" aria-pressed="false"><span class="dia"></span>Merged <small>14</small></button>
+          <button class="icon" id="rail" aria-pressed="true" title="Show or hide the inspector" aria-label="Toggle inspector"><svg viewBox="0 0 14 14"><rect x="1.5" y="2.5" width="11" height="9" rx="2"/><path d="M9 2.5v9"/></svg></button>
+        </div>
+        <div class="sub">
+          <span class="lbl">Color</span><div class="seg sm" id="color" role="group" aria-label="Color by"></div>
+          <div class="legend" id="legend"></div>
+        </div>
+        <div class="grid nav">
+          <div class="now"><span class="big" id="nowCount"></span><span class="cap">running now<br><b id="peak"></b></span></div>
+          <div class="spark" id="spark" title="Concurrent tasks. Drag to zoom."></div><div></div>
+        </div>
+        <div class="grid axis">
+          <div class="work"><span class="lbl" id="workLbl"></span>
+            <button class="icon" id="expAll" aria-label="Expand all" title="Expand all"><svg viewBox="0 0 14 14"><path d="M4 5.5 7 2.5l3 3M4 8.5l3 3 3-3"/></svg></button>
+            <button class="icon" id="colAll" aria-label="Collapse all" title="Collapse all"><svg viewBox="0 0 14 14"><path d="M4 2.5l3 3 3-3M4 11.5l3-3 3 3"/></svg></button></div>
+          <div class="ticks" id="ticks"></div>
+          <div class="lbl r">Progress</div>
+        </div>
+      </div>
+      <div class="rows" id="rows"></div>
+    </section>
+    <aside class="insp" id="insp" aria-label="Inspector"></aside>
+  </div>
+</div>
 
-.tl-axis { height: 1.625rem; align-items: center; border-top: 1px solid var(--color-hair); }
-.tl-tick, .tl-now-mark { position: absolute; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
-.tl-now-mark {
-  z-index: 3;
-  border-radius: 999px;
-  padding: 0.125rem 0.375rem;
-  background: var(--color-mint);
-  color: var(--color-on-fill);
-  font: 700 var(--text-2xs) / 1.2 var(--font-mono);
-}
-/* Half on the axis and half below it. Its press area is larger than its drawing. */
-.tl-pin {
-  position: absolute;
-  bottom: 0;
-  z-index: 4;
-  display: inline-flex;
-  min-width: 1.5rem;
-  height: 1.5rem;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 0.125rem;
-  transform: translate(-50%, 0.375rem);
-}
-.tl-pin > * { border-radius: 999px; background: var(--color-surface); }
-.tl-pin[aria-pressed="true"] > svg { outline: 2px solid currentcolor; outline-offset: 1px; }
+<section class="notes" id="notes" style="padding-bottom:0">
+  <h2>Shell and inspector, new in revision 2</h2>
+  <div>Four stacked bars above the content became two: one shell bar and the timeline's own toolbar.</div>
+  <ol>
+    <li><b>Views moved into the top bar.</b> List, Board, Graph and Timeline sit beside the project and plan pickers, which now read as a path. The separate tab row and its floating hint are gone.</li>
+    <li><b>The telemetry strip folded into the top bar.</b> The truncated task chips became one "N running" control that opens the full list; picking a task selects it in the timeline.</li>
+    <li><b>Capacity only draws what is known.</b> A reading shows a meter and percent left. A stale reading is dimmed and labelled. No reading is plain text, never an empty hatched bar. The popover holds windows and reset times.</li>
+    <li><b>One connection indicator.</b> Coverage, live refresh and the interval were three controls for one subject. They are one quiet "Live" control with the detail in a popover. A stopped server is the only state that takes colour, and it says how old the data is and offers Retry. Use "Simulate connection" above to see it.</li>
+    <li><b>Insights and Settings are icon buttons</b> at the far right, out of the way of status.</li>
+    <li><b>The inspector can be closed and hidden.</b> Close returns it to an overview of the project: counts, what needs attention, recent merges. The toolbar's panel button hides the rail so the chart takes the full width. "STICKY" became a pin toggle.</li>
+  </ol>
+</section>
+<section class="notes">
+  <h2>What changed and why</h2>
+  <div>Same data, same palette, same three-column grid. The redesign changes what each mark means.</div>
+  <ol>
+    <li><b>Stripes now mean one thing: waiting.</b> Before, every running bar was hazard-striped, so the whole chart shouted and the one blocked slice was invisible. Running work is a calm solid bar; only a blocked or waiting span is hatched amber.</li>
+    <li><b>"Running" is shown by a live head, not a colour.</b> The legend used to hold two identical greens ("Implementation" and "In progress"). Colour is now the phase (planning, implementation, review); a bright pulsing cap at the Now line says the bar is still growing. It is the only animation on the chart.</li>
+    <li><b>Bars carry their own facts.</b> The current phase and its duration sit inside the bar. A bar that began before the window fades in from the left instead of ending in a hard edge, so "started earlier" reads at a glance.</li>
+    <li><b>A collapsed plan previews its slices.</b> Instead of one fat full-width bar per plan, a collapsed plan shows one thin lane per active slice, in phase colours. Expanded, it shrinks to a hairline so the children own the space.</li>
+    <li><b>Progress is pips, not prose.</b> "6/7 merged · 1 active" became one square per slice: filled magenta when merged, phase colour when active, hollow when not started.</li>
+    <li><b>A lifecycle glyph on every slice.</b> The pie fills as a slice advances: quarter planning, half implementation, three-quarters review, a full magenta check once merged. The status column keeps the word and adds elapsed time.</li>
+    <li><b>One row per fact.</b> A slice with a single task that repeats its title no longer spends two rows. Its model and role move to the slice's second line. Task rows appear only when a slice has several.</li>
+    <li><b>The toolbar is sorted by what it controls.</b> Time on the left (range, the visible window, time zone, Live). View on the right (grouping, merged). Expand and collapse sit on the column they act on. The legend sits beside the colour switch that defines it. "+", "−" and "Reset zoom" became pan arrows and Live.</li>
+    <li><b>One time grid.</b> Gridlines are drawn once through every row and match the axis ticks, the Now line carries a labelled pill, and the small margin right of Now is tinted as the future. Hover shows a crosshair with the time.</li>
+    <li><b>One surface, not a stack of cards.</b> Plans are header rows inside a single panel, separated by rules. The selected row gets a mint edge and a wash that runs across its lane.</li>
+    <li><b>Concurrency is readable.</b> The headline number is how many tasks run now, with the window's peak beside it, over a stepped area chart with unit gridlines. Merges appear as diamonds on the axis.</li>
+    <li><b>Idle work sinks.</b> Ad-hoc sessions drop to the bottom while idle and show past sessions as small blips.</li>
+    <li><b>The inspector answers "what is it doing and for how long".</b> Breadcrumb and slice number, a three-line title, a phase breakdown with durations, then facts and tasks.</li>
+  </ol>
+</section>
 
-.tl-level { stroke: var(--color-hair); vector-effect: non-scaling-stroke; }
-.tl-area { fill: color-mix(in srgb, var(--color-sky) 20%, transparent); }
-.tl-line { fill: none; stroke: var(--color-sky); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-
-/* Everything that stands at a time. An open bar ends where the data does, and nothing leaves the window. */
-.tl-tick, .tl-pin, .tl-grid-line, .tl-cross, .tl-diamond { left: calc((var(--a) - var(--from)) / var(--span) * 100%); }
-.tl-now-mark, .tl-future, .tl-now-line { left: calc((var(--now) - var(--from)) / var(--span) * 100%); }
-.tl-bar {
-  --start: max(var(--a), var(--from));
-  --end: min(var(--b, var(--data)), var(--from) + var(--span));
-  position: absolute;
-  top: 50%;
-  left: calc((var(--start) - var(--from)) / var(--span) * 100%);
-  width: calc((var(--end) - var(--start)) / var(--span) * 100%);
-  min-width: 3px;
-  height: 1rem;
-  transform: translateY(-50%);
-}
-
-/* The part between the two ends of a drag, on the axis, the navigator and the rows alike. */
-.tl-drag { display: none; }
-[data-dragging] { cursor: ew-resize; }
-[data-dragging] .tl-drag {
-  position: absolute;
-  inset-block: 0;
-  left: calc((var(--drag-a) - var(--from)) / var(--span) * 100%);
-  width: calc((var(--drag-b) - var(--drag-a)) / var(--span) * 100%);
-  display: block;
-  border-inline: 1px solid var(--color-sky);
-  background: color-mix(in srgb, var(--color-sky) 16%, transparent);
-}
-
-.tl-layer { position: absolute; inset: 0; pointer-events: none; }
-/* Now can be far outside the window, and must not make the page wider. */
-.tl-layer-column { position: relative; grid-column: 2; overflow: clip; }
-.tl-layer-column > i { position: absolute; inset-block: 0; width: 1px; }
-.tl-grid-line { background: var(--color-hair); }
-.tl-layer-column > .tl-future { right: 0; width: auto; overflow: hidden; background: color-mix(in srgb, var(--color-bg) 45%, transparent); }
-.tl-now-line { background: linear-gradient(var(--color-mint), color-mix(in srgb, var(--color-mint) 25%, transparent)); }
-.tl-cross { z-index: 5; background: var(--color-control); }
-.tl-cross > b {
-  position: absolute;
-  top: 0.125rem;
-  left: 0.3125rem;
-  border: 1px solid var(--color-edge-strong);
-  border-radius: 0.3125rem;
-  padding: 0.0625rem 0.3125rem;
-  background: var(--color-elev);
-  font: 600 var(--text-2xs) / 1.3 var(--font-mono);
-  white-space: nowrap;
-}
-/* Near the right edge the time stands on the other side of the line. */
-.tl-cross[data-side="end"] > b { right: 0.3125rem; left: auto; }
-
-.tl-group + .tl-group, .tl-group + li, li + .tl-group { border-top: 1px solid var(--color-edge); }
-.tl-row { position: relative; cursor: pointer; min-height: 2.625rem; align-items: center; border-left: 2px solid transparent; padding-left: calc(0.75rem - 2px); }
-/* The browser leaves out the work for rows that nobody sees. The heights are those that it then assumes. */
-.tl-row { content-visibility: auto; contain-intrinsic-block-size: auto 2.625rem; }
-.tl-row[data-look="plan"] { contain-intrinsic-block-size: auto 3rem; }
-.tl-row[data-look="task"] { contain-intrinsic-block-size: auto 1.875rem; }
-.tl-row[data-look="plan"] { min-height: 3rem; background: rgb(255 255 255 / 0.02); }
-.tl-row[data-look="task"] { min-height: 1.875rem; }
-.tl-row:not([data-look="plan"]) { box-shadow: inset 0 1px 0 var(--color-hair); }
-.tl-row:hover { background-color: rgb(255 255 255 / 0.035); }
-.tl-row[data-selected="true"] { border-left-color: var(--color-mint); background-color: color-mix(in srgb, var(--color-mint) 8%, transparent); }
-
-.tl-chevron { position: relative; z-index: 1; display: grid; width: 1.25rem; height: 1.5rem; flex: none; place-items: center; border-radius: 0.3125rem; color: var(--color-dim); }
-.tl-chevron:hover { background: var(--color-hover); color: var(--color-ink); }
-.tl-chevron > svg { width: 0.625rem; fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.tl-chevron[aria-expanded="true"] > svg { transform: rotate(90deg); }
-.tl-select { display: block; max-width: 100%; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; user-select: none; }
-.tl-select::after { content: ""; position: absolute; inset: 0; }
-/* The ring goes around the whole row, because all of it is the button. */
-.tl-select:focus-visible { outline: none; }
-.tl-select:focus-visible::after { outline: 2px solid var(--color-mint); outline-offset: -2px; }
-.tl-row[data-look="plan"] .tl-select { font-size: var(--text-sm); font-weight: 650; }
-.tl-row[data-look="task"] .tl-select { color: var(--color-sub); font-size: var(--text-xs); font-weight: 450; }
-
-/*
- * Bars. `::before` is the paint, so that it can fade out where the bar goes on outside the window, while the label
- * and the cap stay whole.
- */
-.tl-lane { position: relative; align-self: stretch; min-width: 0; }
-.tl-bar { display: flex; align-items: center; }
-.tl-bar::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--paint); box-shadow: var(--rim, none); }
-.tl-solid, .tl-low { --paint: color-mix(in srgb, var(--c) var(--tl-fill), transparent); --rim: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); }
-.tl-tinted { --paint: color-mix(in srgb, var(--c) 30%, transparent); --rim: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); }
-.tl-dashed::before, .tl-swatch[data-look="dashed"], .tl-parts > [data-look="dashed"], .tl-pip[data-stage="queued"] {
-  background: none;
-  box-shadow: none;
-  border: 1px dashed var(--c);
-}
-.tl-hint[data-unknown="true"] { padding: 0.125rem 0.5rem; border: 1px solid var(--color-dim); border-radius: 0.25rem; }
-.tl-outlined { --paint: color-mix(in srgb, var(--c) 12%, transparent); --rim: inset 0 0 0 1.5px var(--c); }
-.tl-hatched {
-  --paint: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 55%, transparent) 0 3px, color-mix(in srgb, var(--c) 13%, transparent) 3px 7px);
-  --rim: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent);
-}
-.tl-low { height: 0.5rem; }
-.tl-thin { height: 0.375rem; }
-.tl-thin.tl-low { height: 0.1875rem; }
-.tl-mini { --rim: none; top: calc(50% + var(--lane) * 0.375rem); height: 0.25rem; }
-.tl-mini.tl-low { height: 0.125rem; }
-.tl-hairline { --paint: var(--color-edge-strong); height: 0.125rem; }
-.tl-blip { --paint: color-mix(in srgb, var(--c) 75%, transparent); min-width: 4px; height: 0.5rem; border-radius: 2px; }
-.tl-blip[data-kind="task"] { height: 0.25rem; }
-
-.tl-bar[data-ends~="first"] { border-start-start-radius: 0.3125rem; border-end-start-radius: 0.3125rem; }
-.tl-bar[data-ends~="last"] { border-start-end-radius: 0.3125rem; border-end-end-radius: 0.3125rem; }
-.tl-bar[data-cut~="start"] { --fade-in: 34px; }
-.tl-bar[data-cut~="end"] { --fade-out: 34px; }
-.tl-bar:is([data-cut~="start"], [data-cut~="end"])::before {
-  mask-image: linear-gradient(90deg, transparent, #000 var(--fade-in, 0px)), linear-gradient(270deg, transparent, #000 var(--fade-out, 0px));
-  mask-composite: intersect;
-}
-
-.tl-bar > b { position: relative; overflow: hidden; padding: 0 0.5rem; color: var(--color-on-fill); font: 650 var(--text-2xs) / 1.1 var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
-.tl-bar[data-cut~="start"] > b { padding-left: 1.875rem; }
-.tl-tinted > b, .tl-dashed > b { color: var(--color-ink); }
-.tl-hatched > b { margin-inline: 0.3125rem; border-radius: 0.1875rem; padding: 0.125rem 0.375rem; background: var(--color-surface); color: var(--color-amber); }
-.tl-hatched[data-cut~="start"] > b { margin-left: 1.875rem; padding-left: 0.375rem; }
-/* A failed bar is too low for words, so they stand on a ground of their own. */
-.tl-low > b { border-radius: 0.1875rem; padding: 0.125rem 0.375rem; background: var(--color-surface); color: var(--color-rose); }
-
-/* The end of a bar that grows. Nothing else on the chart moves, and it rests while
- * the bar is quiet or the server is away. */
-.tl-bar[data-cap]::after {
-  content: "";
-  position: absolute;
-  inset-block: -2px;
-  right: -1px;
-  width: 3px;
-  border-radius: 2px;
-  background: #eafff6;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent), 0 0 12px 2px var(--c);
-}
-.tl-mini[data-cap]::after { box-shadow: none; inset-block: -1px; width: 2px; }
-.tl-bar[data-cap="quiet"]::after { background: var(--color-amber); box-shadow: 0 0 0 1px var(--color-surface); }
-@media (prefers-reduced-motion: no-preference) {
-  .tl[data-paused="false"] .tl-bar[data-cap="live"]::after { animation: live 2.4s ease-in-out infinite; }
-}
-
-.tl-diamond {
-  position: absolute;
-  top: 50%;
-  z-index: 2;
-  width: 0.625rem;
-  height: 0.625rem;
-  transform: translate(-50%, -50%) rotate(45deg);
-  border-radius: 2px;
-  background: var(--color-merged);
-  box-shadow: 0 0 0 2.5px var(--color-surface);
-}
-.tl-hint { position: absolute; top: 50%; left: 0.5rem; transform: translateY(-50%); color: var(--color-dim); font-size: var(--text-2xs); white-space: nowrap; }
-.tl-hint[data-side="end"] { right: 0.5rem; left: auto; }
-.tl-hint[data-side="now"] { right: max(0.5rem, 100% - (var(--now) - var(--from)) / var(--span) * 100% + 0.625rem); left: auto; }
-
-/* One square for each slice of a plan. How full it is says the same as its color. */
-.tl-pip { position: relative; width: 0.5rem; height: 0.5rem; overflow: hidden; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--c); }
-.tl-pip::before { content: ""; position: absolute; inset: auto 0 0; height: var(--full, 0%); background: var(--c); }
-.tl-pip[data-stage="planning"] { --full: 25%; }
-.tl-pip[data-stage="implementation"] { --full: 50%; }
-.tl-pip[data-stage="review"] { --full: 75%; }
-.tl-pip[data-stage="merged"] { --full: 100%; }
-.tl-pip[data-stage="waiting"] { background: repeating-linear-gradient(-45deg, var(--c) 0 2px, transparent 2px 4px); }
-.tl-pip[data-stage="failed"] { background: linear-gradient(45deg, transparent 42%, var(--c) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--c) 42% 58%, transparent 58%); }
-.tl-pip[data-stage="closed"] { background: linear-gradient(transparent 38%, var(--c) 38% 62%, transparent 62%); }
-
-.tl-swatch { display: inline-block; position: relative; width: 0.875rem; height: 0.5rem; flex: none; border-radius: 2px; background: color-mix(in srgb, var(--c) var(--tl-fill), transparent); }
-.tl-swatch[data-look="hatched"] { background: repeating-linear-gradient(-45deg, var(--c) 0 2px, color-mix(in srgb, var(--c) 18%, transparent) 2px 5px); }
-.tl-swatch[data-look="outlined"] { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
-.tl-swatch[data-look="low"] { height: 0.25rem; }
-.tl-swatch[data-look="diamond"] { width: 0.4375rem; height: 0.4375rem; transform: rotate(45deg); background: var(--c); }
-.tl-swatch:is([data-look="live"], [data-look="quiet"])::after { content: ""; position: absolute; inset-block: -2px; right: 0; width: 3px; border-radius: 2px; background: #eafff6; }
-.tl-swatch[data-look="quiet"] { background: var(--color-edge-strong); }
-.tl-swatch[data-look="quiet"]::after { background: var(--color-amber); }
-
-/* The phases of a slice as one bar, each as wide as it was long. */
-.tl-parts { display: flex; height: 0.5rem; gap: 1px; overflow: hidden; border-radius: 0.25rem; }
-.tl-parts > i { min-width: 2px; flex: 1 1 0; background: color-mix(in srgb, var(--c) var(--tl-fill), transparent); }
-.tl-parts > [data-look="hatched"] { background: repeating-linear-gradient(-45deg, var(--c) 0 3px, color-mix(in srgb, var(--c) 18%, transparent) 3px 7px); }
-.tl-parts > [data-look="outlined"] { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
-.tl-parts > [data-look="low"] { align-self: center; height: 0.25rem; }
-
-.line,.bar,.group,.tool,.legend,.heading,.tools,.stack,.detail,.status,.links,.medal,.bottom{display:flex;align-items:center;gap:8px}.bar,.tool,.legend,.heading,.tools,.status,.links,.bottom{flex-wrap:wrap}.bar{padding:10px 18px;border-bottom:1px solid var(--color-edge);background:var(--color-surface);font-size:13px}.bar strong{font-size:16px;letter-spacing:-.03em}.bar svg{width:22px;height:22px}.muted,.links{color:var(--color-sub)}.links{gap:2px}.links>span{padding:6px 7px}.push{margin-left:auto}.header{padding:16px 19px 11px}.heading{gap:12px}.status{font-size:12px;color:var(--color-sub);margin-top:3px}.status button{font-size:12px;color:var(--color-sky);text-decoration:underline;text-underline-offset:3px;padding:0 3px}.on{color:var(--color-mint)}.warning{color:var(--color-amber)}.box{border:1px solid var(--color-edge);background:var(--color-surface);border-radius:12px;min-width:0}.pad{padding:16px}.tool{padding:10px 12px 7px}.group{background:var(--color-bg);border:1px solid var(--color-edge);padding:2px;border-radius:9px;gap:1px}.group button{font-size:12px;min-height:26px;padding:4px 9px;color:var(--color-sub)}.group button[aria-pressed=true]{background:#263344;color:white}.mono,time,.label{font:12px/1.4 var(--font-mono)}.label{color:var(--color-sub);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}.count{font:600 21px var(--font-mono);color:var(--color-ink)}.chip{border:1px solid var(--color-edge-strong);font-size:12px}.chip[data-act=merged][aria-pressed=true]{color:var(--color-merged);background:#291e34;border-color:#794d88}.legend{font-size:11.5px;gap:8px 12px;color:var(--color-sub);padding:0 12px 9px}.legend span,.medal{display:inline-flex;align-items:center;gap:5px}.tools{margin-left:auto}.tl{padding:0 18px 18px}.tl-head{position:relative}.tl-axis{font-size:11px;line-height:1.2}.tl-grid{position:relative}.tl-layer{position:absolute}.tl-lane{overflow:clip}.tl-row{min-width:0}.tl-rail{position:relative;top:0;max-height:none}.tl-rail section{display:grid;gap:9px}.tl-rail h2{font-size:19px}.name{display:flex;align-items:center;min-width:0;gap:5px}.name>div{min-width:0;flex:1}.name .tl-select{padding:0;font-size:13px;min-height:18px}.tl-chevron{padding:0;min-height:25px;font-size:17px}.tl-row[data-look=task] .name{padding-left:38px}.tl-row[data-look=task] .tl-select{font-size:12px}.tl-row[data-look=slice] .name{padding-left:10px}.tl-row[data-look=plan] .tl-select{font-weight:650}.meta{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--color-dim)}.end{text-align:right;font-size:12px}.end small{font:11px var(--font-mono);display:block}.pips{display:flex;gap:3px;justify-content:flex-end;margin-bottom:4px}.navrow{align-items:center;border-top:1px solid var(--color-hair);height:49px}.spark{width:100%;height:35px;overflow:visible}.navrow .line{gap:6px}.no{border-top:1px solid var(--color-edge);padding:19px}.detail{justify-content:space-between}.detail button{font-size:20px;line-height:1}.phases{padding:11px;border-radius:9px;background:var(--color-bg);border:1px solid var(--color-edge)}.phases .line{font-size:12px;margin-top:9px}.phases time{font-size:11px;color:var(--color-sub)}.phases b{margin-left:auto}.note{background:#2a241d;border:1px solid #57402b;border-radius:9px;padding:11px;color:#f7ca8e}.note p{color:#decab2;margin-top:4px}.facts>div{display:flex;justify-content:space-between;gap:10px;margin:5px 0}.tile{padding:12px 14px;border:1px solid var(--color-edge);border-radius:9px;margin-top:10px;background:var(--color-panel)}.tile .line{flex-wrap:wrap}.tl-rail .tile{margin:0}.list{padding:0 18px 24px;max-width:1080px}.settings{display:grid;grid-template-columns:200px 1fr;gap:16px}.side{align-self:start;display:grid;gap:9px}.side span{padding:7px 10px}.side button{text-align:left}.block{margin-top:18px}.study strong{white-space:nowrap}.cut{height:1px;background:var(--color-edge)}.tl-rail .tl-parts{height:9px}.dial{font-size:11px;color:var(--color-sub);font-family:var(--font-mono)}.choices{line-height:1.7}.choices button{text-align:left;width:100%}.tl-axis .tl-now-mark{right:0;left:auto;transform:translateY(-50%)}.tl-row .tl-lane{min-height:23px}.stub{width:20px}.tl-now-line{margin-left:-1px}.tl-layer-column{overflow:hidden}.tl-bar[data-cap]::after{right:0}.tl-grid .tl-tick{font:11px var(--font-mono);color:var(--color-sub)}
-.tl-row .name .tl-select{font-weight:500}.tl-row[data-look=plan] .name .tl-select{font-weight:650}.tl-row[data-look=task] .name .tl-select{font-weight:450}.tl-rail .phases .line{flex-wrap:wrap}.bottom{position:relative}.tl-row .tl-chevron{line-height:1}.tl-row[data-look=task] .tl-select{color:var(--color-sub)}.viewport{max-width:100%;overflow:auto}#app{min-width:1380px}</style></head><body>
-<div class="study"><strong>Desktop study R2 · Synthetic Atlas · 14:32</strong>
-<label>Case <select id="scenario"><option value="current">Both reporting</option><option value="mixed">One source stale</option><option value="limited">Limited history</option><option value="offline">Both PCs offline</option><option value="off">History off</option><option value="idle">Verified idle</option><option value="empty">No records</option><option value="lost">Connection lost</option></select></label>
-<label><input type="checkbox" id="titles">Show synthetic titles</label>
-<label>Settings as <select id="access"><option>Paired viewer</option><option>Source owner</option><option>Host owner</option></select></label>
-<button id="reset">Reset</button></div>
-<div class="viewport"><div id="app"></div></div>
 <script>
-const $=id=>document.getElementById(id),app=$('app');
-const plans={sync:'Offline sync and conflict handling',carts:'Saved carts and express checkout',media:'Media library uploads'};
-const colors={Planning:'#d1d5de',Building:'#5ce1b0',Reviewing:'#7cb6ff',Waiting:'#f7b96b',Merged:'#e078f4',Queued:'#a7b4c3',Unknown:'#8f9cad',Session:'#b99cff'};
-const fixtures=[
- ['sync/1','Local change log and outbox queue','Cedar','Merged',[['Building',300,236],['Reviewing',236,220]]],
- ['sync/2','Conflict detection on reconnect','Cedar','Reviewing',[['Building',150,26],['Reviewing',26,0]]],
- ['sync/3','Merge rules for records edited and deleted at once','Birch','Waiting',[['Planning',70,58],['Building',58,23],['Waiting',23,0]]],
- ['sync/4','Sync status in the header and per-record badges','Birch','Building',[['Building',44,0]]],
- ['sync/5','Background retry with backoff and battery limits','Cedar','Queued',[['Queued',28,0]]],
- ['carts/1','Cart model and persistence','Birch','Merged',[['Planning',4180,4020],['Building',4020,3840]]],
- ['carts/2','Save for later and restore','Cedar','Merged',[['Building',3070,2720],['Reviewing',2720,2600]]],
- ['carts/3','Express checkout button and sheet','Birch','Merged',[['Building',1700,1460]]],
- ['carts/4','Address and payment prefill','Cedar','Merged',[['Building',330,205],['Reviewing',205,190]]],
- ['carts/5','Saved cart expiry and cleanup','Cedar','Waiting',[['Building',160,48],['Reviewing',48,40],['Waiting',40,0]]],
- ['media/1','Upload endpoint and storage layout','Birch','Merged',[['Building',200,150],['Reviewing',150,140]]],
- ['media/2','Upload limits and quota messages','Cedar','Building',[['Building',66,0]]],
- ['media/3','Video uploads and thumbnails','Birch','Unknown',[]]
+const $=s=>document.querySelector(s), NOW_CLOCK=48, LEAD=.045;
+const PH={plan:{l:'Planning',c:'var(--sky)',p:'25%'},build:{l:'Implementation',c:'var(--mint)',p:'50%'},
+  review:{l:'Review',c:'var(--violet)',p:'75%'},wait:{l:'Waiting',c:'var(--amber)'},merged:{l:'Merged',c:'var(--merged)'},queued:{l:'Not started',c:'var(--dim)'}};
+const PROV={claude:{l:'Claude',g:'✳',c:'var(--amber)'},codex:{l:'Codex',g:'◎',c:'var(--sky)'},gemini:{l:'Gemini',g:'✦',c:'var(--violet)'}};
+const HUES=['#5ce1b0','#7cb6ff','#f7b96b','#b99cff','#f57e8a'];
+const T=(model,prov,role,a,b=0,title)=>({model,prov,role,a,b,title});
+const mergedTitles=['Schema and migration scaffolding','Read path and cache keys','Write path with idempotent retries','Settings surface and defaults','Empty and error states','Audit events and admin view'];
+function mk(n,title,state,segs,tasks,extra={}){return {n,title,state,segs,tasks:tasks||[],...extra}}
+function gen(count,offset){return Array.from({length:count},(_,i)=>{const end=-(150+offset+ (count-1-i)*205),a=end-110;
+  return mk(i+1,mergedTitles[(i+offset/7|0)%mergedTitles.length],'merged',[{p:'build',a,b:end-28},{p:'review',a:end-28,b:end}],[T('Sol','codex','Implementation',a,end-28)],{pr:180+i+offset%9})})}
+const PLANS=[
+ {id:'checkout',title:'Saved carts & express checkout',slices:[...gen(6,0),
+   mk(7,'Wallet tokenization fallback and retry ledger','build',[{p:'build',a:-99,b:0}],[T('Opus 5.5','claude','Implementation',-99)])]},
+ {id:'media',title:'Media library uploads & theme kit',open:true,slices:[...gen(1,35),
+   mk(2,'Content-addressed asset store and upload endpoints','build',[{p:'plan',a:-111,b:-99},{p:'build',a:-99,b:0}],[T('Opus 5.5','claude','Implementation',-99)],
+     {sum:'Saved projects get content-addressed asset storage with authenticated upload, list, fetch and delete routes, strict quota, and reference-in-use enforcement.'}),
+   mk(3,'Theme kit token editor with live preview','review',[{p:'build',a:-64,b:-14},{p:'review',a:-14,b:0}],[T('Sol','codex','Implementation',-64,-14),T('Sonnet 5.5','claude','Review',-14)]),
+   mk(4,'Asset propagation across duplicate and template flows','wait',[{p:'build',a:-50,b:-22},{p:'wait',a:-22,b:0}],[T('Gemini 3','gemini','Implementation',-50,-22)],{blocked:2}),
+   mk(5,'Admin storage telemetry dashboard','queued',[]),mk(6,'Bulk import from archive','queued',[])]},
+ {id:'playtest',title:'Playtest harness & drop animations',slices:[
+   mk(1,'Cascade drop animation timing verifier','build',[{p:'plan',a:-14,b:-10},{p:'build',a:-10,b:0}],[T('Sol','codex','Implementation',-10)]),
+   mk(2,'Recorded playtest replays in CI','build',[{p:'build',a:-9,b:0}],[T('Gemini 3','gemini','Implementation',-9)]),
+   mk(3,'Flake triage report','queued',[])]},
+ {id:'engine',title:'Parallel engine execution and fast-path acceleration',open:true,slices:[
+   mk(1,'Work-stealing scheduler behind a feature flag','merged',[{p:'build',a:-150,b:-52},{p:'review',a:-52,b:-21}],[T('Opus 5.5','claude','Implementation',-150,-52)],{pr:212}),
+   mk(2,'Fast-screened discovery with checkpoint restore','build',[{p:'build',a:-99,b:0}],[T('Opus 5.5','claude','Implementation',-99,0,'Discovery screen and checkpoint restore'),T('Gemini 3','gemini','Tests',-41,0,'Discovery replay tests')]),
+   mk(3,'Optimizer evolution with chunked holdout confirmation','build',[{p:'build',a:-99,b:0}],[T('Opus 5.5','claude','Implementation',-99)]),
+   mk(4,'Bounded compute pool and worker telemetry','plan',[{p:'plan',a:-6,b:0}],[T('Opus 5.5','claude','Planning',-6)])]},
+ {id:'sound',title:'Global sound & studio preferences',slices:[...gen(3,70),
+   mk(4,'Per-device volume profiles and mute persistence','review',[{p:'build',a:-99,b:-31},{p:'review',a:-31,b:0}],[T('Sol','codex','Implementation',-99,-31),T('Opus 5.5','claude','Review',-31)])]}
 ];
-const phases=['Planning','Building','Reviewing','Waiting','Queued','Merged'];
-const ranges={'30m':30,'2h':120,'6h':360,'24h':1440,'72h':4320};
-let view,selected,range,source,plan,merged,flat,mode,opened,rail,from;
-function reset(){view='Timeline';selected='sync/3';range='6h';source='All sources';plan='All plans';merged=true;flat=false;mode='Status';opened=new Set(['sync','sync/3','carts','media']);rail=true;from=0;$('scenario').value='current';$('titles').checked=false;$('access').selectedIndex=0;draw()}
-const pref=(s,v)=>s===v?'true':'false';
-const btn=(label,action,state,cls='')=>`<button class="${cls}" data-act="${action}" ${state===undefined?'':'aria-pressed="'+state+'"'}>${label}</button>`;
-const group=(values,chosen,action)=>`<div class="group">${values.map(v=>btn(v,action+':'+v,pref(chosen,v))).join('')}</div>`;
-const pick=(label,id,values,chosen)=>`<select id="${id}" aria-label="${label}">${values.map(v=>`<option ${v===chosen?'selected':''}>${v}</option>`).join('')}</select>`;
-const titleOf=(key,t)=>$('titles').checked?t:key;
-const clock=(ago,dates=false)=>{const d=new Date(Date.UTC(2026,11,21,14,32)-ago*60000);return (dates||ago>872?d.getUTCDate()+' Dec ':'')+d.toISOString().slice(11,16)};
-const duration=m=>m>=60?Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':''):m+'m';
-const paint=(phase,k)=>mode==='Plan'&&['Planning','Building','Reviewing'].includes(phase)?({sync:'#5ce1b0',carts:'#7cb6ff',media:'#ff9b71'})[k.split('/')[0]]:colors[phase];
-const pattern=p=>p==='Waiting'?'hatched':p==='Queued'?'dashed':p==='Merged'?'diamond':'solid';
-const swatch=p=>`<i class="tl-swatch" data-look="${pattern(p)}" style="--c:${colors[p]}"></i>`;
-const isWork=p=>['Planning','Building','Reviewing'].includes(p);
-let state,rows,live,complete,span,paused,visible,summary;
-const missing=s=>state==='offline'||(state==='mixed'&&s==='Birch');
-const age=s=>missing(s)?(s==='Birch'?17:12):0;
-function data(){
- state=$('scenario').value;span=ranges[range];paused=from>0;
- rows=fixtures.filter(([ref,,s])=>(plan==='All plans'||ref.split('/')[0]===plan)&&(source==='All sources'||source===s)).map(([key,title,s,status,original])=>{
- const last=age(s), stopped=last>0||state==='idle',off=state==='off';
- let parts=original.map(([p,a,b])=>[p,a,b||last||(stopped?8:0)]).filter(([p,a,b])=>a>b&&(!off||!b)&&!(state==='limited'&&s==='Birch'&&a>1440));
- if(state==='empty'){parts=[];status='Unknown'}
- if(stopped&&status!=='Merged')status=state==='idle'?'Recorded':'Last seen';
- if(off&&!parts.length&&status!=='Merged')status='Unknown';
- return {key,title:titleOf(key,title),s,status,parts,plan:key.split('/')[0]}
- });
- live=rows.filter(r=>isWork(r.status));complete=!['mixed','offline','lost'].includes(state)||(state==='mixed'&&source==='Cedar');
- visible=rows.filter(r=>state!=='empty'&&(merged||r.status!=='Merged')&&(r.parts.some(([,a,b])=>a>from&&b<from+span)||(!r.parts.length&&r.status==='Unknown'&&!paused)));
- summary=complete?(live.length?live.length+' running now':'Nothing is running'):live.length?live.length+' verified running':'Current activity unknown';
+PLANS.forEach((p,i)=>{p.hue=HUES[i];p.slices.forEach(s=>{s.plan=p;s.ref=p.id+'/'+s.n})});
+const ADHOC=[[-27,-24],[-12,-11],[-83,-71],[-200,-170],[-410,-380],[-700,-640]];
+const S={range:30,tz:'Local',layout:'By plan',color:'Status',merged:false,sel:'media/2',open:new Set(PLANS.filter(p=>p.open).map(p=>p.id))};
+S.open.add('engine/2');new URLSearchParams(location.hash.slice(1)).forEach((v,k)=>{S[k]=k==='range'?+v:k==='merged'?v==='1':v});
+
+const ws=()=>-S.range, we=()=>S.range*LEAD;
+const x=t=>((Math.max(t,ws())-ws())/(we()-ws())*100);
+const dur=m=>{m=Math.round(m);return m<60?m+'m':m<1440?Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m':Math.floor(m/1440)+'d '+Math.floor(m%1440/60)+'h'};
+function clock(t,day){let a=NOW_CLOCK+t+(S.tz==='UTC'?480:0),d=Math.floor(a/1440);a=((a%1440)+1440)%1440;
+  const s=String(Math.floor(a/60)).padStart(2,'0')+':'+String(Math.round(a%60)).padStart(2,'0');
+  return day?['Thu','Fri','Sat','Sun'][d+2]+' '+s:s}
+const live=s=>s.state!=='merged'&&s.state!=='queued';
+const start=s=>s.segs.length?s.segs[0].a:0, end=s=>s.segs.length?s.segs.at(-1).b:0;
+const visible=p=>p.slices.filter(s=>S.merged||s.state!=='merged');
+function color(seg,s,task){
+  if(seg.p==='wait')return PH.wait.c;
+  if(S.color==='Plan')return s.plan.hue;
+  if(S.color==='Model'){const t=task||s.tasks.find(t=>t.a<=seg.a+.1&&t.b>=seg.b-.1)||s.tasks.at(-1);return t?PROV[t.prov].c:'var(--dim)'}
+  return s.state==='merged'?PH.merged.c:PH[seg.p].c}
+function bar(seg,s,o={}){
+  if(seg.b<=ws())return '';
+  const l=x(seg.a),w=x(seg.b)-l,clip=seg.a<ws(),isLive=seg.b===0&&live(s)&&seg.p!=='wait';
+  const cls=['seg-b',o.cls||'',o.first?'first':'',o.last?'last':'',clip?'clip':'',seg.p==='wait'?'wait':'',isLive?'livehead':'',s.state==='merged'&&S.color==='Status'?'merged':''].join(' ');
+  const lab=o.label&&w>9?`<b>${o.label}</b>`:'';
+  return `<i class="${cls}" style="--x:${l}%;--w:${w}%;--c:${color(seg,s,o.task)};${o.y!=null?'--y:'+o.y+'px':''}">${lab}</i>`}
+function sliceLane(s){
+  if(!s.segs.length)return `<span class="hint r">not started</span>`;
+  if(end(s)<=ws())return `<span class="hint">‹ merged ${dur(-end(s))} ago${s.pr?' · PR #'+s.pr:''}</span>`;
+  let h=s.segs.map((g,i)=>bar(g,s,{first:i===0,last:i===s.segs.length-1,
+    label:i===s.segs.length-1?(s.state==='merged'?'Merged'+(s.pr?' · PR #'+s.pr:''):PH[g.p].l+' · '+dur(g.b-g.a)+(s.blocked?' · on #'+s.blocked:'')):(g.b-g.a>S.range*.12?PH[g.p].l:'')})).join('');
+  if(s.state==='merged')h+=`<i class="capd" style="--x:${x(end(s))}%"></i>`;
+  return h}
+function planLane(p){
+  const act=p.slices.filter(s=>live(s)||(S.merged&&end(s)>ws())).slice(0,6);
+  if(S.open.has(p.id)){const a=Math.min(...act.map(start)),b=Math.max(...act.map(end));
+    return act.length?`<i class="seg-b span" style="--x:${x(a)}%;--w:${x(b)-x(a)}%"></i>`:''}
+  const h=act.length*6-2,top=`calc(50% - ${h/2}px)`;
+  return act.map((s,i)=>s.segs.map(g=>bar(g,s,{cls:'mini'}).replace('--y:undefinedpx','').replace('style="',`style="top:calc(50% - ${h/2-i*6}px);`)).join('')).join('')||`<span class="hint">no activity in this window</span>`}
+function glyph(s){const k=s.state;
+  if(k==='merged')return `<i class="glyph done" style="--c:var(--merged)"></i>`;
+  if(k==='wait')return `<i class="glyph wait" style="--c:var(--amber)"></i>`;
+  if(k==='queued')return `<i class="glyph" style="--c:var(--dim)"></i>`;
+  return `<i class="glyph" style="--c:${PH[k].c};--p:${PH[k].p}"></i>`}
+const stateWord=s=>s.state==='wait'?'Waiting on #'+s.blocked:s.state==='build'?'In progress':s.state==='plan'?'Planning':s.state==='review'?'In review':PH[s.state].l;
+const chev=(id,open,has)=>`<button class="chev ${has?'':'none'}" data-x="${id}" aria-expanded="${open}" aria-label="${open?'Collapse':'Expand'}"><svg viewBox="0 0 10 10"><path d="M3.5 1.5 7 5 3.5 8.5"/></svg></button>`;
+const prov=t=>`<span class="prov" style="--pc:${PROV[t.prov].c}">${PROV[t.prov].g}</span>`;
+function sliceRow(s,d,flat){
+  const multi=s.tasks.filter(t=>t.b===0||s.state==='merged').length>1||s.tasks.some(t=>t.title), open=S.open.has(s.ref), cur=s.tasks.at(-1);
+  let h=`<div class="grid row" role="button" tabindex="0" data-sel="${s.ref}" aria-pressed="${S.sel===s.ref}">
+    <div class="meta" style="--d:${d}">${chev(s.ref,open,multi)}${glyph(s)}<div class="txt"><span class="title">${s.title}</span>
+      <span class="line2"><span class="ref">${flat?s.ref:'#'+s.n}</span>${flat?'':''}${multi?`· ${s.tasks.length} tasks`:cur?`· ${prov(cur)} ${cur.model} · ${cur.role}`:'· not started'}</span></div></div>
+    <div class="lane">${sliceLane(s)}</div>
+    <div class="stat"><span class="s" style="--c:${PH[s.state].c}">${stateWord(s)}</span><span class="e">${s.segs.length?(s.state==='merged'?dur(-end(s))+' ago':dur(-start(s))):'—'}</span></div></div>`;
+  if(multi&&open)h+=s.tasks.map(t=>`<div class="grid row task" role="button" tabindex="0" data-sel="${s.ref}">
+    <div class="meta" style="--d:${d+1}">${chev('',false,false)}<div class="txt"><span class="title">${prov(t)} ${t.title||t.role} <span style="color:var(--dim)">· ${t.model} · ${t.role}</span></span></div></div>
+    <div class="lane">${bar({p:s.segs.at(-1).p,a:t.a,b:t.b},s,{cls:'thin',first:1,last:1,task:t})}</div>
+    <div class="stat"><span class="e">${dur(t.b-t.a)}</span></div></div>`).join('');
+  return h}
+function pips(p){return `<div class="pips">${p.slices.map(s=>`<i class="${s.state==='queued'?'q':s.state==='wait'?'w':''}" style="--c:${s.state==='queued'?'transparent':PH[s.state].c}" title="#${s.n} ${PH[s.state].l}"></i>`).join('')}</div>`}
+function render(){
+  // toolbar state
+  seg('#range',['30m','2h','6h','24h','All'],{30:'30m',120:'2h',360:'6h',1440:'24h',1560:'All'}[S.range],v=>S.range={'30m':30,'2h':120,'6h':360,'24h':1440,All:1560}[v]);
+  seg('#tz',['Local','UTC'],S.tz,v=>S.tz=v); seg('#layout',['By plan','Flat'],S.layout,v=>S.layout=v); seg('#color',['Status','Model','Plan'],S.color,v=>S.color=v);
+  $('#merged').setAttribute('aria-pressed',S.merged);
+  const big=S.range>=1440; $('#winText').textContent=clock(ws(),big)+' – '+clock(0,big)+(big?'':' · Sat Dec 19');
+  const L=S.color==='Status'?[['plan'],['build'],['review']].map(([k])=>`<span><i class="sw" style="--c:${PH[k].c}"></i>${PH[k].l}</span>`).join('')
+    :S.color==='Model'?Object.values(PROV).map(p=>`<span><i class="sw" style="--c:${p.c}"></i>${p.g} ${p.l}</span>`).join('')
+    :PLANS.map(p=>`<span><i class="sw" style="--c:${p.hue}"></i>${p.title.split(/ [&:]| and /)[0]}</span>`).join('');
+  $('#legend').innerHTML=L+`<span><i class="sw hatch"></i>Waiting</span><span><i class="sw dia" style="--c:var(--merged)"></i>Merged</span><span><i class="sw livehead"></i>Running now</span>`;
+  // ticks + grid
+  const step={30:5,120:15,360:60,1440:180,1560:240}[S.range]; let ticks=[];
+  for(let t=Math.ceil((NOW_CLOCK+ws())/step)*step-NOW_CLOCK;t<-step*.45;t+=step)ticks.push(t);
+  const merges=PLANS.flatMap(p=>p.slices).filter(s=>s.state==='merged'&&end(s)>ws());
+  $('#ticks').innerHTML=ticks.map((t,i)=>`<span style="--x:${x(t)}%">${clock(t,big&&i%2===0)}</span>`).join('')
+    +merges.map(s=>`<span class="ms" style="--x:${x(end(s))}%" title="${s.ref} merged ${clock(end(s))}"></span>`).join('')
+    +`<span class="nowpill" style="--x:${x(0)}%">${clock(0)}</span>`;
+  // concurrency
+  const tasks=[...PLANS.flatMap(p=>p.slices.flatMap(s=>s.tasks)),...ADHOC.map(([a,b])=>({a,b}))],N=120,cnt=[];
+  for(let i=0;i<=N;i++){const t=ws()+(-ws())*i/N;cnt.push(tasks.filter(k=>k.a<=t&&(k.b>t||(k.b===0&&t===0))).length)}
+  const pk=Math.max(...cnt),top=Math.max(pk,4)+.6,Y=v=>44-v/top*44,X=i=>x(ws()+(-ws())*i/N);
+  let d=`M${X(0)} ${Y(cnt[0])}`;cnt.forEach((v,i)=>{if(i)d+=` H${X(i)} V${Y(v)}`});
+  $('#spark').innerHTML=`<svg viewBox="0 0 100 44" preserveAspectRatio="none"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cb6ff" stop-opacity=".34"/><stop offset="1" stop-color="#7cb6ff" stop-opacity=".02"/></linearGradient></defs>
+    ${[2,4,6,8].filter(v=>v<top).map(v=>`<line class="lvl" x1="0" x2="100" y1="${Y(v)}" y2="${Y(v)}"/>`).join('')}
+    <path class="area" d="${d} V44 H${X(0)} Z"/><path class="line" d="${d}"/></svg>`;
+  $('#nowCount').textContent=cnt.at(-1); $('#peak').textContent='peak '+pk+' in window';
+  // rows
+  const layer=`<div class="grid layer"><div class="col" style="--now:${x(0)}%">${ticks.map(t=>`<i style="--x:${x(t)}%"></i>`).join('')}<i class="future"></i><i class="nowline"></i><i class="cross" id="cross"><b></b></i></div></div>`;
+  let h='';
+  if(S.layout==='Flat'){
+    h='<div class="group">'+PLANS.flatMap(visible).filter(s=>s.segs.length).sort((a,b)=>end(b)-end(a)||start(b)-start(a)).map(s=>sliceRow(s,0,true)).join('')+'</div>';
+    $('#workLbl').textContent=PLANS.flatMap(visible).filter(s=>s.segs.length).length+' slices';
+  }else{
+    h=PLANS.map(p=>{const open=S.open.has(p.id),v=visible(p),act=p.slices.filter(live).length,done=p.slices.filter(s=>s.state==='merged').length;
+      return `<div class="group"><div class="grid row plan" role="button" tabindex="0" data-sel="${p.id}" aria-pressed="${S.sel===p.id}">
+        <div class="meta">${chev(p.id,open,true)}<div class="txt"><span class="title">${p.title}</span><span class="line2">${act} active · ${p.slices.length} slices</span></div></div>
+        <div class="lane">${planLane(p)}</div>
+        <div class="stat">${pips(p)}<span class="e">${done}/${p.slices.length} merged</span></div></div>
+        ${open?v.map(s=>sliceRow(s,1)).join(''):''}</div>`}).join('')
+     +`<div class="group adhoc"><div class="grid row plan" role="button" tabindex="0" data-sel="adhoc" aria-pressed="${S.sel==='adhoc'}">
+        <div class="meta">${chev('adhoc',false,true)}<div class="txt"><span class="title">Ad-hoc sessions</span><span class="line2">37 sessions · 2 unlinked</span></div></div>
+        <div class="lane">${ADHOC.filter(([a,b])=>b>ws()).map(([a,b])=>`<i class="blip" style="--x:${x(a)}%;--w:${x(b)-x(a)}%"></i>`).join('')}</div>
+        <div class="stat"><span class="s" style="--c:var(--dim)">Idle</span><span class="e">last ${dur(11)} ago</span></div></div></div>`;
+    $('#workLbl').textContent=PLANS.length+' plans';
+  }
+  const R=PLANS.flatMap(p=>p.slices.filter(live).flatMap(s=>s.tasks.filter(t=>t.b===0).map(t=>({t,s}))));
+  $('#runCount').textContent=R.length;
+  $('#runList').innerHTML='<span class="lbl">Running now</span>'+R.map(({t,s})=>`<div class="trow" data-sel="${s.ref}" role="button" tabindex="0">${prov(t)}<span>${t.title||s.title}</span><span>${dur(-t.a)}</span></div>`).join('');
+  $('#conn').innerHTML=S.down?`<summary class="conn down"><i></i>Paused · server stopped</summary><div class="panel"><span class="lbl">Connection</span><span>The dashboard server is not running, so this page stopped refreshing. Everything shown is from <b style="color:var(--ink)">00:41</b>.</span><button class="pbtn">Retry now</button><span style="color:var(--dim);font-size:11px">Coverage was partial: 2 of 3 sources reporting.</span></div>`
+    :`<summary class="conn"><i></i>Live</summary><div class="panel"><span class="lbl">Connection</span><span>Updated 00:48:02. Full coverage: 3 of 3 sources reporting.</span><div style="display:flex;align-items:center;gap:8px">Refresh every <div class="seg sm"><button>15s</button><button aria-pressed="true">60s</button><button>5m</button></div></div></div>`;
+  $('#merged small').textContent=PLANS.flatMap(p=>p.slices).filter(s=>s.state==='merged').length;
+  const lv=$('.live');lv.lastChild.textContent=S.down?'Paused':'Live';lv.style.opacity=S.down?.5:1;lv.style.filter=S.down?'grayscale(1)':'';
+  $('#rows').innerHTML=layer+h; inspector();
 }
-function header(){
- const nav=['Timeline','Running','Settings'].map(x=>btn(x,'view:'+x,pref(view,x))).join('');
- const caption=state==='lost'?'Reconnecting · Waiting for verified access':state==='empty'?'No recorded activity in the selected period':state==='off'?'Timeline history is off for this viewer':state==='limited'&&source!=='Cedar'?'Birch · Earlier records omitted before 20 Dec 14:32':state==='offline'?'Both PCs offline · Showing recorded work only':state==='mixed'&&source!=='Cedar'?'Partial coverage · Birch last reported 17m ago':source==='All sources'?'Cedar and Birch reporting':source+' reporting';
- return `<div class="bar"><div class="line"><svg aria-hidden="true" viewBox="0 0 512 512"><path d="M100 206V306a138 138 0 0 0 276 0V228" fill="none" stroke="currentColor" stroke-width="58" stroke-linecap="round"/><circle fill="#f7b96b" cx="376" cy="100" r="59"/></svg><strong>Upshot</strong></div>${state==='lost'?'':'<span class="wide sub">/</span><b class="wide">Atlas</b>'}<nav class="links wide"><span>Plans</span><span>List</span><span>Board</span><span>Graph</span>${nav}</nav><span class="push sub wide">Needs you　 Quota　 Insights</span><span class="line ${state==='lost'?'warning':'on'}">● <span class="wide">${state==='lost'?'Offline':'Connected'}</span></span></div>
- <div class="header"><div class="heading"><h1>${view}</h1>${view==='Settings'||state==='lost'?'':`<span class="sub">Atlas</span><span class="push wide"></span>${pick('Plan','plans',['All plans','sync','carts','media'],plan)}${pick('Reporting source','source',['All sources','Cedar','Birch'],source)}`}</div>
- <div class="status"><span class="${['current','idle'].includes(state)?'':'warning'}">${caption}</span>${view==='Settings'||state==='lost'?'':btn('Retriever module ›','view:Settings')}</div></div>
-`;
-}
-function lanes(r,parts,level){
- return parts.map(([p,a,b],i)=>{
- if(a<=from||b>=from+span)return '';
- const width=(Math.min(a,from+span)-Math.max(b,from))/span;
- const word=p==='Waiting'?(r.key==='sync/3'?'Approval':'CI'):p;
- return `<i class="tl-bar tl-${pattern(p)} ${level==='task'?'tl-thin':''}" style="--a:${-a};--b:${-b};--c:${paint(p,r.key)};font-style:normal" data-ends="${i===0?'first':''} ${i===parts.length-1?'last':''}" ${b===0&&!paused&&isWork(p)?'data-cap=""':''} ${a>span+from?'data-cut="start"':''}>${width>.19&&level==='slice'?'<b>'+word+'</b>':''}</i>`
- }).join('');
-}
-function row(r,level='slice',parts=r.parts){
- const name=r.key,sub=level==='plan'?r.sub:level==='slice'?('#'+name.split('/')[1]+' · '+r.s+' · '+parts.filter(([p])=>isWork(p)).length+' tasks'):r.s;
- const can=level==='plan'||(level==='slice'&&parts.some(([p])=>isWork(p))&&!flat);
- const end=level==='plan'?r.end:`<b style="color:${colors[r.status]||'#a7b4c3'}">${r.status}</b>${parts.length?'<small>'+duration(parts.reduce((n,[,a,b])=>n+a-b,0))+'</small>':''}`;
- const fold=can?`<button aria-label="Toggle ${name}" class="tl-chevron" aria-expanded="${opened.has(name)}" data-act="open:${name}">${opened.has(name)?'⌄':'›'}</button>`:'<span class="stub"></span>';
- return `<div class="tl-grid tl-row" data-look="${level}" data-selected="${selected===name}"><div class="name">${fold}<div><button class="tl-select" data-act="select:${name}" aria-label="${r.title} · ${r.status}">${r.title}</button>${level==='task'?'':'<div class="meta">'+sub+'</div>'}</div></div><div class="tl-lane">${level==='plan'?r.mini:lanes(r,parts,level)}</div>${'<div class="end">'+end+'</div>'}</div>`
-}
-function chartRows(){
- return Object.keys(plans).map(k=>{
- const block=visible.filter(r=>r.plan===k);if(!block.length)return '';
- const members=rows.filter(r=>r.plan===k),total=members.filter(r=>r.status==='Merged').length;
- const pips=members.map(r=>`<i class="tl-pip" style="--c:${colors[r.status]||'#8f9cad'}" data-stage="${({Merged:'merged',Building:'implementation',Reviewing:'review',Waiting:'waiting',Queued:'queued'})[r.status]||'unknown'}"></i>`).join('');
- const bar=block.map((r,i)=>`<div style="position:absolute;inset:0;transform:translateY(${(i-(block.length-1)/2)*6}px)">${lanes(r,r.parts,'task')}</div>`).join('');
- const header=row({key:k,title:titleOf(k,plans[k]),parts:[],sub:source==='All sources'?members.filter(r=>isWork(r.status)).length+' verified running · '+members.filter(r=>r.status==='Waiting').length+' waiting':'Filtered · '+source,end:'<div class="pips">'+pips+'</div>'+(source==='All sources'?total+'/'+members.length+' merged':'Filtered'),mini:bar,status:'Plan'},'plan');
- return (flat?'':header)+(!flat&&!opened.has(k)?'':block.map(r=>row(r)+(opened.has(r.key)&&!flat?r.parts.filter(([p])=>isWork(p)).map(([p,a,b])=>row({...r,key:r.key+'-'+p,title:p+' · '+r.s,status:b?'Recorded':p},'task',[[p,a,b]])).join(''):'')).join(''))
- }).join('')
-}
-function spark(){
- const segments=rows.flatMap(r=>r.parts.filter(([p])=>isWork(p)));
- const times=[0,span,...segments.flatMap(([,a,b])=>[span+from-a,span+from-b]).filter(t=>t>0&&t<span)].sort((a,b)=>a-b);
- let last=0,peak=0,d='M0 40';
- for(const t of times){const n=segments.filter(([,a,b])=>span+from-t<=a&&span+from-t>b).length;peak=Math.max(peak,n);d+=' H'+t+' V'+(40-8*n);last=n}
- return `<div class="tl-grid navrow"><div class="line"><b class="${complete?'on':'warning'}">${summary}</b></div><svg class="spark" role="img" aria-label="Observed concurrency, peak ${peak}" viewBox="0 0 ${span} 42" preserveAspectRatio="none"><path class="tl-area" d="${d} V40 Z"/><path class="tl-line" d="${d}"/></svg><b class="end wide" style="color:#7cb6ff">Observed peak ${peak}</b></div>`
-}
+function seg(sel,opts,cur,set){const el=$(sel);el.innerHTML=opts.map(o=>`<button aria-pressed="${o===cur}">${o}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(b){set(b.textContent);render()}}}
 function inspector(){
- const key=selected?.split('-')[0],r=visible.find(x=>x.key===key),close=btn('×','close',undefined,'close').replace('<button ','<button aria-label="Close inspector" ');
- if(!r)return `<aside class="tl-rail"><div class="detail"><b class="label">Overview</b>${close}</div><h2>${plans[key]?titleOf(key,plans[key]):'Atlas'}</h2><p class="sub">${summary}</p><div class="cut"></div><h3>Recorded work</h3><p>Choose a slice or task to inspect its phases and reporting source.</p>${btn('View running work','view:Running',undefined,'chip')}</aside>`;
- const task=selected.split('-')[1],parts=r.parts.filter(([p])=>!task||task===p);
- const phaseList=parts.map(([p,a,b])=>`<div class="line">${swatch(p)}<span>${p}</span><time>${clock(a)} – ${b?clock(b):'now'}</time><b>${duration(a-b)}</b></div>`).join('');
- return `<aside class="tl-rail"><div class="detail"><b class="label">${task?'Task':'Slice'} · Atlas / ${r.key}</b>${close}</div><h2>${task||r.title}</h2><p class="sub">${titleOf(r.plan,plans[r.plan])}</p>
- <div class="line"><b style="color:${colors[r.status]||'#a7b4c3'}">${task?(parts[0]?.[2]?'Recorded':task):r.status}</b><small>· ${r.s}</small></div>
- ${!task&&r.status==='Waiting'?`<div class="note"><b>Waiting for ${r.key==='sync/3'?'approval':'CI'}</b><p>Reported at ${clock(parts.at(-1)[1])}. Check the source PC for details.</p></div>`:''}
- <section><b class="label">Phases</b><div class="phases">${parts.length?'<div class="tl-parts">'+parts.map(([p,a,b])=>`<i style="--c:${colors[p]};flex-grow:${a-b}" data-look="${pattern(p)}"></i>`).join('')+'</div>'+phaseList:'No timed records in this view.'}</div></section>
- <section><b class="label">Evidence</b><dl class="facts"><div><dt>Reporting source</dt><dd>${r.s}</dd></div><div><dt>Source read</dt><dd>${clock(age(r.s))}</dd></div><div><dt>History</dt><dd>${state==='off'?'Off':state==='limited'&&r.s==='Birch'?'Limited':'Up to 72h'}</dd></div></dl></section>
- ${!task&&parts.some(([p])=>isWork(p))?'<section><b class="label">Tasks</b>'+parts.filter(([p])=>isWork(p)).map(([p,a,b])=>btn(p+' · '+duration(a-b)+'　›','select:'+r.key+'-'+p,undefined,'chip')).join('')+'</section>':''}
- <div class="cut"></div><small>Read-only · Notes and dependencies stay on the source PC.</small></aside>`
+  const p=PLANS.find(p=>p.id===S.sel), s=PLANS.flatMap(p=>p.slices).find(s=>s.ref===S.sel), el=$('#insp');
+  if(s){const tot=s.segs.reduce((n,g)=>n+g.b-g.a,0),cur=s.tasks.at(-1);
+    el.innerHTML=`<div class="crumb"><span>${s.plan.title}</span>›<span class="ref">#${s.n}</span><button class="icon first" data-pin aria-pressed="true" title="Pinned: stays open while you browse. Click to let it follow hover." aria-label="Pin"><svg viewBox="0 0 14 14"><path d="M5 1.5h4l-.6 4 2.1 2.2H3.5l2.1-2.2zM7 7.7v4.8"/></svg></button><button class="icon" data-close title="Close" aria-label="Close"><svg viewBox="0 0 14 14"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div>
+    <h3>${s.title}</h3>
+    <div class="state" style="--c:${PH[s.state].c}">${glyph(s)}${stateWord(s)}<small>${s.segs.length?'· '+dur(tot)+' total':''}</small></div>
+    ${s.sum?`<p class="sum">${s.sum}</p>`:''}
+    ${s.segs.length?`<div class="phases"><div class="pbar">${s.segs.map(g=>`<i class="${g.p==='wait'?'wait':''}" style="--f:${g.b-g.a};--c:${PH[g.p].c}"></i>`).join('')}</div>
+      ${s.segs.map(g=>`<div class="prow"><i class="sw ${g.p==='wait'?'hatch':''}" style="--c:${PH[g.p].c}"></i><span>${PH[g.p].l}</span><span style="color:var(--dim);font-size:11px">${clock(g.a)} → ${g.b===0&&live(s)?'now':clock(g.b)}</span><span>${dur(g.b-g.a)}</span></div>`).join('')}</div>`:''}
+    <dl class="facts"><dt>Started</dt><dd>${s.segs.length?'Dec 18, '+clock(start(s)):'—'}</dd><dt>Model</dt><dd>${cur?cur.model:'—'}</dd>
+      <dt>Branch</dt><dd>${s.plan.id}-${s.n}</dd><dt>Pull request</dt><dd>${s.pr?'#'+s.pr+' merged':'not opened'}</dd></dl>
+    ${s.tasks.length?`<div class="sect"><span class="lbl">Tasks · ${s.tasks.length}</span>${s.tasks.map(t=>`<div class="trow">${prov(t)}<span>${t.title||t.role} · ${t.model}</span><span>${dur(t.b-t.a)}</span></div>`).join('')}</div>`:''}
+    <div class="cta"><button>Open slice in List →</button><button class="ghost" title="Copy slice reference">${s.ref}</button></div>`}
+  else if(p){el.innerHTML=`<div class="crumb"><span>Plan</span><button class="icon first" data-pin aria-pressed="true" title="Pinned: stays open while you browse. Click to let it follow hover." aria-label="Pin"><svg viewBox="0 0 14 14"><path d="M5 1.5h4l-.6 4 2.1 2.2H3.5l2.1-2.2zM7 7.7v4.8"/></svg></button><button class="icon" data-close title="Close" aria-label="Close"><svg viewBox="0 0 14 14"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div><h3>${p.title}</h3>
+    <div class="phases">${pips(p).replace('flex-end','flex-start')}<div class="prow"><span>${p.slices.filter(s=>s.state==='merged').length} of ${p.slices.length} slices merged</span><span>${p.slices.filter(live).length} active</span></div></div>
+    <div class="sect"><span class="lbl">Slices</span>${p.slices.map(s=>`<div class="trow">${glyph(s)}<span>#${s.n} ${s.title}</span><span>${PH[s.state].l}</span></div>`).join('')}</div>
+    <div class="cta"><button>Open plan in List →</button></div>`}
+  else if(S.sel==='adhoc')el.innerHTML=`<div class="crumb"><span>Ad-hoc sessions</span><button class="icon first" data-close title="Close" aria-label="Close"><svg viewBox="0 0 14 14"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button></div><h3>37 sessions outside any plan</h3><p class="sum">Two are not linked to a project. None is running now.</p>`;
+  else{const A=PLANS.flatMap(p=>p.slices),n=k=>A.filter(s=>s.state===k).length,row=(s,r)=>`<div class="trow" data-sel="${s.ref}" role="button" tabindex="0">${glyph(s)}<span>${s.title}</span><span>${r}</span></div>`;
+    el.innerHTML=`<div class="crumb"><span>Atlas · overview</span></div><h3>Right now</h3>
+    <div class="kpis"><div style="--c:var(--mint)"><b>${$('#runCount').textContent}</b>running</div><div style="--c:var(--amber)"><b>${n('wait')}</b>waiting</div><div style="--c:var(--violet)"><b>${n('review')}</b>in review</div><div style="--c:var(--merged)"><b>${n('merged')}</b>merged</div></div>
+    <div class="sect"><span class="lbl">Needs attention</span>${A.filter(s=>s.state==='wait').map(s=>row(s,'blocked '+dur(-s.segs.at(-1).a))).join('')}${A.filter(s=>s.state==='review').map(s=>row(s,'review '+dur(-s.segs.at(-1).a))).join('')}</div>
+    <div class="sect"><span class="lbl">Recent merges</span>${A.filter(s=>s.state==='merged').sort((a,b)=>end(b)-end(a)).slice(0,3).map(s=>row(s,dur(-end(s))+' ago')).join('')}</div>
+    <p class="sum">Select any row to inspect it.</p>`}
 }
-function timeline(){
- let ticks='',lines='';const n=span===4320?3:6;
- for(let i=0;i<n;i++){const v=from+span*(1-i/n),pos=i*100/n;
- ticks+=`<span class="tl-tick" style="left:${pos}%;${i?'':'transform:translateY(-50%)'}">${span>360?(v>872?(span===4320?clock(v).slice(0,6):clock(v).slice(-5)):clock(v)):clock(v)}</span>`;
- lines+=`<i class="tl-grid-line" style="left:${pos}%"></i>`}
- const head=`<div class="tl-head"><div class="tool">${group(Object.keys(ranges),range,'range')}<div class="wide line">${btn('‹','earlier')}<time>${clock(from+span)} – ${clock(from)}</time>${btn('›','later')}${btn(paused?'Follow Now':'● Live','now',!paused,'chip')}</div><div class="tools"><div class="wide">${group(['By plan','Flat'],flat?'Flat':'By plan','layout')}</div>${btn('◆ Merged', 'merged',merged,'chip')}${btn('Inspector','rail',rail,'chip')}</div></div>
- <div class="legend"><span class="wide label">Color</span>${group(['Status','Plan'],mode,'color')}${(mode==='Status'?phases:['Waiting','Queued','Merged']).map(p=>`<span>${swatch(p)}${p}</span>`).join('')}</div>
- ${spark()}<div class="tl-grid tl-axis"><b class="label wide">Work</b><div class="tl-lane">${ticks}<b class="tl-now-mark">${paused?clock(from):'Now'}</b></div><b class="label end wide">Status</b></div></div>`;
- const body=chartRows();
- return `<div class="tl ${rail?'tl-beside':''}" style="--from:${-from-span};--span:${span};--now:0;--data:0"><section class="box" aria-label="Timeline">${head}<div style="position:relative"><div class="tl-layer tl-grid"><div class="tl-layer-column">${lines}${paused?'':'<i class="tl-now-line"></i>'}</div></div>${body||'<p class="no">No recorded work matches these filters and range.</p>'}</div></section>${rail?inspector():''}</div>`
-}
-function settings(){
- const owner=$('access').selectedIndex,history=state==='off'?'Off':state==='limited'?'Limited · up to 72 hours':'Up to 72 hours';
- return `<div class="list settings"><nav class="box pad side"><b class="label">Settings</b>${owner===1?'<span>General</span><span>Routing</span><span>Learning</span><span>Providers</span><span>Startup</span>':''}${owner?'<span>Devices</span>':''}<b class="on">Machines</b></nav><section class="box pad"><h2>Machines</h2><p class="sub">Retriever module · ${$('access').value}</p><div class="block"><h3>Atlas · Reporting sources</h3>${['Cedar','Birch'].map(s=>`<div class="tile"><div class="line"><b>${s}</b><b class="push ${missing(s)?'warning':'on'}">${missing(s)?'Last report '+age(s)+'m ago':'Reporting'}</b></div><dl class="facts"><div><dt>Last read</dt><dd>${clock(age(s))}</dd></div><div><dt>Timeline history</dt><dd>${s==='Cedar'&&state==='limited'?'Up to 72 hours':history}</dd></div></dl></div>`).join('')}</div>
- <div class="block"><h3>${owner?'Timeline history · Atlas':'Sharing on this device'}</h3><p class="sub">${owner?'Share up to 72 hours of existing and newly recorded roles, references, states and times. Copies stay in memory. An offline peer may retain them until reconnection or expiry.':'This session can read approved work. A machine owner manages pairing and sharing.'}</p>
- ${owner?`<div class="tile"><b>${owner===1?'Source confirmation':'Viewer selection'}</b><p>Atlas · Cedar → Studio · Review browser</p><p class="sub">${owner===1?'Confirm this audience on the source PC.':'Select paired browsers over the verified owner connection.'}</p><p class="warning">Simulated owner session · No changes available</p></div>`:''}</div><div class="block">${btn('Back to Timeline','view:Timeline',undefined,'chip')}</div></section></div>`
-}
-function running(){
- const task=r=>`<div class="tile"><div class="line"><b>${r.title}</b><b class="push" style="color:${colors[r.status]}">${r.status}</b></div><p class="sub">${r.key} · ${r.s} · Since ${clock(r.parts.at(-1)[1])}</p></div>`;
- const waits=rows.filter(r=>r.status==='Waiting');
- return `<div class="list"><section class="box pad"><h2>${summary}</h2>${live.map(task).join('')}${waits.length?'<h3 class="block">Explicit waits</h3>'+waits.map(task).join(''):''}<div class="block">${btn('Open Timeline','view:Timeline',undefined,'chip')}</div></section></div>`
-}
-function draw(){
- data();
- app.innerHTML=header()+(state==='lost'?'<p class="no">Reconnect to verify access. Work and source details are hidden.</p>':view==='Timeline'?timeline():view==='Running'?running():settings());
-}
+$('#rows').addEventListener('click',e=>{
+  const c=e.target.closest('.chev');
+  if(c&&c.dataset.x){S.open.has(c.dataset.x)?S.open.delete(c.dataset.x):S.open.add(c.dataset.x);return render()}
+  const r=e.target.closest('[data-sel]');if(r){S.sel=r.dataset.sel;render()}});
+$('#rows').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.row')){e.preventDefault();e.target.click()}});
+$('#rows').addEventListener('mousemove',e=>{const col=$('.layer .col'),cr=$('#cross');if(!col)return;const r=col.getBoundingClientRect(),f=(e.clientX-r.left)/r.width;
+  if(f<0||f>1){cr.style.display='none';return}const t=ws()+f*(we()-ws());cr.style.display='block';cr.style.left=f*100+'%';cr.firstChild.textContent=t>0?'+'+dur(t):clock(t)});
+$('#rows').addEventListener('mouseleave',()=>{const c=$('#cross');if(c)c.style.display='none'});
+$('#connT').onchange=e=>{S.down=e.target.selectedIndex===1;render();$('#conn').open=S.down};
+$('#rail').onclick=e=>{const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);$('.body').classList.toggle('norail',!on)};
 document.addEventListener('click',e=>{
- const button=e.target.closest('[data-act]');if(!button)return;
- const [action,value]=button.dataset.act.split(':'),last=selected;
- switch(action){
- case 'view':view=value;break;
- case 'range':range=value;from=0;break;
- case 'open':opened.has(value)?opened.delete(value):opened.add(value);break;
- case 'select':selected=value;rail=true;break;
- case 'close':selected=null;break;
- case 'rail':rail=!rail;break;
- case 'layout':flat=value==='Flat';break;
- case 'color':mode=value;break;
- case 'merged':merged=!merged;break;
- case 'earlier':from=Math.min(4320-span,from+span/2);break;
- case 'later':from=Math.max(0,from-span/2);break;
- case 'now':from=0;break;
- }
- draw();
- {const keep=action==='close'?'select:'+last:button.dataset.act;app.querySelector('[data-act="'+keep+'"]')?.focus({preventScroll:true})}
-});
-document.addEventListener('change',e=>{
- if(e.target.id==='plans')plan=e.target.value;
- if(e.target.id==='source')source=e.target.value;
- if(e.target.id==='access')view='Settings';
- if(e.target.id==='scenario'){if(e.target.value==='lost')selected=null}
- const id=e.target.id;draw();$(id)?.focus({preventScroll:true})
-});
-$('reset').onclick=reset;reset();
-</script></body></html>
+  const c=e.target.closest('[data-close]'),p=e.target.closest('[data-pin]'),r=e.target.closest('.insp [data-sel],.panel [data-sel]');
+  if(c){S.sel=null;render()}else if(p){p.setAttribute('aria-pressed',p.getAttribute('aria-pressed')!=='true')}
+  else if(r){S.sel=r.dataset.sel;S.open.add(r.dataset.sel.split('/')[0]);document.querySelectorAll('.pop[open]').forEach(d=>d.open=false);render()}
+  document.querySelectorAll('.pop[open]').forEach(d=>{if(!d.contains(e.target))d.open=false})});
+$('#merged').onclick=()=>{S.merged=!S.merged;render()};
+$('#expAll').onclick=()=>{PLANS.forEach(p=>{S.open.add(p.id);p.slices.forEach(s=>S.open.add(s.ref))});render()};
+$('#colAll').onclick=()=>{S.open.clear();render()};
+render();
+</script>
+</body>
+</html>

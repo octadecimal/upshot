@@ -18,7 +18,7 @@ of recorded work on Timeline and check sharing in Settings.
    label for the receiver service and its sharing controls. Integrate it
    into the existing views and Settings. Keep existing protocol terms,
    commands and URLs (user, Dec 21, 2026).
-2. Dashboard is for desktop. Use the original desktop screenshot as the
+2. Dashboard is for desktop. Use the original interactive desktop study as the
    acceptance target for the private host's Timeline hierarchy, phase bars,
    progress, concurrency, controls and inspector. Keep existing routes
    reachable at narrower widths without a redesign (user, Dec 21, 2026).
@@ -39,6 +39,12 @@ of recorded work on Timeline and check sharing in Settings.
 6. Restore Companion's mobile presentation from the original phone mockup.
    Retriever serves both experiences from the VPS. Companion retains its
    independent shortcut, read-only access and feeds (user, Dec 21, 2026).
+
+7. Include readable plan and slice titles as an opt-in under Timeline
+   history for approved viewers. The private-network rollout prioritizes
+   the working Dashboard and Companion. Reuse the existing access and
+   sharing flow and record unrelated hardening separately
+   (user, Dec 21, 2026).
 
 ## Why
 
@@ -77,11 +83,11 @@ Resolve available data and allowed actions at their existing boundaries.
 Keep the backend listener, authenticated sessions and server checks distinct.
 No new module framework, listener, landing page or version downgrade.
 
-The approved desktop study `one-dashboard` R2 (Dec 21, 2026) uses
-synthetic Atlas data at 14:32 and defaults to the key-only disclosure.
-The demo-title switch permits comparison with the desktop reference.
-The Settings role selector is a study control only. The authenticated
-session determines the actual role.
+Use the original desktop Timeline study for the Dashboard shell and chart,
+and the original phone study (Direction A) for Companion. The approved
+R2 study shows the Retriever status, Settings roles and history states.
+Reuse the existing Dashboard header and toolbar, with status within their
+existing space. The session determines the actual Settings role.
 
 | Module and current difference | Shared presentation and limit |
 | --- | --- |
@@ -142,16 +148,19 @@ old permission.
   verified timestamps and bounded coverage information. Derive source labels
   from the approved binding. Attribute execution only with verified evidence.
   Resolve identities before emitting viewer-safe keys. Never group by label.
-- Keep titles, task prose, notes, questions, prompts, transcripts, model and
+- Keep task prose, notes, questions, prompts, transcripts, model and
   account identifiers, paths, branches, Git history, dependency text and raw
-  IDs out of this feed. Use plan keys, slice IDs and role labels. Current
+  IDs out of this feed. Use plan keys, slice IDs and role labels as fallbacks. Current
   summary states can supply progress, never a merge time. Omit unsupported
   Model coloring, milestone pins and inspector facts. Keep actual question
   text under the question permission. No remote actions.
-- The design reference uses synthetic titles from `app/demo/phone-plans.ts`.
-  To enable comparable names later would require separately approved,
-  bounded plan and slice titles from the selected summary source. The
-  proposed build works with keys and needs no title permission.
+- Offer **Include plan and slice titles** within the existing Timeline
+  history sharing review. It starts off. When enabled, publish bounded
+  plain-text titles for exact, validated plan and slice keys from the
+  source project. Labels used to display work never determine its
+  identity. Show keys when titles are off or unavailable. Changing the
+  option uses the same audience confirmation and invalidation path as
+  other history scope changes. Disabling it clears shared title metadata.
 
 ### Evidence and limits
 
@@ -202,6 +211,7 @@ rows, 24,362 for 81 and 24,655 for 82 including the proposed envelope.
 The 72-row ciphertext was 28,988 characters. These are illustrative sizes.
 Time span alone imposes no 24-hour limit. Fit by serialized bytes. Carry
 repeated scoped keys once per publication and validate every row reference.
+Store optional titles once per key in the same size budget.
 Keep newest complete evidence groups with necessary
 boundaries, report any omissions and earliest included evidence per source.
 Keep the 72h control available. Never imply complete coverage from the
@@ -283,11 +293,15 @@ scope for selected viewers through the authenticated channel.
 Own the closed schemas, version negotiation, approval records, limits,
 expiry, viewer read and invalidation described above. Use the existing
 machine and owner endpoints for decisions. Keep old clients usable.
+Measure a dense 72-hour project fixture before fixing the history contract.
+Use compact single-part records and report any truncation.
 
 **Verify** Prove default denial, mixed decisions, replay rejection, wrong
 project, older client, version downgrade, capacity, faulty clocks, expiry
 of one event inside a valid copy, reconnect, restart and offline removal.
-Inspect responses, streams, browser storage and receiver disk for leaks.
+Check titles off, titles on for the approved audience and title removal
+using the existing scope flow. Inspect responses, streams, browser storage
+and receiver disk for leaks.
 
 ### Slice 3: Publish recorded work from each approved source
 
@@ -314,63 +328,44 @@ strings, including in errors. Revoke during an in-flight read.
 **Outcome** Dashboard uses its existing desktop navigation and Settings
 for the available capabilities. Owners can manage history alongside sharing.
 
+Mockup: [Retriever status and Settings additions](mockups/one-dashboard/4.html)
+
 Use the route audit above. Own the shared navigation, Settings sections,
 safe status and permission controls. Keep the existing admin transport
 and permission checks. Accept independent module changes through the same
-screen bindings. Remove the Dashboard link to Companion (Decision 4).
-In the same PR, update journeys that use that link to open the direct
-Companion route. Keep assertions about its outgoing links.
-Preserve routes while later slices switch their contents.
+screen bindings. Preserve routes while later slices switch their contents.
 
 **Verify** Compare local owner, private paired viewer and verified host
 owner. Test keyboard access, deep links, Back, expired
 sessions and forged requests. Verify a viewer never requests an owner
-endpoint, including on a direct Settings link or a hidden tab. Verify
-Dashboard has no Companion link and the separate shortcut still works.
+endpoint, including on a direct Settings link or a hidden tab.
 
-### Slice 5: Restore the full Timeline and Running experience
+### Slice 5: Restore the desktop Timeline for live work
 
 - **Status:** proposed
-- **Depends on:** Slice 1, Slice 2
+- **Depends on:** Slice 1
 
-Mockup: [Dashboard desktop Timeline](mockups/one-dashboard/5.html)
+Mockup: [Original interactive desktop Timeline](mockups/one-dashboard/5.html)
 
-**Outcome** The desktop Timeline renders live and recorded evidence
-(Decisions 1 to 3). Running remains one action away.
+**Outcome** The existing desktop Timeline shows verified current work and
+explicit waits on the VPS. Running remains one action away.
 
-Start with authorized synthetic fixtures. Feed `app/shared/timeline/` and
-`app/client/timeline/` through a capability-aware input. Reuse the shared
-range, selection, grouping, axis, bars, phase precedence and inspector.
-Handle references without plan summaries as project-level
-work. Preserve exact keys and independent reporting-source filters across
-Timeline and Running. Do not construct a fake local checkout.
+Feed the existing Timeline model, chart, toolbar, grouping, phase bars,
+Now cursor and inspector through a capability-aware input. Keep the
+original bar, aligned lanes and right-side inspector. Attach work to exact
+known plan and slice keys. Show work with unresolved references at project
+level. Preserve source filters and known timing, progress and concurrency.
+Show verified work and the cause of partial coverage together. Report an
+exact total or idle only with complete current coverage.
 
-- Keep the existing 30m, 2h, 6h and 24h choices and add 72h for shared
-  history. Preserve local All. Start at 6h for shared work and remember
-  the chosen range in page memory. Offer 72h directly when the current
-  window is empty but earlier records exist. Support zoom, pan, follow Now, time zone,
-  By plan, Flat, merged visibility, Status and Plan coloring. Use existing
-  progress pips only with a known denominator. Report observed concurrency
-  from verified timed intervals. Never represent unknown time as zero.
-- Keep status and range controls above aligned lanes, with the selected
-  work inspector on the right at the reference desktop width.
-- Show exact totals or “Nothing is running” only with complete current
-  coverage. Otherwise show verified work and the missing source or reason.
-  Keep recorded data visible during PC downtime until expiry. Distinguish
-  no matches, no history recorded, limited history, permission off, stale
-  source, and an unreachable or unverified viewer channel.
-
-**Verify** Compare the 1425 × 900 desktop result with the original Atlas
-screenshot and the existing desktop journey. Test the selected `sync/3`
-inspector, task expansion, Flat, 72h, zoom, keyboard access, focus
-restoration, an expired selection, mixed coverage and history off.
-Recheck local Dashboard behavior. At narrower widths, smoke-test existing
-route access and navigation without a separate design target.
+**Verify** Compare at 1425 × 900 with the original interactive Atlas study.
+Exercise zoom, range, Now, grouping, selection, keyboard focus, untimed work
+and mixed source coverage. Recheck local behavior and narrow route access.
 
 ### Slice 6: Complete shared views and verify the rollout
 
 - **Status:** proposed
-- **Depends on:** Slice 3, Slice 4, Slice 5
+- **Depends on:** Slice 4, Slice 7, Slice 8
 
 **Outcome** Plans and the remaining modules use the same Dashboard with
 the evidence and actions available to the signed-in person.
@@ -394,7 +389,7 @@ memory, request budgets and live update latency at maximum supported load.
 
 - **Status:** proposed
 
-Mockup: [Original Companion phone study](mockups/one-dashboard/7.html)
+Mockup: [Original interactive Companion phone study](mockups/one-dashboard/7.html)
 
 **Outcome** Companion matches the supplied original phone mockup using
 the evidence available to paired viewers (Decisions 4 to 6).
@@ -413,13 +408,41 @@ navy surface and sticky four-tab navigation.
   the existing source-computer instructions for replies.
 - Retain the current actions and permissions. A historical Timeline in
   Companion and replying there would require separate feature decisions.
-  Keep existing outgoing links into Dashboard.
+  Keep existing outgoing links into Dashboard. Remove Dashboard's link
+  to Companion in this slice and update affected journeys to enter
+  through the direct Companion route.
+
+| Original study | Companion with shared data |
+| --- | --- |
+| Running title and checkpoint | Show a verified plan/slice reference or role, source and observed status or age. |
+| Needs you and Answer | Show dated, authorized questions and the existing reply-on-source guidance. |
+| Now/Timeline and Plans to read | Keep Running and Plans available from the bottom tabs. Omit these unsupported controls. |
+| Connection warning | Distinguish partial, sleeping, expired and disconnected states. |
 
 **Verify** Compare synthetic Running and Needs you at 390 × 844 with the
-linked reference. The original is a composite image without an exact viewport. Exercise current, partial, sleeping, expired,
+linked interactive original (Direction A, 390, Busy day, Paired). Exercise
+current, partial, sleeping, expired,
 sharing-off and disconnected states. Check large text, 44-pixel touch
 targets, sticky navigation, project filters and direct bookmarks.
 Verify that Companion does not request history or viewer write access.
+
+### Slice 8: Add recorded history to the restored Timeline
+
+- **Status:** proposed
+- **Depends on:** Slice 3, Slice 5
+
+**Outcome** The same Timeline shows authorized recorded work up to 72
+hours alongside live jobs. History stays visible through source downtime
+until it expires.
+
+Add the 72h range to shared Timeline. Preserve local All. Start at 6h for
+shared work, remember the range in page memory and offer 72h when earlier
+evidence exists. Show opted-in plan and slice titles with exact key fallbacks. Keep timing
+gaps visible and distinguish empty windows,
+limited records, expired data, disabled history and a stale source.
+
+**Verify** Test mixed live and recorded work, 72h, history off, dense
+coverage limits, expiry, selection invalidation and source filtering.
 
 ## Separate rollout
 
