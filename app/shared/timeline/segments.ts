@@ -73,11 +73,11 @@ export function phaseOf({ state, role }: Pick<Task, "state" | "role">): Exclude<
 }
 
 /** What happened on a slice and when, from its tasks, its questions and its plan, without overlaps. */
-export function sliceSegments(slice: Slice, linked: readonly Task[], waits: readonly Wait[] = [], reports: readonly SliceReport[] = []): Segment[] {
+export function sliceSegments(slice: Slice, linked: readonly Task[], waits: readonly Wait[] = [], reports: readonly SliceReport[] = [], machineWaits: readonly Wait[] = [], live = false): Segment[] {
   const mergedAt = mergeTime(slice);
   const end = mergedAt ?? Infinity;
   const isOver = isClosed(slice) || slice.state === "merged";
-  const tasks = linked.filter((task) => !isSession(task));
+  const tasks = linked.filter((task) => live || !isSession(task));
   const part = (span: Span | null, phase: Phase, more: Partial<Part> = {}): Part[] => {
     const inside = span === null || span.to <= span.from ? null : before(span, end);
     return inside === null ? [] : [{ ...inside, phase, waitsFor: null, rank: RANK[phase], task: null, ...more }];
@@ -107,7 +107,7 @@ export function sliceSegments(slice: Slice, linked: readonly Task[], waits: read
     return [];
   });
   const reservations = tasks.flatMap(task => {
-    if (task.evidence === "unverified") return [];
+    if (live || task.evidence === "unverified") return [];
     const prestart = task.state === "reserved" || task.state === "pending";
     const from = timeOf(task.queuedAt ?? (prestart ? task.reportedAt : null));
     if (from === null) return [];
@@ -117,7 +117,8 @@ export function sliceSegments(slice: Slice, linked: readonly Task[], waits: read
     const transition = reports.find(report => report.at >= from && (report.state === "cancelled" || report.state === "reset"));
     return part({ from, to: Math.min(to, transition?.at ?? Infinity) }, "queued");
   });
-  const parts = [...work, ...asked, ...reported, ...reservations];
+  const sharedWaits = machineWaits.flatMap(wait => part(wait, "waiting", { waitsFor: wait.waitsFor, rank: 2.5 }));
+  const parts = [...work, ...asked, ...reported, ...reservations, ...sharedWaits];
   const from = timeOf(slice.startedAt);
   if (!parts.length && mergedAt !== null && from !== null) return joined(part({ from, to: mergedAt }, "merged"));
   return joined(parts);

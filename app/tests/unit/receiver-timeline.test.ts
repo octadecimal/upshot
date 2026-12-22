@@ -1,51 +1,67 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { receiverReports } from "../../client/timeline/receiver-rows.ts";
+import { liveTimelineProject } from "../../client/timeline/receiver-rows.ts";
 import { expireProjectActivity, type AvailableProject } from "../../shared/project.ts";
+import { rightNow, runningNow, timelineOf, viewOf, workIn } from "../../shared/timeline/index.ts";
 import { aProject, aTask, at, NOON } from "./timeline-fixture.ts";
 
-const summary: AvailableProject["summary"] = {
-  coverage: "available", source: "Desktop", lastRead: NOON, expiresAt: NOON + 3000,
-  plans: [{ key: "alpha", state: "active", slices: [{ id: "1", state: "in progress" }] }],
-};
+const plans = [{ key: "alpha", state: "active", slices: [{ id: "Aa", state: "in progress" }, { id: "2", state: "in progress" }, { id: "4", state: "merged" }] }] satisfies NonNullable<AvailableProject["summary"]>["plans"];
 const sharing: AvailableProject["sharing"] = {
   localOnly: false, receiver: null, activityCoverage: "partial",
-  sources: [{ name: "Desktop", status: "incomplete report", lastContact: NOON, expiresAt: NOON + 4000 }],
-  waits: [{ id: "ci", machine: "Desktop", sliceRef: "alpha/1", state: "ci", at: NOON - 2000, expiresAt: NOON + 2000 }],
+  sources: [
+    { name: "Desktop", status: "incomplete report", lastContact: NOON, expiresAt: NOON + 4000 },
+    { name: "Laptop", status: "current", lastContact: NOON, expiresAt: NOON + 4000 },
+  ],
+  waits: [
+    { id: "ci", machine: "Desktop", sliceRef: "alpha/2", state: "ci", at: NOON - 2000, expiresAt: NOON + 2000 },
+    { id: "other", machine: "Laptop", sliceRef: "alpha/aa", state: "approval", at: NOON - 2000, expiresAt: NOON + 2000 },
+  ],
 };
 
-test("an unpublished slice keeps its exact known plan without becoming a slice row", () => {
-  const project = aProject({ summary, tasks: [
-    aTask("missing-slice", { sliceRef: "alpha/2" }),
-    aTask("different-plan", { sliceRef: "alphax/2" }),
+test("current work uses exact plan and letter slice keys, otherwise the project", () => {
+  const project = aProject({ sharing, tasks: [
+    aTask("slice", { sliceRef: "alpha/Aa", role: "Session" }),
+    aTask("case", { sliceRef: "alpha/aa" }),
+    aTask("missing-slice", { sliceRef: "alpha/3" }),
+    aTask("closed", { sliceRef: "alpha/4" }),
+    aTask("plan", { sliceRef: null, planKey: "alpha.md", state: "pending" }),
+    aTask("stale", { sliceRef: "alpha/Aa", evidence: "stale" }),
   ] });
-  assert.deepEqual(receiverReports(project, [], "alpha").map(row => [row.plan, row.slice]), [["alpha", null], [null, null]]);
-  assert.deepEqual(receiverReports(project, [], "alphax").map(row => [row.plan, row.slice]), [[null, null]]);
+  const projected = liveTimelineProject(project, plans, null, "alpha");
+  const timeline = timelineOf(projected, null, true);
+  const key = (id: string) => project.id + ":work:" + id;
+  const plan = timeline.plans[0];
+  assert.ok(plan);
+  const [active, waiting] = plan.slices;
+  assert.ok(active && waiting && timeline.others);
+  assert.deepEqual(active.tasks.map(task => task.id), [key("slice")]);
+  assert.deepEqual(plan.tasks?.map(task => task.id), [key("closed"), key("plan")]);
+  assert.deepEqual(runningNow(projected, "alpha", true), { count: 2, isComplete: false });
+  assert.deepEqual(rightNow(projected, timeline, null, "alpha", true).counts.waiting, { count: 1, isAtLeast: true });
+  assert.deepEqual(timeline.others.tasks.map(task => task.id), [key("case"), key("missing-slice")]);
+  assert.deepEqual(timeline.others.waits?.map(wait => wait.id), ["other"]);
+  assert.equal(waiting.stage, "waiting");
+  assert.deepEqual(waiting.segments.map(({ phase, from, to }) => [phase, from, to]), [["waiting", NOON - 2000, Infinity]]);
 });
 
-test("receiver Timeline places concurrent work and an explicit wait without inventing times", () => {
-  const project = aProject({ summary, sharing, tasks: [
-    aTask("first", { machine: "Desktop", startedAt: at("11:40"), expiresAt: NOON + 1000 }),
-    aTask("second", { machine: "Laptop", role: "Review", startedAt: at("11:50"), expiresAt: NOON + 4000 }),
-    aTask("untimed", { sliceRef: "alphax/1" }),
-    aTask("pending", { state: "pending", startedAt: at("11:50"), sliceRef: null, planKey: "alpha.md" }),
-  ], history: [aTask("past")] });
-  const rows = receiverReports(project, [], "alpha");
-  assert.deepEqual(rows.map(row => [row.kind, row.plan, row.slice, row.at]), [
-    ["work", "alpha", "alpha/1", Date.parse(at("11:40"))],
-    ["work", "alpha", "alpha/1", Date.parse(at("11:50"))],
-    ["work", null, null, null],
-    ["work", "alpha", null, null],
-    ["wait", "alpha", "alpha/1", NOON - 2000],
-  ]);
-  assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
-  assert.deepEqual(receiverReports(expireProjectActivity(project, NOON + 1000), [], null), rows.slice(1));
-  assert.deepEqual(receiverReports(expireProjectActivity(project, NOON + 2000), [], null), rows.slice(1, -1));
-  const withoutSummary = receiverReports(expireProjectActivity(project, NOON + 3000), [], null);
-  assert.ok(withoutSummary.every(row => row.plan === null && row.slice === null));
-  const afterReset = receiverReports({ ...project, tasks: project.tasks.slice(1), sharing: { ...sharing, waits: [] } }, [], null);
-  assert.deepEqual(afterReset, rows.slice(1, -1));
-  const other = aProject({ id: "b".repeat(64), tasks: project.tasks });
-  assert.ok(receiverReports(other, [], null).every(row => row.plan === null && !rows.some(one => one.id === row.id)));
+test("verified current jobs, waits and coverage are independent of unknown starts and history", () => {
+  const project = aProject({ sharing, tasks: [
+    aTask("first", { reporter: "Desktop", sliceRef: "alpha/Aa", startedAt: at("11:40"), expiresAt: NOON + 1000 }),
+    aTask("second", { reporter: "Laptop", sliceRef: "alpha/Aa", role: "Review", startedAt: at("11:50"), expiresAt: NOON + 4000 }),
+    aTask("untimed", { reporter: "Desktop", sliceRef: "alpha/Aa", startedAt: at("12:00") }),
+    aTask("pending", { reporter: "Laptop", state: "pending", startedAt: at("11:55"), sliceRef: null, planKey: "alpha.md" }),
+  ], history: [aTask("past", { startedAt: at("11:10") })] });
+  const projected = liveTimelineProject(project, plans, null, null);
+  const shown = viewOf(timelineOf(projected, null, true), { plan: null, showsMerged: false, keep: null }, true);
+  assert.deepEqual(runningNow(projected, null), { count: 3, isComplete: false });
+  assert.deepEqual(workIn(shown), [{ from: Date.parse(at("11:50")), to: Infinity }, { from: Date.parse(at("11:40")), to: Infinity }]);
+  const filtered = liveTimelineProject(project, plans, "Laptop", null);
+  assert.deepEqual(runningNow(filtered, null), { count: 1, isComplete: true });
+  assert.deepEqual(filtered.sharing?.waits.map(wait => wait.id), ["other"]);
+  const expired = expireProjectActivity(project, NOON + 2000);
+  assert.equal(expired.state, "available");
+  const after = liveTimelineProject(expired, plans, null, null);
+  assert.deepEqual(runningNow(after, null), { count: 2, isComplete: false });
+  assert.deepEqual(after.sharing?.waits, []);
 });

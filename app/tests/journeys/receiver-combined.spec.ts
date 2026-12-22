@@ -56,7 +56,7 @@ async function visitDestinations(page: Page) {
     await page.goto(shortcut);
     await expect(page).toHaveURL(receiverOrigin + "/plans");
     await page.getByRole("link", { name: "Timeline", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Timeline", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: "Companion", exact: true })).toHaveCount(0);
     await page.goto(companionAlias);
     await expect(page).toHaveURL(receiverOrigin + "/companion");
@@ -65,7 +65,7 @@ async function visitDestinations(page: Page) {
   }
   await page.goto(companionAlias);
   await expect(page).toHaveURL(receiverOrigin + "/companion");
-  await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Running", exact: true, level: 1 })).toBeVisible();
 }
 
 test("two PCs and a phone share activity and only the approved last-known feeds", async ({ startDemo }, { project: viewport }) => {
@@ -179,7 +179,8 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         for (const pc of [desktopApp, laptopApp]) {
           await local.goto(pc.link());
           await local.getByRole("link", { name: "Timeline", exact: true }).click();
-          await expect(local.getByRole("heading", { name: "Timeline history is unavailable" })).toHaveCount(0);
+          await expect(local.getByRole("heading", { name: "Timeline", exact: true, level: 1 })).toBeVisible();
+          await expect(local.getByRole("link", { name: "Open on this PC", exact: true })).toHaveCount(0);
           await local.getByRole("link", { name: "Settings", exact: true }).click();
           await expect(local.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
         }
@@ -218,21 +219,22 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await historySwitch.click();
         await expect(historySwitch).not.toBeChecked();
         expect(await historyRead()).toBe("disabled");
-        expect(await syncHistory()).toBe(true);
-        const cleared = await desktopPage.waitForResponse(async response => response.url() === receiverOrigin + HISTORY_PATH
+        const cleared = desktopPage.waitForResponse(async response => response.ok() && response.url() === receiverOrigin + HISTORY_PATH
           && response.request().method() === "GET" && historyIndex.parse(await response.json()).scopes.length === 0);
-        expect(cleared.ok()).toBe(true);
+        expect(await syncHistory()).toBe(true);
+        expect((await cleared).ok()).toBe(true);
         await local.close();
         await publishWork();
-        const reported = desktopPage.getByRole("region", { name: "Reported work" });
-        await expect(reported.getByRole("button", { name: /survey\/Aa.*Desktop/ })).toBeVisible();
-        await expect(reported.getByRole("button", { name: /survey\/Aa.*Laptop/ })).toBeVisible();
-        await expect(reported.getByRole("button", { name: /survey\/Aa/ })).toHaveCount(2);
+        const reported = desktopPage.getByRole("region", { name: "Timeline", exact: true });
+        const tasks = reported.locator('.tl-row[data-look="task"]').filter({ has: desktopPage.getByRole("button", { name: "survey/Aa", exact: true }) });
+        await expect(tasks.filter({ hasText: "Desktop" })).toBeVisible();
+        await expect(tasks.filter({ hasText: "Laptop" })).toBeVisible();
+        await expect(tasks).toHaveCount(2);
         await desktopPage.getByRole("banner").getByRole("link", { name: "Running", exact: true }).click();
         await expect(desktopPage.getByRole("main").getByText("survey/Aa", { exact: true })).toHaveCount(2);
         await desktopPage.goto(receiverOrigin + "/timeline?project=" + lab);
-        await expect(reported.getByRole("button", { name: /survey\/Aa.*Laptop/ })).toBeVisible();
-        await expect(reported.getByRole("button", { name: /survey\/Aa.*Desktop/ })).toHaveCount(0);
+        await expect(tasks.filter({ hasText: "Laptop" })).toBeVisible();
+        await expect(tasks.filter({ hasText: "Desktop" })).toHaveCount(0);
         await Promise.all([desktopPage, phone].map(async page => {
           await page.goto(receiverOrigin + "/companion/plans?project=" + missing);
           await expect(page.getByRole("heading", { name: "Unresolved", exact: true })).toBeVisible();

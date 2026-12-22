@@ -30,8 +30,9 @@ export function subjectOf(selected: Selection | null, { plans, others }: Timelin
   if (id !== null) {
     const isIt = (task: Task) => task.id === id;
     const place = places.find(({ node }) => node.tasks.some(isIt));
-    const task = (place?.node.tasks ?? others?.tasks)?.find(isIt);
-    return task === undefined ? { kind: "gone", what: "task", name: null } : { kind: "task", task, slice: place?.node ?? null, plan: place?.plan ?? null };
+    const direct = plans.find(plan => plan.tasks?.some(isIt));
+    const task = (place?.node.tasks ?? direct?.tasks ?? others?.tasks)?.find(isIt);
+    return task === undefined ? { kind: "gone", what: "task", name: null } : { kind: "task", task, slice: place?.node ?? null, plan: place?.plan ?? direct ?? null };
   }
   const milestone = nameIn(selected, "milestone");
   if (milestone !== null) {

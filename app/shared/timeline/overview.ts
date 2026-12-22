@@ -37,9 +37,12 @@ function gapsOf({ sources: { plans, noPlans, assignments }, activeCount }: Avail
 }
 
 /** What stands out in a project right now, or in one of its plans, and how far that can be known. */
-export function rightNow(project: AvailableProject, timeline: Timeline, inbox: InboxSection | null, plan: string | null): RightNow {
-  const { counts, ...lists } = summaryOf({ ...timeline, plans: timeline.plans.filter(({ name }) => plan === null || name === plan) });
-  const gaps = gapsOf(project, inbox);
+export function rightNow(project: AvailableProject, timeline: Timeline, inbox: InboxSection | null, plan: string | null, live = false): RightNow {
+  const plans = timeline.plans.filter(({ name }) => plan === null || name === plan);
+  const { counts, ...lists } = summaryOf({ ...timeline, plans });
+  const explicitWaits = plan === null ? project.sharing?.waits.length ?? 0
+    : plans.flatMap(({ slices }) => slices.flatMap(({ machineWaits }) => machineWaits ?? [])).length;
+  const gaps = gapsOf(project, inbox).filter(gap => !live || gap.what !== "questions");
   const countOf = (name: CountName, count: number): Count | null => {
     const missing = gaps.filter(({ what }) => RESTS_ON[name].includes(what));
     return count === 0 && missing.some(({ state }) => state === "unavailable") ? null : { count, isAtLeast: missing.length > 0 };
@@ -47,7 +50,7 @@ export function rightNow(project: AvailableProject, timeline: Timeline, inbox: I
   return {
     ...lists, gaps,
     counts: {
-      running: countOf("running", runningNow(project, plan).count), waiting: countOf("waiting", counts.waiting),
+      running: countOf("running", runningNow(project, plan, live).count), waiting: countOf("waiting", live ? explicitWaits : counts.waiting),
       inReview: countOf("inReview", counts.inReview), merged: countOf("merged", counts.merged),
     },
   };

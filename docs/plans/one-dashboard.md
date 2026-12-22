@@ -328,28 +328,22 @@ endpoint, including on a direct Settings link or a hidden tab.
 
 ### Slice 5: Restore the desktop Timeline for live work
 
-- **Status:** in progress
+- **Status:** merged in #348
 - **Depends on:** Slice 1
-- **Merge:** after testing
+- **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
+The receiver Dashboard uses the desktop Timeline chart, time controls and
+inspector for verified current work and explicit waits. Running remains one
+action away.
 
-Mockup: [Original interactive desktop Timeline](mockups/one-dashboard/5.html)
+Rules:
 
-**Outcome** The existing desktop Timeline shows verified current work and
-explicit waits on the VPS. Running remains one action away.
-
-Feed the existing Timeline model, chart, toolbar, grouping, phase bars,
-Now cursor and inspector through a capability-aware input. Keep the
-original bar, aligned lanes and right-side inspector. Attach work to exact
-known plan and slice keys. Show work with unresolved references at project
-level. Preserve source filters and known timing, progress and concurrency.
-Show verified work and the cause of partial coverage together. Report an
-exact total or idle only with complete current coverage.
-
-**Verify** Compare at 1425 × 900 with the original interactive Atlas study.
-Exercise zoom, range, Now, grouping, selection, keyboard focus, untimed work
-and mixed source coverage. Recheck local behavior and narrow route access.
+- Place reports under exact known plan and slice keys. Keep unresolved
+  references at project level and use only authorized summary metadata.
+- Keep untimed work visible without a bar. Draw reported waits from their
+  own clocks and compute concurrency from verified work intervals.
+- Show verified work alongside source coverage and the reasons it is
+  incomplete. Report an exact running total only with complete coverage.
 
 ### Slice 6: Complete shared views and verify the rollout
 

@@ -266,3 +266,8 @@
 .tl-others { cursor: default; border-top: 1px solid var(--color-edge); }
 .tl-plan-head { position: relative; display: flex; width: 100%; min-height: 3.75rem; align-items: center; gap: 0.75rem; border-block: 1px solid var(--color-edge); padding: 0.5rem 1rem; background: var(--color-surface); text-align: left; }
 .tl-plan-head:focus-visible { outline-offset: -2px; }
+
+@media (max-width: 700px) {
+  .tl-receiver { --tl-indent: 0.375rem; }
+  .tl-receiver .tl-grid { grid-template-columns: minmax(0, 39%) minmax(0, 1fr) minmax(3.25rem, 21%); column-gap: 0.375rem; padding-inline: 0.5rem; }
+}

@@ -191,3 +191,7 @@ export function quietWords(tasks: readonly Task[], at: number): string | null {
   const last = Math.max(...running.map(({ quietSince }) => quietSince === null ? Infinity : Date.parse(quietSince)));
   return running.length === 0 || last === Infinity ? null : `quiet for ${duration(at - last)}`;
 }
+
+export function machineWaitWord(state: "ci" | "approval" | "dependency"): string {
+  return state === "ci" ? "Waiting for CI" : state === "approval" ? "Waiting for approval" : "Waiting for a dependency";
+}

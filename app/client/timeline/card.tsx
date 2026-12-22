@@ -36,10 +36,10 @@ export function StateLine({ node }: { node: SliceNode }) {
       <Ring stage={node.stage} />
       <b className="font-semibold" style={{ color: STAGE_COLORS[node.stage] }}>{stageWord(node)}</b>
       {took === null ? null : <span className="font-mono text-xs text-sub phone:text-compact">· {took}</span>}
-      <span className="basis-full text-xs text-sub phone:text-compact">
+      {node.live ? null : <span className="basis-full text-xs text-sub phone:text-compact">
         Queued {queued === null ? "–" : duration(queued)} · Built {built === null ? "–" : duration(built)}
         {node.reportedAt === null ? null : ` · Coordinator reported ${duration(at - node.reportedAt)} ago`}
-      </span>
+      </span>}
     </p>
   );
 }

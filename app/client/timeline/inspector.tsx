@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, use
 import { Link } from "react-router";
 
 import type { InboxSection } from "../../shared/inbox.ts";
-import type { AvailableProject } from "../../shared/project.ts";
+import { type AvailableProject, taskMachineLabel } from "../../shared/project.ts";
 import {
   cluster, milestonesIn, modelName, type Pin, type PlanNode, providerOf, rightNow, type SliceNode, timeOf, type Timeline,
 } from "../../shared/timeline/index.ts";
@@ -15,11 +15,12 @@ import { Pips, Ring } from "./marks.tsx";
 import { useMoving } from "./moving.tsx";
 import type { Selection } from "./selection.ts";
 import { type Subject, subjectOf } from "./subject.ts";
-import { countWords, duration, gapWords, pinName, breakdown, stageWord, taskState, timeWords, type Zone } from "./words.ts";
+import { countWords, duration, gapWords, machineWaitWord, pinName, breakdown, stageWord, taskState, timeWords, type Zone } from "./words.ts";
 
 interface InspectorProps {
   project: AvailableProject;
   timeline: Timeline;
+  liveLabel?: string | undefined;
   inbox: InboxSection | null;
   /** The name of the only plan that the chart shows. */
   plan: string | null;
@@ -127,7 +128,7 @@ function Crumb({ children, onPress }: { children: string; onPress: () => void })
 
 const step = <span aria-hidden="true">›</span>;
 
-function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, showsMerged, onSelect, onClose }: CardProps<"slice">) {
+function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, showsMerged, onSelect, onClose, liveLabel }: CardProps<"slice">) {
   const { slice, tasks, stage } = node;
   const isElsewhere = only !== null && only !== plan.name;
   return (
@@ -142,7 +143,7 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
       <Callouts inbox={inbox} node={node} projectId={project.id} zone={zone} />
       {slice.summary === "" ? null : <p className="line-clamp-4 text-sub">{slice.summary}</p>}
       <Phases node={node} zone={zone} />
-      <SliceFacts node={node} zone={zone} />
+      {liveLabel === undefined ? <SliceFacts node={node} zone={zone} /> : null}
       {tasks.length === 0 ? null : <Group count={tasks.length} title="Tasks"><TaskPicks slice={slice} tasks={tasks} onPick={({ id }) => { onSelect(`task:${id}`); }} /></Group>}
       <div className="flex flex-wrap items-center gap-2">
         <Link className={`basis-full ${buttonClass()}`} to={linkTo("/list", { project: project.id, plan: plan.name, slice: slice.ref })}>Open slice in List</Link>
@@ -168,21 +169,23 @@ function PlanCard({ subject: { plan: node }, project, onSelect, onClose }: CardP
           </ul>
         </Group>
       )}
+      {node.tasks?.length ? <Group count={node.tasks.length} title="Tasks"><TaskPicks slice={null} tasks={node.tasks}
+        onPick={({ id }) => { onSelect(`task:${id}`); }} /></Group> : null}
       <Link className={buttonClass()} to={linkTo("/plan", { project: project.id, plan: node.name })}>Open plan</Link>
     </Frame>
   );
 }
 
-function TaskCard({ subject: { task, slice, plan }, zone, onSelect, onClose }: CardProps<"task">) {
+function TaskCard({ subject: { task, slice, plan }, zone, onSelect, onClose, liveLabel }: CardProps<"task">) {
   const now = useNow();
   const { word, detail } = taskState(task, useDataTime());
   const [start, end] = [timeOf(task.startedAt), timeOf(task.endedAt)];
   const provider = providerOf(task);
   return (
     <Frame
-      place={slice === null || plan === null
-        ? <Crumb onPress={() => { onSelect("sessions"); }}>Ad-hoc sessions</Crumb>
-        : <><Crumb onPress={() => { onSelect(`plan:${plan.name}`); }}>{plan.plan.title}</Crumb>{step}<Crumb onPress={() => { onSelect(`slice:${slice.slice.ref}`); }}>{`#${slice.slice.id} ${slice.slice.title}`}</Crumb></>}
+      place={plan === null
+        ? <Crumb onPress={() => { onSelect("sessions"); }}>{liveLabel === undefined ? "Ad-hoc sessions" : "Project-level reports"}</Crumb>
+        : <><Crumb onPress={() => { onSelect(`plan:${plan.name}`); }}>{plan.plan.title}</Crumb>{slice === null ? null : <>{step}<Crumb onPress={() => { onSelect(`slice:${slice.slice.ref}`); }}>{`#${slice.slice.id}${liveLabel === undefined ? " " + slice.slice.title : ""}`}</Crumb></>}</>}
       title={taskName(task, slice?.slice ?? null)}
       onClose={onClose}
     >
@@ -194,7 +197,8 @@ function TaskCard({ subject: { task, slice, plan }, zone, onSelect, onClose }: C
         <Fact name="Role">{task.role}</Fact>
         <Fact name="Model">{task.model === null ? null : modelName(task.model)}</Fact>
         <Fact name="Agent">{provider === "other" ? null : providerName(provider)}</Fact>
-        <Fact name="Started">{start === null ? null : timeWords(start, now, zone)}</Fact>
+        <Fact name="Machine">{liveLabel === undefined ? null : taskMachineLabel(task)}</Fact>
+        <Fact name="Started">{start === null ? liveLabel === undefined || word !== "Running" ? null : "Unknown" : timeWords(start, now, zone)}</Fact>
         <Fact name="Ended">{end === null ? null : timeWords(end, now, zone)}</Fact>
       </Facts>
       {task.rationale === null ? null : <Group title="Why this model"><p className="text-sub">{task.rationale}</p></Group>}
@@ -237,22 +241,25 @@ function More({ count }: { count: number }) {
   return count <= 0 ? null : <p className="text-xs text-dim">And {count} more in the chart.</p>;
 }
 
-function SessionsCard({ subject: { others: { tasks, sessions, unlinked, running, providers, lastAt } }, onSelect, onClose }: CardProps<"sessions">) {
+function SessionsCard({ subject: { others: { tasks, sessions, unlinked, running, providers, lastAt, waits } }, onSelect, onClose, liveLabel, zone }: CardProps<"sessions">) {
   const at = useDataTime();
   return (
-    <Frame place="Outside the plans" title="Ad-hoc sessions" onClose={onClose}>
-      <p className="text-sub">Work that belongs to no slice: sessions that were only observed, and tasks that name no slice of this project.</p>
+    <Frame place="Outside the plans" title={liveLabel === undefined ? "Ad-hoc sessions" : "Project-level reports"} onClose={onClose}>
+      {liveLabel !== undefined ? null : <p className="text-sub">Work that belongs to no slice: sessions that were only observed, and tasks that name no slice of this project.</p>}
       <Facts>
-        <Fact name="Running now">{running}</Fact>
+        <Fact name={liveLabel === undefined ? "Running now" : "Verified running"}>{running}</Fact>
         <Fact name="Sessions">{sessions}</Fact>
         <Fact name="Tasks without a slice">{unlinked}</Fact>
         <Fact name="Agents">{providers.map(providerName).join(", ")}</Fact>
         <Fact name="Last one ended">{lastAt === null ? null : `${duration(at - lastAt)} ago`}</Fact>
       </Facts>
-      <Group title="Latest">
+      {waits?.length ? <Group title="Reported waits"><ul>{waits.map(wait => <li key={wait.id} className="text-sub">
+        {machineWaitWord(wait.state)} · {wait.sliceRef} · <bdi>{wait.machine}</bdi> · {timeWords(wait.at, at, zone)}
+      </li>)}</ul></Group> : null}
+      {tasks.length === 0 ? null : <Group title={liveLabel === undefined ? "Latest" : "Current work"}>
         <TaskPicks slice={null} tasks={tasks.slice(0, MOST)} onPick={({ id }) => { onSelect(`task:${id}`); }} />
         <More count={tasks.length - MOST} />
-      </Group>
+      </Group>}
     </Frame>
   );
 }
@@ -272,11 +279,11 @@ function GoneCard({ subject: { what, name }, onClose }: CardProps<"gone">) {
 
 const TILES = [["running", "text-mint", "running"], ["waiting", "text-amber", "waiting"], ["inReview", "text-sky", "in review"], ["merged", "text-merged", "merged"]] as const;
 
-function Overview({ project, timeline, inbox, plan, zone, onSelect }: InspectorProps) {
+function Overview({ project, timeline, inbox, plan, zone, onSelect, liveLabel }: InspectorProps) {
   const at = useDataTime();
   const now = useNow();
   const isConnected = useIsConnected();
-  const { counts, gaps, needsAttention, latestMerges } = useMemo(() => rightNow(project, timeline, inbox, plan), [project, timeline, inbox, plan]);
+  const { counts, gaps, needsAttention, latestMerges } = useMemo(() => rightNow(project, timeline, inbox, plan, liveLabel !== undefined), [project, timeline, inbox, plan, liveLabel]);
   const pick = ({ slice }: SliceNode) => () => { onSelect(`slice:${slice.ref}`); };
   return (
     <>
@@ -292,6 +299,7 @@ function Overview({ project, timeline, inbox, plan, zone, onSelect }: InspectorP
           </li>
         ))}
       </ul>
+      {liveLabel === undefined ? null : <p className="text-xs text-sub">{liveLabel}</p>}
       {gaps.length === 0 ? null : <p className="text-xs text-amber">There may be more in {project.name}: {sentence(gaps.map(gapWords))}.</p>}
       {needsAttention.length === 0 ? null : (
         <Group title="Needs attention">

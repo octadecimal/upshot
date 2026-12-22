@@ -22,16 +22,7 @@ export function OpenOnPCScreen() {
 }
 
 export function ReceiverTimeline() {
-  return <Screen title="Timeline">
-    <div className="flex flex-col gap-3">
-      <section className="flex flex-col items-start gap-1">
-        <h2 className="font-semibold">Timeline history is unavailable</h2>
-        <p className="text-sub">See current reports and waits here. Open Timeline on the source PC for recorded history and milestones.</p>
-        <OpenOnPC />
-      </section>
-      <ReceiverReportTimeline />
-    </div>
-  </Screen>;
+  return <ReceiverReportTimeline />;
 }
 
 export function ReceiverInsights() {
