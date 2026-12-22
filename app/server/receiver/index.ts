@@ -5,7 +5,7 @@ import { z } from "zod";
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { snapshotViewKey, WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
-import { HISTORY_PATH, historyCopy, historyIndex, historySelection } from "../../shared/timeline-history.ts";
+import { HISTORY_DETAILS, HISTORY_PATH, historyCopy, historyIndex, historySelection } from "../../shared/timeline-history.ts";
 import { receiverConsentPath } from "../../shared/snapshot-consent.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
 import { hashSchema, lineSchema } from "../../shared/values.ts";
@@ -146,9 +146,9 @@ export async function startReceiver(options: Options) {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
           return workspaceView.parse(receiver.workspace(session.deviceId));
         } }),
-        route({ method: "GET", path: HISTORY_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session }) => {
+        route({ method: "GET", path: HISTORY_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session, request }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
-          return historyIndex.parse(receiver.history());
+          return historyIndex.parse(receiver.history(request.headers.accept === HISTORY_DETAILS));
         } }),
         route({ method: "POST", path: HISTORY_PATH, body: historySelection, audience: "pc-and-phone", handle: ({ session, body }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");

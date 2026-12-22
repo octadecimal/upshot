@@ -100,7 +100,7 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
     await expect(page.getByRole("link", { name: "Open on this PC" })).toHaveAttribute("href", "/open-on-pc");
     const atlas = page.getByRole("region", { name: "Atlas", exact: true });
     const chart = atlas.getByRole("region", { name: "Timeline", exact: true });
-    const tasks = chart.getByRole("list", { name: "Tasks of offline-maps/Aa" });
+    const tasks = chart.getByRole("list", { name: /^Tasks of (Cache the walking route|offline-maps\/Aa)$/ });
     const desktop = tasks.locator(".tl-row").filter({ hasText: "Desktop" }).getByRole("button");
     const laptop = tasks.locator(".tl-row").filter({ hasText: "Laptop" }).getByRole("button");
     await expect(desktop).toBeVisible();
@@ -125,6 +125,23 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
     await expect(desktop).toBeVisible();
 
     const range = chart.getByRole("group", { name: "Range of time" });
+    await expect(range.getByRole("button", { name: "6h", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(range.getByRole("button", { name: "All", exact: true })).toHaveCount(0);
+    const recorded = tasks.getByRole("button", { name: "Recorded implementation", exact: true });
+    await expect(recorded).toHaveCount(0);
+    await range.getByRole("button", { name: "72h", exact: true }).click();
+    await expect(recorded).toBeVisible();
+    await recorded.click();
+    await expect(inspector.getByRole("heading", { name: "Recorded implementation" })).toBeVisible();
+    await expect(inspector).toContainText("Completed");
+    await expect(page).toHaveURL(listener.address + "/timeline");
+    await source.selectOption("Laptop");
+    await expect(inspector.getByRole("heading", { name: "Right now" })).toBeVisible();
+    await expect(chart.getByText("Timeline history is off", { exact: false })).toBeVisible();
+    await expect(range.getByRole("button", { name: "72h", exact: true })).toHaveCount(0);
+    await expect(chart.getByRole("list", { name: "Tasks of offline-maps/Aa" })).toBeVisible();
+    await source.selectOption("");
+    await expect(range.getByRole("button", { name: "72h", exact: true })).toHaveAttribute("aria-pressed", "true");
     await range.getByRole("button", { name: "2h", exact: true }).click();
     await expect(range.getByRole("button", { name: "2h", exact: true })).toHaveAttribute("aria-pressed", "true");
     await chart.getByRole("button", { name: "Flat" }).click();

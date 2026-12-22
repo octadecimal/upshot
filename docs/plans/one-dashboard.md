@@ -399,7 +399,7 @@ Rules:
 
 - **Status:** in progress
 - **Depends on:** Slice 3, Slice 5
-- **Merge:** after testing
+- **Merge:** on green
 
 Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 

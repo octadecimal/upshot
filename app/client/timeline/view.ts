@@ -43,10 +43,11 @@ export function usePhoneView(): [PhoneChoice, (changes: Partial<PhoneChoice>) =>
   return [{ range: "2h", showsMerged: !openOnly, ...useHookstate(phone).get({ noproxy: true }) }, (changes) => { phone.merge(changes); }];
 }
 
-export function useView(projectId: string): [ViewChoice, (changes: Partial<ViewChoice>) => void] {
+export function useView(projectId: string, receiver = false): [ViewChoice, (changes: Partial<ViewChoice>) => void] {
   const state = useHookstate(views);
   const { timeZone, openOnly } = useGeneral();
-  const view = { ...FIRST, zone: timeZone, showsMerged: !openOnly, ...state.nested(projectId).get({ noproxy: true }) };
+  const key = receiver ? "receiver:" + projectId : projectId;
+  const view = { ...FIRST, ...(receiver && { range: "6h" as const }), zone: timeZone, showsMerged: !openOnly, ...state.nested(key).get({ noproxy: true }) };
   // From the latest state, because two changes can come before the next render.
-  return [view, (changes) => { views.merge((all) => ({ [projectId]: { ...all[projectId], ...changes } })); }];
+  return [view, (changes) => { views.merge((all) => ({ [key]: { ...all[key], ...changes } })); }];
 }

@@ -173,6 +173,16 @@
 .tl-hairline { --paint: var(--color-edge-strong); height: 0.125rem; }
 .tl-blip { --paint: color-mix(in srgb, var(--c) 75%, transparent); min-width: 4px; height: 0.5rem; border-radius: 2px; }
 .tl-blip[data-kind="task"] { height: 0.25rem; }
+.tl-observation {
+  position: absolute;
+  top: 50%;
+  left: calc((var(--a) - var(--from)) / var(--span) * 100%);
+  width: 0.375rem;
+  height: 0.375rem;
+  translate: -50% -50%;
+  border: 1px solid var(--color-sub);
+  border-radius: 50%;
+}
 
 .tl-bar[data-ends~="first"] { border-start-start-radius: 0.3125rem; border-end-start-radius: 0.3125rem; }
 .tl-bar[data-ends~="last"] { border-start-end-radius: 0.3125rem; border-end-end-radius: 0.3125rem; }

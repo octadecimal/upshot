@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for local Timeline history publication,
+Last changed: December 22, 2026 (UTC), for recorded work in the Dashboard Timeline,
+local Timeline history publication,
 the desktop live Timeline, private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
 summaries, local T3 monitor-only waits, combined receiver operation,
@@ -637,7 +638,10 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   original observation and the source read. Coverage identifies omissions or
   failed reads. A restart clears the copy. Sharing settings and revisions
   persist separately. The full Dashboard has a dedicated no-store read that
-  checks pairing on each request. Routine reads return coverage and revisions.
+  checks pairing on each request. Routine reads return revisions, coverage and
+  the availability of history for bound reporting sources. The Timeline
+  uses the approved source and its scoped attempt identity to combine
+  recorded and live evidence. Recorded selections stay in page memory.
   Task prose, raw paths, questions, account identifiers and conversation
   contents are outside this feed. History is excluded from the event stream
   and Companion responses.

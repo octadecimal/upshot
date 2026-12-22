@@ -154,6 +154,7 @@ export function milestoneWords({ items }: Mark, zone: Zone): string {
 
 /** What a task's row says at its end: how long it worked, or why that is not known. */
 export function taskStatus(task: Task, at: number): string {
+  if (task.recorded && !task.active) return taskState(task, at).word;
   const span = spanOf(task);
   const length = span === null ? null : duration(Math.max(0, Math.min(span.to, at) - span.from));
   if (task.state === "reserved" || task.state === "pending") return "Queued";
@@ -167,6 +168,12 @@ export function taskState(task: Task, at: number): { word: string; detail: strin
   const { state, active, evidence, reportedAt } = task;
   const span = spanOf(task);
   const detail = span === null ? null : duration(Math.max(0, Math.min(span.to, at) - span.from));
+  if (task.recorded && !active) {
+    if (state === "failed" || state === "cancelled" || state === "completed") {
+      return { word: { failed: "Failed", cancelled: "Cancelled", completed: "Completed" }[state], detail: null };
+    }
+    return { word: "Last confirmed observation", detail: null };
+  }
   if (state === "reserved" || state === "pending") return { word: "Queued", detail: null };
   if (state === "failed") return { word: "Failed", detail };
   if (state === "cancelled") return { word: "Cancelled", detail };

@@ -102,7 +102,7 @@ export class LiveData {
   #stopHistory(): void {
     clearTimeout(this.#historyPoll);
     this.#historyRead?.abort();
-    if (currentData().history.length) show({ history: [] });
+    if (currentData().history.length || currentData().historySources !== null) show({ history: [], historySources: null });
   }
 
   /** Takes over what another request found out about the server. */
@@ -244,11 +244,17 @@ export class LiveData {
         const old = prior.get(scope.scope);
         return old?.scope.revision === scope.revision ? [{ now, scope, records: currentHistory(old.records, now, scope.evidenceOffset) }] : [];
       });
-      show({ history: kept });
-      this.#scheduleExpiry();
       const changed = scopes.filter(scope => prior.get(scope.scope)?.scope.revision !== scope.revision);
+      const pending = changed.flatMap(scope => {
+        const old = prior.get(scope.scope);
+        return old && old.scope.expiresAt > now && scope.coverage.earliest !== null
+          ? [{ ...old, records: currentHistory(old.records, now, scope.evidenceOffset) }] : [];
+      });
+      show({ history: [...kept, ...pending],
+        historySources: (answer.sources ?? []).filter(row => project === null || row.project === project) });
+      this.#scheduleExpiry();
       const fetched = await Promise.all(changed.map(async scope => {
-        const copy = await read.copy(scope.scope, scope.revision, controller.signal);
+        const copy = await read.copy(scope.scope, scope.revision, controller.signal).catch(() => null);
         return copy?.scope.scope === scope.scope && copy.scope.revision === scope.revision && copy.scope.project === scope.project ? copy : null;
       }));
       if (!active()) return;
@@ -258,7 +264,7 @@ export class LiveData {
       show({ history });
       this.#scheduleExpiry();
     } catch {
-      if (active()) show({ history: [] });
+      if (active()) show({ history: [], historySources: null });
     }
     if (active()) this.#historyPoll = setTimeout(() => { void this.#readHistory(attempt); }, WORKSPACE_REFRESH);
   }
@@ -443,8 +449,15 @@ export class LiveData {
     const history = currentData().history;
     if (history.length) {
       const now = this.#workspaceNow();
-      if (history.some(copy => historyEvidenceDeadline(copy) <= now)) show({ history: history.flatMap(copy => copy.scope.expiresAt > now
-        ? [{ ...copy, records: currentHistory(copy.records, now, copy.scope.evidenceOffset) }] : []) });
+      if (history.some(copy => historyEvidenceDeadline(copy) <= now)) {
+        const remaining = history.flatMap(copy => copy.scope.expiresAt > now
+          ? [{ ...copy, records: currentHistory(copy.records, now, copy.scope.evidenceOffset) }] : []);
+        const visible = new Set(remaining.filter(copy => copy.records.groups.length > 0).map(copy => copy.scope.scope));
+        const agedOut = new Set(history.filter(copy => copy.records.groups.length > 0 || copy.scope.expiresAt <= now)
+          .filter(copy => !visible.has(copy.scope.scope)).map(copy => copy.scope.scope));
+        const historySources = currentData().historySources?.map(row => row.scope && agedOut.has(row.scope) ? { ...row, state: "expired" as const } : row) ?? null;
+        show({ history: remaining, historySources });
+      }
     }
     this.#scheduleExpiry();
     if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;

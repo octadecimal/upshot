@@ -92,6 +92,7 @@ interface Entry {
 
 export class ReceiverHistory {
   readonly #copies = new Map<string, Entry>();
+  readonly #expired = new Map<string, Pick<Entry, "peer" | "relationship" | "binding" | "permission">>();
   #readAfter: number;
   readonly #wall: () => number;
   readonly #tick: () => number;
@@ -113,6 +114,7 @@ export class ReceiverHistory {
 
   clear(): void {
     this.#copies.clear();
+    this.#expired.clear();
     this.#readAfter = this.#wall();
   }
 
@@ -120,19 +122,34 @@ export class ReceiverHistory {
 
   prune(state: State): void {
     const now = this.#now();
+    for (const [key, entry] of this.#expired) if (!this.#allowed(state, entry)) this.#expired.delete(key);
     for (const [key, entry] of this.#copies) {
-      const source = historySource(state, entry.peer, entry.relationship, entry.binding);
-      const permission = source?.grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
-      if (!source || !permission.enabled || permission.revision !== entry.permission || entry.observed + HISTORY_AGE <= now
-        || entry.copy.scope.expiresAt <= now) {
+      const source = this.#allowed(state, entry);
+      if (!source) {
+        this.#copies.delete(key);
+        continue;
+      }
+      if (entry.observed + HISTORY_AGE <= now || entry.copy.scope.expiresAt <= now) {
+        const { peer, relationship, binding, permission } = entry;
+        this.#expired.set(key, { peer, relationship, binding, permission });
         this.#copies.delete(key);
         continue;
       }
       const copy = entry.copy;
       const records = currentHistory(copy.records, now, entry.offset);
+      if (copy.records.groups.length && records.groups.length === 0) {
+        const { peer, relationship, binding, permission } = entry;
+        this.#expired.set(key, { peer, relationship, binding, permission });
+      }
       entry.copy = { records, scope: { ...copy.scope, source: source.label, coverage: records.coverage,
         revision: eventCount(records) === eventCount(copy.records) ? copy.scope.revision : randomUUID() } };
     }
+  }
+
+  #allowed(state: State, entry: Pick<Entry, "peer" | "relationship" | "binding" | "permission">) {
+    const source = historySource(state, entry.peer, entry.relationship, entry.binding);
+    const permission = source?.grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
+    return permission.enabled && permission.revision === entry.permission ? source : undefined;
   }
 
   accept(state: State, peer: string, relationship: string, input: unknown, occupied: number) {
@@ -168,12 +185,25 @@ export class ReceiverHistory {
       refresh: "ok" as const, coverage: records.coverage }, records };
     this.#copies.set(grant, { peer, relationship, binding: { grant, project, receiver, approval }, permission: permission.revision,
       id, observed: result.readAt, offset: evidenceOffset, copy });
+    this.#expired.delete(grant);
     return "accepted";
   }
 
-  index(state: State): HistoryIndex {
+  index(state: State, details = false): HistoryIndex {
     this.prune(state);
-    return { now: this.#now(), scopes: [...this.#copies.values()].map(entry => entry.copy.scope) };
+    const now = this.#now();
+    const scopes = [...this.#copies.values()].map(entry => entry.copy.scope);
+    if (!details) return { now, scopes };
+    const sources = state.grants.flatMap<NonNullable<HistoryIndex["sources"]>[number]>(grant => {
+      const binding = historyBinding(grant);
+      const peer = state.peers.find(one => one.key === grant.peer && !one.revoked && one.role === "receive");
+      if (!binding || !peer || !historySource(state, peer.key, peer.relationship, binding)) return [];
+      const enabled = (grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION).enabled;
+      const copy = this.#copies.get(grant.id);
+      return [{ project: binding.receiver.id, source: peer.label, liveSource: grant.id, scope: copy?.id ?? null,
+        state: !enabled ? "off" : this.#expired.has(grant.id) ? "expired" : copy ? "available" : "waiting" }];
+    });
+    return { now, scopes, sources };
   }
 
   copy(state: State, scope: string, revision: string): HistoryCopy | null {

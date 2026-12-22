@@ -7,6 +7,7 @@ export const HISTORY_HOURS = 72;
 export const HISTORY_AGE = HISTORY_HOURS * 60 * 60 * 1000;
 export const HISTORY_CHANNEL_VERSION = 3;
 export const HISTORY_PATH = "/api/receiver/history/v1";
+export const HISTORY_DETAILS = "application/vnd.upshot.timeline-index+json";
 export const HISTORY_SETTINGS_PATH = "/api/settings/machines/history";
 
 const time = countSchema.max(Date.UTC(9999, 0));
@@ -95,10 +96,17 @@ const historyEntry = historySelection.extend({
   project: hashSchema, source: machineLabel, readAt: time, expiresAt: time,
   evidenceOffset: z.int().min(-5000).max(0), refresh: z.enum(["ok", "stale"]), coverage,
 });
-export const historyIndex = z.strictObject({ now: time, scopes: z.array(historyEntry).max(32) });
+const historySourceStatus = z.strictObject({
+  project: hashSchema, source: machineLabel, liveSource: z.uuid(),
+  scope: revision.nullable(), state: z.enum(["available", "off", "expired", "waiting"]),
+});
+export const historyIndex = z.strictObject({
+  now: time, scopes: z.array(historyEntry).max(32), sources: z.array(historySourceStatus).optional(),
+});
 export const historyCopy = z.strictObject({ now: time, scope: historyEntry, records: historyRecords });
 export type HistoryIndex = z.infer<typeof historyIndex>;
 export type HistoryCopy = z.infer<typeof historyCopy>;
+export type HistorySourceStatus = z.infer<typeof historySourceStatus>;
 
 /** Removing evidence also removes any keys and titles that it was the last to use. */
 export function unpackHistory({ runs, plans, slices, groups }: HistoryRecords): HistoryEvidence[] {

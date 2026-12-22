@@ -1,9 +1,10 @@
 import type { z } from "zod";
 
-import type { Task } from "../project.ts";
+import type { AvailableProject, Task } from "../project.ts";
 import type { providerSchema } from "../values.ts";
 
 export type Provider = z.infer<typeof providerSchema>;
+export type TimelineProject = Omit<AvailableProject, "tasks"> & { tasks: Task[] };
 
 /** A stretch of time. What still goes on ends at `Infinity`, so that nothing changes while time passes. */
 export interface Span {
@@ -39,6 +40,20 @@ export function spanOf(task: Task): Span | null {
   const open = isRunning(task) ? Infinity : task.evidence === "unverified" ? null : timeOf(task.reportedAt);
   const to = timeOf(task.endedAt) ?? open;
   return to === null || to < from ? null : { from, to };
+}
+
+/** One attempt contributes at most one concurrent worker, even through a live handoff. */
+export function workSpansOf(task: Task): Span[] {
+  const live = spanOf(task);
+  if (!task.recorded) return live ? [live] : [];
+  const spans = [...task.recorded.work, ...(live ? [live] : [])].sort((a, b) => a.from - b.from);
+  const joined: Span[] = [];
+  for (const span of spans) {
+    const last = joined.at(-1);
+    if (last && span.from <= last.to) last.to = Math.max(last.to, span.to);
+    else joined.push({ ...span });
+  }
+  return joined;
 }
 
 /** The part of a span before `end`, or nothing when it starts later. */

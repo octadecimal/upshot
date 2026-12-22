@@ -1,7 +1,7 @@
 import { overviewOf, type AvailableProject, type Task } from "../shared/project.ts";
 import { currentSnapshots, snapshotDeadline, workspaceView, type SavedSnapshot, type SuccessfulSnapshot } from "../shared/receiver-workspace.ts";
 import { isRunning } from "../shared/timeline/index.ts";
-import { currentHistory, HISTORY_AGE, type HistoryCopy, packHistory } from "../shared/timeline-history.ts";
+import { currentHistory, HISTORY_AGE, type HistoryCopy, type HistoryEvidence, type HistorySourceStatus, packHistory } from "../shared/timeline-history.ts";
 import type { Demo } from "./index.ts";
 import { phoneStudyQuestions } from "./inbox.ts";
 import { demoProject, idOf, type DemoReader } from "./project.ts";
@@ -20,17 +20,36 @@ const NOW = Date.UTC(2026, 11, 19, 18, 30);
 const ATLAS = idOf(0xb1);
 const MOSAIC = idOf(0xb2);
 const MACHINES = ["Desktop", "Laptop"] as const;
+const DESKTOP_GRANT = "f0b8b8b4-095d-4705-8c4a-8c31fab5f60f";
+const LAPTOP_GRANT = "a9e1ecce-2b2a-4c43-8c55-236fca5f30be";
+const ATLAS_HISTORY = "166a395b-3223-4cb1-b39c-50e3f985472d";
+
+export function receiverDemoHistorySources(scenario: ReceiverDemo, copy: HistoryCopy | null): HistorySourceStatus[] {
+  if (scenario === "phone" || scenario === "off") return [];
+  return [
+    { project: ATLAS, liveSource: DESKTOP_GRANT, source: "Desktop", scope: copy?.scope.scope ?? null,
+      state: copy ? "available" : "expired" },
+    { project: ATLAS, liveSource: LAPTOP_GRANT, source: "Laptop", scope: null, state: "off" },
+  ];
+}
 
 export function receiverDemoHistory(scenario: ReceiverDemo, now: number): HistoryCopy | null {
   if (scenario === "phone" || scenario === "off" || scenario === "sleep-expired" || now >= NOW + HISTORY_AGE) return null;
-  const records = currentHistory(packHistory([{
+  const rows: HistoryEvidence[] = [{
     attempt: idOf(0xb4), run: idOf(0xb5), plan: ["offline-maps", "Offline maps"], slice: ["Aa", "Cache the walking route"],
     role: "implementation", execution: "reporter", events: [
       ["start", NOW - 60 * HOUR], ["sample", NOW - 59 * HOUR, NOW - 56 * HOUR, "started"], ["end", NOW - 55 * HOUR, "completed"],
     ],
-  }], { missing: 0, rejected: 0, omittedGroups: 0, omittedEvents: 0 }), now);
+  }];
+  if (scenario === "live" || scenario === "lost") rows.push({
+    attempt: idOf(0xb6), run: idOf(0xb7), plan: ["offline-maps", "Offline maps"], slice: ["Aa", "Cache the walking route"],
+    role: "implementation", execution: "reporter", events: [
+      ["start", NOW - 26 * MINUTE], ["sample", NOW - 25 * MINUTE, NOW - 6 * SECOND, "started"],
+    ],
+  });
+  const records = currentHistory(packHistory(rows, { missing: 0, rejected: 0, omittedGroups: 0, omittedEvents: 0 }), now);
   return { now, records, scope: {
-    scope: "166a395b-3223-4cb1-b39c-50e3f985472d", revision: "db733ed5-cfa2-4cc6-aad7-a2bb77d3632e",
+    scope: ATLAS_HISTORY, revision: "db733ed5-cfa2-4cc6-aad7-a2bb77d3632e",
     readAt: NOW, expiresAt: NOW + HISTORY_AGE, evidenceOffset: 0, project: ATLAS, source: "Desktop",
     refresh: scenario === "live" ? "ok" : "stale", coverage: records.coverage,
   } };
@@ -100,7 +119,9 @@ function project(number: number, name: string, live: boolean, tasks: Task[], rea
 function task(sliceRef: string | null, role: Task["role"], machine: string, minutes: number): Task {
   const read = NOW - 6 * SECOND;
   return {
-    id: `demo-receiver-${machine}-${role}`, title: sliceRef ?? "Plan the next release", sliceRef, role, machine,
+    id: sliceRef === "offline-maps/Aa" && machine === "Desktop" && role === "Implementation"
+      ? DESKTOP_GRANT + ":" + idOf(0xb6) : `demo-receiver-${machine}-${role}`,
+    title: sliceRef ?? "Plan the next release", sliceRef, role, machine,
     model: null, source: null, state: "started", active: true, evidence: "current", expiresAt: read + MINUTE,
     reportedAt: new Date(read).toISOString(), startedAt: new Date(NOW - minutes * MINUTE).toISOString(),
     endedAt: null, quietSince: null, note: null, noteAt: null, rationale: null, prOpenedAt: null, ciGreenAt: null,

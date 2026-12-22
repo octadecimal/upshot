@@ -53,7 +53,15 @@ export const taskSchema = z.object({
   expiresAt: countSchema.optional(),
   planKey: planNameSchema.optional(),
 });
-export type Task = z.infer<typeof taskSchema>;
+/** A Timeline-only projection of evidence. The live task schema never carries it. */
+export interface RecordedTiming {
+  work: { from: number; to: number }[];
+  waits: { from: number; to: number; state: "queued" | "dependency" | "approval" | "ci" }[];
+  points: number[];
+  lastAt: number;
+  outcome: "completed" | "cancelled" | "failed" | null;
+}
+export type Task = z.infer<typeof taskSchema> & { recorded?: RecordedTiming | undefined };
 
 /** The same attribution for a task in lists, slice details and plan details. */
 export function taskMachineLabel(task: Pick<Task, "machine" | "reporter">): string | null {

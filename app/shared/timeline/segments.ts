@@ -1,7 +1,7 @@
 import type { InboxSection } from "../inbox.ts";
 import type { Slice, SliceReport, Task } from "../project.ts";
 import { answeredBy } from "./questions.ts";
-import { before, isRunning, isSession, MINUTE, modelName, type Provider, providerOf, type Span, spanOf, timeOf } from "./work.ts";
+import { before, isRunning, isSession, MINUTE, modelName, type Provider, providerOf, type Span, timeOf, workSpansOf } from "./work.ts";
 
 /** What a stretch of a slice's time was. */
 export type Phase = "planning" | "implementation" | "review" | "failed" | "waiting" | "merged" | "queued";
@@ -82,14 +82,15 @@ export function sliceSegments(slice: Slice, linked: readonly Task[], waits: read
     const inside = span === null || span.to <= span.from ? null : before(span, end);
     return inside === null ? [] : [{ ...inside, phase, waitsFor: null, rank: RANK[phase], task: null, ...more }];
   };
-  const work = tasks.flatMap((task) => {
-    const span = spanOf(task);
-    if (span?.to === Infinity && isOver && mergedAt === null) {
+  const work = tasks.flatMap(task => workSpansOf(task).flatMap(span => {
+    if (span.to === Infinity && isOver && mergedAt === null) {
       const to = timeOf(task.reportedAt);
       return to === null ? [] : part({ from: span.from, to }, phaseOf(task));
     }
     return part(span, phaseOf(task), { task });
-  });
+  }));
+  const recordedWaits = tasks.flatMap(task => task.recorded?.waits.flatMap(wait => wait.state === "queued"
+    ? part(wait, "queued") : part(wait, "waiting", { waitsFor: wait.state, rank: 2.5 })) ?? []);
   const asked = waits.flatMap((wait) => wait.to === Infinity && isOver && mergedAt === null ? [] : part(wait, "waiting", { waitsFor: wait.waitsFor, rank: rankOf(wait) }));
   const reported = reports.flatMap(({ at: from, state }, i) => {
     let to = reports[i + 1]?.at ?? Infinity;
@@ -118,7 +119,7 @@ export function sliceSegments(slice: Slice, linked: readonly Task[], waits: read
     return part({ from, to: Math.min(to, transition?.at ?? Infinity) }, "queued");
   });
   const sharedWaits = machineWaits.flatMap(wait => part(wait, "waiting", { waitsFor: wait.waitsFor, rank: 2.5 }));
-  const parts = [...work, ...asked, ...reported, ...reservations, ...sharedWaits];
+  const parts = [...work, ...asked, ...reported, ...reservations, ...sharedWaits, ...recordedWaits];
   const from = timeOf(slice.startedAt);
   if (!parts.length && mergedAt !== null && from !== null) return joined(part({ from, to: mergedAt }, "merged"));
   return joined(parts);
