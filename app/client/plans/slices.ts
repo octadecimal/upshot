@@ -108,9 +108,3 @@ export function boardLanes(plans: PlansOf, { plan, query, status = null, knowsRe
     mergedCount: inPlan.filter(({ state }) => state === "merged").length,
   };
 }
-
-/** The slice that is explained before the person chooses one. */
-export function defaultSlice(slices: readonly Slice[]): Slice | null {
-  const first = (status: SliceStatus) => slices.find((slice) => sliceStatus(slice) === status);
-  return first("in progress") ?? first("blocked") ?? first("ready") ?? slices[0] ?? null;
-}

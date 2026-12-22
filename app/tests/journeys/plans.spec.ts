@@ -58,6 +58,12 @@ test("the list groups slices by plan and leaves out merged ones until they are a
   await expect(page).toHaveURL(/show=merged/);
   await page.reload();
   await expect(slice(plan, "sync/1"), "the address keeps the filter").toBeVisible();
+  await page.getByRole("group", { name: "State" }).getByRole("button", { name: /^Merged / }).click();
+  await expect(page).toHaveURL(/status=merged/);
+  await page.getByRole("button", { name: "Open only" }).click();
+  await expect(page.getByRole("button", { name: "Open only" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page).not.toHaveURL(/status=merged/);
+  await expect(slice(plan, "sync/1")).toBeHidden();
 });
 
 test("states and words narrow the list, and an empty result says how to get out of it", async ({ page }) => {
@@ -88,6 +94,10 @@ test("the board has a lane for each state, with the merged slices apart", async 
   await merged.click();
   await expect(slice(main(page), "sync/1")).toBeVisible();
   await expect(page.getByRole("button", { name: "Hide merged" })).toHaveAttribute("aria-expanded", "true");
+  await page.goto(`/board?project=${atlas}&plan=sync.md&status=merged&show=merged`);
+  await page.getByRole("button", { name: "Hide merged" }).click();
+  await expect(slice(main(page), "sync/1")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Show merged" })).toHaveAttribute("aria-expanded", "false");
 });
 
 test("a slice's card has what its plan says, with its gates, and follows its links", async ({ page, demo }, { project }) => {
@@ -171,6 +181,20 @@ test("words say the same as the graph's lines", async ({ page, demo }) => {
   await search(page).fill("badges");
   await expect(main(page).getByRole("status").first()).toContainText("1 match");
   await expect(node(page, "sync/4")).toContainText("Matches the search");
+});
+
+test("a two-line node keeps its title and status above an external wait", async ({ page, demo }) => {
+  const name = "Verify that long route names stay visible on saved offline trail maps";
+  change(demo, atlas, editSlice("sync/5", { title: name, dependsOn: waitsFor("sync/3", "media/2") }));
+  await page.goto(`/graph?project=${atlas}&plan=sync.md`);
+  const sliceNode = node(page, "sync/5");
+  await sliceNode.scrollIntoViewIfNeeded();
+  const titleBox = await boxOf(sliceNode.getByText(name, { exact: true }), "Two-line title");
+  const waitBox = await boxOf(sliceNode.getByText(/Also waits for media/), "External wait");
+  const nodeBox = await boxOf(sliceNode, "Node");
+  expect(titleBox.height).toBeGreaterThan(25);
+  expect(titleBox.y + titleBox.height).toBeLessThan(waitBox.y);
+  expect(waitBox.y + waitBox.height).toBeLessThanOrEqual(nodeBox.y + nodeBox.height);
 });
 
 test("slices that wait on each other are named, in the graph and in the card", async ({ page, demo }) => {
@@ -320,7 +344,7 @@ test("every state of the views is accessible and fits at every width, also with 
 });
 
 test("while the server is away, the plans stay and every filter works", async ({ page, demo, problems }, { project }) => {
-  await page.goto(`/graph?project=${atlas}&plan=sync.md`);
+  await page.goto(`/graph?project=${atlas}`);
   await expect(node(page, "sync/2")).toBeVisible();
   await demo.stop();
   const lost = page.getByRole("link", { name: /^Can't reach/ }).or(page.getByRole("button", { name: /^Connection: Paused/ }));
@@ -362,8 +386,8 @@ test.describe("on a phone", () => {
       tasks: project.tasks.map((task) => task.role === "Implementation" ? { ...task, role: "Planning" } : task),
     }));
     await page.goto(`/plans?project=${atlas}`);
-    await expect(main(page).locator("i.absolute.bg-silver").first()).toBeVisible();
     await expect(main(page).locator("i.absolute.bg-sky").first()).toBeVisible();
+    await expect(main(page).locator("i.absolute.bg-violet").first()).toBeVisible();
   });
 
   test("an incomplete project with no known workers keeps its coverage cue", async ({ page, demo }) => {
@@ -463,9 +487,9 @@ test.describe("on a wide page", () => {
     await expect(names).toHaveCount(3);
   });
 
-  test("a first slice is explained, and the tabs keep the chosen one with the filters", async ({ page }) => {
+  test("the inspector opens at the overview, and tabs keep the chosen slice and filters", async ({ page }) => {
     await page.goto(`/list?project=${atlas}&plan=sync.md`);
-    await expect(card(page).getByRole("heading", { name: "Conflict detection on reconnect" })).toBeVisible();
+    await expect(card(page).getByRole("heading", { name: "Plan overview" })).toBeVisible();
     await slice(main(page).getByRole("listitem"), "sync/4").click();
     await expect(slice(main(page).getByRole("listitem"), "sync/4")).toHaveAttribute("aria-current", "true");
     await page.getByRole("button", { name: "Include merged" }).click();
@@ -473,9 +497,34 @@ test.describe("on a wide page", () => {
       await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name }).click();
       await expect(title(page)).toHaveText(name);
       await expect(card(page).getByRole("heading", { name: "Sync status in the header and per-record badges" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Include merged" })).toHaveAttribute("aria-pressed", "true");
+      if (name === "Board") await expect(page.getByRole("button", { name: "Hide merged" })).toHaveAttribute("aria-expanded", "true");
+      else if (name === "Graph") await expect(page.getByRole("button", { name: "Include merged" })).toHaveCount(0);
+      else await expect(page.getByRole("button", { name: "Include merged" })).toHaveAttribute("aria-pressed", "true");
     }
     await expect(slice(main(page).getByRole("listitem"), "sync/1")).toBeVisible();
+  });
+
+  test("verified blockers come first and keep keyboard focus when opening the rail", async ({ page, demo }) => {
+    change(demo, atlas, project => {
+      const source = project.slices.find(slice => slice.ref === "sync/1");
+      if (source === undefined) throw new Error("Missing synthetic merged slice");
+      const finished = Array.from({ length: 31 }, (_, index) => `finished-${String(index)}`);
+      return { ...project,
+        plans: [...finished.map(name => ({ name: name + ".md", title: name, state: "complete" as const, startedAt: null, completedAt: null })), ...project.plans],
+        slices: [...finished.map(plan => ({ ...source, ref: plan + "/1", plan: plan + ".md" })), ...project.slices],
+      };
+    });
+    await page.goto(`/list?project=${atlas}`);
+    const inspector = card(page);
+    const waiting = inspector.getByRole("link", { name: /^sync\/3 .*Waiting on you/ });
+    await expect(waiting).toBeInViewport();
+    await waiting.press("Enter");
+    await expect(inspector.getByRole("heading", { name: "Merge rules for records edited and deleted at once" })).toBeFocused();
+    await page.getByRole("button", { name: "Hide inspector" }).click();
+    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Board", exact: true }).click();
+    await expect(inspector).toHaveCount(0);
+    await page.getByRole("button", { name: "Show inspector" }).click();
+    await expect(inspector.getByRole("heading", { name: "Merge rules for records edited and deleted at once" })).toBeVisible();
   });
 
   test("a tab leaves out what only the screen before it selects", async ({ page }) => {

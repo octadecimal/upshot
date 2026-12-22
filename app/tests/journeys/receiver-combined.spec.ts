@@ -361,8 +361,9 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         // Both projects publish the same plan and slice keys. Match the bookmark by project ID.
         await laptop.sender.pollSummaries();
         await laptopPage.goto(receiverOrigin + "/board?project=" + lab);
-        await expect(laptopPage.getByRole("heading", { name: "Atlas Lab" })).toBeVisible();
-        await expect(laptopPage.getByRole("main").locator('[data-slice="survey/1"]')).toBeVisible();
+        const laptopBoard = laptopPage.getByRole("main");
+        await expect(laptopBoard.getByRole("heading", { name: "Atlas Lab", exact: true, level: 2 })).toBeVisible();
+        await expect(laptopBoard.getByRole("region", { name: "Board" }).locator('[data-slice="survey/1"]')).toBeVisible();
         await desktopPage.goto(receiverOrigin + "/needs-you?project=" + atlas);
         await desktopPage.getByRole("link").filter({ hasText: question }).click();
         const questionAddress = desktopPage.url();
