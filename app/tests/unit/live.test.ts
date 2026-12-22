@@ -211,7 +211,7 @@ test("a coverage notice rechecks question access even when a replacement keeps t
 });
 
 test("a quota-only notice keeps authorized questions while a follow-up read is pending or times out", async context => {
-  const stamp = { source: "Desktop", lastRead: START, expiresAt: START + MINUTE, refresh: "ok" as const };
+  const stamp = { source: "Desktop", lastRead: START, expiresAt: START + 12 * SECOND, refresh: "ok" as const };
   const questions = { ...stamp, kind: "questions", project: ATLAS,
     questions: [{ id: ATLAS, text: "Still authorized", deadline: null }] } satisfies SavedSnapshot;
   const quota = { ...stamp, kind: "quota", pool: ATLAS, window: "week",
@@ -234,6 +234,12 @@ test("a quota-only notice keeps authorized questions while a follow-up read is p
   await page.settle();
   assert.deepEqual(currentData().workspace?.snapshots, [{ ...questions, refresh: "unknown" }]);
   assert.deepEqual(currentData().workspace?.questionSources, initial.questionSources);
+  read.mock.mockImplementation(() => Promise.reject(new ConnectionProblem("unreachable")));
+  await page.pass(11 * SECOND);
+  assert.equal(currentData().workspace?.snapshots[0]?.expiresAt, stamp.expiresAt);
+  await page.pass(SECOND);
+  assert.deepEqual(currentData().workspace?.snapshots, []);
+  assert.equal(currentData().workspace?.questionSources?.[0]?.status, "expired");
   read.mock.mockImplementation(() => Promise.reject(new ConnectionProblem("refused", "receiver-access")));
   await page.pass(5 * SECOND);
   assert.equal(currentData().workspace, null);

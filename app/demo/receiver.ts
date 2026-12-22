@@ -107,7 +107,7 @@ function project(number: number, name: string, live: boolean, tasks: Task[], rea
   const sources = MACHINES.map((name, index) => {
     const lastContact = NOW - (live ? (index + 1) * 3 * SECOND : (index === 0 ? 18 : 42) * MINUTE);
     return {
-      name, status: live ? "current" : "no report", lastContact,
+      name, status: live ? "current" : "report expired", lastContact,
       lastRead: lastContact - SECOND, ...(live ? { expiresAt: lastContact + MINUTE } : {}),
     };
   });

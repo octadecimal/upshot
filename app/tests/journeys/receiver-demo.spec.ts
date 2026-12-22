@@ -9,6 +9,24 @@ import { startServer } from "../../server/index.ts";
 import { QUESTION_COVERAGE, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { BUILD } from "./built-server.ts";
+import { editProject, test as receiverTest } from "./demo-site.ts";
+
+receiverTest("Timeline keeps the read time for history when a source is unavailable or needs an update", async ({ page, startDemo }) => {
+  const listener = await startDemo({ receiverDemo: "live" });
+  const atlas = idOf(0xb1);
+  await page.goto(listener.address + "/demo");
+  await page.getByRole("link", { name: "Timeline", exact: true }).click();
+  const timeline = page.getByRole("region", { name: "Atlas", exact: true });
+  for (const status of ["project unavailable", "update required"]) {
+    editProject(listener, atlas, project => {
+      assert.ok(project.sharing);
+      return { sharing: { ...project.sharing, activityCoverage: "partial",
+        sources: project.sharing.sources.map(row => row.name === "Desktop" ? { ...row, status } : row) } };
+    });
+    await expect(timeline.getByText(`Desktop · ${status}`, { exact: true })).toBeVisible();
+    await expect(timeline.getByText(/Desktop · Last known history · Read \d/)).toBeVisible();
+  }
+});
 
 test("the compact receiver header counts authorized questions while activity is away", async ({ page }, { project }) => {
   const listener = await startServer({ home: createDemoHome("sleep"), folder: BUILD });

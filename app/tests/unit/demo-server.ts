@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { FastifyInstance } from "fastify";
 
-import type { DemoScenario } from "../../demo/index.ts";
+import type { DemoScenario, ReceiverDemo } from "../../demo/index.ts";
 import { readBuildInfo } from "../../server/build-info/index.ts";
 import { type DataCore, openDemoCore } from "../../server/data/index.ts";
 import { Identity } from "../../server/identity/index.ts";
@@ -32,6 +32,7 @@ export interface DemoServerOptions {
   /** The folder of a build. */
   folder: string;
   scenario?: DemoScenario;
+  receiverDemo?: ReceiverDemo;
   /** `false` lets the clock run in the page, as it does over real data. */
   isDemo?: boolean;
   network?: Network;
@@ -47,7 +48,8 @@ export async function startDemoServer(options: DemoServerOptions): Promise<DemoS
   const { home, folder, scenario = "busy", isDemo = true, port = 0, identity = new Identity(), sessions = new PcSessions(), log = noLog } = options;
   mkdirSync(home, { recursive: true });
   const { build, version } = readBuildInfo(folder);
-  const data = { ...openDemoCore({ home, build, version, scenario }), isDemo };
+  const data = { ...openDemoCore({ home, build, version, scenario,
+    ...(options.receiverDemo === undefined ? {} : { receiverDemo: options.receiverDemo }) }), isDemo };
   const stop = new CleanStop();
   stop.add("database", data.close);
   const server = createServer({ folder, data, identity, sessions, stop, log, ...(options.network ? { network: options.network } : {}), run: runOf(data), now: data.now });

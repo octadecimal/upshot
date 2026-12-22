@@ -328,9 +328,10 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
           await expect(page.getByText("Plan summary unavailable", { exact: true })).toBeVisible();
           await expect(page.getByRole("heading", { name: "Plan summaries are not shared" })).toHaveCount(0);
         }));
-        const settings = (await receiver.status()).projects.find(row => row.id === missing);
-        assert.ok(settings?.summarySource);
-        await receiver.command({ action: "summary-revoke", project: missing, previous: settings.summarySource.generation });
+        desktop.start();
+        desktop.sender.summaryConsent(missingGrant, false);
+        await desktop.sender.pollSummaries();
+        expect(desktop.sender.summaryStatus(missingGrant)).toBe("off");
         await expect(phone.getByRole("heading", { name: "Plan summaries are not shared" })).toBeVisible();
         await expect(phone.getByText("Plan summary unavailable", { exact: true })).toHaveCount(0);
         for (const [page, token] of [[phone, trusted.token], [laptopPage, other.token]] as const) {
@@ -338,7 +339,6 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
             availability: { plans: "off", questions: "off", quota: "off" } });
         }
 
-        desktop.start();
         laptop.start();
         await publishWork();
         const advanceFeeds = async (rounds: number) => {

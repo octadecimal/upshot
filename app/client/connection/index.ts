@@ -195,7 +195,7 @@ function removeLateSave(event: StorageEvent): void {
 async function prove({ publicKey }: SignIn, deadline: AbortSignal, run?: string): Promise<void> {
   const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
   const response = await send("POST", "/api/proof", { body: { challenge }, deadline });
-  if (response.status === 503) throw new ConnectionProblem("unreachable");
+  if ([502, 503, 504].includes(response.status)) throw new ConnectionProblem("unreachable");
   if (!response.ok) throw new ConnectionProblem("unverified");
   const answer = proofSchema.safeParse(await readJson(response));
   if (!answer.success) throw new ConnectionProblem("unverified");

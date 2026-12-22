@@ -81,6 +81,16 @@ test("an interrupted proof reconnects with the same sign-in", async ({ app }) =>
   expect(await token(app)).toBe(secret);
 });
 
+test("an unreadable proof recovers without replacing the sign-in", async ({ app }) => {
+  const secret = await token(app);
+  await app.route("**/api/proof", route => route.fulfill({ contentType: "application/json", body: "{" }));
+  await app.reload();
+  await expect(heading(app, "Server identity could not be verified")).toBeVisible();
+  await app.unroute("**/api/proof");
+  await expect(connection(app)).toHaveText(/Live/);
+  expect(await token(app)).toBe(secret);
+});
+
 test("a stopped server is named, and a token from before a restart is refused while drafts stay", async ({ installation, app }) => {
   const [address, secret] = [`${new URL(app.url()).origin}/`, await token(app)];
   await saveDraft(app);
