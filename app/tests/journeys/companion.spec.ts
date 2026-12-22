@@ -68,12 +68,20 @@ for (const width of [360, 390, 430, 1440]) {
         await page.context().setOffline(false);
       }
       await expect(blockers).toBeVisible({ timeout: 12_000 });
+      let answeredElsewhere = false;
       await page.route("**" + WORKSPACE_PATH, async route => {
         const workspace = receiverDemoWorkspace("companion", listener.data.now(), true, true);
         await route.fulfill({ json: { ...workspace, actions: workspace.actions?.map(row =>
-          row.state === "open" ? { ...row, state: "answered" } : row) } });
+          row.state === "open" ? { ...row, replyIn: "dashboard", state: answeredElsewhere ? "answered" : "open" } : row) } });
       });
       await page.reload();
+      await blockers.getByRole("link", { name: "View hands-on test" }).click();
+      await expect(page.getByRole("heading", { name: "Test offline maps on your phone" })).toBeVisible();
+      await expect(page.getByText(/Open the Dashboard inbox on Desktop/i)).toBeVisible();
+      answeredElsewhere = true;
+      await page.reload();
+      await expect(page.getByText("Answered · Awaiting pickup", { exact: true })).toBeVisible();
+      await page.goBack();
       const handled = page.getByRole("region", { name: "Other action requests" }).getByRole("article")
         .filter({ hasText: "Test offline maps on your phone" });
       await expect(handled).toContainText("Answered · Awaiting pickup");
