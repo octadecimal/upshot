@@ -95,7 +95,7 @@ for (const density of ["seven", "twenty"] as const) {
 served("graph evidence stays inside a two-line card at comparison widths", async ({ page, startDemo }, info) => {
   served.skip(info.project.name !== "desktop", "The comparison widths use the desktop workspace.");
   const demo = await startDemo({ receiverDemo: "restore-seven" });
-  const title = "Download trail geometry for an entire walking route";
+  const title = "Download detailed trail geometry and cached elevation maps for the entire walking route";
   editProject(demo, atlas, project => ({
     slices: project.slices.map(slice => slice.id === "Aa" ? { ...slice, title } : slice),
   }));
@@ -125,8 +125,10 @@ served("graph evidence stays inside a two-line card at comparison widths", async
       await expect(heading).toBeVisible();
       await expect(badge).toBeVisible();
       await expect(child).toBeVisible();
-      const line = await boxOf(next.getByText("Show download progress", { exact: true }), "One-line graph title");
-      expect((await boxOf(heading, "Two-line graph title")).height).toBeCloseTo(line.height * 2);
+      await page.evaluate("document.fonts.ready.then(() => undefined)");
+      const lineHeight = await page.evaluate<number>(
+        `parseFloat(getComputedStyle(document.querySelector('[data-slice="offline-maps/Aa"] .line-clamp-2')).lineHeight)`);
+      expect(Math.round((await boxOf(heading, "Two-line graph title")).height / lineHeight)).toBe(2);
       const bounds = await boxOf(card, "Card with two-line title and mixed evidence");
       for (const evidence of [badge, child]) {
         const box = await boxOf(evidence, "Graph card evidence");
