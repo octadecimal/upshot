@@ -48,7 +48,7 @@ function Board(view: View) {
           <div className="flex flex-wrap items-center gap-2 px-1">
             <h2 className="flex-1 font-semibold">Merged <span className="font-mono text-xs text-dim">{query.trim() === "" ? mergedCount : `${String(merged.length)} of ${String(mergedCount)}`}</span></h2>
             <button aria-expanded={showsMerged} className={buttonClass("quiet")} type="button" onClick={() => {
-              change({ show: showsMerged ? "open" : "merged", ...(PAGE.isReceiver && view.status === "merged" && { status: null }) });
+              change({ show: showsMerged ? "open" : "merged", ...(view.status === "merged" && { status: null }) });
             }}>{showsMerged ? "Hide merged" : "Show merged"}</button>
           </div>
           {showsMerged ? <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">{merged.length === 0 ? <p className="px-1 text-dim">No merged slice matches.</p> : merged.map(card)}</div> : null}

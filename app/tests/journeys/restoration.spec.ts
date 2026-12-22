@@ -25,6 +25,11 @@ for (const density of ["seven", "twenty"] as const) {
       const project = `project=${atlas}&plan=offline-maps`;
       await page.goto(`${demo.address}/graph?${project}`);
       await expect(graph(page).locator("[data-edge]")).toHaveCount(density === "seven" ? 8 : 21);
+      const running = node(page, "5").getByText("CI · 1 running", { exact: true });
+      const badgeBox = await boxOf(running, "Running check badge");
+      const nodeBox = await boxOf(node(page, "5"), "Slice with running check");
+      expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(nodeBox.x + nodeBox.width);
+      if (density === "seven") await expect(graph(page)).toHaveCSS("grid-template-columns", "196px 196px 196px 196px");
       await expect(node(page, "Aa")).toContainText("CI · 1 failed");
       await node(page, "Aa").click();
       const details = info.project.name === "phone" ? page.getByRole("dialog") : rail(page);
@@ -49,6 +54,29 @@ for (const density of ["seven", "twenty"] as const) {
         await expect(rail(page)).toContainText(`3/${density === "seven" ? "7" : "20"} merged`);
         await page.getByRole("button", { name: "Hide inspector" }).click();
         await expect(rail(page)).toHaveCount(0);
+        await page.getByRole("button", { name: "Show inspector" }).click();
+        if (density === "seven") {
+          for (const [width, height, expected] of [[1425, 900, 1129], [2000, 739, 1704]] as const) {
+            await page.setViewportSize({ width, height });
+            await page.goto(`${demo.address}/list?${project}`);
+            const list = main(page).getByRole("heading", { name: "Offline maps" }).locator("../..");
+            await expect(list.locator("[data-slice]")).toHaveCount(4);
+            const rows = await boxOf(list, "Plan rows");
+            expect([rows.x, rows.width]).toEqual([14, expected]);
+            await page.goto(`${demo.address}/board?${project}`);
+            const board = main(page).getByRole("region", { name: "Board" });
+            for (const [lane, count] of [["In progress", 2], ["Authorized", 1], ["Proposed", 1]] as const) {
+              const column = board.locator("section").filter({ has: page.getByRole("heading", { name: lane }) });
+              await expect(column.locator("[data-slice]")).toHaveCount(count);
+            }
+            const lanes = await boxOf(board, "Board lanes");
+            expect([lanes.x, lanes.width]).toEqual([14, expected]);
+          }
+        }
+      } else {
+        await page.goto(`${demo.address}/list?${project}`);
+        const headingLink = main(page).getByRole("link", { name: "Offline maps", exact: true });
+        expect((await boxOf(headingLink, "Phone plan link")).height).toBeGreaterThanOrEqual(44);
       }
       await page.goto(`${demo.address}/plan?${project}`);
       const headings = main(page).getByRole("heading", { level: 3 });

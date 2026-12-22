@@ -32,14 +32,14 @@ function LocalPlan() {
   const { project: id, plan: requested, slice, worktree, comment } = useParameters();
   const project = useProject(id)?.data;
   const inbox = useInbox();
-  const plan = requested ?? (project?.state === "available" ? project.slices.find(row => row.ref === slice)?.plan : null) ?? null;
-  if (id === null || plan === null) {
-    return <Screen title="Plan"><EmptyState icon="document" title="No plan is open">Choose a project, and then one of its plans.</EmptyState></Screen>;
-  }
+  const noPlan = <Screen title="Plan"><EmptyState icon="document" title="No plan is open">Choose a project, and then one of its plans.</EmptyState></Screen>;
+  if (id === null || (requested === null && slice === null)) return noPlan;
   if (project === undefined) return <Screen title="Plan"><Loading>Loading the project</Loading></Screen>;
   if (project.state === "unavailable") {
     return <Screen title="Plan"><ErrorState title={`${project.name} could not be read`}>The dashboard tries again by itself, and nothing was changed.</ErrorState></Screen>;
   }
+  const plan = requested ?? project.slices.find(row => row.ref === slice)?.plan;
+  if (plan === undefined) return noPlan;
   const versions = project.planVersions.filter((version) => version.plan === plan);
   const isKnown = inbox?.data.replies.some((reply) => reply.id === comment && reply.target.kind === "paragraph" && reply.target.projectId === id && reply.target.plan === plan) ?? false;
   // A comment stays readable after its worktree is gone: it is with the first version that is left.

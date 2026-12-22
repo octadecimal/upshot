@@ -1,6 +1,7 @@
 import { useReceiverSummaries } from "../data/index.ts";
 import { OpenOnPC, Screen, useParameters } from "../frame/index.ts";
 import { EmptyState } from "../ui/index.ts";
+import { EvidenceDetails } from "./evidence.tsx";
 import { SliceLinks } from "./place.tsx";
 import { receiverPresentation } from "./presentation.ts";
 import { SharedSliceDetail } from "./shared-slice.tsx";
@@ -19,7 +20,9 @@ export function SharedSliceScreen() {
           ? <SliceLinks shown={selected.ref} standalone>
             <SliceCard isShown slice={selected} standalone view={{ ...source, plan: selected.plan, showsMerged: true, query: "", status: null }} />
           </SliceLinks>
-          : <SharedSliceDetail owner={source.project} slice={selected} standalone />}
+          : <SharedSliceDetail owner={source.project} slice={selected} standalone>
+            <EvidenceDetails evidence={source.evidence?.get(selected.ref)} />
+          </SharedSliceDetail>}
       </div>}
   </Screen>;
 }

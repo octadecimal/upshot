@@ -131,8 +131,9 @@ test("Board, List and Plan use the viewport and keep the selected shared slice @
       expect(await columns()).toEqual(before);
       await page.goto(listener.address + "/plan");
       await row.click();
+      await expect(inspector.getByRole("heading", { name: ref, exact: true })).toBeVisible();
       await expect(inspector).toContainText("Waiting for CI");
-      await expect(main.getByRole("heading", { name: "Mosaic", exact: true })).toBeVisible();
+      await expect(main.getByRole("heading", { name: "Mosaic", exact: true, level: 2 })).toBeVisible();
     }
     const widths = info.project.name === "desktop" ? [2000, 1425, 768] : [390];
     for (const width of widths) {
@@ -146,6 +147,8 @@ test("Board, List and Plan use the viewport and keep the selected shared slice @
       await expect(details).toContainText(ref);
       await expect(details).toContainText("Waiting for CI");
       await expect(details).not.toContainText("Blocked by");
+      await expect(details).toContainText("Checks unavailable");
+      await expect(details).toContainText("Subagent count unavailable");
       if (width < 700) await page.goBack();
       else {
         await expect(row).toHaveAttribute("aria-current", "true");

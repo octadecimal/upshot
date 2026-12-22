@@ -25,23 +25,22 @@ const tones: Record<CheckState, string> = {
   failed: "border-rose/40 text-rose",
 };
 
-export function CheckBadge({ evidence }: { evidence: SliceEvidence | undefined }) {
+export function CheckBadge({ evidence, compact = false }: { evidence: SliceEvidence | undefined; compact?: boolean }) {
   const jobs = evidence?.checks?.jobs;
   if (!jobs?.length) return null;
   const failed = jobs.filter(job => job.state === "failed").length;
   const running = jobs.filter(job => job.state === "running").length;
   const state = failed > 0 ? "failed" : running > 0 ? "running" : "passed";
   const count = failed || running || jobs.length;
-  return <Tag tone={tones[state]}>{`CI · ${String(count)} ${state}`}</Tag>;
+  return <Tag tone={tones[state]} compact={compact}>{`CI · ${String(count)} ${state}`}</Tag>;
 }
 
 export function EvidenceDetails({ evidence }: { evidence: SliceEvidence | undefined }) {
   const now = useNow();
   const checks = evidence?.checks;
-  if (evidence === undefined) return null;
   const failed = checks?.jobs.filter(job => job.state === "failed") ?? [];
   return <>
-    {checks === undefined ? null : <section className="space-y-1 border-t border-hair pt-2">
+    {checks === undefined ? <p className="text-sub">Checks unavailable</p> : <section className="space-y-1 border-t border-hair pt-2">
       <h3 className="label">Checks</h3>
       <CheckBadge evidence={evidence} />
       {failed.map(job => <p className="text-rose" key={job.name}>{job.name}{job.at === null ? "" : ` · ${clockTime(job.at, now)}`}</p>)}
@@ -53,7 +52,8 @@ export function EvidenceDetails({ evidence }: { evidence: SliceEvidence | undefi
       </details>}
       {checks.pullRequest === null ? null : <GitHub address={checks.pullRequest}>Open pull request on GitHub</GitHub>}
     </section>}
-    {evidence.subagents === undefined ? null : <p><b>{evidence.subagents}</b> verified running {evidence.subagents === 1 ? "subagent" : "subagents"}</p>}
+    {evidence?.subagents === undefined ? <p className="text-sub">Subagent count unavailable</p>
+      : <p><b>{evidence.subagents}</b> verified running {evidence.subagents === 1 ? "subagent" : "subagents"}</p>}
   </>;
 }
 

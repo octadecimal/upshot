@@ -105,6 +105,7 @@ function Legend() {
 /* The graph's measures, in rem, so that it grows with the text. */
 const WIDTH = 12.25;
 const HEIGHT = 5.625;
+const WAIT_HEIGHT = 7;
 const GAP_X = 3;
 const GAP_Y = 0.625;
 
@@ -118,6 +119,7 @@ interface ColumnsProps {
 /** The linked slices. One Tab press reaches them, and the arrow keys then move between them. */
 function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
   const { columns, edges, external } = graph;
+  const height = external.size === 0 ? HEIGHT : WAIT_HEIGHT;
   const chosen = useSelectedSlice();
   const refs = columns.flat();
   const [last, setLast] = useState<string | null>(null);
@@ -148,12 +150,12 @@ function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
         role="group"
         style={{
           gridTemplateColumns: `repeat(${String(columns.length)}, ${String(WIDTH)}rem)`,
-          gridAutoRows: `${String(HEIGHT)}rem`,
+          gridAutoRows: `${String(height)}rem`,
           gap: `${String(GAP_Y)}rem ${String(GAP_X)}rem`,
           paddingRight: `${String(GAP_X)}rem`,
         }}
       >
-        <Links columns={columns} edges={edges} relationOf={relationOf} />
+        <Links columns={columns} edges={edges} rowHeight={height} relationOf={relationOf} />
         {columns.flatMap((column, x) => column.map((ref, y) => {
           const slice = nodeOf(ref);
           return slice === undefined ? null : (
@@ -172,10 +174,12 @@ function nodeIn(area: HTMLElement, ref: string): HTMLElement | undefined {
 }
 
 /** The links as lines. The list of words below the graph says the same. */
-function Links({ columns, edges, relationOf }: { columns: readonly string[][]; edges: readonly Edge[]; relationOf: ColumnsProps["relationOf"] }) {
-  const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, { x: x * (WIDTH + GAP_X), y: y * (HEIGHT + GAP_Y) + HEIGHT / 2 }] as const)));
+function Links({ columns, edges, rowHeight, relationOf }: {
+  columns: readonly string[][]; edges: readonly Edge[]; rowHeight: number; relationOf: ColumnsProps["relationOf"];
+}) {
+  const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, { x: x * (WIDTH + GAP_X), y: y * (rowHeight + GAP_Y) + rowHeight / 2 }] as const)));
   const width = columns.length * (WIDTH + GAP_X);
-  const height = Math.max(...columns.map(({ length }) => length)) * (HEIGHT + GAP_Y) - GAP_Y;
+  const height = Math.max(...columns.map(({ length }) => length)) * (rowHeight + GAP_Y) - GAP_Y;
   return (
     <svg aria-hidden="true" className="pointer-events-none absolute top-0 left-0" style={{ width: `${String(width)}rem`, height: `${String(height)}rem` }} viewBox={`0 0 ${String(width)} ${String(height)}`}>
       {edges.map(({ from, to, merged }) => {
@@ -244,10 +248,10 @@ function Node({ slice, view, relation, external = [], tabIndex = 0, onFocus }: N
       onFocus={() => { onFocus?.(); }}
     >
       <span className="truncate font-mono text-xs text-dim">{slice.ref}</span>{" "}
-      <span className="line-clamp-2 text-compact/[1.25] font-semibold wrap-anywhere">{slice.title}</span>{" "}
-      <span className="mt-auto flex items-center gap-1 truncate">
+      <span className="line-clamp-2 shrink-0 text-compact/[1.25] font-semibold wrap-anywhere">{slice.title}</span>{" "}
+      <span className="mt-auto flex flex-wrap items-center gap-1">
         <StatusTag project={view.project} slice={slice} knowsReadiness={view.knowsReadiness} />
-        <CheckBadge evidence={view.evidence?.get(slice.ref)} />
+        <CheckBadge compact evidence={view.evidence?.get(slice.ref)} />
       </span>
       {external.length === 0 ? null : (
         <span className="truncate text-2xs text-sub">

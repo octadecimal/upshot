@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { type ProjectSection, type Slice, taskMachineLabel } from "../../shared/project.ts";
-import { isRunning } from "../../shared/timeline/index.ts";
+import { isRunning, timeOf } from "../../shared/timeline/index.ts";
+import { useNow } from "../data/index.ts";
 import { linkTo, OpenOnPC } from "../frame/index.ts";
-import { buttonClass } from "../ui/index.ts";
+import { buttonClass, shortDuration } from "../ui/index.ts";
+import { plural } from "./marks.tsx";
 
 /** A verified summary and any current activity tied to this exact slice. */
 export function SharedSliceDetail({ owner, slice, standalone = false, showHeading = true, children }: {
@@ -13,8 +15,9 @@ export function SharedSliceDetail({ owner, slice, standalone = false, showHeadin
   return (
     <article className="flex min-w-0 flex-col gap-2.5 wrap-anywhere">
       <header>
-        {showHeading ? <h2 className="font-mono text-base font-semibold">{slice.ref}</h2> : null}
+        {showHeading ? <h2 className="font-mono text-base font-semibold" tabIndex={-1}>{slice.ref}</h2> : null}
         <p className="mt-1 text-sub capitalize">{slice.state}</p>
+        {slice.state === "authorized" ? <p className="text-sub">Readiness unavailable</p> : null}
       </header>
       {children}
       <SliceActivity owner={owner} slice={slice} />
@@ -34,14 +37,24 @@ export function SharedSliceActions({ owner, slice, standalone }: { owner: string
 }
 
 export function SliceActivity({ owner, slice }: { owner: ProjectSection; slice: Slice }) {
+  const now = useNow();
   const tasks = owner.tasks?.filter(row => row.sliceRef === slice.ref && isRunning(row)) ?? [];
   const waits = owner.sharing?.waits.filter(row => row.sliceRef === slice.ref) ?? [];
   if (tasks.length + waits.length === 0) return null;
-  return <ul className="space-y-1 border-y border-hair py-2">
+  return <section className="space-y-1 border-y border-hair py-2">
+    <h3 className="label">{tasks.length === 0 ? "Waiting" : `Live work · ${plural(tasks.length, "task")}`}</h3>
+    <ul className="space-y-1">
     {tasks.map(task => {
       const machine = taskMachineLabel(task);
-      return <li key={task.id}>{task.title}{machine === null ? null : <> · <bdi>{machine}</bdi></>}</li>;
+      const started = timeOf(task.startedAt);
+      return <li key={task.id}>
+        <p>{task.title}</p>
+        <p className="text-xs text-sub">{task.role}{machine === null ? null : <> · <bdi>{machine}</bdi></>}
+          {started === null ? null : ` · ${shortDuration(Math.max(0, now - started))}`}
+        </p>
+      </li>;
     })}
     {waits.map(wait => <li key={wait.id}>Waiting for {wait.state === "dependency" ? "a dependency" : wait.state === "ci" ? "CI" : "approval"} · <bdi>{wait.machine}</bdi></li>)}
-  </ul>;
+    </ul>
+  </section>;
 }

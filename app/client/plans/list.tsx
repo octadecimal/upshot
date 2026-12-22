@@ -54,7 +54,7 @@ function Plan({ plan: { title, name, merged, total }, slices, view }: { plan: Pl
     <section className="overflow-hidden rounded-xl border border-edge bg-surface">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair px-3.5 py-2.5">
         <h2 className="min-w-0 flex-1 font-semibold wrap-anywhere phone:basis-full phone:text-base">{PAGE.isReceiver
-          ? <Link className="underline-offset-2 hover:underline" to={linkTo("/plan", { project: view.project.id, plan: name })}>{title}</Link> : title}</h2>
+          ? <Link className="underline-offset-2 hover:underline phone:inline-flex phone:min-h-11 phone:items-center" to={linkTo("/plan", { project: view.project.id, plan: name })}>{title}</Link> : title}</h2>
         {PAGE.isReceiver ? <span className="text-compact text-sub capitalize">{view.project.plans.find(row => row.name === name)?.state}</span> : null}
         <span className="text-xs text-sub phone:text-compact">{merged} of {total} merged{count === 0 && isComplete ? null : <span className="text-mint"> · {count}{isComplete ? "" : "+"} running</span>}</span>
         <ProgressBar done={merged} total={total} />

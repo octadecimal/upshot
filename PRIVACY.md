@@ -465,12 +465,12 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   `upshot dashboard --demo stop` or the server ends normally.
   `~/.upshot-dashboard/app/demo-home` holds the path of that folder.
   A receiver example uses a separate `demo-home-receiver-CASE` pointer.
-  The plan restoration examples include invented slice details, checks and
-  counts of running subagents. These examples use the receiver demo only.
   Its read-only views use invented reports and saved copies in an isolated
   demo. Its loopback `/demo` entry issues a short-lived ticket for those
   fixtures. The example opens no pairing store, starts no device listener,
   and skips the receiver's private network setup.
+  The plan restoration examples add invented slice details, checks and
+  counts of running subagents to the receiver demo.
 - **Quota.** Off for each provider until you turn it on, with
   `upshot dashboard quota enable <provider>` or in the dashboard's settings, under
   Providers. Upshot then runs the provider's own program on your PC and reads the limits that it

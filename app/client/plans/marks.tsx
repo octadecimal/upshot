@@ -63,15 +63,15 @@ export function Pips({ slices, project }: { slices: readonly Slice[]; project: A
     const stage = currentStage(project, slice).stage;
     const fill = stage === "closed" || stage === "not-started" ? PIPS[sliceStatus(slice)] : {
       waiting: "hatched border border-amber", queued: "border border-dashed border-sub", unknown: "border border-dim",
-      failed: "bg-rose", implementation: "bg-mint", planning: "bg-silver", review: "bg-sky", merged: "bg-merged",
+      failed: "bg-rose", implementation: "bg-mint", planning: "bg-sky", review: "bg-violet", merged: "bg-merged",
     }[stage];
     return <i key={slice.ref} className={`size-2 rounded-xs ${wait ? "hatched border border-amber" : fill}`} title={wait?.label} />;
   })}</span>;
 }
 
 /** The plain words in a small frame that a card adds to say why it wants to be opened. */
-export function Tag({ tone = "border-edge text-sub", children }: { tone?: string; children: string }) {
-  return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${tone}`}>{children}</span>;
+export function Tag({ tone = "border-edge text-sub", children, compact = false }: { tone?: string; children: string; compact?: boolean }) {
+  return <span className={`inline-flex shrink-0 items-center rounded-full border font-semibold ${compact ? "px-1 py-0.5 text-2xs" : "px-2 py-0.5 text-xs"} ${tone}`}>{children}</span>;
 }
 
 export function plural(count: number, one: string, many = `${one}s`): string {

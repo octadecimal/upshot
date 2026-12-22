@@ -144,7 +144,7 @@ function usePlanView(source: Presentation, plan: string | null, isOutline: boole
   const { show, status } = useParameters();
   const { openOnly } = useGeneral();
   const [query] = useSearch(source.project.id);
-  const showsMerged = isOutline || status === "merged" || (show === null ? !PAGE.isReceiver && !openOnly : show === "merged");
+  const showsMerged = isOutline || (show === null ? status === "merged" || (!PAGE.isReceiver && !openOnly) : show === "merged");
   return { ...source, plan, showsMerged, status: isOutline ? null : readFilter(status), query: isOutline ? "" : query };
 }
 
@@ -191,7 +191,7 @@ function SharedProject({ source, plan, chosen, shownIn, title, filters, children
   const hasPlan = project.plans.some(row => plan === null || row.name === plan);
   return <SliceLinks owner={project.id} shown={chosen}>
     {hasPlan ? <>
-      {title === "Plan" ? null : <Filters view={view} showMerged={title !== "Board"}>{filters?.(view)}</Filters>}
+      {title === "Plan" ? null : <Filters view={view} showMerged={title !== "Board" && (title !== "Graph" || plan === null || !view.hasPlanDetails)}>{filters?.(view)}</Filters>}
       {children(view)}
     </> : <MissingPlan {...view} />}
     {isPhone && sheet.isOpen && chosen !== null ? <Sheet title={chosen} onClose={sheet.close}>{detailOf(view, shownIn, chosen)}</Sheet> : null}
@@ -221,7 +221,7 @@ function LocalProject({ project, staleSince, shownIn, filters, children, title }
           <div className="flex min-w-0 flex-col gap-3">
             <OtherVersion project={project} />
             {isPhone ? <PlanSelect project={project} /> : null}
-            {hasSlices ? <><Filters view={view} showMerged={title !== "Board"}>{filters?.(view)}</Filters>{children(view)}</> : <MissingPlan {...view} />}
+            {hasSlices ? <><Filters view={view} showMerged={title !== "Board" && (title !== "Graph" || plan === null)}>{filters?.(view)}</Filters>{children(view)}</> : <MissingPlan {...view} />}
           </div>
         </InspectorLayout>
         <Worktrees project={project} />
@@ -281,7 +281,7 @@ function PlanSelect({ project }: { project: AvailableProject }) {
   );
 }
 
-function Filters({ view: { project, showsMerged }, children, showMerged }: { view: View; children: ReactNode; showMerged: boolean }) {
+function Filters({ view: { project, showsMerged, status }, children, showMerged }: { view: View; children: ReactNode; showMerged: boolean }) {
   const [query, search] = useSearch(project.id);
   const change = useChange();
   return (
@@ -309,7 +309,7 @@ function Filters({ view: { project, showsMerged }, children, showMerged }: { vie
           label="Merged slices"
           options={[{ value: "open", label: "Open only" }, { value: "merged", label: "Include merged" }]}
           value={showsMerged ? "merged" : "open"}
-          onChange={(show) => { change({ show }); }}
+          onChange={(show) => { change({ show, ...(show === "open" && status === "merged" && { status: null }) }); }}
         /> : null}
       </div>
     </div>
