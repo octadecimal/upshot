@@ -46,9 +46,12 @@ export function spanOf(task: Task): Span | null {
 export function workSpansOf(task: Task): Span[] {
   const live = spanOf(task);
   if (!task.recorded) return live ? [live] : [];
-  const spans = [...task.recorded.work, ...(live ? [live] : [])].sort((a, b) => a.from - b.from);
+  return uniteSpans([...task.recorded.work, ...(live ? [live] : [])]);
+}
+
+export function uniteSpans(spans: readonly Span[]): Span[] {
   const joined: Span[] = [];
-  for (const span of spans) {
+  for (const span of spans.toSorted((a, b) => a.from - b.from)) {
     const last = joined.at(-1);
     if (last && span.from <= last.to) last.to = Math.max(last.to, span.to);
     else joined.push({ ...span });

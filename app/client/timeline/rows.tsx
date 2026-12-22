@@ -44,7 +44,7 @@ export const Rows = memo(function Rows({ shown, opened, selected, color, zone, l
     />
   ));
   const planGroup = (plan: ShownPlan, includeSlices: boolean) => (
-    <PlanGroup key={plan.node.name} isOpen={opened[`plan:${plan.node.name}`] ?? true}
+    <PlanGroup key={plan.node.name} live={live} isOpen={opened[`plan:${plan.node.name}`] ?? true}
       isSelected={nameIn(selected, "plan") === plan.node.name} mode={color} plan={plan} planColor={colorOf(plan.node.name)}>
       {includeSlices ? sliceRows(plan.slices, false) : null}
       {plan.node.tasks?.map(task => <TaskRow key={task.id} live={live} task={task} depth={1} isSelected={nameIn(selected, "task") === task.id}
@@ -128,12 +128,13 @@ function Row({ item, isSelected, isMarked = isSelected, title, below, mark = nul
   );
 }
 
-function PlanGroup({ plan: { node, slices }, isOpen, isSelected, mode, planColor, children }: {
+function PlanGroup({ plan: { node, slices }, isOpen, isSelected, mode, planColor, live, children }: {
   plan: ShownPlan;
   isOpen: boolean;
   isSelected: boolean;
   mode: ColorMode;
   planColor: string;
+  live: boolean;
   children: ReactNode;
 }) {
   const id = useId();
@@ -146,7 +147,7 @@ function PlanGroup({ plan: { node, slices }, isOpen, isSelected, mode, planColor
         depth={0}
         isSelected={isSelected}
         item={`plan:${name}`}
-        lane={isOpen ? <PlanLine completedAt={completedAt} slices={slices} /> : <PlanPreview completedAt={completedAt} mode={mode} planColor={planColor} slices={slices} />}
+        lane={isOpen ? <PlanLine completedAt={completedAt} slices={slices} live={live} /> : <PlanPreview completedAt={completedAt} mode={mode} planColor={planColor} slices={slices} />}
         look="plan"
         status={(
           <>

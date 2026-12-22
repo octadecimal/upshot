@@ -56,16 +56,20 @@ export function Navigator({ work, count, isComplete, live = false }: { work: rea
 const ROOM_FOR_NOW = 0.06;
 
 /** The times along the axis, with the Now mark. */
-export function AxisTimes({ zone, mostTicks, roomForNow = ROOM_FOR_NOW, title, children = null }: { zone: Zone; mostTicks?: number; roomForNow?: number; title?: string; children?: React.ReactNode }) {
+export function AxisTimes({ zone, mostTicks, roomForNow = ROOM_FOR_NOW, edge = 0, title, children = null }: {
+  zone: Zone; mostTicks?: number | undefined; roomForNow?: number | undefined; edge?: number | undefined; title?: string; children?: React.ReactNode;
+}) {
   const { window, now } = useMoment();
   const place = usePlace();
   const ticks = ticksIn(window, offsetIn(zone), mostTicks);
   const step = (ticks[1]?.time ?? window.to) - (ticks[0]?.time ?? window.from);
   const isNowInside = now >= window.from && now <= window.to;
+  const margin = (window.to - window.from) * edge;
   return (
     <div className="relative h-full select-none" data-axis="" data-column="" data-track="" title={title}>
       <div aria-hidden="true" className="absolute inset-0 overflow-x-clip font-mono text-2xs text-dim">
-        {ticks.filter(({ time }) => !isNowInside || Math.abs(time - now) > (window.to - window.from) * roomForNow).map((tick) => (
+        {ticks.filter(({ time }) => time >= window.from + margin && time <= window.to - margin
+          && (!isNowInside || Math.abs(time - now) > (window.to - window.from) * roomForNow)).map((tick) => (
           <span key={tick.time} className="tl-tick" style={place.point(tick.time)}>{axisWords(tick, step, zone)}</span>
         ))}
       </div>
@@ -76,11 +80,14 @@ export function AxisTimes({ zone, mostTicks, roomForNow = ROOM_FOR_NOW, title, c
 }
 
 /** The times above the rows, with the milestones. */
-export function Axis({ milestones, plan, zone, selected, children }: {
+export function Axis({ milestones, plan, zone, selected, mostTicks, narrow = false, shared = false, children }: {
   milestones: readonly Milestone[];
   plan: string | null;
   zone: Zone;
   selected: Selection | null;
+  mostTicks?: number | undefined;
+  narrow?: boolean;
+  shared?: boolean;
   /** What stands at the start of the line, above the names. */
   children: React.ReactNode;
 }) {
@@ -89,7 +96,8 @@ export function Axis({ milestones, plan, zone, selected, children }: {
   return (
     <div className="tl-grid tl-axis">
       <div className="flex items-center gap-1">{children}</div>
-      <AxisTimes title="Drag to zoom" zone={zone}>
+      <AxisTimes title="Drag to zoom" zone={zone} mostTicks={mostTicks} edge={shared ? narrow ? 0.12 : 0.04 : 0}
+        roomForNow={shared && narrow ? 0.18 : undefined}>
         {marks.length === 0 ? null : (
           <ul aria-label="Milestones">
             {marks.map((mark) => <li key={mark.primary.id} className="contents"><PinButton isSelected={mark.items.some(({ id }) => id === nameIn(selected, "milestone"))} mark={mark} zone={zone} /></li>)}
@@ -130,7 +138,7 @@ function PinButton({ mark, zone, isSelected }: { mark: Mark; zone: Zone; isSelec
 }
 
 /** The lines behind every row: the ticks, the time after now and Now. `children` stand with them. */
-export function GridLayer({ zone, mostTicks, children = null }: { zone: Zone; mostTicks?: number; children?: React.ReactNode }) {
+export function GridLayer({ zone, mostTicks, children = null }: { zone: Zone; mostTicks?: number | undefined; children?: React.ReactNode }) {
   const { window } = useMoment();
   const place = usePlace();
   const ticks = useMemo(() => ticksIn(window, offsetIn(zone), mostTicks), [window, zone, mostTicks]);

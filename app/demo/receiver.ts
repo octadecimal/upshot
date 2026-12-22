@@ -35,7 +35,7 @@ export function receiverDemoHistorySources(scenario: ReceiverDemo, copy: History
 
 export function receiverDemoHistory(scenario: ReceiverDemo, now: number): HistoryCopy | null {
   if (scenario === "phone" || scenario === "off" || scenario === "sleep-expired" || now >= NOW + HISTORY_AGE) return null;
-  const rows: HistoryEvidence[] = [{
+  const rows: HistoryEvidence[] = scenario === "sleep-empty" ? [] : [{
     attempt: idOf(0xb4), run: idOf(0xb5), plan: ["offline-maps", "Offline maps"], slice: ["Aa", "Cache the walking route"],
     role: "implementation", execution: "reporter", events: [
       ["start", NOW - 60 * HOUR], ["sample", NOW - 59 * HOUR, NOW - 56 * HOUR, "started"], ["end", NOW - 55 * HOUR, "completed"],
@@ -47,7 +47,9 @@ export function receiverDemoHistory(scenario: ReceiverDemo, now: number): Histor
       ["start", NOW - 26 * MINUTE], ["sample", NOW - 25 * MINUTE, NOW - 6 * SECOND, "started"],
     ],
   });
-  const records = currentHistory(packHistory(rows, { missing: 0, rejected: 0, omittedGroups: 0, omittedEvents: 0 }), now);
+  const coverage = scenario === "sleep" ? { missing: 2, rejected: 1, omittedGroups: 18, omittedEvents: 42 }
+    : { missing: 0, rejected: 0, omittedGroups: 0, omittedEvents: 0 };
+  const records = currentHistory(packHistory(rows, coverage), now);
   return { now, records, scope: {
     scope: ATLAS_HISTORY, revision: "db733ed5-cfa2-4cc6-aad7-a2bb77d3632e",
     readAt: NOW, expiresAt: NOW + HISTORY_AGE, evidenceOffset: 0, project: ATLAS, source: "Desktop",

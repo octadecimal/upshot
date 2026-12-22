@@ -16,7 +16,7 @@ import { timeWords } from "./words.ts";
 export function ReceiverReportTimeline() {
   const { project, plan, of, item } = useParameters();
   const [address, chooseAddress] = useSelection();
-  const [pick, setPick] = useState<{ project: string; item: Selection } | null>(null);
+  const [pick, setPick] = useState<{ project: string; item: Selection; needsHistory: boolean } | null>(null);
   const overview = useOverview();
   const copies = useTimelineHistory();
   const statuses = useHistorySources();
@@ -40,9 +40,11 @@ export function ReceiverReportTimeline() {
           copies={copies.filter(copy => copy.scope.project === section.id)}
           statuses={statuses?.filter(row => row.project === section.id) ?? null}
           selected={pick?.project === section.id ? pick.item : pick === null && selectedProject === section.id ? address : null}
-          select={(item, privateItem) => {
+          privatePick={pick?.project === section.id}
+          needsHistory={pick?.project === section.id && pick.needsHistory}
+          select={(item, privateItem, needsHistory = false) => {
             if (privateItem && item !== null) {
-              setPick({ project: section.id, item });
+              setPick({ project: section.id, item, needsHistory });
               if (address !== null) chooseAddress(null);
             } else {
               setPick(null);
@@ -53,7 +55,7 @@ export function ReceiverReportTimeline() {
   </div></Screen>;
 }
 
-function ProjectChart({ section, plans, label, plan, copies, statuses, selected, select, showName }: {
+function ProjectChart({ section, plans, label, plan, copies, statuses, selected, privatePick, needsHistory, select, showName }: {
   section: Parameters<typeof liveTimelineProject>[0];
   plans: Parameters<typeof liveTimelineProject>[1];
   label: string;
@@ -61,7 +63,9 @@ function ProjectChart({ section, plans, label, plan, copies, statuses, selected,
   copies: readonly HistoryCopy[];
   statuses: readonly HistorySourceStatus[] | null;
   selected: Selection | null;
-  select: (item: Selection | null, privateItem: boolean) => void;
+  privatePick: boolean;
+  needsHistory: boolean;
+  select: (item: Selection | null, privateItem: boolean, needsHistory?: boolean) => void;
   showName: boolean;
 }) {
   const now = useNow();
@@ -87,7 +91,7 @@ function ProjectChart({ section, plans, label, plan, copies, statuses, selected,
   return <section aria-label={section.name} className="flex min-w-0 flex-col gap-2">
     {showName ? <h2 className="font-semibold">{section.name}</h2> : null}
     {plan !== null && !project.plans.some(row => row.name === plan) ? <p role="status" className="text-sub">This plan is unavailable. Project-level reports are shown below.</p> : null}
-    <Chart project={project} inbox={null} plan={plan} live={{ selected, select, label, now, longer,
+    <Chart project={project} inbox={null} plan={plan} live={{ selected, privatePick, needsHistory, select, label, now, longer,
       hasHistory: visibleCopies.some(copy => !visibleStatus.some(row => row.scope === copy.scope.scope && row.state === "expired")), header: (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 text-compact text-sub">
         <span role="status" className="font-semibold">{status}</span>

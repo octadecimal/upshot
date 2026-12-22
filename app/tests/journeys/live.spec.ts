@@ -238,9 +238,16 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
       && response.request().method() === "GET");
     await metadataRefresh();
     expect(historyReads).toBe(1);
+    const recorded = page.getByRole("button", { name: "Recorded planning", exact: true });
+    const inspector = page.getByRole("complementary", { name: "Inspector" });
+    await recorded.click();
+    await expect(inspector.getByRole("heading", { name: "Recorded planning" })).toBeVisible();
+    await expect(page).toHaveURL(address + bookmark);
     historyEnabled = false;
     const removed = await metadataRefresh();
     expect(await removed.json()).toMatchObject({ scopes: [] });
+    await expect(recorded).toHaveCount(0);
+    await expect(inspector.getByRole("heading", { name: "Right now" })).toBeVisible();
     historyEnabled = true;
     await expect.poll(() => historyReads, { timeout: 9_000 }).toBe(2);
     reconnect = Promise.withResolvers<undefined>();

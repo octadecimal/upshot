@@ -130,6 +130,7 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
     const recorded = tasks.getByRole("button", { name: "Recorded implementation", exact: true });
     await expect(recorded).toHaveCount(0);
     await range.getByRole("button", { name: "72h", exact: true }).click();
+    expect(await chart.locator("[data-axis] .tl-tick").count()).toBeLessThanOrEqual(4);
     await expect(recorded).toBeVisible();
     await recorded.click();
     await expect(inspector.getByRole("heading", { name: "Recorded implementation" })).toBeVisible();
@@ -207,3 +208,30 @@ test("the receiver demo clears its verified viewer data on connection loss @smok
     await listener.stop();
   }
 });
+
+for (const [scenario, expected] of [
+  ["sleep", /Limited history.*Earliest retained.*18 attempts omitted.*42 events omitted/],
+  ["sleep-empty", /No recorded activity in this time window/],
+  ["sleep-expired", /Recorded history expired/],
+] as const) {
+  test(`the Timeline explains ${scenario} history without counting it as live`, async ({ page }) => {
+    const listener = await startServer({ home: createDemoHome(scenario), folder: BUILD });
+    assert.ok(listener);
+    try {
+      await page.goto(listener.address + "/demo");
+      await page.getByRole("link", { name: "Timeline", exact: true }).click();
+      const atlas = page.getByRole("region", { name: "Atlas", exact: true });
+      await expect(atlas.getByText(expected)).toBeVisible();
+      await expect(atlas.getByText("running total unknown", { exact: true })).toBeVisible();
+      if (scenario === "sleep") {
+        await expect(atlas.getByText(/Last known history/)).toBeVisible();
+        await atlas.getByRole("button", { name: "72h", exact: true }).click();
+        await expect(atlas.getByRole("button", { name: "Recorded implementation" })).toBeVisible();
+        await expect(atlas.getByRole("img", { name: /Timed reports: 1 verified at once/ })).toBeVisible();
+      }
+    } finally {
+      await page.close();
+      await listener.stop();
+    }
+  });
+}

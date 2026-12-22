@@ -200,8 +200,8 @@ function TaskCard({ subject: { task, slice, plan }, zone, onSelect, onClose, liv
         <Fact name="Machine">{liveLabel === undefined ? null : taskMachineLabel(task)}</Fact>
         <Fact name="Started">{start === null ? liveLabel === undefined || word !== "Running" ? null : "Unknown" : timeWords(start, now, zone)}</Fact>
         <Fact name="Ended">{end === null ? null : timeWords(end, now, zone)}</Fact>
-        <Fact name="Reported by">{task.recorded ? task.reporter ?? null : null}</Fact>
-        <Fact name="Last confirmed">{task.recorded ? timeWords(task.recorded.lastAt, now, zone) : null}</Fact>
+        <Fact name="Reported by">{task.recorded && task.reporter !== task.machine ? task.reporter ?? null : null}</Fact>
+        <Fact name="Last confirmed">{task.recorded && end === null ? timeWords(task.recorded.lastAt, now, zone) : null}</Fact>
       </Facts>
       {task.rationale === null ? null : <Group title="Why this model"><p className="text-sub">{task.rationale}</p></Group>}
       {task.learning === null ? null : <Group title="Learned"><p>{task.learning.summary}</p>{task.learning.detail === null ? null : <p className="text-sub">{task.learning.detail}</p>}</Group>}

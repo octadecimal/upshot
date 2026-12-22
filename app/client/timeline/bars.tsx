@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 import type { Task } from "../../shared/project.ts";
-import { isInside, isRunning, isSession, phaseOf, previewLanes, type SliceNode, workSpansOf } from "../../shared/timeline/index.ts";
+import { isInside, isRunning, isSession, phaseOf, previewLanes, type SliceNode, type Span, uniteSpans, workSpansOf } from "../../shared/timeline/index.ts";
 import { type ColorMode, PHASE_COLORS, taskColor, UNKNOWN_COLOR } from "./colors.ts";
 import { useMoving, usePlace } from "./moving.tsx";
 import { cutOf, labelOf, type Piece, piecesOf, type Room } from "./pieces.ts";
@@ -79,17 +79,22 @@ export function PlanPreview({ slices, completedAt, mode, planColor }: { slices: 
 }
 
 /** An open plan: a hairline from the first to the last moment of the slices below it. */
-export function PlanLine({ slices, completedAt }: { slices: readonly SliceNode[]; completedAt: number | null }) {
-  const { span } = usePlace();
+export function PlanLine({ slices, completedAt, live = false }: { slices: readonly SliceNode[]; completedAt: number | null; live?: boolean }) {
   const segments = slices.flatMap((node) => node.segments);
-  const whole = { from: Math.min(...segments.map(({ from }) => from)), to: Math.max(...segments.map(({ to }) => to)) };
-  const isShown = useMoving(({ window, at }) => isInside(whole, window, at));
+  const spans = live ? uniteSpans(segments)
+    : [{ from: Math.min(...segments.map(({ from }) => from)), to: Math.max(...segments.map(({ to }) => to)) }];
   return (
     <div aria-hidden="true" className="tl-lane">
-      {isShown ? <i className="tl-bar tl-hairline" style={span(whole)} /> : null}
+      {spans.map(span => <Hairline key={span.from} span={span} />)}
       {completedAt === null ? null : <Diamond time={completedAt} />}
     </div>
   );
+}
+
+function Hairline({ span }: { span: Span }) {
+  const { span: place } = usePlace();
+  const isShown = useMoving(({ window, at }) => isInside(span, window, at));
+  return isShown ? <i className="tl-bar tl-hairline" style={place(span)} /> : null;
 }
 
 /** One task as a thin bar. */
