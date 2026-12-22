@@ -55,16 +55,22 @@ for (const width of [360, 390, 430, 1440]) {
     await page.goBack();
     await expect(page).toHaveURL(/\/companion\/plans/);
     if (width === 390 || width === 1440) {
+      await expect(page.getByRole("heading", { name: "Plans", exact: true, level: 1 })).toBeVisible();
       await nav.getByRole("link", { name: "Needs you" }).click();
+      await expect(page).toHaveURL(listener.address + "/companion/needs-you");
+      // History can update before the new view replaces the previous filter.
+      await expect(page.getByRole("heading", { name: "Needs you", exact: true, level: 1 })).toBeVisible();
       if (width === 390) {
         const filters = page.getByRole("group", { name: "Filter by project" });
         await filters.getByRole("link", { name: "Mosaic", exact: true }).click();
       } else {
         await page.getByRole("combobox", { name: "Filter by project" }).selectOption({ label: "Mosaic" });
       }
+      await expect(page).toHaveURL(listener.address + "/companion/needs-you?project=" + idOf(0xb2));
       await expect(blockers).toHaveCount(0);
       await expect(nav.getByLabel("1 blocked on you")).toBeVisible();
       await page.getByRole("link", { name: "1 blocked on you in other project · View" }).click();
+      await expect(page).toHaveURL(listener.address + "/companion/needs-you");
       await expect(blockers).toBeVisible();
     }
     if (width === 390) {

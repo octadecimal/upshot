@@ -76,6 +76,24 @@ test("an already seen change becomes the new floor after a quiet day", () => {
   assert.equal(read(log, "phone", initial.cursor).gap, true);
 });
 
+test("a new interruption reports a gap without replaying already seen changes", () => {
+  const log = new CompanionChanges();
+  const initial = { kind: "slice", ref, state: "in progress", at: now } as const;
+  log.sample("phone", [lane("summary", [initial])], now);
+  const before = read(log, "phone").cursor;
+  log.sample("phone", [lane("summary", [{ ...initial, state: "merged", at: now + 1 }])], now + 1);
+  log.noteGap(now + 2);
+  const first = read(log, "phone", before);
+  assert.equal(first.rows.length, 1);
+  assert.equal(first.gap, true);
+  log.noteGap(now + 3);
+  const second = read(log, "phone", first.cursor);
+  assert.deepEqual(second.rows, []);
+  assert.equal(second.gap, true);
+  assert.notEqual(second.cursor, first.cursor);
+  assert.equal(read(log, "phone", second.cursor).gap, false);
+});
+
 test("changed check observations include reruns, bound history and report reset", () => {
   const log = new CompanionChanges();
   const fact = { kind: "checks", ref, state: "failed", observation: "initial", at: now } as const;

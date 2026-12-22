@@ -16,14 +16,19 @@ interface ProjectLog {
 const MAX_PROJECTS = 32;
 const MAX_VIEWERS = 32;
 const MAX_EVENTS = 96;
+const MAX_GAPS = 96;
 const MAX_FACTS = 512;
 const MAX_LANES = 96;
 const key = (fact: ChangeFact) => fact.kind + "/" + (fact.kind === "action" ? fact.action : fact.ref);
 
 function recordGap(log: ProjectLog, now: number) {
-  if (log.rows.at(-1)?.data === null) return;
-  // One marker records the most recent interruption without consuming event capacity.
-  log.rows = log.rows.filter(row => row.data !== null);
+  // Keep earlier gap cursors usable without taking space from observed changes.
+  let surplus = log.rows.filter(row => row.data === null).length - MAX_GAPS + 1;
+  if (surplus > 0) log.rows = log.rows.filter(row => {
+    if (row.data !== null || surplus <= 0) return true;
+    surplus--;
+    return false;
+  });
   log.rows.push({ scope: null, position: randomUUID(), created: now, data: null });
 }
 

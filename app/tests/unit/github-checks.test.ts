@@ -177,13 +177,18 @@ test("Companion keeps permitted check changes through delayed reads, incomplete 
     state.checks = [{ relationship, grant, approval, generation, summaryRevision: 1, detailRevision: 1, project: source,
       receiver: project, sentAt: now(), rows: [{ item: { ...item, published: now() }, confirmed: now(), viewers: [viewer] }] }];
   });
-  let phase: "pending" | "delayed" | "partial" | "closed" = "pending";
+  let phase: "pending" | "progress" | "delayed" | "partial" | "closed" = "pending";
+  let head = sha;
   const github = new GitHub(now, path => {
     if (phase === "delayed") return Promise.resolve({ status: 503, headers: {} });
-    if (path.endsWith("/pulls/42")) return Promise.resolve(ok({ ...pr, state: phase === "closed" ? "closed" : "open" }));
-    if (path.includes("check-runs")) return Promise.resolve(ok({ total_count: phase === "partial" ? 2 : 1,
-      check_runs: path.endsWith("page=1") ? [run(11, 1, phase === "partial" ? "success" : null)] : [] }));
-    return Promise.resolve(ok({ sha, total_count: 0, statuses: [] }));
+    if (path.endsWith("/pulls/42")) return Promise.resolve(ok({ ...pr, head: { sha: head }, state: phase === "closed" ? "closed" : "open" }));
+    if (path.includes("check-runs")) {
+      const jobs = [run(11, 1, phase === "partial" ? "success" : null)];
+      if (phase === "progress") jobs.push(run(12, 2, "success"));
+      return Promise.resolve(ok({ total_count: phase === "partial" ? 2 : jobs.length,
+        check_runs: path.endsWith("page=1") ? jobs.map(job => ({ ...job, head_sha: head })) : [] }));
+    }
+    return Promise.resolve(ok({ sha: head, total_count: 0, statuses: [] }));
   }, () => undefined);
   const checks = new Checks(store, now, () => [...allowed], github);
   t.after(() => checks.close());
@@ -198,19 +203,39 @@ test("Companion keeps permitted check changes through delayed reads, incomplete 
   await sample();
   const baseline = changePage.parse(log.read(viewer, project.id, null)).cursor;
   const otherBaseline = changePage.parse(log.read(other, project.id, null)).cursor;
+  phase = "progress";
+  await sample(6 * 60_000);
+  assert.deepEqual(changePage.parse(log.read(viewer, project.id, baseline)).rows, []);
+  head = "b".repeat(40);
+  await sample(6 * 60_000);
+  const pushed = changePage.parse(log.read(viewer, project.id, baseline));
+  assert.deepEqual(pushed.rows.map(row => row.kind === "checks" && row.state), ["pending", "pending"]);
   phase = "delayed";
   await sample(6 * 60_000);
   const delayed = changePage.parse(log.read(viewer, project.id, baseline));
+  assert.deepEqual(delayed.rows, pushed.rows);
   assert.equal(delayed.gap, false);
   assert.equal(delayed.partial, true);
   phase = "partial";
   await sample(6 * 60_000);
   const partial = changePage.parse(log.read(viewer, project.id, baseline));
-  assert.deepEqual(partial.rows.map(row => row.kind === "checks" && row.state), ["other", "other"]);
+  assert.deepEqual(partial.rows.map(row => row.kind === "checks" && row.state), ["pending", "pending", "other", "other"]);
+  phase = "pending";
+  await sample(6 * 60_000);
+  const rerun = changePage.parse(log.read(viewer, project.id, partial.cursor));
+  assert.deepEqual(rerun.rows.map(row => row.kind === "checks" && row.state), ["pending", "pending"]);
+  store.change(state => {
+    const bound = state.checks?.[0]?.rows[0];
+    assert.ok(bound);
+    bound.item = { ...bound.item, run: randomUUID() };
+  });
+  await sample(6 * 60_000);
+  const newRun = changePage.parse(log.read(viewer, project.id, rerun.cursor));
+  assert.deepEqual(newRun.rows.map(row => row.kind === "checks" && row.state), ["pending", "pending"]);
   phase = "closed";
   await sample(6 * 60_000);
   assert.equal(checks.view(project.id, "maps/Aa", viewer), null);
-  assert.deepEqual(changePage.parse(log.read(viewer, project.id, baseline)).rows, partial.rows);
+  assert.deepEqual(changePage.parse(log.read(viewer, project.id, baseline)).rows, [...partial.rows, ...rerun.rows, ...newRun.rows]);
   assert.equal(changePage.parse(log.read(viewer, project.id, baseline)).gap, false);
   assert.deepEqual(changePage.parse(log.read(other, project.id, otherBaseline)).rows, []);
   assert.doesNotMatch(JSON.stringify(partial.rows), /Unit tests|Team\/Atlas|private text/);

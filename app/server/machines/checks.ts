@@ -222,14 +222,16 @@ export class Checks {
       if (!target.changesScope) return [];
       const { result, stale } = this.#view(target);
       const unique = target.item.refs.filter(ref => refs.get(target.project + "/" + ref)?.length === 1);
+      const pending = result?.jobs.some(job => job.outcome === "pending") ?? false;
       const state = result?.jobs.some(job => job.outcome === "failed") ? "failed"
-        : result?.jobs.some(job => job.outcome === "pending") ? "pending"
+        : pending ? "pending"
           : result && !result.incomplete && result.jobs.some(job => job.outcome === "passed")
             && result.jobs.every(job => job.outcome === "passed" || job.outcome === "skipped") ? "passed" : "other";
       const complete = !!result && !stale && !result.incomplete && unique.length === target.item.refs.length;
+      const jobs = pending ? null : result?.jobs.map(job => [job.kind, job.id, job.outcome, job.at]).sort();
       const facts = result && !stale ? unique.map<ChangeFact>(ref => ({
         kind: "checks", ref, state, at: Math.min(this.#now(), result.readAt),
-        observation: peerId(JSON.stringify([binding(target.item), result.head, result.jobs.map(job => [job.kind, job.id, job.outcome, job.at]).sort()])),
+        observation: peerId(JSON.stringify([binding(target.item), result.head, state, jobs])),
       })) : [];
       const lane: ChangeLane = { project: target.project, scope: target.changesScope, complete, facts };
       return [{ target, lane }];
