@@ -147,7 +147,7 @@ export async function startReceiver(options: Options) {
     };
     const events = openEvents({ ...shared, build, available: access.ready, workspaceKeys: viewers => new Map(
       [...receiver.workspaces(viewers)].map(([viewer, view]) => [viewer, {
-        visible: view.snapshots.map(snapshotViewKey).sort(), questionRevision: view.questionRevision,
+        visible: view.snapshots.map(snapshotViewKey).sort(), questionRevision: view.questionRevision, questionCopies: view.questionCopies,
       }]),
     ) });
     const senderRoutes = machineSenderRoutes(receiver, online, () => refresh(), true);

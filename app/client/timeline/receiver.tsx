@@ -29,8 +29,7 @@ export function ReceiverReportTimeline() {
   const selectedMissing = of !== null && project === null && summaries.every(row => row.project.id !== of);
   return <Screen title="Timeline"><div className="flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <Link className="text-sub underline underline-offset-2" to={linkTo("/running", { project })}>Running</Link>
-      <Link className="text-sub underline underline-offset-2" to={linkTo("/open-on-pc", { project })}>Open on this PC</Link>
+      <Link className="text-sub underline underline-offset-2 phone:inline-flex phone:min-h-11 phone:items-center" to={linkTo("/open-on-pc", { project })}>Open on this PC</Link>
     </div>
     {overview === null ? <Loading>Loading the Timeline</Loading> : charts.length === 0
       ? <EmptyState icon="clock" title={project === null ? "No shared projects" : "This project is unavailable"}>Choose an available shared project to see its Timeline.</EmptyState>
@@ -102,7 +101,7 @@ function ProjectChart({ section, plans, label, plan, copies, statuses, selected,
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 text-compact text-sub">
         <span role="status" className="font-semibold">{status}</span>
         {sources.length < 2 ? null : <label className="flex items-center gap-1.5">Reporting source
-          <select className="rounded border border-edge bg-panel px-1.5 py-0.5" value={chosen ?? ""} onChange={event => {
+          <select className="rounded border border-edge bg-panel px-1.5 py-0.5 phone:min-h-11" value={chosen ?? ""} onChange={event => {
             setSource(event.target.value || null);
             if (selected !== null) select(null, false);
           }}>

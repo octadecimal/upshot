@@ -749,6 +749,9 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   The source refreshes approved feeds while its dashboard server runs, even
   with every browser closed. A viewer receives a scoped refresh notice when
   its visible copies or question coverage change and reads the current workspace separately.
+  While the verified stream stays open, a timed-out workspace read can leave
+  authorized question copies visible through their original expiry. The stream
+  removes affected copies when their approval changes.
   Viewers that request question coverage receive the project, source display name
   and read status for feeds authorized for that browser. A failed renewal can
   show an earlier authorized copy until its original deadline. Excluded feeds

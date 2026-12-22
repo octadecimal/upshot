@@ -1,6 +1,6 @@
 import {
   currentSnapshots, type QuestionSource, type SavedSnapshot, SNAPSHOT_BYTES, SNAPSHOT_SCOPES, SNAPSHOT_SKEW,
-  type SnapshotPublication, snapshotDeadline, snapshotPublication, type SnapshotScope, snapshotScope, type WorkspaceView,
+  type SnapshotPublication, snapshotDeadline, snapshotPublication, type SnapshotScope, snapshotScope, snapshotViewKey, type WorkspaceView,
 } from "../../shared/receiver-workspace.ts";
 import { SNAPSHOT_DISCLOSURE, snapshotDestination } from "../../shared/snapshot-consent.ts";
 import { liveBinding, livePeer } from "./snapshot-records.ts";
@@ -171,14 +171,15 @@ export class ReceiverWorkspace {
     const now = this.#now();
     this.prune(source, authority);
     return new Map(viewers.map(viewer => {
-      const { view, questionRevision } = this.#view(viewer, now, source, authority, true);
-      return [viewer, { ...view, questionRevision }];
+      const { view, questionRevision, questionCopies } = this.#view(viewer, now, source, authority, true);
+      return [viewer, { ...view, questionRevision, questionCopies }];
     }));
   }
 
   #view(viewer: string | undefined, now: number, source: LiveSnapshotSource, authority: SnapshotAuthority | undefined, details: boolean) {
     const availability: WorkspaceView["availability"] = { plans: "off", questions: "off", quota: "off" };
     const sources = new Map<string, { row: QuestionSource; generation: string }>();
+    const copies = new Map<string, string[]>();
     const rows: SavedSnapshot[] = [];
     if (viewer !== undefined) {
       for (const { peer, scope } of authority?.forViewer?.(viewer) ?? []) {
@@ -202,6 +203,12 @@ export class ReceiverWorkspace {
         const [snapshot] = copy ? currentSnapshots([{ ...copy, source: label }], now) : [];
         if (snapshot) rows.push(failedRenewal ? { ...snapshot, refresh: "unknown" } : snapshot);
         if (details && scope.feed === "questions") {
+          if (snapshot?.kind === "questions") {
+            const copyKey = snapshotViewKey(snapshot);
+            const generations = copies.get(copyKey) ?? [];
+            generations.push(scope.generation);
+            copies.set(copyKey, generations);
+          }
           const status = copy && !snapshot ? "expired" : failedRenewal ? "failed"
             : entry.status === "expired" || approval ? entry.status : "missing";
           sources.set(key, { row: { source: label, project: scope.project,
@@ -212,7 +219,9 @@ export class ReceiverWorkspace {
     }
     for (const row of rows) availability[row.kind] = "last-known";
     const questionSources = [...sources.values()];
+    const questionCopies = [...copies].sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, generations]) => [key, generations.sort().join(",")] as const);
     return { view: { now, availability, snapshots: rows, ...(details && { questionSources: questionSources.map(({ row }) => row) }) },
-      questionRevision: JSON.stringify(questionSources) };
+      questionRevision: JSON.stringify(questionSources), questionCopies };
   }
 }

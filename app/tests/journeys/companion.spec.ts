@@ -235,6 +235,8 @@ for (const scenario of ["sleep", "sleep-empty", "sleep-expired", "off"] as const
         await page.evaluate(`document.querySelector("main h2 bdi").textContent =
           "A deliberately long project label with a nonbreaking key: example-with-an-extraordinarily-long-identifier"`);
         await expectSound(page, "compact companion at larger text");
+        await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Needs you" }).click();
+        await expect(page.getByText("These questions may already have been answered.")).toBeVisible();
       } else {
         await expect(page.getByText(questionText)).toHaveCount(0);
         await expect(page.getByText(scenario === "sleep-empty" ? "No open questions in this snapshot." : "Question snapshot expired")).toBeVisible();

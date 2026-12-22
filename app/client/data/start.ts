@@ -7,7 +7,7 @@ import { SavedData } from "./saved.ts";
 
 const live = new LiveData({ events, build: PAGE.build, saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
   ...(PAGE.isReceiver && {
-    workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceViewerView, undefined, signal, "connection", QUESTION_COVERAGE),
+    workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceViewerView, undefined, signal, "optional", QUESTION_COVERAGE),
     history: {
       index: (signal: AbortSignal) => ask("GET", HISTORY_PATH, historyIndex, undefined, signal, "optional", HISTORY_DETAILS),
       copy: (scope: string, revision: string, signal: AbortSignal) => ask("POST", HISTORY_PATH, historyCopy.nullable(), { scope, revision }, signal, "optional"),

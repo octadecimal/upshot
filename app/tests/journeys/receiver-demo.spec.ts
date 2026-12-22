@@ -2,12 +2,62 @@ import assert from "node:assert/strict";
 
 import { expect, test } from "@playwright/test";
 
+import { receiverDemoWorkspace } from "../../demo/index.ts";
 import { idOf } from "../../demo/project.ts";
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
-import { WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
+import { QUESTION_COVERAGE, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { BUILD } from "./built-server.ts";
+
+test("the compact receiver header counts authorized questions while activity is away", async ({ page }, { project }) => {
+  const listener = await startServer({ home: createDemoHome("sleep"), folder: BUILD });
+  assert.ok(listener);
+  let state: "open" | "partial-empty" | "complete-empty" = "open";
+  try {
+    await page.setViewportSize({ width: project.name === "phone" ? 390 : 1100, height: 800 });
+    await page.route("**" + WORKSPACE_PATH, async route => {
+      assert.equal(route.request().headers()["accept"], QUESTION_COVERAGE);
+      const workspace = receiverDemoWorkspace("sleep", Date.UTC(2026, 11, 19, 18, 30));
+      const copy = workspace.snapshots.find(row => row.kind === "questions");
+      assert.ok(copy);
+      const questions = state === "open" ? copy.questions : [];
+      const questionSources = [{ project: copy.project, source: copy.source, status: state === "open" ? "available" : "empty" }];
+      if (state !== "complete-empty") questionSources.push({ project: copy.project, source: "Fixture station", status: "missing" });
+      await route.fulfill({ json: { ...workspace, questionSources,
+        snapshots: workspace.snapshots.map(row => row.kind === "questions" ? { ...copy, lastRead: workspace.now, questions } : row) } });
+    });
+    await page.goto(listener.address + "/demo");
+    await expect(page).toHaveURL(listener.address + "/plans");
+    const banner = page.getByRole("banner");
+    const needs = banner.getByRole("link", { name: "Needs you", exact: true });
+    await expect(needs).toHaveAccessibleDescription("At least 1 open in recent reports. Question coverage is incomplete or unknown.");
+    await expect(needs).toContainText("1+");
+    const box = await banner.boundingBox();
+    assert.ok(box);
+    if (project.name === "desktop") expect(box.height).toBeLessThan(50);
+    await banner.getByRole("button", { name: "Project All projects" }).click();
+    await banner.getByRole("link", { name: "Mosaic", exact: true }).click();
+    await expect(needs).toHaveAttribute("href", /\/needs-you\?project=/);
+    await needs.click();
+    await expect(needs).toHaveAttribute("aria-current", "page");
+    const openBox = await banner.boundingBox();
+    assert.ok(openBox);
+    state = "partial-empty";
+    await page.reload();
+    await expect(needs).toHaveAccessibleDescription("Open question total unknown");
+    await expect(needs).toContainText("–");
+    const emptyBox = await banner.boundingBox();
+    assert.ok(emptyBox);
+    expect(openBox.height).toBeLessThanOrEqual(emptyBox.height);
+    state = "complete-empty";
+    await page.reload();
+    await expect(needs).toHaveAccessibleDescription("0 open at last report");
+    await expect(needs).toContainText("0");
+  } finally {
+    await page.close().finally(listener.stop);
+  }
+});
 
 test("Retriever settings keeps viewer access and the Timeline address @smoke", async ({ page }) => {
   const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
@@ -88,8 +138,32 @@ test("changing projects from a receiver slice returns to a useful reader view", 
     await page.goBack();
     await expect(page).toHaveURL(legacy);
     await expect(sliceHeading).toBeVisible();
-    await page.getByRole("link", { name: "Quota", exact: true }).click();
+    await page.getByRole("button", { name: /^Shared capacity left/ }).click();
+    await page.getByRole("group", { name: "Capacity" }).getByRole("link", { name: "Open Quota" }).click();
     await expect(page.getByRole("button", { name: "All plans" })).toHaveCount(0);
+  } finally {
+    await page.close();
+    await listener.stop();
+  }
+});
+
+test("the shared Plan tab uses the exact owning project and keeps Back history @smoke", async ({ page }) => {
+  const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
+  assert.ok(listener);
+  try {
+    await page.goto(listener.address + "/demo");
+    await expect(page.getByRole("heading", { name: "Atlas", exact: true })).toBeVisible();
+    const owner = idOf(0xb1);
+    const graph = `/graph?of=${owner}&slice=offline-maps%2FAa`;
+    await page.goto(listener.address + graph);
+    const tabs = page.getByRole("navigation", { name: "Views" });
+    const plan = tabs.getByRole("link", { name: "Plan", exact: true });
+    const destination = `/plan?project=${owner}&plan=offline-maps&slice=offline-maps%2FAa`;
+    await expect(plan).toHaveAttribute("href", destination);
+    await plan.click();
+    await expect(page).toHaveURL(listener.address + destination);
+    await page.goBack();
+    await expect(page).toHaveURL(listener.address + graph);
   } finally {
     await page.close();
     await listener.stop();
@@ -263,6 +337,37 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
     await expect(desktop).toBeFocused();
 
     const source = atlas.getByRole("combobox", { name: "Reporting source" });
+    if (project.name === "phone") {
+      for (const control of [source, chart.getByRole("button", { name: "Earlier" }), chart.getByRole("button", { name: "Open all rows" }),
+        page.getByRole("link", { name: "Retriever module settings" })]) {
+        const bounds = await control.boundingBox();
+        assert.ok(bounds);
+        expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44);
+      }
+      expect(await page.evaluate<number>("document.documentElement.scrollWidth")).toBeLessThanOrEqual(390);
+    } else {
+      await page.goto(listener.address + "/timeline?project=" + idOf(0xb1) + "&plan=offline-maps");
+      await expect(page.getByRole("complementary", { name: "Inspector" })).toBeVisible();
+      for (const [width, height] of [[1280, 800], [1425, 900], [2000, 739]] as const) {
+        await page.setViewportSize({ width, height });
+        const bar = page.getByRole("banner");
+        const barBounds = await bar.boundingBox();
+        assert.ok(barBounds);
+        expect(barBounds.height).toBeLessThan(50);
+        for (const name of ["Atlas", "offline-maps"]) {
+          const hidden = await page.evaluate<number>(`(() => {
+            const label = document.querySelector('.dashboard-bar [title="${name}"]');
+            return label ? label.scrollWidth - label.clientWidth : Infinity;
+          })()`);
+          expect(hidden, `${name} at ${String(width)}px`).toBeLessThanOrEqual(0);
+        }
+        const rail = await page.getByRole("complementary", { name: "Inspector" }).boundingBox();
+        assert.ok(rail);
+        expect(rail.width).toBe(332);
+        expect(rail.y).toBeGreaterThanOrEqual(barBounds.height);
+      }
+      await page.goto(listener.address + "/timeline");
+    }
     await source.selectOption("Laptop");
     await expect(desktop).toHaveCount(0);
     await expect(laptop).toBeVisible();
@@ -369,6 +474,9 @@ for (const [scenario, expected] of [
       const atlas = page.getByRole("region", { name: "Atlas", exact: true });
       await expect(atlas.getByText(expected)).toBeVisible();
       await expect(atlas.getByText("running total unknown", { exact: true })).toBeVisible();
+      const bar = page.getByRole("banner");
+      await expect(bar.getByRole("link", { name: /^Needs you/ })).toContainText(scenario === "sleep" ? "1?" : "–");
+      await expect(bar.getByRole("button", { name: /^Shared capacity left/ })).toContainText("72%?");
       if (scenario === "sleep") {
         await expect(atlas.getByText(/Last known history/)).toBeVisible();
         await atlas.getByRole("button", { name: "72h", exact: true }).click();

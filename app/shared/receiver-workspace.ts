@@ -66,6 +66,13 @@ const saved = z.discriminatedUnion("kind", [
   z.strictObject({ ...view, kind: z.literal("quota"), ...quota, reading }),
 ]);
 export type SavedSnapshot = z.infer<typeof saved>;
+
+/** Retention keeps a report visible after its normal refresh window. */
+export function reportIsRecent(report: SavedSnapshot, now: number): boolean {
+  const age = now - report.lastRead;
+  return report.refresh === "ok" && now < report.expiresAt && age >= -SNAPSHOT_SKEW && age < (report.kind === "quota" ? 3_600_000 : 60_000);
+}
+
 const availability = z.enum(["off", "unknown", "last-known"]);
 export const workspaceView = z.strictObject({
   now: countSchema,

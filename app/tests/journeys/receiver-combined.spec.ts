@@ -281,7 +281,11 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await expect(tasks.filter({ hasText: "Desktop" })).toBeVisible();
         await expect(tasks.filter({ hasText: "Laptop" })).toBeVisible();
         await expect(tasks).toHaveCount(2);
-        await desktopPage.getByRole("banner").getByRole("link", { name: "Running", exact: true }).click();
+        await desktopPage.getByRole("banner").getByRole("button", { name: /running/i }).click();
+        const runningPanel = desktopPage.getByRole("group", { name: "Running tasks" });
+        await expect(runningPanel.getByText("At least 1 running subagent", { exact: true })).toBeVisible();
+        await runningPanel.getByRole("link", { name: "Open Running" }).click();
+        await expect(desktopPage.getByRole("main").getByText("At least 1 running subagent", { exact: true })).toBeVisible();
         await expect(desktopPage.getByRole("main").getByText("survey/Aa", { exact: true })).toHaveCount(2);
         await send(laptop, labGrant);
         await desktopPage.goto(receiverOrigin + "/timeline?project=" + lab);

@@ -6,7 +6,10 @@ import { PAGE } from "../page/index.ts";
 import { clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
 import { PanelRow, QuietCard, WorkRow } from "./rows.tsx";
 import { MachineWaitRow, placeSummaryRows, SummaryPlans } from "./summary.tsx";
+import { subagentWords, useRunningSubagents } from "./subagents.ts";
 import { type RunningWork, runningWork } from "./tasks.ts";
+
+export { subagentWords, useRunningSubagents } from "./subagents.ts";
 
 function useWork(projectId: string | null): RunningWork {
   const listed = useOverview()?.data.projects ?? [];
@@ -44,6 +47,7 @@ export function RunningScreen() {
   const isPhone = useIsPhone();
   const { project } = useParameters();
   const work = useWork(project);
+  const subagents = useRunningSubagents(project);
   const isCertain = useIsComplete(work, project);
   const cachedAt = useCachedTime();
   const countOf = (id: string | null) => {
@@ -66,6 +70,7 @@ export function RunningScreen() {
     <Screen title="Running" top={isPhone && !PAGE.isReceiver ? <RunningTabs current="/running" /> : null}>
       {isPhone && !PAGE.isReceiver ? <ProjectFilter countOf={countOf} path="/running" /> : null}
       <div className="max-w-3xl">
+        <p className="mt-2 text-compact text-sub">{subagentWords(subagents)}</p>
         <MachineStatus projectId={project} />
         {(!PAGE.isReceiver || overview !== null) && work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0
           ? <div className="mt-4"><Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain}
@@ -149,17 +154,19 @@ export function RunningTabs({ current }: { current: "/running" | "/timeline" }) 
 }
 
 /** What the desktop's bar opens below its number of running tasks: the tasks that it counts. */
-export function RunningPanel() {
-  const work = useWork(null);
-  const isCertain = useIsComplete(work, null);
+export function RunningPanel({ projectId = null }: { projectId?: string | null }) {
+  const work = useWork(projectId);
+  const isCertain = useIsComplete(work, projectId);
   const cachedAt = useCachedTime();
+  const subagents = useRunningSubagents(projectId);
   const rows = [...work.quiet, ...work.running, ...work.waiting.filter(({ isRunning }) => isRunning)];
   return (
     <>
+      <p>{subagentWords(subagents)}</p>
       {rows.length === 0
         ? <p>{emptyTitle(isCertain, cachedAt)}.</p>
         : <ul className="flex flex-col gap-1.5">{rows.map((one) => <PanelRow key={one.key} work={one} />)}</ul>}
-      <Missing projectId={null} work={work} />
+      <Missing projectId={projectId} work={work} />
     </>
   );
 }

@@ -47,6 +47,9 @@ export const streamEventSchema = z.discriminatedUnion("event", [
   z.object({ event: z.literal("section"), section: sectionSchema }),
   z.object({ event: z.literal("ready") }),
   z.object({ event: z.literal("heartbeat") }),
-  z.object({ event: z.literal("workspace"), visible: z.array(z.string().max(512)).max(SNAPSHOT_SCOPES) }),
+  z.object({
+    event: z.literal("workspace"), visible: z.array(z.string().max(512)).max(SNAPSHOT_SCOPES),
+    questionCoverageUnchanged: z.boolean().optional(),
+  }),
 ]);
 export type StreamEvent = z.infer<typeof streamEventSchema>;

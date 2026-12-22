@@ -23,6 +23,7 @@ export interface Moment {
   now: number;
   /** The last moment that the data is known for. Open bars end here. */
   at: number;
+  paused: boolean;
 }
 
 /**
@@ -66,16 +67,19 @@ function useMovingStore(): Moving {
 }
 
 /** The only part of the chart that follows the clock. Its children stay as they are while time passes. */
-export function MovingWindow({ choice, starts, className = "", ref, children }: { choice: Choice; starts: Starts; className?: string; ref?: Ref<HTMLDivElement>; children: ReactNode }) {
+export function MovingWindow({ choice, starts, className = "", ref, children, confirmedThrough }: {
+  choice: Choice; starts: Starts; className?: string; ref?: Ref<HTMLDivElement>; children: ReactNode; confirmedThrough?: number | undefined;
+}) {
   const now = useNow();
-  const at = useDataTime();
+  const at = Math.min(useDataTime(), confirmedThrough ?? Infinity);
   const isConnected = useIsConnected();
-  const moment = useMemo(() => ({ window: windowOf(choice, now, starts), now, at }), [choice, starts, now, at]);
+  const paused = !isConnected || confirmedThrough !== undefined;
+  const moment = useMemo(() => ({ window: windowOf(choice, now, starts), now, at, paused }), [choice, starts, now, at, paused]);
   const [moving] = useState(() => new Moving(moment));
   useLayoutEffect(() => { moving.set(moment); }, [moving, moment]);
   const { from, to } = moment.window;
   const style: CSSProperties = { "--from": moving.minute(from), "--span": (to - from) / MINUTE, "--now": moving.minute(now), "--data": moving.minute(at) };
-  return <MovingContext value={moving}><div ref={ref} className={`tl ${className}`} data-paused={!isConnected} style={style}>{children}</div></MovingContext>;
+  return <MovingContext value={moving}><div ref={ref} className={`tl ${className}`} data-paused={paused} style={style}>{children}</div></MovingContext>;
 }
 
 /** The whole moment, for a part that changes with each tick anyway. */

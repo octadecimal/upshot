@@ -126,6 +126,11 @@ export function useNow(): number {
   return useHookstate(held.now).get();
 }
 
+/** The receiver's time for activity expiry, including between display clock ticks. */
+export function useActivityNow(): number {
+  return useHookstate(held.activityNow).get();
+}
+
 /** When the server was last heard, or null before the first time. */
 export function useLastContact(): number | null {
   return useHookstate(held.contactAt).get();

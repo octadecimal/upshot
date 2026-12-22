@@ -23,13 +23,14 @@ interface ChartProps {
   inbox: InboxSection | null;
   /** The name of the only plan to show. */
   plan: string | null;
+  confirmedThrough?: number | undefined;
   live?: { selected: Selection | null; privatePick: boolean; dismissPrivate: () => void;
     hasSummaryReference: (item: Selection) => boolean; select: (item: Selection | null, privateItem: boolean) => void;
     label: string; header: ReactNode; now: number; longer: boolean; hasHistory: boolean };
 }
 
 /** The Timeline of one project. It draws itself again when the data or a choice changes, and not when time passes. */
-export function Chart({ project: fullProject, inbox, plan, live }: ChartProps) {
+export function Chart({ project: fullProject, inbox, plan, live, confirmedThrough }: ChartProps) {
   const isLive = live !== undefined;
   const narrow = useIsPhone();
   const [chosen, setView] = useView(fullProject.id, isLive);
@@ -113,14 +114,16 @@ export function Chart({ project: fullProject, inbox, plan, live }: ChartProps) {
   };
   const isEmpty = layout === "flat" ? flatSlices(shown).length === 0 : shown.plans.length === 0;
   return (
-    <MovingWindow choice={choice} className={[hasInspector ? "tl-beside" : "", isLive ? "tl-receiver" : ""].join(" ")} starts={starts}>
+    <MovingWindow choice={choice} className={[hasInspector ? "tl-beside" : "", isLive ? "tl-receiver" : ""].join(" ")} starts={starts} confirmedThrough={confirmedThrough}>
       <section ref={panel} aria-label="Timeline" className="min-w-0 rounded-xl border border-edge bg-surface" onClick={press}>
         <DragToZoom isZoomed={custom !== null} panel={panel} onZoom={(window) => { setView({ custom: window }); }} />
         <div className="tl-head">
           {live?.header}
-          <TimeToolbar hasInspector={hasInspector} legend={legend} merged={hasPlans ? shown.mergedSlices : null} starts={starts} view={view}
-            sharedRanges={live ? live.longer ? "with-72h" : "recent" : undefined} onChange={setView} onInspector={showInspector} />
-          <Navigator work={work} {...runningNow(project, plan, isLive)} live={isLive} />
+          <div className="tl-toolbar">
+            <TimeToolbar hasInspector={hasInspector} legend={legend} merged={hasPlans ? shown.mergedSlices : null} starts={starts} view={view}
+              sharedRanges={live ? live.longer ? "with-72h" : "recent" : undefined} onChange={setView} onInspector={showInspector} />
+          </div>
+          <Navigator work={work} {...runningNow(project, plan, isLive)} live={isLive} zone={zone} />
           <Axis milestones={project.milestones} plan={plan} selected={selected} zone={zone} mostTicks={mostTicks} narrow={narrow} shared={isLive}>
             {hasPlans
               ? <OpenAll onOpen={(isOpen) => { setOpened(Object.fromEntries(openable(shown).map((name) => [name, isOpen]))); }}>Work</OpenAll>

@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { linkTo, PHONE } from "../../client/frame/links.ts";
+import { bindingSnapshot, questionBadge, reportIsRecent } from "../../client/shell/receiver-telemetry.ts";
 import { needsYou, type NeedsYou } from "../../shared/attention.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { ProjectSection } from "../../shared/project.ts";
 import { bindingWindow } from "../../shared/quota.ts";
+import { SNAPSHOT_SKEW, type SavedSnapshot } from "../../shared/receiver-workspace.ts";
 import { readDemo } from "./demo-server.ts";
 import { newHome } from "./fixtures.ts";
 
@@ -60,6 +62,61 @@ test("the limit that binds a pool is the emptiest one with a reading", () => {
   assert.deepEqual(binding, [
     ["claude", "weekly", 41], ["claude-opus", "weekly", 12], ["codex", "weekly", 64], ["antigravity-a", "weekly", 0], ["antigravity-b", "session", 55],
   ]);
+});
+
+test("a partial question report cannot show a false all-clear", () => {
+  const now = 3_600_000;
+  const report = {
+    kind: "questions", project: "atlas", source: "Desktop", lastRead: now,
+    expiresAt: now + 60_000, refresh: "ok", questions: [],
+  } satisfies SavedSnapshot;
+  const atlas = { id: "atlas" };
+  const scope = [atlas, { id: "relay" }];
+  const desk = { project: "atlas", source: "Desktop", status: "empty" } as const;
+  assert.equal(questionBadge([report], scope, now).text, "–");
+  assert.equal(questionBadge([report, { ...report, project: "relay" }], scope, now).text, "–");
+  assert.equal(questionBadge([report, { ...report, project: "relay" }], scope, now, [desk, { ...desk, project: "relay" }]).text, "0");
+  assert.equal(questionBadge([{ ...report, lastRead: now + SNAPSHOT_SKEW }], [atlas], now, [desk]).text, "0");
+  assert.equal(questionBadge([{ ...report, lastRead: now + SNAPSHOT_SKEW + 1 }], [atlas], now, [desk]).text, "–");
+  const open = { ...report, questions: [{ id: "decision", text: "Choose", deadline: null }] };
+  assert.equal(questionBadge([open], scope, now).text, "1+");
+  assert.equal(questionBadge([open, open], scope, now).text, "1+");
+  assert.equal(questionBadge([{ ...open, lastRead: now - 61_000 }], scope, now).text, "1?");
+  assert.equal(questionBadge([{ ...open, expiresAt: now }], scope, now).text, "–");
+});
+
+test("the question badge checks every authorized source within the project selection", () => {
+  const now = 3_600_000;
+  const empty = {
+    kind: "questions", project: "atlas", source: "Desktop", lastRead: now,
+    expiresAt: now + 60_000, refresh: "ok", questions: [],
+  } satisfies SavedSnapshot;
+  const desk = { project: "atlas", source: "Desktop", status: "empty" } as const;
+  const missing = { project: "atlas", source: "Laptop", status: "missing" } as const;
+  const other = { project: "relay", source: "Laptop", status: "expired" } as const;
+  const atlas = [{ id: "atlas" }];
+  assert.equal(questionBadge([empty], atlas, now, [desk, missing]).text, "–");
+  assert.equal(questionBadge([empty], atlas, now, [desk, other]).text, "0");
+  const open = { ...empty, questions: [{ id: "recent", text: "Choose", deadline: null }] };
+  const retained = { ...empty, source: "Laptop", refresh: "unknown" as const,
+    questions: [{ id: "earlier", text: "Earlier question", deadline: null }] };
+  assert.equal(questionBadge([open, retained], atlas, now, [
+    { ...desk, status: "available" }, { ...missing, status: "failed" },
+  ]).text, "2?");
+});
+
+test("a lower quota survives as a dated reading until it expires", () => {
+  const now = 7_200_000;
+  const current = {
+    kind: "quota", source: "Desktop", pool: "default", window: "session", lastRead: now,
+    expiresAt: now + 1000, refresh: "ok", reading: { provider: "codex", remainingPercent: 72, resetAt: null },
+  } satisfies SavedSnapshot;
+  const older = { ...current, window: "weekly", lastRead: now - 3_600_001, reading: { ...current.reading, remainingPercent: 12 } };
+  assert.equal(bindingSnapshot([current, older], now), older);
+  assert.equal(reportIsRecent(older, now), false);
+  assert.equal(reportIsRecent(current, now), true);
+  assert.equal(reportIsRecent({ ...current, refresh: "unknown" }, now), false);
+  assert.equal(bindingSnapshot([current, { ...older, expiresAt: now }], now), current);
 });
 
 test("a link holds the project, plan and slice, and leaves out what is not set", () => {

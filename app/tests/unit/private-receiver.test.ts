@@ -1052,10 +1052,11 @@ test("a private receiver keeps viewer, sender and command access separate and me
       const store = entry.store;
       const approvals = new SnapshotApprovals(store, "send", { now,
         compatibility: peer => sender.workspaceCompatibility(peer.relationship),
+        questionOverflow: generation => feeds.questionOverflow(generation),
         quotaChoices: () => quotaWindows(readers).map(({ pool, window, label }) => ({ pool, window, label })) });
       const sender: Sender = new Sender(store, entry.key, (...args) => offline ? Promise.reject(new Error("Offline fixture")) : entry.transport(...args),
         now, undefined, undefined, id => entry === desktopGrant ? retained(planTree) : readSummary(store.home, id, now), approvals);
-      let feeds = new SnapshotFeeds({ store, approvals, sender, inbox, readers, now, tick });
+      let feeds: SnapshotFeeds = new SnapshotFeeds({ store, approvals, sender, inbox, readers, now, tick });
       const unwatch = db.watch("quota", () => { approvals.retireMissingQuota(); });
       const unwatchInbox = db.watch("inbox", () => { feeds.changed("questions"); });
       t.after(async () => { await feeds.close(); await sender.close(); unwatch(); unwatchInbox(); db.close(); });
@@ -1149,6 +1150,18 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.ok(visibleQuestion);
     assert.deepEqual(await questionSources(token), [{ project: visibleQuestion.project, source: "Desktop", status: "available" }]);
     assert.deepEqual(await questionSources(laptopToken), []);
+    const extras = Array.from({ length: 32 }, (_, index) => first.inbox.ask(session, {
+      projectId: grant.sender.id, text: `Synthetic overflow question ${String(index)}`, detail: null, options: [],
+      allowText: true, plan: null, sliceRef: null, answerIn: "dashboard",
+    }));
+    const overflow = () => first.approvals.settings().records.find(row => row.offer.id === questionId)?.questionOverflow;
+    await cycle(9);
+    assert.equal(overflow(), "question-limit");
+    assert.deepEqual((await copies(token)).find(row => row.kind === "questions"), { ...visibleQuestion, refresh: "unknown" });
+    for (const extra of extras) first.inbox.dismiss(extra.id);
+    await cycle(9);
+    assert.equal(overflow(), undefined);
+    assert.deepEqual(await questionSources(token), [{ project: visibleQuestion.project, source: "Desktop", status: "available" }]);
     const stream = await readStream(site, token);
     try {
       await selectOffer("questions", "Desktop", [desktopViewer.id], undefined,

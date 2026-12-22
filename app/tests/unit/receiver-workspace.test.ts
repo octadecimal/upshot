@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
 import { receiverActivityCoverage } from "../../shared/project.ts";
-import { type SnapshotPublication, type SnapshotScope, workspaceView } from "../../shared/receiver-workspace.ts";
+import { type SnapshotPublication, type SnapshotScope, snapshotViewKey, workspaceView } from "../../shared/receiver-workspace.ts";
+import { workspaceNotice } from "../../server/events/index.ts";
 import { ReceiverWorkspace, type SnapshotAuthority } from "../../server/machines/workspace.ts";
 
 const DAY = 86_400_000;
@@ -37,8 +38,37 @@ function fixture() {
     accept: (scope: SnapshotScope, result: SnapshotPublication["result"], sentAt = wall, target = store) =>
       target.accept(peer, { action: "workspace-update", version: 1, scope, sentAt, result }, lookup) === "accepted",
     view: (viewer: string) => workspaceView.parse(store.view(viewer, lookup)),
+    visibility: (viewer: string) => {
+      const view = store.views([viewer], lookup).get(viewer);
+      assert.ok(view);
+      return { visible: view.snapshots.map(snapshotViewKey), questionRevision: view.questionRevision, questionCopies: view.questionCopies };
+    },
   };
 }
+
+test("workspace notices keep authorized copies through unrelated changes and omit a same-label replacement", () => {
+  const f = fixture();
+  f.approve(questions, "first");
+  f.approve(quota, "first");
+  assert.ok(f.accept(questions, { kind: "questions", readAt: start, questions: [{ id: key, text: "Earlier scope", deadline: null }] }));
+  assert.ok(f.accept(quota, { kind: "quota", readAt: start, reading: { provider: "codex", remainingPercent: 20, resetAt: null } }));
+  const full = f.visibility("first");
+  const [copy] = f.view("first").snapshots;
+  assert.ok(copy?.kind === "questions");
+  const copyKey = snapshotViewKey(copy);
+  f.approvals.delete("quota");
+  const afterQuota = f.visibility("first");
+  assert.deepEqual(workspaceNotice(full, afterQuota), { event: "workspace", visible: [copyKey], questionCoverageUnchanged: true });
+  const replacement = { ...questions, generation: randomUUID(), approvalRevision: 2 };
+  f.time(start + 1);
+  f.approve(replacement, "first");
+  assert.ok(f.accept(replacement, { kind: "questions", readAt: start + 1, questions: [{ id: key, text: "Replacement scope", deadline: null }] }));
+  const replaced = f.visibility("first");
+  assert.deepEqual(replaced.visible, [copyKey]);
+  assert.deepEqual(workspaceNotice(afterQuota, replaced), { event: "workspace", visible: [], questionCoverageUnchanged: false });
+  assert.equal(workspaceNotice(replaced, replaced), undefined);
+  assert.deepEqual(workspaceNotice(replaced, undefined), { event: "workspace", visible: [], questionCoverageUnchanged: false });
+});
 
 test("approval, viewer membership, scope rotation and complete question replacement are independent", () => {
   const f = fixture();

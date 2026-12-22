@@ -33,14 +33,20 @@ export function usePeak(work: readonly Span[]): number {
 }
 
 /** How many tasks run now, and how many ran at once through the window. */
-export function Navigator({ work, count, isComplete, live = false }: { work: readonly Span[]; count: number; isComplete: boolean; live?: boolean }) {
+export function Navigator({ work, count, isComplete, live = false, zone }: {
+  work: readonly Span[]; count: number; isComplete: boolean; live?: boolean; zone: Zone;
+}) {
   const peak = usePeak(work);
+  const time = useMoving(({ at, paused }) => paused ? clock(at, zone) : null);
+  const unknown = live && !isComplete && count === 0;
+  const asOf = time === null ? "now" : `at ${time}`;
+  const description = unknown ? "running total unknown" : isComplete ? `running ${asOf}` : `running ${asOf} at least, because not everything could be read`;
   return (
     <div className="tl-grid items-end pt-0.5">
       <p className="flex items-center gap-2 pb-1.5">
-        <b className="font-mono text-[1.375rem]/none font-semibold tracking-tight">{live && !isComplete && count === 0 ? "–" : `${String(count)}${isComplete ? "" : "+"}`}</b>
+        <b className="font-mono text-[1.375rem]/none font-semibold tracking-tight">{unknown ? "–" : `${String(count)}${isComplete ? "" : "+"}`}</b>
         <span className="text-2xs/tight text-sub">
-          <span className="block">{isComplete ? "running now" : live && count === 0 ? "running total unknown" : "running now at least, because not everything could be read"}</span>
+          <span className="block">{description}</span>
           <span className="block font-semibold text-sky">{live ? "verified peak" : "peak"} {peak} in window</span>
         </span>
       </p>

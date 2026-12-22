@@ -30,17 +30,18 @@ function DesktopTimeline() {
   return (
     <>
       {stale === null ? null : <StaleLine name={project.name} stale={stale} />}
-      <ProjectTimeline key={project.id} inbox={inbox} plan={plan} project={project} />
+      <ProjectTimeline key={project.id} inbox={inbox} plan={plan} project={project}
+        confirmedThrough={stale === null ? undefined : Date.parse(stale.since)} />
     </>
   );
 }
 
-function ProjectTimeline({ project, plan, inbox }: Parameters<typeof Chart>[0]) {
+function ProjectTimeline({ project, plan, inbox, confirmedThrough }: Parameters<typeof Chart>[0]) {
   if (plan !== null && !project.plans.some(({ name }) => name === plan)) return <PlanElsewhere plan={plan} project={project} />;
   if (project.plans.length === 0 && project.tasks.length === 0) {
     return <EmptyState icon="clock" title="Nothing happened here yet">A slice appears when someone authorizes or starts it, and a task when an agent reports it.</EmptyState>;
   }
-  return <Chart inbox={inbox} plan={plan} project={project} />;
+  return <Chart inbox={inbox} plan={plan} project={project} confirmedThrough={confirmedThrough} />;
 }
 
 /** A plan that only a worktree has. Its slices have no times before they reach the default branch. */

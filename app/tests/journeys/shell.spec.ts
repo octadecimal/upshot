@@ -5,7 +5,7 @@ import { idOf } from "../../demo/project.ts";
 import { readBuildInfo } from "../../server/build-info/index.ts";
 import { BUILD, connection, opened } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound, test as checked, WIDTHS } from "./checks.ts";
-import { rename, setReady, test as served } from "./demo-site.ts";
+import { editProject, rename, setReady, test as served } from "./demo-site.ts";
 
 /** Each test starts signed in to a server of its own, over the demo's data. */
 const test = mergeTests(served, checked).extend({
@@ -27,6 +27,48 @@ const relay = idOf(0xa3);
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 /** Waits until a screen has drawn itself. "Not loading" would also be true of a page that has drawn nothing yet. */
 const settled = (page: Page) => expect(title(page)).toHaveText(/^(?!Upshot$)./);
+
+test("Plan opens the selected slice from All plans and Back restores Graph @smoke", async ({ page }, { project }) => {
+  test.skip(project.name !== "desktop", "The desktop view tabs carry the selection.");
+  await page.goto(`/timeline?project=${atlas}&slice=sync%2F3`);
+  await expect(page.getByRole("region", { name: "Timeline" })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Views" });
+  for (const view of ["Board", "List", "Graph"]) await tabs.getByRole("link", { name: view }).click();
+  const graph = page.url();
+  expect(new URL(graph).searchParams.get("plan")).toBeNull();
+  expect(new URL(graph).searchParams.get("slice")).toBe("sync/3");
+
+  await tabs.getByRole("link", { name: "Plan" }).click();
+  await expect(page).toHaveURL(`/plan?project=${atlas}&plan=sync.md&slice=sync%2F3`);
+  const heading = page.getByRole("heading", { name: /slice 3/i });
+  await expect(heading).toBeFocused();
+  expect((await boxOf(heading, "the focused slice heading")).y).toBeGreaterThanOrEqual((await boxOf(page.getByRole("banner"), "the bar")).height);
+  await page.goBack();
+  await expect(page).toHaveURL(graph);
+  await page.goto(`/plan?of=${atlas}&slice=sync%2F3`);
+  await expect(page).toHaveURL(`/plan?project=${atlas}&plan=sync.md&slice=sync%2F3`);
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto(`/list?project=${atlas}`);
+  const lastSlice = page.locator('main [data-slice="sync/5"]');
+  await lastSlice.focus();
+  await page.evaluate("document.activeElement?.scrollIntoView({ block: 'start' })");
+  await expect(lastSlice).toBeFocused();
+  expect((await boxOf(lastSlice, "the focused list row")).y).toBeGreaterThanOrEqual((await boxOf(page.getByRole("banner"), "the bar")).height);
+});
+
+test("the Plan tab asks which project owns an ambiguous slice", async ({ page, demo }) => {
+  const atlasSection = demo.data.sections.get(`project:${atlas}`);
+  if (!atlasSection || !("state" in atlasSection.data) || atlasSection.data.state !== "available") throw new Error("The demo has no Atlas plans.");
+  const { slices, planVersions } = atlasSection.data;
+  editProject(demo, relay, project => ({
+    slices: [...project.slices, ...slices.filter(row => row.ref === "sync/3")],
+    planVersions: [...project.planVersions, ...planVersions.filter(row => row.plan === "sync.md" && row.source.kind === "default")],
+  }));
+  await page.goto("/plan?slice=sync%2F3");
+  await expect(page.getByRole("heading", { name: "Choose the project for this slice" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Atlas · Offline sync/ })).toHaveAttribute("href", `/plan?project=${atlas}&plan=sync.md&slice=sync%2F3`);
+  await expect(page.getByRole("link", { name: /^Relay · Offline sync/ })).toHaveAttribute("href", `/plan?project=${relay}&plan=sync.md&slice=sync%2F3`);
+});
 
 test("the shell opens on the demo data and leads to its screens @smoke", async ({ page }, { project }) => {
   await page.goto("/");
@@ -243,7 +285,7 @@ test.describe("on a wide page", () => {
     await expect(logo).toHaveCSS("height", "17px");
     await expect(logo).toHaveCSS("flex-shrink", "0");
     const order = [
-      button("Skip to the content"), brand, button("Project Atlas"), button("Plan All plans"), ...VIEWS.map(link),
+      button("Skip to the content"), brand, button("Project Atlas"), button("Plan All plans 3 open"), ...VIEWS.map(link),
       link("4 need you"), button("7 running"), button(/^Capacity left/), button("Connection: Demo"), link("Insights"), link("Settings"),
     ];
     for (const control of order) {

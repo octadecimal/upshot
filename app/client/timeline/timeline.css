@@ -18,16 +18,16 @@
 :root { --tl-fill: 78%; }
 
 /* The inspector stands beside the chart where there is room for both, and otherwise below it. */
-.tl-beside { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.875rem; }
+.tl-beside { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.75rem; }
 .tl-rail { display: flex; min-width: 0; flex-direction: column; gap: 0.75rem; border: 1px solid var(--color-edge); border-radius: 0.75rem; padding: 0.75rem 0.875rem 0.875rem; background: var(--color-surface); }
 @media (min-width: 1101px) {
   .tl-beside { grid-template-columns: minmax(0, 1fr) 20.75rem; }
-  .tl-rail { position: sticky; top: 0.75rem; max-height: calc(100dvh - 1.5rem); overflow-y: auto; }
+  .tl-rail { position: sticky; top: calc(var(--dashboard-sticky-inset, 0px) + 0.75rem); max-height: calc(100dvh - var(--dashboard-sticky-inset, 0px) - 1.5rem); overflow-y: auto; }
 }
 
 .tl-head {
   position: sticky;
-  top: 0;
+  top: var(--dashboard-sticky-inset, 0px);
   z-index: 20;
   border-bottom: 1px solid var(--color-edge);
   border-radius: 0.75rem 0.75rem 0 0;
@@ -249,6 +249,7 @@
 .tl-swatch[data-look="hatched"] { background: repeating-linear-gradient(-45deg, var(--c) 0 2px, color-mix(in srgb, var(--c) 18%, transparent) 2px 5px); }
 .tl-swatch[data-look="outlined"] { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
 .tl-swatch[data-look="low"] { height: 0.25rem; }
+.tl-swatch[data-look="dot"] { width: 0.5rem; height: 0.5rem; border-radius: 50%; }
 .tl-swatch[data-look="diamond"] { width: 0.4375rem; height: 0.4375rem; transform: rotate(45deg); background: var(--c); }
 .tl-swatch:is([data-look="live"], [data-look="quiet"])::after { content: ""; position: absolute; inset-block: -2px; right: 0; width: 3px; border-radius: 2px; background: #eafff6; }
 .tl-swatch[data-look="quiet"] { background: var(--color-edge-strong); }
@@ -280,4 +281,10 @@
 @media (max-width: 700px) {
   .tl-receiver { --tl-indent: 0.375rem; }
   .tl-receiver .tl-grid { grid-template-columns: minmax(0, 39%) minmax(0, 1fr) minmax(3.25rem, 21%); column-gap: 0.375rem; padding-inline: 0.5rem; }
+  .tl-receiver .tl-head { position: relative; }
+  .tl-receiver :is(.tl-toolbar, .tl-rail) :is(button, a), .tl-receiver .tl-row { min-height: 2.75rem; }
+  .tl-receiver .tl-toolbar button { min-width: 2.75rem; }
+  .tl-receiver .tl-chevron { min-width: 2.75rem; min-height: 2.75rem; }
+  .tl-receiver .tl-axis { height: 2.75rem; }
+  .tl-receiver .tl-axis button { min-width: 2.75rem; min-height: 2.75rem; }
 }

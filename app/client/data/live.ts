@@ -62,6 +62,7 @@ export class LiveData {
   #saving: Timer;
   #workspacePoll: Timer;
   #workspaceRead: AbortController | undefined;
+  #questionCoverageReported = false;
   #workspaceClock = { server: 0, tick: 0, wall: 0 };
   #receiverTime = 0;
   #historyProject: string | null | undefined;
@@ -197,10 +198,10 @@ export class LiveData {
           if (workspace) {
             const { questionSources, ...held } = workspace;
             const visible = new Set(event.visible);
-            // The richer notice can signal a scope change that preserves a source label.
-            const snapshots = held.snapshots.filter(row => visible.has(snapshotViewKey(row))
-              && (row.kind !== "questions" || (questionSources === undefined && row.questions.length === 0)));
-            show({ workspace: this.#expireWorkspace({ ...held, snapshots }) });
+            const questionKeysVerified = event.questionCoverageUnchanged !== undefined || !this.#questionCoverageReported;
+            const snapshots = held.snapshots.filter(row => visible.has(snapshotViewKey(row)) && (row.kind !== "questions" || questionKeysVerified));
+            const coverage = event.questionCoverageUnchanged ? questionSources : undefined;
+            show({ workspace: this.#expireWorkspace({ ...held, snapshots, ...(coverage === undefined ? {} : { questionSources: coverage }) }) });
           }
           void this.#readWorkspace(attempt, this.#source.workspace);
         }
@@ -313,11 +314,18 @@ export class LiveData {
       const answer = await read(controller.signal);
       if (!active()) return;
       this.#advanceWorkspaceClock(answer.now, tick, wall);
-      show({ workspace: this.#expireWorkspace(answer) });
+      this.#questionCoverageReported = answer.questionSources !== undefined;
+      const workspace = this.#expireWorkspace(answer);
+      show({ workspace, activityNow: this.#activityNow() });
       this.#scheduleExpiry();
-    } catch {
+    } catch (error) {
       if (!active()) return;
-      show({ workspace: null });
+      const held = currentData().workspace;
+      // A timeout cannot extend a copy's deadline. The live stream supplies question scope changes.
+      const workspace = error instanceof ConnectionProblem && error.reason === "unreachable" && this.#questionCoverageReported && held
+        ? this.#expireWorkspace({ ...held, snapshots: held.snapshots.flatMap(row => row.kind === "questions" ? [{ ...row, refresh: "unknown" as const }] : []) })
+        : null;
+      show({ workspace });
     }
     this.#workspacePoll = setTimeout(() => { void this.#readWorkspace(attempt, read); }, WORKSPACE_REFRESH);
   }
@@ -374,6 +382,7 @@ export class LiveData {
     if (this.#source.workspace) {
       this.#heardAt = null;
       this.#workspaceClock = { server: 0, tick: 0, wall: 0 };
+      this.#questionCoverageReported = false;
       replaceAll([]);
       show({ workspace: null, contactAt: null });
     }

@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { type ProjectSection, taskMachineLabel, type Task } from "../../shared/project.ts";
-import { questionCountLabel, receiverQuestions, useConnection, useIsConnected, useNow, useOverview, useProjects, useReceiverSummaries, useReceiverWorkspace } from "../data/index.ts";
+import { reportIsRecent } from "../../shared/receiver-workspace.ts";
+import { questionCountLabel, receiverQuestions, useActivityNow, useConnection, useIsConnected, useNow, useOverview, useProjects, useReceiverSummaries, useReceiverWorkspace } from "../data/index.ts";
 import { linkTo, type Path, useIsPhone, useParameters, usePath } from "../frame/index.ts";
 import { clockTime, Icon, QuestionCoverage, shortDuration } from "../ui/index.ts";
 import { companionActivity } from "./activity.ts";
@@ -35,6 +36,7 @@ export function Companion() {
   const summaries = useReceiverSummaries();
   const workspace = useReceiverWorkspace();
   const now = useNow();
+  const activityNow = useActivityNow();
   const compact = useIsPhone();
   const navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -180,7 +182,8 @@ export function Companion() {
     body = questions.length === 0 && selection.coverage !== "incomplete"
       ? <FeedEmpty feed="questions" workspace={workspace} project={project} off={selection.coverage === "off"} />
       : <div className="comp-grid"><div className="comp-column">
-        {questionCount > 0 && selection.coverage !== "complete" ? <Notice title="Last known questions">These questions may already have been answered.</Notice> : null}
+        {questions.some(({ snapshot }) => snapshot.questions.length > 0 && !reportIsRecent(snapshot, activityNow))
+          ? <Notice title="Last known questions">These questions may already have been answered.</Notice> : null}
         {!compact || selection.coverage !== "complete" ? <QuestionCoverage selection={selection} className="comp-card comp-pad" /> : null}
         {questions.length > 0 ? <QuestionCards reports={questions} project={project} now={now}
           {...(compact && selection.coverage === "complete" && { badge: questionCount })} /> : null}
