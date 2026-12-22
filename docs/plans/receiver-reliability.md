@@ -1,6 +1,6 @@
 # Receiver reliability
 
-**Status:** active
+**Status:** complete
 
 Authorized Dec 22, 2026 for autonomous delivery and merge on green.
 [Planning index](../plans.md)
