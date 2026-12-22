@@ -169,6 +169,7 @@ export function receiverActivityCoverage(sources: ProjectSharing["sources"]): No
 
 export const subagentCountSchema = z.object({
   coverage: z.enum(["complete", "partial", "unknown"]), verified: countSchema, expiresAt: countSchema.nullable(),
+  deadlines: z.array(countSchema).optional(),
 });
 export type SubagentCount = z.infer<typeof subagentCountSchema>;
 const identity = { id: hashSchema, name: z.string() };
@@ -236,7 +237,9 @@ export function overviewOf(projects: readonly ProjectSection[]): OverviewSection
 /** Cached activity keeps its original expiry, even when the stream is unavailable. */
 export function expireProjectActivity(project: ProjectSection, now: number): ProjectSection {
   if (project.subagents?.expiresAt != null && project.subagents.expiresAt <= now) {
-    project = { ...project, subagents: { coverage: "unknown", verified: 0, expiresAt: null } };
+    const deadlines = project.subagents.deadlines?.filter(at => at > now) ?? [];
+    project = { ...project, subagents: { coverage: deadlines.length ? "partial" : "unknown",
+      verified: deadlines.length, expiresAt: deadlines[0] ?? null, deadlines } };
   }
   if (project.state === "available" && project.summary?.expiresAt != null && project.summary.expiresAt <= now) {
     project = { ...project, summary: { ...project.summary, coverage: "stale", expiresAt: null, plans: [] } };

@@ -90,7 +90,7 @@ function fixture(root: string, linked: string) {
 test('a fresh exact child status read supplies proof when the list has omitted the child', t => {
   const { registry, root, linked } = setup(t);
   const { input, coordinator, worker, run } = fixture(root, linked);
-  Object.assign(coordinator, { status: 'waiting', latestRunId: 'parent-attempt', activeRunId: 'parent-attempt' });
+  Object.assign(coordinator, { status: 'waiting', latestRunId: 'parent-attempt', activeRunId: null });
   const evidence = { ...input, environmentId: 'fixture-machine' };
   const verified = () => reconcileT3Observations(registry, evidence, now).projects[0]?.assignments[0]?.verifiedChild;
   assert.match(verified() ?? '', /^[a-f0-9]{64}$/);

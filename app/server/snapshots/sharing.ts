@@ -47,7 +47,8 @@ function projectActivity(
   if (local) input.push({ id: LOCAL_ID, name: localName, report: local.report, deadline: Infinity });
 
   const { work, waits, subagents, childUntil } = combined.collect(input, now, tick, null);
-  const childCount = input.length < sources.length + Number(desktop !== undefined) && subagents.coverage === "complete"
+  const childCount = desktop && !local && !input.length ? undefined
+    : input.length < sources.length + Number(desktop !== undefined) && subagents.coverage === "complete"
     ? { ...subagents, coverage: subagents.verified ? "partial" as const : "unknown" as const } : subagents;
   if (desktop && local?.report.readHealth !== "ok") {
     waits.push(...localWaits(project, now, localName).filter(wait =>
@@ -79,7 +80,7 @@ function projectActivity(
     const slice = slices.find(slice => slice.ref === sliceRef);
     if (slice && (slice.state === "merged" || isClosed(slice))) return [];
     const existingId = row.source === LOCAL_ID ? ids.get(row.key) : undefined;
-    const localTask = existingId !== undefined && localMatches.get(existingId)?.length === 1
+    const localTask = !row.attributionConflict && existingId !== undefined && localMatches.get(existingId)?.length === 1
       ? localById.get(existingId) : undefined;
     return [taskOf(row, localTask, slice?.title, childUntil.get(row.key))];
   });

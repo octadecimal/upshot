@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { tokenSchema } from "../../shared/values.ts";
-import { canonicalPath, explicitChildParent, isLocalPath, t3AttemptId, t3SessionKey } from "../library/index.ts";
+import { canonicalPath, explicitChildParent, isLocalPath, supervisesChild, t3AttemptId, t3SessionKey } from "../library/index.ts";
 import { isT3Id, localWindowsPath, runProgram, t3Launch, type ThreadCommand } from "../programs/index.ts";
 import type { Sample, Target } from "../protocol/index.ts";
 
@@ -49,7 +49,7 @@ const row = z.object({
   status: tokenSchema, latestRunId: t3Id.nullable(), activeRunId: t3Id.nullish(),
   delegatedFrom: z.object({ environmentId: t3Id.optional(), threadId: t3Id }).nullish(),
   parentThreadId: t3Id.nullish(), relationshipToParent: tokenSchema.nullish(),
-  pendingBackgroundTasks: z.array(z.object({ kind: tokenSchema })).optional(),
+  pendingBackgroundTasks: z.array(z.object({ kind: tokenSchema, childThreadId: z.unknown().optional() })).optional(),
   blockedOnThreadWait: z.boolean().optional(),
 });
 type Row = z.infer<typeof row>;
@@ -89,8 +89,7 @@ export async function listThreads(cli: Cli, target: Target, signal: AbortSignal)
     // A foreign parent can own work on this PC. Require the list to identify the worker as local explicitly.
     return !foreignDelegation(item, local) || (item.environmentId === local && active.has(item.status));
   });
-  const supervisors = new Set(eligible.filter(item => (item.status === "running" || item.status === "waiting")
-    && item.latestRunId && item.activeRunId === item.latestRunId).map(item => item.threadId));
+  const byId = new Map(eligible.map(item => [item.threadId, item]));
   for (const item of eligible) {
     if (inactive.has(item.status) || foreignDelegation(item, local)) continue;
     if (item.relationshipToParent === "subagent" && item.parentThreadId) parents.add(item.parentThreadId);
@@ -99,7 +98,7 @@ export async function listThreads(cli: Cli, target: Target, signal: AbortSignal)
   return eligible.map(item => ({
     item, local, key: t3SessionKey(item.threadId), inactive: inactive.has(item.status),
     candidate: active.has(item.status), parent: parents.has(item.threadId),
-    supervisor: supervisors.has(explicitChildParent(item) ?? ""),
+    supervisor: supervisesChild(byId.get(explicitChildParent(item) ?? ""), item.threadId, true),
   }));
 }
 

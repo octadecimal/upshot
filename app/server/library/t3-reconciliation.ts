@@ -80,7 +80,7 @@ const threadSchema = z.object({
   threadId: z.unknown().optional(), environmentId: z.unknown().optional(), projectId: z.unknown().optional(), worktreePath: z.unknown().optional(),
   status: z.unknown().optional(), latestRunId: z.unknown().optional(), activeRunId: z.unknown().optional(),
   parentThreadId: z.unknown().optional(), relationshipToParent: z.unknown().optional(),
-  delegatedFrom: z.unknown().optional(), pendingBackgroundTasks: z.unknown().optional(),
+  delegatedFrom: z.unknown().optional(), pendingBackgroundTasks: z.unknown().optional(), blockedOnThreadWait: z.unknown().optional(),
 });
 const readSchema = z.object({
   thread: threadSchema, checkedAt: z.unknown().optional(), environmentId: z.unknown().optional(), recentRuns: z.unknown().optional(),
@@ -210,8 +210,13 @@ export function explicitChildParent(child: Thread): string | undefined {
   return parent !== child.threadId ? parent : undefined;
 }
 
-function isSupervising(thread: Thread): boolean {
-  return active.includes(String(thread.status)) && opaque(thread.latestRunId) && thread.activeRunId === thread.latestRunId;
+export function supervisesChild(parent: Thread | undefined, childId: string, listed = false): boolean {
+  if (!parent || !opaque(parent.latestRunId)) return false;
+  if (listed && parent.status === 'running' && parent.activeRunId === undefined) return true;
+  if (parent.activeRunId === parent.latestRunId) return parent.status === 'running' || parent.status === 'waiting';
+  if (parent.status !== 'waiting' || parent.activeRunId != null) return false;
+  // A suspended coordinator can still supervise a separately confirmed child.
+  return parent.blockedOnThreadWait === true || pendingSubagentIds(parent).includes(childId);
 }
 
 function pendingSubagentIds(thread: Thread) {
@@ -313,7 +318,7 @@ function analyzeT3Evidence(registry: Registry, input: Evidence, now: number, { i
     const worktreeKey = childInfo.isLinkedWorktree ? sha256(childInfo.top) : undefined;
     const boundKind = previous?.kind ?? (binding.kind === 'review' ? 'review' : undefined);
     const confirmedChild = explicitChildParent(child.thread) === owner.thread.threadId && run.status === 'running'
-      && isSupervising(owner.thread) && owner.checkedAt > now - 60_000 && observedAt > now - 60_000;
+      && supervisesChild(owner.thread, binding.childThreadId) && owner.checkedAt > now - 60_000 && observedAt > now - 60_000;
     let record;
     try {
       record = sanitizeAttempt({

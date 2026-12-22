@@ -66,13 +66,21 @@ test("only matching running list and show evidence under an active parent identi
   const root = temporaryFolder();
   const target = { root, common: hash(root) };
   const signal = new AbortController().signal;
-  const child = { ...thread, threadId: "child", relationshipToParent: "subagent", parentThreadId: thread.threadId };
+  // The installed CLI omits activeRunId from list and filters native subagent rows.
+  const parent = { threadId: thread.threadId, projectId: thread.projectId, status: "running", latestRunId: thread.latestRunId };
+  const listed = { threadId: "child", projectId: thread.projectId, status: "running", latestRunId: "child-run",
+    delegatedFrom: { threadId: parent.threadId, environmentId: local } };
+  const child = { ...listed, activeRunId: listed.latestRunId, worktreePath: null };
   for (const fixture of [
-    { parent: thread, list: child, show: child, verified: true },
-    { parent: thread, list: { ...child, relationshipToParent: "fork" }, show: child },
-    { parent: thread, list: child, show: { ...child, delegatedFrom: { threadId: "another-parent" } } },
-    { parent: { ...thread, status: "idle", activeRunId: null }, list: child, show: child },
-    { parent: thread, list: child, show: { ...child, status: "waiting" } },
+    { parent, list: listed, show: child, verified: true },
+    { parent: { ...parent, status: "waiting", pendingBackgroundTasks: [{ kind: "subagent", childThreadId: "child" }] },
+      list: listed, show: child, verified: true },
+    { parent: { ...parent, status: "waiting", pendingBackgroundTasks: [{ kind: "monitor" }] }, list: listed, show: child },
+    { parent: { ...parent, activeRunId: "another-parent-attempt" }, list: listed, show: child },
+    { parent, list: { ...listed, relationshipToParent: "fork" }, show: child },
+    { parent, list: listed, show: { ...child, parentThreadId: "another-parent" } },
+    { parent: { ...parent, status: "idle" }, list: listed, show: child },
+    { parent, list: listed, show: { ...child, status: "waiting" } },
   ]) {
     const cli: Cli = query => Promise.resolve(reply("list" in query ? [fixture.parent, fixture.list] : { thread: fixture.show }));
     const candidate = (await listThreads(cli, target, signal)).find(row => row.item.threadId === child.threadId);

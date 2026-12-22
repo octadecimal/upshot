@@ -16,7 +16,7 @@ const key = (digit: string) => digit.repeat(64);
 const now = 1_000_000;
 const runKey = key("a");
 const reference = { kind: "slice", key: "sync/28" } as const;
-const assignment = (digit: string, t3: string): ActivityAssignment => ({
+const assignment = (digit: string, t3: string): Extract<ActivityAssignment, { kind: "current" }> => ({
   kind: "current", assignmentKey: key(digit), runKey, reference, role: "implementation",
   state: "started", observedAt: now - 15_000, firstObservedAt: now - 20_000, t3Key: key(t3),
   execution: { source: "unknown" },
@@ -60,6 +60,50 @@ test("two reporters agree on one child and only an exact active assignment gets 
   assert.equal(combined.collect([ended, executing], now + 1, 1).subagents.verified, 0);
   assert.equal(combined.collect([executing], now + 1, 1).subagents.verified, 1, "revocation removes the former coordinator's evidence");
   assert.equal(combined.collect([executing], now + 60_000, 60_000).subagents.coverage, "unknown");
+});
+
+test("duplicates with agreeing execution count once and differing assignments remove slice attribution", () => {
+  const first = assignment("1", "3");
+  const second = assignment("2", "3");
+  const t3Proof = { key: key("3"), t3: true as const, environment: key("5"), observedAt: now - 1 };
+  for (const t3 of [true, false]) {
+    const source = (id: string, row: typeof first) => machine(id, id, { version: 3, assignments: [
+      t3 ? row : { ...row, t3Key: undefined },
+    ], children: { coverage: "partial", proofs: [
+      t3 ? t3Proof : { key: key("4"), assignment: row.assignmentKey, observedAt: row.observedAt },
+    ] } });
+    const local = source("Desktop", first);
+    const agreeing = source("Laptop", second);
+    const conflicting = source("Laptop", { ...second, reference: { kind: "slice", key: "sync/29" } });
+    const combined = new CombinedActivity();
+    const agreed = combined.collect([local, agreeing], now, 0);
+    assert.equal(agreed.subagents.verified, 1);
+    assert.deepEqual(agreed.work.map(row => row.reference), [reference]);
+    const disputed = combined.collect([local, conflicting], now, 0);
+    assert.equal(disputed.subagents.verified, 1);
+    assert.deepEqual(disputed.work.map(row => row.reference), [{ kind: "project" }]);
+  }
+});
+
+test("older pending sightings cannot replace a verified running row and staggered proofs expire separately", () => {
+  const execution = { source: "environment", key: key("5") } as const;
+  const pending = machine("first", "First", { samples: [
+    { t3Key: key("3"), state: "pending", execution, observedAt: now - 50_000 },
+  ] });
+  const running = machine("second", "Second", { version: 3, samples: [
+    { t3Key: key("3"), state: "started", execution, observedAt: now - 40_000 },
+    { t3Key: key("4"), state: "started", execution, observedAt: now - 1_000 },
+  ], children: { coverage: "partial", proofs: [
+    { key: key("3"), t3: true, environment: execution.key, observedAt: now - 40_000 },
+    { key: key("4"), t3: true, environment: execution.key, observedAt: now - 1_000 },
+  ] } });
+  const result = new CombinedActivity().collect([pending, running], now, 0);
+  assert.deepEqual(result.work.map(row => row.state), ["started", "started"]);
+  assert.equal(result.subagents.verified, 2);
+  const project = aProject({ subagents: result.subagents });
+  assert.equal(expireProjectActivity(project, now + 20_000).subagents?.verified, 1);
+  assert.equal(expireProjectActivity(project, now + 20_000).subagents?.expiresAt, now + 59_000);
+  assert.equal(expireProjectActivity(project, now + 59_000).subagents?.coverage, "unknown");
 });
 
 test("a run reset retires its old attempts and waits expire independent of another machine", () => {
@@ -186,6 +230,38 @@ function sharingFixture(project: string, instant = now) {
   };
   return { machines, active };
 }
+
+test("a sender-only Desktop retains its locally verified native child", async t => {
+  const home = newHome();
+  const store = openStore(home);
+  const { id } = store.register("Atlas");
+  store.publish(id, "started", { verifiedChild: key("5") });
+  const { machines } = sharingFixture(id, Date.now());
+  const core = openDataCore({ home, build: "001122334455", version: "4.1.0", workerFile: join(build, "worker.mjs") });
+  t.after(() => core.close());
+  let online = false;
+  core.followMachines?.({ ...machines, sender: {
+    destination: () => online ? { origin: "https://receiver.example.ts.net:8443", expiresAt: Date.now() + 60_000 } : null,
+  } });
+  const project = () => {
+    const data = core.sections.get(`project:${id}`)?.data;
+    assert.ok(data && "state" in data && data.state === "available");
+    return data;
+  };
+  await core.refresh();
+  assert.equal(project().subagents?.verified, 1);
+  assert.equal(project().tasks.filter(task => task.verifiedChildUntil !== undefined).length, 1);
+  online = true;
+  await core.refresh();
+  assert.equal(project().subagents?.verified, 1);
+  store.publish(id, "started", { attemptId: "retry" });
+  await core.refresh();
+  assert.equal(project().subagents?.verified, 1);
+  assert.equal(project().tasks.some(task => task.verifiedChildUntil !== undefined), false);
+  store.publish(id, "completed");
+  await core.refresh();
+  assert.equal(project().subagents?.verified, undefined);
+});
 
 test("shared work and waits survive unavailable and divergent plans, reattach by exact ref, and expire offline", () => {
   const base = aProject({ plans: [{ name: "sync.md" }], slices: [aSlice("sync/28", { title: "Fix sync" })] });

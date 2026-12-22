@@ -28,6 +28,7 @@ export interface CombinedWork {
   reference: Reference;
   role: Phase;
   sampled?: true;
+  attributionConflict?: true;
   state: "reserved" | "pending" | "started";
   machine: string | null;
   observedAt: number;
@@ -193,7 +194,8 @@ export class CombinedActivity {
       }];
     });
     const childUntil = new Map<string, number>();
-    const representedChildren = new Map<string, string>();
+    const replacements = new Map<CombinedWork, CombinedWork | null>();
+    const workByKey = Map.groupBy(work, row => row.key);
     const expires: number[] = [];
     const childSources = fresh.filter(source => source.report.children !== undefined);
     const proofs = childSources.flatMap(source => (source.report.children?.proofs ?? []).flatMap(proof => {
@@ -201,47 +203,53 @@ export class CombinedActivity {
       return until > at ? [{ ...proof, until, source }] : [];
     }));
     let incomplete = correlationIncomplete || childSources.length < sources.length
-      || childSources.some(source => source.report.children?.coverage !== "complete");
+      || childSources.some(source => source.report.children?.coverage !== "complete"
+        || source.report.children.proofs.some(proof => deadline(source, proof.observedAt, MINUTE) <= at));
     if (!correlationIncomplete) for (const group of Map.groupBy(proofs, proof => proof.key).values()) {
       const [first] = group;
       if (!first) continue;
-      const possibleBindings = first.t3 ? candidates.get(first.key) ?? []
+      const bindings = (first.t3 ? candidates.get(first.key) ?? []
         : assignments.filter(({ source, row }) => group.some(proof => proof.source.id === source.id && proof.assignment === row.assignmentKey
-          && row.kind === "current" && row.state === "started" && row.observedAt === proof.observedAt));
-      const bindings = [...new Map(possibleBindings.map(evidence => [JSON.stringify([evidence.row.assignmentKey,
-        evidence.row.reference, evidence.row.execution, evidence.retired]), evidence])).values()];
+          && row.kind === "current" && row.state === "started" && row.observedAt === proof.observedAt))).filter(evidence => !evidence.retired);
       const matchesEnvironment = (row: ActivityAssignment) => row.execution.source !== "environment" || row.execution.key === first.environment;
-      const newerNonrunning = first.t3 && byAttempt.get(first.key)?.some(sample => sample.state !== "started"
-        && sample.observedAt >= Math.max(...group.map(proof => proof.observedAt)));
+      const latestProof = Math.max(...group.map(proof => proof.observedAt));
+      const sightings = first.t3 ? byAttempt.get(first.key) ?? [] : [];
+      const newerNonrunning = sightings.some(sample => sample.state !== "started" && sample.observedAt >= latestProof);
+      const machines = new Set(bindings.flatMap(({ row }) => row.execution.source === "environment" ? [row.execution.key] : []));
+      const terminated = first.t3 === true && endings.get(first.key)?.some(({ row }) => matchesEnvironment(row)) === true;
       const conflict = group.some(proof => proof.t3 !== first.t3 || proof.environment !== first.environment)
-        || bindings.length > 1 || bindings.some(({ retired, row }) => retired || (first.t3 && !matchesEnvironment(row)))
-        || (first.t3 && endings.get(first.key)?.some(({ row }) => matchesEnvironment(row)));
-      if (newerNonrunning || conflict || (!first.t3 && bindings.length !== 1)) {
+        || machines.size > 1 || sightings.some(sample => sample.execution.source === "environment" && sample.execution.key !== first.environment)
+        || terminated || (first.t3 === true && bindings.some(({ row }) => !matchesEnvironment(row)));
+      if (newerNonrunning || conflict || (!first.t3 && !bindings.length)) {
         incomplete = true;
         continue;
       }
-      const until = Math.max(...group.map(proof => proof.until));
+      const until = Math.floor(Math.max(...group.map(proof => proof.until)));
       expires.push(until);
-      const workKey = bindings[0]?.row.assignmentKey ?? first.key;
-      if (work.some(row => row.key === workKey && row.state === "started")) {
-        childUntil.set(workKey, until);
-        representedChildren.set(first.key, workKey);
-      }
+      const keys = new Set(bindings.map(({ row }) => row.assignmentKey));
+      const related = [...keys, first.key].flatMap(key => workByKey.get(key) ?? []);
+      const [selected] = related.toSorted((a, b) => Number(b.state === "started") - Number(a.state === "started")
+        || Number(keys.has(b.key)) - Number(keys.has(a.key)) || b.observedAt - a.observedAt);
+      if (selected?.state !== "started") continue;
+      const conflictingReference = new Set(bindings.map(({ row }) => JSON.stringify(row.reference))).size > 1;
+      for (const item of related) replacements.set(item, null);
+      replacements.set(selected, conflictingReference
+        ? { ...selected, reference: { kind: "project" }, group: undefined, attributionConflict: true }
+        : selected);
+      childUntil.set(selected.key, until);
     }
     const complete = !incomplete && childSources.length > 0;
     const subagents: SubagentCount = {
       coverage: complete ? "complete" : expires.length ? "partial" : "unknown",
       verified: expires.length,
       expiresAt: expires.length || complete ? Math.floor(Math.min(...expires, ...childSources.map(source => source.deadline), at + MINUTE)) : null,
+      ...(expires.length && { deadlines: expires.sort((a, b) => a - b) }),
     };
-    const included = new Set<string>();
-    const distinct = work.filter(row => {
-      const canonical = representedChildren.get(row.key) ?? row.key;
-      if (!childUntil.has(canonical)) return true;
-      if (canonical !== row.key || included.has(canonical)) return false;
-      included.add(canonical);
-      return true;
+    const distinct = work.flatMap(row => {
+      const replacement = replacements.get(row);
+      return replacement === null ? [] : [replacement ?? row];
     });
-    return { work: distinct, waits, subagents, childUntil };
+    const duplicates = work.filter(row => replacements.get(row) === null);
+    return { work: distinct, waits, subagents, childUntil, duplicates };
   }
 }

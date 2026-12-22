@@ -240,15 +240,25 @@ export class Snapshots {
         const at = now();
         const local = this.localActivity(id, "local-observations", this.#localChildKey);
         if (local.report.children) {
-          const { subagents, childUntil } = new CombinedActivity().collect([
+          const { subagents, childUntil, work, duplicates } = new CombinedActivity().collect([
             { id: "local", name: "This PC", report: local.report, deadline: Infinity },
           ], at, performance.now());
-          const byTask = new Map([...childUntil].flatMap(([key, until]) => {
-            const task = local.ids.get(key);
-            return task === undefined ? [] : [[task, Math.floor(until)] as const];
-          }));
-          data = { ...data, subagents, tasks: data.tasks.map(task => isRunning(task) && byTask.has(task.id)
-            ? { ...task, verifiedChildUntil: byTask.get(task.id) } : task) };
+          const duplicateRows = new Set(duplicates);
+          const byTask = Map.groupBy([...work, ...duplicates], row => local.ids.get(row.key));
+          const tasks = data.tasks.flatMap(task => {
+            const rows = byTask.get(task.id);
+            const row = rows?.length === 1 ? rows[0] : undefined;
+            if (row?.observedAt !== Date.parse(task.reportedAt ?? "") || !isRunning(task)) return [task];
+            if (duplicateRows.has(row)) return [];
+            const until = childUntil.get(row.key);
+            if (until === undefined) return [task];
+            return [{ ...task, verifiedChildUntil: Math.floor(until), ...(row.attributionConflict && {
+              title: task.role, sliceRef: null, planKey: undefined,
+            }) }];
+          });
+          const activeCount = tasks.length === data.tasks.length ? data.activeCount
+            : { ...data.activeCount, verified: tasks.filter(isRunning).length };
+          data = { ...data, subagents, tasks, activeCount };
         }
       } catch { /* A failed observation read leaves child coverage unknown. */ }
     }
