@@ -52,6 +52,7 @@ cleanup() {
     systemctl mask --now "$socket" "$service" || status=1
     if [[ -e "$units/$block" ]]; then systemctl stop "$block" || status=1; fi
     rm -f "$units/$socket" "$units/$service" "$units/$block" \
+        "/run/systemd/system/$service.d/github-fixture.conf" "$fixture/github" \
         "/run/systemd/system/$service.d/fixture.conf" "/run/systemd/system/$service.d/limit-fixture.conf"
     systemctl unmask "$socket" "$service" || status=1
     systemctl daemon-reload || status=1
@@ -210,7 +211,9 @@ load() {
         "$1" "$fixture/synthetic" "$home" "$fixture"
 }
 
-systemd-run --unit=upshot-receiver-canary.service /usr/bin/sleep 300
+printf 'synthetic-only\n' > "$fixture/github"
+chmod 0400 "$fixture/github"
+systemd-run --unit=upshot-receiver-canary.service --property="LoadCredential=hidden:$fixture/github" /usr/bin/sleep 300
 canary_pid=$(systemctl show -p MainPID --value upshot-receiver-canary.service)
 [[ "$canary_pid" != 0 ]]
 
@@ -225,6 +228,23 @@ wait_for closed
 offline
 [[ ! -d "$home/.upshot-dashboard" ]]
 rm "/run/systemd/system/$service.d/limit-fixture.conf"
+# Exercise the documented drop-in under the real unit's namespace, with a
+# separate canary unit's credential that must remain hidden from this unit.
+cat > "$fixture/harness/credential.mjs" <<'EOF'
+import { readdirSync } from "node:fs";
+import { hostToken } from "./app/server/machines/github.ts";
+const dir = process.env.CREDENTIALS_DIRECTORY;
+if (dir !== "/run/credentials/upshot-receiver.service" ||
+    readdirSync("/run/credentials").join() !== "upshot-receiver.service" ||
+    readdirSync(dir).join() !== "github" || hostToken() !== "synthetic-only") process.exit(1);
+EOF
+awk '/<!-- github-credential-start -->/{reading=1; next}
+     /<!-- github-credential-end -->/{reading=0}
+     reading && !/^```/{print}' docs/work-dashboard.md |
+    sed "s|/etc/upshot-secrets/github|$fixture/github|" > "/run/systemd/system/$service.d/github-fixture.conf"
+cat >> "/run/systemd/system/$service.d/github-fixture.conf" <<EOF
+ExecStartPre=$app/current/node/bin/node $fixture/harness/credential.mjs
+EOF
 systemctl daemon-reload
 
 activate_socket
@@ -271,6 +291,7 @@ printf 'Candidate runtime and package: %s bytes of apparent file data.\n' "$(du 
 receiver off
 withdraw
 offline
+rm "/run/systemd/system/$service.d/github-fixture.conf" "$fixture/github"
 systemctl daemon-reexec
 offline
 grep -Fq 'http://127.0.0.1:1023' "$fixture/serve.json"

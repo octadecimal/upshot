@@ -1,3 +1,4 @@
+import { SliceChecks } from "../checks/index.tsx";
 import { useReceiverSummaries } from "../data/index.ts";
 import { OpenOnPC, Screen, useParameters } from "../frame/index.ts";
 import { EmptyState } from "../ui/index.ts";
@@ -14,14 +15,17 @@ export function SharedSliceScreen() {
   const selected = source?.project.slices.find(row => row.ref === slice && (plan === null || row.plan === plan));
   return <Screen place={owner?.project.name ?? null} title="Slice">
     {source === null || selected === undefined
-      ? <EmptyState action={<OpenOnPC />} icon="list" title="Slice summary unavailable">No permitted slice summary matches this selection.</EmptyState>
+      ? <>
+        <EmptyState action={<OpenOnPC />} icon="list" title="Slice summary unavailable">No permitted slice summary matches this selection.</EmptyState>
+        {owner && slice ? <SliceChecks project={owner.project.id} slice={slice} /> : null}
+      </>
       : <div className="max-w-160 rounded-xl border border-edge bg-surface p-3.5">
         {source.hasPlanDetails
           ? <SliceLinks shown={selected.ref} standalone>
             <SliceCard isShown slice={selected} standalone view={{ ...source, plan: selected.plan, showsMerged: true, query: "", status: null }} />
           </SliceLinks>
           : <SharedSliceDetail owner={source.project} slice={selected} standalone>
-            <EvidenceDetails evidence={source.evidence?.get(selected.ref)} />
+            <EvidenceDetails project={source.project.id} slice={selected.ref} evidence={source.evidence?.get(selected.ref)} />
           </SharedSliceDetail>}
       </div>}
   </Screen>;

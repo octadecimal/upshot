@@ -1,6 +1,8 @@
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef } from "react";
 import { Link } from "react-router";
 
+import { SliceChecks } from "../checks/index.tsx";
+
 import type { InboxSection } from "../../shared/inbox.ts";
 import { type AvailableProject, taskMachineLabel } from "../../shared/project.ts";
 import {
@@ -141,6 +143,7 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
       {stage === "merged" && !showsMerged && !isElsewhere ? <p className="text-xs text-dim">Merged slices are hidden. Its row stays until you close this.</p> : null}
       {isElsewhere ? <p className="text-xs text-dim">The chart shows another plan, so this slice has no row there.</p> : null}
       <Callouts inbox={inbox} node={node} projectId={project.id} zone={zone} />
+      <SliceChecks project={project.id} slice={slice.ref} />
       {slice.summary === "" ? null : <p className="line-clamp-4 text-sub">{slice.summary}</p>}
       <Phases node={node} zone={zone} />
       {liveLabel === undefined ? <SliceFacts node={node} zone={zone} /> : null}

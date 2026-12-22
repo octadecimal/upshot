@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { CHECKS_PATH, checkSelection, checkView } from "../../shared/checks.ts";
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { QUESTION_COVERAGE, snapshotViewKey, WORKSPACE_PATH, workspaceViewerView, workspaceView } from "../../shared/receiver-workspace.ts";
@@ -20,7 +21,7 @@ import { openIdentity, randomText } from "../identity/index.ts";
 import { hasServerRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
 import { createServer } from "../listener/index.ts";
 import { openLog } from "../log/index.ts";
-import { label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, SharingConflict, sharingStatus, summarySource, SharingUnavailable, type SnapshotAuthority } from "../machines/index.ts";
+import { Checks, GitHub, type GitHubSend, label, MachineStore, machineSenderRoutes, peerId, Receiver, REPORT_CONSENT, resetOutstanding, SharingConflict, sharingStatus, summarySource, SharingUnavailable, type SnapshotAuthority } from "../machines/index.ts";
 import { SnapshotApprovals, snapshotOwnerRoutes } from "../machines/index.ts";
 import { HOST } from "../port/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
@@ -65,6 +66,7 @@ interface Options extends z.infer<typeof ports> {
   home: string;
   built: string;
   network?: Network;
+  github?: GitHubSend;
   now?: () => number;
   tick?: () => number;
   snapshotAuthority?: SnapshotAuthority;
@@ -114,7 +116,9 @@ export async function startReceiver(options: Options) {
     const approvals = options.snapshotOwners?.(store, paired) ?? new SnapshotApprovals(store, "receive", {
       now, viewers: () => paired.list(), compatibility: peer => receiver.workspaceCompatibility(peer.relationship),
     });
-    const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals);
+    const checks = new Checks(store, now, () => paired.list().map(row => row.id),
+      options.github ? new GitHub(now, options.github, () => undefined) : new GitHub(now));
+    const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals, checks);
     const refreshActivity = combinedView(receiver, sections, now);
     function refresh(discard = false) {
       refreshActivity(discard);
@@ -160,6 +164,10 @@ export async function startReceiver(options: Options) {
           return request.headers.accept === QUESTION_COVERAGE ? workspaceViewerView.parse(receiver.workspace(session.deviceId, true))
             : workspaceView.parse(receiver.workspace(session.deviceId));
         } }),
+        route({ method: "POST", path: CHECKS_PATH, body: checkSelection, audience: "pc-and-phone", handle: ({ session, body }) => {
+          if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
+          return checkView.parse(checks.view(body.project, body.ref, session.deviceId));
+        } }),
         route({ method: "GET", path: PLAN_DETAIL_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
           return detailIndex.parse(receiver.details.index(session.deviceId));
@@ -178,7 +186,9 @@ export async function startReceiver(options: Options) {
         } }),
         route({ method: "GET", path: "/api/session", body: noBody, audience: "pc-and-phone", handle: () => ({ build, version, ready }) }),
         route({ method: "POST", path: "/api/sign-out", body: emptyBody, audience: "pc-and-phone", handle: ({ session }) => {
+          const viewer = session.deviceId;
           session.signOut();
+          if (viewer) checks.forget(viewer);
           return {};
         } }),
       ],
@@ -205,7 +215,7 @@ export async function startReceiver(options: Options) {
         switch (body.action) {
           case "viewer-code": online(); return { code: paired.issue() };
           case "viewer-cancel": paired.cancel(); break;
-          case "viewer-revoke": approvals.reconcileViewers(body.id); paired.remove(body.id); break;
+          case "viewer-revoke": approvals.reconcileViewers(body.id); paired.remove(body.id); checks.forget(body.id); break;
           case "viewer-list": return { viewers: paired.list() };
           case "invite":
             if (expected && receiver.invitation()) throw new Error("Cancel the active machine code before issuing another.");
@@ -314,6 +324,8 @@ export async function startReceiver(options: Options) {
     store.change(state => { state.receiverProjects ??= []; });
     sections.set({ name: "server", data: { runId: run, version, build, ready, startedAt: new Date(now()).toISOString() } });
     refresh();
+    checks.start(access.ready);
+    stop.add("streams", () => checks.close());
     const health = setInterval(() => { void access.recheck(); }, ACCESS_REFRESH_MS).unref();
     const activity = setInterval(refresh, 5000).unref();
     stop.add("streams", () => { clearInterval(health); clearInterval(activity); });

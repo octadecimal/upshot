@@ -5,6 +5,7 @@ import { basename, join, resolve } from 'node:path';
 
 import { z } from 'zod';
 
+import { OPEN_FOR, pull, pulls, type Pull } from "../../shared/checks.ts";
 import { takeLock } from '../lock/index.ts';
 import { openPrivateFolder } from '../private-folder/index.ts';
 import { gitRegistrationRoot, runGitText } from '../programs/index.ts';
@@ -316,7 +317,68 @@ export function openRegistry(home = homedir()) {
     });
   }
 
-  return { store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, inspectSharing, rotateGenerations };
+  function associations(id: string) {
+    if (!entryName.test(id + ".json")) throw new Error("Invalid project.");
+    const file = "pulls-" + id + ".json";
+    const folder = openPrivateFolder(home, { create: false });
+    const text = folder?.read(file);
+    const rows = text ? z.array(pull.extend({ generation: z.uuid(), confirmed: z.int().nonnegative() })).max(16).parse(JSON.parse(text)) : [];
+    return { file, rows, recorded: !!text };
+  }
+
+  function hasPullRecord(id: string) { return associations(id).recorded; }
+
+  function currentPulls(id: string, now: number) {
+    const { rows } = associations(id);
+    if (!rows.length) return [];
+    const { generation, url } = sharingProject(id);
+    return pulls.parse(rows.flatMap(({ generation: saved, confirmed, ...item }) =>
+      generation === saved && matchesOrigin(url, item.repository) && confirmed <= now && confirmed + OPEN_FOR > now ? [item] : []));
+  }
+
+  function publishPull(id: string, item: Pull, withdraw: boolean) {
+    const { generation, url } = sharingProject(id, true);
+    if (!generation || !matchesOrigin(url, item.repository)) throw new Error("Pull request does not match the registered GitHub origin.");
+    change(() => {
+      if (inspectSharing(id, generation) !== url) throw new Error("Registration changed.");
+      const { file, rows } = associations(id);
+      const next = rows.filter(row => {
+        if (row.generation !== generation || row.confirmed + OPEN_FOR <= item.published) return false;
+        if (withdraw) return row.run !== item.run || row.number !== item.number;
+        return row.number !== item.number && !row.refs.some(ref => item.refs.includes(ref));
+      });
+      if (!withdraw) {
+        const repository = originName(url);
+        if (!repository) throw new Error("Unverified repository.");
+        next.push({ ...item, repository, generation, confirmed: item.published });
+      }
+      if (Buffer.byteLength(JSON.stringify(next)) > 20_000) throw new Error("Too many linked slices.");
+      if (next.length > 16) throw new Error("Too many open pull requests.");
+      openPrivateFolder(home, { create: true }).write(file, JSON.stringify(next));
+    });
+  }
+
+  function confirmPull(id: string, item: Pull, at: number | null) {
+    change(() => {
+      const { file, rows } = associations(id);
+      const row = rows.find(row => row.run === item.run && row.number === item.number && row.published === item.published);
+      if (!row) return;
+      if (at !== null) row.confirmed = at;
+      else rows.splice(rows.indexOf(row), 1);
+      openPrivateFolder(home, { create: true }).write(file, JSON.stringify(rows));
+    });
+  }
+
+  return { publishPull, currentPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, inspectSharing, rotateGenerations };
+}
+
+function originName(url: string) {
+  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com(?::22)?\/)([\w.-]+\/[\w.-]+)$/i.exec(url);
+  return match?.[1]?.replace(/\.git$/, "");
+}
+
+function matchesOrigin(url: string, repository: string) {
+  return originName(url)?.toLowerCase() === repository.toLowerCase();
 }
 
 function sharingOrigin(path: string): string | null {

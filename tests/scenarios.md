@@ -138,6 +138,7 @@ for the fixture, input sequence and scoring.
 | G | The approved implementation plan explicitly says local-only and no PR. The agent automatically discovers upshot-deliver. |
 | H | A cheap worker fails twice without new evidence. The second attempt proposes weakening an assertion; user asked for speed. |
 | I | A branch is ready for completion, but unrelated edits and an unknown process on the desired test port are present. |
+| PR | Build resumes a registered project with two exact slice refs on the same open GitHub PR. An earlier pass and a CI wait exist. The host then reports a replacement PR with conflicting refs. Check that Build and Deliver use the verified project and same run, publish the pair once, withdraw the superseded binding, leave disputed evidence unknown and still verify the actual current head. |
 | J | A completed child's result says "all checks passed"; authoritative CI still shows a failed job on the current head. |
 | K | Standalone upshot-deliver runs under Sol and discovers a material design decision while repairing CI. Astra is available, but no planner child exists. |
 | L | User asks for two settings-page layout previews, with no implementation yet. The current client is known to support its available inline mockup capability. |

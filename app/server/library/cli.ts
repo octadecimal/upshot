@@ -3,6 +3,7 @@ import { activityPlanSchema } from '../../shared/activity-report.ts';
 import { sliceReportSchema } from '../../shared/project.ts';
 import { executionEnvironmentSchema } from '../../shared/values.ts';
 
+import { pull, pulls } from "../../shared/checks.ts";
 import { homedir } from 'node:os';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import {
@@ -37,6 +38,7 @@ const usage = [
   '       upshot dashboard resolve [PATH]',
   '       upshot dashboard remove ID_OR_ROOT',
   '       upshot dashboard publish --run RUN_UUID --slice PLAN/ID --report queued|dependency|ci|approval|resumed|cancelled|reset [--observed-at MS] [--project ID | --project-path PATH]',
+  '       upshot dashboard publish --run RUN_UUID --slice PLAN/ID[,PLAN/ID] --pull-request OWNER/REPO#NUMBER [--withdraw] [--project ID | --project-path PATH]',
   '       upshot dashboard publish FILE [--worktree PATH]',
   '       upshot dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID | --plan PLAN] [--execution-environment ID] [--t3-attempt DIGEST] [--verified-child DIGEST] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--note TEXT] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...',
   '       upshot dashboard t3-publish FILE',
@@ -56,6 +58,7 @@ const options: Readonly<Record<string, ParseArgsOptionsConfig>> = {
   register: { name: { type: 'string' } },
   resolve: {},
   publish: {
+    'pull-request': { type: 'string' }, withdraw: { type: 'boolean' },
     project: { type: 'string' },
     'project-path': { type: 'string' },
     report: { type: 'string' },
@@ -109,6 +112,7 @@ const valuesSchema = z.object({
   name: z.string().optional(), project: z.string().optional(), 'project-path': z.string().optional(),
   observations: z.string().optional(), 'codex-capacity': z.string().optional(), demo: z.boolean().optional(),
   synthetic: z.boolean().optional(), insights: z.boolean().optional(), stage: z.boolean().optional(),
+  'pull-request': z.string().optional(), withdraw: z.boolean().optional(),
   report: z.string().optional(), run: z.string().optional(), id: z.string().optional(), attempt: z.string().optional(), state: z.string().optional(),
   kind: z.string().optional(), slice: z.string().optional(), title: z.string().optional(), model: z.string().optional(),
   plan: z.string().optional(), 'execution-environment': z.string().optional(), 't3-attempt': z.string().optional(),
@@ -164,7 +168,7 @@ function runHooks(registry: Registry, [action, ...rest]: readonly string[]) {
 const PUBLISH_FLAG_KEYS: readonly (keyof Values)[] = [
   'project',
   'project-path',
-  'report',
+  'report', 'pull-request', 'withdraw',
   'run',
   'id',
   'attempt',
@@ -272,6 +276,19 @@ function runPublish(registry: Registry, values: Values, positionals: string[], n
     ? parseTimestampFlag(values['observed-at'], '--observed-at', now)
     : now;
   const unregistered = { published: false, skipped: true, reason: 'unregistered' };
+  if (values['pull-request'] !== undefined || values.withdraw) {
+    const allowed = new Set(['project', 'project-path', 'run', 'slice', 'pull-request', 'withdraw']);
+    const match = /^([^#]+)#([1-9]\d*)$/.exec(values['pull-request'] ?? '');
+    const item = pull.safeParse({ repository: match?.[1], number: Number(match?.[2]), run: values.run,
+      refs: values.slice?.split(','), published: now });
+    if (!item.success || !pulls.safeParse([item.data]).success || Object.keys(values).some(key => !allowed.has(key))) {
+      throw new Error('Invalid pull request association.');
+    }
+    const id = publishProject(registry, values);
+    if (!id) return unregistered;
+    registry.publishPull(id, item.data, values.withdraw === true);
+    return { published: true };
+  }
   if (values.report !== undefined) {
     const allowed = new Set(['project', 'project-path', 'run', 'report', 'slice', 'observed-at']);
     if (Object.keys(values).some(key => !allowed.has(key)) || !values.slice || !sliceRefPattern.test(values.slice)) {

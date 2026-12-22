@@ -123,8 +123,13 @@ test("a slice's card has what its plan says, with its gates, and follows its lin
 test("an address in a plan is a link only when it leads to GitHub", async ({ page, demo }) => {
   change(demo, atlas, editSlice("sync/3", { url: "https://github.com.example.com/atlas", prs: [{ number: 9, url: "javascript:alert(1)" }, { number: 10, url: "https://github.com/example/atlas/pull/10" }] }));
   await page.goto(`/list?project=${atlas}&slice=sync/3&sheet=slice`);
-  await expect(card(page)).toContainText("PR #9");
-  await expect(card(page).locator("a[target=_blank]")).toHaveText(["PR #10"]);
+  const delivered = card(page).getByRole("definition").filter({ hasText: "PR #9" });
+  const links = delivered.locator("a");
+  await expect(delivered).toBeVisible();
+  await expect(links).toHaveText(["PR #10"]);
+  await expect(links).toHaveAttribute("href", "https://github.com/example/atlas/pull/10");
+  await expect(links).toHaveAttribute("target", "_blank");
+  await expect(card(page).getByRole("link", { name: "On GitHub" })).toHaveCount(0);
 });
 
 test("a slice that is gone says so, and so does a plan", async ({ page }) => {
@@ -432,9 +437,15 @@ test.describe("on a phone", () => {
     for (const path of ["/plans", "/list", "/board", "/graph", "/list?slice=sync/3&sheet=slice"]) {
       await page.goto(`${path}${path.includes("?") ? "&" : "?"}project=${atlas}`);
       await expect(main(page).locator("a").first()).toBeAttached();
-      const inside = path.includes("sheet") ? page.getByRole("dialog") : page;
+      const sheet = path.includes("sheet") ? page.getByRole("dialog", { name: "sync/3" }) : null;
+      if (sheet) {
+        await expect(sheet).toBeVisible();
+        // A fractional translation during the entrance can round the two edges differently.
+        await expect(sheet).toHaveCSS("transform", "none");
+      }
+      const inside = sheet ?? page;
       for (const control of await inside.locator("a:visible, button:visible, input:visible, select:visible, summary:visible").all()) {
-        const name = `${path}: ${await control.innerText()}`;
+        const name = `${path}: ${await control.getAttribute("aria-label") ?? await control.innerText()}`;
         const { width, height } = await boxOf(control, name);
         expect(Math.min(width, height), name).toBeGreaterThanOrEqual(44);
       }

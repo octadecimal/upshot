@@ -60,12 +60,22 @@ test("the Plan tab asks which project owns an ambiguous slice", async ({ page, d
   const atlasSection = demo.data.sections.get(`project:${atlas}`);
   if (!atlasSection || !("state" in atlasSection.data) || atlasSection.data.state !== "available") throw new Error("The demo has no Atlas plans.");
   const { slices, planVersions } = atlasSection.data;
-  editProject(demo, relay, project => ({
-    slices: [...project.slices, ...slices.filter(row => row.ref === "sync/3")],
-    planVersions: [...project.planVersions, ...planVersions.filter(row => row.plan === "sync.md" && row.source.kind === "default")],
-  }));
-  await page.goto("/plan?slice=sync%2F3");
+  // The saved data has one owner. Hold the live stream until the bookmark opens on that copy.
+  await expect.poll(() => page.evaluate("localStorage.getItem('upshot.last-data') !== null"), { timeout: 10_000 }).toBe(true);
+  const ready = Promise.withResolvers<undefined>();
+  await page.route("**/api/events", async route => { await ready.promise; await route.continue(); });
+  const bookmark = "/plan?slice=sync%2F3";
+  try {
+    await page.goto(bookmark);
+    await expect(page.getByRole("main").getByRole("status")).toHaveText("Checking which project owns this slice");
+    await expect(page).toHaveURL(bookmark);
+    editProject(demo, relay, project => ({
+      slices: [...project.slices, ...slices.filter(row => row.ref === "sync/3")],
+      planVersions: [...project.planVersions, ...planVersions.filter(row => row.plan === "sync.md" && row.source.kind === "default")],
+    }));
+  } finally { ready.resolve(undefined); }
   await expect(page.getByRole("heading", { name: "Choose the project for this slice" })).toBeVisible();
+  await expect(page).toHaveURL(bookmark);
   await expect(page.getByRole("link", { name: /^Atlas · Offline sync/ })).toHaveAttribute("href", `/plan?project=${atlas}&plan=sync.md&slice=sync%2F3`);
   await expect(page.getByRole("link", { name: /^Relay · Offline sync/ })).toHaveAttribute("href", `/plan?project=${relay}&plan=sync.md&slice=sync%2F3`);
 });

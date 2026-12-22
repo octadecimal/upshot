@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for receiver activity and connection status, question coverage, receiver access revalidation,
+Last changed: December 22, 2026 (UTC), for GitHub check reads, receiver activity
+and connection status, question coverage, receiver access revalidation,
 independent grant retries, verified subagent counts, synthetic plan restoration
 previews, local chat marker reconciliation, shared Dashboard views and recorded
 work in the Dashboard Timeline,
@@ -709,6 +710,21 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   the source PC to withdraw both copies on contact while keeping summaries.
   Offline copies keep their original deadlines. Machines stores the switch
   and revision. Neither this setting nor history approval grants the other.
+- **GitHub checks.** Build and Deliver record the registered project
+  generation, verified GitHub repository, PR number, build run, exact slice
+  references and observation times in the private app folder. After both
+  ends upgrade, the selected plan source also shares the binding and
+  bounded results over a separate negotiated feature. The receiver saves
+  the association, source and grant generations, paired audience and
+  confirmation time in machine settings. It checks current access again
+  after restart and on every read. Job names, outcomes, head SHA, times,
+  durations and GitHub links can disclose private work. Results stay in
+  memory. Turn off **Share plan details** on the source to withdraw on
+  contact. Associations end on withdrawal, replacement, closure or loss
+  of access, or after 24 hours without open confirmation. Summary expiry
+  alone does not stop the receiver from refreshing. While the source
+  continues to publish a retired binding, the receiver keeps only its
+  digest in that grant to prevent a refresh from restoring access.
 - **Receiver workspace snapshots.** The private receiver distinguishes source
   contact from a successful activity read. The separate snapshot channel
   requires current source and receiver approval, including the browser
@@ -785,6 +801,14 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
 ## What reaches a network
 
 These actions may reach a network through your accounts or tools.
+The Dashboard and receiver request linked pull requests, check runs and
+commit statuses from `api.github.com` over HTTPS. Requests identify the
+repository, PR or head commit and the reading host's IP address. Public
+requests start anonymously. For private reads the host can use its existing
+GitHub token environment or an explicitly configured read-only token file.
+Only GitHub gets that credential. Redirects are rejected. The reader
+discards PR bodies and job output and requests no logs or comments.
+See [GitHub checks for a slice](docs/work-dashboard.md#github-checks-for-a-slice).
 The [live dashboard](#the-live-dashboard) describes optional quota readers
 and phone access. Opt-in machine sharing sends approved data to your
 private receiver as described under [Files on your machine](#files-on-your-machine).

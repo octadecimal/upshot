@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { SliceChecks } from "../checks/index.tsx";
 import type { AvailableProject, ProjectSection, Slice } from "../../shared/project.ts";
 import { useGeneral, useNow, useOverview, useProject, useReceiverSummaries } from "../data/index.ts";
 import { linkTo, OpenOnPC, Screen, useIsPhone, useParameters } from "../frame/index.ts";
@@ -93,6 +94,7 @@ function SharedWorkspace({ title, ...parts }: WorkspaceProps) {
               ) : (
                 <SharedProject {...parts} title={title} plan={section.id === owner ? scopedPlan : plan} source={data} chosen={chosen} />
               )}
+              {unavailable && chosen ? <SliceChecks project={section.id} slice={chosen} /> : null}
               <OpenOnPC owner={section.id} />
             </section>;
           })}

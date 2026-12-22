@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { pull } from "../../shared/checks.ts";
 import { machineMode } from "../../shared/machines.ts";
 import { defaultDetail, detailPermission } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
@@ -15,7 +16,7 @@ import { openRegistry } from "../library/index.ts";
 import { takeLock } from "../lock/index.ts";
 import { openPrivateFolder, type PrivateFolder } from "../private-folder/index.ts";
 import { retireChangedSnapshots, snapshotRecords } from "./snapshot-records.ts";
-import { label, origin, publicKey, REPORT_CONSENT, sameProject, selection, summaryConsentVersion, summaryPermission } from "./wire.ts";
+import { label, origin, publicKey, pullScope, REPORT_CONSENT, sameProject, selection, summaryConsentVersion, summaryPermission } from "./wire.ts";
 
 const FILE = "machines.json";
 export const PEER_LIMIT = 32;
@@ -38,7 +39,13 @@ export const summarySource = z.strictObject({
   grant: z.uuid(), generation: z.uuid(), permissionRevision: z.int().positive(), consentVersion: summaryConsentVersion.optional(),
 });
 const receiverProject = selection.extend({ label, senders: z.array(hashSchema).min(1).max(PEER_LIMIT), summarySource: summarySource.optional() });
+const savedChecks = pullScope.extend({
+  retired: z.array(hashSchema).max(16).optional(),
+  rows: z.array(z.strictObject({ item: pull, confirmed: z.int().nonnegative(), viewers: z.array(hashSchema) })).max(16),
+});
+export type SavedChecks = z.infer<typeof savedChecks>;
 const state = z.strictObject({
+  checks: z.array(savedChecks).max(GRANT_LIMIT * PEER_LIMIT).optional(),
   version: z.literal(1), resetting: z.boolean(), label: label.nullable(), mode: machineMode.optional(),
   peers: z.array(peer).max(PEER_LIMIT), grants: z.array(grant).max(PEER_LIMIT * GRANT_RECORD_LIMIT),
   receiverProjects: z.array(receiverProject).max(GRANT_LIMIT * PEER_LIMIT).optional(),
@@ -245,7 +252,18 @@ function reclaim(state: State): void {
   for (const project of state.receiverProjects ?? []) {
     if (project.summarySource && !ownedSummaryGrant(state, project)) delete project.summarySource;
   }
+  if (state.checks) state.checks = state.checks.filter(row => validChecks(state, row));
   retireChangedSnapshots(state);
+}
+
+export function validChecks(state: State, scope: z.infer<typeof pullScope>) {
+  const project = state.receiverProjects?.find(row => sameProject(row, scope.receiver));
+  const grant = project && activeSummaryGrant(state, project);
+  const permission = grant?.detailPermission ?? defaultDetail;
+  return !!grant && grant.id === scope.grant && grant.approval === scope.approval && sameProject(grant.sender, scope.project)
+    && project.summarySource?.generation === scope.generation && project.summarySource.permissionRevision === scope.summaryRevision
+    && permission.enabled && permission.revision === scope.detailRevision
+    && state.peers.some(row => row.key === grant.peer && row.relationship === scope.relationship && !row.revoked);
 }
 
 export function ownedSummaryGrant(state: State, project: ReceiverProject) {

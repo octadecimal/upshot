@@ -20,8 +20,9 @@ const PROGRAMS = "server/programs/index.ts";
 const LOOPBACK = "cli/loopback/index.ts";
 /** Only this module may use a TCP socket to check a local port. */
 const PORT = "server/port/index.ts";
-/** The check of this PC’s Serve address and the dedicated machine sender may use HTTPS. */
+/** Only the Serve probe, GitHub check reader and dedicated machine sender may use HTTPS. */
 const TAILSCALE = "server/devices/tailscale.ts";
+const GITHUB_CHECKS = "server/machines/github.ts";
 const MACHINE_SENDER = "server/machines/transport.ts";
 const STARTS_PROGRAMS = new Set(["child_process", "cluster"]);
 const REACHES_A_NETWORK = new Set(["dgram", "dns", "dns/promises", "http", "http2", "https", "inspector", "net", "tls", "undici"]);
@@ -49,7 +50,7 @@ function packageProblem(from: string, layer: string, specifier: string): string 
   if (BROWSER_LAYERS.has(layer)) return isBuiltin(specifier) ? `${layer} may not import a Node.js module` : null;
   if (STARTS_PROGRAMS.has(name) && from !== PROGRAMS) return `only ${PROGRAMS} may start programs`;
   if ((name === "http" && from === LOOPBACK) || (name === "net" && from === PORT)) return null;
-  if (specifier === "node:https" && (from === TAILSCALE || from === MACHINE_SENDER)) return null;
+  if (specifier === "node:https" && (from === TAILSCALE || from === MACHINE_SENDER || from === GITHUB_CHECKS)) return null;
   if (REACHES_A_NETWORK.has(name)) return `${layer} may not load ${specifier}, which reaches a network`;
   return HIDES_A_LOAD.has(name) ? `${layer} may not load ${specifier}, which can load a module unseen` : null;
 }

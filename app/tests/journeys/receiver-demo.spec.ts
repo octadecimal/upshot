@@ -143,6 +143,10 @@ test("changing projects from a receiver slice returns to a useful reader view", 
     if (info.project.name === "phone") await page.getByRole("main").locator('[data-slice="offline-maps/Aa"]').click();
     await page.getByRole("link", { name: "Slice page" }).click();
     await expect(sliceHeading).toBeVisible();
+    const checks = page.getByRole("region", { name: "GitHub checks" });
+    await expect(checks).toContainText("1 passed · 1 failed");
+    await checks.getByText("All checks").click();
+    await expect(checks.getByRole("link", { name: "Desktop browser journeys" })).toHaveAttribute("href", "https://github.com/example/atlas/runs/1");
     await page.goBack();
     await expect(page).toHaveURL(/\/list\?.*slice=offline-maps%2FAa/);
     const legacy = listener.address + "/slice?project=" + idOf(0xb1) + "&plan=offline-maps&slice=offline-maps%2FAa";

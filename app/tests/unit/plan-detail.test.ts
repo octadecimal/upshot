@@ -7,21 +7,20 @@ import { buildSliceSnapshot } from "../../server/library/index.ts";
 import { begin } from "../../server/machines/channel.ts";
 import { DetailFeed } from "../../server/machines/detail-feed.ts";
 import { encodeDetail, projectDetail } from "../../server/machines/detail-source.ts";
-import { MachineStore, peerId, Receiver, REPORT_CONSENT, revisionOf, SnapshotApprovals } from "../../server/machines/index.ts";
+import { Checks, GitHub, MachineStore, originFingerprint, peerId, Receiver, REPORT_CONSENT, revisionOf, SnapshotApprovals } from "../../server/machines/index.ts";
 import { type DetailMessage, type DetailRead, envelope, mutualFeatures, response } from "../../server/machines/wire.ts";
 import { defaultDetail, detailGraph, detailPlans, type DetailPlans, safeExcerpt } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { SNAPSHOT_BYTES } from "../../shared/receiver-workspace.ts";
 import { newHome } from "./fixtures.ts";
 
-function fixture(retained = new Set<string>()) {
+function fixture(retained = new Set<string>(), fingerprint = "1".repeat(64)) {
   let clock = 100_000;
   const now = () => clock;
   const source = new Identity();
   const identity = new Identity();
   const key = source.publicKey;
   const relationship = randomUUID();
-  const fingerprint = "1".repeat(64);
   const project = { id: "2".repeat(64), generation: randomUUID(), fingerprint };
   const receiver = { id: "3".repeat(64), generation: randomUUID(), fingerprint };
   const origin = "https://fixture.example.ts.net:8443";
@@ -52,9 +51,9 @@ function fixture(retained = new Set<string>()) {
     ({ ...read(), kind: "part", data, ordinal, count, revision });
   const apply = (message: DetailMessage) => detail.accept(key, message).status;
   const index = (viewer = "desktop") => detail.index(viewer).projects[0];
-  const open = async (kind: "workspace" | "detail", part = false, versions = [4]) => {
+  const open = async (kind: "workspace" | "detail" | "checks", part = false, versions = [4]) => {
     const { opening, finish } = await begin(source, origin, identity.publicKey,
-      kind === "workspace" ? { kind, relationship } : { kind, relationship, part }, versions);
+      kind === "detail" ? { kind, relationship, part } : { kind, relationship }, versions);
     const channel = finish(await host.start(origin, opening, "workspace"));
     return async (message: object) => {
       const request = await channel.seal("request", 1, message);
@@ -63,8 +62,111 @@ function fixture(retained = new Set<string>()) {
       return response.parse(await channel.open("response", envelope.parse(answer)));
     };
   };
-  return { viewers, detail, store, base, index, read, part, apply, open, now, advance(ms = 1) { clock += ms; } };
+  return { key, generation, viewers, detail, store, base, index, read, part, apply, open, now, advance(ms = 1) { clock += ms; } };
 }
+
+test("check openings cannot consume the workspace or detail budget, or carry other messages", async () => {
+  const f = fixture();
+  const negotiate = { action: "workspace-decisions", decisions: [],
+    features: [{ name: "pull-checks", versions: [1] }, { name: "plan-detail", versions: [1] }] };
+  await assert.rejects(f.open("checks"), /refused/);
+  await (await f.open("workspace"))(negotiate);
+  await assert.rejects((await f.open("checks"))(negotiate), /refused/);
+  const publication = { ...f.base, action: "pull-checks", enabled: true, generation: f.generation,
+    detailRevision: 1, sentAt: f.now(), pulls: [], observed: [] };
+  const { permission, ...message } = publication;
+  assert.ok(permission.enabled);
+  await assert.rejects((await f.open("workspace"))(message), /refused/);
+  for (let i = 1; i < 64; i++) {
+    f.advance();
+    assert.equal((await (await f.open("checks"))({ ...message, sentAt: f.now() })).status, "accepted");
+  }
+  await assert.rejects(f.open("checks"), /limit/);
+  for (let i = 0; i < 33; i++) assert.equal((await (await f.open("workspace"))(negotiate)).status, "workspace-decisions");
+  await f.open("detail");
+});
+
+test("closed, expired, empty and signed-out audiences stay retired across restart and republish", async () => {
+  for (const reason of ["closed", "expired", "empty", "logout", "lost"]) {
+    const f = fixture(new Set(), originFingerprint("https://github.com/team/atlas"));
+    const phone = "a".repeat(64);
+    const viewers = new Set(reason === "empty" ? [] : [phone]);
+    const reader = new GitHub(f.now, () => Promise.resolve({ status: 200, headers: {}, data: {
+      state: "closed", number: 8, head: { sha: "e".repeat(40) }, base: { repo: { full_name: "team/atlas" } },
+    } }), () => undefined);
+    const restart = () => new Checks(new MachineStore(f.store.home), f.now, () => [...viewers], reader);
+    let checks = restart();
+    const item = { number: 8, refs: ["p/Aa"], run: randomUUID(), repository: "team/atlas", published: f.now() };
+    const send = (row = item) => checks.accept(f.key, { action: "pull-checks", version: 1, grant: f.base.grant,
+      approval: f.base.approval, project: f.base.project, receiver: f.base.receiver, relationship: f.base.relationship,
+      generation: f.generation, summaryRevision: 1, detailRevision: 1, enabled: true, pulls: [row], observed: [], sentAt: f.now() });
+    assert.ok(send());
+    if (reason === "closed") await checks.poll();
+    if (reason === "expired") f.advance(86_400_000);
+    if (reason === "logout") checks.forget(phone);
+    if (reason === "lost") {
+      viewers.clear();
+      await checks.poll();
+    }
+    checks = restart();
+    viewers.add(phone);
+    viewers.add("b".repeat(64));
+    f.advance();
+    assert.ok(send({ ...item, published: f.now() }));
+    assert.deepEqual(f.store.read().checks?.[0]?.rows, [], reason);
+    f.advance();
+    assert.ok(send({ ...item, run: randomUUID(), published: f.now() }));
+    assert.equal(checks.view(f.base.receiver.id, "p/Aa", phone)?.number, 8);
+  }
+});
+
+test("source-only checks keep the publication audience and expire independently of summaries", async () => {
+  const f = fixture(new Set(), originFingerprint("https://github.com/team/atlas"));
+  const phone = "a".repeat(64);
+  const laptop = "b".repeat(64);
+  const viewers = new Set([phone]);
+  let calls = 0;
+  const reader = new GitHub(f.now, () => {
+    calls++;
+    return Promise.resolve({ status: 404, headers: {} });
+  }, () => undefined);
+  const checks = new Checks(f.store, f.now, () => [...viewers], reader);
+  const result = { head: "e".repeat(40), jobs: [], readAt: f.now(), incomplete: false };
+  const item = { number: 8, refs: ["p/Aa"], run: randomUUID(), repository: "team/atlas", published: f.now() };
+  const message = { action: "pull-checks", version: 1, grant: f.base.grant, approval: f.base.approval, project: f.base.project,
+    receiver: f.base.receiver, relationship: f.base.relationship, generation: f.generation, summaryRevision: 1,
+    detailRevision: 1, enabled: true, pulls: [item], observed: [{ number: 8, result }], sentAt: f.now() } as const;
+  const send = (repository = item.repository) => checks.accept(f.key, { ...message, sentAt: f.now(),
+    pulls: [{ ...item, repository }], observed: [...message.observed] });
+  const view = (id = phone) => checks.view(f.base.receiver.id, "p/Aa", id);
+  assert.equal(send("foreign/project"), false);
+  await checks.poll();
+  assert.equal(calls, 0);
+  assert.ok(send());
+  assert.equal(send(), false);
+  await checks.poll();
+  assert.equal(view()?.source, "source");
+  assert.equal(view()?.stale, false);
+  viewers.add(laptop);
+  f.advance(301_000);
+  assert.ok(send());
+  assert.equal(view(laptop), null);
+  assert.equal(view()?.stale, true);
+  viewers.delete(phone);
+  assert.equal(view(), null);
+  await checks.poll();
+  assert.equal(calls, 1);
+  viewers.add(phone);
+  assert.equal(view(), null);
+  f.advance();
+  assert.ok(send());
+  assert.equal(view(laptop), null);
+  assert.equal(view(), null);
+  f.advance(86_400_000);
+  assert.ok(send());
+  assert.equal(view(), null);
+  assert.deepEqual(f.store.read().checks?.[0]?.rows, []);
+});
 
 function largePlans(): DetailPlans {
   const title = { text: "界".repeat(160), quality: "full" };

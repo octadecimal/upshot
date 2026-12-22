@@ -11,6 +11,7 @@ import { readBuildInfo } from "../../server/build-info/index.ts";
 import { Identity, randomText } from "../../server/identity/index.ts";
 import { addPages } from "../../server/pages/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
+import { CHECKS_PATH, checkSelection } from "../../shared/checks.ts";
 import { overviewOf } from "../../shared/project.ts";
 import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import type { StreamEvent } from "../../shared/sections.ts";
@@ -124,6 +125,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     readAt: now, expiresAt: now + 60_000, refresh: "ok", coverage: historyRecords.coverage, evidenceOffset: 0 };
   let reconnect: PromiseWithResolvers<undefined> | undefined;
   const apiPaths = new Set<string>();
+  const checkReads: unknown[] = [];
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
     if (path.startsWith("/api/")) apiPaths.add(path);
@@ -155,6 +157,13 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
       { ...dates, kind: "quota", pool: "a".repeat(64), window: "weekly", reading: { provider: "codex", remainingPercent: 70, resetAt: null } },
     ] };
   });
+  server.post(CHECKS_PATH, (request, reply) => {
+    checkReads.push(request.body);
+    if (request.headers.authorization !== "Bearer " + token) return reply.code(401).send();
+    const selection = checkSelection.parse(request.body);
+    return reply.header("cache-control", "no-store").send(selection.project === project.id && selection.ref === "fixture-plan/1"
+      ? { repository: "fixture/private-checks", number: 42, source: "host", result: null, stale: false } : null);
+  });
   server.get(HISTORY_PATH, (request, reply) => {
     expect(request.headers.authorization).toBe("Bearer " + token);
     historyQueries++;
@@ -184,6 +193,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     const bookmark = `/timeline?project=${project.id}`;
     await page.goto(address + bookmark);
     await expect(page.getByRole("heading", { name: "Pair with the private receiver" })).toBeVisible();
+    expect(apiPaths.has(CHECKS_PATH)).toBe(false);
     await page.getByLabel("Pairing code").fill("ABC123");
     await page.getByRole("button", { name: "Pair", exact: true }).click();
     await expect(page).toHaveURL(address + bookmark);
@@ -206,9 +216,22 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     const timelineQueries = historyQueries;
     const sliceRow = page.getByRole("main").getByRole("link", { name: /fixture-plan\/1/ })
       .and(page.locator('[data-slice="fixture-plan/1"]'));
+    await expect(sliceRow).toBeVisible();
+    expect(checkReads).toEqual([]);
     await sliceRow.click();
     const details = page.getByRole("dialog").or(page.getByRole("complementary", { name: "Slice details" }));
     await expect(details.getByRole("heading", { name: "fixture-plan/1", exact: true })).toBeVisible();
+    const checkLink = page.getByRole("link", { name: "fixture/private-checks #42" });
+    await expect(checkLink).toBeVisible();
+    expect(checkReads).toEqual([{ project: project.id, ref: "fixture-plan/1" }]);
+    reconnect = Promise.withResolvers<undefined>();
+    await page.evaluate("window.dispatchEvent(new Event('online'))");
+    await expect(page.getByRole("status")).toHaveText("Checking the receiver");
+    await expect(checkLink).toHaveCount(0);
+    expect(checkReads).toHaveLength(1);
+    expect(await page.evaluate("JSON.stringify(localStorage).includes('fixture/private-checks')")).toBe(false);
+    reconnect.resolve(undefined);
+    await expect(checkLink).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(listAddress);
     await expect(list).toHaveAttribute("aria-current", "page");
@@ -235,7 +258,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await expect(page.getByRole("link", { name: "Back to Timeline" })).toHaveAttribute("href", bookmark);
     await page.goto(address + `/open-on-pc?project=${project.id}`);
     await expect(page.getByText("upshot dashboard", { exact: true })).toBeVisible();
-    expect([...apiPaths].sort()).toEqual(["/api/events", "/api/pair", "/api/proof", HISTORY_PATH, WORKSPACE_PATH].sort());
+    expect([...apiPaths].sort()).toEqual(["/api/events", "/api/pair", "/api/proof", HISTORY_PATH, WORKSPACE_PATH, CHECKS_PATH].sort());
     await page.goto(address + "/plans?project=missing");
     await expect(page.getByText("This project is not on the dashboard")).toBeVisible();
     const projectQuery = `?project=${project.id}`;
@@ -315,6 +338,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await expect(page.getByText(/Fixture (private|Laptop)/)).toHaveCount(0);
     expect(await page.evaluate("localStorage.getItem('upshot.last-data')")).toBeNull();
     expect(await page.evaluate("caches.match('/api/receiver/workspace').then(Boolean)")).toBe(false);
+    expect(await page.evaluate("caches.match('/api/slice-checks/v1').then(Boolean)")).toBe(false);
   } finally {
     reconnect?.resolve(undefined);
     await page.close();
