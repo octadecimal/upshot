@@ -22,8 +22,10 @@ unresolved decision are independent conditions.
 
 ### Slice 1: Bound receiver refresh work
 
-- **Status:** authorized on Dec 22, 2026
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/355 (c52307d3f575ade9f6e474b8bc7b68fca2cf654c) on Dec 22, 2026.
 
 Reduce repeated synchronous machine state reads during refresh and viewer
 projection. Share validated state only within a consistent operation. Ensure
@@ -43,9 +45,11 @@ mismatch immediately. Test slow checks, recovery and real mismatches.
 
 ### Slice 2: Report question coverage independently
 
-- **Status:** authorized on Dec 22, 2026
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 1
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/355 (c52307d3f575ade9f6e474b8bc7b68fca2cf654c) on Dec 22, 2026.
 
 Distinguish missing, failed, expired, empty and excluded question sources.
 Show known questions even when activity is partial. Identify project and
@@ -58,9 +62,11 @@ and the 24 KiB boundary.
 
 ### Slice 3: Explain activity and connection failures
 
-- **Status:** authorized on Dec 22, 2026
+- **Status:** in progress
 - **Merge:** on green
 - **Depends on:** Slice 2
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/355 (c52307d3f575ade9f6e474b8bc7b68fca2cf654c) on Dec 22, 2026.
 
 Expose project and machine reasons for incomplete activity while retaining
 verified work. Distinguish failed transport and unreadable proof responses
@@ -70,8 +76,10 @@ recovery, invalid proof, partial activity and genuine loss of access.
 
 ### Slice 4: Reconcile chat decisions
 
-- **Status:** authorized on Dec 22, 2026
+- **Status:** in progress
 - **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/355 (c52307d3f575ade9f6e474b8bc7b68fca2cf654c) on Dec 22, 2026.
 
 Make the owning session reconcile outstanding chat markers after an answer,
 handoff, cancellation or completion. Preserve revision and ownership checks.
