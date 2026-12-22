@@ -838,6 +838,29 @@ test("current project approval delivers an activity snapshot and reports oversiz
   assert.deepEqual(limited.transitions, [reset]);
 });
 
+test("a crowded report retains the older sample needed by its kept binding", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("atlas");
+  const at = fixture.now();
+  const binding = { kind: "binding" as const, assignmentKey: "a".repeat(64), runKey: "b".repeat(64), t3Key: "c".repeat(64),
+    execution: { source: "environment" as const, key: "d".repeat(64) }, reference: { kind: "slice" as const, key: "atlas/Aa" },
+    role: "implementation" as const, firstObservedAt: at - 40_000, observedAt: at - 30_000 };
+  const bound = { t3Key: binding.t3Key, observedAt: at - 20_000, state: "started" as const, boundOnly: true as const,
+    execution: binding.execution };
+  const independent = Array.from({ length: 600 }, (_, index) => ({
+    t3Key: index.toString(16).padStart(64, "0"), observedAt: at, state: "started" as const, execution: { source: "reporter" as const },
+  }));
+  assert.equal(await fixture.sender.sendReport(grant, { ...payload(grant), version: 2, assignments: [binding],
+    samples: [...independent, bound], sampleHealth: "ok" }), true);
+  const received = fixture.receiver.latest()[0]?.snapshot;
+  assert.ok(received);
+  assert.equal(received.readHealth, "partial");
+  assert.deepEqual(received.assignments, [binding]);
+  assert.deepEqual(received.samples.find(row => row.t3Key === binding.t3Key), bound);
+  assert.ok(received.samples.some(row => row.t3Key !== binding.t3Key));
+});
+
 test("letter-ID activity falls back for v1 without dropping numeric work", async t => {
   for (const versions of [[1], [1, 2]]) {
     const fixture = pairedFixture(t, undefined, versions);

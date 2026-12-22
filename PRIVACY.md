@@ -227,7 +227,8 @@ selected provider. See
   to verify sampled checkouts beyond the display limit. These checks are
   bounded and leave the extra checkout paths in the worker. Shared reports
   include neither checkout paths nor checkout hashes.
-  Unchecked roots or threads indicate partial coverage. Read failures are
+  Deferred roots or threads indicate partial coverage. Selected roots keep
+  the last fresh result while their reads are pending. Read failures are
   separate, and neither extends the lifetime of an earlier sample.
   Only opaque task identities, safe checkout labels, activity state and sample
   times reach the live dashboard, including paired devices. Polls add no
@@ -247,7 +248,8 @@ selected provider. See
   live turns from enabled activity hooks as opaque session work. It carries
   no hook provider, session identifier or task text. Older receivers get the
   compatible subset. Reports at the size limit keep current work with the
-  evidence needed to avoid reviving a reset or ended attempt, and disclose
+  evidence needed to avoid reviving a reset or ended attempt. Matching
+  samples take priority over unrelated samples, and reports disclose
   incomplete coverage if some current work cannot be sent.
 - **T3 chat refresh** can read local host thread, run and project metadata to
   confirm already-bound assignments and, when enabled on an explicit refresh

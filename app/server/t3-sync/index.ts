@@ -81,6 +81,7 @@ export class T3Sync {
         this.#set(id, []);
         this.#offsets.delete(id);
         this.#health.delete(id);
+        this.#deferredRoots.delete(id);
       } else {
         // Preserve registration identity across scans, never across removal and re-registration.
         roots.set(id, before);
@@ -179,12 +180,17 @@ export class T3Sync {
 
   async #poll(signal: AbortSignal, stopped: AbortSignal): Promise<boolean> {
     let success = true;
-    const selected = select([...this.#roots], ([id]) => this.#samples.get(id)?.[0]?.observedAt, this.#offset++, MAX_ROOTS);
-    this.#deferredRoots = new Set(this.#roots.keys());
+    const selected = new Map(select([...this.#roots], ([id]) => this.#samples.get(id)?.[0]?.observedAt, this.#offset++, MAX_ROOTS));
+    for (const id of this.#roots.keys()) if (!selected.has(id)) this.#deferredRoots.add(id);
     for (const [id, target] of selected) {
-      if (this.#cancelled(signal)) return false;
+      if (this.#cancelled(signal)) {
+        if (!this.#cancelled(stopped)) {
+          for (const [skipped, root] of selected) if (this.#roots.get(skipped) === root) this.#deferredRoots.add(skipped);
+        }
+        return false;
+      }
+      selected.delete(id);
       if (this.#roots.get(id) !== target) continue;
-      this.#deferredRoots.delete(id);
       let complete = true;
       try {
         const rows = await listThreads(this.#cli, target, signal);
@@ -216,12 +222,14 @@ export class T3Sync {
         if (this.#roots.get(id) !== target) continue;
         const now = this.#options.now();
         complete &&= !signal.aborted;
+        this.#deferredRoots.delete(id);
         this.#health.set(id, { at: now, ok: complete, deferred: attempted < eligible.length });
         this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2)
           .sort((a, b) => a.observedAt - b.observedAt));
       } catch {
         if (this.#roots.get(id) === target && !this.#cancelled(stopped)) {
           complete = false;
+          this.#deferredRoots.delete(id);
           this.#health.set(id, { at: this.#options.now(), ok: false, deferred: false });
         }
       }

@@ -1,5 +1,6 @@
 import { type ActivityAssignment, type ActivityReport, type ActivityTransition,
   legacyActivitySliceRef, legacyAssignment } from "../../shared/activity-report.ts";
+import { SAMPLE_FRESH_MS } from "../protocol/index.ts";
 import type { request } from "./wire.ts";
 import type { z } from "zod";
 
@@ -75,8 +76,21 @@ export function boundActivityMessage(message: ReportMessage): ReportMessage {
     for (const reset of needed) keptResets.add(reset);
   }
   if (canCorrelate) {
-    for (const row of report.samples.toSorted((a, b) => Number(b.state === "started") - Number(a.state === "started")
-      || b.observedAt - a.observedAt)) keep(snapshot.samples, [row]);
+    const bindings = Map.groupBy(snapshot.assignments.filter(row => {
+      if (row.kind === "suppression" || row.t3Key === undefined || message.sentAt - row.observedAt >= 2 * HOUR) return false;
+      const reset = row.reference.kind === "slice" ? resetByGroup.get(group(row.runKey, row.reference.key)) : undefined;
+      const resetAt = reset?.state === "reset" ? reset.at : reset?.lastResetAt;
+      return resetAt === undefined || row.firstObservedAt > resetAt;
+    }), row => row.t3Key);
+    const ordered = report.samples.toSorted((a, b) => Number(b.state === "started") - Number(a.state === "started")
+      || b.observedAt - a.observedAt);
+    // Keep competing observations of an attempt together so trimming cannot make an ambiguous match unique.
+    const sampleGroups = [...Map.groupBy(ordered, row => row.t3Key)].map(([key, rows]) => ({ rows,
+      bound: rows.some(sample => message.sentAt - sample.observedAt < SAMPLE_FRESH_MS && bindings.get(key)?.some(({ execution }) =>
+        execution.source !== "environment" || (sample.execution.source === "environment" && execution.key === sample.execution.key))),
+    }));
+    sampleGroups.sort((a, b) => Number(b.bound) - Number(a.bound));
+    for (const { rows } of sampleGroups) keep(snapshot.samples, rows);
   } else {
     for (const row of resets) if (!keptResets.has(row)) keep(snapshot.transitions, [row]);
   }

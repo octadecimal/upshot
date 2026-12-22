@@ -703,6 +703,60 @@ test("bounded polls distinguish deferred roots and candidates from a failed read
   assert.equal(sync.activity("r4", first).deferred, true);
 });
 
+test("selected roots retain their latest coverage while a read is held", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: first });
+  const home = temporaryFolder();
+  consent(home, true);
+  const roots = new Map([home, temporaryFolder()].map((root, index) => [`r${String(index)}`, { root, common: hash(root) }]));
+  const secondRead = Promise.withResolvers<boolean>();
+  const thirdRead = Promise.withResolvers<boolean>();
+  const heldRoots: string[] = [];
+  let held: Promise<boolean> | undefined;
+  const sync = new T3Sync({ home, now: Date.now, changed: () => undefined, cli: async query => {
+    if ("list" in query) {
+      if (held && heldRoots.length === 0) {
+        heldRoots.push(query.list);
+        await held;
+      }
+      return reply([thread]);
+    }
+    return reply({ thread });
+  } });
+  t.after(() => { secondRead.resolve(true); thirdRead.resolve(true); sync.close(); });
+  sync.follow(roots);
+  await until(() => sync.status().lastSuccess === first);
+  held = secondRead.promise;
+  t.mock.timers.tick(30_000);
+  await until(() => heldRoots.length > 0);
+  for (const id of roots.keys()) {
+    const activity = sync.activity(id, Date.now());
+    assert.equal(activity.sampleHealth, "ok");
+    assert.equal(activity.deferred, false);
+    assert.deepEqual(activity.samples.map(row => row.observedAt), [first]);
+  }
+  secondRead.resolve(true);
+  await until(() => sync.status().lastSuccess === Date.now());
+  for (const id of roots.keys()) assert.deepEqual(sync.activity(id, Date.now()).samples.map(row => row.observedAt), [Date.now()]);
+
+  const lastConfirmed = Date.now();
+  const timeout = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => timeout.signal);
+  held = thirdRead.promise;
+  heldRoots.length = 0;
+  t.mock.timers.tick(30_000);
+  await until(() => heldRoots.length > 0);
+  timeout.abort();
+  thirdRead.resolve(true);
+  await until(() => sync.status().failed);
+  for (const [id, { root }] of roots) {
+    const activity = sync.activity(id, Date.now());
+    const attempted = root === heldRoots[0];
+    assert.equal(activity.sampleHealth, attempted ? "failed" : "ok");
+    assert.equal(activity.deferred, !attempted);
+    assert.deepEqual(activity.samples.map(row => row.observedAt), [lastConfirmed]);
+  }
+});
+
 test("only a confirmed monitor-only wait without an active run leaves the project poll healthy", async t => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
   const home = temporaryFolder();
