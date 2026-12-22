@@ -12,10 +12,12 @@ const CHUNK = 11_000;
 
 function plain(text: string) {
   const result = { partial: false };
+  // Branch names can precede the label or appear in a list. Check before flattening inline code.
+  const mentionsBranch = /(?<![\p{L}\p{N}])branch(?:es)?(?![\p{L}\p{N}])/iu.test(text);
   const inline = (token: Token): string => {
     if (token.type === "text") return token.raw;
     if (token.type === "codespan" && typeof token.text === "string") {
-      if (redactExcerpt(token.text) === token.text) return token.text;
+      if (!mentionsBranch && redactExcerpt(token.text) === token.text) return token.text;
     }
     if (token.type === "link") {
       result.partial = true;

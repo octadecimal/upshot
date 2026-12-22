@@ -21,7 +21,8 @@ export const detailChange = z.strictObject({ grant: z.uuid(), enabled: z.boolean
 // A labelled comment or PR description has no reliable end inside a paragraph.
 export function redactExcerpt(text: string) {
   return text
-    .replace(/\b(?:comments?|PR|pull request)(?:\s+(?:title|body|description))?\s*[:=“"].*|(?:\b(?:PR|pull request)\s*#?\d+|#\d+).*/iu, "…")
+    .replace(/\b(?:comments?|PRs?|pull requests?)(?:\s+(?:title|body|description))?\s*[:=“"].*/iu, "…")
+    .replace(/(?:\b(?:PRs?|pull[\s\p{Pd}]requests?)\s*(?:\p{Pd}\s*)?#?\d+|#\d+).*/iu, "…")
     .replace(/\b(?:main|master|trunk|develop|HEAD|FETCH_HEAD|ORIG_HEAD)\b/gu, "…")
     .replace(/(?<!\S)\S+(?=\s+branch\b(?!\s+picker(?=$|[\s.,;:!?])))/giu, "…")
     .replace(/(?<![\p{L}\p{N}_-])branch(?!\s+picker(?=$|[\s.,;:!?]))(?:\s+(?:named?|called|is))?[\s:=]+\S+|\bgit (?:checkout|switch)\s+(?:-\S+\s+)?\S+/giu, "…")

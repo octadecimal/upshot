@@ -118,6 +118,21 @@ test("repository-sized formatted excerpts keep useful prose and remove unsafe sp
   }
 });
 
+test("branch code and plural or hyphenated PR references stay out of projected and received excerpts", () => {
+  const [row] = sample("### Slice 1: Compare branches `secret-a` and **`secret-b`**\n\n"
+    + "- **Status:** in progress\n\n**Outcome** Merge `secret-a` into the release branch. Keep the checks visible.");
+  assert.deepEqual(row?.title, { text: "Compare branches … and …", quality: "partial" });
+  assert.match(row.summary.text, /Keep the checks visible/);
+  assert.equal(row.summary.quality, "partial");
+  assert.doesNotMatch(row.summary.text, /secret/);
+  for (const ref of ["PR-873", "PRs 873 and 874", "pull requests 873, 874", "PRs-873", "PR‑873"]) {
+    const [slice] = sample("### Slice 1: Check " + ref + "\n\n- **Status:** in progress\n\n**Outcome** Show the `file` picker.");
+    assert.deepEqual(slice?.title, { text: "Check …", quality: "partial" });
+    assert.deepEqual(slice.summary, { text: "Show the file picker.", quality: "full" });
+    assert.equal(safeExcerpt(ref), false, ref);
+  }
+});
+
 test("a link to a PR, an HTML comment and residual unsafe markup cannot escape as prose", () => {
   const [row] = sample("### Slice 1: Keep [secret](https://example.test/pull/17) and <!-- secret --> hide\n\n"
     + "- **Status:** in progress\n\n**Outcome** Still [unsafe with no closing bracket");
