@@ -1,11 +1,11 @@
 import { Link, Navigate, useLocation } from "react-router";
 
 import { findVersion } from "../../shared/plan.ts";
-import { useProjects, useReceiverSummaries } from "../data/index.ts";
+import { useConnection, useProjects, useReceiverSummaries } from "../data/index.ts";
 import { linkTo, type Params, Screen, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { PlanScreen } from "../plan-reader/index.tsx";
-import { buttonClass, EmptyState } from "../ui/index.ts";
+import { buttonClass, EmptyState, Loading } from "../ui/index.ts";
 
 interface PlanChoice {
   name: string;
@@ -16,8 +16,9 @@ interface PlanChoice {
 export const PLAN_TAB = { resolvePlan: true };
 
 /** Only match a slice against the permitted plans of the project that owns it. */
-export function usePlanChoices(): PlanChoice[] {
+export function usePlanChoices(): PlanChoice[] | null {
   const { project, of, plan, worktree, slice, show, status } = useParameters();
+  const connection = useConnection();
   const projects = useProjects();
   const summaries = useReceiverSummaries();
   if (slice === null || (project !== null && plan !== null)) return [];
@@ -31,7 +32,9 @@ export function usePlanChoices(): PlanChoice[] {
           ? [{ name: section.name, title: key, place: { project: section.id, plan: key, slice, show, status } }] : []);
     });
   }
-  return projects.flatMap(section => {
+  // A saved list can omit a second owner. Keep the bookmark and tab unscoped until the live list arrives.
+  if (owner === null && (connection === "connecting" || connection === "reconnecting")) return null;
+  const choices = projects.flatMap(section => {
     if (!owns(section.id) || section.state !== "available") return [];
     const matched = section.slices.find(row => row.ref === slice && (plan === null || row.plan === plan));
     if (matched === undefined) return [];
@@ -43,6 +46,7 @@ export function usePlanChoices(): PlanChoice[] {
       slice, show, status,
     } }];
   });
+  return owner === null && connection === "unreachable" && choices.length === 1 ? [] : choices;
 }
 
 /** An unscoped reference can exist in more than one project. Let the person decide. */
@@ -52,6 +56,7 @@ export function PlanTabScreen() {
   const state: unknown = location.state;
   const fromTab = typeof state === "object" && state !== null && "resolvePlan" in state && state.resolvePlan === true;
   const choices = usePlanChoices();
+  if (choices === null) return <Screen title="Plan"><Loading>Checking which project owns this slice</Loading></Screen>;
   const [only] = choices;
   // Receiver rows can change the inspector in the all-project Plan view itself.
   if (only && choices.length === 1 && (!PAGE.isReceiver || fromTab || location.key === "default")) {

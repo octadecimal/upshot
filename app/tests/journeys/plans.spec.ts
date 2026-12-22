@@ -432,9 +432,15 @@ test.describe("on a phone", () => {
     for (const path of ["/plans", "/list", "/board", "/graph", "/list?slice=sync/3&sheet=slice"]) {
       await page.goto(`${path}${path.includes("?") ? "&" : "?"}project=${atlas}`);
       await expect(main(page).locator("a").first()).toBeAttached();
-      const inside = path.includes("sheet") ? page.getByRole("dialog") : page;
+      const sheet = path.includes("sheet") ? page.getByRole("dialog", { name: "sync/3" }) : null;
+      if (sheet) {
+        await expect(sheet).toBeVisible();
+        // A fractional translation during the entrance can round the two edges differently.
+        await expect(sheet).toHaveCSS("transform", "none");
+      }
+      const inside = sheet ?? page;
       for (const control of await inside.locator("a:visible, button:visible, input:visible, select:visible, summary:visible").all()) {
-        const name = `${path}: ${await control.innerText()}`;
+        const name = `${path}: ${await control.getAttribute("aria-label") ?? await control.innerText()}`;
         const { width, height } = await boxOf(control, name);
         expect(Math.min(width, height), name).toBeGreaterThanOrEqual(44);
       }

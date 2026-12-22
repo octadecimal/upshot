@@ -27,7 +27,7 @@ export function DesktopBar() {
   const { project, plan, worktree, slice, show, status, item, of } = useParameters();
   const place = { project, plan, worktree: PAGE.isReceiver ? null : worktree, slice, show, status, of };
   const planChoices = usePlanChoices();
-  const planPlace = planChoices.length === 1 ? planChoices[0]?.place ?? place : place;
+  const planPlace = planChoices?.length === 1 ? planChoices[0]?.place ?? place : place;
   const viewerLink = (to: Path) => linkTo(to, { project });
   const showPlanPicker = !PAGE.isReceiver || path === "/plans" || path === "/slice" || VIEWS.some(([view]) => view === path);
   useLayoutEffect(() => {
