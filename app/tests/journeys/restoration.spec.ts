@@ -5,9 +5,10 @@ import { expect, mergeTests, test as receiver, type Page } from "@playwright/tes
 import { idOf } from "../../demo/project.ts";
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
+import { CHECKS_PATH, type CheckSummary, type CheckView, outcomes } from "../../shared/checks.ts";
 import { BUILD } from "./built-server.ts";
 import { boxOf, expectSound, test as checked } from "./checks.ts";
-import { test as served } from "./demo-site.ts";
+import { editProject, test as served } from "./demo-site.ts";
 
 const atlas = idOf(0xb3);
 const main = (page: Page) => page.getByRole("main");
@@ -90,6 +91,62 @@ for (const density of ["seven", "twenty"] as const) {
     }
   });
 }
+
+served("graph evidence stays inside a two-line card at comparison widths", async ({ page, startDemo }, info) => {
+  served.skip(info.project.name !== "desktop", "The comparison widths use the desktop workspace.");
+  const demo = await startDemo({ receiverDemo: "restore-seven" });
+  const title = "Download trail geometry for an entire walking route";
+  editProject(demo, atlas, project => ({
+    slices: project.slices.map(slice => slice.id === "Aa" ? { ...slice, title } : slice),
+  }));
+  const mixed: CheckSummary = { project: atlas, ref: "offline-maps/Aa", source: "source", stale: true, incomplete: true,
+    outcomes: { failed: 1, pending: 2, passed: 9, cancelled: 1, skipped: 2, unknown: 1 } };
+  const detail: CheckView = { repository: "example/atlas", number: 104, source: mixed.source, stale: mixed.stale, result: {
+    head: "a".repeat(40), readAt: Date.UTC(2026, 11, 19, 18, 30), incomplete: mixed.incomplete,
+    jobs: outcomes.flatMap(outcome => Array.from({ length: mixed.outcomes?.[outcome] ?? 0 }, (_, index) => ({
+      name: `${outcome} check ${String(index + 1)}`, outcome, kind: "check" as const, at: null, duration: null,
+    }))).map((job, index) => ({ ...job, id: index + 1 })),
+  } };
+  try {
+    await page.route("**" + CHECKS_PATH, route => route.fulfill({ json: route.request().method() === "GET" ? [mixed] : detail }));
+    await page.goto(demo.address + "/demo");
+    await expect(main(page).getByRole("link", { name: /Offline maps/ })).toBeVisible();
+    await page.goto(`${demo.address}/graph?project=${atlas}&plan=offline-maps&slice=offline-maps%2FAa`);
+    const card = node(page, "Aa");
+    const heading = card.getByText(title, { exact: true });
+    const badge = card.getByText(/CI · 1 failed · 2 pending · 9 passed · 1 cancelled · 2 skipped · 1 unknown · stale · partial · source read/);
+    const child = card.getByText("1+ sub", { exact: true });
+    const next = node(page, "5");
+    const edge = graph(page).locator('[data-edge="offline-maps/Aa offline-maps/7"] path').first();
+    const lines = edge.locator("../..");
+    await expect(rail(page).getByRole("region", { name: "GitHub checks" })).toContainText("Stale · Incomplete · Source read");
+    for (const [width, height] of [[1280, 800], [1425, 900], [2000, 739]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(heading).toBeVisible();
+      await expect(badge).toBeVisible();
+      await expect(child).toBeVisible();
+      const line = await boxOf(next.getByText("Show download progress", { exact: true }), "One-line graph title");
+      expect((await boxOf(heading, "Two-line graph title")).height).toBeCloseTo(line.height * 2);
+      const bounds = await boxOf(card, "Card with two-line title and mixed evidence");
+      for (const evidence of [badge, child]) {
+        const box = await boxOf(evidence, "Graph card evidence");
+        expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height);
+        expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+      }
+      expect((await boxOf(next, "Next graph card")).y).toBeGreaterThan(bounds.y + bounds.height);
+      await expect.poll(async () => {
+        const startY = /^M[\d.]+ ([\d.]+)C/.exec(await edge.getAttribute("d") ?? "")?.[1];
+        const [, , , units] = (await lines.getAttribute("viewBox") ?? "").split(" ");
+        const plane = await boxOf(lines, "Graph lines");
+        const start = plane.y + Number(startY) / Number(units) * plane.height;
+        return Math.abs(start - (bounds.y + bounds.height / 2));
+      }).toBeLessThan(1);
+      await page.screenshot({ path: info.outputPath(`mixed-graph-${String(width)}.png`), animations: "disabled" });
+    }
+  } finally {
+    await page.close();
+  }
+});
 
 const local = mergeTests(served, checked).extend({
   page: async ({ page, demo }, use) => {

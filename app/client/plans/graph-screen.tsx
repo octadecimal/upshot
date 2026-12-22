@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useCheckRefs } from "../checks/index.tsx";
 import type { Slice } from "../../shared/project.ts";
@@ -135,6 +135,24 @@ function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
   const keys = useId();
   const entry = [last, chosen].find((ref) => ref !== null && refs.includes(ref)) ?? refs[0];
   const area = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const [laidOutRows, setLaidOutRows] = useState<readonly number[]>([]);
+  useLayoutEffect(() => {
+    const element = grid.current;
+    if (!element) return;
+    const measure = () => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const heights = getComputedStyle(element).gridTemplateRows.split(" ").map(track => Number.parseFloat(track) / rem);
+      if (!heights.every(Number.isFinite)) return;
+      setLaidOutRows(previous => heights.length === previous.length && heights.every((height, row) => height === previous[row]) ? previous : heights);
+    };
+    measure();
+    // Two rows can change height while the outside of the grid stays the same size.
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    for (const cell of element.children) if (cell instanceof HTMLElement) observer.observe(cell);
+    return () => { observer.disconnect(); };
+  }, [columns]);
   useEffect(() => {
     if (chosen !== null && area.current !== null) nodeIn(area.current, chosen)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [chosen]);
@@ -153,18 +171,19 @@ function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
     <div ref={area} className="max-h-[70dvh] overflow-auto overscroll-x-contain p-1" onKeyDown={move}>
       <p className="sr-only" id={keys}>Left goes to what a slice waits for, and Right to what waits for it. Up and Down stay in the column. Enter shows the slice.</p>
       <div
+        ref={grid}
         aria-describedby={keys}
         aria-label="Dependency graph"
         className="relative grid w-max"
         role="group"
         style={{
           gridTemplateColumns: `repeat(${String(columns.length)}, ${String(WIDTH)}rem)`,
-          gridTemplateRows: rowHeights.map(height => `${String(height)}rem`).join(" "),
+          gridTemplateRows: rowHeights.map(height => `minmax(${String(height)}rem, auto)`).join(" "),
           gap: `${String(GAP_Y)}rem ${String(GAP_X)}rem`,
           paddingRight: `${String(GAP_X)}rem`,
         }}
       >
-        <Links columns={columns} edges={edges} rowHeights={rowHeights} relationOf={relationOf} />
+        <Links columns={columns} edges={edges} rowHeights={laidOutRows.length === rowHeights.length ? laidOutRows : rowHeights} relationOf={relationOf} />
         {columns.flatMap((column, x) => column.map((ref, y) => {
           const slice = nodeOf(ref);
           return slice === undefined ? null : (
