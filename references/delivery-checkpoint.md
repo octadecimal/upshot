@@ -5,7 +5,9 @@ Keep one short Markdown checkpoint at
 Reuse the existing checkpoint; link an execution ledger rather than copying it.
 This is local continuity evidence, not a committed deliverable or new approval.
 Omit secrets, credentials, and authentication query strings. For the
-[dashboard inbox](dashboard-inbox.md), keep the key file path and identifiers only.
+[dashboard inbox](dashboard-inbox.md#reconcile-chat-decisions), keep only the
+key file path, item IDs and question revisions for the owning session on the
+same machine.
 
 For design discussions that need to survive a reset or handoff, use the
 [design checkpoint](design-checkpoint.md) to record decisions, link study
