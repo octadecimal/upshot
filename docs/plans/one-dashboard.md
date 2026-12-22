@@ -1,9 +1,9 @@
 # One Dashboard with the Retriever module
 
-**Status:** proposed
+**Status:** complete
 
-Requested Dec 21, 2026. All slices are proposals. This draft grants no
-access to a machine or viewer and authorizes no rollout.
+Requested Dec 21, 2026. All eight slices are merged. Release and rollout
+require separate approval.
 
 [Planning index](../plans.md)
 
@@ -45,6 +45,20 @@ of recorded work on Timeline and check sharing in Settings.
    the existing paired viewers and shared projects. Reuse existing access
    and sharing. Record unrelated hardening separately
    (user, Dec 21, 2026).
+
+8. Keep Companion independently addressable, with an outgoing Dashboard
+   link and its authorized live and saved viewer feeds. Timeline history and
+   replies stay on their existing Dashboard and source PC paths
+   ([Slice 7 PR](https://github.com/octadecimal/upshot/pull/345)).
+
+9. Use the existing workspace layout and address selection for shared plans
+   and slices. Display readiness, dependencies, plan text and versions only
+   when available to the viewer
+   ([Slice 6 PR](https://github.com/octadecimal/upshot/pull/352)).
+
+10. Show question details and quota from current permitted snapshots.
+    Preserve revocations and stop rollback if a prior reader rejects retained
+    state ([Slice 6 PR](https://github.com/octadecimal/upshot/pull/352)).
 
 ## Why
 
