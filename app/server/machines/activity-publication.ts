@@ -25,8 +25,31 @@ const protectsAttempt = (row: ActivityAssignment) => row.kind === "binding" || r
 const group = (run: string, slice: string) => JSON.stringify([run, slice]);
 const running = (row: ActivityAssignment) => row.kind === "current" && row.state === "started";
 
-/** Keep correlation evidence together and reserve capacity for current work before waits. */
+/** Add child proofs only from room left after placing the entire legacy report. */
 export function boundActivityMessage(message: ReportMessage): ReportMessage {
+  const { children, ...original } = message.snapshot;
+  const legacyVersion = message.version === 1 ? 1 : 2;
+  const legacy = boundExistingEvidence({ ...message, version: legacyVersion,
+    snapshot: { ...original, version: Math.min(original.version, legacyVersion) === 1 ? 1 : 2 } });
+  if (message.version !== 3 || children === undefined) return { ...legacy, version: message.version };
+  const snapshot: ActivityReport = { ...legacy.snapshot, version: 3, children: { coverage: children.coverage, proofs: [] } };
+  const result = { ...message, snapshot };
+  if (bytes(result) > MAX_BYTES) return { ...legacy, version: 3 };
+  if (!snapshot.children) return result;
+  const proofs = snapshot.children.proofs;
+  for (const proof of children.proofs) {
+    proofs.push(proof);
+    if (bytes(result) > MAX_BYTES) {
+      proofs.pop();
+      snapshot.children.coverage = "partial";
+      break;
+    }
+  }
+  return result;
+}
+
+/** Keep correlation evidence together and reserve capacity for current work before waits. */
+function boundExistingEvidence(message: ReportMessage): ReportMessage {
   const report = message.version === 1 ? compatible(message.snapshot) : message.snapshot;
   const transitions = report.transitions.filter(row => protectsReset(row) || (message.sentAt - row.at < HOUR
     && (row.state === "ci" || row.state === "approval" || row.state === "dependency")));

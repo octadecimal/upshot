@@ -46,7 +46,10 @@ function projectActivity(
   const local = key === undefined ? undefined : desktop?.read(LOCAL_ID, key);
   if (local) input.push({ id: LOCAL_ID, name: localName, report: local.report, deadline: Infinity });
 
-  const { work, waits } = combined.collect(input, now, tick, null);
+  const { work, waits, subagents, childUntil } = combined.collect(input, now, tick, null);
+  const childCount = desktop && !local && !input.length ? undefined
+    : input.length < sources.length + Number(desktop !== undefined) && subagents.coverage === "complete"
+    ? { ...subagents, coverage: subagents.verified ? "partial" as const : "unknown" as const } : subagents;
   if (desktop && local?.report.readHealth !== "ok") {
     waits.push(...localWaits(project, now, localName).filter(wait =>
       !waits.some(current => current.machine === localName && current.sliceRef === wait.sliceRef)));
@@ -77,9 +80,9 @@ function projectActivity(
     const slice = slices.find(slice => slice.ref === sliceRef);
     if (slice && (slice.state === "merged" || isClosed(slice))) return [];
     const existingId = row.source === LOCAL_ID ? ids.get(row.key) : undefined;
-    const localTask = existingId !== undefined && localMatches.get(existingId)?.length === 1
+    const localTask = !row.attributionConflict && existingId !== undefined && localMatches.get(existingId)?.length === 1
       ? localById.get(existingId) : undefined;
-    return [taskOf(row, localTask, slice?.title)];
+    return [taskOf(row, localTask, slice?.title, childUntil.get(row.key))];
   });
   const tasks = [...existing.flatMap(row => {
     if (owned.has(row.id) && row.active) return [];
@@ -88,14 +91,14 @@ function projectActivity(
     const expiresAt = reported === null ? 0 : reported + (row.source === "t3" ? MINUTE : 60 * MINUTE);
     return expiresAt > now ? [{ ...row, expiresAt }] : [];
   }), ...active];
-  if (project.state === "unavailable") return { ...project, sharing, tasks };
+  if (project.state === "unavailable") return { ...project, sharing, tasks, subagents: childCount };
   const coverage = !desktop ? (sharing.activityCoverage === "complete" ? "complete" : "incomplete")
     : local && sharing.sources.every(row => row.status === "current")
     && (project.activeCount.coverage === "complete" || (project.sources.assignments === "available" && !project.sources.assignmentsReadFailed))
     ? "complete" : project.activeCount.coverage === "complete" && !sources.length ? "complete" : "incomplete";
   const seen = Math.max(0, ...sharing.sources.map(source => source.lastRead ?? 0));
   const freshness = input.length > 0 ? (coverage === "complete" ? "available" : "partial") : seen > 0 ? "stale" : "unavailable";
-  return { ...project, sharing, tasks, activeCount: { coverage, verified: tasks.filter(isRunning).length },
+  return { ...project, sharing, tasks, subagents: childCount, activeCount: { coverage, verified: tasks.filter(isRunning).length },
     sources: desktop ? project.sources : { ...project.sources, assignments: freshness,
       assignmentsObservedAt: seen ? new Date(seen).toISOString() : null } };
 }
@@ -123,7 +126,7 @@ function health(report: ActivitySource["report"]): string {
 }
 
 const ROLE = { implementation: "Implementation", review: "Review", planning: "Planning", session: "Session" } as const;
-function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string | undefined): Task {
+function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string | undefined, childUntil: number | undefined): Task {
   const reference = row.reference.kind === "project" ? null : row.reference.key;
   const role = ROLE[row.role];
   const task = local ?? {
@@ -133,6 +136,7 @@ function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string |
     harness: null, model: null, subscription: null, rationale: null, learning: null, poolIds: [],
   };
   return { ...task, role, state: row.state, active: true, evidence: "current", machine: row.machine, reporter: row.reporter, machineGroup: row.group,
+    verifiedChildUntil: childUntil === undefined ? undefined : Math.floor(childUntil),
     machineExpiresAt: row.machineExpiresAt === undefined ? undefined : Math.floor(row.machineExpiresAt),
     ...(row.reference.kind === "plan" && { planKey: row.reference.key + ".md" }),
     expiresAt: Number.isFinite(row.expiresAt) ? Math.max(0, Math.floor(row.expiresAt)) : undefined,

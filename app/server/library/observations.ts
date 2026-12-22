@@ -46,6 +46,8 @@ export interface Attempt {
   source?: string;
   sessionKey?: string;
   t3AttemptId?: string;
+  verifiedChild?: string;
+  verifiedChildEnvironment?: string;
   executionEnvironment?: string;
   planKey?: string;
   worktreeKey?: string;
@@ -230,6 +232,11 @@ export function sanitizeAttempt(input: unknown, observedAt: number, now: number)
     attempt.source = record['source'];
   }
   if (matches(record['t3AttemptId'], t3AttemptPattern)) attempt.t3AttemptId = record['t3AttemptId'];
+  if (attempt.state === 'started' && matches(record['verifiedChild'], sha256Pattern)) {
+    attempt.verifiedChild = record['verifiedChild'];
+    const environment = executionEnvironmentSchema.safeParse(record['verifiedChildEnvironment']).data;
+    if (environment !== undefined) attempt.verifiedChildEnvironment = environment;
+  }
   if (matches(record['sessionKey'], sha256Pattern)) attempt.sessionKey = record['sessionKey'];
   if (matches(record['worktreeKey'], sha256Pattern)) attempt.worktreeKey = record['worktreeKey'];
   if (typeof record['sequence'] === 'number' && Number.isSafeInteger(record['sequence']) && record['sequence'] >= 0) attempt.sequence = record['sequence'];
@@ -487,6 +494,9 @@ export function publishObservation(registry: Registry, value: unknown, now = Dat
     }
     if (record['t3AttemptId'] !== undefined && !matches(record['t3AttemptId'], t3AttemptPattern)) {
       throw new Error('Invalid dashboard t3AttemptId.');
+    }
+    if (record['verifiedChild'] !== undefined && !(record['state'] === 'started' && matches(record['verifiedChild'], sha256Pattern))) {
+      throw new Error('Invalid dashboard verifiedChild. Supply an opaque digest for a confirmed running child.');
     }
     return { ...sanitizeAttempt(record, recordObservedAt, now), firstObservedAt: recordFirstObservedAt };
   });

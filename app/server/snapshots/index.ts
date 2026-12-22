@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { isSameSource, type PlanContent, type PlanDocument, type PlanSource } from "../../shared/plan.ts";
 import { type AvailableProject, overviewOf, type ProjectSection } from "../../shared/project.ts";
 import { isRunning } from "../../shared/timeline/index.ts";
@@ -71,6 +73,7 @@ export class Snapshots {
   readonly #watcher: FolderWatcher;
   readonly #check: NodeJS.Timeout;
   readonly #projects = new Map<string, Held>();
+  readonly #localChildKey = randomBytes(32);
   readonly #history = new Map<string, { scope: string; samples: HistorySamples }>();
   #burst: NodeJS.Timeout | null = null;
   #running: Promise<void> = Promise.resolve();
@@ -128,9 +131,14 @@ export class Snapshots {
     const project = held?.live && this.#currentProject(held.live, held, activity.samples);
     const nativeTurns = new Map(project?.tasks?.flatMap(task => task.source?.endsWith("-hook") && isRunning(task) && task.reportedAt !== null
       ? [[task.id, Date.parse(task.reportedAt)] as const] : []) ?? []);
+    // Keep the original checkout evidence and strip the child flag if a later list withdrew it.
+    const current = activity.samples.some(sample => sample.verifiedChild) ? this.sync.activity(projectId, now).samples : [];
+    const samples = activity.samples.map(sample => sample.verifiedChild
+      && !current.some(fresh => fresh.verifiedChild && sameRun(sample, fresh))
+      ? { ...sample, verifiedChild: undefined } : sample);
     return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
       checkouts: activity.samples.map(sample => sample.checkout), discoveryComplete: held?.discoveryComplete === true && !activity.uncovered,
-      samples: activity.samples, sampleHealth: activity.sampleHealth, nativeTurns });
+      samples, sampleHealth: activity.sampleHealth, nativeTurns });
   }
 
   sampleHistory(targets: readonly { project: string; scope: string; ready: boolean }[]): void {
@@ -227,6 +235,33 @@ export class Snapshots {
       }
     }
     if (activityOnly && !data.sharing && (before === undefined || !("sharing" in before.data))) return;
+    if (data.subagents === undefined && data.state === "available") {
+      try {
+        const at = now();
+        const local = this.localActivity(id, "local-observations", this.#localChildKey);
+        if (local.report.children) {
+          const { subagents, childUntil, work, duplicates } = new CombinedActivity().collect([
+            { id: "local", name: "This PC", report: local.report, deadline: Infinity },
+          ], at, performance.now());
+          const duplicateRows = new Set(duplicates);
+          const byTask = Map.groupBy([...work, ...duplicates], row => local.ids.get(row.key));
+          const tasks = data.tasks.flatMap(task => {
+            const rows = byTask.get(task.id);
+            const row = rows?.length === 1 ? rows[0] : undefined;
+            if (row?.observedAt !== Date.parse(task.reportedAt ?? "") || !isRunning(task)) return [task];
+            if (duplicateRows.has(row)) return [];
+            const until = childUntil.get(row.key);
+            if (until === undefined) return [task];
+            return [{ ...task, verifiedChildUntil: Math.floor(until), ...(row.attributionConflict && {
+              title: task.role, sliceRef: null, planKey: undefined,
+            }) }];
+          });
+          const activeCount = tasks.length === data.tasks.length ? data.activeCount
+            : { ...data.activeCount, verified: tasks.filter(isRunning).length };
+          data = { ...data, subagents, tasks, activeCount };
+        }
+      } catch { /* A failed observation read leaves child coverage unknown. */ }
+    }
     if (activityOnly && before?.stale) {
       sections.updateStale({ name, data });
     } else sections.set({ name, data });

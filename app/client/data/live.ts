@@ -437,6 +437,11 @@ export class LiveData {
       if ("summary" in data && data.summary?.expiresAt != null && data.summary.expiresAt > now) {
         next = Math.min(next, data.summary.expiresAt);
       }
+      if ("subagents" in data && data.subagents) {
+        const { expiresAt, deadlines = [] } = data.subagents;
+        if (expiresAt !== null && expiresAt > now) next = Math.min(next, expiresAt);
+        for (const at of deadlines) if (at > now) next = Math.min(next, at);
+      }
       if (!("sharing" in data) || !data.sharing) continue;
       const { waits, sources, receiver } = data.sharing;
       for (const row of data.tasks ?? []) {

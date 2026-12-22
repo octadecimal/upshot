@@ -442,7 +442,7 @@ test("revoking while a report is in flight cancels it and leaves the other proje
 });
 
 test("mixed feed versions and a changed key cannot resume export", async t => {
-  const fixture = pairedFixture(t, [3]);
+  const fixture = pairedFixture(t, [4]);
   await fixture.pair();
   const { grant, local } = await fixture.approve("atlas");
   assert.equal(fixture.sender.contact(grant)?.status, "update-required");

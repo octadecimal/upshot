@@ -80,7 +80,7 @@ const threadSchema = z.object({
   threadId: z.unknown().optional(), environmentId: z.unknown().optional(), projectId: z.unknown().optional(), worktreePath: z.unknown().optional(),
   status: z.unknown().optional(), latestRunId: z.unknown().optional(), activeRunId: z.unknown().optional(),
   parentThreadId: z.unknown().optional(), relationshipToParent: z.unknown().optional(),
-  delegatedFrom: z.unknown().optional(), pendingBackgroundTasks: z.unknown().optional(),
+  delegatedFrom: z.unknown().optional(), pendingBackgroundTasks: z.unknown().optional(), blockedOnThreadWait: z.unknown().optional(),
 });
 const readSchema = z.object({
   thread: threadSchema, checkedAt: z.unknown().optional(), environmentId: z.unknown().optional(), recentRuns: z.unknown().optional(),
@@ -197,6 +197,28 @@ function isOwned(parent: Thread | undefined, child: Thread, environmentId: unkno
       task.kind === 'subagent' && task.childThreadId === child.threadId);
 }
 
+/** Discovery via a pending task never establishes a child relationship. */
+export function explicitChildParent(child: Thread): string | undefined {
+  const delegation = delegationSchema.safeParse(child.delegatedFrom).data;
+  const declared = delegation?.threadId;
+  const linked = child.parentThreadId;
+  if ((child.delegatedFrom != null && !opaque(declared))
+    || (linked != null && !opaque(linked))
+    || (opaque(declared) && opaque(linked) && declared !== linked)
+    || (child.relationshipToParent != null && child.relationshipToParent !== 'subagent')) return;
+  const parent = opaque(declared) ? declared : child.relationshipToParent === 'subagent' && opaque(linked) ? linked : undefined;
+  return parent !== child.threadId ? parent : undefined;
+}
+
+export function supervisesChild(parent: Thread | undefined, childId: string, listed = false): boolean {
+  if (!parent || !opaque(parent.latestRunId)) return false;
+  if (listed && parent.status === 'running' && parent.activeRunId === undefined) return true;
+  if (parent.activeRunId === parent.latestRunId) return parent.status === 'running' || parent.status === 'waiting';
+  if (parent.status !== 'waiting' || parent.activeRunId != null) return false;
+  // A suspended coordinator can still supervise a separately confirmed child.
+  return parent.blockedOnThreadWait === true || pendingSubagentIds(parent).includes(childId);
+}
+
 function pendingSubagentIds(thread: Thread) {
   const ids = [];
   for (const task of parseRows(thread.pendingBackgroundTasks, taskSchema)) {
@@ -295,6 +317,8 @@ function analyzeT3Evidence(registry: Registry, input: Evidence, now: number, { i
     const sessionKey = t3SessionKey(binding.childThreadId);
     const worktreeKey = childInfo.isLinkedWorktree ? sha256(childInfo.top) : undefined;
     const boundKind = previous?.kind ?? (binding.kind === 'review' ? 'review' : undefined);
+    const confirmedChild = explicitChildParent(child.thread) === owner.thread.threadId && run.status === 'running'
+      && supervisesChild(owner.thread, binding.childThreadId) && owner.checkedAt > now - 60_000 && observedAt > now - 60_000;
     let record;
     try {
       record = sanitizeAttempt({
@@ -302,6 +326,8 @@ function analyzeT3Evidence(registry: Registry, input: Evidence, now: number, { i
         id: binding.id,
         attemptId: binding.attemptId,
         t3AttemptId: t3AttemptId(binding.childThreadId, binding.childRunId),
+        verifiedChild: confirmedChild ? sha256(t3AttemptId(binding.childThreadId, binding.childRunId)) : undefined,
+        verifiedChildEnvironment: confirmedChild ? input.environmentId : undefined,
         state,
         kind: boundKind,
         sliceRef: previous?.sliceRef ?? binding.sliceRef,

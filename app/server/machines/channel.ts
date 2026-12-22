@@ -7,7 +7,7 @@ import { proofText } from "../../shared/sign-in.ts";
 import { type Identity, randomText } from "../identity/index.ts";
 import { envelope, hello, opening, reply, supported, type versions } from "./wire.ts";
 
-const ACTIVITY_VERSIONS = [1, 2];
+const ACTIVITY_VERSIONS = [1, 2, 3];
 
 type Hello = z.infer<typeof hello>;
 type Reply = z.infer<typeof reply>;

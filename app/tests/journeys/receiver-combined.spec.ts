@@ -128,10 +128,19 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
     await grant(laptop, silent, silentProject);
     const disabledGrant = await grant(desktop, off, disabled);
     await receiver.command({ action: "revoke", id: disabledGrant });
+    const childKey = "e".repeat(64);
     const send = async (source: typeof desktop, id: string, wait = false) => {
       // A fresh fixture report must also be fresh on the browser's advancing clock.
       wall = Math.max(wall + 10, Date.now());
-      expect(await source.sender.sendReport(id, report(id, source.label, now(), wait))).toBe(true);
+      const activity = report(id, source.label, now(), wait);
+      if (id === desktopGrant || id === laptopGrant) {
+        activity.version = 3;
+        activity.children = { coverage: "partial", proofs: [{
+          key: childKey, environment: "d".repeat(64), t3: true, observedAt: now(),
+        }] };
+        activity.assignments = activity.assignments.map(row => id === desktopGrant ? { ...row, t3Key: childKey } : row);
+      }
+      expect(await source.sender.sendReport(id, activity)).toBe(true);
     };
     const publishWork = () => Promise.all([send(desktop, desktopGrant, true), send(laptop, laptopGrant)]);
     await publishWork();
@@ -198,6 +207,9 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         const filter = desktopPage.getByRole("combobox", { name: "Filter by project" });
         await filter.selectOption(atlas);
         await expect(desktopPage.getByLabel("2 running", { exact: true })).toBeVisible();
+        await expect.poll(() => receiver.activityTrace.split("\n").some(line =>
+          line.includes('"name":"project:' + atlas + '"') && line.includes('"subagents":{"coverage":"partial","verified":1')
+          && line.includes('"verifiedChildUntil":'))).toBe(true);
         await expect(desktopPage.getByText("Waiting for CI")).toBeVisible();
         await expect(desktopPage).toHaveURL(receiverOrigin + "/companion?project=" + atlas);
         await desktopPage.getByRole("link", { name: "Full dashboard", exact: true }).click();

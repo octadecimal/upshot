@@ -386,51 +386,23 @@ Companion requests and responses against the previous version.
 
 ### Slice 5: Count verified running subagents
 
-- **Status:** in progress
+- **Status:** merged in #361
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
+Added live child execution evidence to the local Dashboard and paired
+receiver reads. Coordinators can attest to an exact running child even
+when T3 discovery filters it out.
+Verified the installed Windows CLI's field projection and exercised synthetic
+list and show responses. Live disposable child JSON remains unverified.
 
-**Outcome** Local and shared Dashboard reads identify verified child
-executions under Decisions 7–9.
+Rules:
 
-**Changes for members** Confirmed workers count even when the installed
-T3 thread list omits children. Unsupported sources leave gaps visible.
-
-Use the existing observation and live activity paths.
-
-- Have coordinators publish native and delegated child lifecycle evidence
-  at dispatch confirmation, verified status checks and termination. Bind
-  child handle, parent, project and exact run attempt locally. Count only
-  confirmed running attempts observed within a minute. Expire silently
-  lost workers. A handle or accepted dispatch alone proves no execution.
-  Use existing host status or zero-message show by known handle where
-  supported, without adding CLI access. Correlate both paths to one attempt.
-- In `app/server/t3-sync/reader.ts` and `app/server/library/t3-reconciliation.ts`,
-  require explicit delegation or a subagent relationship and parent,
-  plus fresh, confirmed running execution on its verified machine. Exclude
-  forks, pending or waiting children, contradictory relationships, idle
-  parents and stale samples. Pending lists and task totals prove no count.
-  Keep the existing list and zero-message show calls. Share only a verified
-  child flag on the matching opaque attempt. No prompts or raw thread IDs.
-- Deduplicate by project and correlated execution attempt across reporters,
-  including children with a parent on another PC. Attribute to a slice
-  only on an exact binding. Never add children twice to Running. Indicate
-  partial or unknown coverage when sampling, correlation or visibility
-  is incomplete. Show zero only for a verified empty set.
-- Negotiate a bounded live activity extension under existing project
-  grants. Preserve legacy messages and prioritize all existing evidence
-  within the transport budget. Mark omitted extras partial. Provide
-  local and receiver reads for both views. Apply current grant, generation
-  and expiry checks. Never retain live counts in saved plans. Update
-  disclosures, dated privacy notes and behavior scenarios.
-
-**Verify** Check the installed CLI's actual list and show shapes using
-disposable threads, recording only field availability. Test filtered lists,
-native and delegated lifecycles and two isolated reporters through a
-paired receiver. Test duplicate children, conflicting bindings, monitor-only
-parents, foreign parents, child completion, stale sources, disabled sync,
-old peers, payload limits, revocation and unchanged legacy feeds.
+- Count distinct, verified execution attempts while their proof is fresh.
+  Pending, waiting, stale and contradictory evidence cannot confirm a child.
+- Use the project count and coverage for badges. Attach a task flag only
+  when the exact active work row matches. Zero needs complete evidence.
+- Keep child evidence within existing project grants and give existing live
+  activity priority. Older peers keep their original feed.
 
 ### Slice 6: Follow GitHub checks while the source PC sleeps
 
