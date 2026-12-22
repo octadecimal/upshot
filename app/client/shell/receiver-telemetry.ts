@@ -1,5 +1,5 @@
-import type { SavedSnapshot } from "../../shared/receiver-workspace.ts";
 import type { ProjectSharing } from "../../shared/project.ts";
+import { SNAPSHOT_SKEW, type SavedSnapshot } from "../../shared/receiver-workspace.ts";
 import { HOUR, MINUTE } from "../../shared/timeline/index.ts";
 
 type QuestionReport = Extract<SavedSnapshot, { kind: "questions" }>;
@@ -13,7 +13,7 @@ export function sourceAway(report: SavedSnapshot, sources: ProjectSharing["sourc
 /** Retention keeps a report visible after its normal refresh window. */
 export function reportIsRecent(report: SavedSnapshot, now: number): boolean {
   const age = now - report.lastRead;
-  return report.refresh === "ok" && now < report.expiresAt && age >= 0 && age < (report.kind === "quota" ? HOUR : MINUTE);
+  return report.refresh === "ok" && now < report.expiresAt && age >= -SNAPSHOT_SKEW && age < (report.kind === "quota" ? HOUR : MINUTE);
 }
 
 export function questionBadge(reports: readonly QuestionReport[], projects: readonly { id: string }[], now: number) {

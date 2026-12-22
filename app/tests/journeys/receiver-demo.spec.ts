@@ -285,7 +285,8 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
 
     const source = atlas.getByRole("combobox", { name: "Reporting source" });
     if (project.name === "phone") {
-      for (const control of [source, chart.getByRole("button", { name: "Earlier" }), chart.getByRole("button", { name: "Open all rows" })]) {
+      for (const control of [source, chart.getByRole("button", { name: "Earlier" }), chart.getByRole("button", { name: "Open all rows" }),
+        page.getByRole("link", { name: "Retriever module settings" })]) {
         const bounds = await control.boundingBox();
         assert.ok(bounds);
         expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44);

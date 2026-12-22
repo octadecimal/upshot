@@ -310,7 +310,8 @@ export class LiveData {
       const answer = await read(controller.signal);
       if (!active()) return;
       this.#advanceWorkspaceClock(answer.now, tick, wall);
-      show({ workspace: this.#expireWorkspace(answer) });
+      const workspace = this.#expireWorkspace(answer);
+      show({ workspace, activityNow: this.#activityNow() });
       this.#scheduleExpiry();
     } catch {
       if (!active()) return;

@@ -24,5 +24,6 @@
   .dashboard-bar > nav[aria-label="Project and plan"] { flex: 1 0 100%; }
   .dashboard-bar > nav[aria-label="Views"] { flex: 1 0 100%; }
   .dashboard-bar > a, .dashboard-bar button, .dashboard-telemetry > a, .dashboard-bar [popover] a { min-height: 2.75rem; }
+  .dashboard-bar [aria-label="Retriever module settings"] { min-width: 2.75rem; justify-content: center; }
   .dashboard-telemetry { margin-inline-start: 0; }
 }

@@ -9,7 +9,7 @@ import { needsYou, type NeedsYou } from "../../shared/attention.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { ProjectSection } from "../../shared/project.ts";
 import { bindingWindow } from "../../shared/quota.ts";
-import type { SavedSnapshot } from "../../shared/receiver-workspace.ts";
+import { SNAPSHOT_SKEW, type SavedSnapshot } from "../../shared/receiver-workspace.ts";
 import { readDemo } from "./demo-server.ts";
 import { newHome } from "./fixtures.ts";
 
@@ -70,9 +70,12 @@ test("a partial question report cannot show a false all-clear", () => {
     kind: "questions", project: "atlas", source: "Desktop", lastRead: now,
     expiresAt: now + 60_000, refresh: "ok", questions: [],
   } satisfies SavedSnapshot;
-  const scope = [{ id: "atlas" }, { id: "relay" }];
+  const atlas = { id: "atlas" };
+  const scope = [atlas, { id: "relay" }];
   assert.equal(questionBadge([report], scope, now).text, "–");
   assert.equal(questionBadge([report, { ...report, project: "relay" }], scope, now).text, "0");
+  assert.equal(questionBadge([{ ...report, lastRead: now + SNAPSHOT_SKEW }], [atlas], now).text, "0");
+  assert.equal(questionBadge([{ ...report, lastRead: now + SNAPSHOT_SKEW + 1 }], [atlas], now).text, "–");
   const open = { ...report, questions: [{ id: "decision", text: "Choose", deadline: null }] };
   assert.equal(questionBadge([open], scope, now).text, "1+");
   assert.equal(questionBadge([open, open], scope, now).text, "1+");
