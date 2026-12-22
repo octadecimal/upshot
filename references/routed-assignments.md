@@ -211,6 +211,20 @@ letters, digits and hyphens. Keep the raw thread and run IDs in the private
 ledger. Omit fields that the host cannot verify. The coordinator's own
 environment, a worktree, a branch, or a thread title cannot fill a gap.
 
+Add `--verified-child DIGEST` to the `started` observation when the native
+host or delegated status read confirms this exact child is running. Check
+the original dispatch handle, actual parent, registered project, run
+attempt and execution machine against the private binding. T3 also needs
+the verified environment and its `--t3-attempt` digest. For a native child,
+hash the host, parent handle, child handle and run attempt as a framed
+tuple in the coordinator's private context. Use the same digest on every
+verified heartbeat. Keep the raw handles local. An accepted dispatch,
+pending task, timeout or wait state supplies no proof. Publish the verified
+terminal state through the same attempt and omit the flag. A heartbeat
+without fresh running evidence also omits the flag. The proof expires
+after one minute. Continue using the existing verification checks, with
+no extra polling requirement.
+
 **Coordinator reports.** On a registered build, record selection before
 reservation. Use the same run and slice as the worker assignments.
 

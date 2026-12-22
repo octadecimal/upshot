@@ -40,6 +40,12 @@ const transition = z.strictObject({
   runKey: hashSchema, sliceRef: slice, state: sliceReportSchema.shape.state, at: countSchema, lastResetAt: countSchema.optional(),
 });
 export const sampleHealthSchema = z.enum(["disabled", "unread", "ok", "failed"]);
+const childProof = z.strictObject({
+  key: hashSchema, observedAt: countSchema,
+  t3: z.literal(true).optional(), environment: hashSchema.optional(), assignment: hashSchema.optional(),
+}).refine(proof => proof.t3 ? proof.environment !== undefined : proof.assignment !== undefined);
+export type ChildProof = z.infer<typeof childProof>;
+export const MAX_CHILD_PROOFS = 128;
 
 export function legacyAssignment(row: ActivityAssignment): boolean {
   return row.kind === "suppression" || (row.role !== "session"
@@ -48,12 +54,14 @@ export function legacyAssignment(row: ActivityAssignment): boolean {
 
 /** A grant-scoped snapshot of local evidence. Every nested object is a closed wire shape. */
 export const activityReportSchema = z.strictObject({
-  version: z.union([z.literal(1), z.literal(2)]), grantId: grant, readHealth: z.enum(["ok", "partial"]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]), grantId: grant, readHealth: z.enum(["ok", "partial"]),
   sampleHealth: sampleHealthSchema,
   correlationIncomplete: z.literal(true).optional(),
   environments: z.array(z.strictObject({ key: hashSchema, observedAt: countSchema })),
   assignments: z.array(assignments), samples: z.array(sample), transitions: z.array(transition),
-}).refine(report => report.version === 2 || (report.correlationIncomplete === undefined && report.assignments.every(legacyAssignment)
+  children: z.strictObject({ coverage: z.enum(["complete", "partial", "unknown"]), proofs: z.array(childProof).max(MAX_CHILD_PROOFS) }).optional(),
+}).refine(report => report.version === 3 || report.children === undefined, "Child proofs require feed version 3")
+  .refine(report => report.version >= 2 || (report.correlationIncomplete === undefined && report.assignments.every(legacyAssignment)
   && report.transitions.every(row => legacyActivitySliceRef.test(row.sliceRef))), "Activity requires feed version 2")
   .refine(report => report.assignments.every(row => row.kind === "suppression" || (row.firstObservedAt <= row.observedAt
   && (row.kind !== "current" || row.startedAt === undefined || row.startedAt <= row.observedAt)))

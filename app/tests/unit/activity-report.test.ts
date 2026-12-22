@@ -217,7 +217,7 @@ test("strict wire parsing and local read health reject malformed evidence withou
   assert.ok(!JSON.stringify(report).includes("PRIVATE_CORRUPT"));
   assert.ok(activityReportSchema.safeParse(report).success);
   assert.ok(!activityReportSchema.safeParse({ ...report, quota: [] }).success);
-  assert.ok(!activityReportSchema.safeParse({ ...report, version: 3 }).success);
+  assert.ok(!activityReportSchema.safeParse({ ...report, version: 4 }).success);
   const [row] = report.assignments;
   assert.ok(!activityReportSchema.safeParse({ ...report, assignments: [{ ...row, title: "private" }] }).success);
   assert.ok(!activityReportSchema.safeParse({ ...report, assignments: [{ ...row, execution: { source: "reporter", path: "private" } }] }).success);

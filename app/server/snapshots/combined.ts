@@ -1,5 +1,5 @@
 import type { ActivityAssignment, ActivityReport, ActivitySample, ActivityTransition } from "../../shared/activity-report.ts";
-import type { MachineWait } from "../../shared/project.ts";
+import type { MachineWait, SubagentCount } from "../../shared/project.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -28,6 +28,7 @@ export interface CombinedWork {
   reference: Reference;
   role: Phase;
   sampled?: true;
+  attributionConflict?: true;
   state: "reserved" | "pending" | "started";
   machine: string | null;
   observedAt: number;
@@ -192,6 +193,63 @@ export class CombinedActivity {
         id: group(source.id, row), machine: source.name, sliceRef, state, at: row.at, expiresAt,
       }];
     });
-    return { work, waits };
+    const childUntil = new Map<string, number>();
+    const replacements = new Map<CombinedWork, CombinedWork | null>();
+    const workByKey = Map.groupBy(work, row => row.key);
+    const expires: number[] = [];
+    const childSources = fresh.filter(source => source.report.children !== undefined);
+    const proofs = childSources.flatMap(source => (source.report.children?.proofs ?? []).flatMap(proof => {
+      const until = deadline(source, proof.observedAt, MINUTE);
+      return until > at ? [{ ...proof, until, source }] : [];
+    }));
+    let incomplete = correlationIncomplete || childSources.length < sources.length
+      || childSources.some(source => source.report.children?.coverage !== "complete"
+        || source.report.children.proofs.some(proof => deadline(source, proof.observedAt, MINUTE) <= at));
+    if (!correlationIncomplete) for (const group of Map.groupBy(proofs, proof => proof.key).values()) {
+      const [first] = group;
+      if (!first) continue;
+      const bindings = (first.t3 ? candidates.get(first.key) ?? []
+        : assignments.filter(({ source, row }) => group.some(proof => proof.source.id === source.id && proof.assignment === row.assignmentKey
+          && row.kind === "current" && row.state === "started" && row.observedAt === proof.observedAt))).filter(evidence => !evidence.retired);
+      const matchesEnvironment = (row: ActivityAssignment) => row.execution.source !== "environment" || row.execution.key === first.environment;
+      const latestProof = Math.max(...group.map(proof => proof.observedAt));
+      const sightings = first.t3 ? byAttempt.get(first.key) ?? [] : [];
+      const newerNonrunning = sightings.some(sample => sample.state !== "started" && sample.observedAt >= latestProof);
+      const machines = new Set(bindings.flatMap(({ row }) => row.execution.source === "environment" ? [row.execution.key] : []));
+      const terminated = first.t3 === true && endings.get(first.key)?.some(({ row }) => matchesEnvironment(row)) === true;
+      const conflict = group.some(proof => proof.t3 !== first.t3 || proof.environment !== first.environment)
+        || machines.size > 1 || sightings.some(sample => sample.execution.source === "environment" && sample.execution.key !== first.environment)
+        || terminated || (first.t3 === true && bindings.some(({ row }) => !matchesEnvironment(row)));
+      if (newerNonrunning || conflict || (!first.t3 && !bindings.length)) {
+        incomplete = true;
+        continue;
+      }
+      const until = Math.floor(Math.max(...group.map(proof => proof.until)));
+      expires.push(until);
+      const keys = new Set(bindings.map(({ row }) => row.assignmentKey));
+      const related = [...keys, first.key].flatMap(key => workByKey.get(key) ?? []);
+      const [selected] = related.toSorted((a, b) => Number(b.state === "started") - Number(a.state === "started")
+        || Number(keys.has(b.key)) - Number(keys.has(a.key)) || b.observedAt - a.observedAt);
+      if (selected?.state !== "started") continue;
+      const conflictingReference = new Set(bindings.map(({ row }) => JSON.stringify(row.reference))).size > 1;
+      for (const item of related) replacements.set(item, null);
+      replacements.set(selected, conflictingReference
+        ? { ...selected, reference: { kind: "project" }, group: undefined, attributionConflict: true }
+        : selected);
+      childUntil.set(selected.key, until);
+    }
+    const complete = !incomplete && childSources.length > 0;
+    const subagents: SubagentCount = {
+      coverage: complete ? "complete" : expires.length ? "partial" : "unknown",
+      verified: expires.length,
+      expiresAt: expires.length || complete ? Math.floor(Math.min(...expires, ...childSources.map(source => source.deadline), at + MINUTE)) : null,
+      ...(expires.length && { deadlines: expires.sort((a, b) => a - b) }),
+    };
+    const distinct = work.flatMap(row => {
+      const replacement = replacements.get(row);
+      return replacement === null ? [] : [replacement ?? row];
+    });
+    const duplicates = work.filter(row => replacements.get(row) === null);
+    return { work: distinct, waits, subagents, childUntil, duplicates };
   }
 }

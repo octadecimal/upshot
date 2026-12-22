@@ -47,6 +47,7 @@ function evidenceFits(report: ActivityReport, limit: number): boolean {
   return report.assignments.every(row => row.observedAt <= limit)
     && report.samples.every(row => row.observedAt <= limit)
     && report.environments.every(row => row.observedAt <= limit)
+    && (report.children?.proofs.every(row => row.observedAt <= limit) ?? true)
     && report.transitions.every(row => row.at <= limit);
 }
 type Feed = boolean | "workspace";

@@ -97,8 +97,10 @@ function machinesDemo(section: AvailableProject, now: number): AvailableProject 
   const expiresAt = now + 60_000;
   const tasks = section.tasks.map(task => isRunning(task) ? { ...task, machine: "Desktop", expiresAt } : task);
   const current = tasks.find(task => task.sliceRef !== null && isRunning(task) && task.quietSince === null);
-  if (current) tasks.push({ ...current, id: "demo-laptop-review", role: "Review", machine: "Laptop", note: null, noteAt: null });
+  if (current) tasks.push({ ...current, id: "demo-laptop-review", role: "Review", machine: "Laptop", note: null, noteAt: null,
+    verifiedChildUntil: expiresAt });
   return { ...section, tasks,
+    ...(current && { subagents: { coverage: "partial" as const, verified: 1, expiresAt } }),
     sharing: { localOnly: false, receiver: null, waits: [
       { id: "demo-laptop-wait", machine: "Laptop", sliceRef: "worker-sync/28", state: "ci", at: now - 20_000, expiresAt },
     ],
