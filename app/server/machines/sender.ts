@@ -104,9 +104,15 @@ export class Sender {
     this.#report = report;
     this.#readSummary = readSummary;
     this.#snapshotAuthority = snapshotAuthority;
-    this.details = new DetailFeed(store, now, (peer, message, ready) =>
-      this.#exchange(peer, { kind: "detail", relationship: peer.relationship, part: message.kind === "part" },
-        message, ready), snapshotAuthority);
+    this.details = new DetailFeed(store, now, async (peer, message, ready) => {
+      try {
+        return await this.#exchange(peer, { kind: "detail", relationship: peer.relationship, part: message.kind === "part" },
+          message, ready);
+      } catch (error) {
+        if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+        throw error;
+      }
+    }, snapshotAuthority);
   }
 
   publishWorkspace(input: unknown, signal = this.#stop.signal, sourceReady?: () => boolean): Promise<boolean> {

@@ -103,7 +103,7 @@ export class Receiver {
     this.#snapshotOwners = snapshotOwners;
     this.#snapshotAuthority = authority;
     this.#workspace = new ReceiverWorkspace(now, tick);
-    this.details = new PlanDetails(store, now, tick, authority ?? snapshotOwners);
+    this.details = new PlanDetails(store, now, tick, state => this.#workspaceAuthority(state));
     this.#history = new ReceiverHistory(now, tick);
   }
 
@@ -575,9 +575,10 @@ export class Receiver {
     const relationships = new Set(state.peers.filter(peer => peer.role === "receive" && !peer.revoked).map(peer => peer.relationship));
     for (const relationship of this.#workspacePeers) if (!relationships.has(relationship)) this.#workspacePeers.delete(relationship);
     for (const id of this.#detailPeers) if (!relationships.has(id)) this.#detailPeers.delete(id);
-    this.details.prune(state);
+    const authority = this.#workspaceAuthority(state);
+    this.details.prune(state, authority);
     this.summaries.prune(state);
-    this.#workspace.prune(this.#snapshotSource(state), this.#workspaceAuthority(state));
+    this.#workspace.prune(this.#snapshotSource(state), authority);
     this.#history.prune(state);
     this.latest(false);
     return state;

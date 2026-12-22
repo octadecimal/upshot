@@ -48,15 +48,15 @@ export class PlanDetails {
   readonly #entries = new Map<string, Entry>();
   readonly #started: number;
   readonly #store: MachineStore;
-  readonly #authority: SnapshotAuthority | undefined;
+  readonly #authorityFor: (state: State) => SnapshotAuthority | undefined;
   readonly #wall: () => number;
   readonly #tick: () => number;
   #clock: number;
   #last: number;
 
-  constructor(store: MachineStore, wall: () => number, tick: () => number, authority?: SnapshotAuthority) {
+  constructor(store: MachineStore, wall: () => number, tick: () => number, authorityFor: (state: State) => SnapshotAuthority | undefined) {
     this.#store = store;
-    this.#authority = authority;
+    this.#authorityFor = authorityFor;
     this.#wall = wall;
     this.#tick = tick;
     this.#started = this.#clock = wall();
@@ -72,14 +72,15 @@ export class PlanDetails {
     return Math.floor(this.#clock);
   }
 
-  #approval(peer: string, message: DetailRead, saved: DetailRead["saved"]) {
+  #approval(authority: SnapshotAuthority | undefined, peer: string, message: DetailRead) {
+    const { saved } = message;
     if (saved?.grant !== message.grant || saved.relationship !== message.relationship
       || saved.project !== message.receiver.id || saved.receiverGeneration !== message.receiver.generation
       || saved.senderGeneration !== message.project.generation || saved.sourceGeneration !== message.generation) return;
-    return approvedSnapshot(this.#authority, peer, saved);
+    return approvedSnapshot(authority, peer, saved);
   }
 
-  prune(state: State) {
+  prune(state: State, authority: SnapshotAuthority | undefined) {
     const now = this.#now();
     for (const [id, entry] of this.#entries) {
       const message = entry.binding;
@@ -88,7 +89,7 @@ export class PlanDetails {
         this.#entries.delete(id);
         continue;
       }
-      if (entry.pending && (entry.pending.deadline <= now || (message.saved && !this.#approval(peer, message, message.saved)))) {
+      if (entry.pending && (entry.pending.deadline <= now || (message.saved && !this.#approval(authority, peer, message)))) {
         delete entry.pending;
         entry.refresh = "failed";
       }
@@ -98,7 +99,7 @@ export class PlanDetails {
         continue;
       }
       if (copy.saved) {
-        const approval = visibleSnapshot(this.#authority, peer, copy.saved);
+        const approval = visibleSnapshot(authority, peer, copy.saved);
         for (const viewer of copy.viewers) if (!approval?.viewers.has(viewer)) copy.viewers.delete(viewer);
         if (!copy.viewers.size) copy.retained = copy.current;
       }
@@ -127,7 +128,8 @@ export class PlanDetails {
         state = this.#store.read();
       }
     }
-    this.prune(state);
+    const authority = this.#authorityFor(state);
+    this.prune(state, authority);
     const active = source(state, peer, message);
     const id = message.receiver.id;
     const previous = this.#entries.get(id);
@@ -140,7 +142,7 @@ export class PlanDetails {
     const received = this.#wall();
     const start = readAt + Math.min(0, received - sentAt);
     const current = start + SUMMARY_LIFETIME;
-    const approval = this.#approval(peer, message, saved);
+    const approval = this.#approval(authority, peer, message);
     if (!active || readAt < this.#started || readAt > sentAt || Math.abs(sentAt - received) > SNAPSHOT_SKEW
       || current <= now || (saved && (!approval || readAt < approval.readAfter))) return denied;
     if (!previous && this.#entries.size >= SNAPSHOT_SCOPES) return { status: "workspace-capacity" } as const;
@@ -200,7 +202,7 @@ export class PlanDetails {
 
   index(viewer: string) {
     const state = this.#store.read();
-    this.prune(state);
+    this.prune(state, this.#authorityFor(state));
     const now = this.#now();
     const projects: DetailEntry[] = [];
     for (const [project, entry] of this.#entries) {

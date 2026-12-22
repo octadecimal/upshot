@@ -163,6 +163,39 @@ test("project reads remove unsafe spans before shortening and retain exact resol
   assert.equal(projectDetail({ ...snapshot, plans: Array.from({ length: 129 }, () => snapshot.plans[0] ?? assert.fail()) }), "too-large");
 });
 
+test("saved details use one operation's grant state and survive only a temporary verification pause", t => {
+  const f = fixture();
+  const { saved } = f.read();
+  const viewer = { id: "a".repeat(64), name: "Desktop" };
+  const peer = f.store.read().peers[0];
+  assert.ok(peer);
+  const selection = { scope: saved, viewers: [viewer] };
+  const { feed, grant, project, senderGeneration, receiverGeneration, disclosureVersion, relationship } = saved;
+  const target = { feed, grant, project, senderGeneration, receiverGeneration, summaryRevision: 1 };
+  const offer = { id: randomUUID(), relationship, disclosureVersion, target };
+  f.store.change(state => {
+    state.snapshots = { version: 1, rows: [{ peer: peer.key, offer, selection, confirmed: { selection, readAfter: 0 },
+      retained: [], retired: null }] };
+  });
+  const owners = new SnapshotApprovals(f.store, "receive", { now: f.now, viewers: () => [viewer] });
+  const receiver = new Receiver(f.store, new Identity(), f.now, undefined, f.now, undefined, owners);
+  const reads = t.mock.method(f.store, "read");
+  const { revision, parts } = encodeDetail([]);
+  assert.equal(receiver.details.accept(peer.key, f.part(parts.join(""), revision)).status, "accepted");
+  assert.equal(reads.mock.callCount(), 1);
+  reads.mock.resetCalls();
+  receiver.suspend();
+  receiver.refresh();
+  assert.ok(reads.mock.callCount() <= 3);
+  reads.mock.resetCalls();
+  f.advance(60_000);
+  const [entry] = receiver.details.index(viewer.id).projects;
+  assert.equal(entry?.coverage, "last-known");
+  assert.equal(reads.mock.callCount(), 1);
+  receiver.disconnect();
+  assert.deepEqual(receiver.details.index(viewer.id).projects, []);
+});
+
 test("only the approved subset retains an existing copy, without extending it or authorizing renewals", () => {
   const retained = new Set<string>();
   const f = fixture(retained);
