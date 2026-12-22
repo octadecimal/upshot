@@ -6,7 +6,8 @@ import { Identity } from "../../server/identity/index.ts";
 import { checkedHistory, fitHistory, historyBinding, type HistoryRead, ReceiverHistory } from "../../server/machines/history.ts";
 import { peerId, type Grant, type State } from "../../server/machines/state.ts";
 import type { HistoryPublication } from "../../server/machines/wire.ts";
-import { SNAPSHOT_BYTES, SNAPSHOT_SCOPES } from "../../shared/receiver-workspace.ts";
+import { ReceiverWorkspace } from "../../server/machines/workspace.ts";
+import { SNAPSHOT_BYTES, SNAPSHOT_SCOPES, type SnapshotPublication, type SnapshotScope } from "../../shared/receiver-workspace.ts";
 import { DEFAULT_HISTORY_PERMISSION, HISTORY_AGE, type HistoryEvidence, unpackHistory } from "../../shared/timeline-history.ts";
 
 const now = Date.UTC(2026, 11, 21, 18);
@@ -109,6 +110,8 @@ test("history replacement is atomic, failures do not renew it and capacity prese
   const row = evidence(now - 300_000);
   const fresh = fitHistory(f.header(), read([row]));
   assert.equal(f.accept(fresh, SNAPSHOT_SCOPES), "workspace-capacity");
+  assert.equal(f.accept(fitHistory(f.header(), { kind: "failed", readAt: now }), SNAPSHOT_SCOPES), "accepted");
+  assert.equal(f.history.size, 0);
   assert.equal(f.accept(fresh, SNAPSHOT_SCOPES - 1), "accepted");
   const first = f.scope();
   assert.ok(first);
@@ -126,6 +129,40 @@ test("history replacement is atomic, failures do not renew it and capacity prese
   assert.ok(empty);
   assert.equal(f.history.copy(f.state, first.scope, first.revision), null);
   assert.deepEqual(f.history.copy(f.state, empty.scope, empty.revision)?.records.groups, []);
+});
+
+test("durable workspace reservations take precedence over new history after receiver startup", () => {
+  const f = fixture();
+  const quotaScope = (n: number): Extract<SnapshotScope, { feed: "quota" }> => ({
+    feed: "quota", pool: key(n), window: "session", relationship, generation: randomUUID(),
+    audience: randomUUID(), approvalRevision: 1, disclosureVersion: 1,
+  });
+  const scopes = Array.from({ length: SNAPSHOT_SCOPES }, (_, index) => quotaScope(index));
+  const viewer = { id: key(100), name: "Fixture paired browser" };
+  f.state.snapshots = { version: 1, rows: scopes.map(scope => {
+    const { feed, pool, window } = scope;
+    const selection = { scope, viewers: [viewer] };
+    return { peer: sourceKey, offer: { id: randomUUID(), relationship, disclosureVersion: 1, target: { feed, pool, window } },
+      selection, confirmed: { selection, readAfter: now }, retained: [], retired: null };
+  }) };
+  const publication = (scope: SnapshotScope): SnapshotPublication => ({
+    action: "workspace-update", version: 1, scope, sentAt: now,
+    result: { kind: "quota", readAt: now, reading: { provider: "codex", remainingPercent: 50, resetAt: null } },
+  });
+  const workspace = new ReceiverWorkspace(() => now, () => 0,
+    { lookup: (_peer, scope) => ({ scope, viewers: new Set([viewer.id]), readAfter: now }) });
+  const sourceLabel = () => source.label;
+  const earlier = scopes[0];
+  assert.ok(earlier);
+  assert.equal(workspace.occupied(f.state).size, SNAPSHOT_SCOPES);
+  const history = fitHistory(f.header(), read([evidence(now - 300_000)]));
+  assert.equal(f.accept(history, workspace.occupied(f.state).size), "workspace-capacity");
+  assert.equal(workspace.accept(sourceKey, publication(earlier), sourceLabel, 0, f.state), "accepted");
+  assert.equal(workspace.occupied(f.state).size, SNAPSHOT_SCOPES, "a saved copy uses the slot already reserved by its grant");
+  assert.equal(workspace.accept(sourceKey, publication(quotaScope(999)), sourceLabel, 0, f.state), "workspace-capacity");
+  f.state.snapshots.rows.pop();
+  assert.equal(f.accept(history, workspace.occupied(f.state).size), "accepted");
+  assert.equal(workspace.accept(sourceKey, publication(quotaScope(999)), sourceLabel, f.history.size, f.state), "workspace-capacity");
 });
 
 test("a monotonic boundary clips samples and removes old titles even with a backwards wall clock", () => {

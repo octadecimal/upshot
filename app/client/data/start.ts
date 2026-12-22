@@ -9,8 +9,8 @@ const live = new LiveData({ events, build: PAGE.build, saved: new SavedData(loca
   ...(PAGE.isReceiver && {
     workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceView, undefined, signal),
     history: {
-      index: (signal: AbortSignal) => ask("GET", HISTORY_PATH, historyIndex, undefined, signal),
-      copy: (scope: string, revision: string, signal: AbortSignal) => ask("POST", HISTORY_PATH, historyCopy.nullable(), { scope, revision }, signal),
+      index: (signal: AbortSignal) => ask("GET", HISTORY_PATH, historyIndex, undefined, signal, "optional"),
+      copy: (scope: string, revision: string, signal: AbortSignal) => ask("POST", HISTORY_PATH, historyCopy.nullable(), { scope, revision }, signal, "optional"),
     },
   }),
 });

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { activityReportSchema, type ActivityReport } from "../../shared/activity-report.ts";
 import type { SenderSummaryStatus as SummaryStatus } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
-import { type SnapshotPublication, type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
+import { SNAPSHOT_SCOPES, type SnapshotPublication, type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
 import { DEFAULT_HISTORY_PERMISSION, HISTORY_CHANNEL_VERSION } from "../../shared/timeline-history.ts";
 import type { Identity } from "../identity/index.ts";
 import { boundActivityMessage } from "./activity-publication.ts";
@@ -57,6 +57,7 @@ export class Sender {
   readonly #summaryWork = new Map<string, AbortController>();
   readonly #summaryLanes = new Map<string, Promise<unknown>>();
   readonly #shortReads = new Map<string, Promise<SummaryRead | undefined>>();
+  readonly #capacity = new Set<string>();
   #workspacePeer: { relationship: string; status: "ready"; version: number } | { relationship: string; status: "incompatible" } | undefined;
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
@@ -124,6 +125,18 @@ export class Sender {
     return peer.status === "ready" && peer.version === HISTORY_CHANNEL_VERSION ? "ready" : "incompatible";
   }
 
+  workspaceAtCapacity(id: string): boolean { return this.#capacity.has(id); }
+
+  #recordCapacity(id: string, full: boolean): void {
+    this.#capacity.delete(id);
+    if (!full) return;
+    this.#capacity.add(id);
+    if (this.#capacity.size > SNAPSHOT_SCOPES) {
+      const oldest = this.#capacity.values().next();
+      if (!oldest.done) this.#capacity.delete(oldest.value);
+    }
+  }
+
   /** Obtain each read inside the authenticated, serialized workspace lane. */
   publishHistory(grantId: string, read: (project: string) => HistoryRead, signal = this.#stop.signal): Promise<HistoryPublishStatus> {
     return this.#queueWorkspace<HistoryPublishStatus>(async () => {
@@ -157,6 +170,7 @@ export class Sender {
           return fitHistory({ action: "timeline-history", version: 1, ...binding, permission, sentAt: this.#now() }, result)
             ?? { ...noop, decisions: [] };
         }, ready, signal);
+        this.#recordCapacity(grantId, answer.status === "workspace-capacity");
         if (answer.status === "workspace-capacity") return "capacity";
         return answer.status === "accepted" && ready() ? "accepted" : "denied";
       } catch (error) {
@@ -195,6 +209,7 @@ export class Sender {
         for (const [index, result] of answer.decisions.entries()) {
           const offered = decisions[index];
           if (!offered) continue;
+          this.#recordCapacity(result.id, result.kind === "capacity");
           try {
             if (result.kind === "ack" && result.token === offered.withdrawal) approvals.acknowledgeWithdrawal(peer.key, result.id, result.token);
             else if (result.kind === "withdraw") approvals.receiveWithdrawal(peer.key, { offer: offered.offer, token: result.token });
@@ -287,6 +302,7 @@ export class Sender {
     if (!ready()) return false;
     try {
       const answer = await this.#exchange(peer, { kind: "workspace", relationship: scope.relationship }, message, ready, signal);
+      this.#recordCapacity(scope.generation, answer.status === "workspace-capacity");
       return answer.status === "accepted" && ready();
     } catch (error) {
       if (error instanceof PeerProofRefused) this.#lostTrust(peer);

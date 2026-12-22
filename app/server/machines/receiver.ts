@@ -314,7 +314,7 @@ export class Receiver {
     if (message.action === "timeline-history") {
       if (channel.version !== HISTORY_CHANNEL_VERSION) return { status: "update-required" };
       this.#workspace.prune(this.#snapshotSource(state));
-      return { status: this.#history.accept(state, peer.key, relationship, message, this.#workspace.size) };
+      return { status: this.#history.accept(state, peer.key, relationship, message, this.#workspace.occupied(state).size) };
     }
     if (message.action === "workspace-decisions") {
       const approvals = this.#snapshotOwners;
@@ -323,23 +323,30 @@ export class Receiver {
       if (message.history !== undefined) {
         if (channel.version !== HISTORY_CHANNEL_VERSION) return { status: "update-required" };
         const settings = message.history;
-        this.#store.change(saved => {
-          for (const setting of settings) {
+        const newer = settings.filter(setting => {
+          const source = historySource(state, peer.key, relationship, setting);
+          return source && setting.permission.revision > (source.grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION).revision;
+        });
+        if (newer.length) this.#store.change(saved => {
+          for (const setting of newer) {
             const source = historySource(saved, peer.key, relationship, setting);
             if (!source) continue;
             const previous = source.grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
             if (setting.permission.revision > previous.revision) source.grant.historyPermission = setting.permission;
           }
         });
-        this.#history.prune(this.#store.read());
+        if (newer.length) this.#history.prune(this.#store.read());
       }
       this.#workspacePeers.add(relationship);
-      return { status: "workspace-decisions", decisions: message.decisions.map(decision => approvals.receiveDecision(peer.key, decision)) };
+      this.#history.prune(state);
+      return { status: "workspace-decisions", decisions: message.decisions.map(decision =>
+        approvals.receiveDecision(peer.key, decision, this.#history.size, channel.version === HISTORY_CHANNEL_VERSION)) };
     }
     if (message.scope.relationship !== relationship) throw new Refused("Machine feed refused.");
     this.#seen.set(peer.key, this.#now());
     this.#history.prune(state);
-    return { status: this.#workspace.accept(peer.key, message, this.#snapshotSource(state), this.#history.size) ? "accepted" : "workspace-denied" };
+    const status = this.#workspace.accept(peer.key, message, this.#snapshotSource(state), this.#history.size, state);
+    return { status: channel.version !== HISTORY_CHANNEL_VERSION && status === "workspace-capacity" ? "workspace-denied" : status };
   }
 
   #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "summary-check" | "summary-update" | "workspace-update" | "workspace-decisions" | "timeline-history" }>): Response {

@@ -85,7 +85,7 @@ export const DEFAULT_HISTORY_PERMISSION: Readonly<z.infer<typeof historyPermissi
 export const historySettings = z.strictObject({
   revision: hashSchema,
   compatibility: z.enum(["ready", "incompatible", "unavailable"]),
-  projects: z.array(z.strictObject({ grant: z.uuid(), enabled: z.boolean() })).max(16),
+  projects: z.array(z.strictObject({ grant: z.uuid(), enabled: z.boolean(), capacity: z.literal(true).optional() })).max(16),
 });
 export const historySettingChange = z.strictObject({ revision: hashSchema, grant: z.uuid(), enabled: z.boolean() });
 

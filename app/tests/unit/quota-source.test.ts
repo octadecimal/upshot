@@ -50,7 +50,7 @@ function fixture(t: TestContext) {
       beforeSend?.();
       if (!ready?.()) return Promise.resolve(false);
       messages.push(input);
-      return Promise.resolve(receiver.accept("fixture-peer", input, label));
+      return Promise.resolve(receiver.accept("fixture-peer", input, label) === "accepted");
     } },
   }, target);
   return {
@@ -190,5 +190,5 @@ test("ambiguous windows and malformed or contradictory resets are rejected", asy
   assert.equal(f.receiver.accept("fixture-peer", {
     action: "workspace-update", version: 1, scope, sentAt: START,
     result: { kind: "quota", readAt: START, reading: { provider: "codex", remainingPercent: 12, resetAt: Number.MAX_SAFE_INTEGER } },
-  }, f.label), false);
+  }, f.label), "workspace-denied");
 });

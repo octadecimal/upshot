@@ -85,7 +85,7 @@ export function fitHistory(
 
 interface Entry {
   peer: string; relationship: string; binding: HistoryBinding; permission: number; id: string;
-  observed: number; copy: Omit<HistoryCopy, "now"> | null; offset: number;
+  observed: number; copy: Omit<HistoryCopy, "now">; offset: number;
 }
 
 export class ReceiverHistory {
@@ -122,12 +122,11 @@ export class ReceiverHistory {
       const source = historySource(state, entry.peer, entry.relationship, entry.binding);
       const permission = source?.grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
       if (!source || !permission.enabled || permission.revision !== entry.permission || entry.observed + HISTORY_AGE <= now
-        || (entry.copy && entry.copy.scope.expiresAt <= now)) {
+        || entry.copy.scope.expiresAt <= now) {
         this.#copies.delete(key);
         continue;
       }
       const copy = entry.copy;
-      if (!copy) continue;
       const records = currentHistory(copy.records, now, entry.offset);
       entry.copy = { records, scope: { ...copy.scope, source: source.label, coverage: records.coverage,
         revision: eventCount(records) === eventCount(copy.records) ? copy.scope.revision : randomUUID() } };
@@ -149,36 +148,36 @@ export class ReceiverHistory {
       Math.abs(received - sentAt) > SNAPSHOT_SKEW || result.readAt < this.#readAfter || expiresAt <= now) return "workspace-denied";
     const previous = this.#copies.get(message.grant);
     if (previous && result.readAt <= previous.observed) return "workspace-denied";
+    if (result.kind === "failed") {
+      if (previous) this.#copies.set(message.grant, { ...previous, observed: result.readAt,
+        copy: { ...previous.copy, scope: { ...previous.copy.scope, refresh: "stale" } } });
+      return "accepted";
+    }
     if (!previous && this.size + occupied >= SNAPSHOT_SCOPES) return "workspace-capacity";
     const id = previous?.id ?? randomUUID();
     const { grant, project, receiver, approval } = message;
-    const entry = { peer, relationship, binding: { grant, project, receiver, approval }, permission: permission.revision,
-      id, observed: result.readAt, offset: previous?.offset ?? offset, copy: previous?.copy ?? null };
-    if (result.kind === "failed") {
-      if (entry.copy) entry.copy = { ...entry.copy, scope: { ...entry.copy.scope, refresh: "stale" } };
-    } else {
-      // A later receipt of the same evidence cannot extend its deadline.
-      entry.offset = Math.min(entry.offset, offset);
-      const records = currentHistory(result.records, now, entry.offset);
-      const prior = entry.copy;
-      const unchanged = prior && JSON.stringify(prior.records) === JSON.stringify(records);
-      entry.copy = { scope: { scope: id, revision: unchanged ? prior.scope.revision : randomUUID(),
-        project: receiver.id, source: source.label, readAt: result.readAt, expiresAt, evidenceOffset: entry.offset,
-        refresh: "ok", coverage: records.coverage }, records };
-    }
-    this.#copies.set(grant, entry);
+    // A later receipt of the same evidence cannot extend its deadline.
+    const evidenceOffset = Math.min(previous?.offset ?? offset, offset);
+    const records = currentHistory(result.records, now, evidenceOffset);
+    const prior = previous?.copy;
+    const unchanged = prior && JSON.stringify(prior.records) === JSON.stringify(records);
+    const copy = { scope: { scope: id, revision: unchanged ? prior.scope.revision : randomUUID(),
+      project: receiver.id, source: source.label, readAt: result.readAt, expiresAt, evidenceOffset,
+      refresh: "ok" as const, coverage: records.coverage }, records };
+    this.#copies.set(grant, { peer, relationship, binding: { grant, project, receiver, approval }, permission: permission.revision,
+      id, observed: result.readAt, offset: evidenceOffset, copy });
     return "accepted";
   }
 
   index(state: State): HistoryIndex {
     this.prune(state);
-    return { now: this.#now(), scopes: [...this.#copies.values()].flatMap(entry => entry.copy ? [entry.copy.scope] : []) };
+    return { now: this.#now(), scopes: [...this.#copies.values()].map(entry => entry.copy.scope) };
   }
 
   copy(state: State, scope: string, revision: string): HistoryCopy | null {
     this.prune(state);
     const entry = [...this.#copies.values()].find(one => one.id === scope);
-    return entry?.copy?.scope.revision === revision ? { now: this.#now(), ...entry.copy } : null;
+    return entry?.copy.scope.revision === revision ? { now: this.#now(), ...entry.copy } : null;
   }
 }
 

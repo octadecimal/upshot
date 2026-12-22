@@ -5,13 +5,14 @@ import { Link } from "react-router";
 import { type MachineAction, machineAnswer, type MachineAnswer, type MachineGrant, type MachinePeer, type MachineSettings, machineSettings, machineSettingsPath } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, summaryDisclosure } from "../../shared/plan-summary.ts";
 import { sourceConsentPath, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
+import { HISTORY_SETTINGS_PATH, historySettings } from "../../shared/timeline-history.ts";
 import { ask } from "../connection/index.ts";
 import { useAnswer, useIsConnected, useNow } from "../data/index.ts";
 import { Answered, linkTo } from "../frame/index.ts";
 import { Button, clockTime, Notice, SnapshotOwner } from "../ui/index.ts";
 import { z } from "zod";
 import { MachineCodeCard, MachinePairCard, ProjectApproval } from "./machine-forms.tsx";
-import { AskedFirst, Part } from "./parts.tsx";
+import { AskedFirst, Part, Switch } from "./parts.tsx";
 import { useSending, type Sending } from "./sending.ts";
 
 const modes = {
@@ -166,8 +167,44 @@ function MachineSettingsForm({ data, request, sending, disabled }: {
     {data.receiver ? <Part title="Receiver" headingRef={receiverHeading}>
       <PeerCard key={data.receiver.id + data.revision} peer={data.receiver} {...{ data, request, sending, disabled: busy }}
         focusPeers={focusReceiver} onRemoved={receiverRemoved} />
+      {data.receiver.health !== "revoked" && data.receiver.grants.some(grant => grant.state !== "revoked")
+        ? <SenderHistory grants={data.receiver.grants} disabled={disabled} /> : null}
     </Part> : null}
   </>;
+}
+
+function SenderHistory({ grants, disabled }: { grants: MachineGrant[]; disabled: boolean }) {
+  const answer = useAnswer(HISTORY_SETTINGS_PATH, historySettings, 0);
+  const { reload } = answer;
+  const sending = useSending();
+  useEffect(() => {
+    if (disabled || sending.isBusy) return;
+    const timer = window.setInterval(() => { if (!document.hidden) void reload(); }, 5_000);
+    return () => { window.clearInterval(timer); };
+  }, [disabled, reload, sending.isBusy]);
+  return <Answered answer={answer} title="Timeline history">
+    {data => data.projects.length > 0 ? <Part title="Timeline history" sending={sending}>
+      {data.compatibility === "incompatible" ? <p className="text-sub">Update the receiver to share Timeline history.</p> : null}
+      <p className="text-sub">Shared history includes plan and slice titles. An offline receiver clears its copy when it receives the change or when it expires.</p>
+      {data.projects.map(({ grant, enabled, capacity }) => {
+        const project = grants.find(one => one.id === grant);
+        if (!project) return null;
+        return <div key={grant} className="flex flex-wrap items-center gap-2">
+          <bdi>{project.project ?? "Shared project"}</bdi>
+          <Switch label={`Share Timeline history for ${project.project ?? "shared project"}`} isOn={enabled}
+            pending={sending.outcome.kind === "busy" && sending.outcome.what === grant}
+            disabled={disabled || sending.isBusy || answer.problem !== null} onChange={next => {
+              void sending.run(grant, async () => {
+                try { await ask("POST", HISTORY_SETTINGS_PATH, z.strictObject({}), { grant, enabled: next, revision: data.revision }); }
+                finally { await reload(); }
+                return next ? "Timeline history turned on." : "Timeline history turned off on this PC.";
+              });
+            }} />
+          {capacity ? <span className="text-sub">The receiver is at capacity.</span> : null}
+        </div>;
+      })}
+    </Part> : null}
+  </Answered>;
 }
 
 function PeerCard({ peer, data, request, sending, disabled, focusPeers, onRemoved = focusPeers }: {

@@ -46,8 +46,11 @@ export function ownerRoutes(services: Services) {
       handle: () => {
         const state = store.read();
         const peer = state.peers.find(one => one.role === "send" && !one.revoked);
-        const projects = peer ? state.grants.flatMap(grant => grant.peer === peer.key && historyBinding(grant)
-          ? [{ grant: grant.id, enabled: (grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION).enabled }] : []) : [];
+        const projects = peer ? state.grants.flatMap(grant => {
+          if (grant.peer !== peer.key || !historyBinding(grant)) return [];
+          const { enabled } = grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
+          return [{ grant: grant.id, enabled, ...(enabled && sender.workspaceAtCapacity(grant.id) && { capacity: true }) }];
+        }) : [];
         return historySettings.parse({ revision: revisionOf(state),
           compatibility: peer ? sender.historyCompatibility(peer.relationship) : "unavailable", projects });
       },

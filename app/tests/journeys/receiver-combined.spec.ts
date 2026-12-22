@@ -10,6 +10,7 @@ import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { receiverConsentPath, SNAPSHOT_DISCLOSURE } from "../../shared/snapshot-consent.ts";
+import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { serveBrowser, test } from "./demo-site.ts";
 import { checkout, planPrivate, quotaPrivate, receiverFixture, receiverHost, receiverOrigin, report, sourceFixture } from "./receiver-fixture.ts";
 
@@ -124,7 +125,8 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
     const disabledGrant = await grant(desktop, off, disabled);
     await receiver.command({ action: "revoke", id: disabledGrant });
     const send = async (source: typeof desktop, id: string, wait = false) => {
-      wall += 10;
+      // A fresh fixture report must also be fresh on the browser's advancing clock.
+      wall = Math.max(wall + 10, Date.now());
       expect(await source.sender.sendReport(id, report(id, source.label, now(), wait))).toBe(true);
     };
     const publishWork = () => Promise.all([send(desktop, desktopGrant, true), send(laptop, laptopGrant)]);
@@ -181,7 +183,6 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
           await local.getByRole("link", { name: "Settings", exact: true }).click();
           await expect(local.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
         }
-        await local.close();
 
         // The preceding browser checks may outlast the short-lived task reports.
         await publishWork();
@@ -196,6 +197,32 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await desktopPage.getByRole("link", { name: "Full dashboard", exact: true }).click();
         await desktopPage.getByRole("link", { name: "Timeline", exact: true }).click();
         await expect(desktopPage).toHaveURL(receiverOrigin + "/timeline?project=" + atlas);
+        const peer = desktop.store.read().peers[0];
+        assert.ok(peer);
+        const syncHistory = () => desktop.sender.syncWorkspaceDecisions(peer, [], desktop.approvals);
+        expect(await syncHistory()).toBe(true);
+        wall += 10;
+        const history = desktopPage.waitForResponse(response => response.url() === receiverOrigin + HISTORY_PATH
+          && response.request().method() === "POST");
+        const historyRead = () => desktop.sender.publishHistory(desktopGrant, () => ({
+          kind: "history", readAt: now(), missing: 0, rejected: 0, evidence: [{
+            attempt: "c".repeat(64), run: "d".repeat(64), plan: ["survey", "Synthetic history title"], slice: null,
+            role: "implementation", execution: "reporter", events: [["start", now() - 50]],
+          }],
+        }));
+        expect(await historyRead()).toBe("accepted");
+        expect(historyCopy.parse(await (await history).json()).records.plans[0]?.[1]).toBe("Synthetic history title");
+        await local.goto(desktopApp.address + "/settings?section=machines");
+        const historySwitch = local.getByRole("switch", { name: /^Share Timeline history for atlas$/i });
+        await expect(historySwitch).toBeChecked();
+        await historySwitch.click();
+        await expect(historySwitch).not.toBeChecked();
+        expect(await historyRead()).toBe("disabled");
+        expect(await syncHistory()).toBe(true);
+        const cleared = await desktopPage.waitForResponse(async response => response.url() === receiverOrigin + HISTORY_PATH
+          && response.request().method() === "GET" && historyIndex.parse(await response.json()).scopes.length === 0);
+        expect(cleared.ok()).toBe(true);
+        await local.close();
         await publishWork();
         const reported = desktopPage.getByRole("region", { name: "Reported work" });
         await expect(reported.getByRole("button", { name: /survey\/Aa.*Desktop/ })).toBeVisible();

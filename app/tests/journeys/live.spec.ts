@@ -15,6 +15,7 @@ import { overviewOf } from "../../shared/project.ts";
 import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import type { StreamEvent } from "../../shared/sections.ts";
 import { proofRequestSchema } from "../../shared/sign-in.ts";
+import { HISTORY_PATH, historySelection, packHistory } from "../../shared/timeline-history.ts";
 import { plan, write } from "../unit/git-fixture.ts";
 import { openStore } from "../unit/store-fixture.ts";
 import { aProject, aTask } from "../unit/timeline-fixture.ts";
@@ -91,6 +92,7 @@ test("on this PC, a server that stops leaves the last data with its time, and th
 });
 
 test("receiver bookmarks survive pairing and private data clears on disconnect @smoke", async ({ page, context }) => {
+  test.setTimeout(60_000);
   const server = Fastify();
   const info = readBuildInfo(BUILD);
   const identity = new Identity();
@@ -110,6 +112,15 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
   let closeStream: () => void = () => undefined;
   let address = "";
   let workspaceReads = 0;
+  let historyEnabled: boolean | undefined;
+  let historyQueries = 0;
+  let historyReads = 0;
+  const historyRecords = packHistory([{
+    attempt: "a".repeat(64), run: "b".repeat(64), plan: ["fixture-plan", "Fixture private history"], slice: null,
+    role: "planning", execution: "reporter", events: [["start", now - 100]],
+  }], { missing: 0, rejected: 0, omittedGroups: 0, omittedEvents: 0 });
+  const historyScope = { scope: randomUUID(), revision: randomUUID(), source: source.name, project: project.id,
+    readAt: now, expiresAt: now + 60_000, refresh: "ok", coverage: historyRecords.coverage, evidenceOffset: 0 };
   let reconnect: PromiseWithResolvers<undefined> | undefined;
   const apiPaths = new Set<string>();
   page.on("request", request => {
@@ -143,6 +154,19 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
       { ...dates, kind: "quota", pool: "a".repeat(64), window: "weekly", reading: { provider: "codex", remainingPercent: 70, resetAt: null } },
     ] };
   });
+  server.get(HISTORY_PATH, (request, reply) => {
+    expect(request.headers.authorization).toBe("Bearer " + token);
+    historyQueries++;
+    if (historyEnabled === undefined) return reply.type("text/html").send("<!doctype html><title>Older receiver</title>");
+    return reply.header("cache-control", "no-store").send({ now, scopes: historyEnabled ? [historyScope] : [] });
+  });
+  server.post(HISTORY_PATH, (request, reply) => {
+    expect(request.headers.authorization).toBe("Bearer " + token);
+    const { scope, revision } = historySelection.parse(request.body);
+    expect({ scope, revision }).toEqual({ scope: historyScope.scope, revision: historyScope.revision });
+    historyReads++;
+    return reply.header("cache-control", "no-store").send(historyEnabled ? { now, scope: historyScope, records: historyRecords } : null);
+  });
   address = await server.listen({ host: "127.0.0.1", port: 0 });
   try {
     await page.addInitScript(copy => {
@@ -157,6 +181,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await page.getByRole("button", { name: "Pair", exact: true }).click();
     await expect(page).toHaveURL(address + bookmark);
     await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
+    await expect.poll(() => historyQueries).toBeGreaterThan(0);
     const views = page.getByRole("navigation", { name: "Views" });
     const viewport = page.viewportSize();
     if (viewport) {
@@ -169,6 +194,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await list.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(address + `/list?project=${project.id}`);
+    const timelineQueries = historyQueries;
     await page.getByRole("link", { name: /fixture-plan\/1/ }).click();
     await expect(page.getByRole("heading", { name: "fixture-plan/1" })).toBeVisible();
     await page.goBack();
@@ -190,7 +216,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await expect(page.getByRole("heading", { name: "Receiver health" })).toBeVisible();
     await page.getByRole("link", { name: "Open on this PC", exact: true }).click();
     await expect(page.getByText("upshot dashboard", { exact: true })).toBeVisible();
-    expect([...apiPaths].sort()).toEqual(["/api/events", "/api/pair", "/api/proof", WORKSPACE_PATH].sort());
+    expect([...apiPaths].sort()).toEqual(["/api/events", "/api/pair", "/api/proof", HISTORY_PATH, WORKSPACE_PATH].sort());
     await page.goto(address + "/plans?project=missing");
     await expect(page.getByText("This project is not on the dashboard")).toBeVisible();
     const projectQuery = `?project=${project.id}`;
@@ -199,6 +225,27 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await expect(page.getByRole("heading", { name: "fixture-plan", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Full dashboard", exact: true }).click();
     await expect(page).toHaveURL(address + "/plans" + projectQuery);
+    expect(historyQueries).toBe(timelineQueries);
+    historyEnabled = true;
+    await page.goto(address + bookmark);
+    await expect.poll(() => historyReads).toBe(1);
+    const metadataRefresh = () => page.waitForResponse(response => response.url() === address + HISTORY_PATH
+      && response.request().method() === "GET");
+    await metadataRefresh();
+    expect(historyReads).toBe(1);
+    historyEnabled = false;
+    const removed = await metadataRefresh();
+    expect(await removed.json()).toMatchObject({ scopes: [] });
+    historyEnabled = true;
+    await expect.poll(() => historyReads, { timeout: 9_000 }).toBe(2);
+    reconnect = Promise.withResolvers<undefined>();
+    await page.evaluate("window.dispatchEvent(new Event('online'))");
+    await expect(page.getByRole("status")).toHaveText("Checking the receiver");
+    expect(historyReads).toBe(2);
+    reconnect.resolve(undefined);
+    await expect.poll(() => historyReads).toBe(3);
+    expect(await page.evaluate("caches.match('/api/receiver/history/v1').then(Boolean)")).toBe(false);
+    expect(await page.evaluate("JSON.stringify(localStorage).includes('Fixture private history')")).toBe(false);
     await page.goto(address + `/running?project=${project.id}`);
     const activity = page.getByText("Fixture private running task", { exact: true });
     await expect(activity).toBeVisible();

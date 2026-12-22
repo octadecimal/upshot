@@ -21,6 +21,7 @@ interface Options {
   compatibility?: (peer: Peer) => Compatibility;
   viewers?: () => Viewers;
   quotaChoices?: (peer: Peer) => QuotaChoices;
+  capacity?: (id: string) => boolean;
 }
 
 class SnapshotCapacity extends Error {}
@@ -81,6 +82,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
   readonly #compatibility: (peer: Peer) => Compatibility;
   readonly #viewers: () => Viewers;
   readonly #quotaChoices: Options["quotaChoices"];
+  readonly #capacity: Options["capacity"];
 
   constructor(store: MachineStore, side: SnapshotOwnerSettings["side"], options: Options = {}) {
     this.#store = store;
@@ -89,6 +91,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
     this.#compatibility = options.compatibility ?? (() => "unavailable");
     this.#viewers = () => (options.viewers?.() ?? []).map(({ id, name }) => ({ id, name }));
     this.#quotaChoices = options.quotaChoices;
+    this.#capacity = options.capacity;
   }
 
   terminalState() {
@@ -124,8 +127,10 @@ export class SnapshotApprovals implements SnapshotAuthority {
         const target = row.offer.target;
         const grant = target.feed === "quota" ? undefined : state.grants.find(grant => grant.id === target.grant);
         const project = this.#side === "send" ? grant?.sender.id : grant?.receiver?.id;
+        const atCapacity = this.#capacity && (this.#capacity(row.offer.id) || (row.selection && this.#capacity(row.selection.scope.generation)));
         return [{ offer: row.offer, peer: peer.label, source: target.feed === "quota" ? `${target.pool} / ${target.window}`
           : names.get(project ?? "") ?? "Project unavailable", selection: row.selection, compatibility,
+        ...(!row.retired && atCapacity && { capacity: true as const }),
         state: row.retired ? (row.retired.pending ? "withdrawal-pending" : "off")
           : row.offer.disclosureVersion !== SNAPSHOT_DISCLOSURE || compatibility === "incompatible" ? "incompatible"
             : row.confirmed ? "active" : row.selection && this.#side === "send" ? "confirmation-required" : "pending" }];
@@ -183,8 +188,8 @@ export class SnapshotApprovals implements SnapshotAuthority {
     if (!usable(state, row)) throw new SharingConflict();
   }
 
-  #checkCapacity(state: State) {
-    if (rows(state).filter(row => !row.retired).length >= SNAPSHOT_SCOPES) throw new SnapshotCapacity("Withdraw an existing snapshot permission before adding another.");
+  #checkCapacity(state: State, historySlots = 0) {
+    if (rows(state).filter(row => !row.retired).length + historySlots >= SNAPSHOT_SCOPES) throw new SnapshotCapacity("Withdraw an existing snapshot permission before adding another.");
   }
 
   #hasQuota(peer: Peer, target: { pool: string; window: string }) {
@@ -262,7 +267,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
   }
 
   // Call the peer methods only after the machine channel verifies the pinned key and relationship.
-  receiveOffer(peer: string, input: unknown) {
+  receiveOffer(peer: string, input: unknown, historySlots = 0) {
     if (this.#side !== "receive") throw new SharingConflict();
     const offer = snapshotOffer.parse(input);
     this.#store.change(state => {
@@ -271,7 +276,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
         if (known.peer !== peer || !exact(known.offer, offer) || known.retired) throw new SharingConflict();
         return;
       }
-      this.#checkCapacity(state);
+      this.#checkCapacity(state, historySlots);
       const row = add(state, peer, offer);
       if (livePeer(state, row)?.role !== "receive" || !liveBinding(state, row)) throw new SharingConflict();
     });
@@ -340,19 +345,21 @@ export class SnapshotApprovals implements SnapshotAuthority {
     }));
   }
 
-  receiveDecision(peer: string, { offer, confirmation, withdrawal }: WorkspaceDecision): WorkspaceDecisionAnswer {
+  receiveDecision(peer: string, { offer, confirmation, withdrawal }: WorkspaceDecision, historySlots = 0, reportCapacity = false): WorkspaceDecisionAnswer {
     const id = offer.id;
     try {
       if (withdrawal) return { kind: "ack", id, token: this.receiveWithdrawal(peer, { offer, token: withdrawal }) };
       const prior = rows(this.#store.read()).find(row => row.offer.id === id && row.peer === peer && exact(row.offer, offer));
       if (prior?.retired) return { kind: "withdraw", id, token: prior.retired.token };
       if (offer.disclosureVersion !== SNAPSHOT_DISCLOSURE) return { kind: "ignored", id };
-      this.receiveOffer(peer, offer);
+      // The stable offer and confirmation are already recorded on regular refreshes.
+      if (!prior) this.receiveOffer(peer, offer, historySlots);
       const selection = rows(this.#store.read()).find(row => row.offer.id === id)?.selection ?? null;
       if (selection?.scope.generation === confirmation) this.receiveConfirmation(peer, id, selection);
       return { kind: "selection", id, selection };
     } catch (error) {
-      if (error instanceof SharingConflict || error instanceof SnapshotCapacity) return { kind: "ignored", id };
+      if (error instanceof SnapshotCapacity) return { kind: reportCapacity ? "capacity" : "ignored", id };
+      if (error instanceof SharingConflict) return { kind: "ignored", id };
       throw error;
     }
   }

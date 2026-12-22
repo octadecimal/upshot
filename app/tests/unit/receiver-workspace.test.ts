@@ -35,7 +35,7 @@ function fixture() {
     time: (at: number, ticks = at - start) => { wall = at; tick = ticks; },
     removeSource: () => { available = false; store.prune(lookup); },
     accept: (scope: SnapshotScope, result: SnapshotPublication["result"], sentAt = wall, target = store) =>
-      target.accept(peer, { action: "workspace-update", version: 1, scope, sentAt, result }, lookup),
+      target.accept(peer, { action: "workspace-update", version: 1, scope, sentAt, result }, lookup) === "accepted",
     view: (viewer: string) => workspaceView.parse(store.view(viewer, lookup)),
   };
 }
@@ -142,14 +142,14 @@ test("receiver restart, clock skew, extra fields and byte limits fail closed", (
   f.time(start + 10);
   assert.equal(f.accept(plans, result, start + 10, f.make()), false);
   const direct = { action: "workspace-update", version: 1, scope: plans, sentAt: start + 10, result: { ...result, readAt: start + 10 } };
-  assert.equal(f.store.accept(peer, { ...direct, version: 2 }, source), false);
-  assert.equal(f.store.accept(peer, { ...direct, result: { ...direct.result, privatePath: "fixture" } }, source), false);
+  assert.equal(f.store.accept(peer, { ...direct, version: 2 }, source), "workspace-denied");
+  assert.equal(f.store.accept(peer, { ...direct, result: { ...direct.result, privatePath: "fixture" } }, source), "workspace-denied");
   const large = Array.from({ length: 8 }, (_, i) => ({
     key: "a" + String(i), state: "active",
     slices: Array.from({ length: 60 }, (_, n) => ({ id: "s".repeat(60) + String(n), state: "merged" })),
   }));
-  assert.equal(f.store.accept(peer, { ...direct, result: { ...direct.result, plans: large } }, source), false);
-  assert.equal(f.store.accept(peer, direct, source), true);
+  assert.equal(f.store.accept(peer, { ...direct, result: { ...direct.result, plans: large } }, source), "workspace-denied");
+  assert.equal(f.store.accept(peer, direct, source), "accepted");
   f.approvals.delete("plans");
   assert.equal(f.view("first").snapshots.length, 0);
 });

@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 21, 2026 (UTC), for private Timeline history,
+Last changed: December 22, 2026 (UTC), for private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
 summaries, local T3 monitor-only waits, combined receiver operation,
 short plan-summary failure expiry, the responsive receiver companion,
@@ -622,7 +622,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   workspace channel can carry Timeline evidence and bounded plan and slice
   titles for an approved machine project. Existing project grants enable this
   feed by default for paired receiver browsers. The source owner can turn it
-  off for a project using local Machines settings. The receiver discards the
+  off for an approved project under Settings → Machines on the source PC.
+  The PC stops publishing immediately. The receiver discards the
   copy when it learns of an opt-out, withdrawal or lost project binding.
   Evidence and titles stay in memory and expire within 72 hours of their
   original observation and the source read. Coverage identifies omissions or

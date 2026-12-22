@@ -262,10 +262,11 @@ Rules:
 ### Slice 2: Share and retain private Timeline history
 
 - **Status:** merged in #347
-- **Merge:** after testing
+- **Merge:** on green
 
-Added a private history publication, a source-owned opt-out and a versioned
-viewer read. A synthetic receiver demo exercises the Dashboard read.
+Added a private history publication, a source-owned opt-out in Machines
+settings and a versioned viewer read. A synthetic receiver demo exercises
+the Dashboard read.
 
 Rules:
 
@@ -274,7 +275,8 @@ Rules:
   existing feeds.
 - Send a fresh, atomic replacement through the serialized workspace lane.
   Keep complete evidence groups within 24 KiB and the shared 32-scope limit.
-  Report omissions and the earliest retained evidence.
+  Reserve existing snapshot approvals before admitting history and report
+  capacity, omissions and the earliest retained evidence.
 - Expire records by evidence time and the source read, with a 72-hour limit
   on both. Revalidate grants and pairing on each read. Keep records and
   titles in memory and clear them on withdrawal or reconnect.

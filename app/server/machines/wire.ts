@@ -34,6 +34,7 @@ const decision = z.strictObject({
 });
 const decisionAnswer = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("ignored"), id: z.uuid() }),
+  z.strictObject({ kind: z.literal("capacity"), id: z.uuid() }),
   z.strictObject({ kind: z.literal("selection"), id: z.uuid(), selection: snapshotSelection.nullable() }),
   z.strictObject({ kind: z.enum(["withdraw", "ack"]), id: z.uuid(), token: z.uuid() }),
 ]);

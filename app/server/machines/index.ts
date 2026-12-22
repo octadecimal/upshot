@@ -80,6 +80,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   const readers = new ReaderStore(data.database);
   const approvals = new SnapshotApprovals(store, "send", {
     now, compatibility: peer => sender.workspaceCompatibility(peer.relationship),
+    capacity: id => sender.workspaceAtCapacity(id),
     quotaChoices: () => quotaWindows(readers).map(({ pool, window, label }) => ({ pool, window, label })),
   });
   const sender: Sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,
