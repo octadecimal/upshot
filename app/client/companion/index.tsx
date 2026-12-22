@@ -2,9 +2,10 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { type ProjectSection, taskMachineLabel, type Task } from "../../shared/project.ts";
-import { useConnection, useIsConnected, useNow, useOverview, useProjects, useReceiverSummaries, useReceiverWorkspace } from "../data/index.ts";
+import { reportIsRecent } from "../../shared/receiver-workspace.ts";
+import { questionCountLabel, receiverQuestions, useActivityNow, useConnection, useIsConnected, useNow, useOverview, useProjects, useReceiverSummaries, useReceiverWorkspace } from "../data/index.ts";
 import { linkTo, type Path, useIsPhone, useParameters, usePath } from "../frame/index.ts";
-import { clockTime, Icon, shortDuration } from "../ui/index.ts";
+import { clockTime, Icon, QuestionCoverage, shortDuration } from "../ui/index.ts";
 import { companionActivity } from "./activity.ts";
 import { Blank, FEEDS, FEED_NAV, FeedEmpty, FeedHeading, Jump, Notice, PhoneQuestions, Questions, Quota, ReadOnly, SourceTime } from "./cards.tsx";
 
@@ -35,6 +36,7 @@ export function Companion() {
   const summaries = useReceiverSummaries();
   const workspace = useReceiverWorkspace();
   const now = useNow();
+  const activityNow = useActivityNow();
   const compact = useIsPhone();
   const navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -55,14 +57,10 @@ export function Companion() {
   const unavailableSelection = ready && project !== null && !overview.data.projects.some(row => row.id === project);
   const snapshots = ready ? workspace?.snapshots ?? [] : [];
   const plans = ready ? summaries.filter(row => chosen.some(one => one.id === row.project.id)) : [];
-  const questionReports = snapshots.filter(row => row.kind === "questions");
-  const questions = questionReports.flatMap(snapshot => {
-    const owner = chosen.find(row => row.id === snapshot.project);
-    return owner === undefined ? [] : [{ snapshot, name: owner.name }];
-  });
+  const selection = receiverQuestions(ready ? workspace : null, listed, project, activityNow);
+  const { reports: questions, count: questionCount } = selection;
   const quota = snapshots.filter(row => row.kind === "quota");
-  const questionCount = questions.reduce((total, row) => total + row.snapshot.questions.length, 0);
-  const badge = activity.complete && questions.length > 0 ? questionCount : undefined;
+  const badge = questionCount > 0 ? questionCount : undefined;
   const QuestionCards = compact ? PhoneQuestions : Questions;
   const phoneProjects = [{ id: null, name: "All projects" }, ...listed];
   const prioritize = compact && !allActivity.current && questionCount > 0;
@@ -92,9 +90,9 @@ export function Companion() {
       }
     }
     if (view === FEED_NAV.questions.path) {
-      const complete = id === null ? allActivity.complete : allActivity.groups.some(row => row.project.id === id && row.complete);
-      const reports = id === null ? questionReports : questionReports.filter(row => row.project === id);
-      if (complete && reports.length > 0) return reports.reduce((count, row) => count + row.questions.length, 0);
+      const { count, coverage } = receiverQuestions(workspace, listed, id, activityNow);
+      if (coverage === "complete") return count;
+      if (count > 0) return `${String(count)} known`;
     }
     return null;
   };
@@ -113,7 +111,9 @@ export function Companion() {
   const nav = (compactNav: boolean) => <nav className={compactNav ? "comp-bottom" : "comp-upper"} aria-label="Workspace">
     {(compactNav ? PHONE_NAV : NAV).map(tab => <Link key={tab.path} aria-current={tab.path === view ? "page" : undefined} to={linkTo(tab.path, { project })}>
       <span className="comp-tab-icon"><Icon name={tab.icon} />
-        {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={`${String(badge)} shared ${badge === 1 ? "question" : "questions"}`}>{badge}</span> : null}
+        {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={questionCountLabel(badge, selection.coverage)}>
+          {badge}{selection.coverage === "complete" ? "" : " known"}
+        </span> : null}
       </span>{tab.name}
     </Link>)}
   </nav>;
@@ -130,7 +130,8 @@ export function Companion() {
     body = <Blank icon="clock" title="Waiting for reports">The receiver has connected. Workspace coverage is still unknown.</Blank>;
   } else if (view === HEALTH) {
     body = <ReceiverHealth activity={allActivity} activityOff={activityOff} offFeeds={offFeeds} now={now}
-      workspace={workspace} hasPlanSummary={summaries.some(row => row.source !== null)} />;
+      workspace={workspace} questionCoverage={receiverQuestions(workspace, listed, null, activityNow).coverage}
+      hasPlanSummary={summaries.some(row => row.source !== null)} />;
   } else if (allOff) {
     body = <><Blank icon="lock" title="Sharing is off">The receiver is reachable. No activity or snapshots are shared with this viewer.</Blank>
       <div className="comp-centered"><Jump to={HEALTH} project={null}>View sharing status</Jump></div></>;
@@ -151,7 +152,9 @@ export function Companion() {
       </div>
       <aside className="comp-side" aria-label="Workspace overview">
         {!prioritize && questions.length > 0 ? <QuestionCards reports={questions} project={project} now={now} overview {...(badge === undefined ? {} : { badge })} /> : null}
-        {!prioritize && questions.length === 0 && workspace?.availability.questions === "unknown" ? <section className="comp-card">
+        {selection.coverage === "incomplete" || selection.coverage === "unknown" && questionCount > 0
+          ? <QuestionCoverage selection={selection} className="comp-card comp-pad" /> : null}
+        {selection.coverage === "unknown" && questions.length === 0 && workspace?.availability.questions === "unknown" ? <section className="comp-card">
           <FeedHeading feed="questions" project={project} />
           <p className="comp-sidebody">No unexpired question snapshot is available. Current questions are unknown.</p>
         </section> : null}
@@ -177,10 +180,14 @@ export function Companion() {
         {hasSummary && plans.every(row => row.plans.length === 0) ? <Blank icon="document" title="No shared plan keys">The available summaries contain no plan keys for this selection.</Blank> : null}
       </div><ReadOnly project={project}>This summary shows plan keys, slice IDs and states. A slice marked in progress may have no running worker.</ReadOnly></div>;
   } else if (view === FEED_NAV.questions.path) {
-    body = questions.length === 0 ? <FeedEmpty feed="questions" workspace={workspace} project={project} />
+    body = questions.length === 0 && selection.coverage !== "incomplete"
+      ? <FeedEmpty feed="questions" workspace={workspace} project={project} off={selection.coverage === "off"} />
       : <div className="comp-grid"><div className="comp-column">
-        {!activity.current && questionCount > 0 ? <Notice title="Last known questions">These questions may already have been answered.</Notice> : null}
-        <QuestionCards reports={questions} project={project} now={now} {...(badge === undefined ? {} : { badge })} />
+        {questions.some(({ snapshot }) => snapshot.questions.length > 0 && !reportIsRecent(snapshot, activityNow))
+          ? <Notice title="Last known questions">These questions may already have been answered.</Notice> : null}
+        {!compact || selection.coverage !== "complete" ? <QuestionCoverage selection={selection} className="comp-card comp-pad" /> : null}
+        {questions.length > 0 ? <QuestionCards reports={questions} project={project} now={now}
+          {...(compact && selection.coverage === "complete" && { badge: questionCount })} /> : null}
       </div><ReadOnly project={project}>Only shared questions appear here. A wait for CI or approval alone does not create a question.</ReadOnly></div>;
   } else {
     body = quota.length === 0 ? <FeedEmpty feed="quota" workspace={workspace} project={project} />
@@ -373,9 +380,10 @@ function PlanCards({ rows, overview = false, now }: { rows: Summaries; overview?
   }));
 }
 
-function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, hasPlanSummary }: {
+function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, questionCoverage, hasPlanSummary }: {
   activity: Activity; activityOff: boolean; offFeeds: typeof FEEDS[number][];
   workspace: ReturnType<typeof useReceiverWorkspace>; now: number; hasPlanSummary: boolean;
+  questionCoverage: ReturnType<typeof receiverQuestions>["coverage"];
 }) {
   const sources = activity.sources.filter(row => row.status !== "sharing off");
   return <div className="comp-grid">
@@ -401,7 +409,8 @@ function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, hasPl
       <dl className="comp-divided mt-2.5">
         <Status label="Activity">{activityOff ? "Off" : activity.complete ? "Live" : activity.current ? "Partial" : "No current reports"}</Status>
         {FEEDS.map(feed => <Status key={feed} label={FEED_NAV[feed].name}>
-          {offFeeds.includes(feed) ? "Off" : workspace?.availability[feed] === "last-known" ? "Snapshot available"
+          {offFeeds.includes(feed) ? "Off" : feed === "questions" && questionCoverage === "incomplete"
+            ? "Incomplete" : workspace?.availability[feed] === "last-known" ? "Snapshot available"
             : feed === "plans" && hasPlanSummary ? "Summary available" : "Unknown"}
         </Status>)}
       </dl>

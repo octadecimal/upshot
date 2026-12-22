@@ -185,6 +185,60 @@ test("a visibility notice clears the last removed feed immediately while an empt
   assert.equal(currentData().workspace?.availability.quota, "off");
 });
 
+test("a coverage notice rechecks question access even when a replacement keeps the same source label", async context => {
+  const questions = { source: "Desktop", lastRead: START, expiresAt: START + MINUTE, refresh: "ok",
+    kind: "questions", project: ATLAS, questions: [{ id: ATLAS, text: "Original scope question", deadline: null }] } satisfies SavedSnapshot;
+  const other = { ...questions, source: "Laptop", questions: [{ id: ATLAS, text: "Other source question", deadline: null }] };
+  const initial: WorkspaceView = {
+    now: START, availability: { plans: "off", questions: "last-known", quota: "off" }, snapshots: [questions, other],
+    questionSources: [{ project: ATLAS, source: "Desktop", status: "available" }, { project: ATLAS, source: "Laptop", status: "available" }],
+  };
+  const pending = Promise.withResolvers<WorkspaceView>();
+  const read = context.mock.fn(() => pending.promise);
+  read.mock.mockImplementationOnce(() => Promise.resolve(initial));
+  const page = openPage(context, { workspace: read });
+  page.live.start();
+  await goLive(page);
+  assert.deepEqual(currentData().workspace, initial);
+  page.latest().send({ event: "workspace", visible: [snapshotViewKey(other)], questionCoverageUnchanged: false });
+  await page.settle();
+  assert.deepEqual(currentData().workspace?.snapshots, [other]);
+  assert.equal(currentData().workspace?.questionSources, undefined);
+  pending.resolve({ ...initial, snapshots: [{ ...questions, questions: [] }],
+    questionSources: [{ project: ATLAS, source: "Desktop", status: "empty" }] });
+  await page.settle();
+  assert.equal(currentData().workspace?.questionSources?.[0]?.status, "empty");
+});
+
+test("a quota-only notice keeps authorized questions while a follow-up read is pending or times out", async context => {
+  const stamp = { source: "Desktop", lastRead: START, expiresAt: START + MINUTE, refresh: "ok" as const };
+  const questions = { ...stamp, kind: "questions", project: ATLAS,
+    questions: [{ id: ATLAS, text: "Still authorized", deadline: null }] } satisfies SavedSnapshot;
+  const quota = { ...stamp, kind: "quota", pool: ATLAS, window: "week",
+    reading: { provider: "codex", remainingPercent: 60, resetAt: null } } satisfies SavedSnapshot;
+  const initial: WorkspaceView = {
+    now: START, availability: { plans: "off", questions: "last-known", quota: "last-known" }, snapshots: [questions, quota],
+    questionSources: [{ project: ATLAS, source: "Desktop", status: "available" }],
+  };
+  const pending = Promise.withResolvers<WorkspaceView>();
+  const read = context.mock.fn(() => pending.promise);
+  read.mock.mockImplementationOnce(() => Promise.resolve(initial));
+  const page = openPage(context, { workspace: read });
+  page.live.start();
+  await goLive(page);
+  page.latest().send({ event: "workspace", visible: [snapshotViewKey(questions)], questionCoverageUnchanged: true });
+  await page.settle();
+  assert.deepEqual(currentData().workspace?.snapshots, [questions]);
+  assert.deepEqual(currentData().workspace?.questionSources, initial.questionSources);
+  pending.reject(new ConnectionProblem("unreachable"));
+  await page.settle();
+  assert.deepEqual(currentData().workspace?.snapshots, [{ ...questions, refresh: "unknown" }]);
+  assert.deepEqual(currentData().workspace?.questionSources, initial.questionSources);
+  read.mock.mockImplementation(() => Promise.reject(new ConnectionProblem("refused", "receiver-access")));
+  await page.pass(5 * SECOND);
+  assert.equal(currentData().workspace, null);
+});
+
 test("a workspace report advances activity time before the next display tick", async context => {
   const refresh = Promise.withResolvers<WorkspaceView>();
   const empty: WorkspaceView = { now: START, availability: { plans: "off", questions: "unknown", quota: "off" }, snapshots: [] };

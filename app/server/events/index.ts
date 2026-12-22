@@ -14,16 +14,33 @@ interface Context extends AreaContext {
   /** The build that answers, so that a page can tell when it is from another one. */
   build: string;
   available?: () => boolean;
-  workspaceKeys?: (viewers: readonly string[]) => ReadonlyMap<string, string[]>;
+  workspaceKeys?: (viewers: readonly string[]) => ReadonlyMap<string, WorkspaceVisibility>;
 }
 
 type Response = FastifyReply["raw"];
+
+interface WorkspaceVisibility {
+  visible: readonly string[];
+  questionRevision: string;
+  questionCopies: readonly (readonly [key: string, generations: string])[];
+}
+
+export function workspaceNotice(previous: WorkspaceVisibility | undefined, next: WorkspaceVisibility | undefined):
+Extract<StreamEvent, { event: "workspace" }> | undefined {
+  if (next && JSON.stringify(previous) === JSON.stringify(next)) return undefined;
+  const before = new Map(previous?.questionCopies);
+  const after = new Map(next?.questionCopies);
+  // The browser can reuse only copies whose server-side approval binding still matches.
+  const visible = (next?.visible ?? []).filter(key => !after.has(key) || after.get(key) === before.get(key));
+  return { event: "workspace", visible, questionCoverageUnchanged:
+    next !== undefined && previous?.questionRevision === next.questionRevision && visible.length === next.visible.length };
+}
 
 interface Open {
   stream: EventStream;
   session: Session;
   close: () => Promise<void>;
-  workspace: string;
+  workspace: WorkspaceVisibility | undefined;
 }
 
 /**
@@ -68,8 +85,7 @@ export function openEvents({ data, log, stop, run, build, available, workspaceKe
     const leave = data.sections.subscribe((section) => { if (maySee(session.audience, section.name)) send(open, textOf(section)); });
     const closers = [leave];
     const open: Open = {
-      stream, session, workspace: JSON.stringify(session.deviceId === undefined
-        ? [] : workspaceFor([session.deviceId])?.get(session.deviceId) ?? []),
+      stream, session, workspace: session.deviceId === undefined ? undefined : workspaceFor([session.deviceId])?.get(session.deviceId),
       close: () => {
         streams.delete(open);
         for (const close of closers.splice(0)) close();
@@ -96,11 +112,10 @@ export function openEvents({ data, log, stop, run, build, available, workspaceKe
       });
       const byViewer = workspaceFor([...new Set(viewers.map(({ viewer }) => viewer))]);
       for (const { open, viewer } of viewers) {
-        const visible = byViewer?.get(viewer) ?? [];
-        const signature = JSON.stringify(visible);
-        if (open.workspace === signature) continue;
-        open.workspace = signature;
-        send(open, toText({ event: "workspace", visible }));
+        const workspace = byViewer?.get(viewer);
+        const notice = workspaceNotice(open.workspace, workspace);
+        open.workspace = workspace;
+        if (notice) send(open, toText(notice));
       }
     },
     routes: [

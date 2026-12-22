@@ -6,6 +6,7 @@ import { countSchema, hashSchema, providerSchema, textSchema } from "./values.ts
 
 export const WORKSPACE_VERSION = 1;
 export const WORKSPACE_PATH = "/api/receiver/workspace";
+export const QUESTION_COVERAGE = "application/vnd.upshot.question-coverage+json";
 export const SNAPSHOT_BYTES = 24 * 1024;
 export const SNAPSHOT_SCOPES = 32;
 export const SNAPSHOT_SKEW = 5_000;
@@ -65,13 +66,30 @@ const saved = z.discriminatedUnion("kind", [
   z.strictObject({ ...view, kind: z.literal("quota"), ...quota, reading }),
 ]);
 export type SavedSnapshot = z.infer<typeof saved>;
+
+/** Retention keeps a report visible after its normal refresh window. */
+export function reportIsRecent(report: SavedSnapshot, now: number): boolean {
+  const age = now - report.lastRead;
+  return report.refresh === "ok" && now < report.expiresAt && age >= -SNAPSHOT_SKEW && age < (report.kind === "quota" ? 3_600_000 : 60_000);
+}
+
 const availability = z.enum(["off", "unknown", "last-known"]);
 export const workspaceView = z.strictObject({
   now: countSchema,
   availability: z.strictObject({ plans: availability, questions: availability, quota: availability }),
   snapshots: z.array(saved).max(SNAPSHOT_SCOPES),
 });
-export type WorkspaceView = z.infer<typeof workspaceView>;
+const questionSource = z.strictObject({
+  project: hashSchema, source: machineLabel, status: z.enum(["missing", "failed", "expired", "empty", "available"]),
+});
+export type QuestionSource = z.infer<typeof questionSource>;
+// A viewer can request coverage and still read a legacy receiver's strict response.
+export const workspaceViewerView = workspaceView.extend({ questionSources: z.array(questionSource).max(SNAPSHOT_SCOPES).optional() });
+export type WorkspaceView = z.infer<typeof workspaceViewerView>;
+
+export function questionSourceKey({ project, source }: Pick<QuestionSource, "project" | "source">): string {
+  return JSON.stringify(["questions", project, source]);
+}
 
 export function snapshotViewKey(row: WorkspaceView["snapshots"][number]) {
   return JSON.stringify(row.kind === "quota"

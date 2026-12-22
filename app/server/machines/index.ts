@@ -82,11 +82,12 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   const approvals = new SnapshotApprovals(store, "send", {
     now, compatibility: peer => sender.workspaceCompatibility(peer.relationship),
     capacity: id => sender.workspaceAtCapacity(id),
+    questionOverflow: generation => feeds.questionOverflow(generation),
     quotaChoices: () => quotaWindows(readers).map(({ pool, window, label }) => ({ pool, window, label })),
   });
   const sender: Sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,
     id => readSummary(data.home, id, now), approvals);
-  const feeds = new SnapshotFeeds({ store, approvals, sender, readers, inbox: new Inbox(data.database, now), now });
+  const feeds: SnapshotFeeds = new SnapshotFeeds({ store, approvals, sender, readers, inbox: new Inbox(data.database, now), now });
   const history = data.history && new HistoryFeed(sender, data.history);
   const unwatchInbox = data.database.watch("inbox", () => { feeds.changed("questions"); });
   const unwatchQuota = data.database.watch("quota", () => {

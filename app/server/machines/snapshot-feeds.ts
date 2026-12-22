@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { windowName } from "../../shared/quota.ts";
 import type { SnapshotScope } from "../../shared/receiver-workspace.ts";
-import { snapshotWindow } from "../../shared/snapshot-consent.ts";
+import { type QuestionOverflow, snapshotWindow } from "../../shared/snapshot-consent.ts";
 import type { Inbox } from "../inbox/index.ts";
 import type { ReaderStore } from "../quota/index.ts";
 import { publishOpenQuestions } from "./open-questions.ts";
@@ -40,11 +40,12 @@ interface Options {
   tick?: () => number;
 }
 
-/** One running operation per source. Only approval IDs and refresh times survive between ticks. */
+/** One running operation per source. Diagnostic state is local and bound to the active approval. */
 export class SnapshotFeeds {
   readonly #options: Options;
   readonly #tick: () => number;
   readonly #due = new Map<string, { feed: SnapshotScope["feed"]; at: number }>();
+  readonly #questionOverflows = new Map<string, QuestionOverflow>();
   #running: Promise<void> | undefined;
   #timer: NodeJS.Timeout | undefined;
   #closed = false;
@@ -69,6 +70,8 @@ export class SnapshotFeeds {
     if (!feed) this.#nextDecision = 0;
   }
 
+  questionOverflow(generation: string) { return this.#questionOverflows.get(generation); }
+
   poll() {
     if (this.#closed) return Promise.resolve();
     return this.#running ??= this.#step().catch(() => undefined).finally(() => { this.#running = undefined; });
@@ -84,12 +87,16 @@ export class SnapshotFeeds {
     const { store, approvals, sender, inbox, readers, now } = this.#options;
     approvals.retireMissingQuota();
     const peer = store.read().peers.find(one => one.role === "send" && !one.revoked);
-    if (!peer) return;
+    if (!peer) {
+      this.#questionOverflows.clear();
+      return;
+    }
     if (this.#relationship !== peer.relationship) {
       this.#relationship = peer.relationship;
       this.#cursor = this.#nextDecision = 0;
       this.#withdrawal = undefined;
       this.#due.clear();
+      this.#questionOverflows.clear();
     }
     const changes = approvals.changesFor(peer.key);
     const active = changes.flatMap(row => {
@@ -98,6 +105,9 @@ export class SnapshotFeeds {
     });
     const ids = new Set(active.map(row => row.id));
     for (const id of this.#due.keys()) if (!ids.has(id)) this.#due.delete(id);
+    for (const generation of this.#questionOverflows.keys()) {
+      if (!active.some(row => row.scope.generation === generation)) this.#questionOverflows.delete(generation);
+    }
     const at = this.#tick();
     const eligible = active.map(row => ({ ...row, due: this.#due.get(row.id)?.at ?? 0 }))
       .filter(row => row.due <= at).sort((left, right) => left.due - right.due);
@@ -128,7 +138,10 @@ export class SnapshotFeeds {
         await sender.publishPlanSummary(scope);
         break;
       case "questions":
-        await publishOpenQuestions(scope, { store, sender, inbox, authority: approvals, now });
+        await publishOpenQuestions(scope, { store, sender, inbox, authority: approvals, now, diagnose: problem => {
+          if (problem) this.#questionOverflows.set(scope.generation, problem);
+          else this.#questionOverflows.delete(scope.generation);
+        } });
         break;
       case "quota":
         if (target.feed === "quota") await publishQuotaWindow({

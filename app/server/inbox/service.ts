@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { CLOSED_BY_PERSON, type EditRequest, hasNoResult, type InboxSection, type Question, type ReadRequest, type Reply, type SendRequest } from "../../shared/inbox.ts";
 import type { Paragraph, PlanSource } from "../../shared/plan.ts";
+import { WORKSPACE_QUESTION_LIMIT } from "../../shared/receiver-workspace.ts";
 import { providerSchema } from "../../shared/values.ts";
 import type { Database } from "../database/index.ts";
 import { addQuestion, addReadPlan, addReply, type HeldQuestion, type HeldReply, questionsIn, readPlansIn, repliesIn, saveQuestion, saveReply } from "./records.ts";
@@ -245,7 +246,8 @@ export class Inbox {
   }
 
   openQuestionsFor(projectId: string): Question[] {
-    return this.#read(sql => questionsIn(sql, "WHERE project = ? AND state = 'open' ORDER BY record ->> '$.askedAt', id", projectId)
+    return this.#read(sql => questionsIn(sql,
+      `WHERE project = ? AND state = 'open' ORDER BY record ->> '$.askedAt', id LIMIT ${String(WORKSPACE_QUESTION_LIMIT + 1)}`, projectId)
       .map(({ question }) => question));
   }
 

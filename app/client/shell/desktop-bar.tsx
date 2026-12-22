@@ -13,7 +13,7 @@ import { PAGE } from "../page/index.ts";
 import { useRunningCount } from "./counts.ts";
 import { PLAN_TAB, usePlanChoices } from "./plan-tab.tsx";
 import { ReceiverCapacity } from "./receiver-capacity.tsx";
-import { questionBadge, sourceAway } from "./receiver-telemetry.ts";
+import { questionBadge } from "./receiver-telemetry.ts";
 import "./desktop-bar.css";
 
 const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/graph", "Graph"], ["/timeline", "Timeline"]] as const satisfies readonly (readonly [Path, string])[];
@@ -198,17 +198,14 @@ function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: str
   const overview = useOverview();
   const now = useActivityNow();
   if (PAGE.isReceiver) {
-    const reports = workspace?.snapshots.filter(row => row.kind === "questions").map(row => {
-      const sources = projects.find(one => one.id === row.project)?.sharing?.sources ?? [];
-      return sourceAway(row, sources) ? { ...row, refresh: "unknown" as const } : row;
-    }) ?? [];
+    const reports = workspace?.snapshots.filter(row => row.kind === "questions") ?? [];
     const scope = overview?.data.projects.filter(({ id }) => project === null || project === id) ?? [];
     const { text, label } = workspace?.availability.questions === "off"
       ? { text: "–", label: "Question sharing is off" }
-      : questionBadge(reports, scope, now);
+      : questionBadge(reports, scope, now, workspace?.questionSources);
     return <Link aria-current={isCurrent ? "page" : undefined} aria-label="Needs you" aria-describedby={summaryId} title={label}
-      className={bare} to={linkTo("/needs-you", { project })}>
-      <Icon className="size-3.5" name="inbox" />Needs you <b className="font-mono text-amber">{text}</b>
+      className={bare + " phone:min-w-11 phone:justify-center"} to={linkTo("/needs-you", { project })}>
+      <Icon className="size-3.5" name="inbox" /><span className="phone:sr-only">Needs you</span><b className="font-mono text-amber">{text}</b>
       <span className="sr-only" id={summaryId}>{label}</span>
     </Link>;
   }

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { SNAPSHOT_SCOPES, type SnapshotScope, snapshotScope } from "../../shared/receiver-workspace.ts";
 import {
-  narrowerAudience, SNAPSHOT_DISCLOSURE, snapshotDestination, type SnapshotOffer, snapshotOffer, type SnapshotOwnerAction, type SnapshotOwnerSettings,
+  narrowerAudience, type QuestionOverflow, SNAPSHOT_DISCLOSURE, snapshotDestination, type SnapshotOffer, snapshotOffer, type SnapshotOwnerAction, type SnapshotOwnerSettings,
   type SnapshotSelection, snapshotSelection, snapshotWithdrawal,
 } from "../../shared/snapshot-consent.ts";
 import { openRegistry } from "../library/index.ts";
@@ -22,6 +22,7 @@ interface Options {
   viewers?: () => Viewers;
   quotaChoices?: (peer: Peer) => QuotaChoices;
   capacity?: (id: string) => boolean;
+  questionOverflow?: (generation: string) => QuestionOverflow | undefined;
 }
 
 class SnapshotCapacity extends Error {}
@@ -83,6 +84,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
   readonly #viewers: () => Viewers;
   readonly #quotaChoices: Options["quotaChoices"];
   readonly #capacity: Options["capacity"];
+  readonly #questionOverflow: Options["questionOverflow"];
 
   constructor(store: MachineStore, side: SnapshotOwnerSettings["side"], options: Options = {}) {
     this.#store = store;
@@ -92,6 +94,7 @@ export class SnapshotApprovals implements SnapshotAuthority {
     this.#viewers = () => (options.viewers?.() ?? []).map(({ id, name }) => ({ id, name }));
     this.#quotaChoices = options.quotaChoices;
     this.#capacity = options.capacity;
+    this.#questionOverflow = options.questionOverflow;
   }
 
   terminalState() {
@@ -128,9 +131,12 @@ export class SnapshotApprovals implements SnapshotAuthority {
         const grant = target.feed === "quota" ? undefined : state.grants.find(grant => grant.id === target.grant);
         const project = this.#side === "send" ? grant?.sender.id : grant?.receiver?.id;
         const atCapacity = this.#capacity && (this.#capacity(row.offer.id) || (row.selection && this.#capacity(row.selection.scope.generation)));
+        const questionOverflow = this.#side === "send" && row.confirmed && usable(state, row) && target.feed === "questions"
+          ? this.#questionOverflow?.(row.confirmed.selection.scope.generation) : undefined;
         return [{ offer: row.offer, peer: peer.label, source: target.feed === "quota" ? `${target.pool} / ${target.window}`
           : names.get(project ?? "") ?? "Project unavailable", selection: row.selection, compatibility,
         ...(!row.retired && atCapacity && { capacity: true as const }),
+        ...(questionOverflow && { questionOverflow }),
         state: row.retired ? (row.retired.pending ? "withdrawal-pending" : "off")
           : row.offer.disclosureVersion !== SNAPSHOT_DISCLOSURE || compatibility === "incompatible" ? "incompatible"
             : row.confirmed ? "active" : row.selection && this.#side === "send" ? "confirmation-required" : "pending" }];

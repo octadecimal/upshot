@@ -5,4 +5,4 @@ export {
   type Connection, type Progress, useActivityNow, useConnection, useDataTime, useDevices, useGeneral, useHasData, useInbox, useIsConnected, useIsDemo, useLastContact, useNow, useOldProjects,
   useHistorySources, useOverview, useProgress, useProject, useProjects, useQuota, useReceiverWorkspace, useRefusal, useServer, useSettingsVersion, useTimelineHistory,
 } from "./store.ts";
-export { useReceiverSummaries } from "./receiver.ts";
+export { questionCountLabel, receiverQuestions, useReceiverQuestions, useReceiverSummaries } from "./receiver.ts";

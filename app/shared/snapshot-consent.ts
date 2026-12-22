@@ -9,6 +9,8 @@ export const SNAPSHOT_VIEWER_LIMIT = 32;
 export const sourceConsentPath = "/api/settings/machines/snapshots";
 export const receiverConsentPath = "/api/receiver-admin/machines/snapshots";
 export const snapshotFeed = z.enum(["plans", "questions", "quota"]);
+const questionOverflow = z.enum(["question-limit", "byte-limit"]);
+export type QuestionOverflow = z.infer<typeof questionOverflow>;
 export const snapshotWindow = z.string().regex(/^[a-zA-Z0-9_.-]{1,48}$/);
 export const snapshotDisclosures = {
   plans: { name: "Saved plans", fields: "Plan and slice keys and states. When Plan details is on, this includes titles, short excerpts, dependencies, readiness, gate presence and merge policy", retention: "Up to 72 hours from the source read" },
@@ -74,6 +76,7 @@ export const snapshotOwnerSettings = z.strictObject({
     state: z.enum(["pending", "confirmation-required", "active", "incompatible", "withdrawal-pending", "off"]),
     compatibility: z.enum(["ready", "incompatible", "unavailable"]),
     capacity: z.literal(true).optional(),
+    questionOverflow: questionOverflow.optional(),
   })),
 });
 export type SnapshotOwnerSettings = z.infer<typeof snapshotOwnerSettings>;

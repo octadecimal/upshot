@@ -2,12 +2,62 @@ import assert from "node:assert/strict";
 
 import { expect, test } from "@playwright/test";
 
+import { receiverDemoWorkspace } from "../../demo/index.ts";
 import { idOf } from "../../demo/project.ts";
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
-import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { QUESTION_COVERAGE, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { BUILD } from "./built-server.ts";
+
+test("the compact receiver header counts authorized questions while activity is away", async ({ page }, { project }) => {
+  const listener = await startServer({ home: createDemoHome("sleep"), folder: BUILD });
+  assert.ok(listener);
+  let state: "open" | "partial-empty" | "complete-empty" = "open";
+  try {
+    await page.setViewportSize({ width: project.name === "phone" ? 390 : 1100, height: 800 });
+    await page.route("**" + WORKSPACE_PATH, async route => {
+      assert.equal(route.request().headers()["accept"], QUESTION_COVERAGE);
+      const workspace = receiverDemoWorkspace("sleep", Date.UTC(2026, 11, 19, 18, 30));
+      const copy = workspace.snapshots.find(row => row.kind === "questions");
+      assert.ok(copy);
+      const questions = state === "open" ? copy.questions : [];
+      const questionSources = [{ project: copy.project, source: copy.source, status: state === "open" ? "available" : "empty" }];
+      if (state !== "complete-empty") questionSources.push({ project: copy.project, source: "Fixture station", status: "missing" });
+      await route.fulfill({ json: { ...workspace, questionSources,
+        snapshots: workspace.snapshots.map(row => row.kind === "questions" ? { ...copy, lastRead: workspace.now, questions } : row) } });
+    });
+    await page.goto(listener.address + "/demo");
+    await expect(page).toHaveURL(listener.address + "/plans");
+    const banner = page.getByRole("banner");
+    const needs = banner.getByRole("link", { name: "Needs you", exact: true });
+    await expect(needs).toHaveAccessibleDescription("At least 1 open in recent reports. Question coverage is incomplete or unknown.");
+    await expect(needs).toContainText("1+");
+    const box = await banner.boundingBox();
+    assert.ok(box);
+    if (project.name === "desktop") expect(box.height).toBeLessThan(50);
+    await banner.getByRole("button", { name: "Project All projects" }).click();
+    await banner.getByRole("link", { name: "Mosaic", exact: true }).click();
+    await expect(needs).toHaveAttribute("href", /\/needs-you\?project=/);
+    await needs.click();
+    await expect(needs).toHaveAttribute("aria-current", "page");
+    const openBox = await banner.boundingBox();
+    assert.ok(openBox);
+    state = "partial-empty";
+    await page.reload();
+    await expect(needs).toHaveAccessibleDescription("Open question total unknown");
+    await expect(needs).toContainText("–");
+    const emptyBox = await banner.boundingBox();
+    assert.ok(emptyBox);
+    expect(openBox.height).toBeLessThanOrEqual(emptyBox.height);
+    state = "complete-empty";
+    await page.reload();
+    await expect(needs).toHaveAccessibleDescription("0 open at last report");
+    await expect(needs).toContainText("0");
+  } finally {
+    await page.close().finally(listener.stop);
+  }
+});
 
 test("Retriever settings keeps viewer access and the Timeline address @smoke", async ({ page }) => {
   const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
@@ -396,7 +446,7 @@ test("the receiver demo clears its verified viewer data on connection loss @smok
   try {
     const reading = page.waitForResponse(response => response.url().endsWith(WORKSPACE_PATH) && response.ok());
     await page.goto(listener.address + "/demo");
-    const workspace = workspaceView.parse(await (await reading).json());
+    const workspace = workspaceViewerView.parse(await (await reading).json());
     expect(workspace.snapshots).toHaveLength(6);
     await expect(page).toHaveURL(listener.address + "/plans");
     await expect(page.getByRole("heading", { name: "Plans", exact: true }).first()).toBeVisible();

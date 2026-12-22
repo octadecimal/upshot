@@ -31,7 +31,7 @@ import { machineSettingsPath } from "../../shared/machines.ts";
 import { DETAIL_SETTINGS_PATH, PLAN_DETAIL_PATH, detailCopy, detailIndex } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
 import { receiverSessionPath, receiverSignIn, receiverTicket, receiverTicketPath } from "../../shared/receiver-admin.ts";
-import { type SnapshotPublication, type SnapshotScope, WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { QUESTION_COVERAGE, type SnapshotPublication, type SnapshotScope, WORKSPACE_PATH, workspaceViewerView, workspaceView } from "../../shared/receiver-workspace.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { type Section, streamEventSchema } from "../../shared/sections.ts";
 import { receiverConsentPath, SNAPSHOT_DISCLOSURE, type SnapshotOwnerAction, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
@@ -314,7 +314,16 @@ test("a private receiver keeps viewer, sender and command access separate and me
   }
   const token = tokens[2];
   assert.ok(token);
-  const workspace = (viewer: string) => site.device.inject({ url: WORKSPACE_PATH, headers: { ...headers, authorization: "Bearer " + viewer } });
+  const workspace = (viewer: string, accept = "application/json") => site.device.inject({
+    url: WORKSPACE_PATH, headers: { ...headers, authorization: "Bearer " + viewer, accept },
+  });
+  const questionSources = async (viewer: string) => {
+    const response = await workspace(viewer, QUESTION_COVERAGE);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers.vary, "Accept");
+    assert.equal(response.headers["cache-control"], "no-store");
+    return workspaceViewerView.parse(response.json()).questionSources;
+  };
   assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 200);
   assert.equal((await site.device.inject({ url: WORKSPACE_PATH, headers })).statusCode, 401);
   for (const viewer of tokens) {
@@ -325,6 +334,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.deepEqual(snapshots, []);
     assert.deepEqual(availability, { plans: "off", questions: "off", quota: "off" });
   }
+  assert.deepEqual(await questionSources(token), []);
   for (const path of ["/api/plan-text", "/api/command/receiver", "/api/devices/access", "/api/settings/general", "/api/inbox"]) {
     assert.equal(site.device.hasRoute({ method: "GET", url: path }), false);
     assert.equal(site.device.hasRoute({ method: "POST", url: path }), false);
@@ -1042,10 +1052,11 @@ test("a private receiver keeps viewer, sender and command access separate and me
       const store = entry.store;
       const approvals = new SnapshotApprovals(store, "send", { now,
         compatibility: peer => sender.workspaceCompatibility(peer.relationship),
+        questionOverflow: generation => feeds.questionOverflow(generation),
         quotaChoices: () => quotaWindows(readers).map(({ pool, window, label }) => ({ pool, window, label })) });
       const sender: Sender = new Sender(store, entry.key, (...args) => offline ? Promise.reject(new Error("Offline fixture")) : entry.transport(...args),
         now, undefined, undefined, id => entry === desktopGrant ? retained(planTree) : readSummary(store.home, id, now), approvals);
-      let feeds = new SnapshotFeeds({ store, approvals, sender, inbox, readers, now, tick });
+      let feeds: SnapshotFeeds = new SnapshotFeeds({ store, approvals, sender, inbox, readers, now, tick });
       const unwatch = db.watch("quota", () => { approvals.retireMissingQuota(); });
       const unwatchInbox = db.watch("inbox", () => { feeds.changed("questions"); });
       t.after(async () => { await feeds.close(); await sender.close(); unwatch(); unwatchInbox(); db.close(); });
@@ -1135,12 +1146,30 @@ test("a private receiver keeps viewer, sender and command access separate and me
     assert.equal((await copies(desktopToken)).find(row => row.kind === "questions")?.questions[0]?.text, question.text);
     assert.deepEqual((await copies(token)).map(row => row.kind), ["questions"]);
     assert.deepEqual(await copies(laptopToken), []);
+    const visibleQuestion = (await copies(token)).find(row => row.kind === "questions");
+    assert.ok(visibleQuestion);
+    assert.deepEqual(await questionSources(token), [{ project: visibleQuestion.project, source: "Desktop", status: "available" }]);
+    assert.deepEqual(await questionSources(laptopToken), []);
+    const extras = Array.from({ length: 32 }, (_, index) => first.inbox.ask(session, {
+      projectId: grant.sender.id, text: `Synthetic overflow question ${String(index)}`, detail: null, options: [],
+      allowText: true, plan: null, sliceRef: null, answerIn: "dashboard",
+    }));
+    const overflow = () => first.approvals.settings().records.find(row => row.offer.id === questionId)?.questionOverflow;
+    await cycle(9);
+    assert.equal(overflow(), "question-limit");
+    assert.deepEqual((await copies(token)).find(row => row.kind === "questions"), { ...visibleQuestion, refresh: "unknown" });
+    for (const extra of extras) first.inbox.dismiss(extra.id);
+    await cycle(9);
+    assert.equal(overflow(), undefined);
+    assert.deepEqual(await questionSources(token), [{ project: visibleQuestion.project, source: "Desktop", status: "available" }]);
     const stream = await readStream(site, token);
     try {
       await selectOffer("questions", "Desktop", [desktopViewer.id], undefined,
         (await adminOwner.settings()).records.find(row => row.offer.id === questionId)?.selection?.scope.generation);
       await t.waitFor(() => assert.match(stream.wire.join(""), /"event":"workspace","visible":\[\]/));
       assert.deepEqual(await copies(token), []);
+      assert.deepEqual(await questionSources(token), []);
+      assert.deepEqual(await questionSources(desktopToken), [{ project: visibleQuestion.project, source: "Desktop", status: "missing" }]);
       assert.deepEqual((await copies(desktopToken)).map(row => row.kind).sort(), ["plans", "questions", "quota"]);
     } finally { stream.close(); await stream.ended; }
     const secondId = await selectOffer("quota", "Laptop", [desktopViewer.id], allowance, generation);

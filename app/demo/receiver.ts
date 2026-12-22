@@ -1,5 +1,5 @@
 import { overviewOf, type AvailableProject, type Task } from "../shared/project.ts";
-import { currentSnapshots, snapshotDeadline, workspaceView, type SavedSnapshot, type SuccessfulSnapshot } from "../shared/receiver-workspace.ts";
+import { currentSnapshots, snapshotDeadline, workspaceViewerView, type SavedSnapshot, type SuccessfulSnapshot, type WorkspaceView } from "../shared/receiver-workspace.ts";
 import { isRunning } from "../shared/timeline/index.ts";
 import { currentHistory, HISTORY_AGE, type HistoryCopy, type HistoryEvidence, type HistorySourceStatus, packHistory } from "../shared/timeline-history.ts";
 import type { Demo } from "./index.ts";
@@ -137,8 +137,17 @@ function task(sliceRef: string | null, role: Task["role"], machine: string, minu
   };
 }
 
-export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number) {
-  if (scenario.startsWith("restore-")) return workspaceView.parse({ now, snapshots: [], availability: { questions: "unknown", plans: "unknown", quota: "unknown" } });
+export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number, details = false) {
+  const view = (snapshots: SavedSnapshot[], availability: WorkspaceView["availability"]) => {
+    const unexpired = currentSnapshots(snapshots, now);
+    const questionSources = details ? snapshots.flatMap(row => row.kind === "questions" ? [{
+      project: row.project, source: row.source,
+      status: row.expiresAt <= now ? "expired"
+        : row.questions.some(question => question.deadline === null || question.deadline > now) ? "available" : "empty",
+    }] : []) : undefined;
+    return workspaceViewerView.parse({ now, snapshots: unexpired, availability, ...(details && { questionSources }) });
+  };
+  if (scenario.startsWith("restore-")) return workspaceViewerView.parse({ now, snapshots: [], availability: { questions: "unknown", plans: "unknown", quota: "unknown" } });
   if (scenario === "phone") {
     const questions = phoneStudyQuestions(now);
     const snapshots = [
@@ -154,9 +163,9 @@ export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number) {
         expiresAt: snapshotDeadline({ kind: "questions", questions, readAt: now }, now, now),
       };
     });
-    return workspaceView.parse({ now, snapshots, availability: { questions: "last-known", plans: "unknown", quota: "unknown" } });
+    return view(snapshots, { questions: "last-known", plans: "unknown", quota: "unknown" });
   }
-  if (scenario === "off") return workspaceView.parse({ now, availability: { plans: "off", questions: "off", quota: "off" }, snapshots: [] });
+  if (scenario === "off") return view([], { plans: "off", questions: "off", quota: "off" });
   const live = scenario === "live" || scenario === "lost";
   const desktop = live ? NOW : NOW - 19 * MINUTE;
   const laptop = live ? NOW : NOW - 43 * MINUTE;
@@ -175,7 +184,7 @@ export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number) {
   const questions = scenario === "sleep-empty" ? [] : [{
     id: idOf(0xb3), text: "Keep the last-used palette for this project?", deadline: NOW + HOUR,
   }];
-  const snapshots = currentSnapshots([
+  const snapshots: SavedSnapshot[] = [
     plan(ATLAS, "offline-maps", 3, 2, 7, desktop, "Desktop"),
     plan(MOSAIC, "color-tools", 2, 1, 5, laptop, "Laptop"),
     { kind: "questions", project: MOSAIC, source: "Laptop", questions, ...timestamps({ kind: "questions", questions, readAt: questionRead }) },
@@ -185,7 +194,7 @@ export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number) {
       return { kind: "quota", pool: idOf(0xb4 + index), window: "weekly", source: "Desktop", reading,
         ...timestamps({ kind: "quota", reading, readAt }) };
     }),
-  ], now);
-  const availability = (kind: SavedSnapshot["kind"]) => snapshots.some(row => row.kind === kind) ? "last-known" : "unknown";
-  return workspaceView.parse({ now, snapshots, availability: { plans: availability("plans"), questions: availability("questions"), quota: availability("quota") } });
+  ];
+  const availability = (kind: SavedSnapshot["kind"]) => snapshots.some(row => row.kind === kind && row.expiresAt > now) ? "last-known" : "unknown";
+  return view(snapshots, { plans: availability("plans"), questions: availability("questions"), quota: availability("quota") });
 }
