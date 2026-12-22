@@ -22,6 +22,12 @@ type Saved = z.infer<typeof saved>;
 type Ports = z.infer<typeof ports>;
 type Rule = z.infer<typeof rule>;
 const targetOf = (port: number) => `http://127.0.0.1:${String(port)}`;
+export const ACCESS_REFRESH_MS = 15_000;
+const CHECK_MS = 6000;
+const RETRY_DELAY_MS = 2500;
+const RETENTION_MS = 15_000;
+const timeoutMessage = "Private access verification timed out. Check Tailscale and the Serve rule.";
+const keyExpiredMessage = "The Tailscale node key expired. Reauthenticate and recheck the Serve rule.";
 
 export const accessRequest = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("preview"), owner: machine.shape.owner, acknowledged: z.literal(true) }),
@@ -42,7 +48,20 @@ export function loadReceiver(folder: PrivateFolder, requested: Ports): Saved {
   return config;
 }
 
-interface AccessContext { run: string; identity: Identity; paired: Pairing; disconnect: () => void }
+interface AccessContext {
+  run: string;
+  identity: Identity;
+  paired: Pairing;
+  suspend: () => void;
+  resume: () => void;
+  disconnect: () => void;
+}
+
+function deadline(ms: number) {
+  const wall = Date.now() + ms;
+  const tick = performance.now() + ms;
+  return () => Date.now() >= wall || performance.now() >= tick;
+}
 
 export class ExternalAccess {
   readonly #folder: PrivateFolder;
@@ -51,10 +70,12 @@ export class ExternalAccess {
   readonly #path = new PathCheck();
   #saved: Saved;
   #bound: Rule | null = null;
-  #online = false;
+  #verified: { expired: () => boolean; keyExpiry: string | null } | null = null;
   #problem: string | null = null;
   #expiry: string | null = null;
   #checking: AbortController | null = null;
+  #retry: NodeJS.Timeout | undefined;
+  #discard: NodeJS.Timeout | undefined;
 
   constructor(folder: PrivateFolder, config: Saved, context: AccessContext, home: string, network?: Network) {
     this.#folder = folder;
@@ -73,8 +94,15 @@ export class ExternalAccess {
 
   get owner(): string { return this.#bound?.owner ?? ""; }
   get origin(): string { return this.#bound ? this.#network.originOf(this.#bound.dns) : "https://receiver-disabled.invalid"; }
-  ready = (): boolean => this.#online;
+  ready = (): boolean => this.#verified !== null && this.#verificationProblem() === null;
   observe = this.#path.observe;
+
+  #verificationProblem(): string | null {
+    if (!this.#verified) return null;
+    const { keyExpiry, expired } = this.#verified;
+    if (keyExpiry !== null && Date.parse(keyExpiry) <= Date.now()) return keyExpiredMessage;
+    return expired() ? "Private access verification is out of date." : null;
+  }
 
   get status(): z.infer<typeof accessStatus> {
     const access = this.#saved.access;
@@ -83,7 +111,7 @@ export class ExternalAccess {
       enabled: access.kind === "enabled", address: this.ready() ? this.origin : null,
       change: access.kind === "preview" ? command(access.rule) : null,
       cleanup: recorded ? `Check ${recorded.dns}:8443 → ${recorded.target} for any outstanding operator cleanup.` : null,
-      problem: this.#problem, keyExpiry: this.#expiry,
+      problem: this.#verificationProblem() ?? this.#problem, keyExpiry: this.#expiry,
     };
   }
 
@@ -114,44 +142,84 @@ export class ExternalAccess {
     } else if (request.action === "confirm") {
       if (current.kind !== "preview") throw new Error("Preview the private Serve rule before confirming.");
       await this.#check(async signal => {
-        await this.#verify(current.rule, signal);
+        const keyExpiry = await this.#verify(current.rule, signal);
         signal.throwIfAborted();
         this.persist({ kind: "enabled", rule: current.rule });
-        this.#online = true;
+        this.#verified = { expired: deadline(ACCESS_REFRESH_MS + CHECK_MS), keyExpiry };
       });
+    } else {
+      void this.recheck();
     }
     return this.status;
   }
 
   async recheck(): Promise<void> {
+    const problem = this.#verificationProblem();
+    if (problem !== null) {
+      this.#problem = problem;
+      this.disconnect();
+    }
     const current = this.#saved.access;
-    if (current.kind !== "enabled" || this.#checking) return;
+    if (current.kind !== "enabled" || this.#checking || this.#discard !== undefined) return;
+    await this.#recheck(current.rule);
+  }
+
+  async #recheck(rule: Rule, retentionExpired?: () => boolean): Promise<void> {
     await this.#check(async signal => {
-      await this.#verify(current.rule, signal);
+      const keyExpiry = await this.#verify(rule, signal);
       signal.throwIfAborted();
-      this.#online = true;
-    });
+      if (retentionExpired) {
+        if (retentionExpired()) throw new Error(timeoutMessage);
+        this.#context.resume();
+        if (retentionExpired()) throw new Error(timeoutMessage);
+      }
+      this.#clearRetry();
+      this.#verified = { expired: deadline(ACCESS_REFRESH_MS + CHECK_MS), keyExpiry };
+    }, retentionExpired === undefined);
+  }
+
+  #suspend(rule: Rule): void {
+    this.#verified = null;
+    const expired = deadline(RETENTION_MS);
+    this.#discard = setTimeout(() => { this.disconnect(); }, RETENTION_MS).unref();
+    this.#retry = setTimeout(() => {
+      this.#retry = undefined;
+      if (expired()) this.disconnect();
+      else void this.#recheck(rule, expired);
+    }, RETRY_DELAY_MS).unref();
+    this.#context.paired.disconnect();
+    this.#context.suspend();
+  }
+
+  #clearRetry(): void {
+    clearTimeout(this.#retry);
+    clearTimeout(this.#discard);
+    this.#retry = this.#discard = undefined;
   }
 
   disconnect(): void {
+    this.#clearRetry();
     this.#checking?.abort();
     this.#bound = null;
-    this.#online = false;
+    this.#verified = null;
     this.#context.paired.disconnect();
     this.#context.disconnect();
   }
 
-  async #inspect(signal: AbortSignal) {
-    const observed = await inspect(this.#network, signal, this.#saved);
-    this.#expiry = observed.keyExpiry;
-    if (observed.keyExpired) throw new Error("The Tailscale node key expired. Reauthenticate and recheck the Serve rule.");
-    return observed;
+  #inspect(signal: AbortSignal, expected?: Rule) {
+    return inspect(this.#network, signal, this.#saved, observed => {
+      this.#expiry = observed.keyExpiry;
+      if (observed.keyExpired) throw new Error(keyExpiredMessage);
+      if (expected && (observed.dns !== expected.dns || observed.owner !== expected.owner)) {
+        throw new Error("The verified Tailscale owner, HTTPS name or Serve target changed.");
+      }
+    });
   }
 
-  async #verify(expected: Rule, signal: AbortSignal): Promise<void> {
-    const observed = await this.#inspect(signal);
+  async #verify(expected: Rule, signal: AbortSignal): Promise<string | null> {
+    const observed = await this.#inspect(signal, expected);
     signal.throwIfAborted();
-    if (observed.dns !== expected.dns || observed.owner !== expected.owner || observed.target !== expected.target) {
+    if (observed.target !== expected.target) {
       throw new Error("The verified Tailscale owner, HTTPS name or Serve target changed.");
     }
     this.#bound = expected;
@@ -159,21 +227,34 @@ export class ExternalAccess {
     const problem = await this.#path.check(this.#network.probe, this.origin, expected.owner, identity, run, signal);
     signal.throwIfAborted();
     if (problem) throw new Error("The private Serve self-probe failed. Check reachability and the proxy configuration.");
+    if (observed.keyExpiry && Date.parse(observed.keyExpiry) <= Date.now()) throw new Error(keyExpiredMessage);
+    return observed.keyExpiry;
   }
 
-  async #check(work: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  async #check(work: (signal: AbortSignal) => Promise<void>, retry = false): Promise<void> {
     if (this.#checking) throw new Error("A receiver access check is in progress.");
     const controller = new AbortController();
     this.#checking = controller;
+    const timeout = AbortSignal.timeout(CHECK_MS);
+    const signal = AbortSignal.any([controller.signal, timeout]);
+    const cancelled = Promise.withResolvers<never>();
+    const cancel = () => { cancelled.reject(signal.reason); };
+    signal.addEventListener("abort", cancel, { once: true });
     try {
-      await work(AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]));
+      signal.throwIfAborted();
+      await Promise.race([work(signal), cancelled.promise]);
       this.#problem = null;
     } catch (error) {
       if (!controller.signal.aborted) {
-        this.#problem = error instanceof Error && !(error instanceof z.ZodError) && error.constructor === Error ? error.message : reason(error);
-        this.disconnect();
+        if (timeout.aborted) this.#problem = timeoutMessage;
+        else this.#problem = error instanceof Error && error.constructor === Error ? error.message : reason(error);
+        const access = this.#saved.access;
+        if (timeout.aborted && retry && access.kind === "enabled" && this.#verified
+          && (this.#verified.keyExpiry === null || Date.parse(this.#verified.keyExpiry) > Date.now())) this.#suspend(access.rule);
+        else this.disconnect();
       }
     } finally {
+      signal.removeEventListener("abort", cancel);
       this.#checking = null;
     }
   }

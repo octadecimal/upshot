@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for shared Dashboard views and recorded work in the Dashboard Timeline,
+Last changed: December 22, 2026 (UTC), for receiver access revalidation,
+shared Dashboard views and recorded work in the Dashboard Timeline,
 local Timeline history publication,
 the desktop live Timeline, private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
@@ -612,7 +613,12 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   and source status, and viewer names and contact times. It keeps no admin
   credentials or settings in browser storage, and sends no command key to the
   browser. This page does not share a session with the PC dashboard or paired
-  viewers. The receiver core does no checkout, plan text, inbox, quota or T3 reads.
+  viewers. Each refresh or viewer projection reads current sharing state for
+  that operation. A timeout blocks access and closes browser streams. The
+  receiver can keep unexpired copies in memory during one verification retry
+  within 15 seconds. It checks access and current approvals before serving
+  again. A failed retry or any verified change of trust discards the copies.
+  The receiver core does no checkout, plan text, inbox, quota or T3 reads.
 
 - **Private receiver shortcuts.** The optional operator-managed HTTPS
   listener sees the alias, source address and request needed to issue a

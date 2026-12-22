@@ -83,6 +83,7 @@ export class Receiver {
   readonly #workspace: ReceiverWorkspace;
   readonly #history: ReceiverHistory;
   readonly #snapshotOwners: SnapshotApprovals | undefined;
+  readonly #snapshotAuthority: SnapshotAuthority | undefined;
   readonly #workspacePeers = new Set<string>();
   #epoch = 0;
 
@@ -95,7 +96,8 @@ export class Receiver {
     this.#tick = tick;
     this.summaries = new PlanSummaries(store, now, tick);
     this.#snapshotOwners = snapshotOwners;
-    this.#workspace = new ReceiverWorkspace(now, tick, authority ?? snapshotOwners);
+    this.#snapshotAuthority = authority;
+    this.#workspace = new ReceiverWorkspace(now, tick);
     this.#history = new ReceiverHistory(now, tick);
   }
 
@@ -104,21 +106,38 @@ export class Receiver {
   }
 
   disconnect(): void {
-    this.#epoch++;
-    this.#invite = null;
-    this.#sessions.clear();
+    this.suspend();
     this.#latest.clear();
     this.#reportSeen.clear();
     this.#readSeen.clear();
     this.#seen.clear();
+    this.#paused.clear();
+    this.#upgrade.clear();
     this.summaries.clear();
     this.#workspace.clear();
     this.#history.clear();
     this.#workspacePeers.clear();
   }
 
+  suspend(): void {
+    this.#epoch++;
+    this.#invite = null;
+    this.#sessions.clear();
+  }
+
   workspace(viewer: string | undefined) {
-    return this.#workspace.view(viewer, this.#snapshotSource(this.#store.read()));
+    const state = this.#store.read();
+    return this.#workspace.view(viewer, this.#snapshotSource(state), this.#workspaceAuthority(state));
+  }
+
+  workspaces(viewers: readonly string[]) {
+    if (!viewers.length) return new Map<string, ReturnType<ReceiverWorkspace["view"]>>();
+    const state = this.#store.read();
+    return this.#workspace.views(viewers, this.#snapshotSource(state), this.#workspaceAuthority(state));
+  }
+
+  #workspaceAuthority(state: State) {
+    return this.#snapshotAuthority ?? this.#snapshotOwners?.forState(state);
   }
 
   history(details = false) {
@@ -313,7 +332,7 @@ export class Receiver {
     if (!peer) return { status: "revoked" };
     if (message.action === "timeline-history") {
       if (channel.version !== HISTORY_CHANNEL_VERSION) return { status: "update-required" };
-      this.#workspace.prune(this.#snapshotSource(state));
+      this.#workspace.prune(this.#snapshotSource(state), this.#workspaceAuthority(state));
       return { status: this.#history.accept(state, peer.key, relationship, message, this.#workspace.occupied(state).size) };
     }
     if (message.action === "workspace-decisions") {
@@ -336,16 +355,18 @@ export class Receiver {
           }
         });
         if (newer.length) this.#history.prune(this.#store.read());
+        else this.#history.prune(state);
+      } else {
+        this.#history.prune(state);
       }
       this.#workspacePeers.add(relationship);
-      this.#history.prune(state);
       return { status: "workspace-decisions", decisions: message.decisions.map(decision =>
         approvals.receiveDecision(peer.key, decision, this.#history.size, channel.version === HISTORY_CHANNEL_VERSION)) };
     }
     if (message.scope.relationship !== relationship) throw new Refused("Machine feed refused.");
     this.#seen.set(peer.key, this.#now());
     this.#history.prune(state);
-    const status = this.#workspace.accept(peer.key, message, this.#snapshotSource(state), this.#history.size, state);
+    const status = this.#workspace.accept(peer.key, message, this.#snapshotSource(state), this.#history.size, state, this.#workspaceAuthority(state));
     return { status: channel.version !== HISTORY_CHANNEL_VERSION && status === "workspace-capacity" ? "workspace-denied" : status };
   }
 
@@ -491,22 +512,29 @@ export class Receiver {
   }
 
   /** Local grants only. Called as part of live refresh and also before exposing the latest report. */
-  refresh(): void {
+  refresh(): State {
     const saved = this.#store.read();
-    const relationships = new Set(saved.peers.filter(peer => peer.role === "receive" && !peer.revoked).map(peer => peer.relationship));
-    for (const relationship of this.#workspacePeers) if (!relationships.has(relationship)) this.#workspacePeers.delete(relationship);
-    this.summaries.prune(saved);
-    this.#workspace.prune(this.#snapshotSource(saved));
-    this.#history.prune(saved);
-    if (!saved.correlations.length && !saved.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
+    const hasGrants = saved.correlations.length > 0 || saved.peers.some(peer => peer.role === "receive" && !peer.revoked);
+    if (hasGrants) this.#refreshGrants();
+    else {
       this.#latest.clear();
       this.#seen.clear();
       this.#reportSeen.clear();
       this.#readSeen.clear();
       this.#paused.clear();
       this.#upgrade.clear();
-      return;
     }
+    const state = hasGrants ? this.#store.read() : saved;
+    const relationships = new Set(state.peers.filter(peer => peer.role === "receive" && !peer.revoked).map(peer => peer.relationship));
+    for (const relationship of this.#workspacePeers) if (!relationships.has(relationship)) this.#workspacePeers.delete(relationship);
+    this.summaries.prune(state);
+    this.#workspace.prune(this.#snapshotSource(state), this.#workspaceAuthority(state));
+    this.#history.prune(state);
+    this.latest(false);
+    return state;
+  }
+
+  #refreshGrants(): void {
     this.#store.change(state => {
       const checked = new Map<string, ProjectHealth>();
       const current = (selection: Selection) => {
@@ -519,8 +547,8 @@ export class Receiver {
       state.correlations = state.correlations.filter(one => current(one.project) !== "changed");
       const active = new Set<string>();
       for (const grant of state.grants) {
-        if (grant.revoked || !grant.receiver || !state.peers.some(peer => peer.key === grant.peer && peer.role === "receive")) continue;
-        const health = current(grant.receiver);
+        if (grant.revoked || !grant.receiver || !state.peers.some(peer => peer.key === grant.peer && peer.role === "receive" && !peer.revoked)) continue;
+        const health = state.receiverProjects ? this.#projectHealth(state, grant.receiver, peerId(grant.peer)) : current(grant.receiver);
         if (health === "unavailable") this.#paused.add(grant.id);
         else this.#paused.delete(grant.id);
         if (health === "changed") revokeGrant(grant, true);
@@ -547,9 +575,7 @@ export class Receiver {
     return [...this.#latest.values()];
   }
 
-  expected(project: string, refresh = true): readonly ExpectedSource[] {
-    if (refresh) this.refresh();
-    const { peers, grants, receiverProjects } = this.#store.read();
+  expected(project: string, { peers, grants, receiverProjects }: State = this.refresh()): readonly ExpectedSource[] {
     const explicit = receiverProjects?.find(one => one.id === project);
     let fingerprint: string | null = null;
     if (receiverProjects) fingerprint = explicit?.fingerprint ?? null;
@@ -578,13 +604,15 @@ export class Receiver {
     return [...listed, ...missing];
   }
 
-  activity(project: string, refresh = true) {
-    const state = this.#store.read();
+  activity(project: string, state = this.refresh()) {
     if (!state.receiverProjects && !state.peers.some(peer => peer.role === "receive" && !peer.revoked)) {
       return { localName: state.label ?? "This PC", sources: [], reports: [], key: undefined };
     }
-    const reports = this.latest(refresh).filter(row => row.target.id === project);
-    const sources = this.expected(project, false);
+    const latest = this.latest(false);
+    const sources = this.expected(project, state);
+    const active = new Set(sources.map(row => row.grant));
+    const reports = latest.filter(row => row.target.id === project && active.has(row.grant)
+      && state.grants.some(grant => grant.id === row.grant && sameProject(grant.receiver, row.target)));
     const key = state.correlations.find(row => row.project.id === project)?.key;
     return {
       localName: state.label ?? "This PC", sources, reports,

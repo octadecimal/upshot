@@ -31,6 +31,14 @@ export type LocalSummary = (project: string) => SummarySnapshot;
 export type HistoryPublishStatus = "accepted" | "unchanged" | "capacity" | "disabled" | "unavailable" | "denied";
 const HISTORY_REFRESH = 60_000;
 const DEADLINE = 10_000;
+const GRANT_CONCURRENCY = 3;
+
+async function eachGrant(grants: readonly Grant[], run: (grant: Grant) => Promise<void>) {
+  const queue = grants.values();
+  await Promise.all(Array.from({ length: Math.min(grants.length, GRANT_CONCURRENCY) }, async () => {
+    for (const grant of queue) await run(grant);
+  }));
+}
 
 export class PairingBusy extends Error {
   constructor() { super("A machine pairing is already in progress."); }
@@ -499,12 +507,12 @@ export class Sender {
     const grants = state.grants.filter(one => one.peer === peer?.key && !one.revoked && one.summaryPermission);
     for (const id of this.#summaryStatus.keys()) if (!grants.some(one => one.id === id)) this.#summaryStatus.delete(id);
     if (!peer) return;
-    await Promise.all(grants.filter(grant => !grant.summaryWithdrawalAcknowledged).map(grant => {
+    await eachGrant(grants.filter(grant => !grant.summaryWithdrawalAcknowledged), async grant => {
       const read = this.#withSummary(grant.id, () => this.#sendSummary(peer, grant))
         .finally(() => { this.#shortReads.delete(grant.id); });
       this.#shortReads.set(grant.id, read);
-      return read;
-    }));
+      await read;
+    });
   }
 
   async #sendSummary(peer: Peer, grant: Grant): Promise<SummaryRead | undefined> {
@@ -676,23 +684,32 @@ export class Sender {
         }
         if (answer.status !== "paired" || answer.relationship !== peer.relationship) throw new Error("The receiver did not confirm the pinned relationship.");
         const eligible = grants.filter(grant => grant.peer === peer.key && (!grant.revoked || grant.notify || grant.acknowledge));
-        // Sequential checks bound the number of connections, including when a PC has just come back.
-        for (const grant of eligible) {
+        const trust = new AbortController();
+        const canPoll = () => !trust.signal.aborted && !this.#stop.signal.aborted;
+        await eachGrant(eligible, async grant => {
+          if (!canPoll()) return;
           try {
             const answer = await this.#forGrant(peer, grant, () => grant.revoked
               ? { action: grant.notify ? "revoke" : "ack" }
               : { action: "offer", project: grant.sender, consentVersion: grant.consentVersion });
             const key = this.#keys.get(grant.id);
-            if (this.#report && answer?.status === "approved" && key && grant.consentVersion === REPORT_CONSENT) {
+            if (canPoll() && this.#report && answer?.status === "approved" && key && grant.consentVersion === REPORT_CONSENT) {
               const report = this.#report(grant.sender.id, grant.id, Buffer.from(key, "base64url"));
               await this.sendReport(grant.id, report);
             }
           } catch (error) {
-            if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+            if (error instanceof PeerProofRefused) {
+              trust.abort();
+              this.#lostTrust(peer);
+              for (const other of eligible) {
+                this.#work.get(other.id)?.abort();
+                this.#keys.delete(other.id);
+              }
+            }
             this.#keys.delete(grant.id);
             success = false;
           }
-        }
+        });
       } catch (error) {
         const id = peerId(peer.key);
         const previous = this.#contacts.get(id);
@@ -795,7 +812,9 @@ export class Sender {
     onDispatch?.();
     const readable = await this.#transport(peer.origin, workspace ? paths.workspaceExchange : summary ? paths.summaryExchange : paths.exchange, sealed, signal, ready);
     signal.throwIfAborted();
-    return response.parse(await channel.open("response", envelope.parse(readable)));
+    const answer = response.parse(await channel.open("response", envelope.parse(readable)));
+    signal.throwIfAborted();
+    return answer;
   }
 }
 

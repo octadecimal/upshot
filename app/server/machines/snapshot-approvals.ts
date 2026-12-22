@@ -364,7 +364,8 @@ export class SnapshotApprovals implements SnapshotAuthority {
     }
   }
 
-  #approval(state: State, row: SnapshotRecord, approval: ConfirmedSnapshot | null, retained = false): SnapshotApproval | undefined {
+  #approval(state: State, row: SnapshotRecord, approval: ConfirmedSnapshot | null, retained = false,
+    eligible: ReadonlySet<string> | undefined = this.#eligibleViewers()): SnapshotApproval | undefined {
     const peer = livePeer(state, row);
     if (!approval || peer?.role !== this.#side || this.#compatibility(peer) === "incompatible"
       || !usable(state, row) || !liveBinding(state, row, approval.selection.scope)) return;
@@ -374,7 +375,6 @@ export class SnapshotApprovals implements SnapshotAuthority {
       const grant = state.grants.find(grant => grant.id === scope.grant);
       if (!grant || checkProject(this.#store.home, grant.sender) !== "current") return;
     }
-    const eligible = this.#side === "receive" ? new Set(this.#viewers().map(viewer => viewer.id)) : undefined;
     const audience = viewers.filter(viewer => (!eligible || eligible.has(viewer.id))
       && (!retained || row.selection?.viewers.some(one => one.id === viewer.id)));
     return { scope, viewers: new Set(audience.map(viewer => viewer.id)), readAfter: approval.readAfter };
@@ -383,22 +383,38 @@ export class SnapshotApprovals implements SnapshotAuthority {
   lookup(peer: string, scope: SnapshotScope) { return this.#lookup(peer, scope, false); }
   retained(peer: string, scope: SnapshotScope) { return this.#lookup(peer, scope, true); }
 
-  #lookup(peer: string, input: SnapshotScope, retained: boolean) {
+  #eligibleViewers() {
+    return this.#side === "receive" ? new Set(this.#viewers().map(viewer => viewer.id)) : undefined;
+  }
+
+  /** Used only inside one synchronous receiver operation, before any further state changes. */
+  forState(state: State): SnapshotAuthority {
+    const eligible = this.#eligibleViewers();
+    return {
+      lookup: (peer, scope) => this.#lookup(peer, scope, false, state, eligible),
+      retained: (peer, scope) => this.#lookup(peer, scope, true, state, eligible),
+      forViewer: viewer => this.#forViewer(viewer, state, eligible),
+    };
+  }
+
+  #lookup(peer: string, input: SnapshotScope, retained: boolean, state = this.#store.read(), eligible = this.#eligibleViewers()) {
     const scope = snapshotScope.parse(input);
-    const state = this.#store.read();
     for (const row of rows(state)) {
       if (row.peer !== peer) continue;
       const approvals = retained ? row.retained : [row.confirmed];
       const approval = approvals.find(approval => exact(approval?.selection.scope, scope));
-      if (approval) return this.#approval(state, row, approval, retained);
+      if (approval) return this.#approval(state, row, approval, retained, eligible);
     }
     return undefined;
   }
 
   forViewer(viewer: string) {
-    const state = this.#store.read();
+    return this.#forViewer(viewer, this.#store.read(), this.#eligibleViewers());
+  }
+
+  #forViewer(viewer: string, state: State, eligible: ReadonlySet<string> | undefined) {
     return rows(state).flatMap(row => {
-      const approval = this.#approval(state, row, row.confirmed);
+      const approval = this.#approval(state, row, row.confirmed, false, eligible);
       return approval?.viewers.has(viewer) ? [{ peer: row.peer, scope: approval.scope }] : [];
     });
   }

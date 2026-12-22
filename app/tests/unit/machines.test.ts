@@ -740,6 +740,48 @@ test("a legacy listener's sign-in response marks only summary negotiation as upd
   assert.equal(await sender.sendReport(grant, payload(grant)), true);
 });
 
+test("a slow activity grant leaves room for unrelated grants with bounded concurrency", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const first = await fixture.approve("Slow");
+  const rest = [];
+  for (const name of ["Grove", "Cedar", "Maple", "Ash"]) {
+    const url = "https://code.example.test/Fixture/" + name;
+    rest.push(await fixture.approve(name, url, url));
+  }
+  const blocked = Promise.withResolvers<undefined>();
+  const reached = Promise.withResolvers<undefined>();
+  let concurrent = 0;
+  let peak = 0;
+  const contacted = new Set<string>();
+  const sender = new Sender(fixture.b, fixture.senderKey, async (address, path, input, signal) => {
+    const scope = path === paths.hello ? opening.parse(input).hello.scope : undefined;
+    if (scope?.kind !== "grant") return fixture.transport(address, path, input, signal);
+    peak = Math.max(peak, ++concurrent);
+    try {
+      if (scope.id === first.grant) await blocked.promise;
+      else {
+        contacted.add(scope.id);
+        if (contacted.size === rest.length) reached.resolve(undefined);
+        // Keep independently admitted requests observable in the same turn.
+        await new Promise<void>(resolve => setImmediate(resolve));
+      }
+      return await fixture.transport(address, path, input, signal);
+    } finally { concurrent--; }
+  }, fixture.now);
+  t.after(() => sender.close());
+  const polling = sender.poll();
+  const timeout = setTimeout(() => reached.reject(new Error("Unrelated grants did not progress")), 2000).unref();
+  try {
+    await reached.promise;
+    assert.ok(peak > 1 && peak <= 4, `Peak grant connections: ${String(peak)}`);
+  } finally {
+    clearTimeout(timeout);
+    blocked.resolve(undefined);
+    assert.equal(await polling, true);
+  }
+});
+
 test("an incomplete summary exchange leaves room for another approved grant on the same sender", async t => {
   const host = new Identity();
   const key = new Identity();

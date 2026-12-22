@@ -1,21 +1,21 @@
 import { type AvailableProject, overviewOf } from "../../shared/project.ts";
-import type { MachineStore, Receiver, ReceiverProject } from "../machines/index.ts";
+import type { Receiver, ReceiverProject } from "../machines/index.ts";
 import type { SectionStore } from "../sections/index.ts";
 import { CombinedActivity, receivedProject } from "../snapshots/index.ts";
 
 /** Rebuild synchronously from current grants and reports. No reader or pending build can overwrite this view. */
-export function combinedView(store: MachineStore, receiver: Receiver, sections: SectionStore, now: () => number) {
+export function combinedView(receiver: Receiver, sections: SectionStore, now: () => number) {
   const merged = new Map<string, CombinedActivity>();
-  return () => {
+  return (discard = false) => {
+    if (discard) for (const activity of merged.values()) activity.forgetRevoked(new Set());
     try {
-      receiver.refresh();
+      const state = receiver.refresh();
       const at = now();
-      const state = store.read();
       const projects = (state.receiverProjects ?? []).map(project => {
         const { id } = project;
         const combined = merged.get(id) ?? new CombinedActivity();
         merged.set(id, combined);
-        const combinedProject = receivedProject(emptyProject(project), receiver, combined, at);
+        const combinedProject = receivedProject(emptyProject(project), receiver, combined, at, state);
         return { ...combinedProject, summary: receiver.summaries.view(state, project) };
       });
       for (const id of merged.keys()) {
