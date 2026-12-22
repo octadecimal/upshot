@@ -26,8 +26,7 @@ const senderHealth = { waiting: "Waiting for authenticated contact", connected: 
 export function Machines({ data, shown, viewViewers, ...controls }: Controls & { data: ReceiverMachines; shown: boolean; viewViewers: () => void }) {
   const { access, revision } = data;
   const activePeers = data.peers.filter(peer => !peer.revoked);
-  return <section aria-labelledby="receiver-machines" className="grid gap-5">
-    <h2 id="receiver-machines" className="text-xl font-semibold">Machines</h2>
+  return <div className="grid gap-5">
     <div className="grid gap-1">
       <p className="font-semibold">Private VPS receiver {data.label ? <bdi>· {data.label}</bdi> : null}</p>
       <code className="wrap-anywhere text-xs text-sub">{data.identity}</code>
@@ -58,7 +57,7 @@ export function Machines({ data, shown, viewViewers, ...controls }: Controls & {
       {data.projects.length ? data.projects.map(project => <ProjectCard key={project.id} {...{ project, data, ...controls }} />) : <p className="text-sub">No receiver projects.</p>}
       {activePeers.length ? <ProjectForm peers={data.peers} {...{ revision, ...controls }} /> : <p className="text-sub">Pair a sender before adding a project.</p>}
     </Part>
-  </section>;
+  </div>;
 }
 
 function SenderCard({ peer, data, busy, confirm, request, viewViewers }: Controls & { peer: Peer; data: ReceiverMachines; viewViewers: () => void }) {

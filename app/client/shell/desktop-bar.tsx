@@ -6,6 +6,7 @@ import { useInbox, useIsConnected, useOverview, useProject, useProjects, useServ
 import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
 import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel } from "../running/index.tsx";
+import { RetrieverLink } from "../settings/index.tsx";
 import { Icon, iconButtonClass, LiveDot, Popover, Tab, Tabs } from "../ui/index.ts";
 import { useRunningCount } from "./counts.ts";
 import { PAGE } from "../page/index.ts";
@@ -18,7 +19,7 @@ export function DesktopBar() {
   const path = usePath();
   const server = useServer();
   // A tab shows the same plan, slice and filter in another way. What else a screen selects is its own, so another screen's tab drops it.
-  const { project, plan, worktree, slice, show, status, item } = useParameters();
+  const { project, plan, worktree, slice, show, status, item, of } = useParameters();
   const place = { project, plan, worktree: PAGE.isReceiver ? null : worktree, slice, show, status };
   const viewerLink = (to: Path) => linkTo(to, { project });
   const showPlanPicker = !PAGE.isReceiver || path === "/plans" || path === "/slice" || VIEWS.some(([view]) => view === path);
@@ -43,7 +44,7 @@ export function DesktopBar() {
         </> : null}
       </nav>
       <Tabs label="Views">
-        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, { ...place, item: to === "/timeline" ? item : null })}>{name}</Tab>)}
+        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, to === "/timeline" ? { ...place, item, of } : place)}>{name}</Tab>)}
       </Tabs>
       <div className="ml-auto flex flex-wrap items-center gap-2 compact:gap-1">
         {PAGE.isReceiver ? <>
@@ -53,7 +54,7 @@ export function DesktopBar() {
         </> : <><NeedsYouLink isCurrent={path === "/needs-you"} /><Running /><Capacity /></>}
         <ConnectionButton />
         <Link aria-current={path === "/insights" ? "page" : undefined} aria-label="Insights" className={iconButtonClass} title="Insights" to={PAGE.isReceiver ? viewerLink("/insights") : "/insights"}><Icon name="insights" /></Link>
-        <Link aria-current={path === "/settings" ? "page" : undefined} aria-label="Settings" className={iconButtonClass} title="Settings" to={PAGE.isReceiver ? viewerLink("/settings") : "/settings"}><Icon name="settings" /></Link>
+        {PAGE.isReceiver ? <RetrieverLink /> : <Link aria-current={path === "/settings" ? "page" : undefined} aria-label="Settings" className={iconButtonClass} title="Settings" to="/settings"><Icon name="settings" /></Link>}
       </div>
     </header>
   );
@@ -68,7 +69,8 @@ function ProjectPicker() {
   const path = usePath();
   const view = useView();
   const first = useFirstView();
-  const { project, show, status } = useParameters();
+  const { project, show, status, section } = useParameters();
+  const receiverPlace = { show, status, section: path === "/settings" ? section : null };
   const projects = overview?.data.projects ?? [];
   const name = projects.find(({ id }) => id === project)?.name ?? "All projects";
   const destination = PAGE.isReceiver ? path === "/slice" ? "/list" : path ?? "/plans" : view ?? first;
@@ -78,9 +80,9 @@ function ProjectPicker() {
       buttonClass={picker}
       label="Choose a project"
     >
-      <Link aria-current={project === null ? "true" : undefined} className={choice} to={PAGE.isReceiver ? linkTo(destination, { show, status }) : "/plans"}>All projects</Link>
+      <Link aria-current={project === null ? "true" : undefined} className={choice} to={PAGE.isReceiver ? linkTo(destination, receiverPlace) : "/plans"}>All projects</Link>
       {projects.map(({ id, name: one }) => (
-        <Link key={id} aria-current={id === project ? "true" : undefined} className={choice} to={linkTo(destination, PAGE.isReceiver ? { project: id, show, status } : { project: id })}>{one}</Link>
+        <Link key={id} aria-current={id === project ? "true" : undefined} className={choice} to={linkTo(destination, PAGE.isReceiver ? { project: id, ...receiverPlace } : { project: id })}>{one}</Link>
       ))}
     </Popover>
   );

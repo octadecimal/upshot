@@ -18,7 +18,7 @@ import { buttonClass, EmptyState, ErrorState, Loading } from "../ui/index.ts";
 import { DesktopBar } from "./desktop-bar.tsx";
 import { useFocusAfterNavigation } from "./focus.ts";
 import { PhoneTabs } from "./phone-tabs.tsx";
-import { ReceiverInsights, ReceiverNeedsYou, ReceiverQuota, ReceiverSettings, ReceiverTimeline, OpenOnPCScreen } from "./receiver.tsx";
+import { ReceiverInsights, ReceiverNeedsYou, ReceiverQuota, ReceiverTimeline, OpenOnPCScreen } from "./receiver.tsx";
 import { ReceiverPlans } from "./receiver-plans.tsx";
 
 /** Every screen, under its address. The type asks for one component for each. */
@@ -52,7 +52,7 @@ const RECEIVER_SCREENS: Readonly<Partial<Record<Path, ComponentType>>> = {
   "/graph": ReceiverPlans,
   "/quota": ReceiverQuota,
   "/insights": ReceiverInsights,
-  "/settings": ReceiverSettings,
+  "/settings": SCREENS["/settings"],
   "/open-on-pc": OpenOnPCScreen,
   "/companion": Companion,
   "/companion/running": Companion,

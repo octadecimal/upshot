@@ -101,6 +101,8 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await input.fill(ticket);
     await input.press("Enter");
     await expect(page.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
+    const settings = page.getByRole("navigation", { name: "Settings" });
+    await expect(settings.getByRole("link", { name: "Machines" })).toHaveAttribute("aria-current", "page");
     await expectSound(page, "receiver administration");
     expect(await page.evaluate("({local: {...localStorage}, session: {...sessionStorage}, hash: location.hash})")).toEqual({
       local: { "upshot.sign-in": oldPcSignIn }, session: {}, hash: "",
@@ -130,6 +132,18 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await expect(page.getByRole("dialog")).toContainText("Plan summaries that will be cleared");
     await page.getByRole("dialog").getByRole("link", { name: "Paired viewers" }).click();
     await expect(page.getByRole("heading", { name: "Paired viewers" })).toBeFocused();
+    await expect(page).toHaveURL(/\?section=devices$/);
+    const machinesLink = settings.getByRole("link", { name: "Machines" });
+    const devicesLink = settings.getByRole("link", { name: "Devices" });
+    await machinesLink.press("Enter");
+    await expect(machinesLink).toBeFocused();
+    await devicesLink.click();
+    await expect(devicesLink).toBeFocused();
+    await page.goBack();
+    await expect(machinesLink).toHaveAttribute("aria-current", "page");
+    await expect(devicesLink).toBeFocused();
+    await devicesLink.press("Enter");
+    await expect(devicesLink).toBeFocused();
     await page.getByRole("button", { name: "Generate viewer code" }).click();
     const code = page.getByLabel("One-time viewer code");
     await expect(code).toBeVisible();
@@ -204,7 +218,13 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await expect(page.getByRole("button", { name: "Generate viewer code" })).toBeEnabled();
 
     const projectName = page.getByLabel("Project name");
+    await settings.getByRole("link", { name: "Machines" }).focus();
+    await page.keyboard.press("Enter");
     await projectName.fill("Undelivered draft");
+    await page.goBack();
+    await expect(settings.getByRole("link", { name: "Devices" })).toHaveAttribute("aria-current", "page");
+    await page.goForward();
+    await expect(projectName).toHaveValue("Undelivered draft");
     store.change(state => { state.label = "Receiver refreshed"; });
     await expect(page.getByText("Private VPS receiver · Receiver refreshed", { exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(projectName).toHaveValue("Undelivered draft");
@@ -216,6 +236,12 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await atlas.getByRole("button", { name: "Update expected senders for Atlas" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Save project" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Receiver project saved." })).toBeVisible();
+    await expect(page.locator(":focus")).toContainText("Receiver project saved.");
+    await devicesLink.press("Enter");
+    await expect(devicesLink).toBeFocused();
+    await page.goBack();
+    await expect(machinesLink).toHaveAttribute("aria-current", "page");
+    await expect(devicesLink).toBeFocused();
     expect(store.read().receiverProjects?.[0]?.senders).toEqual(actors.slice(0, 1).map(actor => peerId(actor.key)));
     await expect(projectName).toHaveValue("Undelivered draft");
     await page.getByLabel("Origin fingerprint", { exact: true }).fill("c".repeat(64));
@@ -234,6 +260,7 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await expect(input).toHaveValue("");
     await expect(page.getByText(/admin session ended/i)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Machines", exact: true })).toHaveCount(0);
+    await expect(settings).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     try { await page.close(); }

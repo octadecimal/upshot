@@ -295,6 +295,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await admin.goto(receiver.adminOrigin);
         await admin.getByLabel("Receiver admin ticket").fill((await receiver.ticket()).ticket);
         await admin.getByLabel("Receiver admin ticket").press("Enter");
+        await admin.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Devices" }).click();
         const sharing = admin.getByRole("region", { name: "Snapshot sharing" });
         for (const name of ["Saved plans", "Open questions", "Quota"]) {
           const row = sharing.getByRole("article").filter({ has: admin.getByText(name, { exact: true }) });
@@ -325,6 +326,14 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         expect(allowance.reading.remainingPercent).toBe(63);
         expect(questions.questions.map(row => row.text)).toEqual([question]);
         expect((await readWorkspace(laptopPage, other.token)).snapshots).toEqual([]);
+        const viewerSettings = receiverOrigin + "/settings?section=devices";
+        await phone.goto(viewerSettings);
+        await expect(phone.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
+        await expect(phone.getByRole("region", { name: "Sharing on this device" })).toContainText("Available");
+        await laptopPage.goto(viewerSettings);
+        await expect(laptopPage.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
+        await expect(laptopPage.getByRole("region", { name: "Sharing on this device" })).not.toContainText("Available");
+        await expect(laptopPage.getByRole("heading", { name: "Paired viewers", includeHidden: true })).toHaveCount(0);
         await desktop.stop();
         await laptop.stop();
         wall += minute + 5000;

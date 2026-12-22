@@ -20,8 +20,8 @@ built plan and routing tools, the local cross-machine activity report, and
 opt-in machine pairing, project grants, combined dashboard activity,
 local administration in Settings → Machines, the private VPS receiver,
 its optional systemd setup and optional private plan summaries. It also
-covers feasibility evidence in plan handoffs, review briefs and delivery
-verification.
+covers Retriever Settings and feasibility evidence in plan handoffs,
+review briefs and delivery verification.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -634,6 +634,15 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   Task prose, raw paths, questions, account identifiers and conversation
   contents are outside this feed. History is excluded from the event stream
   and Companion responses.
+- **Retriever Settings.** A paired Dashboard viewer sees only permitted source
+  labels, report freshness and coverage, and the availability of its own shared
+  feeds. These come from the viewer's existing project reports and workspace
+  reads. That page never opens machine, device or receiver owner APIs. On the
+  source PC, Machines keeps the project history switch and existing sharing
+  controls. The host's separate, verified SSH administration session presents
+  machine grants and sources under Machines and viewer pairing and snapshot
+  audiences under Devices. Listener and session checks still gate those reads
+  and changes.
 - **Private plan summaries.** Separate source and receiver consent applies to
   one active grant and one source generation per receiver project. The source
   reads the default plan set from local Git. Its separate authenticated feed

@@ -185,7 +185,7 @@ function SenderHistory({ grants, disabled }: { grants: MachineGrant[]; disabled:
   return <Answered answer={answer} title="Timeline history">
     {data => data.projects.length > 0 ? <Part title="Timeline history" sending={sending}>
       {data.compatibility === "incompatible" ? <p className="text-sub">Update the receiver to share Timeline history.</p> : null}
-      <p className="text-sub">Shared history includes plan and slice titles. An offline receiver clears its copy when it receives the change or when it expires.</p>
+      <p className="text-sub">Share up to 72 hours of recorded work, including plan and slice titles. An offline receiver clears its copy when it receives the change or when it expires.</p>
       {data.projects.map(({ grant, enabled, capacity }) => {
         const project = grants.find(one => one.id === grant);
         if (!project) return null;
