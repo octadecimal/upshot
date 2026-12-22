@@ -285,23 +285,23 @@ Rules:
 
 ### Slice 3: Publish recorded work from each approved source
 
-- **Status:** in progress
+- **Status:** merged in #350
 - **Depends on:** Slice 1, Slice 2
-- **Merge:** after testing
+- **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
+Approved sources publish retained Timeline evidence and keep verified local
+T3 sample times in memory while sharing is enabled.
 
-**Outcome** Eligible prior history appears after the first successful
-read. Future sampled work leaves bounded evidence while sharing is on.
+Rules:
 
-Own local collection, filtering, deduplication, sampling gaps and bounded
-publication. Distinguish missing recordings, failed reads, successful
-empty reads, truncation and unconfirmed ends. Keep live sends independent.
-
-**Verify** Use fixed clocks with records 71 and 73 hours old, a span across
-the boundary, retries, duplicate hooks, resets, overlapping machines, dense
-history and a source restart. Check field exclusion with synthetic private
-strings, including in errors. Revoke during an in-flight read.
+- Read only the bound local project's validated observation runs and plan
+  titles. Keep exact retry identities, run ownership and reset boundaries.
+- Separate sampled spans at gaps. Keep original verified clocks and disclose
+  missing, rejected and omitted evidence. Discard volatile samples when the
+  grant or collector is disabled or the source restarts.
+- Coalesce unchanged replacements before opening a version 3 exchange. Retry
+  with a new read, keep failed reads stale, and recheck permission before
+  dispatch. Keep live reporting on its own lane.
 
 ### Slice 4: Integrate Retriever into Dashboard and Settings
 
