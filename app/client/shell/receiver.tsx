@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import type { SavedSnapshot } from "../../shared/receiver-workspace.ts";
-import { useLastContact, useNow, useProjects, useReceiverWorkspace } from "../data/index.ts";
+import { useNow, useProjects, useReceiverWorkspace } from "../data/index.ts";
 import { linkTo, Screen, useParameters } from "../frame/index.ts";
 import { OpenCommand } from "../sign-in/index.tsx";
 import { ReceiverReportTimeline } from "../timeline/index.tsx";
@@ -37,14 +37,6 @@ export function ReceiverTimeline() {
 export function ReceiverInsights() {
   return <Coverage title="Insights" heading="Insights are available on the source PC">
     Routing policy, learning and model history stay on the machine that recorded them.
-  </Coverage>;
-}
-
-export function ReceiverSettings() {
-  const contact = useLastContact();
-  const now = useNow();
-  return <Coverage title="Settings" heading="Receiver health">
-    Connected with read-only viewer access.{contact === null ? null : ` Last contact ${clockTime(contact, now)}.`} Receiver administration uses the private owner channel.
   </Coverage>;
 }
 

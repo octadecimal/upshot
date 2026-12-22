@@ -2,7 +2,7 @@ import "./setup.ts";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { BrowserRouter, createBrowserRouter, RouterProvider } from "react-router";
 
 import { installWorker, PAGE } from "./page/index.ts";
 import { ReceiverAdmin } from "./receiver-admin/index.tsx";
@@ -14,7 +14,7 @@ const root = document.getElementById("root");
 if (root === null) throw new Error("The page has no root element.");
 const app = createRoot(root);
 if (PAGE.isReceiverAdmin) {
-  app.render(<StrictMode><ReceiverAdmin /></StrictMode>);
+  app.render(<StrictMode><BrowserRouter><ReceiverAdmin /></BrowserRouter></StrictMode>);
 } else {
   // This takes the ticket out of the address before the router reads it.
   void startSignIn();

@@ -4,9 +4,53 @@ import { expect, test } from "@playwright/test";
 
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
+import { receiverMachinesPath, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
-import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
+import { receiverConsentPath, sourceConsentPath } from "../../shared/snapshot-consent.ts";
+import { HISTORY_PATH, HISTORY_SETTINGS_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { BUILD } from "./built-server.ts";
+
+test("Retriever settings keeps viewer access and the Timeline address @smoke", async ({ page }) => {
+  const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
+  assert.ok(listener);
+  try {
+    const requests: string[] = [];
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (url.pathname.startsWith("/api/")) requests.push(url.pathname);
+    });
+    await page.goto(listener.address + "/demo");
+    await expect(page).toHaveURL(listener.address + "/plans");
+    await page.getByRole("link", { name: "Timeline", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Reported work" })).toBeVisible();
+    const address = page.url();
+    const retriever = page.getByRole("link", { name: "Retriever module settings" });
+    await retriever.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/settings\?section=machines$/);
+    await expect(page.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Reporting sources" })).toContainText("Desktop");
+    await expect(page.getByRole("region", { name: "Sharing on this device" })).toContainText("approved work");
+    await expect(page.getByRole("link", { name: "Companion" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to Timeline" }).click();
+    await expect(page).toHaveURL(address);
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
+    for (const section of ["devices", "routing", "machines"]) {
+      await page.goto(listener.address + "/settings?section=" + section);
+      await expect(page).toHaveURL(listener.address + "/settings?section=" + section);
+      await expect(page.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveCount(1);
+      await expect(page.getByRole("switch", { includeHidden: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Paired viewers", includeHidden: true })).toHaveCount(0);
+    }
+    const forbidden = new Set([receiverMachinesPath, receiverViewersPath, receiverConsentPath, sourceConsentPath, HISTORY_SETTINGS_PATH]);
+    expect(requests.filter(path => forbidden.has(path) || path.startsWith("/api/settings/"))).toEqual([]);
+  } finally {
+    await page.close();
+    await listener.stop();
+  }
+});
 
 test("changing projects from a receiver slice returns to a useful reader view", async ({ page }) => {
   const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });

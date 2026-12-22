@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for private Timeline history,
+Last changed: December 22, 2026 (UTC), for Retriever Settings, private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
 summaries, local T3 monitor-only waits, combined receiver operation,
 short plan-summary failure expiry, the responsive receiver companion,
@@ -633,6 +633,15 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   Task prose, raw paths, questions, account identifiers and conversation
   contents are outside this feed. History is excluded from the event stream
   and Companion responses.
+- **Retriever Settings.** A paired Dashboard viewer sees only permitted source
+  labels, report freshness and coverage, and the availability of its own shared
+  feeds. These come from the viewer's existing project reports and workspace
+  reads. That page never opens machine, device or receiver owner APIs. On the
+  source PC, Machines keeps the project history switch and existing sharing
+  controls. The host's separate, verified SSH administration session presents
+  machine grants and sources under Machines and viewer pairing and snapshot
+  audiences under Devices. Listener and session checks still gate those reads
+  and changes.
 - **Private plan summaries.** Separate source and receiver consent applies to
   one active grant and one source generation per receiver project. The source
   reads the default plan set from local Git. Its separate authenticated feed

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useSearchParams } from "react-router";
 import { z } from "zod";
 
 import { type ReceiverMachineAction, receiverMachineResult, receiverMachines, receiverMachinesPath, type ReceiverViewerAction, receiverViewerResult, receiverViewers, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
 import { receiverConsentPath, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
 import { ConnectionProblem, enterReceiverAdmin, type ReceiverAdminConnection } from "../connection/index.ts";
+import { SettingsLayout } from "../settings/index.tsx";
 import { Button, Dialog, SnapshotOwner } from "../ui/index.ts";
 import { Machines, type Confirm, field } from "./machines.tsx";
 import { Viewers } from "./viewers.tsx";
@@ -77,9 +79,9 @@ export function ReceiverAdmin() {
     finally { current?.abort(); }
   }
 
-  return <main className="mx-auto grid max-w-5xl gap-5 px-4 py-6 text-ink sm:px-8">
+  return <main className="grid gap-5 px-3.5 py-3 text-ink">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold">Private receiver administration</h1>
+      <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold">{active ? "Settings" : "Private receiver administration"}</h1>
       {active ? <Button onClick={() => { void signOut(active); }}>Sign out</Button> : null}
     </header>
     {active ? <AdminSettings connection={active} /> : <>
@@ -103,6 +105,8 @@ export function ReceiverAdmin() {
 }
 
 function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) {
+  const [search, setSearch] = useSearchParams();
+  const open = search.get("section") === "devices" ? "devices" : "machines";
   const [data, setData] = useState<{ machines: z.infer<typeof receiverMachines>; viewers: z.infer<typeof receiverViewers>;
     snapshots: z.infer<typeof snapshotOwnerSettings> } | null>(null);
   const [outcome, setOutcome] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -116,8 +120,8 @@ function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) 
   const result = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (focus?.target === "result") result.current?.focus();
-    if (focus?.target === "viewers") document.getElementById("receiver-viewers")?.focus();
-  }, [focus]);
+    if (focus?.target === "viewers" && open === "devices") document.getElementById("receiver-viewers")?.focus();
+  }, [focus, open]);
   const load = useCallback(async () => {
     const current = ++sequence.current;
     try {
@@ -178,16 +182,21 @@ function AdminSettings({ connection }: { connection: ReceiverAdminConnection }) 
       {outcome?.kind === "error" ? <p role="alert" className="text-amber">{outcome.text}</p> : null}
       {refreshProblem ? <p role="alert" className="text-amber">{refreshProblem} Editing resumes after settings refresh.</p> : null}
     </div>
-    {data ? <>
-      <Machines data={data.machines} request={machine} busy={blocked} {...{ confirm, shown }} viewViewers={() => {
-        setQuestion(null);
-        setFocus({ target: "viewers" });
-      }} />
-      <Viewers data={data.viewers} request={viewer} busy={blocked} {...{ confirm, shown }} onOutcome={setOutcome} />
-      <SnapshotOwner data={data.snapshots} disabled={blocked || !shown} write={async body => {
-        await change(() => connection.ask("POST", receiverConsentPath, z.strictObject({}), body));
-      }} />
-    </> : null}
+    <SettingsLayout open={open} address={section => `?section=${section}`} sections={[
+      { id: "devices", name: "Devices", lead: "Pair viewers and manage their access to shared snapshots.",
+        content: data && <>
+          <Viewers data={data.viewers} request={viewer} busy={blocked} confirm={confirm} shown={shown && open === "devices"} onOutcome={setOutcome} />
+          <SnapshotOwner data={data.snapshots} disabled={blocked || !shown || open !== "devices"} write={async body => {
+            await change(() => connection.ask("POST", receiverConsentPath, z.strictObject({}), body));
+          }} />
+        </> },
+      { id: "machines", name: "Machines", lead: "Retriever module · Verified host owner",
+        content: data && <Machines data={data.machines} request={machine} busy={blocked} confirm={confirm} shown={shown && open === "machines"} viewViewers={() => {
+          setQuestion(null);
+          setSearch({ section: "devices" });
+          setFocus({ target: "viewers" });
+        }} /> },
+    ]} />
     {question ? <Dialog title={question.title} onClose={() => { setQuestion(null); }} footer={<>
       <Button onClick={() => { setQuestion(null); }}>Cancel</Button>
       <Button tone={question.danger ? "danger" : "primary"} disabled={blocked} onClick={() => { void apply(question); }}>{question.label}</Button>

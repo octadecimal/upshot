@@ -101,6 +101,8 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await input.fill(ticket);
     await input.press("Enter");
     await expect(page.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
+    const settings = page.getByRole("navigation", { name: "Settings" });
+    await expect(settings.getByRole("link", { name: "Machines" })).toHaveAttribute("aria-current", "page");
     await expectSound(page, "receiver administration");
     expect(await page.evaluate("({local: {...localStorage}, session: {...sessionStorage}, hash: location.hash})")).toEqual({
       local: { "upshot.sign-in": oldPcSignIn }, session: {}, hash: "",
@@ -130,6 +132,7 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await expect(page.getByRole("dialog")).toContainText("Plan summaries that will be cleared");
     await page.getByRole("dialog").getByRole("link", { name: "Paired viewers" }).click();
     await expect(page.getByRole("heading", { name: "Paired viewers" })).toBeFocused();
+    await expect(page).toHaveURL(/\?section=devices$/);
     await page.getByRole("button", { name: "Generate viewer code" }).click();
     const code = page.getByLabel("One-time viewer code");
     await expect(code).toBeVisible();
@@ -204,7 +207,13 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await expect(page.getByRole("button", { name: "Generate viewer code" })).toBeEnabled();
 
     const projectName = page.getByLabel("Project name");
+    await settings.getByRole("link", { name: "Machines" }).focus();
+    await page.keyboard.press("Enter");
     await projectName.fill("Undelivered draft");
+    await page.goBack();
+    await expect(settings.getByRole("link", { name: "Devices" })).toHaveAttribute("aria-current", "page");
+    await page.goForward();
+    await expect(projectName).toHaveValue("Undelivered draft");
     store.change(state => { state.label = "Receiver refreshed"; });
     await expect(page.getByText("Private VPS receiver · Receiver refreshed", { exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(projectName).toHaveValue("Undelivered draft");
@@ -234,6 +243,7 @@ test("the SSH admin page changes scoped sources and viewer access, then locks on
     await expect(input).toHaveValue("");
     await expect(page.getByText(/admin session ended/i)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Machines", exact: true })).toHaveCount(0);
+    await expect(settings).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     try { await page.close(); }
