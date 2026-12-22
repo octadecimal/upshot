@@ -224,6 +224,7 @@ export function Companion() {
         {shownQuestions.length > 0 ? <QuestionCards reports={shownQuestions} project={project} now={now}
           {...(compact && selection.coverage === "complete" && { badge: questionCount })} /> : null}
         <FailedChecks names={names} />
+        <ExplicitWaits activity={activity} now={now} compact={compact} />
       </div><ReadOnly project={project}>Reply on the source computer.</ReadOnly></div>;
   } else {
     body = quota.length === 0 ? <FeedEmpty feed="quota" workspace={workspace} project={project} />
@@ -321,7 +322,6 @@ function ActivityGaps({ sources, now }: { sources: Activity["sources"]; now: num
 }
 
 function Running({ activity, now, compact, names }: { activity: Activity; now: number; compact: boolean; names: ReturnType<typeof projectNames> }) {
-  const waits = activity.groups.flatMap(row => row.waits.map(wait => ({ project: row.project, wait })));
   const tasks = activity.groups.filter(row => row.tasks.length > 0);
   return <>
     {!activity.complete ? <Notice title="Activity coverage is partial">The receiver shows verified reports. Some work may be missing.</Notice> : null}
@@ -332,7 +332,13 @@ function Running({ activity, now, compact, names }: { activity: Activity; now: n
       <ul className="comp-divided">{row.tasks.map(task => <WorkRow key={task.id} project={row.project.id} task={task} now={now}
         title={task.sliceRef === null ? undefined : names.get(row.project.id)?.titles.get(task.sliceRef)} />)}</ul>
     </section>)}
-    {waits.length > 0 ? <section className="comp-group">
+    <ExplicitWaits activity={activity} now={now} compact={compact} />
+  </>;
+}
+
+function ExplicitWaits({ activity, now, compact }: { activity: Activity; now: number; compact: boolean }) {
+  const waits = activity.groups.flatMap(row => row.waits.map(wait => ({ project: row.project, wait })));
+  return waits.length === 0 ? null : <section className="comp-group">
       <h2 className="label">Waiting{activity.complete ? ` · ${String(waits.length)}` : ""}</h2>
       {compact ? waits.map(({ project, wait }) => <div className="comp-card comp-work comp-attention" key={`${project.id}/${wait.id}`}>
         <div className="comp-meta"><bdi>{project.name}</bdi><span className="comp-time">{reportAge(wait.at, now)}</span></div>
@@ -345,8 +351,7 @@ function Running({ activity, now, compact, names }: { activity: Activity; now: n
           <p className="comp-small text-amber">{WAIT[wait.state]}</p></div>
         <Machine name={wait.machine} />
       </div>)}
-    </section> : null}
-  </>;
+    </section>;
 }
 
 function PhoneRunning({ tasks, complete, now, names }: { tasks: Activity["groups"]; complete: boolean; now: number; names: ReturnType<typeof projectNames> }) {
