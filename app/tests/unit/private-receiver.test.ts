@@ -363,11 +363,13 @@ test("a private receiver keeps viewer, sender and command access separate and me
   let afterDetailHello: (() => void) | undefined;
   let dropLaptopSummary = false;
   let laptopContacts = 0;
+  let checkOpenings = 0;
   const senders = ["Desktop", "Laptop"].map(name => {
     const senderHome = newHome();
     const key = openIdentity(openPrivateFolder(senderHome, { create: true }));
     const store = new MachineStore(senderHome);
     const transport: Transport = async (_origin, url, payload) => {
+      if (url === paths.workspaceHello && opening.parse(payload).hello.scope.kind === "checks") checkOpenings++;
       if (url === paths.hello) assert.doesNotMatch(JSON.stringify(payload), /"summary"/);
       assert.equal(JSON.stringify(payload).includes(privateMarker), false);
       if (oldReceiver && url === paths.summaryHello) throw new SummaryEndpointUnavailable();
@@ -993,6 +995,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.ok(checkTarget && peerForChecks);
   assert.deepEqual(githubReads, []);
   const registry = openRegistry(desktopGrant.store.home);
+  assert.equal(checkOpenings, 0);
   const association = { run: randomUUID(), number: 42, repository: "Team/Atlas", refs: ["atlas/Aa", "atlas/5"], published: ++clock };
   registry.publishPull(checkTarget.sender.id, association, false);
   const checksRequest = { method: "POST", url: CHECKS_PATH, payload: { project, ref: "atlas/Aa" } } as const;
@@ -1001,9 +1004,10 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const checksOwner = new SnapshotApprovals(desktopGrant.store, "send", { now });
   assert.equal(await desktopGrant.sender.syncWorkspaceDecisions(peerForChecks, [], checksOwner), true);
   await desktopGrant.sender.pollSummaries();
-  // A second decisions exchange queues behind the publication. No further publisher is needed.
-  await desktopGrant.sender.syncWorkspaceDecisions(peerForChecks, [], checksOwner);
-  assert.equal((await readChecks())?.number, 42);
+  await t.waitFor(async () => { assert.equal((await readChecks())?.number, 42); });
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  assert.equal(checkOpenings, 1);
   assert.doesNotMatch((await workspace(desktopToken)).body, /Team\/Atlas|atlas\/Aa/);
   await site.stop();
   clock += 61_000;
@@ -1014,7 +1018,10 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await t.waitFor(async () => { assert.deepEqual((await readChecks())?.result?.jobs, []); }, { timeout: 15_000 });
   assert.ok(githubReads.length >= 4);
   registry.publishPull(checkTarget.sender.id, association, true);
+  await desktopGrant.sender.syncWorkspaceDecisions(peerForChecks, [], checksOwner);
   await desktopGrant.sender.pollSummaries();
+  await t.waitFor(async () => { assert.equal(await readChecks(), null); });
+  assert.equal(checkOpenings, 2);
   assert.equal((await active()).summary?.coverage, "available");
   const remembered = await selection();
   assert.ok(remembered);

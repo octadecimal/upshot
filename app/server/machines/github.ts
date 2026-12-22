@@ -15,6 +15,7 @@ const request = z.object({
 });
 const check = z.object({
   id: number, name: z.string(), app: z.object({ id: number }).nullable(), head_sha: sha,
+  check_suite: z.object({ id: number }).nullish(),
   status: z.string(), conclusion: z.string().nullable(), started_at: timestamp.nullable(), completed_at: timestamp.nullable(),
 });
 const status = z.object({ id: number, context: z.string(), state: z.string(), updated_at: timestamp });
@@ -23,14 +24,20 @@ const runs = z.object({ total_count: count, check_runs: z.array(check).max(100) 
 const statuses = z.object({ sha, total_count: count, statuses: z.array(status).max(100) });
 
 export function hostToken(env = process.env) {
-  let token = env["GH_TOKEN"] ?? env["GITHUB_TOKEN"];
+  let token = [env["GH_TOKEN"], env["GITHUB_TOKEN"]].find(Boolean);
   const file = env["UPSHOT_GITHUB_TOKEN_FILE"];
   if (file) {
     if (!isAbsolute(file)) return;
     const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const info = fstatSync(fd);
-      if (!info.isFile() || info.size > 512 || (process.platform !== "win32" && (info.mode & 0o077))) return;
+      if (!info.isFile() || info.size > 512) return;
+      if (process.platform !== "win32" && (info.mode & 0o077)) {
+        // systemd grants the unit user read access via an ACL, reflected in the group mask.
+        const directory = "/run/credentials/upshot-receiver.service";
+        if (process.platform !== "linux" || env["CREDENTIALS_DIRECTORY"] !== directory || file !== directory + "/github"
+          || info.uid !== 0 || info.gid !== 0 || (info.mode & 0o777) !== 0o440) return;
+      }
       token = readFileSync(fd, "utf8").trim();
     } finally { closeSync(fd); }
   }
@@ -168,7 +175,8 @@ export class GitHub {
               if (row.head_sha !== first) return "changed";
               ids.add(row.id);
               const { started_at: start, completed_at: end } = row;
-              add(JSON.stringify([row.app?.id ?? row.id, row.name]), {
+              const group = row.app && row.check_suite ? [row.app.id, row.check_suite.id, row.name] : [row.id];
+              add(JSON.stringify(group), {
                 kind, id: row.id, name: label(row.name), at: end ?? start,
                 duration: start !== null && end !== null && end >= start ? end - start : null,
                 outcome: outcome(row.status === "completed" ? row.conclusion : row.status),

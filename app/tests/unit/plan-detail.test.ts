@@ -51,9 +51,9 @@ function fixture(retained = new Set<string>(), fingerprint = "1".repeat(64)) {
     ({ ...read(), kind: "part", data, ordinal, count, revision });
   const apply = (message: DetailMessage) => detail.accept(key, message).status;
   const index = (viewer = "desktop") => detail.index(viewer).projects[0];
-  const open = async (kind: "workspace" | "detail", part = false, versions = [4]) => {
+  const open = async (kind: "workspace" | "detail" | "checks", part = false, versions = [4]) => {
     const { opening, finish } = await begin(source, origin, identity.publicKey,
-      kind === "workspace" ? { kind, relationship } : { kind, relationship, part }, versions);
+      kind === "detail" ? { kind, relationship, part } : { kind, relationship }, versions);
     const channel = finish(await host.start(origin, opening, "workspace"));
     return async (message: object) => {
       const request = await channel.seal("request", 1, message);
@@ -64,6 +64,61 @@ function fixture(retained = new Set<string>(), fingerprint = "1".repeat(64)) {
   };
   return { key, generation, viewers, detail, store, base, index, read, part, apply, open, now, advance(ms = 1) { clock += ms; } };
 }
+
+test("check openings cannot consume the workspace or detail budget, or carry other messages", async () => {
+  const f = fixture();
+  const negotiate = { action: "workspace-decisions", decisions: [],
+    features: [{ name: "pull-checks", versions: [1] }, { name: "plan-detail", versions: [1] }] };
+  await assert.rejects(f.open("checks"), /refused/);
+  await (await f.open("workspace"))(negotiate);
+  await assert.rejects((await f.open("checks"))(negotiate), /refused/);
+  const publication = { ...f.base, action: "pull-checks", enabled: true, generation: f.generation,
+    detailRevision: 1, sentAt: f.now(), pulls: [], observed: [] };
+  const { permission, ...message } = publication;
+  assert.ok(permission.enabled);
+  await assert.rejects((await f.open("workspace"))(message), /refused/);
+  for (let i = 1; i < 64; i++) {
+    f.advance();
+    assert.equal((await (await f.open("checks"))({ ...message, sentAt: f.now() })).status, "accepted");
+  }
+  await assert.rejects(f.open("checks"), /limit/);
+  for (let i = 0; i < 33; i++) assert.equal((await (await f.open("workspace"))(negotiate)).status, "workspace-decisions");
+  await f.open("detail");
+});
+
+test("closed, expired, empty and signed-out audiences stay retired across restart and republish", async () => {
+  for (const reason of ["closed", "expired", "empty", "logout", "lost"]) {
+    const f = fixture(new Set(), originFingerprint("https://github.com/team/atlas"));
+    const phone = "a".repeat(64);
+    const viewers = new Set(reason === "empty" ? [] : [phone]);
+    const reader = new GitHub(f.now, () => Promise.resolve({ status: 200, headers: {}, data: {
+      state: "closed", number: 8, head: { sha: "e".repeat(40) }, base: { repo: { full_name: "team/atlas" } },
+    } }), () => undefined);
+    const restart = () => new Checks(new MachineStore(f.store.home), f.now, () => [...viewers], reader);
+    let checks = restart();
+    const item = { number: 8, refs: ["p/Aa"], run: randomUUID(), repository: "team/atlas", published: f.now() };
+    const send = (row = item) => checks.accept(f.key, { action: "pull-checks", version: 1, grant: f.base.grant,
+      approval: f.base.approval, project: f.base.project, receiver: f.base.receiver, relationship: f.base.relationship,
+      generation: f.generation, summaryRevision: 1, detailRevision: 1, enabled: true, pulls: [row], observed: [], sentAt: f.now() });
+    assert.ok(send());
+    if (reason === "closed") await checks.poll();
+    if (reason === "expired") f.advance(86_400_000);
+    if (reason === "logout") checks.forget(phone);
+    if (reason === "lost") {
+      viewers.clear();
+      await checks.poll();
+    }
+    checks = restart();
+    viewers.add(phone);
+    viewers.add("b".repeat(64));
+    f.advance();
+    assert.ok(send({ ...item, published: f.now() }));
+    assert.deepEqual(f.store.read().checks?.[0]?.rows, [], reason);
+    f.advance();
+    assert.ok(send({ ...item, run: randomUUID(), published: f.now() }));
+    assert.equal(checks.view(f.base.receiver.id, "p/Aa", phone)?.number, 8);
+  }
+});
 
 test("source-only checks keep the publication audience and expire independently of summaries", async () => {
   const f = fixture(new Set(), originFingerprint("https://github.com/team/atlas"));
@@ -102,6 +157,10 @@ test("source-only checks keep the publication audience and expire independently 
   await checks.poll();
   assert.equal(calls, 1);
   viewers.add(phone);
+  assert.equal(view(), null);
+  f.advance();
+  assert.ok(send());
+  assert.equal(view(laptop), null);
   assert.equal(view(), null);
   f.advance(86_400_000);
   assert.ok(send());

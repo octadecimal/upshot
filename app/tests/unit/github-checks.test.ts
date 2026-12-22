@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -16,7 +16,7 @@ const pr = { state: "open", number: 42, base: { repo: { full_name: "Team/Atlas" 
 const stop = new AbortController();
 const ok = (data: unknown) => ({ status: 200, headers: {}, data });
 function run(id: number, provider: number, conclusion: string | null) {
-  return { id, app: { id: provider }, name: "Unit tests", head_sha: sha,
+  return { id, app: { id: provider }, check_suite: { id: 1 }, name: "Unit tests", head_sha: sha,
     status: conclusion ? "completed" : "queued", conclusion, started_at: "2026-01-01T00:00:00Z",
     completed_at: conclusion ? "2026-01-01T00:01:20Z" : null, output: "private text" };
 }
@@ -49,6 +49,17 @@ test("fork head, paged reruns, duplicate providers, contexts and changed heads",
     last = change;
     assert.equal(await read(), expected);
   }
+});
+
+test("reruns replace only the same app, suite and job, retaining ambiguous failures", async () => {
+  const rows = [run(1, 1, "failure"), run(3, 1, "success"), { ...run(2, 1, "failure"), check_suite: { id: 2 } },
+    { ...run(4, 1, "failure"), check_suite: null }, { ...run(5, 1, "success"), check_suite: null }];
+  const reader = new GitHub(Date.now, path => Promise.resolve(path.includes("check-runs")
+    ? ok({ total_count: rows.length, check_runs: rows }) : response(path)), () => undefined);
+  const result = await reader.read(item, () => true, stop.signal);
+  assert.ok(typeof result !== "string");
+  assert.deepEqual(result.jobs.filter(row => row.kind === "check").map(row => [row.id, row.outcome]),
+    [[3, "passed"], [2, "failed"], [4, "failed"], [5, "passed"]]);
 });
 
 test("redirects, revocation in flight, deadlines and retry budgets stop additional requests", async () => {
@@ -95,6 +106,11 @@ test("private checks retry with a host-only service credential and forget a pass
   writeFileSync(file, "expired");
   assert.equal(await reader.read(item, () => true, stop.signal), "denied");
   assert.equal(hostToken({ UPSHOT_GITHUB_TOKEN_FILE: "relative" }), undefined);
+  assert.equal(hostToken({ GH_TOKEN: "", GITHUB_TOKEN: "fixture" }), "fixture");
+  if (process.platform !== "win32") {
+    chmodSync(file, 0o440);
+    assert.equal(hostToken({ ...env, CREDENTIALS_DIRECTORY: temporaryFolder(), GH_TOKEN: "fixture" }), undefined);
+  }
 });
 
 test("one poll for a shared pull, no polling without a binding, stale on failure and purged after closure", async () => {

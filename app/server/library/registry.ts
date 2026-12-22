@@ -323,8 +323,10 @@ export function openRegistry(home = homedir()) {
     const folder = openPrivateFolder(home, { create: false });
     const text = folder?.read(file);
     const rows = text ? z.array(pull.extend({ generation: z.uuid(), confirmed: z.int().nonnegative() })).max(16).parse(JSON.parse(text)) : [];
-    return { file, rows };
+    return { file, rows, recorded: !!text };
   }
+
+  function hasPullRecord(id: string) { return associations(id).recorded; }
 
   function currentPulls(id: string, now: number) {
     const { rows } = associations(id);
@@ -367,7 +369,7 @@ export function openRegistry(home = homedir()) {
     });
   }
 
-  return { publishPull, currentPulls, confirmPull, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, inspectSharing, rotateGenerations };
+  return { publishPull, currentPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, inspectSharing, rotateGenerations };
 }
 
 function originName(url: string) {

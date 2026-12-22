@@ -722,7 +722,9 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   memory. Turn off **Share plan details** on the source to withdraw on
   contact. Associations end on withdrawal, replacement, closure or loss
   of access, or after 24 hours without open confirmation. Summary expiry
-  alone does not stop the receiver from refreshing.
+  alone does not stop the receiver from refreshing. While the source
+  continues to publish a retired binding, the receiver keeps only its
+  digest in that grant to prevent a refresh from restoring access.
 - **Receiver workspace snapshots.** The private receiver distinguishes source
   contact from a successful activity read. The separate snapshot channel
   requires current source and receiver approval, including the browser

@@ -5,7 +5,7 @@ import { openRegistry } from "../library/index.ts";
 import { GitHub } from "./github.ts";
 import { historySource } from "./history.ts";
 import { originFingerprint } from "./projects.ts";
-import { type MachineStore, type SavedChecks, validChecks } from "./state.ts";
+import { type MachineStore, peerId, type SavedChecks, validChecks } from "./state.ts";
 import { type PullPublication, pullScope } from "./wire.ts";
 
 interface Target { project: string; scope: string; item: Pull; viewers?: string[] }
@@ -18,6 +18,18 @@ interface Cache {
 
 function key({ project, scope, item }: Target) {
   return JSON.stringify([project, scope, item.repository, item.number, item.run, item.published, item.refs]);
+}
+// A refresh may change the timestamp or the slice list, never the original audience.
+function binding(item: Pull) {
+  return peerId(JSON.stringify([item.repository.toLowerCase(), item.number, item.run]));
+}
+
+function retain(scope: SavedChecks, keep: (row: SavedChecks["rows"][number]) => boolean) {
+  scope.rows = scope.rows.filter(row => {
+    if (keep(row)) return true;
+    (scope.retired ??= []).push(binding(row.item));
+    return false;
+  });
 }
 function remoteTarget(scope: SavedChecks, row: SavedChecks["rows"][number]): Target {
   return { scope: scope.generation, project: scope.receiver.id, item: row.item, viewers: row.viewers };
@@ -105,12 +117,14 @@ export class Checks {
       if (previous && previous.sentAt >= scope.sentAt) return;
       const next: SavedChecks = { ...scope, rows: [] };
       for (const item of pulls) {
-        const identity = key({ project: scope.receiver.id, scope: scope.generation, item });
-        const prior = previous?.rows.find(row => key(remoteTarget(next, row)) === identity);
+        const identity = binding(item);
+        const prior = previous?.rows.find(row => binding(row.item) === identity);
         const result = observed.find(row => row.number === item.number)?.result;
         const confirmed = Math.min(now, Math.max(prior?.confirmed ?? 0, result?.readAt ?? item.published));
         const audience = prior ? prior.viewers.filter(id => viewers.includes(id)) : viewers;
-        if (confirmed + OPEN_FOR > now && audience.length) next.rows.push({ item, confirmed, viewers: audience });
+        if (previous?.retired?.includes(identity) || (prior && prior.confirmed + OPEN_FOR <= now)
+          || confirmed + OPEN_FOR <= now || !audience.length) (next.retired ??= []).push(identity);
+        else next.rows.push({ item, confirmed, viewers: audience });
       }
       state.checks = [...list.filter(row => row.grant !== scope.grant), next];
       return next;
@@ -160,7 +174,7 @@ export class Checks {
     this.#store.change(state => {
       for (const scope of state.checks ?? []) {
         for (const row of scope.rows) row.viewers = row.viewers.filter(id => id !== viewer);
-        scope.rows = scope.rows.filter(row => row.viewers.length > 0);
+        retain(scope, row => row.viewers.length > 0);
       }
     });
     this.#prune(this.#targets());
@@ -195,7 +209,7 @@ export class Checks {
       this.#store.change(state => {
         for (const scope of state.checks ?? []) {
           for (const row of scope.rows) row.viewers = row.viewers.filter(id => current.has(id));
-          scope.rows = scope.rows.filter(row => row.confirmed + OPEN_FOR > now && row.viewers.length);
+          retain(scope, row => row.confirmed + OPEN_FOR > now && row.viewers.length > 0);
         }
       });
     }
@@ -235,7 +249,7 @@ export class Checks {
         for (const scope of state.checks ?? []) {
           const row = scope.rows.find(one => key(remoteTarget(scope, one)) === id);
           if (row && confirmed !== null) row.confirmed = confirmed;
-          else if (row) scope.rows.splice(scope.rows.indexOf(row), 1);
+          else if (row) retain(scope, one => one !== row);
         }
       });
     } else openRegistry(this.#store.home).confirmPull(target.project, target.item, confirmed);

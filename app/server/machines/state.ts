@@ -40,6 +40,7 @@ export const summarySource = z.strictObject({
 });
 const receiverProject = selection.extend({ label, senders: z.array(hashSchema).min(1).max(PEER_LIMIT), summarySource: summarySource.optional() });
 const savedChecks = pullScope.extend({
+  retired: z.array(hashSchema).max(16).optional(),
   rows: z.array(z.strictObject({ item: pull, confirmed: z.int().nonnegative(), viewers: z.array(hashSchema) })).max(16),
 });
 export type SavedChecks = z.infer<typeof savedChecks>;

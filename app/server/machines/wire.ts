@@ -56,6 +56,7 @@ const scope = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("peer"), relationship: z.uuid() }),
   z.strictObject({ kind: z.literal("grant"), id: z.uuid(), relationship: z.uuid() }),
   z.strictObject({ kind: z.literal("detail"), relationship: z.uuid(), part: z.boolean() }),
+  z.strictObject({ kind: z.literal("checks"), relationship: z.uuid() }),
   z.strictObject({ kind: z.literal("workspace"), relationship: z.uuid() }),
 ]);
 export const hello = z.strictObject({

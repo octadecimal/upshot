@@ -998,13 +998,25 @@ permissions.
 
 For systemd, keep the token in a root-only file outside the installation.
 An administrator can use a local drop-in for `upshot-receiver.service`
-during an approved maintenance window. Keep the existing service protections.
+during an approved maintenance window. The shipped unit hides all of
+`/run/credentials`. Preserve its other inaccessible paths (including any
+local additions). With the blanket block removed, systemd isolates the
+unit's read-only credential directory from other services' credentials.
+Load only the GitHub file for this unit.
 
+<!-- github-credential-start -->
 ```ini
 [Service]
+InaccessiblePaths=
+InaccessiblePaths=-/dev/shm -/run/user -/opt -/srv -/var/www -/var/lib/tailscale
 LoadCredential=github:/etc/upshot-secrets/github
 Environment=UPSHOT_GITHUB_TOKEN_FILE=%d/github
 ```
+<!-- github-credential-end -->
+
+The reader accepts systemd's root-owned, ACL-readable mode 0440 only
+at this unit's exact credential path. Keep ordinary token files private
+to their owner (mode 0600 or 0400).
 
 Reload the unit definitions and restart under the normal receiver procedure
 to apply or rotate the credential. Keep the token out of commands, unit
