@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
@@ -191,6 +191,7 @@ function useView(): Path | null {
 }
 
 function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: string | null }) {
+  const summaryId = useId();
   const inbox = useInbox();
   const projects = useProjects();
   const workspace = useReceiverWorkspace();
@@ -205,9 +206,10 @@ function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: str
     const { text, label } = workspace?.availability.questions === "off"
       ? { text: "–", label: "Question sharing is off" }
       : questionBadge(reports, scope, now);
-    return <Link aria-current={isCurrent ? "page" : undefined} aria-label={`Needs you · ${label}`} title={label}
+    return <Link aria-current={isCurrent ? "page" : undefined} aria-label="Needs you" aria-describedby={summaryId} title={label}
       className={bare} to={linkTo("/needs-you", { project })}>
       <Icon className="size-3.5" name="inbox" />Needs you <b className="font-mono text-amber">{text}</b>
+      <span className="sr-only" id={summaryId}>{label}</span>
     </Link>;
   }
   const count = inbox === null ? null : needsYou(inbox.data, projects).count;

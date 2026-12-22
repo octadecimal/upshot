@@ -254,7 +254,8 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await expect(tasks.filter({ hasText: "Desktop" })).toBeVisible();
         await expect(tasks.filter({ hasText: "Laptop" })).toBeVisible();
         await expect(tasks).toHaveCount(2);
-        await desktopPage.getByRole("banner").getByRole("link", { name: "Running", exact: true }).click();
+        await desktopPage.getByRole("banner").getByRole("button", { name: /running/i }).click();
+        await desktopPage.getByRole("group", { name: "Running tasks" }).getByRole("link", { name: "Open Running" }).click();
         await expect(desktopPage.getByRole("main").getByText("survey/Aa", { exact: true })).toHaveCount(2);
         await desktopPage.goto(receiverOrigin + "/timeline?project=" + lab);
         await expect(tasks.filter({ hasText: "Laptop" })).toBeVisible();

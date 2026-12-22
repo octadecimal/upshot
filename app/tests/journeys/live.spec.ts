@@ -221,7 +221,8 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await page.getByRole("link", { name: "Needs you", exact: true }).click();
     await expect(page.getByText("Fixture private question")).toBeVisible();
     await expect(page.getByRole("button", { name: /reply|answer/i })).toHaveCount(0);
-    await page.getByRole("link", { name: "Quota", exact: true }).click();
+    await page.getByRole("banner").getByRole("button", { name: /^(Shared capacity left|Quota)/ }).click();
+    await page.getByRole("group", { name: "Capacity" }).getByRole("link", { name: "Open Quota" }).click();
     await expect(page.getByText("Reset unknown")).toBeVisible();
     await page.getByRole("link", { name: "Retriever module settings", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
