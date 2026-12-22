@@ -7,6 +7,8 @@ import { proofText } from "../../shared/sign-in.ts";
 import { type Identity, randomText } from "../identity/index.ts";
 import { envelope, hello, opening, reply, supported, type versions } from "./wire.ts";
 
+const ACTIVITY_VERSIONS = [1, 2];
+
 type Hello = z.infer<typeof hello>;
 type Reply = z.infer<typeof reply>;
 type Envelope = z.infer<typeof envelope>;
@@ -56,7 +58,7 @@ export function commonVersion(a: z.infer<typeof versions>, b: z.infer<typeof ver
   return common.length ? Math.max(...common) : null;
 }
 
-export async function begin(identity: Identity, origin: string, server: string, scope: Hello["scope"], activity = supported, summary?: number[]): Promise<Opening> {
+export async function begin(identity: Identity, origin: string, server: string, scope: Hello["scope"], activity = ACTIVITY_VERSIONS, summary?: number[]): Promise<Opening> {
   const key = await ephemeral();
   const feeds = summary === undefined ? { activity } : { activity, summary };
   const hello: Hello = { client: identity.publicKey, server, ephemeral: key.text, nonce: randomText(), scope, feeds };
@@ -85,7 +87,7 @@ export function changedIdentity(origin: string, hello: Hello, key: string, signa
   return key !== hello.server && check(key, origin, "different-installation", [hello, key], signature);
 }
 
-export async function accept(identity: Identity, origin: string, { hello }: z.infer<typeof opening>, id: string, activity = supported,
+export async function accept(identity: Identity, origin: string, { hello }: z.infer<typeof opening>, id: string, activity = ACTIVITY_VERSIONS,
   summary = supported): Promise<{ answer: Reply; channel: Channel }> {
   const key = await ephemeral();
   const answer = { id, ephemeral: key.text, feeds: hello.feeds.summary === undefined ? { activity } : { activity, summary } };

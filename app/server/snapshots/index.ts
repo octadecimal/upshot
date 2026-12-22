@@ -1,5 +1,6 @@
 import { isSameSource, type PlanContent, type PlanDocument, type PlanSource } from "../../shared/plan.ts";
 import { type AvailableProject, overviewOf, type ProjectSection } from "../../shared/project.ts";
+import { isRunning } from "../../shared/timeline/index.ts";
 import type { QuotaPool, QuotaSection } from "../../shared/quota.ts";
 import type { SectionName } from "../../shared/sections.ts";
 import type { ActivityLog } from "../activity/index.ts";
@@ -122,9 +123,12 @@ export class Snapshots {
     const held = this.#projects.get(projectId);
     const now = this.#options.now();
     const activity = this.#sampledActivity(projectId, held, now);
+    const project = held?.live && this.#currentProject(held.live, held, activity.samples);
+    const nativeTurns = new Map(project?.tasks?.flatMap(task => task.source?.endsWith("-hook") && isRunning(task) && task.reportedAt !== null
+      ? [[task.id, Date.parse(task.reportedAt)] as const] : []) ?? []);
     return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
       checkouts: activity.samples.map(sample => sample.checkout), discoveryComplete: held?.discoveryComplete === true && !activity.uncovered,
-      samples: activity.samples, sampleHealth: activity.sampleHealth });
+      samples: activity.samples, sampleHealth: activity.sampleHealth, nativeTurns });
   }
 
   #sampledActivity(id: string, held: Held | undefined, now: number) {
@@ -133,7 +137,7 @@ export class Snapshots {
     const samples = accepted.filter(old => old.observedAt <= now && now - old.observedAt < SAMPLE_FRESH_MS &&
       raw.samples.some(sample => sameRun(old, sample)));
     // Until the build completes, a fresh poll can keep an existing proof but cannot renew its clock.
-    const uncovered = raw.samples.some(sample => !samples.some(old => sameRun(old, sample)));
+    const uncovered = raw.deferred || raw.samples.some(sample => !samples.some(old => sameRun(old, sample)));
     return { samples, uncovered, sampleHealth: raw.sampleHealth };
   }
 
@@ -169,9 +173,9 @@ export class Snapshots {
     const { sections, now } = this.#options;
     const name = `project:${id}` as const;
     const before = sections.get(name);
-    const { uncovered, samples } = this.#sampledActivity(id, held, now());
+    const { uncovered, samples, sampleHealth } = this.#sampledActivity(id, held, now());
     let data = this.#currentProject(held.live, held, samples);
-    if (data.state === "available" && uncovered) {
+    if (data.state === "available" && (uncovered || sampleHealth === "failed" || sampleHealth === "unread")) {
       data = { ...data, activeCount: { ...data.activeCount, coverage: "incomplete" } };
     }
     if (this.#machines) {

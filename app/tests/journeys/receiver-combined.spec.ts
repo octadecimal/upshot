@@ -187,6 +187,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await publishWork();
         // The quiet project makes global coverage partial. Exact filters recover
         // complete counts without pulling in the similarly named project.
+        await publishWork();
         const filter = desktopPage.getByRole("combobox", { name: "Filter by project" });
         await filter.selectOption({ label: "Atlas" });
         await expect(desktopPage.getByLabel("2 running", { exact: true })).toBeVisible();
@@ -197,12 +198,14 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await expect(desktopPage).toHaveURL(receiverOrigin + "/timeline?project=" + atlas);
         await publishWork();
         const reported = desktopPage.getByRole("region", { name: "Reported work" });
-        await expect(reported.getByRole("button", { name: /survey\/1.*Desktop/ })).toBeVisible();
-        await expect(reported.getByRole("button", { name: /survey\/1.*Laptop/ })).toBeVisible();
-        await expect(reported.getByRole("button", { name: /survey\/1/ })).toHaveCount(2);
+        await expect(reported.getByRole("button", { name: /survey\/Aa.*Desktop/ })).toBeVisible();
+        await expect(reported.getByRole("button", { name: /survey\/Aa.*Laptop/ })).toBeVisible();
+        await expect(reported.getByRole("button", { name: /survey\/Aa/ })).toHaveCount(2);
+        await desktopPage.getByRole("banner").getByRole("link", { name: "Running", exact: true }).click();
+        await expect(desktopPage.getByRole("main").getByText("survey/Aa", { exact: true })).toHaveCount(2);
         await desktopPage.goto(receiverOrigin + "/timeline?project=" + lab);
-        await expect(reported.getByRole("button", { name: /survey\/1.*Laptop/ })).toBeVisible();
-        await expect(reported.getByRole("button", { name: /survey\/1.*Desktop/ })).toHaveCount(0);
+        await expect(reported.getByRole("button", { name: /survey\/Aa.*Laptop/ })).toBeVisible();
+        await expect(reported.getByRole("button", { name: /survey\/Aa.*Desktop/ })).toHaveCount(0);
         await Promise.all([desktopPage, phone].map(async page => {
           await page.goto(receiverOrigin + "/companion/plans?project=" + missing);
           await expect(page.getByRole("heading", { name: "Unresolved", exact: true })).toBeVisible();

@@ -396,7 +396,7 @@ export class Receiver {
       return { status: "consent-required" };
     }
     if (message.action === "report") {
-      if (message.version !== channel.version || message.approval !== grant.approval ||
+      if (message.version !== channel.version || message.snapshot.version > channel.version || message.approval !== grant.approval ||
           !sameProject(grant.sender, message.project) || !sameProject(grant.receiver, message.receiver)) {
         throw new Refused("Report did not match the approved project or feed version.");
       }

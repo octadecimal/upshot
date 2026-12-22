@@ -7,6 +7,7 @@ import type { SenderSummaryStatus as SummaryStatus } from "../../shared/machines
 import { SUMMARY_CONSENT, type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
 import { type SnapshotPublication, type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
 import type { Identity } from "../identity/index.ts";
+import { boundActivityMessage } from "./activity-publication.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { checkProject, registeredProject } from "./projects.ts";
 import type { SnapshotApprovals } from "./snapshot-approvals.ts";
@@ -478,11 +479,8 @@ export class Sender {
         if (version === null) throw new Error("Update required on both machines before sharing this feed.");
         const report = activityReportSchema.parse(snapshot);
         if (report.grantId !== id) throw new Error("Report does not match its grant.");
-        const message = { action: "report", version, project: grant.sender, receiver: target, approval, sentAt: this.#now(), snapshot: report } as const;
         // Leave room for the authenticated envelope and encoding under its existing wire limit.
-        const sized: Extract<Request, { action: "report" }> = Buffer.byteLength(JSON.stringify(message)) <= 35_000 ? message : {
-          ...message, snapshot: { ...report, readHealth: "partial", assignments: [], samples: [], transitions: [], environments: [] },
-        };
+        const sized = boundActivityMessage({ action: "report", version, project: grant.sender, receiver: target, approval, sentAt: this.#now(), snapshot: report });
         readHealth = activityHealth(sized.snapshot);
         return sized;
       });

@@ -23,7 +23,7 @@ const MACHINES = ["Desktop", "Laptop"] as const;
 export function buildReceiverDemo(scenario: Exclude<ReceiverDemo, "phone">, reader: DemoReader): Demo {
   const live = scenario === "live" || scenario === "lost";
   const projects = scenario === "off" ? [] : [
-    project(0xb1, "Atlas", live, [task("offline-maps/4", "Implementation", "Desktop", 26), task("offline-maps/4", "Review", "Laptop", 8)], reader),
+    project(0xb1, "Atlas", live, [task("offline-maps/Aa", "Implementation", "Desktop", 26), task("offline-maps/Aa", "Review", "Laptop", 8)], reader),
     project(0xb2, "Mosaic", live, [task("color-tools/3", "Implementation", "Laptop", 18), task(null, "Planning", "Desktop", 6)], reader),
   ];
   return {
@@ -120,7 +120,8 @@ export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number) {
   });
   const plan = (project: string, key: string, merged: number, ongoing: number, count: number, readAt: number, source: string): SavedSnapshot => {
     const plans = [{ key, state: "active" as const, slices: Array.from({ length: count }, (_, index) => ({
-      id: String(index + 1), state: index < merged ? "merged" as const : index < merged + ongoing ? "in progress" as const : "proposed" as const,
+      id: key === "offline-maps" && index === 3 ? "Aa" : String(index + 1),
+      state: index < merged ? "merged" as const : index < merged + ongoing ? "in progress" as const : "proposed" as const,
     })) }];
     return { kind: "plans", project, source, plans, ...timestamps({ kind: "plans", plans, readAt }) };
   };
