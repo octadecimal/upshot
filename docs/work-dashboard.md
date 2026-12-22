@@ -49,14 +49,15 @@ Run `upshot dashboard --demo stop` to remove that session.
 
 Choose a receiver example with `node tools/upshot.mjs dashboard serve --demo --receiver=live`.
 Open the printed link or visit `/demo` on that demo server for a fresh sign-in.
-The examples are `live` (both PCs reporting), `sleep` (one saved question),
+The examples are `phone` (the phone study's running work and questions),
+`live` (both PCs reporting), `sleep` (one saved question),
 `sleep-empty` (no open questions), `sleep-expired` (the question snapshot expired),
 `lost` (disconnects after loading), and `off` (sharing disabled).
 Stop a receiver example with `upshot dashboard --demo --receiver=CASE stop`.
 
-Choose **Companion** in the private receiver’s full dashboard, or bookmark
-`/companion`. Its wide overview and compact bottom tabs show Running, Plans,
-Needs you and Quota. The receiver indicator opens connection, source and
+Open your Companion shortcut or bookmark `/companion` on the private receiver.
+The bottom tabs provide Needs you, Running, Plans and Quota on a phone.
+Use the project chips to filter Running, Plans and Needs you. The receiver indicator opens connection, source and
 sharing status. **Full dashboard** returns to Plans with the selected project.
 When no source is reporting, compact Running puts an unexpired open question
 before saved plans. Questions, plan summaries and quota readings show their

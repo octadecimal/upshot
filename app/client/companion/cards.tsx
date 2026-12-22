@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import type { SavedSnapshot, WorkspaceView } from "../../shared/receiver-workspace.ts";
 import { linkTo, type Path } from "../frame/index.ts";
-import { clockTime, Icon, type IconName, providerName } from "../ui/index.ts";
+import { clockTime, Icon, type IconName, providerName, shortDuration } from "../ui/index.ts";
 
 export const FEEDS = ["plans", "questions", "quota"] as const;
 export type Feed = (typeof FEEDS)[number];
@@ -78,23 +78,30 @@ export interface QuestionReport {
 export function Questions({ reports, project, now, overview = false, badge }: {
   reports: readonly QuestionReport[]; project: string | null; now: number; overview?: boolean; badge?: number;
 }) {
-  return <section className="comp-card">
-    {overview ? <FeedHeading feed="questions" project={project} count={badge} /> : null}
-    <div className={overview ? "comp-sidebody" : "comp-pad"}>
-      <div className="comp-divided">{reports.map(({ snapshot, name }, index) => (
-        <div key={index} className="comp-reading">
-          {snapshot.questions.length === 0 ? <p>No open questions in this snapshot.</p>
-            : <ul className="comp-divided">{snapshot.questions.map(question =>
-              <li key={question.id} className="comp-reading">
-                <p className="comp-small text-amber">Open at last report · <bdi>{name}</bdi></p>
-                <p className="comp-question">{question.text}</p>
-                {!overview && question.deadline !== null ? <p className="comp-small">Due {clockTime(question.deadline, now)}</p> : null}
-              </li>,
-            )}</ul>}
+  return <section className={overview ? "comp-card" : "comp-group"} aria-label="Shared questions">
+    {overview ? <FeedHeading feed="questions" project={project} count={badge} /> : <h2 className="label">Questions</h2>}
+    <div className={overview ? "comp-sidebody comp-group" : "comp-group"}>
+      {reports.map(({ snapshot, name }) => snapshot.questions.length === 0
+        ? <div className="comp-card comp-pad" key={`${snapshot.project}/${snapshot.source}`}>
+          <p>No open questions in this snapshot.</p>
           <SourceTime source={snapshot.source} at={snapshot.lastRead} saved now={now} refresh={snapshot.refresh} />
-          {!overview && snapshot.questions.length > 0 ? <p className="comp-note">Open the original conversation on <bdi>{snapshot.source}</bdi> to check and reply.</p> : null}
         </div>
-      ))}</div>
+        : <ul className="comp-group" key={`${snapshot.project}/${snapshot.source}`}>
+          {snapshot.questions.map(question => <li key={question.id} className="comp-card comp-work comp-attention">
+            <div className="comp-meta">
+              <span className="comp-line"><Icon name="inbox" className="text-amber" /><bdi>{name}</bdi></span>
+              {question.askedAt === undefined ? null : <span className="comp-time">{shortDuration(Math.max(0, now - question.askedAt))} ago</span>}
+            </div>
+            <p className="comp-question">{question.text}</p>
+            <div className="comp-meta">
+              <span className="text-amber">Open at last report</span>
+              {question.plan === undefined ? null : <bdi>{question.plan}{question.slice === undefined ? "" : ` #${question.slice}`}</bdi>}
+              {!overview && question.deadline !== null ? <span>Due {clockTime(question.deadline, now)}</span> : null}
+            </div>
+            <SourceTime source={snapshot.source} at={snapshot.lastRead} saved now={now} refresh={snapshot.refresh} />
+            {!overview ? <p className="comp-small">Open the original conversation on <bdi>{snapshot.source}</bdi> to check and reply.</p> : null}
+          </li>)}
+        </ul>)}
     </div>
   </section>;
 }

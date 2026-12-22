@@ -36,17 +36,21 @@ for (const example of RECEIVER_DEMOS) {
     t.after(() => { stream.leave(); });
     const hello = await stream.until(event => event.event === "hello");
     assert.ok(hello.event === "hello" && hello.isDemo);
-    assert.equal(hello.now, "2026-12-19T18:30:00.000Z");
+    assert.equal(hello.now, example === "phone" ? "2026-12-19T14:32:00.000Z" : "2026-12-19T18:30:00.000Z");
     await stream.until(event => event.event === "ready");
     const overview = stream.events.find(event => event.event === "section" && event.section.name === "overview");
     assert.ok(overview?.event === "section" && overview.section.name === "overview");
-    assert.equal(overview.section.data.activeCount.verified, example === "live" || example === "lost" ? 4 : 0);
-    assert.deepEqual(overview.section.data.projects.map(project => project.name), example === "off" ? [] : ["Atlas", "Mosaic"]);
+    const phone = example === "phone";
+    const live = example === "live" || example === "lost";
+    assert.equal(overview.section.data.activeCount.verified, phone || live ? 4 : 0);
+    assert.deepEqual(overview.section.data.projects.map(project => project.name), phone ? ["Atlas", "Grove", "Relay"]
+      : example === "off" ? [] : ["Atlas", "Mosaic"]);
     const projects = stream.events.flatMap(event => event.event === "section" && "sharing" in event.section.data ? [event.section.data] : []);
     for (const project of projects) {
       assert.ok(project.sharing);
-      assert.equal(project.sharing.activityCoverage, example === "live" || example === "lost" ? "complete" : "unknown");
-      assert.deepEqual(project.sharing.sources.map(source => source.name), ["Desktop", "Laptop"]);
+      assert.equal(project.sharing.activityCoverage, phone || live ? "complete" : "unknown");
+      assert.deepEqual(project.sharing.sources.map(source => source.name),
+        phone ? [project.name === "Grove" ? "Laptop" : "Desktop"] : ["Desktop", "Laptop"]);
     }
     assert.ok(!stream.events.some(event => event.event === "section" && ["devices", "inbox", "quota"].includes(event.section.name)));
     const response = await fetch(address + WORKSPACE_PATH, { headers });
@@ -55,10 +59,10 @@ for (const example of RECEIVER_DEMOS) {
     assert.equal(workspace.now, Date.parse(hello.now));
     const questions = workspace.snapshots.find(row => row.kind === "questions");
     const absent = example === "off" || example === "sleep-expired";
-    assert.equal(questions?.questions.length, absent ? undefined : example === "sleep-empty" ? 0 : 1);
+    assert.equal(questions?.questions.length, absent ? undefined : phone ? 2 : example === "sleep-empty" ? 0 : 1);
     assert.equal(workspace.availability.questions, example === "off" ? "off" : absent ? "unknown" : "last-known");
-    assert.equal(workspace.snapshots.filter(row => row.kind === "plans").length, example === "off" ? 0 : 2);
-    assert.equal(workspace.snapshots.filter(row => row.kind === "quota").length, example === "off" ? 0 : 3);
+    assert.equal(workspace.snapshots.filter(row => row.kind === "plans").length, example === "off" || phone ? 0 : 2);
+    assert.equal(workspace.snapshots.filter(row => row.kind === "quota").length, example === "off" || phone ? 0 : 3);
     const mutation = await fetch(address + "/api/pair", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: "{}" });
     assert.equal(mutation.status, 404);
     if (example === "lost") {

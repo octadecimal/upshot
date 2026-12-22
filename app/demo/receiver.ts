@@ -1,9 +1,11 @@
 import { overviewOf, type AvailableProject, type Task } from "../shared/project.ts";
 import { currentSnapshots, snapshotDeadline, workspaceView, type SavedSnapshot, type SuccessfulSnapshot } from "../shared/receiver-workspace.ts";
+import { isRunning } from "../shared/timeline/index.ts";
 import type { Demo } from "./index.ts";
+import { phoneStudyQuestions } from "./inbox.ts";
 import { demoProject, idOf, type DemoReader } from "./project.ts";
 
-export const RECEIVER_DEMOS = ["live", "sleep", "sleep-empty", "sleep-expired", "lost", "off"] as const;
+export const RECEIVER_DEMOS = ["phone", "live", "sleep", "sleep-empty", "sleep-expired", "lost", "off"] as const;
 export type ReceiverDemo = (typeof RECEIVER_DEMOS)[number];
 
 export function receiverDemoOf(value: string): ReceiverDemo | undefined {
@@ -18,7 +20,7 @@ const ATLAS = idOf(0xb1);
 const MOSAIC = idOf(0xb2);
 const MACHINES = ["Desktop", "Laptop"] as const;
 
-export function buildReceiverDemo(scenario: ReceiverDemo, reader: DemoReader): Demo {
+export function buildReceiverDemo(scenario: Exclude<ReceiverDemo, "phone">, reader: DemoReader): Demo {
   const live = scenario === "live" || scenario === "lost";
   const projects = scenario === "off" ? [] : [
     project(0xb1, "Atlas", live, [task("offline-maps/4", "Implementation", "Desktop", 26), task("offline-maps/4", "Review", "Laptop", 8)], reader),
@@ -30,6 +32,32 @@ export function buildReceiverDemo(scenario: ReceiverDemo, reader: DemoReader): D
       ...projects.map(data => ({ name: `project:${data.id}` as const, data })),
       { name: "overview", data: overviewOf(projects) },
     ],
+  };
+}
+
+/** Reuse the study's running tasks while limiting the receiver demo to viewer activity. */
+export function phoneStudyReceiver({ sections, now }: Demo, reader: DemoReader): Demo {
+  const inbox = sections.find(section => section.name === "inbox");
+  const paused = new Set(inbox?.data.questions.filter(question => question.state === "open").map(question => question.sliceRef));
+  const projects = sections.flatMap(({ data }): AvailableProject[] => {
+    if (!("state" in data) || data.state !== "available") return [];
+    const source = data.name === "Grove" ? MACHINES[1] : MACHINES[0];
+    const tasks = data.tasks.filter(task => isRunning(task) && !paused.has(task.sliceRef)).map(({ id, role, sliceRef, startedAt, quietSince }) => ({
+      ...task(sliceRef, role, source, 0), id, startedAt, quietSince,
+      reportedAt: new Date(now - SECOND).toISOString(), expiresAt: now + MINUTE,
+    }));
+    const { section } = demoProject({ number: 0, name: data.name, now, plans: [] }, reader);
+    return [{
+      ...section, id: data.id, progress: null, tasks,
+      activeCount: { coverage: "complete", verified: tasks.length },
+      sharing: { localOnly: false, receiver: null, waits: [], activityCoverage: "complete", sources: [{
+        name: source, status: "current", lastContact: now, lastRead: now - SECOND, expiresAt: now + MINUTE,
+      }] },
+    }];
+  });
+  return {
+    now, documents: [], stale: [],
+    sections: [...projects.map(data => ({ name: `project:${data.id}` as const, data })), { name: "overview", data: overviewOf(projects) }],
   };
 }
 
@@ -65,6 +93,23 @@ function task(sliceRef: string | null, role: Task["role"], machine: string, minu
 }
 
 export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number) {
+  if (scenario === "phone") {
+    const questions = phoneStudyQuestions(now);
+    const snapshots = [
+      { project: idOf(0xa1), source: MACHINES[0], rows: questions.filter(row => row.ref !== "search/3") },
+      { project: idOf(0xa2), source: MACHINES[1], rows: questions.filter(row => row.ref === "search/3") },
+    ].map(({ project, source, rows }): SavedSnapshot => {
+      const questions = rows.map(({ number, text, askedAt, ref }) => {
+        const [plan, slice] = ref.split("/");
+        return { id: idOf(number), text, askedAt, deadline: null, ...(plan && slice ? { plan, slice } : {}) };
+      });
+      return {
+        kind: "questions", project, source, questions, lastRead: now, refresh: "ok",
+        expiresAt: snapshotDeadline({ kind: "questions", questions, readAt: now }, now, now),
+      };
+    });
+    return workspaceView.parse({ now, snapshots, availability: { questions: "last-known", plans: "unknown", quota: "unknown" } });
+  }
   if (scenario === "off") return workspaceView.parse({ now, availability: { plans: "off", questions: "off", quota: "off" }, snapshots: [] });
   const live = scenario === "live" || scenario === "lost";
   const desktop = live ? NOW : NOW - 19 * MINUTE;

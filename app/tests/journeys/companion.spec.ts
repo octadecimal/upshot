@@ -13,7 +13,8 @@ const questionText = "Keep the last-used palette for this project?";
 
 async function inCompanion(page: Page, address: string) {
   await page.goto(address + "/demo");
-  await page.getByRole("link", { name: "Companion", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Timeline", exact: true })).toBeVisible();
+  await page.goto(address + "/companion");
   await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();
 }
 
@@ -46,14 +47,18 @@ test("the companion keeps project selection across its guarded viewer routes @sm
     await expect(page.getByLabel("4 running")).toBeVisible();
     await expect(page.getByText("Waiting for CI")).toBeVisible();
     await info.attach("R2 comparison, both sources reporting", { body: await page.screenshot(), contentType: "image/png" });
-    const filter = page.getByRole("combobox", { name: "Filter by project" });
-    await filter.selectOption({ label: "Mosaic" });
+    const chooseProject = async (label: string) => {
+      const chips = page.getByRole("group", { name: "Filter by project" });
+      if (await chips.isVisible()) await chips.getByRole("link", { name: label, exact: true }).click();
+      else await page.getByRole("combobox", { name: "Filter by project" }).selectOption({ label });
+    };
+    await chooseProject("Mosaic");
     const selection = new URL(page.url()).search;
     expect(selection).toMatch(/^\?project=/);
     await expect(page.getByLabel("2 running", { exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Workspace" }).getByLabel("1 shared question", { exact: true })).toBeVisible();
     await expect(page.getByText("Waiting for CI")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Atlas" })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Running tasks" }).getByText("Atlas", { exact: true })).toHaveCount(0);
 
     const nav = page.getByRole("navigation", { name: "Workspace" });
     await nav.getByRole("link", { name: "Plans" }).press("Enter");
@@ -62,6 +67,11 @@ test("the companion keeps project selection across its guarded viewer routes @sm
     await page.getByText("Slice states").click();
     await expect(page.getByText("#1", { exact: true })).toBeVisible();
     await nav.getByRole("link", { name: "Needs you" }).click();
+    await expect(page.getByText(questionText)).toHaveCount(1);
+    await expect(page.getByText("Open the original conversation on Laptop to check and reply.")).toBeVisible();
+    await chooseProject("Atlas");
+    await expect(page.getByText(questionText)).toHaveCount(0);
+    await chooseProject("Mosaic");
     await expect(page.getByText(questionText)).toHaveCount(1);
     await expect(page.getByRole("button", { name: /reply|queue|send/i })).toHaveCount(0);
     await nav.getByRole("link", { name: "Quota" }).click();
@@ -73,10 +83,54 @@ test("the companion keeps project selection across its guarded viewer routes @sm
     await expect(page.getByText("Source computers")).toBeVisible();
     await page.getByRole("link", { name: "Full dashboard", exact: true }).click();
     await expect(page).toHaveURL(listener.address + "/plans" + selection);
-    await page.getByRole("link", { name: "Companion", exact: true }).click();
-    await expect(page).toHaveURL(listener.address + "/companion" + selection);
+    await expect(page.getByRole("link", { name: "Companion", exact: true })).toHaveCount(0);
     await page.goto(listener.address + "/companion/running" + selection);
     await expect(page.getByLabel("2 running", { exact: true })).toBeVisible();
+  } finally {
+    await page.close().finally(listener.stop);
+  }
+});
+
+test("the phone study keeps its dock and makes only viewer feed reads", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "The phone study comparison uses the 390 × 844 viewport.");
+  const listener = await startExample("phone");
+  try {
+    await inCompanion(page, listener.address);
+    const requests: string[] = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/api/")) requests.push(`${request.method()} ${path}`);
+    });
+    await page.reload();
+    const nav = page.getByRole("navigation", { name: "Workspace" });
+    await expect(nav.getByLabel("3 shared questions")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Running tasks" })).toBeVisible();
+    await expect(page.getByText(/Last checkpoint/).first()).toBeVisible();
+    await info.attach("Companion Running, 390 × 844", { body: await page.screenshot(), contentType: "image/png" });
+    const dock = await boxOf(nav, "sticky phone dock");
+    await page.getByRole("link", { name: "Full dashboard", exact: true }).scrollIntoViewIfNeeded();
+    expect(await page.evaluate("document.querySelector('main').scrollTop")).toBeGreaterThan(0);
+    expect(await boxOf(nav, "sticky phone dock after scroll")).toEqual(dock);
+    await nav.getByRole("link", { name: "Needs you" }).click();
+    await expect(page.getByRole("heading", { name: "Needs you", exact: true })).toBeFocused();
+    await expect(page.getByText(/largest upload/)).toBeVisible();
+    await info.attach("Companion Needs you, 390 × 844", { body: await page.screenshot(), contentType: "image/png" });
+    await enlargeText(page);
+    for (const link of await nav.getByRole("link").all()) {
+      const target = await boxOf(link, "phone tab at larger text");
+      expect(target.width).toBeGreaterThanOrEqual(44);
+      expect(target.height).toBeGreaterThanOrEqual(44);
+    }
+    const filter = page.getByRole("group", { name: "Filter by project" });
+    expect((await boxOf(filter.getByRole("link", { name: "All projects" }), "project chip")).height).toBeGreaterThanOrEqual(44);
+    expect((await boxOf(page.getByRole("link", { name: "Receiver online" }), "connection pill")).height).toBeGreaterThanOrEqual(44);
+    await expectSound(page, "phone study Needs you at larger text");
+    await nav.getByRole("link", { name: "Plans" }).click();
+    await nav.getByRole("link", { name: "Quota" }).click();
+    await expect(page.getByRole("heading", { name: "Quota", exact: true })).toBeVisible();
+    expect(requests).toContain("GET " + WORKSPACE_PATH);
+    expect(requests.filter(request => /history|timeline/i.test(request)
+      || (!request.startsWith("GET ") && request !== "POST /api/proof"))).toEqual([]);
   } finally {
     await page.close().finally(listener.stop);
   }

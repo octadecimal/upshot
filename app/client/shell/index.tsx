@@ -93,7 +93,7 @@ function Shell() {
   return (
     <SignInGate keepReceiverShell={companion}>
       <div className="flex min-h-dvh flex-col" onClickCapture={rememberLink}>
-        {showBar ? <DesktopBar hasCompanion={PAGE.isReceiver} /> : null}
+        {showBar ? <DesktopBar /> : null}
         <Content />
         {isPhone ? <>{PAGE.isReceiver ? null : <PhoneTabs />}<ConnectionSheet /></> : null}
         <ConnectionStatus />

@@ -91,6 +91,14 @@ const QUESTIONS: readonly DemoQuestion[] = [
   },
 ];
 
+/** The phone study's open questions, projected to the fields shared with viewers. */
+export function phoneStudyQuestions(now: number) {
+  return QUESTIONS.filter(({ number }) => number === 1 || number === 2 || number === 5)
+    .map(({ number, ref, asked, text }) => ({
+      number, ref, text, askedAt: Date.parse(timeAt(now)(number === 5 ? -9 : asked)),
+    }));
+}
+
 export interface InboxOptions {
   now: number;
   documents: readonly PlanDocument[];

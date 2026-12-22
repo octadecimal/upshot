@@ -12,6 +12,7 @@ import "./styles.css";
 
 const RUNNING = { path: "/companion", name: "Running", icon: "pulse" } as const;
 const NAV = [RUNNING, ...Object.values(FEED_NAV)];
+const PHONE_NAV = [FEED_NAV.questions, RUNNING, FEED_NAV.plans, FEED_NAV.quota];
 const HEALTH = "/companion/receiver";
 
 const ROLE = {
@@ -75,18 +76,24 @@ export function Companion() {
         : connection === "connecting" || connection === "reconnecting" ? "Connecting to receiver" : "Receiver unavailable";
   const title = view === HEALTH ? "Receiver" : NAV.find(tab => tab.path === view)?.name ?? "Running";
   const projectPicker = ready && !allOff && !unavailableSelection && (view === RUNNING.path && (activity.current || project !== null)
-    || view === FEED_NAV.plans.path && (plans.some(row => row.source !== null) || project !== null));
+    || view === FEED_NAV.plans.path && (plans.some(row => row.source !== null) || project !== null)
+    || view === FEED_NAV.questions.path && listed.length > 0);
   const subtitles: Partial<Record<Path, string>> = {
     "/companion/plans": "Shared plan keys, slice IDs and states.",
-    "/companion/needs-you": "Questions shared by your computers.",
     "/companion/quota": "Shared allowances and their observation times.",
     "/companion/receiver": "Private connection · Paired viewer",
   };
 
+  const receiverLink = <Link className="comp-status" aria-current={view === HEALTH ? "page" : undefined}
+    to={linkTo(HEALTH, { project })}>
+    <span className={`comp-dot ${connected ? "text-mint" : "text-amber"}`} aria-hidden="true" />{status}
+  </Link>;
+
   const nav = (compactNav: boolean) => <nav className={compactNav ? "comp-bottom" : "comp-upper"} aria-label="Workspace">
-    {NAV.map(tab => <Link key={tab.path} aria-current={tab.path === view ? "page" : undefined} to={linkTo(tab.path, { project })}>
-      <Icon name={tab.icon} />{tab.name}
-      {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={`${String(badge)} shared ${badge === 1 ? "question" : "questions"}`}>{badge}</span> : null}
+    {(compactNav ? PHONE_NAV : NAV).map(tab => <Link key={tab.path} aria-current={tab.path === view ? "page" : undefined} to={linkTo(tab.path, { project })}>
+      <span className="comp-tab-icon"><Icon name={tab.icon} />
+        {tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={`${String(badge)} shared ${badge === 1 ? "question" : "questions"}`}>{badge}</span> : null}
+      </span>{tab.name}
     </Link>)}
   </nav>;
 
@@ -172,21 +179,27 @@ export function Companion() {
         </svg>Upshot
       </Link>
       {nav(false)}
-      <Link className="comp-status" aria-current={view === HEALTH ? "page" : undefined} to={linkTo(HEALTH, { project })}>
-        <span className={`comp-dot ${connected ? "text-mint" : "text-rose"}`} aria-hidden="true" />{status}<Icon name="forward" />
-      </Link>
+      {receiverLink}
     </div></header>
     <main className="comp-main" ref={main}>
       <div className="comp-heading">
-        <div className="comp-line"><h1 id="companion-title" tabIndex={-1} ref={heading}>{title}</h1>
+        <div className="comp-title-row"><div className="comp-line"><h1 id="companion-title" tabIndex={-1} ref={heading}>{title}</h1>
           {view === RUNNING.path && activity.count !== null ? <span className="comp-count" aria-label={`${String(activity.count)} running`}>{activity.count}</span> : null}</div>
-        {projectPicker ? <select className="comp-filter" aria-label="Filter by project" value={project ?? ""}
-          onChange={event => { void navigate(linkTo(view, { project: event.target.value || null })); }}>
-          <option value="">All projects</option>{listed.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-        </select> : null}
+          <div className="comp-phone-status">{receiverLink}</div>
+        </div>
+        {projectPicker ? compact
+          ? <div className="comp-filters" role="group" aria-label="Filter by project">
+            <Link to={linkTo(view)} aria-current={project === null ? "true" : undefined}>All projects</Link>
+            {listed.map(row => <Link key={row.id} to={linkTo(view, { project: row.id })}
+              aria-current={project === row.id ? "true" : undefined}>{row.name}</Link>)}
+          </div>
+          : <select className="comp-filter" aria-label="Filter by project" value={project ?? ""}
+            onChange={event => { void navigate(linkTo(view, { project: event.target.value || null })); }}>
+            <option value="">All projects</option>{listed.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </select> : null}
         {ready && !allOff && !unavailableSelection ? view === RUNNING.path
           ? <SourceSummary sources={activity.sources} now={now} current={activity.current} />
-          : <p className="comp-subtitle">{subtitles[view]}</p> : null}
+          : subtitles[view] === undefined ? null : <p className="comp-subtitle">{subtitles[view]}</p> : null}
       </div>
       {body}
       <footer className="comp-footer"><span className="comp-line"><Icon name="lock" />Paired viewer · Read only</span>
@@ -230,21 +243,21 @@ function SourceSummary({ sources, now, current }: { sources: Activity["sources"]
 
 function Running({ activity, now }: { activity: Activity; now: number }) {
   const waits = activity.groups.flatMap(row => row.waits.map(wait => ({ project: row.project, wait })));
-  const tasks = activity.groups.filter(row => row.tasks.length > 0);
+  const tasks = activity.groups.flatMap(row => row.tasks.map(task => ({ project: row.project, task })))
+    .sort((a, b) => Number(a.task.quietSince === null) - Number(b.task.quietSince === null));
   return <>
     {!activity.complete ? <Notice title="Activity coverage is partial">The receiver shows verified reports. Some work may be missing.</Notice> : null}
     {tasks.length === 0 ? <Blank icon="pulse" title={activity.complete ? "Nothing is running" : "No running tasks were verified"}>Explicit waits appear separately.</Blank> : null}
-    {tasks.map(row => <section key={row.project.id} className="comp-card">
-      <div className="comp-cap"><ProjectTitle project={row.project} />
-        {row.complete ? <span className="comp-small">{row.tasks.length} running</span> : null}</div>
-      <ul className="comp-divided">{row.tasks.map(task => <WorkRow key={task.id} task={task} now={now} />)}</ul>
-    </section>)}
+    {tasks.length ? <ul className="comp-task-list" aria-label="Running tasks">
+      {tasks.map(({ project, task }) => <WorkCard key={`${project.id}/${task.id}`} project={project.name} task={task} now={now} />)}
+    </ul> : null}
     {waits.length > 0 ? <section className="comp-group">
       <h2 className="label">Waiting{activity.complete ? ` · ${String(waits.length)}` : ""}</h2>
-      {waits.map(({ project, wait }) => <div className="comp-card comp-wait" key={`${project.id}/${wait.id}`}>
-        <span className="hatched" aria-hidden="true" /><div><b><bdi>{project.name}</bdi> · <Reference value={wait.sliceRef} /></b>
-          <p className="comp-small text-amber">{WAIT[wait.state]}</p></div>
-        <Machine name={wait.machine} />
+      {waits.map(({ project, wait }) => <div className="comp-card comp-work comp-attention" key={`${project.id}/${wait.id}`}>
+        <div className="comp-meta"><bdi>{project.name}</bdi><span className="comp-time">{reportAge(wait.at, now)}</span></div>
+        <b className="comp-workname"><Reference value={wait.sliceRef} /></b>
+        <div className="comp-meta"><span className="comp-line comp-role text-amber"><Icon name="clock" />{WAIT[wait.state]}</span>
+          <Machine name={wait.machine} /></div>
       </div>)}
     </section> : null}
   </>;
@@ -255,14 +268,23 @@ function Reference({ value }: { value: string }) {
   return split < 0 ? <bdi>{value}</bdi> : <><bdi>{value.slice(0, split)}</bdi><span className="comp-ref">#{value.slice(split + 1)}</span></>;
 }
 
-function WorkRow({ task, now }: { task: Task; now: number }) {
+function reportAge(at: number, now: number) {
+  return now - at < 60_000 ? "<1m ago" : `${shortDuration(now - at)} ago`;
+}
+
+function WorkCard({ project, task, now }: { project: string; task: Task; now: number }) {
   const role = ROLE[task.role];
   const machine = taskMachineLabel(task);
-  return <li className="comp-row">
-    <span className="comp-workname">{task.sliceRef === null ? <bdi>{task.title}</bdi> : <Reference value={task.sliceRef} />}</span>
-    <span className={`comp-line comp-role ${role.color}`}><Icon name={role.icon} />{role.name}</span>
+  const quiet = task.quietSince === null ? null : Date.parse(task.quietSince);
+  return <li className={`comp-card comp-work${quiet === null ? "" : " comp-attention"}`}>
+    <div className="comp-meta">
+      <span className="comp-line"><Icon name={role.icon} className={role.color} /><bdi>{project}</bdi></span>
+      {task.sliceRef === null ? null : <span className={`comp-role ${role.color}`}>{role.name}</span>}
+      <span className="comp-time">{task.startedAt === null ? "Start unknown" : reportAge(Date.parse(task.startedAt), now)}</span>
+    </div>
+    <b className="comp-workname">{task.sliceRef === null ? role.name : <Reference value={task.sliceRef} />}</b>
     {machine === null ? <span className="comp-machine">Machine unknown</span> : <Machine name={machine} />}
-    <span className="comp-time">{task.startedAt === null ? "Start unknown" : shortDuration(Math.max(0, now - Date.parse(task.startedAt)))}</span>
+    {quiet === null ? null : <p className="comp-small text-amber">Last checkpoint {reportAge(quiet, now)}</p>}
   </li>;
 }
 
