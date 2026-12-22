@@ -78,6 +78,42 @@ test("changing projects from a receiver slice returns to a useful reader view", 
   }
 });
 
+test("verified Timeline plan and slice bookmarks survive history titles and Retriever navigation", async ({ page }) => {
+  const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
+  assert.ok(listener);
+  try {
+    await page.goto(listener.address + "/demo");
+    await page.getByRole("link", { name: "Timeline", exact: true }).click();
+    const atlas = page.getByRole("region", { name: "Atlas", exact: true });
+    const inspector = atlas.getByRole("complementary", { name: "Inspector" });
+    await atlas.getByRole("button", { name: "Offline maps", exact: true }).click();
+    const planUrl = page.url();
+    expect(new URL(planUrl).searchParams.get("item")).toBe("plan:offline-maps");
+    expect(new URL(planUrl).searchParams.has("of")).toBe(true);
+    await expect(inspector.getByRole("heading", { name: "Offline maps" })).toBeVisible();
+    await expect(inspector.getByRole("link", { name: "Open plan" })).toBeVisible();
+    await page.goBack();
+    await expect(inspector.getByRole("heading", { name: "Right now" })).toBeVisible();
+    await page.goForward();
+    await expect(page).toHaveURL(planUrl);
+    await expect(inspector.getByRole("heading", { name: "Offline maps" })).toBeVisible();
+    await atlas.getByRole("button", { name: "Cache the walking route", exact: true }).click();
+    const sliceUrl = page.url();
+    expect(new URL(sliceUrl).searchParams.get("slice")).toBe("offline-maps/Aa");
+    expect(sliceUrl).not.toMatch(/Cache|walking/);
+    await expect(inspector.getByRole("link", { name: "Read the plan" })).toBeVisible();
+    await page.getByRole("link", { name: "Retriever module settings" }).click();
+    await page.getByRole("link", { name: "Back to Timeline" }).click();
+    await expect(page).toHaveURL(sliceUrl);
+    await expect(inspector.getByRole("heading", { name: "Cache the walking route" })).toBeVisible();
+    await page.goto(sliceUrl);
+    await expect(inspector.getByRole("heading", { name: "Cache the walking route" })).toBeVisible();
+  } finally {
+    await page.close();
+    await listener.stop();
+  }
+});
+
 test("receiver Timeline uses the desktop chart with concurrent reports, waits and source filters", async ({ page }, { project }) => {
   const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
   assert.ok(listener);

@@ -23,8 +23,8 @@ interface ChartProps {
   inbox: InboxSection | null;
   /** The name of the only plan to show. */
   plan: string | null;
-  live?: { selected: Selection | null; privatePick: boolean; needsHistory: boolean;
-    select: (item: Selection | null, privateItem: boolean, needsHistory?: boolean) => void;
+  live?: { selected: Selection | null; privatePick: boolean; dismissPrivate: () => void;
+    hasSummaryReference: (item: Selection) => boolean; select: (item: Selection | null, privateItem: boolean) => void;
     label: string; header: ReactNode; now: number; longer: boolean; hasHistory: boolean };
 }
 
@@ -65,19 +65,19 @@ export function Chart({ project: fullProject, inbox, plan, live }: ChartProps) {
   const subjectPlan = subject?.kind === "plan" ? subject.plan.name : subject?.kind === "task" ? subject.plan?.name : subject?.kind === "slice" ? subject.plan.name : undefined;
   const invalid = live?.privatePick === true && (subject?.kind === "gone"
     || (plan !== null && subjectPlan !== undefined && subjectPlan !== plan)
-    || (live.needsHistory && !hasRecordedSubject(subject, fullProject)));
-  const selected = invalid ? null : requested;
-  const selectShared = live?.select;
+    || !hasRecordedSubject(subject, fullProject));
+  const privateSubject = (selection: Selection, picked: Subject | null) =>
+    ((picked?.kind === "plan" || picked?.kind === "slice") && live?.hasSummaryReference(selection) === false)
+    || (picked?.kind === "task" && !picked.task.active);
+  const addressNamesPrivateSubject = live && !live.privatePick && requested !== null && privateSubject(requested, subject);
+  const selected = invalid || addressNamesPrivateSubject ? null : requested;
+  const dismissPrivate = live?.dismissPrivate;
   useEffect(() => {
-    if (invalid) selectShared?.(null, false);
-  }, [invalid, selectShared]);
+    if (invalid) dismissPrivate?.();
+  }, [invalid, dismissPrivate]);
   const select = (selection: Selection | null) => {
     if (!live) choose(selection);
-    else {
-      const subject = subjectOf(selection, timeline, []);
-      live.select(selection, subject?.kind === "plan" || subject?.kind === "slice"
-        || (subject?.kind === "task" && !subject.task.active), hasRecordedSubject(subject, fullProject));
-    }
+    else live.select(selection, selection !== null && privateSubject(selection, subjectOf(selection, timeline, [])));
   };
   const keep = useMemo(() => keptBy(selected, project), [selected, project]);
   const shown = useMemo(() => viewOf(timeline, { plan, showsMerged, keep }, isLive), [timeline, plan, showsMerged, keep, isLive]);
@@ -140,7 +140,8 @@ export function Chart({ project: fullProject, inbox, plan, live }: ChartProps) {
             : <TasksOnly mode={color} selected={selected} tasks={shown.others?.tasks ?? []} />}
         </div>
       </section>
-      {hasInspector ? <Inspector liveLabel={live?.label} inbox={inbox} plan={plan} project={project} selected={selected} showsMerged={showsMerged} timeline={timeline} zone={zone} onClose={close} onSelect={select} /> : null}
+      {hasInspector ? <Inspector liveLabel={live?.label} hasSummaryReference={live?.hasSummaryReference} inbox={inbox} plan={plan}
+        project={project} selected={selected} showsMerged={showsMerged} timeline={timeline} zone={zone} onClose={close} onSelect={select} /> : null}
     </MovingWindow>
   );
 }

@@ -232,37 +232,61 @@ export class LiveData {
     if (!read || project === undefined || this.#attempt !== attempt || currentData().stream !== "live") return;
     const controller = this.#historyRead = new AbortController();
     const active = () => this.#attempt === attempt && !controller.signal.aborted && currentData().stream === "live";
-    const tick = performance.now(), wall = Date.now();
     try {
-      const answer = await read.index(controller.signal);
-      if (!active()) return;
-      this.#advanceWorkspaceClock(answer.now, tick, wall);
-      const now = this.#workspaceNow();
-      const scopes = answer.scopes.filter(scope => scope.expiresAt > now && (project === null || scope.project === project));
-      const prior = new Map(currentData().history.map(copy => [copy.scope.scope, copy]));
-      const kept = scopes.flatMap(scope => {
-        const old = prior.get(scope.scope);
-        return old?.scope.revision === scope.revision ? [{ now, scope, records: currentHistory(old.records, now, scope.evidenceOffset) }] : [];
-      });
-      const changed = scopes.filter(scope => prior.get(scope.scope)?.scope.revision !== scope.revision);
-      const pending = changed.flatMap(scope => {
-        const old = prior.get(scope.scope);
-        return old && old.scope.expiresAt > now && scope.coverage.earliest !== null
-          ? [{ ...old, records: currentHistory(old.records, now, scope.evidenceOffset) }] : [];
-      });
-      show({ history: [...kept, ...pending],
-        historySources: (answer.sources ?? []).filter(row => project === null || row.project === project) });
-      this.#scheduleExpiry();
-      const fetched = await Promise.all(changed.map(async scope => {
-        const copy = await read.copy(scope.scope, scope.revision, controller.signal).catch(() => null);
-        return copy?.scope.scope === scope.scope && copy.scope.revision === scope.revision && copy.scope.project === scope.project ? copy : null;
-      }));
-      if (!active()) return;
-      const latest = this.#workspaceNow();
-      const history = [...kept, ...fetched].flatMap(copy => copy && copy.scope.expiresAt > latest
-        ? [{ ...copy, records: currentHistory(copy.records, latest, copy.scope.evidenceOffset) }] : []);
-      show({ history });
-      this.#scheduleExpiry();
+      let missed: Map<string, string> | null = null;
+      for (let pass = 0; pass < 2; pass++) {
+        const tick = performance.now(), wall = Date.now();
+        const answer = await read.index(controller.signal);
+        if (!active()) return;
+        this.#advanceWorkspaceClock(answer.now, tick, wall);
+        const now = this.#workspaceNow();
+        const historySources = (answer.sources ?? []).filter(row => project === null || row.project === project);
+        const unavailable = new Set(historySources.filter(row => row.state !== "available").map(row => row.scope));
+        const scopes = answer.scopes.filter(scope => scope.expiresAt > now && !unavailable.has(scope.scope)
+          && (project === null || scope.project === project));
+        const prior = new Map(currentData().history.map(copy => [copy.scope.scope, copy]));
+        const kept: HistoryCopy[] = [];
+        const pending: HistoryCopy[] = [];
+        const changed: HistoryIndex["scopes"] = [];
+        for (const scope of scopes) {
+          const old = prior.get(scope.scope);
+          if (old?.scope.project === scope.project && old.scope.revision === scope.revision) {
+            kept.push({ now, scope, records: currentHistory(old.records, now, scope.evidenceOffset) });
+            continue;
+          }
+          if (missed) {
+            const missedRevision = missed.get(scope.scope);
+            // The catch-up index only needs a changed revision for a missed or still-visible scope.
+            if (missedRevision === scope.revision || (missedRevision === undefined && old === undefined)) continue;
+          }
+          if (old?.scope.project === scope.project && old.scope.expiresAt > now && scope.coverage.earliest !== null) {
+            pending.push({ ...old, records: currentHistory(old.records, now, scope.evidenceOffset) });
+          }
+          changed.push(scope);
+        }
+        show({ history: [...kept, ...pending], historySources });
+        this.#scheduleExpiry();
+        if (changed.length === 0) break;
+
+        const fetched = await Promise.all(changed.map(async scope => {
+          const copy = await read.copy(scope.scope, scope.revision, controller.signal).catch(() => undefined);
+          return { scope, copy };
+        }));
+        if (!active()) return;
+        const retry = new Map<string, string>();
+        for (const { scope, copy } of fetched) {
+          if (copy === null && pass === 0) retry.set(scope.scope, scope.revision);
+          if (copy?.scope.scope === scope.scope && copy.scope.revision === scope.revision && copy.scope.project === scope.project) kept.push(copy);
+        }
+        const latest = this.#workspaceNow();
+        const history = [...kept, ...pending.filter(copy => retry.has(copy.scope.scope))].flatMap(copy => copy.scope.expiresAt > latest
+          ? [{ ...copy, records: currentHistory(copy.records, latest, copy.scope.evidenceOffset) }] : []);
+        show({ history });
+        this.#scheduleExpiry();
+        if (retry.size === 0) break;
+        // A successful null can be a revision change between the index and copy read. Recheck once.
+        missed = retry;
+      }
     } catch {
       if (active()) show({ history: [], historySources: null });
     }

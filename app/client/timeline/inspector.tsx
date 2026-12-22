@@ -21,6 +21,7 @@ interface InspectorProps {
   project: AvailableProject;
   timeline: Timeline;
   liveLabel?: string | undefined;
+  hasSummaryReference?: ((item: Selection) => boolean) | undefined;
   inbox: InboxSection | null;
   /** The name of the only plan that the chart shows. */
   plan: string | null;
@@ -128,7 +129,7 @@ function Crumb({ children, onPress }: { children: string; onPress: () => void })
 
 const step = <span aria-hidden="true">›</span>;
 
-function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, showsMerged, onSelect, onClose, liveLabel }: CardProps<"slice">) {
+function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, showsMerged, onSelect, onClose, liveLabel, hasSummaryReference }: CardProps<"slice">) {
   const { slice, tasks, stage } = node;
   const isElsewhere = only !== null && only !== plan.name;
   return (
@@ -145,16 +146,16 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
       <Phases node={node} zone={zone} />
       {liveLabel === undefined ? <SliceFacts node={node} zone={zone} /> : null}
       {tasks.length === 0 ? null : <Group count={tasks.length} title="Tasks"><TaskPicks slice={slice} tasks={tasks} onPick={({ id }) => { onSelect(`task:${id}`); }} /></Group>}
-      <div className="flex flex-wrap items-center gap-2">
+      {hasSummaryReference?.(`slice:${slice.ref}`) === false ? null : <div className="flex flex-wrap items-center gap-2">
         <Link className={`basis-full ${buttonClass()}`} to={linkTo("/list", { project: project.id, plan: plan.name, slice: slice.ref })}>Open slice in List</Link>
         <Link className={`flex-1 ${buttonClass()}`} to={linkTo("/plan", { project: project.id, plan: plan.name, slice: slice.ref })}>Read the plan</Link>
         <CopyReference key={slice.ref} text={slice.ref} />
-      </div>
+      </div>}
     </Frame>
   );
 }
 
-function PlanCard({ subject: { plan: node }, project, onSelect, onClose }: CardProps<"plan">) {
+function PlanCard({ subject: { plan: node }, project, onSelect, onClose, hasSummaryReference }: CardProps<"plan">) {
   const { plan, slices, isComplete } = node;
   return (
     <Frame place={isComplete ? "Plan · complete" : "Plan"} title={plan.title} onClose={onClose}>
@@ -171,7 +172,8 @@ function PlanCard({ subject: { plan: node }, project, onSelect, onClose }: CardP
       )}
       {node.tasks?.length ? <Group count={node.tasks.length} title="Tasks"><TaskPicks slice={null} tasks={node.tasks}
         onPick={({ id }) => { onSelect(`task:${id}`); }} /></Group> : null}
-      <Link className={buttonClass()} to={linkTo("/plan", { project: project.id, plan: node.name })}>Open plan</Link>
+      {hasSummaryReference?.(`plan:${node.name}`) === false ? null
+        : <Link className={buttonClass()} to={linkTo("/plan", { project: project.id, plan: node.name })}>Open plan</Link>}
     </Frame>
   );
 }

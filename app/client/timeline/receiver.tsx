@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { HOUR } from "../../shared/timeline/index.ts";
 import type { HistoryCopy, HistorySourceStatus } from "../../shared/timeline-history.ts";
@@ -9,20 +9,21 @@ import { EmptyState, Loading } from "../ui/index.ts";
 import { Chart } from "./chart.tsx";
 import { recordedProject } from "./recorded.ts";
 import { liveTimelineProject, reportingSource } from "./receiver-rows.ts";
-import { type Selection, useSelection } from "./selection.ts";
+import { nameIn, type Selection, useSelection } from "./selection.ts";
 import { useZone } from "./view.ts";
 import { timeWords } from "./words.ts";
 
 export function ReceiverReportTimeline() {
   const { project, plan, of, item } = useParameters();
+  const { key: locationKey } = useLocation();
   const [address, chooseAddress] = useSelection();
-  const [pick, setPick] = useState<{ project: string; item: Selection; needsHistory: boolean } | null>(null);
+  const [pick, setPick] = useState<{ project: string; item: Selection; location: string } | null>(null);
   const overview = useOverview();
   const copies = useTimelineHistory();
   const statuses = useHistorySources();
   const summaries = useReceiverSummaries().filter(row => project === null || row.project.id === project);
   const charts = summaries.filter(row => row.project.state === "available");
-  if (pick !== null && !charts.some(row => row.project.id === pick.project)) setPick(null);
+  if (pick !== null && (pick.location !== locationKey || !charts.some(row => row.project.id === pick.project))) setPick(null);
   const legacyOwner = charts.find(({ project }) => item?.startsWith(`task:${project.id}:work:`))?.project.id;
   const selectedProject = project ?? of ?? legacyOwner ?? charts[0]?.project.id;
   const selectedMissing = of !== null && project === null && summaries.every(row => row.project.id !== of);
@@ -41,11 +42,10 @@ export function ReceiverReportTimeline() {
           statuses={statuses?.filter(row => row.project === section.id) ?? null}
           selected={pick?.project === section.id ? pick.item : pick === null && selectedProject === section.id ? address : null}
           privatePick={pick?.project === section.id}
-          needsHistory={pick?.project === section.id && pick.needsHistory}
-          select={(item, privateItem, needsHistory = false) => {
+          dismissPrivate={() => { setPick(null); }}
+          select={(item, privateItem) => {
             if (privateItem && item !== null) {
-              setPick({ project: section.id, item, needsHistory });
-              if (address !== null) chooseAddress(null);
+              setPick({ project: section.id, item, location: locationKey });
             } else {
               setPick(null);
               if (address !== null || item !== null) chooseAddress(item, project === null ? section.id : null);
@@ -55,7 +55,7 @@ export function ReceiverReportTimeline() {
   </div></Screen>;
 }
 
-function ProjectChart({ section, plans, label, plan, copies, statuses, selected, privatePick, needsHistory, select, showName }: {
+function ProjectChart({ section, plans, label, plan, copies, statuses, selected, privatePick, dismissPrivate, select, showName }: {
   section: Parameters<typeof liveTimelineProject>[0];
   plans: Parameters<typeof liveTimelineProject>[1];
   label: string;
@@ -64,8 +64,8 @@ function ProjectChart({ section, plans, label, plan, copies, statuses, selected,
   statuses: readonly HistorySourceStatus[] | null;
   selected: Selection | null;
   privatePick: boolean;
-  needsHistory: boolean;
-  select: (item: Selection | null, privateItem: boolean, needsHistory?: boolean) => void;
+  dismissPrivate: () => void;
+  select: (item: Selection | null, privateItem: boolean) => void;
   showName: boolean;
 }) {
   const now = useNow();
@@ -82,7 +82,13 @@ function ProjectChart({ section, plans, label, plan, copies, statuses, selected,
   if (chosen !== source) setSource(chosen);
   const visibleCopies = copies.filter(copy => chosen === null || copy.scope.source === chosen);
   const visibleStatus = (statuses ?? []).filter(row => chosen === null || row.source === chosen);
-  const project = recordedProject(liveTimelineProject(section, plans, chosen, plan), visibleCopies, visibleStatus, plan);
+  const liveProject = liveTimelineProject(section, plans, chosen, plan);
+  const project = recordedProject(liveProject, visibleCopies, visibleStatus, plan);
+  const hasSummaryReference = (item: Selection) => {
+    const plan = nameIn(item, "plan");
+    if (plan !== null) return liveProject.plans.some(row => row.name === plan);
+    return liveProject.slices.some(row => row.ref === nameIn(item, "slice"));
+  };
   const longer = project.tasks.some(task => task.recorded && [
     ...task.recorded.work.map(span => span.from), ...task.recorded.waits.map(span => span.from), ...task.recorded.points,
   ].some(at => at < now - 6 * HOUR)) || visibleCopies.some(({ records }) => records.coverage.omittedGroups > 0 || records.coverage.omittedEvents > 0);
@@ -91,7 +97,7 @@ function ProjectChart({ section, plans, label, plan, copies, statuses, selected,
   return <section aria-label={section.name} className="flex min-w-0 flex-col gap-2">
     {showName ? <h2 className="font-semibold">{section.name}</h2> : null}
     {plan !== null && !project.plans.some(row => row.name === plan) ? <p role="status" className="text-sub">This plan is unavailable. Project-level reports are shown below.</p> : null}
-    <Chart project={project} inbox={null} plan={plan} live={{ selected, privatePick, needsHistory, select, label, now, longer,
+    <Chart project={project} inbox={null} plan={plan} live={{ selected, privatePick, dismissPrivate, hasSummaryReference, select, label, now, longer,
       hasHistory: visibleCopies.some(copy => !visibleStatus.some(row => row.scope === copy.scope.scope && row.state === "expired")), header: (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 text-compact text-sub">
         <span role="status" className="font-semibold">{status}</span>

@@ -641,7 +641,9 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   checks pairing on each request. Routine reads return revisions, coverage and
   the availability of history for bound reporting sources. The Timeline
   uses the approved source and its scoped attempt identity to combine
-  recorded and live evidence. Recorded selections stay in page memory.
+  recorded and live evidence. History-only selections stay in page memory.
+  Plan and slice keys can appear in bookmarks when the shared plan summary
+  independently provides them.
   Task prose, raw paths, questions, account identifiers and conversation
   contents are outside this feed. History is excluded from the event stream
   and Companion responses.

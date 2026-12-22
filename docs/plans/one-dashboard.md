@@ -413,7 +413,8 @@ Rules:
   observations as points. Only verified live work contributes to Now.
 - Use authorized titles by exact project, plan and slice key. Fall back to
   keys and discard history, titles and recorded selections on withdrawal
-  or expiry.
+  or expiry. Keep independently shared plan and slice selections bookmarkable
+  and keep history-only selections in page memory.
 - Explain empty, limited, stale, disabled and expired history separately.
   Keep the range in page memory and preserve All on the local Timeline.
 
