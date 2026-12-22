@@ -40,10 +40,10 @@ of recorded work on Timeline and check sharing in Settings.
    Retriever serves both experiences from the VPS. Companion retains its
    independent shortcut, read-only access and feeds (user, Dec 21, 2026).
 
-7. Include readable plan and slice titles as an opt-in under Timeline
-   history for approved viewers. The private-network rollout prioritizes
-   the working Dashboard and Companion. Reuse the existing access and
-   sharing flow and record unrelated hardening separately
+7. Use the trusted private setup and make the supported experience opt-out.
+   Timeline history includes readable plan and slice titles by default for
+   the existing paired viewers and shared projects. Reuse existing access
+   and sharing. Record unrelated hardening separately
    (user, Dec 21, 2026).
 
 ## Why
@@ -122,50 +122,33 @@ entry and authentication. Never mount privileged panels in a viewer, even
 hidden. A link or a client flag cannot grant authority. Never proxy owner
 requests, probe loopback or forward a token from the private page.
 
-### History and consent
+### History sharing
 
-Propose a fourth, default-off permission called **Timeline history** per
-reporting project grant. Each PC offers separately. The receiver owner picks
-specific paired viewers and the source confirms the exact audience. The
-disclosure covers the retrospective window, eligible sources, fields,
-expiry, operator visibility, restart loss and delayed offline withdrawal.
-Existing live, short summary, saved plan, question and quota grants stand.
-Pairing a new viewer never adds them. No new live session export under an
-old permission.
+Within existing project grants and eligible paired viewers, share Timeline
+history by default. Include readable plan and slice titles with stable keys
+for sync and key fallbacks for missing titles. Use one **Timeline history**
+opt-out in Retriever settings. Keep an existing opt-out or revoked grant.
+Pairing, the shared project scope, and the existing data controls establish
+who receives data. Reuse them without a separate offer, audience selection,
+confirmation flow or title toggle for history.
 
-- Bind to the pinned relationship, both registration generations, grant,
-  disclosure and approval revisions, audience and receiver-issued generation.
-  Recheck before reading, dispatch, acceptance and every viewer delivery.
-  Allow the reporting grant independently of the selected plan source.
-- On withdrawal or loss of binding, clear the affected scope as soon as
-  known, including pending sends, retained evidence and visible selections.
-  Commit withdrawals locally until acknowledged. Explain that an offline
-  peer can retain its copy until notification or expiry. Apply the existing
-  strict audience reduction rule. Expansion requires fresh confirmation
-  and a new source read. Retain retirement records through restart.
-- Send only scoped opaque attempt and run keys, exact project and optional
-  plan/slice references, role or session category, state, explicit transitions,
-  verified timestamps and bounded coverage information. Derive source labels
-  from the approved binding. Attribute execution only with verified evidence.
-  Resolve identities before emitting viewer-safe keys. Never group by label.
-- Keep task prose, notes, questions, prompts, transcripts, model and
-  account identifiers, paths, branches, Git history, dependency text and raw
-  IDs out of this feed. Use plan keys, slice IDs and role labels as fallbacks. Current
-  summary states can supply progress, never a merge time. Omit unsupported
-  Model coloring, milestone pins and inspector facts. Keep actual question
-  text under the question permission. No remote actions.
-- Offer **Include plan and slice titles** within the existing Timeline
-  history sharing review. It starts off. When enabled, publish bounded
-  plain-text titles for exact, validated plan and slice keys from the
-  source project. Labels used to display work never determine its
-  identity. Show keys when titles are off or unavailable. Changing the
-  option uses the same audience confirmation and invalidation path as
-  other history scope changes. Disabling it clears shared title metadata.
+- Reuse existing project binding, revisions, expiry and withdrawal. On
+  opt-out, withdrawal or binding loss, stop sending and clear the affected
+  history, titles and selections as soon as the change is known. Apply
+  the existing disconnected and expiry behavior.
+- Send scoped attempt and run keys, exact project and optional plan/slice
+  references, bounded plain-text titles, role, state, verified timestamps,
+  transitions and coverage. Attribute execution from verified evidence.
+  Derive display labels from the source and correlate attempts by key.
+- Use existing local plan indexes for title lookup. Keep task prose,
+  questions, prompts, transcripts, notes, raw paths and account identifiers
+  in their existing data paths. The history feed carries only the fields
+  described above.
 
 ### Evidence and limits
 
-Read only the bound project's validated local observation runs after
-approval. Include existing eligible attempts and explicit coordinator
+Read the bound project's validated local observation runs after the
+history feed becomes available for that shared project. Include existing eligible attempts and explicit coordinator
 events from the prior 72 hours, including retries, published T3 sessions
 and enabled native hook turns where retained and permitted. Preserve run
 ownership, reset boundaries and exact attempt matching. Never forward
@@ -211,7 +194,7 @@ rows, 24,362 for 81 and 24,655 for 82 including the proposed envelope.
 The 72-row ciphertext was 28,988 characters. These are illustrative sizes.
 Time span alone imposes no 24-hour limit. Fit by serialized bytes. Carry
 repeated scoped keys once per publication and validate every row reference.
-Store optional titles once per key in the same size budget.
+Store titles once per key within the same size budget.
 Keep newest complete evidence groups with necessary
 boundaries, report any omissions and earliest included evidence per source.
 Keep the 72h control available. Never imply complete coverage from the
@@ -226,12 +209,12 @@ Also cap the snapshot at 72 hours from the source read. Apply existing
 clock-skew checks and monotonic expiry on both receiver and viewer,
 including after sleep. Receipt, retry and refresh cannot renew old facts.
 Keep copies in bounded memory only. Drop expired contents even without a
-reader. Keep approval metadata separate. On restart wait for a new read.
+reader. Keep the sharing settings separate. On restart wait for a new read.
 Clear the browser before reconnect verification. No history in shared
 project sections, event bodies, URL data, logs or persistent browser stores.
 
 Negotiate workspace channel versions 3 and 2 with the existing signed version list.
-Gate history offers, decisions and publications on 3. Filter before
+Gate history settings and publications on channel version 3. Filter before
 batching. Keep version 2 shapes and unrelated feeds intact, including
 withdrawals. A 4.3.1 in-memory channel probe negotiated 2 in both directions
 with a peer advertising 3 and 2. Advertising 3 alone gave no match. The
@@ -274,42 +257,41 @@ coverage, even when history is off.
   transitions first. Preserve coherent live groups with required bindings,
   resets and suppressions. If a safe subset cannot fit, report incomplete
   coverage. Never resurrect suppressed work.
-- Existing independently sampled T3 activity and explicit assignments stay
-  live. Stored native turns can supply history. Defer broader live hook
-  sharing until separately disclosed and approved.
+- Use the existing verified T3 samples, assignments and eligible native
+  turn observations for live work. Keep their established source checks
+  and deadlines. Use recorded observations for history after they stop
+  qualifying as live. Reuse the current collectors.
 
 **Verify** Exercise a successful poll with a live assignment, deferred
 roots and candidates, checkout 33, a rejected read, letter refs, an
 oversized report with an active worker, two concurrent workers, a retry,
 a monitor wait and a lost source. Verify both views and mixed versions.
 
-### Slice 2: Approve and retain private Timeline history
+### Slice 2: Share and retain private Timeline history
 
 - **Status:** proposed
 
-**Outcome** A synthetic publisher can offer, update and revoke a history
-scope for selected viewers through the authenticated channel.
+**Outcome** A synthetic publisher shares history and titles within its
+existing project grant. An owner can opt out through Retriever Settings.
 
-Own the closed schemas, version negotiation, approval records, limits,
-expiry, viewer read and invalidation described above. Use the existing
-machine and owner endpoints for decisions. Keep old clients usable.
+Own the history schema, version negotiation, limits, expiry, viewer read
+and invalidation. Reuse project grants and the existing Settings transport.
+Keep old clients usable.
 Measure a dense 72-hour project fixture before fixing the history contract.
 Use compact single-part records and report any truncation.
 
-**Verify** Prove default denial, mixed decisions, replay rejection, wrong
-project, older client, version downgrade, capacity, faulty clocks, expiry
-of one event inside a valid copy, reconnect, restart and offline removal.
-Check titles off, titles on for the approved audience and title removal
-using the existing scope flow. Inspect responses, streams, browser storage
-and receiver disk for leaks.
+**Verify** A paired viewer for a shared project sees history and titles
+by default. Cover a wrong project, older client, capacity, expiry,
+reconnect, restart and offline removal. Opt out and verify history and
+titles clear. Preserve the existing viewer and stream boundaries.
 
 ### Slice 3: Publish recorded work from each approved source
 
 - **Status:** proposed
 - **Depends on:** Slice 1, Slice 2
 
-**Outcome** Eligible pre-approval history appears after a fresh authorized
-read. Future sampled work leaves bounded evidence while approved.
+**Outcome** Eligible prior history appears after the first successful
+read. Future sampled work leaves bounded evidence while sharing is on.
 
 Own local collection, filtering, deduplication, sampling gaps and bounded
 publication. Distinguish missing recordings, failed reads, successful
@@ -437,7 +419,7 @@ until it expires.
 
 Add the 72h range to shared Timeline. Preserve local All. Start at 6h for
 shared work, remember the range in page memory and offer 72h when earlier
-evidence exists. Show opted-in plan and slice titles with exact key fallbacks. Keep timing
+evidence exists. Show plan and slice titles with exact key fallbacks. Keep timing
 gaps visible and distinguish empty windows,
 limited records, expired data, disabled history and a stale source.
 
@@ -452,11 +434,10 @@ coverage limits, expiry, selection invalidation and source filtering.
    records present. Define a safe restore or migration before downgrading
    any strict state reader. Never restore revoked access.
 2. After separate release and deployment authorization, update the private
-   host first with history off. Verify the existing shortcuts, owner
-   isolation, local Dashboard and live reports. Update one publisher,
-   then the other. Stop on regressions and preserve the last working setup.
-3. Only after explicit scope and audience consent, try one project and
-   viewer. Check 72h, live jobs, source loss, expiry and withdrawal on
-   desktop. Expand only to confirmed scopes. On failure withdraw affected
-   scopes, verify clearance and preserve independent grants. No operator
-   action is part of this plan draft.
+   host first. Verify the existing shortcuts, live reports and sharing
+   state. Update one publisher, check history and titles in Dashboard and
+   the current Companion feeds, then update the second.
+3. Verify 72h, live jobs, source loss, expiry and the history opt-out on
+   the existing shared projects and paired viewers. Stop on regressions
+   and preserve the last working setup. No operator action is part of
+   the plan.
