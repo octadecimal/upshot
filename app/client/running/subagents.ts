@@ -1,4 +1,4 @@
-import { useIsConnected, useNow, useOldProjects, useOverview, useProjects } from "../data/index.ts";
+import { useActivityNow, useIsConnected, useOldProjects, useOverview, useProjects } from "../data/index.ts";
 import { runningSubagents, type SubagentCount } from "./tasks.ts";
 
 export function useRunningSubagents(projectId: string | null): SubagentCount {
@@ -6,7 +6,7 @@ export function useRunningSubagents(projectId: string | null): SubagentCount {
   const projects = useProjects();
   const stale = useOldProjects();
   const connected = useIsConnected();
-  const now = useNow();
+  const now = useActivityNow();
   return runningSubagents(listed.filter(({ id }) => projectId === null || id === projectId),
     connected ? projects : [], new Set(stale.map(({ id }) => id)), now);
 }

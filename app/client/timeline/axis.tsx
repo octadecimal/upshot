@@ -1,7 +1,6 @@
 import { type RefObject, useEffect, useMemo, useState } from "react";
 
 import { cluster, concurrencyIn, type Mark, type Milestone, milestonesIn, type Span, ticksIn } from "../../shared/timeline/index.ts";
-import { useIsConnected } from "../data/index.ts";
 import { useMoment, useMomentNow, useMoving, usePlace } from "./moving.tsx";
 import { nameIn, type Selection } from "./selection.ts";
 import { axisWords, clock, milestoneWords, offsetIn, type Zone } from "./words.ts";
@@ -38,8 +37,7 @@ export function Navigator({ work, count, isComplete, live = false, zone }: {
   work: readonly Span[]; count: number; isComplete: boolean; live?: boolean; zone: Zone;
 }) {
   const peak = usePeak(work);
-  const connected = useIsConnected();
-  const time = useMoving(({ at }) => connected ? null : clock(at, zone));
+  const time = useMoving(({ at, paused }) => paused ? clock(at, zone) : null);
   const unknown = live && !isComplete && count === 0;
   const asOf = time === null ? "now" : `at ${time}`;
   const description = unknown ? "running total unknown" : isComplete ? `running ${asOf}` : `running ${asOf} at least, because not everything could be read`;

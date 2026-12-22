@@ -6,13 +6,12 @@ import { type AvailableProject, taskMachineLabel } from "../../shared/project.ts
 import {
   cluster, milestonesIn, modelName, type Pin, type PlanNode, providerOf, rightNow, type SliceNode, timeOf, type Timeline,
 } from "../../shared/timeline/index.ts";
-import { useDataTime, useIsConnected, useNow } from "../data/index.ts";
 import { linkTo } from "../frame/index.ts";
 import { buttonClass, IconButton, ProviderMark, providerName } from "../ui/index.ts";
 import { PinMark } from "./axis.tsx";
 import { Callouts, Checkpoint, CopyReference, Fact, Facts, Group, Phases, PickRow, PullRequest, QuietCallout, SliceFacts, StateLine, taskName, TaskPicks } from "./card.tsx";
 import { Pips, Ring } from "./marks.tsx";
-import { useMoving } from "./moving.tsx";
+import { useMoment, useMoving } from "./moving.tsx";
 import type { Selection } from "./selection.ts";
 import { type Subject, subjectOf } from "./subject.ts";
 import { countWords, duration, gapWords, machineWaitWord, pinName, breakdown, stageWord, taskState, timeWords, type Zone } from "./words.ts";
@@ -179,8 +178,8 @@ function PlanCard({ subject: { plan: node }, project, onSelect, onClose, hasSumm
 }
 
 function TaskCard({ subject: { task, slice, plan }, zone, onSelect, onClose, liveLabel }: CardProps<"task">) {
-  const now = useNow();
-  const { word, detail } = taskState(task, useDataTime());
+  const { at, now } = useMoment();
+  const { word, detail } = taskState(task, at);
   const [start, end] = [timeOf(task.startedAt), timeOf(task.endedAt)];
   const provider = providerOf(task);
   return (
@@ -212,7 +211,7 @@ function TaskCard({ subject: { task, slice, plan }, zone, onSelect, onClose, liv
 }
 
 function MilestoneCard({ subject: { pin }, pins, timeline, plan: only, zone, onSelect, onClose }: CardProps<"milestone">) {
-  const now = useNow();
+  const now = useMoving(({ now }) => now);
   // As text, because other milestones stand at the same mark when the window changes.
   const together = useMoving(({ window }) => cluster(milestonesIn(pins, window, only), window).find(({ items }) => items.some(({ id }) => id === pin.id))?.items.map(({ id }) => id).join("\n") ?? "");
   const others = together.split("\n").flatMap((id) => id === pin.id ? [] : pins.find((one) => one.id === id) ?? []);
@@ -246,7 +245,7 @@ function More({ count }: { count: number }) {
 }
 
 function SessionsCard({ subject: { others: { tasks, sessions, unlinked, running, providers, lastAt, waits } }, onSelect, onClose, liveLabel, zone }: CardProps<"sessions">) {
-  const at = useDataTime();
+  const at = useMoving(({ at }) => at);
   return (
     <Frame place="Outside the plans" title={liveLabel === undefined ? "Ad-hoc sessions" : "Project-level reports"} onClose={onClose}>
       {liveLabel !== undefined ? null : <p className="text-sub">Work that belongs to no slice: sessions that were only observed, and tasks that name no slice of this project.</p>}
@@ -281,18 +280,16 @@ function GoneCard({ subject: { what, name }, onClose }: CardProps<"gone">) {
   return <Frame place={name === null ? "Nothing to show" : <span className="font-mono">{name}</span>} title={title} onClose={onClose}><p className="text-sub">{why}</p></Frame>;
 }
 
-const TILES = [["running", "text-mint", "running"], ["waiting", "text-amber", "waiting"], ["inReview", "text-sky", "in review"], ["merged", "text-merged", "merged"]] as const;
+const TILES = [["running", "text-mint", "running"], ["waiting", "text-amber", "waiting"], ["inReview", "text-violet", "in review"], ["merged", "text-merged", "merged"]] as const;
 
 function Overview({ project, timeline, inbox, plan, zone, onSelect, liveLabel }: InspectorProps) {
-  const at = useDataTime();
-  const now = useNow();
-  const isConnected = useIsConnected();
+  const { at, now, paused } = useMoment();
   const { counts, gaps, needsAttention, latestMerges } = useMemo(() => rightNow(project, timeline, inbox, plan, liveLabel !== undefined), [project, timeline, inbox, plan, liveLabel]);
   const pick = ({ slice }: SliceNode) => () => { onSelect(`slice:${slice.ref}`); };
   return (
     <>
       <p className="text-xs text-sub">{project.plans.find(({ name }) => name === plan)?.title ?? project.name} · overview</p>
-      <h2 className="text-[0.9375rem]/snug font-bold">{isConnected ? "Right now" : `At ${timeWords(at, now, zone)}`}</h2>
+      <h2 className="text-[0.9375rem]/snug font-bold">{paused ? `At ${timeWords(at, now, zone)}` : "Right now"}</h2>
       <ul aria-label="Counts" className="grid grid-cols-4 gap-1.5">
         {TILES.map(([name, color, words]) => (
           <li key={name} className="flex flex-col rounded-lg border border-edge bg-panel px-2 py-1.5">

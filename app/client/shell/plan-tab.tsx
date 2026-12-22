@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 
 import { findVersion } from "../../shared/plan.ts";
 import { useProjects, useReceiverSummaries } from "../data/index.ts";
@@ -12,6 +12,8 @@ interface PlanChoice {
   title: string;
   place: Params;
 }
+
+export const PLAN_TAB = { resolvePlan: true };
 
 /** Only match a slice against the permitted plans of the project that owns it. */
 export function usePlanChoices(): PlanChoice[] {
@@ -46,7 +48,15 @@ export function usePlanChoices(): PlanChoice[] {
 /** An unscoped reference can exist in more than one project. Let the person decide. */
 export function PlanTabScreen() {
   const { slice } = useParameters();
+  const location = useLocation();
+  const state: unknown = location.state;
+  const fromTab = typeof state === "object" && state !== null && "resolvePlan" in state && state.resolvePlan === true;
   const choices = usePlanChoices();
+  const [only] = choices;
+  // Receiver rows can change the inspector in the all-project Plan view itself.
+  if (only && choices.length === 1 && (!PAGE.isReceiver || fromTab || location.key === "default")) {
+    return <Navigate replace to={linkTo("/plan", only.place)} />;
+  }
   if (choices.length < 2) return <PlanScreen />;
   return <Screen title="Plan">
     <EmptyState icon="document" title="Choose the project for this slice" action={

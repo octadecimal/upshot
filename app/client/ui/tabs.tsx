@@ -18,8 +18,8 @@ export function Tabs({ label, children, className = "" }: TabsProps) {
   return <nav aria-label={label} className={`${frame} ${className}`}>{children}</nav>;
 }
 
-export function Tab({ to, isCurrent, children }: { to: string; isCurrent: boolean; children: ReactNode }) {
-  return <Link aria-current={isCurrent ? "page" : undefined} className={`${tab} ${current}`} to={to}>{children}</Link>;
+export function Tab({ to, isCurrent, children, state }: { to: string; isCurrent: boolean; children: ReactNode; state?: unknown }) {
+  return <Link aria-current={isCurrent ? "page" : undefined} className={`${tab} ${current}`} to={to} state={state}>{children}</Link>;
 }
 
 /** A choice inside one screen, such as a range of time. */

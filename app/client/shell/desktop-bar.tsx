@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
 import { findVersion } from "../../shared/plan.ts";
-import { useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverSummaries, useReceiverWorkspace, useServer } from "../data/index.ts";
+import { useActivityNow, useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverSummaries, useReceiverWorkspace, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
 import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel, subagentWords, useRunningSubagents } from "../running/index.tsx";
@@ -11,8 +11,9 @@ import { RetrieverLink } from "../settings/index.tsx";
 import { Icon, iconButtonClass, LiveDot, Popover, Tab, Tabs } from "../ui/index.ts";
 import { PAGE } from "../page/index.ts";
 import { useRunningCount } from "./counts.ts";
-import { usePlanChoices } from "./plan-tab.tsx";
+import { PLAN_TAB, usePlanChoices } from "./plan-tab.tsx";
 import { ReceiverCapacity } from "./receiver-capacity.tsx";
+import { questionBadge, sourceAway } from "./receiver-telemetry.ts";
 import "./desktop-bar.css";
 
 const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/graph", "Graph"], ["/timeline", "Timeline"]] as const satisfies readonly (readonly [Path, string])[];
@@ -31,16 +32,15 @@ export function DesktopBar() {
   const showPlanPicker = !PAGE.isReceiver || path === "/plans" || path === "/slice" || VIEWS.some(([view]) => view === path);
   useLayoutEffect(() => {
     const header = bar.current;
-    const shell = header?.parentElement;
-    if (!header || !shell) return;
-    // The chart's sticky axis follows the actual header height at larger text sizes.
-    const measure = () => { shell.style.setProperty("--dashboard-bar-height", `${String(header.getBoundingClientRect().height)}px`); };
+    if (!header) return;
+    const root = document.documentElement;
+    const measure = () => { root.style.setProperty("--dashboard-bar-height", `${String(header.getBoundingClientRect().height)}px`); };
     const observer = new ResizeObserver(measure);
     measure();
     observer.observe(header);
     return () => {
       observer.disconnect();
-      shell.style.removeProperty("--dashboard-bar-height");
+      root.style.removeProperty("--dashboard-bar-height");
     };
   }, []);
   return (
@@ -54,7 +54,7 @@ export function DesktopBar() {
           <circle className="fill-amber" cx="360" cy="132" r="54" />
         </svg>
         Upshot
-        {server === null ? null : <span className="rounded-full border border-edge px-1.5 font-mono text-2xs font-semibold text-dim">v{server.data.version.replace(/-.*/, "")}</span>}
+        {server === null ? null : <span className="rounded-full border border-edge px-1.5 font-mono text-2xs font-semibold text-dim phone:hidden">v{server.data.version.replace(/-.*/, "")}</span>}
       </Link>
       <nav aria-label="Project and plan" className="flex min-w-0 items-center gap-1">
         <ProjectPicker />
@@ -64,7 +64,7 @@ export function DesktopBar() {
         </> : null}
       </nav>
       <Tabs className="shrink-0" label="Views">
-        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} to={linkTo(to, to === "/timeline"
+        {VIEWS.map(([to, name]) => <Tab key={to} isCurrent={to === path} state={to === "/plan" ? PLAN_TAB : undefined} to={linkTo(to, to === "/timeline"
           ? { ...place, item } : to === "/plan" ? planPlace : place)}>{name}</Tab>)}
       </Tabs>
       <div className="dashboard-telemetry ml-auto flex min-w-0 flex-wrap items-center gap-1">
@@ -95,7 +95,7 @@ function ProjectPicker() {
   const destination = PAGE.isReceiver ? path === "/slice" ? "/list" : path ?? "/plans" : view ?? first;
   return (
     <Popover
-      button={<><span className="label shrink-0 whitespace-nowrap">Project</span> <span className="max-w-36 truncate" title={name}>{name}</span><Icon className="size-3 shrink-0 text-dim" name="down" /></>}
+      button={<><span className="label shrink-0 whitespace-nowrap max-[1600px]:sr-only">Project</span> <span className="min-w-10 max-w-36 truncate" title={name}>{name}</span><Icon className="size-3 shrink-0 text-dim" name="down" /></>}
       buttonClass={picker}
       label="Choose a project"
     >
@@ -120,9 +120,11 @@ function SharedPlanPicker() {
   if (plans.length === 0) return <span className="truncate px-1.5 text-dim">{owner === null ? "No project chosen" : "No shared plans"}</span>;
   const to = path === "/slice" || path === "/plans" ? "/plan" : path ?? "/plan";
   const selected = plans.find(row => row.key === plan);
-  const slices = selected?.slices ?? plans.flatMap(row => row.slices);
+  const progress = selected === undefined
+    ? `${String(plans.filter(row => row.slices.some(slice => slice.state !== "merged")).length)} open`
+    : mergedProgress(selected.slices);
   return <Popover buttonClass={picker} label="Choose a plan" button={<>
-    <PickerLabel title={selected?.key ?? "All plans"} states={slices} selected={selected !== undefined} cached={summary?.saved === true} />
+    <PickerLabel title={selected?.key ?? "All plans"} progress={progress} cached={summary?.saved === true} />
   </>}>
     {[null, ...plans.map(row => row.key)].map(key => <Link key={key ?? ""} aria-current={key === plan ? "true" : undefined}
       className={choice + " wrap-anywhere"} to={linkTo(to, { project, of, plan: key, show, status })}>{key ?? "All plans"}</Link>)}
@@ -138,10 +140,12 @@ function LocalPlanPicker() {
   if (project?.state !== "available" || project.planVersions.length === 0) return <span className="truncate px-1.5 text-dim">{id === null ? "No project chosen" : "No plans"}</span>;
   const open = findVersion(project.planVersions, plan, worktree);
   const title = open?.title ?? "All plans";
+  const progress = open === undefined
+    ? `${String(new Set(project.slices.filter(row => row.state !== "merged").map(row => row.plan)).size)} open`
+    : open.source.kind === "default" ? mergedProgress(project.slices.filter(row => row.plan === open.plan)) : null;
   return (
     <Popover
-      button={<PickerLabel title={title} states={open?.source.kind === "worktree" ? null : project.slices.filter(row => open === undefined || row.plan === open.plan)}
-        selected={open !== undefined} cached={section?.stale != null} />}
+      button={<PickerLabel title={title} progress={progress} cached={section?.stale != null} />}
       buttonClass={picker}
       label="Choose a plan"
     >
@@ -165,15 +169,17 @@ function LocalPlanPicker() {
   );
 }
 
-function PickerLabel({ title, states, selected, cached }: {
-  title: string; states: readonly { state: string }[] | null; selected: boolean; cached: boolean;
-}) {
-  const merged = states?.filter(row => row.state === "merged").length ?? 0;
-  const total = states?.length ?? 0;
-  const progress = states === null ? null : selected ? `${String(merged)}/${String(total)} merged` : `${String(total - merged)} open`;
+function mergedProgress(slices: readonly { state: string }[]): string {
+  return `${String(slices.filter(row => row.state === "merged").length)}/${String(slices.length)} merged`;
+}
+
+function PickerLabel({ title, progress, cached }: { title: string; progress: string | null; cached: boolean }) {
   return <>
-    <span className="sr-only">Plan</span><span className="max-w-40 truncate" title={title}>{title}</span>
-    {progress === null ? null : <small className="whitespace-nowrap font-mono font-medium text-dim">{progress}{cached ? " · saved" : ""}</small>}
+    <span className="sr-only">Plan</span><span className="min-w-18 max-w-40 truncate" title={title}>{title}</span>
+    {progress === null ? null : <small className="whitespace-nowrap font-mono font-medium text-dim" title={progress + (cached ? " · saved" : "")}>
+      <span className="max-[1600px]:sr-only">{progress}{cached ? " · saved" : ""}</span>
+      <span aria-hidden="true" className="min-[1601px]:hidden">{progress.split(" ")[0]}{progress.endsWith(" open") ? " open" : ""}{cached ? "?" : ""}</span>
+    </small>}
     <Icon className="size-3 shrink-0 text-dim" name="down" />
   </>;
 }
@@ -188,14 +194,20 @@ function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: str
   const inbox = useInbox();
   const projects = useProjects();
   const workspace = useReceiverWorkspace();
+  const overview = useOverview();
+  const now = useActivityNow();
   if (PAGE.isReceiver) {
-    const reports = workspace?.snapshots.filter(row => row.kind === "questions").filter(row => project === null || row.project === project) ?? [];
-    const count = reports.reduce((sum, report) => sum + report.questions.length, 0);
-    const label = reports.length === 0 ? workspace?.availability.questions === "off" ? "Question sharing is off" : "Questions unavailable"
-      : `${String(count)} open at last report${reports.some(row => row.refresh === "unknown") ? " · Refresh unknown" : ""}`;
+    const reports = workspace?.snapshots.filter(row => row.kind === "questions").map(row => {
+      const sources = projects.find(one => one.id === row.project)?.sharing?.sources ?? [];
+      return sourceAway(row, sources) ? { ...row, refresh: "unknown" as const } : row;
+    }) ?? [];
+    const scope = overview?.data.projects.filter(({ id }) => project === null || project === id) ?? [];
+    const { text, label } = workspace?.availability.questions === "off"
+      ? { text: "–", label: "Question sharing is off" }
+      : questionBadge(reports, scope, now);
     return <Link aria-current={isCurrent ? "page" : undefined} aria-label={`Needs you · ${label}`} title={label}
       className={bare} to={linkTo("/needs-you", { project })}>
-      <Icon className="size-3.5" name="inbox" />Needs you <b className="font-mono text-amber">{reports.length === 0 ? "–" : count}</b>
+      <Icon className="size-3.5" name="inbox" />Needs you <b className="font-mono text-amber">{text}</b>
     </Link>;
   }
   const count = inbox === null ? null : needsYou(inbox.data, projects).count;
