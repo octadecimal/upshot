@@ -387,47 +387,20 @@ memory, request budgets and live update latency at maximum supported load.
 
 ### Slice 7: Restore the original Companion phone presentation
 
-- **Status:** in progress
+- **Status:** merged in #345
 - **Merge:** after testing
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
+Restored compact Running and Needs you cards, project chips and bottom navigation
+on phones. Dashboard now leaves Companion to its own shortcut.
 
-Mockup: [Original interactive Companion phone study](mockups/one-dashboard/7.html)
+Rules:
 
-**Outcome** Companion matches the supplied original phone mockup using
-the evidence available to paired viewers (Decisions 4 to 6).
-
-**Changes for members** Running and Needs you use compact stacked cards
-with project, status and age in their headers, attention badges, a dark
-navy surface and sticky four-tab navigation.
-
-- Follow the supplied phone study reference and its synthetic fixtures
-  in app/demo/phone-plans.ts and app/demo/inbox.ts. Reuse existing phone
-  card, filter, icon and navigation styles where practical.
-- Retain Running, Plans, Needs you and Quota, the project filter, source
-  context and connection indicator. Filter by source only where existing
-  authorized evidence identifies it.
-- Preserve partial coverage, independent expiry, last-known labels and
-  the existing source-computer instructions for replies.
-- Retain the current actions and permissions. A historical Timeline in
-  Companion and replying there would require separate feature decisions.
-  Keep existing outgoing links into Dashboard. Remove Dashboard's link
-  to Companion in this slice and update affected journeys to enter
-  through the direct Companion route.
-
-| Original study | Companion with shared data |
-| --- | --- |
-| Running title and checkpoint | Show a verified plan/slice reference or role, source and observed status or age. |
-| Needs you and Answer | Show dated, authorized questions and the existing reply-on-source guidance. |
-| Now/Timeline and Plans to read | Keep Running and Plans available from the bottom tabs. Omit these unsupported controls. |
-| Connection warning | Distinguish partial, sleeping, expired and disconnected states. |
-
-**Verify** Compare synthetic Running and Needs you at 390 × 844 with the
-linked interactive original (Direction A, 390, Busy day, Paired). Exercise
-current, partial, sleeping, expired,
-sharing-off and disconnected states. Check large text, 44-pixel touch
-targets, sticky navigation, project filters and direct bookmarks.
-Verify that Companion does not request history or viewer write access.
+- Preserve direct Companion bookmarks, its outgoing Dashboard links and separate
+  feed permissions.
+- Show only verified running work and authorized saved questions, with the source,
+  age and last-known labels supported by their reports.
+- Keep Timeline history and write actions outside Companion. Reply on the source
+  computer.
 
 ### Slice 8: Add recorded history to the restored Timeline
 
