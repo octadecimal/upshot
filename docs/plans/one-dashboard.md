@@ -238,7 +238,10 @@ Each slice that changes data collection, exposure or sharing updates
 
 ### Slice 1: Keep verified live jobs visible
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 
 **Outcome** Timeline and Running show current jobs with accurate source
 coverage, even when history is off.
@@ -269,7 +272,10 @@ a monitor wait and a lost source. Verify both views and mixed versions.
 
 ### Slice 2: Share and retain private Timeline history
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 
 **Outcome** A synthetic publisher shares history and titles within its
 existing project grant. An owner can opt out through Retriever Settings.
@@ -287,8 +293,11 @@ titles clear. Preserve the existing viewer and stream boundaries.
 
 ### Slice 3: Publish recorded work from each approved source
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1, Slice 2
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 
 **Outcome** Eligible prior history appears after the first successful
 read. Future sampled work leaves bounded evidence while sharing is on.
@@ -304,8 +313,11 @@ strings, including in errors. Revoke during an in-flight read.
 
 ### Slice 4: Integrate Retriever into Dashboard and Settings
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 
 **Outcome** Dashboard uses its existing desktop navigation and Settings
 for the available capabilities. Owners can manage history alongside sharing.
@@ -324,8 +336,11 @@ endpoint, including on a direct Settings link or a hidden tab.
 
 ### Slice 5: Restore the desktop Timeline for live work
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 
 Mockup: [Original interactive desktop Timeline](mockups/one-dashboard/5.html)
 
@@ -346,8 +361,11 @@ and mixed source coverage. Recheck local behavior and narrow route access.
 
 ### Slice 6: Complete shared views and verify the rollout
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 4, Slice 7, Slice 8
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 
 **Outcome** Plans and the remaining modules use the same Dashboard with
 the evidence and actions available to the signed-in person.
@@ -369,7 +387,10 @@ memory, request budgets and live update latency at maximum supported load.
 
 ### Slice 7: Restore the original Companion phone presentation
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 
 Mockup: [Original interactive Companion phone study](mockups/one-dashboard/7.html)
 
@@ -410,8 +431,11 @@ Verify that Companion does not request history or viewer write access.
 
 ### Slice 8: Add recorded history to the restored Timeline
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 3, Slice 5
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
 
 **Outcome** The same Timeline shows authorized recorded work up to 72
 hours alongside live jobs. History stays visible through source downtime
