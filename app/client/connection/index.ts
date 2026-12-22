@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { COMPANION_POSITION_PREFIX } from "../../shared/companion-changes.ts";
 import { receiverHeartbeat, receiverSessionPath, receiverSignIn, receiverTicketPath } from "../../shared/receiver-admin.ts";
 import { type StreamEvent, streamEventSchema } from "../../shared/sections.ts";
 import { problemSchema, proofSchema, proofText, randomTextSchema, SERVER_STOPPING, SIGNED_OUT, signInSchema, TICKET_NAME } from "../../shared/sign-in.ts";
@@ -47,6 +48,7 @@ export async function pairPhone(code: string, name: string): Promise<void> {
   const response = await send("POST", "/api/pair", { body: { code, name }, deadline: AbortSignal.timeout(DEADLINE) });
   if (response.status === 404) throw new ConnectionProblem("refused", "not-found");
   const answer = signInSchema.parse(await readAnswer(response));
+  forgetCompanionPositions();
   keepSignIn(answer);
 }
 
@@ -157,7 +159,10 @@ async function request(method: Method, path: string, options: Options): Promise<
     if (savedSignIn()?.token === saved.token) deleteSaved();
     throw new ConnectionProblem("signed-out");
   }
-  if (savedSignIn()?.token === saved.token) localStorage.removeItem(SIGN_IN);
+  if (savedSignIn()?.token === saved.token) {
+    localStorage.removeItem(SIGN_IN);
+    forgetCompanionPositions();
+  }
   throw new ConnectionProblem("sign-in-needed");
 }
 
@@ -173,6 +178,10 @@ function savedSignIn(): SignIn | null {
 function keepSignIn(answer: SignIn): void {
   localStorage.setItem(SIGN_IN, JSON.stringify(answer));
   removeEventListener("storage", removeLateSave);
+}
+
+function forgetCompanionPositions() {
+  for (const name of Object.keys(localStorage)) if (name.startsWith(COMPANION_POSITION_PREFIX)) localStorage.removeItem(name);
 }
 
 function deleteSaved(): void {

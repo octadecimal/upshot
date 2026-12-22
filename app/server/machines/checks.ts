@@ -34,7 +34,10 @@ function retain(scope: SavedChecks, keep: (row: SavedChecks["rows"][number]) => 
 }
 function remoteTarget(scope: SavedChecks, row: SavedChecks["rows"][number]): Target {
   return { scope: scope.generation, project: scope.receiver.id, item: row.item, viewers: row.viewers,
-    changesScope: peerId(JSON.stringify([scope.grant, scope.approval, scope.generation, scope.detailRevision, binding(row.item)])) };
+    changesScope: changeGrant(scope) };
+}
+function changeGrant(scope: SavedChecks) {
+  return peerId(JSON.stringify([scope.grant, scope.approval, scope.generation, scope.detailRevision]));
 }
 const fresh = 5 * 60_000;
 
@@ -226,12 +229,28 @@ export class Checks {
       const complete = !!result && !stale && !result.incomplete && unique.length === target.item.refs.length;
       const facts = result && !stale ? unique.map<ChangeFact>(ref => ({
         kind: "checks", ref, state, at: Math.min(this.#now(), result.readAt),
-        observation: peerId(JSON.stringify([result.head, result.jobs.map(job => [job.kind, job.id, job.outcome, job.at]).sort()])),
+        observation: peerId(JSON.stringify([binding(target.item), result.head, result.jobs.map(job => [job.kind, job.id, job.outcome, job.at]).sort()])),
       })) : [];
       const lane: ChangeLane = { project: target.project, scope: target.changesScope, complete, facts };
       return [{ target, lane }];
     });
-    return new Map([...viewers].map(viewer => [viewer, lanes.flatMap(({ target, lane }) => this.#allowed(target, viewer) ? [lane] : [])]));
+    const grants = (state.checks ?? []).filter(scope => validChecks(state, scope));
+    return new Map([...viewers].map(viewer => {
+      // A valid grant can outlive all its open PRs. Only the previously admitted viewer
+      // has events to retain, and only currently allowed bindings supply new observations.
+      const retained = new Map(grants.map(grant => {
+        const scope = changeGrant(grant);
+        const lane: ChangeLane = { project: grant.receiver.id, scope, complete: true, facts: [] };
+        return [scope, lane];
+      }));
+      for (const { target, lane } of lanes) {
+        const grant = retained.get(lane.scope);
+        if (grant && this.#allowed(target, viewer)) {
+          retained.set(lane.scope, { ...grant, complete: grant.complete && lane.complete, facts: [...grant.facts, ...lane.facts] });
+        }
+      }
+      return [viewer, [...retained.values()]];
+    }));
   }
 
   #allowed(target: Target, viewer?: string) {

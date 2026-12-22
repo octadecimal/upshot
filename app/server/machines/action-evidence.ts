@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { type ChangeFact, type ChangeLane, changeRef } from "../../shared/companion-changes.ts";
 import { ACTION_BYTES, ACTION_FRESH_MS, ACTION_LIMIT, ACTION_MAX_AGE_MS, ACTION_SAVED_MS, actionState, type TransferReceipt } from "../../shared/human-action.ts";
-import { type ActionCopy, type ActionObservation, type ActionPublication, type ActionReceipt, type ReportedAction, SNAPSHOT_SCOPES,
+import { type ActionCopy, type ActionObservation, type ActionPublication, type ActionReceipt, type ReportedAction, questionScope, SNAPSHOT_SCOPES,
   SNAPSHOT_SKEW, type WorkspaceView } from "../../shared/receiver-workspace.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { actionDigest } from "./action-feed.ts";
@@ -35,7 +35,7 @@ interface Evidence {
 }
 
 const identityOf = (scope: Scope, handle: string) => JSON.stringify([scope.project, scope.receiverGeneration, handle]);
-const keyOf = (peer: string, scope: Scope) => JSON.stringify([peer, scope]);
+const keyOf = (peer: string, scope: Scope) => JSON.stringify([peer, questionScope.parse(scope)]);
 
 function retainMissing(prior: Evidence | undefined, full: Full, now: number) {
   if (!prior) return [];

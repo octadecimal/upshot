@@ -31,7 +31,8 @@ for (const width of [360, 390, 430, 1440]) {
     const previousPermission = await page.evaluate("Notification.permission");
     await nav.getByRole("link", { name: "Needs you" }).click();
     await expect(blockers).toBeVisible();
-    const changes = page.getByText("Since your last look", { exact: true });
+    const changes = page.getByRole("region", { name: "Since your last look" }).locator("summary");
+    await expect(changes).toContainText("· 2");
     await changes.click();
     await expect(page.getByText(/Checks passed ·/)).toBeVisible();
     await page.getByRole("button", { name: "Mark these changes seen" }).click();
@@ -53,13 +54,20 @@ for (const width of [360, 390, 430, 1440]) {
     await expect(page).toHaveURL(/\/slice\?/);
     await page.goBack();
     await expect(page).toHaveURL(/\/companion\/plans/);
-    if (width === 390) {
+    if (width === 390 || width === 1440) {
       await nav.getByRole("link", { name: "Needs you" }).click();
-      const filters = page.getByRole("group", { name: "Filter by project" });
-      await filters.getByRole("link", { name: /Mosaic/ }).click();
+      if (width === 390) {
+        const filters = page.getByRole("group", { name: "Filter by project" });
+        await filters.getByRole("link", { name: "Mosaic", exact: true }).click();
+      } else {
+        await page.getByRole("combobox", { name: "Filter by project" }).selectOption({ label: "Mosaic" });
+      }
       await expect(blockers).toHaveCount(0);
-      await filters.getByRole("link", { name: /All projects/ }).click();
+      await expect(nav.getByLabel("1 blocked on you")).toBeVisible();
+      await page.getByRole("link", { name: "1 blocked on you in other project · View" }).click();
       await expect(blockers).toBeVisible();
+    }
+    if (width === 390) {
       await page.context().setOffline(true);
       try {
         await expect(page.getByRole("heading", { name: "Cannot reach the receiver" })).toBeVisible();
@@ -69,15 +77,22 @@ for (const width of [360, 390, 430, 1440]) {
       }
       await expect(blockers).toBeVisible({ timeout: 12_000 });
       let answeredElsewhere = false;
+      let stale = false;
       await page.route("**" + WORKSPACE_PATH, async route => {
         const workspace = receiverDemoWorkspace("companion", listener.data.now(), true, true);
         await route.fulfill({ json: { ...workspace, actions: workspace.actions?.map(row =>
-          row.state === "open" ? { ...row, replyIn: "dashboard", state: answeredElsewhere ? "answered" : "open" } : row) } });
+          row.state === "open" ? { ...row, replyIn: "dashboard", state: answeredElsewhere ? "answered" : "open",
+            confirmedUntil: stale ? 0 : row.confirmedUntil } : row) } });
       });
       await page.reload();
       await blockers.getByRole("link", { name: "View hands-on test" }).click();
       await expect(page.getByRole("heading", { name: "Test offline maps on your phone" })).toBeVisible();
       await expect(page.getByText(/Open the Dashboard inbox on Desktop/i)).toBeVisible();
+      stale = true;
+      await page.reload();
+      await expect(page.getByText("Open at last report", { exact: true })).toBeVisible();
+      await expect(page.getByText(/Open the Dashboard inbox on Desktop/i)).toHaveCount(0);
+      stale = false;
       answeredElsewhere = true;
       await page.reload();
       await expect(page.getByText("Answered · Awaiting pickup", { exact: true })).toBeVisible();
@@ -378,7 +393,7 @@ test("the phone study keeps its dock and makes only viewer feed reads", async ({
     await expect(page.getByRole("heading", { name: "Quota", exact: true })).toBeVisible();
     expect(requests).toContain("GET " + WORKSPACE_PATH);
     expect(requests.filter(request => /history|timeline/i.test(request)
-      || (!request.startsWith("GET ") && request !== "POST /api/proof"))).toEqual([]);
+      || (!request.startsWith("GET ") && request !== "POST /api/proof" && request !== "POST " + COMPANION_CHANGES))).toEqual([]);
   } finally {
     await page.close().finally(listener.stop);
   }

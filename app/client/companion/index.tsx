@@ -68,6 +68,10 @@ export function Companion() {
   const { reports: questions, actions, count: questionCount } = selection;
   const hasActions = actions.length > 0;
   const { blockers, others } = selectActions(actions, workspace, activityNow);
+  const allBlockers = project === null ? blockers : selectActions(
+    receiverQuestions(ready ? workspace : null, listed, null, activityNow).actions, workspace, activityNow,
+  ).blockers;
+  const outside = allBlockers.length - blockers.length;
   const names = projectNames(chosen, plans);
   const shownQuestions = hasActions ? questions.filter(row => row.snapshot.questions.length > 0) : questions;
   const quota = snapshots.filter(row => row.kind === "quota");
@@ -101,9 +105,8 @@ export function Companion() {
       }
     }
     if (view === FEED_NAV.questions.path) {
+      if (allBlockers.length > 0) return allBlockers.filter(({ row }) => id === null || row.project === id).length || null;
       const selected = receiverQuestions(workspace, listed, id, activityNow);
-      const count = selectActions(selected.actions, workspace, activityNow).blockers.length;
-      if (count > 0) return count;
       if (selected.coverage === "complete") return selected.count;
       if (selected.count > 0) return `${String(selected.count)} known`;
     }
@@ -124,14 +127,17 @@ export function Companion() {
   const nav = (compactNav: boolean) => <nav className={compactNav ? "comp-bottom" : "comp-upper"} aria-label="Workspace">
     {(compactNav ? PHONE_NAV : NAV).map(tab => <Link key={tab.path} aria-current={tab.path === view ? "page" : undefined} to={linkTo(tab.path, { project })}>
       <span className="comp-tab-icon"><Icon name={tab.icon} />
-        {tab.path === FEED_NAV.questions.path && blockers.length > 0 ? <span className="comp-badge" aria-label={`${String(blockers.length)} blocked on you`}>
-          {blockers.length}
-        </span> : tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge" aria-label={questionCountLabel(badge, selection.coverage)}>
+        {tab.path === FEED_NAV.questions.path && allBlockers.length > 0 ? <span className="comp-badge" aria-label={`${String(allBlockers.length)} blocked on you`}>
+          {allBlockers.length}
+        </span> : tab.path === FEED_NAV.questions.path && badge ? <span className="comp-badge comp-question-badge" aria-label={questionCountLabel(badge, selection.coverage)}>
           {badge}{selection.coverage === "complete" ? "" : " known"}
         </span> : null}
       </span>{tab.name}
     </Link>)}
   </nav>;
+  const elsewhere = outside > 0 ? <Jump to="/companion/needs-you" project={null}>
+    {outside} blocked on you in other {outside === 1 ? "project" : "projects"} · View
+  </Jump> : null;
 
   let body: ReactNode;
   if (!connected) {
@@ -157,15 +163,16 @@ export function Companion() {
   } else if (view === RUNNING.path) {
     body = <div className="comp-grid">
       <div className="comp-column">
-        <ActionCards rows={blockers} names={names} now={now} urgent />
-        <SinceLastLook projects={chosen} now={now} />
+        <ActionCards rows={blockers} names={names} now={activityNow} urgent />
+        {elsewhere}
+        <SinceLastLook projects={names} now={now} />
         {!activity.current ? <Notice icon={activity.off ? "lock" : "offline"} title={activity.off ? "Activity sharing is off" : "Current activity unknown"}>
           {activity.off ? "No activity is shared for this selection." : "No sources are reporting current activity for this selection. The receiver is online."}
         </Notice> : <>
           {subagents.coverage !== "unknown" ? <p className="comp-small">{subagentWords(subagents)}</p> : null}
           <Running activity={activity} now={now} compact={compact} names={names} />
         </>}
-        {prioritize ? <ActionCards rows={others} names={names} now={now} /> : null}
+        {prioritize ? <ActionCards rows={others} names={names} now={activityNow} /> : null}
         {prioritize && shownQuestions.some(row => row.snapshot.questions.length > 0) ?
           <QuestionCards reports={shownQuestions.filter(row => row.snapshot.questions.length > 0)} project={project} now={now} overview /> : null}
         {!activity.current && plans.some(row => row.saved && row.plans.length > 0) ? <section className="comp-group">
@@ -175,7 +182,7 @@ export function Companion() {
         <ActivityGaps sources={activity.sources} now={now} />
       </div>
       <aside className="comp-side" aria-label="Workspace overview">
-        {!prioritize ? <ActionCards rows={others} names={names} now={now} /> : null}
+        {!prioritize ? <ActionCards rows={others} names={names} now={activityNow} /> : null}
         <FailedChecks names={names} />
         {!prioritize && shownQuestions.length > 0 ? <QuestionCards reports={shownQuestions} project={project} now={now} overview {...(badge === undefined ? {} : { badge })} /> : null}
         {workspace?.actionGaps?.some(id => project === null || id === project) ? <Notice title="Action coverage is incomplete">Some requests could not be confirmed.</Notice> : null}
@@ -211,11 +218,12 @@ export function Companion() {
   } else if (view === FEED_NAV.questions.path) {
     const actionGap = workspace?.actionGaps?.some(id => project === null || id === project) ?? false;
     body = <div className="comp-grid"><div className="comp-column">
-        <ActionCards rows={blockers} names={names} now={now} urgent />
+        <ActionCards rows={blockers} names={names} now={activityNow} urgent />
+        {elsewhere}
         <AlertLink connected={connected} />
-        <SinceLastLook projects={chosen} now={now} />
+        <SinceLastLook projects={names} now={now} />
         {actionGap ? <Notice title="Action coverage is incomplete">Some requests could not be confirmed.</Notice> : null}
-        <ActionCards rows={others} names={names} now={now} />
+        <ActionCards rows={others} names={names} now={activityNow} />
         {shownQuestions.length === 0 && !hasActions && !actionGap && selection.coverage !== "incomplete"
           ? <FeedEmpty feed="questions" workspace={workspace} project={project} off={selection.coverage === "off"} /> : null}
         {shownQuestions.some(({ snapshot }) => snapshot.questions.length > 0 && !reportIsRecent(snapshot, activityNow))
@@ -253,7 +261,8 @@ export function Companion() {
           <div className="comp-phone-status">{receiverLink}</div>
         </div>
         {projectPicker ? compact
-          ? <div className="comp-filters" role="group" aria-label="Filter by project">
+          ? <div className="comp-filters" role="group" aria-label="Filter by project"
+            aria-description={view === FEED_NAV.questions.path && allBlockers.length > 0 ? "Counts are confirmed blockers." : undefined}>
             {phoneProjects.map(row => {
               const count = chipCount(row.id);
               return <Link key={row.id ?? "all"} to={linkTo(view, { project: row.id })}
@@ -270,6 +279,9 @@ export function Companion() {
           ? blockers.length === 0 ? <ReportingSources sources={activity.sources} now={now} /> : null
           : subtitles[view] === undefined ? null : <p className="comp-subtitle">{subtitles[view]}</p> : null}
       </div>
+      {view === FEED_NAV.questions.path && (!ready || allOff || unavailableSelection) ? <AlertLink connected={connected} /> : null}
+      {view === RUNNING.path || view === FEED_NAV.questions.path ? null : allBlockers.length > 0
+        ? <Jump to="/companion/needs-you" project={null}>{allBlockers.length} blocked on you</Jump> : null}
       {body}
       <footer className="comp-footer"><span className="comp-line"><Icon name="lock" />Paired viewer · Read only</span>
         <Jump to="/plans" project={ready && !unavailableSelection ? project : null}>Full dashboard</Jump>
@@ -391,7 +403,7 @@ function WorkCard({ project, task, now, title }: { project: ProjectSection; task
     <b className="comp-workname">{title ?? (task.sliceRef === null ? task.title : <Reference value={task.sliceRef} />)}</b>
     {machine === null ? <span className="comp-machine">Machine unknown</span> : <Machine name={machine} />}
     {child ? <p className="comp-small">Verified subagent</p> : null}
-    {task.sliceRef === null ? null : <CheckStatus project={project.id} slice={task.sliceRef} />}
+    {task.sliceRef === null ? null : <div className="comp-check"><CheckStatus project={project.id} slice={task.sliceRef} /></div>}
     {quiet === null ? null : <p className="comp-small text-amber">Last checkpoint {reportAge(quiet, now)}</p>}
   </li>;
 }

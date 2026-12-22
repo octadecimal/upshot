@@ -14,6 +14,8 @@ import { ActionFeed } from "../../server/machines/action-feed.ts";
 import { readActions } from "../../server/machines/open-questions.ts";
 import { envelope, opening } from "../../server/machines/wire.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
+import { CompanionChanges } from "../../server/receiver/changes.ts";
+import { changePage } from "../../shared/companion-changes.ts";
 import { type SnapshotScope, withoutActionCopies, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
 import { type ActionRequest, isCurrentMemberBlocker } from "../../shared/human-action.ts";
 import { newHome } from "./fixtures.ts";
@@ -30,7 +32,11 @@ function workspaceFixture(t: TestContext) {
   let clock = start;
   const now = () => clock;
   const approvals = new Map<string, SnapshotApproval>();
-  const authority: SnapshotAuthority = { lookup: (peer, scope) => scope.feed !== "quota" ? approvals.get(peer + scope.grant) : undefined };
+  const authority: SnapshotAuthority = {
+    lookup: (peer, scope) => scope.feed !== "quota" ? approvals.get(peer + scope.grant) : undefined,
+    forViewer: audience => [...approvals].flatMap(([key, approval]) => approval.scope.feed === "questions" && approval.viewers.has(audience)
+      ? [{ peer: key.slice(0, -approval.scope.grant.length), scope: approval.scope }] : []),
+  };
   const receiverHome = newHome();
   const receiverIdentity = openIdentity(openPrivateFolder(receiverHome, { create: true }));
   const receiverKey = receiverIdentity.publicKey;
@@ -206,6 +212,7 @@ function workspaceFixture(t: TestContext) {
     pc, time: (at: number) => { clock = at; },
     read: (who = viewer) => receiver.workspace(who).snapshots.filter(row => row.kind === "questions"),
     actions: (who = viewer) => receiver.workspace(who, true, true),
+    changeLanes: (who: string) => receiver.companionActionLanes(new Set([who]), receiverStore.read()).get(who) ?? [],
     restart: () => { receiver = new Receiver(receiverStore, receiverIdentity, now, undefined, () => clock - start, authority, receiverOwners); },
   };
 }
@@ -214,6 +221,54 @@ const needsTest: ActionRequest = {
   actor: "member", kind: "test", revision: "fixture-a", reason: "Verify offline maps",
   unlocks: "Merge the tested changes", slices: ["fixture/1a", "fixture/2"], blocks: true,
 };
+
+test("confirmed inbox transitions enter only the approved catch-up audience", async t => {
+  const f = workspaceFixture(t);
+  const desktop = f.pc("Desktop");
+  desktop.approve();
+  assert.ok(await desktop.negotiate());
+  const history = new CompanionChanges();
+  const sample = (at: number) => {
+    for (const who of [viewer, phone, "unknown viewer"]) history.sample(who, f.changeLanes(who), at);
+  };
+  const changes = (cursor: string | null) => changePage.parse(history.read(viewer, project.id, cursor));
+  sample(start);
+  const baseline = changes(null).cursor;
+  f.time(start + 1);
+  const question = desktop.ask("Private test question for synthetic fixture", { actionRequest: needsTest });
+  const initialAction = desktop.actionRead();
+  assert.equal(initialAction.result.kind, "full");
+  assert.equal(initialAction.result.rows.length, 1);
+  assert.ok(await desktop.actionSend(initialAction));
+  assert.equal(f.actions().actions?.length, 1);
+  assert.deepEqual(f.changeLanes(viewer)[0]?.facts.map(fact => fact.kind === "action" && [fact.state, fact.at]), [["request", start + 1]]);
+  sample(start + 1);
+  assert.deepEqual(changes(baseline).rows.map(row => row.kind), ["request"]);
+  f.time(start + 2);
+  assert.ok(await desktop.actionSend({ ...desktop.actionRead(), result: { kind: "failed" } }));
+  sample(start + 2);
+  assert.equal(changes(baseline).partial, true);
+  assert.equal(changes(baseline).gap, false);
+  f.time(start + 3);
+  desktop.inbox.send({ id: randomUUID(), target: { kind: "question", questionId: question.id, revision: 1 },
+    body: { option: null, note: "Private reply text" } }, { kind: "pc" }, () => "version-gone");
+  assert.ok(await desktop.actionSend());
+  sample(start + 3);
+  f.time(start + 4);
+  desktop.inbox.take(desktop.session, null);
+  assert.ok(await desktop.actionSend());
+  sample(start + 4);
+  f.time(start + 5);
+  desktop.inbox.acknowledgeAction(desktop.session, question.id, 1, "resumed");
+  assert.ok(await desktop.actionSend());
+  sample(start + 5);
+  assert.deepEqual(changes(baseline).rows.map(row => row.kind), ["request", "answered", "picked-up", "resumed"]);
+  assert.doesNotMatch(JSON.stringify(changes(baseline)), /Private|fixture-a|Verify offline maps/);
+  assert.equal(history.read("unknown viewer", project.id, baseline), null);
+  desktop.deny();
+  sample(start + 6);
+  assert.equal(history.read(viewer, project.id, baseline), null);
+});
 
 test("shares explicit actions with paired viewers and fences reply, revision, and transfer races", async t => {
   const f = workspaceFixture(t);

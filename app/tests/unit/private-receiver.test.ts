@@ -359,6 +359,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   let desktopReadPending = false;
   let summaryReads = 0;
   let desktopCoverage: "available" | "unavailable" = "available";
+  let desktopSliceState: "in progress" | "merged" = "in progress";
   let desktopSlices = ["1"];
   let desktopOversized = false;
   let afterDetailHello: (() => void) | undefined;
@@ -397,7 +398,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
       if (desktopCoverage === "unavailable") return { coverage: "unavailable", readAt: now() };
       const plans: Extract<SummarySnapshot, { coverage: "available" }>["plans"] = [{
         key: "atlas", state: "active",
-        slices: desktopSlices.map(id => ({ id, state: "in progress" })),
+        slices: desktopSlices.map(id => ({ id, state: desktopSliceState })),
       }];
       if (desktopOversized) {
         for (let i = 0; i < 127; i++) {
@@ -752,6 +753,22 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.deepEqual(firstSummary?.plans.map(plan => plan.key), ["atlas"]);
   assert.equal(firstSummary.lastRead, clock);
   assert.equal(firstSummary.expiresAt, clock + 60_000);
+  const beforeSlice = changePage.parse((await changeFeed(token)).json());
+  desktopCoverage = "unavailable";
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  const delayed = changePage.parse((await changeFeed(token, beforeSlice.cursor)).json());
+  assert.deepEqual(delayed.rows, []);
+  assert.equal(delayed.gap, false);
+  assert.equal(delayed.partial, true);
+  desktopCoverage = "available";
+  desktopSliceState = "merged";
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  assert.deepEqual(changePage.parse((await changeFeed(token, beforeSlice.cursor)).json()).rows, [
+    { kind: "slice", ref: "atlas/1", from: "in progress", to: "merged", at: clock },
+  ]);
+  desktopSliceState = "in progress";
   const details = await site.device.inject({ url: PLAN_DETAIL_PATH, headers: historyHeaders });
   assert.equal(details.statusCode, 200);
   assert.equal(details.headers["cache-control"], "no-store");

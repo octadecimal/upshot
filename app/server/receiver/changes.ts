@@ -5,7 +5,7 @@ import { CHANGE_AGE, CHANGE_PAGE, type Change, type ChangeFact, type ChangeLane,
 type Entry =
   | { scope: string; position: string; created: number; data: Change; identity: string | null }
   | { scope: null; position: string; created: number; data: null };
-interface Baseline { facts: Map<string, ChangeFact>; started: number; complete: boolean }
+interface Baseline { facts: Map<string, ChangeFact>; started: number }
 interface ProjectLog {
   rows: Entry[];
   scopes: Map<string, Baseline>;
@@ -19,6 +19,27 @@ const MAX_EVENTS = 96;
 const MAX_FACTS = 512;
 const MAX_LANES = 96;
 const key = (fact: ChangeFact) => fact.kind + "/" + (fact.kind === "action" ? fact.action : fact.ref);
+
+function recordGap(log: ProjectLog, now: number) {
+  if (log.rows.at(-1)?.data === null) return;
+  // One marker records the most recent interruption without consuming event capacity.
+  log.rows = log.rows.filter(row => row.data !== null);
+  log.rows.push({ scope: null, position: randomUUID(), created: now, data: null });
+}
+
+function retain(log: ProjectLog, now: number) {
+  const expired = log.rows.findLastIndex(row => row.created <= now - CHANGE_AGE) + 1;
+  let excess = log.rows.slice(expired).filter(row => row.data !== null).length - MAX_EVENTS;
+  let drop = expired;
+  while (excess > 0) {
+    if (log.rows[drop]?.data) excess--;
+    drop++;
+  }
+  if (drop > 0) {
+    log.floor = log.rows[drop - 1]?.position ?? log.floor;
+    log.rows = log.rows.slice(drop);
+  }
+}
 
 function transition(fact: ChangeFact, prior: ChangeFact | undefined, started: number): Change | null {
   if (fact.kind === "action") {
@@ -47,7 +68,7 @@ export class CompanionChanges {
 
   noteGap(now: number) {
     for (const logs of this.#viewers.values()) for (const log of logs.values()) {
-      if (log.rows.at(-1)?.data !== null) log.rows.push({ scope: null, position: randomUUID(), created: now, data: null });
+      recordGap(log, now);
     }
   }
 
@@ -69,12 +90,10 @@ export class CompanionChanges {
       log.rows = log.rows.filter(row => row.scope === null || allowed.has(row.scope));
       for (const scope of log.scopes.keys()) if (!allowed.has(scope)) log.scopes.delete(scope);
       const identities = new Set(log.rows.flatMap(row => row.data && row.identity ? [row.identity] : []));
-      let gap = revoked;
       log.partial = allLanes.length > entries.length;
       for (const { scope, complete, facts } of entries) {
         const prior = log.scopes.get(scope);
         const observed = new Map([...prior?.facts ?? []].filter(([, fact]) => fact.at > now - CHANGE_AGE));
-        gap ||= prior?.complete === true && !complete;
         log.partial ||= !complete || facts.length > MAX_FACTS;
         for (const fact of facts.slice(0, MAX_FACTS)) {
           if (fact.at <= now - CHANGE_AGE || fact.at > now) continue;
@@ -89,13 +108,11 @@ export class CompanionChanges {
           if ((!before || fact.at >= before.at) && (observed.has(id) || observed.size < MAX_FACTS)) observed.set(id, fact);
           else if (!observed.has(id)) log.partial = true;
         }
-        log.scopes.set(scope, { facts: observed, started: prior?.started ?? now, complete });
+        log.scopes.set(scope, { facts: observed, started: prior?.started ?? now });
       }
-      if (gap) log.rows.push({ scope: null, position: randomUUID(), created: now, data: null });
+      if (revoked) recordGap(log, now);
       // Preserve order of observation, even when source clocks or reports interleave.
-      const retained = log.rows.filter(({ created }) => created > now - CHANGE_AGE).slice(-MAX_EVENTS);
-      if (retained.length !== log.rows.length) log.floor = randomUUID();
-      log.rows = retained;
+      retain(log, now);
     }
   }
 

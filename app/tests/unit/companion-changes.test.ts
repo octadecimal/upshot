@@ -51,7 +51,7 @@ test("live expiry retains observations, revocation purges its audience, and rete
   const expired = read(log, "phone", cursor);
   assert.deepEqual(expired.rows.map(row => row.kind), ["slice", "request"]);
   assert.equal(expired.partial, true);
-  assert.equal(expired.gap, true);
+  assert.equal(expired.gap, false);
   log.sample("phone", [lane("summary", [], false)], now + 120_000);
   assert.deepEqual(read(log, "phone", cursor).rows.map(row => row.kind), ["slice"]);
   log.sample("new phone", [lane("summary", [], false)], now + 120_000);
@@ -61,6 +61,19 @@ test("live expiry retains observations, revocation purges its audience, and rete
   assert.equal(read(log, "phone", cursor).gap, true);
   log.retainViewers(new Set(["new phone"]));
   assert.equal(log.read("phone", project, cursor), null);
+});
+
+test("an already seen change becomes the new floor after a quiet day", () => {
+  const log = new CompanionChanges();
+  const fact = { kind: "slice", ref, state: "in progress", at: now } as const;
+  log.sample("phone", [lane("summary", [fact])], now);
+  const initial = read(log, "phone");
+  log.sample("phone", [lane("summary", [{ ...fact, state: "merged", at: now + 1 }])], now + 1);
+  const seen = read(log, "phone", initial.cursor);
+  assert.equal(seen.rows.length, 1);
+  log.sample("phone", [lane("summary", [], false)], now + CHANGE_AGE + 1);
+  assert.equal(read(log, "phone", seen.cursor).gap, false);
+  assert.equal(read(log, "phone", initial.cursor).gap, true);
 });
 
 test("changed check observations include reruns, bound history and report reset", () => {

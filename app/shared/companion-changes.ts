@@ -5,6 +5,7 @@ import { sliceStateSchema } from "./plan.ts";
 import { countSchema, hashSchema } from "./values.ts";
 
 export const COMPANION_CHANGES = "/api/receiver/companion-changes/v1";
+export const COMPANION_POSITION_PREFIX = "upshot.companion.position.";
 export const CHANGE_AGE = 86_400_000;
 export const CHANGE_PAGE = 24;
 const state = z.enum(["pending", "passed", "failed", "other"]);

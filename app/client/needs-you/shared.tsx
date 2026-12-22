@@ -42,14 +42,16 @@ export function SharedQuestion() {
   const activityNow = useActivityNow();
   const { reports, actions } = useReceiverQuestions(project ?? of);
   const action = actions.find(row => row.id === id && row.project === (project ?? of) && row.replyIn === "dashboard");
+  const fresh = !!action && action.confirmedUntil > activityNow;
   if (action) return <Screen title="Question">
     <article className="flex max-w-176 flex-col gap-2.5 rounded-xl border border-edge bg-surface p-3.5 wrap-anywhere">
-      <p className="text-sub">{actionLabel(action.state, isCurrentMemberBlocker(action, activityNow), action.confirmedUntil > activityNow)}</p>
+      <p className="text-sub">{fresh || action.state === "open" ? null : "Last known · "}
+        {actionLabel(action.state, isCurrentMemberBlocker(action, activityNow), fresh)}</p>
       <h2 className="font-semibold">{action.text}</h2>
       <p>{action.request.reason}</p>
       <p>{action.request.unlocks}</p>
       <p className="text-sub">Asked {clockTime(action.askedAt, now)} · Revision <bdi>{action.request.revision}</bdi></p>
-      {action.state === "open" ? <p>Open the Dashboard inbox on <bdi>{action.source}</bdi> to check and reply.</p>
+      {action.state === "open" && fresh ? <p>Open the Dashboard inbox on <bdi>{action.source}</bdi> to check and reply.</p>
         : <p>Reported by <bdi>{action.source}</bdi></p>}
       <OpenOnPC owner={action.project} />
     </article>
