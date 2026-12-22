@@ -3,6 +3,7 @@
  * fails for a package that is not here, or whose license changed. Add one in a reviewed pull request.
  */
 export const REVIEWED_PACKAGES: ReadonlyMap<string, string> = new Map(Object.entries({
+  "@block65/webcrypto-web-push": "MIT",
   "@fastify/ajv-compiler": "MIT",
   "@fastify/deepmerge": "MIT",
   "@fastify/error": "MIT",
@@ -56,6 +57,7 @@ export const REVIEWED_PACKAGES: ReadonlyMap<string, string> = new Map(Object.ent
   "sonic-boom": "MIT",
   "tailwindcss": "MIT",
   "toad-cache": "MIT",
+  "uint8array-extras": "MIT",
   "zod": "MIT",
 }));
 

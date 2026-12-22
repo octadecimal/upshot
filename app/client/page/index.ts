@@ -6,6 +6,17 @@ export const PAGE = {
 };
 
 const WORKER = "/sw.js";
+
+export async function unsubscribeAlerts(): Promise<void> {
+  if (!PAGE.isReceiver || PAGE.isReceiverDemo || !("serviceWorker" in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration(WORKER);
+    await (await registration?.pushManager.getSubscription())?.unsubscribe();
+  } catch {
+    // Local sign-out must still clear the session when the browser cannot contact its push service.
+  }
+}
+
 /** A new version has to fetch its files first. A phone on a slow network then keeps the page that it has. */
 const LONGEST_UPDATE = 10_000;
 

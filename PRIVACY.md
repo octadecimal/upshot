@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for shared Dashboard plan reads,
+Last changed: December 22, 2026 (UTC), for optional Companion alerts,
+shared Dashboard plan reads,
 shared human-action requests, GitHub check reads, receiver activity
 and connection status, question coverage, receiver access revalidation,
 independent grant retries, verified subagent counts, synthetic plan restoration
@@ -817,9 +818,34 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   next action publication. The sender checks the selected local checkout
   and its registered Git origin before publishing action evidence.
 
+- **Companion alerts.** The private receiver keeps its Web Push signing
+  keys in its private database. Each paired browser can enable alerts
+  for itself. Signing out asks the browser to unsubscribe even when
+  the receiver is offline. The receiver keeps the endpoint and keys
+  until disabled, expired, removed with the pairing or replaced by a
+  new pairing for that endpoint. The receiver records when the browser
+  opted in to recognize older requests after a restart. Optional quiet hours
+  include the selected time zone. To prevent repeat delivery across
+  restarts, the receiver keeps a digest of the action and requested
+  revision, a random reference and delivery state for up to 30 days
+  from the request, pruned on the next online refresh. Removing the
+  pairing deletes its settings and delivery records. This includes
+  records for requests already open when alerts were enabled, which
+  stay in Needs you without triggering a notification.
+
 ## What reaches a network
 
 These actions may reach a network through your accounts or tools.
+When you enable Companion alerts, the browser subscribes with its
+external push service. The receiver sends encrypted Web Push requests
+to supported Google, Mozilla or Apple endpoints. The service can observe
+the subscription, public signing key, IP addresses, timing and message
+size. Only a random reference travels in the encrypted payload. The device
+shows a generic alert that may appear on its lock screen. Tapping opens
+Companion with that reference and checks access again. Work details
+stay on the private connection. Delivery can be delayed or missed, and
+sent alerts cannot reliably be recalled.
+
 The Dashboard and receiver request linked pull requests, check runs and
 commit statuses from `api.github.com` over HTTPS. Requests identify the
 repository, PR or head commit and the reading host's IP address. Public
