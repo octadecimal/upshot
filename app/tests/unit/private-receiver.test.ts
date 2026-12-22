@@ -447,14 +447,18 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const syncHistory = () => desktopGrant.sender.syncWorkspaceDecisions(fixturePeer, [], desktopApprovals);
   assert.equal(await syncHistory(), true);
   assert.equal(desktopGrant.sender.historyCompatibility(fixturePeer.relationship), "ready");
+  const historyTarget = desktopGrant.sender.historyTargets().find(one => one.grant === desktopGrant.grant);
+  assert.ok(historyTarget);
+  const fixed = now();
   const publishHistory = () => desktopGrant.sender.publishHistory(desktopGrant.grant, boundProject => {
     assert.equal(boundProject, fixtureSender.project.id);
     return { kind: "history", readAt: now(), missing: 0, rejected: 0, evidence: [{
       attempt: "1".repeat(64), run: "2".repeat(64), plan: ["atlas", "Synthetic retry plan"], slice: ["Aa", "Synthetic retry slice"],
-      role: "implementation", execution: "reporter", events: [["start", now() - 2], ["end", now() - 1, "completed"]],
+      role: "implementation", execution: "reporter", events: [["start", fixed - 2], ["end", fixed - 1, "completed"]],
     }] };
-  });
+  }, undefined, historyTarget.scope);
   assert.equal(await publishHistory(), "accepted");
+  assert.equal(await publishHistory(), "unchanged");
   const [privateScope] = (await getHistory()).scopes;
   assert.ok(privateScope);
   assert.equal(privateScope.project, project);
@@ -465,7 +469,27 @@ test("a private receiver keeps viewer, sender and command access separate and me
   streamWithHistory.close();
   await streamWithHistory.ended;
   assert.doesNotMatch(streamWithHistory.wire.join(""), /Synthetic retry|"history"/);
+  clock += 10;
+  assert.equal(await desktopGrant.sender.publishHistory(desktopGrant.grant, () => { throw new Error("private source path"); }, undefined, historyTarget.scope), "accepted");
+  const [stale] = (await getHistory()).scopes;
+  assert.equal(stale?.refresh, "stale");
+  assert.equal(stale.expiresAt, privateScope.expiresAt);
+  assert.equal((await openHistory(privateScope))?.records.plans[0]?.[1], "Synthetic retry plan");
+  clock += 10;
+  assert.equal(await publishHistory(), "accepted");
+  const entered = Promise.withResolvers<AbortSignal>();
+  const settleRead = Promise.withResolvers<never>();
+  const withdrawn = desktopGrant.sender.publishHistory(desktopGrant.grant, async (_project, signal) => {
+    entered.resolve(signal);
+    return settleRead.promise;
+  }, undefined, historyTarget.scope);
+  const readingSignal = await entered.promise;
   desktopGrant.store.setHistory(desktopGrant.grant, false, revisionOf(desktopGrant.store.read()));
+  desktopGrant.sender.historyTargets();
+  assert.equal(readingSignal.aborted, true);
+  settleRead.reject(new Error("private local path during withdrawal"));
+  assert.equal(await withdrawn, "unavailable");
+  assert.equal((await getHistory()).scopes[0]?.refresh, "ok", "withdrawal did not send a failed read");
   assert.equal(await publishHistory(), "disabled");
   assert.equal(await syncHistory(), true);
   assert.deepEqual((await getHistory()).scopes, []);

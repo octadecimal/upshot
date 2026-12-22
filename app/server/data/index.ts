@@ -36,6 +36,7 @@ export interface DataCore {
   receiverDemo?: ReceiverDemo;
   sync?: T3Sync;
   activityReport?: (project: string, grant: string, key: Uint8Array) => ActivityReport;
+  history?: Pick<Snapshots, "sampleHistory" | "localHistory">;
   followMachines?: (machines: MachineActivity) => void;
   /** The current state, and every change to it. */
   sections: SectionStore;
@@ -83,6 +84,10 @@ export function openDataCore({ home, build, version, runId = randomUUID(), worke
     isDemo: false,
     sync: snapshots.sync,
     activityReport: (project, grant, key) => snapshots.localActivity(project, grant, key).report,
+    history: {
+      sampleHistory: targets => { snapshots.sampleHistory(targets); },
+      localHistory: (project, scope, key, signal) => snapshots.localHistory(project, scope, key, signal),
+    },
     followMachines: machines => { snapshots.followMachines(machines); },
     sections,
     database,

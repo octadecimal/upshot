@@ -1,7 +1,7 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for the desktop live Timeline,
-private Timeline history,
+Last changed: December 22, 2026 (UTC), for local Timeline history publication,
+the desktop live Timeline, private Timeline history,
 live activity coverage and letter slice IDs, letter IDs in shared plan
 summaries, local T3 monitor-only waits, combined receiver operation,
 short plan-summary failure expiry, the responsive receiver companion,
@@ -626,6 +626,13 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   off for an approved project under Settings → Machines on the source PC.
   The PC stops publishing immediately. The receiver discards the
   copy when it learns of an opt-out, withdrawal or lost project binding.
+  The source checks local run-file metadata to prioritize recent writes within
+  its reading limit. It shares eligible retained attempts, enabled hook turns
+  and explicit coordinator events from the bound project. It gets titles
+  from the local plan index. With automatic T3 sync enabled, the source keeps
+  a bounded series of verified sample times in memory while history is shared.
+  The series preserves gaps and is cleared on restart, disable or revocation.
+  The source never republishes records it received from another machine.
   Evidence and titles stay in memory and expire within 72 hours of their
   original observation and the source read. Coverage identifies omissions or
   failed reads. A restart clears the copy. Sharing settings and revisions

@@ -3,7 +3,8 @@ import { activityPlanSchema, activitySliceRef } from '../../shared/activity-repo
 import { sliceReportSchema, type SliceReport } from '../../shared/project.ts';
 import { executionEnvironmentSchema } from '../../shared/values.ts';
 import { randomUUID } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { constants, lstatSync, readdirSync, readFileSync, renameSync, rmSync, type Stats, unlinkSync, writeFileSync } from 'node:fs';
+import { lstat, open, opendir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { arraySchema, errorCode, recordSchema } from './input.ts';
 import { privateDirectory, readLocalJson, type Registry, type RegistryEntry, writePrivate } from './registry.ts';
@@ -300,7 +301,11 @@ function readRun(path: string, projectId: string, runId: string, now: number) {
   if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) {
     throw new Error('Unsafe dashboard observation file.');
   }
-  const input = recordSchema.safeParse(readLocalJson(path)).data;
+  return parseRun(readLocalJson(path), projectId, runId, now);
+}
+
+function parseRun(raw: unknown, projectId: string, runId: string, now: number) {
+  const input = recordSchema.safeParse(raw).data;
   const records = arraySchema.safeParse(input?.['assignments']).data;
   if (input?.['version'] !== 1 || input['projectId'] !== projectId || input['runId'] !== runId
     || !isTime(input['observedAt'], now) || !records) {
@@ -595,6 +600,77 @@ export function readObservationRuns(store: string, projectId: string, now: numbe
     }
   }
   return { runs, assignmentsReadFailed };
+}
+
+const HISTORY_DIRECTORY_LIMIT = 16_384;
+const HISTORY_RUN_LIMIT = 1024;
+const HISTORY_STAT_BATCH = 32;
+const HISTORY_READ_BYTES = 4 * 1024 * 1024;
+const HISTORY_FILE_BYTES = 512 * 1024;
+
+/** Inventory and read a bounded amount of local evidence without blocking the live report lane. */
+export async function readHistoryRuns(store: string, projectId: string, now: number, signal: AbortSignal) {
+  const runs: ReturnType<typeof parseRun>[] = [];
+  let missing = 0;
+  let rejected = 0;
+  let bytes = 0;
+  const path = projectDirectory(store, projectId);
+  if (path === null) {
+    for (const parent of [store, join(store, 'observations'), join(store, 'observations', projectId)]) {
+      if (!lstatSync(parent, { throwIfNoEntry: false })) return { runs, missing, rejected };
+      if (!privateDirectory(parent)) throw new Error('Unsafe local history directory.');
+    }
+    throw new Error('Local history directory changed during the read.');
+  }
+  const dir = await opendir(path);
+  const candidates: { name: string; info: Stats }[] = [];
+  const pending: string[] = [];
+  async function inspect(directory: string) {
+    signal.throwIfAborted();
+    const inspected = await Promise.all(pending.splice(0).map(async name => ({ name, info: await lstat(join(directory, name)) })));
+    for (const candidate of inspected) {
+      const { info } = candidate;
+      if (!info.isFile() || info.nlink !== 1 || (process.platform !== 'win32' && (info.mode & 0o077) !== 0)) rejected++;
+      else candidates.push(candidate);
+    }
+  }
+  let entries = 0;
+  for await (const entry of dir) {
+    signal.throwIfAborted();
+    if (++entries > HISTORY_DIRECTORY_LIMIT) { missing++; break; }
+    if (!filePattern.test(entry.name)) continue;
+    pending.push(entry.name);
+    if (pending.length === HISTORY_STAT_BATCH) await inspect(path);
+  }
+  if (pending.length) await inspect(path);
+  // Prefer recently written runs. Evidence age still comes from the validated clocks inside each run.
+  candidates.sort((a, b) => b.info.mtimeMs - a.info.mtimeMs || a.name.localeCompare(b.name));
+  let reads = 0;
+  for (const { name, info: before } of candidates) {
+    signal.throwIfAborted();
+    if (before.size > HISTORY_FILE_BYTES) { missing++; continue; }
+    if (reads >= HISTORY_RUN_LIMIT || bytes + before.size + 1 > HISTORY_READ_BYTES) { missing++; continue; }
+    reads++;
+    const file = join(path, name);
+    const handle = await open(file, constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NOFOLLOW));
+    try {
+      const stat = await handle.stat();
+      if (stat.dev !== before.dev || stat.ino !== before.ino || !stat.isFile() || stat.nlink !== 1
+        || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)) {
+        rejected++;
+        continue;
+      }
+      const buffer = Buffer.alloc(before.size + 1);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      bytes += buffer.length;
+      if (bytesRead !== before.size) throw new Error('Local observation changed during the history read.');
+      try {
+        const raw: unknown = JSON.parse(buffer.toString('utf8', 0, bytesRead));
+        runs.push(parseRun(raw, projectId, name.slice(0, -5), now));
+      } catch { rejected++; }
+    } finally { await handle.close(); }
+  }
+  return { runs, missing, rejected };
 }
 
 function readProject(store: string, projectId: string, now: number) {

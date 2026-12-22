@@ -15,6 +15,8 @@ import { verifySampleCheckouts } from "./sample-checkouts.ts";
 
 export { pathCleaner } from "./projection.ts";
 export { activityKey, readActivityReport, readLocalActivity } from "./activity-report.ts";
+export { HistorySamples } from "./history-samples.ts";
+export { readLocalHistory } from "./recorded-history.ts";
 export { isRegistered, readRegistrations, storeFolder } from "./registrations.ts";
 
 /** The 3.x snapshot names the plugin that built it. The new dashboard has its own build record, so nothing is named here. */

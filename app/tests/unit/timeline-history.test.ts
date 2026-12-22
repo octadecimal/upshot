@@ -105,6 +105,18 @@ test("history rejects malformed fields, timestamp bounds, wrong projects and ove
   assert.equal(checkedHistory({ ...good, result: { ...good.result, records: { ...records, groups } } }), undefined);
 });
 
+test("an oversized recent group does not hide the complete evidence groups behind it", () => {
+  const f = fixture();
+  const heavy = { ...evidence(now - 2_000, 2), events: Array.from({ length: 1024 }, (_, i): HistoryEvidence["events"][number] =>
+    ["sample", now - 2_000 + i, now - 2_000 + i, "started"]) };
+  const small = evidence(now - 300_000, 1);
+  const publication = fitHistory(f.header(), read([heavy, small]));
+  assert.ok(publication?.result.kind === "history");
+  assert.deepEqual(publication.result.records.groups.map(([attempt]) => attempt), [small.attempt]);
+  assert.equal(publication.result.records.coverage.omittedGroups, 1);
+  assert.equal(publication.result.records.coverage.omittedEvents, heavy.events.length);
+});
+
 test("history replacement is atomic, failures do not renew it and capacity preserves existing copies", () => {
   const f = fixture();
   const row = evidence(now - 300_000);

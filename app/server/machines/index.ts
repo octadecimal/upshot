@@ -10,6 +10,7 @@ import { ownerRoutes } from "./owner.ts";
 import { Receiver } from "./receiver.ts";
 import { Sender } from "./sender.ts";
 import { SnapshotApprovals } from "./snapshot-approvals.ts";
+import { HistoryFeed } from "./history-feed.ts";
 import { quotaWindows, SnapshotFeeds } from "./snapshot-feeds.ts";
 import { MachineStore, peerId } from "./state.ts";
 import { readSummary } from "./summary-source.ts";
@@ -86,6 +87,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   const sender: Sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,
     id => readSummary(data.home, id, now), approvals);
   const feeds = new SnapshotFeeds({ store, approvals, sender, readers, inbox: new Inbox(data.database, now), now });
+  const history = data.history && new HistoryFeed(sender, data.history);
   const unwatchInbox = data.database.watch("inbox", () => { feeds.changed("questions"); });
   const unwatchQuota = data.database.watch("quota", () => {
     try { approvals.retireMissingQuota(); } catch { /* The next tick retries; export still checks the live binding. */ }
@@ -94,6 +96,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   data.followMachines?.({ receiver, sender });
   sender.start();
   feeds.start();
+  history?.start();
   const refresh = setInterval(() => {
     try { receiver.refresh(); } catch { /* Unsafe state is inaccessible to all senders. */ }
   }, 15_000).unref();
@@ -101,7 +104,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     clearInterval(refresh);
     unwatchInbox();
     unwatchQuota();
-    return Promise.allSettled([feeds.close(), sender.close()]);
+    return Promise.allSettled([history?.close(), feeds.close(), sender.close()]);
   });
   function verifiedAddress() {
     const result = origin.safeParse(address());
@@ -127,7 +130,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
             break;
           case "offer": return { kind: "offer", grant: sender.offer(body.receiver, body.project, body.fingerprint) };
           case "approve": receiver.approve(body.grant, body.project); break;
-          case "revoke": sender.revoke(body.id); receiver.refresh(); break;
+          case "revoke": sender.revoke(body.id); receiver.refresh(); history?.changed(); break;
           case "summary-enable": sender.summaryConsent(body.grant, true); break;
           case "summary-revoke": sender.summaryConsent(body.grant, false); break;
           case "status": {
@@ -159,7 +162,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     },
   })];
   localRoutes.push(...ownerRoutes({ store, receiver, sender, identity: peerId(identity.publicKey), online: verifiedAddress, now, demo: false,
-    approvals, snapshotChanged: () => { feeds.changed(); } }));
+    approvals, snapshotChanged: () => { feeds.changed(); history?.changed(); } }));
   return { localRoutes, senderRoutes, receiver, sender };
 }
 
