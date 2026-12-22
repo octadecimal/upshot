@@ -49,7 +49,7 @@ test("the companion keeps project selection across its guarded viewer routes @sm
     await info.attach("R2 comparison, both sources reporting", { body: await page.screenshot(), contentType: "image/png" });
     const chooseProject = async (label: string) => {
       const chips = page.getByRole("group", { name: "Filter by project" });
-      if (await chips.isVisible()) await chips.getByRole("link", { name: label, exact: true }).click();
+      if (await chips.isVisible()) await chips.getByRole("link").filter({ hasText: new RegExp(`^${label}(?: ?\\d+)?$`) }).click();
       else await page.getByRole("combobox", { name: "Filter by project" }).selectOption({ label });
     };
     await chooseProject("Mosaic");
@@ -58,12 +58,23 @@ test("the companion keeps project selection across its guarded viewer routes @sm
     await expect(page.getByLabel("2 running", { exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Workspace" }).getByLabel("1 shared question", { exact: true })).toBeVisible();
     await expect(page.getByText("Waiting for CI")).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Running tasks" }).getByText("Atlas", { exact: true })).toHaveCount(0);
+    if (info.project.name === "desktop") {
+      await expect(page.getByRole("heading", { name: "Mosaic", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Atlas", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("list", { name: "Running tasks" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Receiver online" })).toHaveCount(1);
+      await expect(page.getByRole("navigation", { name: "Workspace" })).toHaveCount(1);
+    } else {
+      await expect(page.getByRole("list", { name: "Running tasks" }).getByText("Atlas", { exact: true })).toHaveCount(0);
+    }
 
     const nav = page.getByRole("navigation", { name: "Workspace" });
     await nav.getByRole("link", { name: "Plans" }).press("Enter");
     await expect(page).toHaveURL(listener.address + "/companion/plans" + selection);
     await expect(page.getByRole("heading", { name: "Plans", exact: true })).toBeFocused();
+    if (info.project.name === "phone") {
+      await expect(page.getByRole("group", { name: "Filter by project" }).getByRole("link", { name: /Mosaic.*1/ })).toBeVisible();
+    }
     await page.getByText("Slice states").click();
     await expect(page.getByText("#1", { exact: true })).toBeVisible();
     await nav.getByRole("link", { name: "Needs you" }).click();
@@ -105,7 +116,15 @@ test("the phone study keeps its dock and makes only viewer feed reads", async ({
     const nav = page.getByRole("navigation", { name: "Workspace" });
     await expect(nav.getByLabel("3 shared questions")).toBeVisible();
     await expect(page.getByRole("list", { name: "Running tasks" })).toBeVisible();
-    await expect(page.getByText(/Last checkpoint/).first()).toBeVisible();
+    const quiet = page.getByRole("list", { name: "Quiet tasks" });
+    await expect(page.getByRole("heading", { name: "Quiet too long · 1" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Running · 3" })).toBeVisible();
+    await expect(quiet.getByText(/Last checkpoint/)).toBeVisible();
+    const quietTime = quiet.getByText("2h ago", { exact: true });
+    await expect(quietTime).toHaveClass(/text-amber/);
+    const runningFilters = page.getByRole("group", { name: "Filter by project" });
+    await expect(runningFilters.getByRole("link", { name: /All projects.*4/ })).toBeVisible();
+    await expect(runningFilters.getByRole("link", { name: /Grove.*1/ })).toBeVisible();
     await info.attach("Companion Running, 390 × 844", { body: await page.screenshot(), contentType: "image/png" });
     const dock = await boxOf(nav, "sticky phone dock");
     await page.getByRole("link", { name: "Full dashboard", exact: true }).scrollIntoViewIfNeeded();
@@ -114,6 +133,7 @@ test("the phone study keeps its dock and makes only viewer feed reads", async ({
     await nav.getByRole("link", { name: "Needs you" }).click();
     await expect(page.getByRole("heading", { name: "Needs you", exact: true })).toBeFocused();
     await expect(page.getByText(/largest upload/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Questions · 3" })).toBeVisible();
     await info.attach("Companion Needs you, 390 × 844", { body: await page.screenshot(), contentType: "image/png" });
     await enlargeText(page);
     for (const link of await nav.getByRole("link").all()) {
@@ -122,7 +142,7 @@ test("the phone study keeps its dock and makes only viewer feed reads", async ({
       expect(target.height).toBeGreaterThanOrEqual(44);
     }
     const filter = page.getByRole("group", { name: "Filter by project" });
-    expect((await boxOf(filter.getByRole("link", { name: "All projects" }), "project chip")).height).toBeGreaterThanOrEqual(44);
+    expect((await boxOf(filter.getByRole("link", { name: /All projects/ }), "project chip")).height).toBeGreaterThanOrEqual(44);
     expect((await boxOf(page.getByRole("link", { name: "Receiver online" }), "connection pill")).height).toBeGreaterThanOrEqual(44);
     await expectSound(page, "phone study Needs you at larger text");
     await nav.getByRole("link", { name: "Plans" }).click();

@@ -390,8 +390,9 @@ memory, request budgets and live update latency at maximum supported load.
 - **Status:** merged in #345
 - **Merge:** after testing
 
-Restored compact Running and Needs you cards, project chips and bottom navigation
-on phones. Dashboard now leaves Companion to its own shortcut.
+Restored compact Running and Needs you cards, verified counts on project chips
+and sections, and bottom navigation on phones. Wide Companion keeps its project
+groups. Dashboard leaves Companion to its own shortcut.
 
 Rules:
 
