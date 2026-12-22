@@ -908,8 +908,10 @@ The receiver then clears its tree and acknowledges the withdrawal. Removing
 the grant or project also clears the applicable summary. Viewer access has a
 separate control.
 
-`receiver status` reports the active endpoint, recheck failures and node
-key expiry when Tailscale provides it. Lost login, failed status reads,
+`receiver status` reports the latest verified endpoint, completed check
+failures and node key expiry when Tailscale provides it. It starts a recheck
+in the background when access is enabled. Run it again after fixing a
+Tailscale problem to see the result. Lost login, failed status reads,
 proxy drift or failed proof block access. Reauthenticate with Tailscale
 if the login was lost. If access is enabled, it resumes automatically
 after a recheck verifies the pinned owner, HTTPS name and exact Serve

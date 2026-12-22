@@ -230,15 +230,18 @@ test("a server that is stopping gives out no link, and the command waits for the
   const { stop, release } = heldStop();
   const first = await start({ home, stop });
   const stopping = first.stop();
-  const link = run(["dashboard", "--no-open"], { folder, home });
-  await Promise.race([link, until(() => startsOf(folder) > 0, "the command started a server")]);
-  for (const command of ["status", "sign-out"]) {
-    assert.match((await run(["dashboard", command], { folder, home })).stdout, /^The dashboard's server is stopping\./);
-  }
   const asked = once(first.server.server, "request");
   const stopped = run(["dashboard", "stop"], { folder, home });
   await asked;
-  release();
+  const link = run(["dashboard", "--no-open"], { folder, home });
+  try {
+    await Promise.race([link, until(() => startsOf(folder) > 0, "the command started a server")]);
+    for (const command of ["status", "sign-out"]) {
+      assert.match((await run(["dashboard", command], { folder, home })).stdout, /^The dashboard's server is stopping\./);
+    }
+  } finally {
+    release();
+  }
   await stopping;
   assert.match((await stopped).stdout, /^The dashboard's server stopped\./);
   const { server, address } = await start({ home });

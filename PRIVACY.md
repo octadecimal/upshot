@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for receiver access revalidation,
+Last changed: December 22, 2026 (UTC), for receiver access revalidation and independent grant retries,
 shared Dashboard views and recorded work in the Dashboard Timeline,
 local Timeline history publication,
 the desktop live Timeline, private Timeline history,
@@ -618,6 +618,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   receiver can keep unexpired copies in memory during one verification retry
   within 15 seconds. It checks access and current approvals before serving
   again. A failed retry or any verified change of trust discards the copies.
+  Senders retry failed grants independently and discard the receiver's
+  in-memory project correlation keys if its pinned identity changes.
   The receiver core does no checkout, plan text, inbox, quota or T3 reads.
 
 - **Private receiver shortcuts.** The optional operator-managed HTTPS
