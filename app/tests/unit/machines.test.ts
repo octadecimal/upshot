@@ -797,13 +797,15 @@ test("a persistently failing activity grant cannot interrupt scheduled reports f
   await fixture.pair();
   const [failing, healthy] = await approveProjects(fixture, ["Failing", "Healthy"]);
   assert.ok(failing && healthy);
+  const start = fixture.now();
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: fixture.now() });
   t.mock.method(performance, "now", fixture.now);
-  let failedAttempts = 0;
+  const failedAttempts: number[] = [];
+  let withdraw = false;
   const sender = new Sender(fixture.b, fixture.senderKey, (address, path, body, signal) => {
     const scope = path === paths.hello ? opening.parse(body).hello.scope : undefined;
-    if (scope?.kind === "grant" && scope.id === failing.grant) {
-      failedAttempts++;
+    if (!withdraw && scope?.kind === "grant" && scope.id === failing.grant) {
+      failedAttempts.push(fixture.now() - start);
       throw new Error("Fixture grant refused");
     }
     return fixture.transport(address, path, body, signal);
@@ -819,7 +821,45 @@ test("a persistently failing activity grant cannot interrupt scheduled reports f
     assert.deepEqual(fixture.receiver.latest().map(report => report.snapshot.grantId), [healthy.grant],
       `the healthy grant stays live at ${String(elapsed / 1000)} seconds`);
   }
-  assert.ok(failedAttempts > 1 && failedAttempts < poll.mock.callCount(), "only the failing grant backs off");
+  assert.deepEqual(failedAttempts, [0, 20_000, 60_000, 120_000, 180_000], "backoff skips at most two normal polls");
+  withdraw = true;
+  sender.revoke(failing.grant);
+  t.mock.timers.tick(0);
+  await poll.mock.calls.at(-1)?.result;
+  assert.deepEqual(fixture.receiver.expected(failing.local.id), [], "a grant in backoff can be revoked immediately");
+});
+
+test("a single grant refusal retries on the next scheduled poll and keeps activity live", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("Transient");
+  const start = fixture.now();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: start });
+  t.mock.method(performance, "now", fixture.now);
+  const refused: number[] = [];
+  const sender = new Sender(fixture.b, fixture.senderKey, (address, path, body, signal) => {
+    const scope = path === paths.hello ? opening.parse(body).hello.scope : undefined;
+    const elapsed = fixture.now() - start;
+    if (scope?.kind === "grant" && scope.id === grant && (elapsed === 20_000 || elapsed === 60_000)) {
+      refused.push(elapsed);
+      throw new Error("Fixture transient grant refusal");
+    }
+    return fixture.transport(address, path, body, signal);
+  }, fixture.now, undefined, (_project, id) => payload(id));
+  t.after(() => sender.close());
+  const poll = t.mock.method(sender, "poll");
+  sender.start();
+  for (let elapsed = 0; elapsed <= 80_000; elapsed += 5000) {
+    const tick = elapsed === 0 ? 0 : 5000;
+    fixture.advance(tick);
+    t.mock.timers.tick(tick);
+    await poll.mock.calls.at(-1)?.result;
+    const [report] = fixture.receiver.latest();
+    assert.equal(report?.snapshot.grantId, grant, `grant stays live at ${String(elapsed / 1000)} seconds`);
+    const expected = elapsed < 40_000 ? 0 : elapsed < 80_000 ? 40_000 : 80_000;
+    assert.equal(report.seen, start + expected, "each first refusal is retried at the next poll");
+  }
+  assert.deepEqual(refused, [20_000, 60_000]);
 });
 
 test("summary consent withdrawn while a grant waits for a lane keeps its withdrawal status", async t => {

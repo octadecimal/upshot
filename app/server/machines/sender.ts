@@ -34,6 +34,7 @@ export type HistoryPublishStatus = "accepted" | "unchanged" | "capacity" | "disa
 const HISTORY_REFRESH = 60_000;
 const DEADLINE = 10_000;
 const GRANT_CONCURRENCY = 3;
+const MAX_GRANT_SKIPS = 2;
 
 async function eachGrant(grants: readonly Grant[], run: (grant: Grant) => Promise<void>) {
   const queue = grants.values();
@@ -61,7 +62,7 @@ export class PairingUnavailable extends Error {
 export class Sender {
   readonly #stop = new AbortController();
   readonly #work = new Map<string, PeerWork>();
-  readonly #grantRetry = new Map<string, { at: number; delay: number }>();
+  readonly #grantRetry = new Map<string, { failures: number; skip: number }>();
   readonly #contacts = new Map<string, { at: number | null; status: string; failures?: number }>();
   readonly #reports = new Map<string, { at: number; health: "idle" | "active" | "read-incomplete" }>();
   readonly #keys = new Map<string, { relationship: string; correlation: string }>();
@@ -475,6 +476,7 @@ export class Sender {
       this.#work.get(grant.id)?.controller.abort();
       this.#summaryWork.get(grant.id)?.abort();
       this.#keys.delete(grant.id);
+      this.#grantRetry.delete(grant.id);
     }
     this.#schedule(0);
   }
@@ -714,8 +716,12 @@ export class Sender {
     const canPoll = () => !controller.signal.aborted && !this.#stop.signal.aborted;
     try {
       await eachGrant(grants, async grant => {
+        if (!canPoll()) return;
         const retry = this.#grantRetry.get(grant.id);
-        if (!canPoll() || (!grant.revoked && retry && retry.at > performance.now())) return;
+        if (!grant.revoked && retry && retry.skip > 0) {
+          retry.skip--;
+          return;
+        }
         try {
           const answer = await this.#forGrant(peer, grant, () => grant.revoked
             ? { action: grant.notify ? "revoke" : "ack" }
@@ -725,14 +731,14 @@ export class Sender {
           if (this.#report && answer?.status === "approved" && key && grant.consentVersion === REPORT_CONSENT) {
             const report = this.#report(grant.sender.id, grant.id, Buffer.from(key, "base64url"));
             if (!await this.sendReport(grant.id, report)) {
-              if (canPoll()) this.#backOffGrant(grant.id);
+              if (canPoll()) this.#recordGrantFailure(grant.id);
               return;
             }
           }
-          this.#grantRetry.delete(grant.id);
+          if (answer !== null) this.#grantRetry.delete(grant.id);
         } catch (error) {
           if (error instanceof PeerProofRefused) this.#lostTrust(peer);
-          else if (canPoll()) this.#backOffGrant(grant.id);
+          else if (canPoll() && !grant.revoked) this.#recordGrantFailure(grant.id);
           this.#keys.delete(grant.id);
         }
       });
@@ -742,9 +748,10 @@ export class Sender {
     }
   }
 
-  #backOffGrant(id: string) {
-    const delay = Math.min((this.#grantRetry.get(id)?.delay ?? CONTACT_INTERVAL) * 2, MAX_BACKOFF);
-    this.#grantRetry.set(id, { at: performance.now() + delay, delay });
+  #recordGrantFailure(id: string) {
+    const failures = Math.min((this.#grantRetry.get(id)?.failures ?? 0) + 1, MAX_GRANT_SKIPS + 1);
+    // Count polls so the time spent in a failed exchange cannot delay an extra retry.
+    this.#grantRetry.set(id, { failures, skip: failures - 1 });
   }
 
   async #forGrant(peer: Peer, grant: Grant, message: (version: number | null) => Request) {

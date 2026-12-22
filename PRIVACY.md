@@ -627,7 +627,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   receiver can keep unexpired copies in memory during one verification retry
   within 15 seconds. It checks access and current approvals before serving
   again. A failed retry or any verified change of trust discards the copies.
-  Senders retry failed grants independently and discard the receiver's
+  Senders retry a failed grant on the next poll and skip up to two polls
+  after consecutive failures on that grant. They discard the receiver's
   in-memory project correlation keys if its pinned identity changes.
   The receiver core does no checkout, plan text, inbox, quota or T3 reads.
 
