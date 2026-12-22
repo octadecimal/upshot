@@ -7,21 +7,20 @@ import { buildSliceSnapshot } from "../../server/library/index.ts";
 import { begin } from "../../server/machines/channel.ts";
 import { DetailFeed } from "../../server/machines/detail-feed.ts";
 import { encodeDetail, projectDetail } from "../../server/machines/detail-source.ts";
-import { MachineStore, peerId, Receiver, REPORT_CONSENT, revisionOf, SnapshotApprovals } from "../../server/machines/index.ts";
+import { Checks, GitHub, MachineStore, originFingerprint, peerId, Receiver, REPORT_CONSENT, revisionOf, SnapshotApprovals } from "../../server/machines/index.ts";
 import { type DetailMessage, type DetailRead, envelope, mutualFeatures, response } from "../../server/machines/wire.ts";
 import { defaultDetail, detailGraph, detailPlans, type DetailPlans, safeExcerpt } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { SNAPSHOT_BYTES } from "../../shared/receiver-workspace.ts";
 import { newHome } from "./fixtures.ts";
 
-function fixture(retained = new Set<string>()) {
+function fixture(retained = new Set<string>(), fingerprint = "1".repeat(64)) {
   let clock = 100_000;
   const now = () => clock;
   const source = new Identity();
   const identity = new Identity();
   const key = source.publicKey;
   const relationship = randomUUID();
-  const fingerprint = "1".repeat(64);
   const project = { id: "2".repeat(64), generation: randomUUID(), fingerprint };
   const receiver = { id: "3".repeat(64), generation: randomUUID(), fingerprint };
   const origin = "https://fixture.example.ts.net:8443";
@@ -63,8 +62,52 @@ function fixture(retained = new Set<string>()) {
       return response.parse(await channel.open("response", envelope.parse(answer)));
     };
   };
-  return { viewers, detail, store, base, index, read, part, apply, open, now, advance(ms = 1) { clock += ms; } };
+  return { key, generation, viewers, detail, store, base, index, read, part, apply, open, now, advance(ms = 1) { clock += ms; } };
 }
+
+test("source-only checks keep the publication audience and expire independently of summaries", async () => {
+  const f = fixture(new Set(), originFingerprint("https://github.com/team/atlas"));
+  const phone = "a".repeat(64);
+  const laptop = "b".repeat(64);
+  const viewers = new Set([phone]);
+  let calls = 0;
+  const reader = new GitHub(f.now, () => {
+    calls++;
+    return Promise.resolve({ status: 404, headers: {} });
+  }, () => undefined);
+  const checks = new Checks(f.store, f.now, () => [...viewers], reader);
+  const result = { head: "e".repeat(40), jobs: [], readAt: f.now(), incomplete: false };
+  const item = { number: 8, refs: ["p/Aa"], run: randomUUID(), repository: "team/atlas", published: f.now() };
+  const message = { action: "pull-checks", version: 1, grant: f.base.grant, approval: f.base.approval, project: f.base.project,
+    receiver: f.base.receiver, relationship: f.base.relationship, generation: f.generation, summaryRevision: 1,
+    detailRevision: 1, enabled: true, pulls: [item], observed: [{ number: 8, result }], sentAt: f.now() } as const;
+  const send = (repository = item.repository) => checks.accept(f.key, { ...message, sentAt: f.now(),
+    pulls: [{ ...item, repository }], observed: [...message.observed] });
+  const view = (id = phone) => checks.view(f.base.receiver.id, "p/Aa", id);
+  assert.equal(send("foreign/project"), false);
+  await checks.poll();
+  assert.equal(calls, 0);
+  assert.ok(send());
+  assert.equal(send(), false);
+  await checks.poll();
+  assert.equal(view()?.source, "source");
+  assert.equal(view()?.stale, false);
+  viewers.add(laptop);
+  f.advance(301_000);
+  assert.ok(send());
+  assert.equal(view(laptop), null);
+  assert.equal(view()?.stale, true);
+  viewers.delete(phone);
+  assert.equal(view(), null);
+  await checks.poll();
+  assert.equal(calls, 1);
+  viewers.add(phone);
+  assert.equal(view(), null);
+  f.advance(86_400_000);
+  assert.ok(send());
+  assert.equal(view(), null);
+  assert.deepEqual(f.store.read().checks?.[0]?.rows, []);
+});
 
 function largePlans(): DetailPlans {
   const title = { text: "界".repeat(160), quality: "full" };

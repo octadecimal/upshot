@@ -27,6 +27,7 @@ import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiv
 import { combinedView } from "../../server/receiver/view.ts";
 import { SectionStore } from "../../server/sections/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
+import { CHECKS_PATH, checkView } from "../../shared/checks.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
 import { DETAIL_SETTINGS_PATH, PLAN_DETAIL_PATH, detailCopy, detailIndex } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
@@ -42,7 +43,7 @@ const host = "receiver.example.ts.net:8443";
 const origin = "https://" + host;
 const owner = "person@example.test";
 const headers = { host, origin, "tailscale-user-login": owner };
-const fingerprint = originFingerprint("https://code.example.test/Team/Atlas");
+const fingerprint = originFingerprint("https://github.com/Team/Atlas");
 
 test("the foreground receiver requires explicit distinct admin and privileged device ports", async () => {
   const result = await run(["dashboard", "receiver", "serve", "--admin-port", "8123", "--device-port", "8123"]);
@@ -218,7 +219,15 @@ test("a private receiver keeps viewer, sender and command access separate and me
       return response.json();
     },
   };
-  const liveOptions = { home, built: build, adminPort, devicePort: 800, network, now, tick,
+  const githubReads: string[] = [];
+  const github = (path: string) => {
+    githubReads.push(path);
+    const sha = "e".repeat(40);
+    const data = path.endsWith("/pulls/42") ? { state: "open", base: { repo: { full_name: "Team/Atlas" } }, number: 42, head: { sha } }
+      : path.includes("/check-runs?") ? { total_count: 0, check_runs: [] } : { sha, total_count: 0, statuses: [] };
+    return Promise.resolve({ status: 200, headers: {}, data });
+  };
+  const liveOptions = { home, built: build, adminPort, devicePort: 800, network, now, tick, github,
     socket: () => ({ host: "127.0.0.1" as const, port: 0 }) };
   const options = { ...liveOptions,
     snapshotAuthority: { lookup: (peer: string, scope: SnapshotScope) => {
@@ -397,7 +406,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     });
     t.after(() => sender.close());
     runGitText(senderHome, ["init", "-b", "main"]);
-    runGitText(senderHome, ["config", "remote.origin.url", "https://code.example.test/Team/Atlas"]);
+    runGitText(senderHome, ["config", "remote.origin.url", "https://github.com/Team/Atlas"]);
     if (name === "Laptop") {
       mkdirSync(join(senderHome, "docs", "plans"), { recursive: true });
       writeFileSync(join(senderHome, "docs", "plans.md"), "# Planning index\n\n| Document | Read when |\n| --- | --- |\n"
@@ -978,16 +987,39 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const joined = await active();
   assert.equal(joined.count.verified, 1);
   assert.deepEqual(joined.tasks?.map(task => task.machine), ["Laptop"]);
+  const senderState = desktopGrant.store.read();
+  const checkTarget = senderState.grants.find(one => one.id === desktopGrant.grant);
+  const peerForChecks = senderState.peers[0];
+  assert.ok(checkTarget && peerForChecks);
+  assert.deepEqual(githubReads, []);
+  const registry = openRegistry(desktopGrant.store.home);
+  const association = { run: randomUUID(), number: 42, repository: "Team/Atlas", refs: ["atlas/Aa", "atlas/5"], published: ++clock };
+  registry.publishPull(checkTarget.sender.id, association, false);
+  const checksRequest = { method: "POST", url: CHECKS_PATH, payload: { project, ref: "atlas/Aa" } } as const;
+  assert.equal((await site.device.inject({ ...checksRequest, headers })).statusCode, 401);
+  const readChecks = async () => checkView.parse((await site.device.inject({ ...checksRequest, headers: historyHeaders })).json());
+  const checksOwner = new SnapshotApprovals(desktopGrant.store, "send", { now });
+  assert.equal(await desktopGrant.sender.syncWorkspaceDecisions(peerForChecks, [], checksOwner), true);
+  await desktopGrant.sender.pollSummaries();
+  // A second decisions exchange queues behind the publication. No further publisher is needed.
+  await desktopGrant.sender.syncWorkspaceDecisions(peerForChecks, [], checksOwner);
+  assert.equal((await readChecks())?.number, 42);
+  assert.doesNotMatch((await workspace(desktopToken)).body, /Team\/Atlas|atlas\/Aa/);
   await site.stop();
+  clock += 61_000;
   site = await startReceiver(options);
   await accessWhen(access => access.address === origin);
   assert.equal((await active()).count.verified, 0);
   assert.equal((await active()).summary?.coverage, "unavailable", "a restart keeps the source permission and clears its tree");
+  await t.waitFor(async () => { assert.deepEqual((await readChecks())?.result?.jobs, []); }, { timeout: 15_000 });
+  assert.ok(githubReads.length >= 4);
+  registry.publishPull(checkTarget.sender.id, association, true);
   await desktopGrant.sender.pollSummaries();
   assert.equal((await active()).summary?.coverage, "available");
   const remembered = await selection();
   assert.ok(remembered);
   assert.equal((await command({ action: "summary-revoke", project, previous: remembered })).error, undefined);
+  assert.equal(await readChecks(), null);
   assert.equal((await active()).summary?.coverage, "off");
   assert.equal((await select(desktopGrant.grant)).error, undefined);
   clock++;

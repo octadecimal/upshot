@@ -26,7 +26,7 @@ export function SliceCard({ slice, view, isShown, standalone = false }: CardProp
   const isPhone = useIsPhone();
   if (!view.hasPlanDetails) return <SharedSliceDetail owner={view.project} slice={slice} showHeading={!isPhone}>
     {isShown ? null : <Hidden slice={slice} view={view} />}
-    <EvidenceDetails evidence={view.evidence?.get(slice.ref)} />
+    <EvidenceDetails project={view.project.id} slice={slice.ref} evidence={view.evidence?.get(slice.ref)} />
   </SharedSliceDetail>;
   return <DetailedSliceCard slice={slice} view={view} isShown={isShown} standalone={standalone} />;
 }
@@ -81,7 +81,7 @@ function DetailedSliceCard({ slice, view, isShown, standalone = false }: CardPro
         <Fact name="Needed by">{neededBy.length === 0 ? "Nothing" : <Lines>{neededBy.map((one) => <span key={one.ref}>{to(one.ref)}</span>)}</Lines>}</Fact>
       </dl>
       <SliceActivity owner={project} slice={slice} />
-      <EvidenceDetails evidence={view.evidence?.get(ref)} />
+      <EvidenceDetails project={view.project.id} slice={slice.ref} evidence={view.evidence?.get(ref)} />
       {PAGE.isReceiver ? <SharedSliceActions owner={project.id} slice={slice} standalone={standalone} /> : <p className="flex flex-wrap gap-x-4 gap-y-1">
         <Link className={link} to={linkTo("/slice", { project: project.id, slice: ref })}>Phases and tasks</Link>
         <Link className={link} to={linkTo("/plan", { project: project.id, plan, slice: ref })}>Read it in the plan</Link>

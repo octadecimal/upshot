@@ -84,6 +84,7 @@ const ALLOWED: readonly [string, string, string][] = [
   ["the loopback module calls a server on this machine", "cli/loopback/index.ts", 'import { request } from "node:http"; request({ port: 1 });'],
   ["the port module looks at a port of this machine", "server/port/index.ts", 'import { connect } from "node:net"; connect(1);'],
   ["the Tailscale module checks its own HTTPS address", "server/devices/tailscale.ts", 'import "node:https";'],
+  ["only the GitHub reader may request checks", "server/machines/github.ts", 'import "node:https";'],
   ["the machine sender may contact its pinned HTTPS receiver", "server/machines/transport.ts", 'import "node:https";'],
   ["the client fetches", "client/main.tsx", 'export const a = fetch("/");'],
   ["a documented proof that a case is refused", "tests/unit/x.test.ts", "// @ts-expect-error a number is not a string here\nexport const a: string = 1;"],

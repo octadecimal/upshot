@@ -285,6 +285,25 @@ thread content in the coordinator's private working context. If publication
 fails, keep the coordinator ledger and retry with the original evidence time.
 Publication does not change assignment authority or the host reservation.
 
+### Publish slice pull requests
+
+For a registered project, Build and Deliver use the same run UUID. When a
+slice PR opens, changes or resumes, verify its open state, base repository,
+number, branch and complete set of leading slice references against the
+build assignment and the host. Publish once for the entire PR using the
+active plugin on the source PC. Keep the argument containing `#` quoted.
+
+```sh
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --slice <plan>/<id>,<plan>/<other> --pull-request 'OWNER/REPO#NUMBER'
+```
+
+Use one ref for a single slice. Reconcile superseded bindings first. On
+closure, replacement, cancellation or a conflict, repeat the last verified
+command with `--withdraw`. If identity or assignment is unknown, leave
+checks unknown. Never derive a number from titles, waits or milestones.
+Publication trouble is advisory. Continue the normal
+[current revision check](ci-completion.md#observe-the-current-revision).
+
 ## Review scope
 
 For independent review, add `review: { approved, independentOf, scopeId }`

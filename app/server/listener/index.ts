@@ -18,6 +18,8 @@ import { openInbox } from "../inbox/index.ts";
 import { readRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
 import { codeOf, type Log, noLog, openLog } from "../log/index.ts";
 import type { LoginEntry } from "../login/index.ts";
+import { demoChecks } from "../../demo/index.ts";
+import { CHECKS_PATH, checkSelection, checkView } from "../../shared/checks.ts";
 import { openMachines, resetOutstanding } from "../machines/index.ts";
 import { addPages } from "../pages/index.ts";
 import { openPlanText } from "../plan-text/index.ts";
@@ -130,7 +132,11 @@ export function routesOf(parts: RouteParts, address: () => string | null, info: 
   });
   routes.push(...devices.routes);
   const machines = openMachines(parts, devices.address);
-  routes.push(...machines.senderRoutes);
+  routes.push(...machines.senderRoutes, route({
+    method: "POST", path: CHECKS_PATH, body: checkSelection, audience: "pc-and-phone",
+    handle: ({ body }) => checkView.parse(parts.data.isDemo ? demoChecks(body.project, body.ref, parts.data.now())
+      : machines.sender?.checks.view(body.project, body.ref) ?? null),
+  }));
   return [...routes.filter(route => route.audience !== "machine-sender"), ...machines.localRoutes];
 }
 

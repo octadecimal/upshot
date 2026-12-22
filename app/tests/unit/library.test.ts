@@ -36,6 +36,21 @@ function publish(run: string, ...options: string[]) {
   ]);
 }
 
+test("publish binds a shared pull to a verified registered origin, separately from wait reports", async () => {
+  const path = repository(home, "ci-project");
+  execFileSync("git", ["-C", path, "remote", "add", "origin", "git@github.com:team/maps.git"]);
+  const id = registry.register(path, "Maps").id;
+  const run = randomUUID();
+  const publishPull = (pull: string) => runDashboard(["publish", "--project", id, "--run", run,
+    "--slice", "atlas/Aa,atlas/5", "--pull-request", pull]);
+  assert.equal((await publishPull("other/maps#12")).code, 2);
+  assert.equal((await publishPull("team/maps#12")).code, 0);
+  assert.deepEqual(registry.currentPulls(id, Date.now()).map(row => row.refs), [["atlas/Aa", "atlas/5"]]);
+  execFileSync("git", ["-C", path, "remote", "set-url", "origin", "git@github.com:other/maps.git"]);
+  assert.deepEqual(registry.currentPulls(id, Date.now()), []);
+  assert.equal(readObservations(registry.store, [{ id }], Date.now()).projects[0]?.assignments.length ?? 0, 0);
+});
+
 function stored(run: string): unknown {
   const file: unknown = JSON.parse(readFileSync(join(home, ".upshot-dashboard", "observations", project.id, `${run}.json`), "utf8"));
   return z.object({ assignments: z.tuple([z.unknown()]) }).parse(file).assignments[0];

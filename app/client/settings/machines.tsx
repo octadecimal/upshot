@@ -192,6 +192,9 @@ function SenderDetails({ grants, disabled }: { grants: MachineGrant[]; disabled:
         dependencies, readiness, gate presence and merge policies for one minute. Excerpts may reveal sensitive information.
         Approved saved-plan viewers can see the last copy for up to 72 hours. Turning this off keeps summaries and
         withdraws details on contact. Offline copies expire at their original deadlines.</p>
+      <p className="text-sub">This also shares linked GitHub pull requests and checks. The receiver can refresh
+        while this PC sleeps. Paired viewers at publication can see the repository, number, job names and results
+        until access ends or 24 hours pass without confirmation that the request is open.</p>
       {data.projects.map(({ grant, enabled, status }) => {
         const project = grants.find(one => one.id === grant);
         if (!project) return null;

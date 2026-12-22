@@ -17,6 +17,8 @@ import { readSummary } from "./summary-source.ts";
 import { contact, type Transport } from "./transport.ts";
 import { envelope, label, opening, origin, paths, REPORT_CONSENT, selection } from "./wire.ts";
 
+export { Checks } from "./checks.ts";
+export { GitHub, type Send as GitHubSend } from "./github.ts";
 export { Receiver, Sender, MachineStore, peerId };
 export { type HistoryRead } from "./history.ts";
 export { type HistoryPublishStatus } from "./sender.ts";

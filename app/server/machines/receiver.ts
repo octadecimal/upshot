@@ -7,6 +7,7 @@ import { DEFAULT_HISTORY_PERMISSION } from "../../shared/timeline-history.ts";
 import { type Identity, randomText } from "../identity/index.ts";
 import { accept, authentic, type Channel, refusal } from "./channel.ts";
 import { historySource, ReceiverHistory } from "./history.ts";
+import { Checks } from "./checks.ts";
 import { PlanDetails } from "./plan-details.ts";
 import { PlanSummaries } from "./plan-summaries.ts";
 import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
@@ -70,6 +71,8 @@ export class Receiver {
   readonly #rate = new Map<string, { until: number; count: number }>();
   readonly #summaryRate = new Map<string, { until: number; count: number }>();
   readonly details: PlanDetails;
+  readonly checks: Checks;
+  readonly #checkPeers = new Set<string>();
   readonly #detailPeers = new Set<string>();
   readonly #detailRate = new Map<string, { at: number; part: boolean }[]>();
   readonly #workspaceRate = new Map<string, { until: number; count: number }>();
@@ -93,7 +96,7 @@ export class Receiver {
   #epoch = 0;
 
   constructor(store: MachineStore, identity: Identity, now: () => number, versions?: number[], tick = () => performance.now(),
-    authority?: SnapshotAuthority, snapshotOwners?: SnapshotApprovals) {
+    authority?: SnapshotAuthority, snapshotOwners?: SnapshotApprovals, checks?: Checks) {
     this.#store = store;
     this.#identity = identity;
     this.#now = now;
@@ -103,6 +106,7 @@ export class Receiver {
     this.#snapshotOwners = snapshotOwners;
     this.#snapshotAuthority = authority;
     this.#workspace = new ReceiverWorkspace(now, tick);
+    this.checks = checks ?? new Checks(store, now, () => []);
     this.details = new PlanDetails(store, now, tick, state => this.#workspaceAuthority(state));
     this.#history = new ReceiverHistory(now, tick);
   }
@@ -122,6 +126,8 @@ export class Receiver {
     this.summaries.clear();
     this.details.clear();
     this.#detailPeers.clear();
+    this.#checkPeers.clear();
+    this.checks.clear();
     this.#workspace.clear();
     this.#history.clear();
     this.#workspacePeers.clear();
@@ -338,7 +344,7 @@ export class Receiver {
       return sealed;
     }
     if (message.action === "plan-detail") throw new Refused("Detail feed refused.");
-    const answer = message.action === "workspace-update" || message.action === "workspace-decisions" || message.action === "timeline-history"
+    const answer = message.action === "pull-checks" || message.action === "workspace-update" || message.action === "workspace-decisions" || message.action === "timeline-history"
       ? this.#applyWorkspace(address, channel, feed, message)
       : this.#store.change(state => {
       if (message.action === "summary-check" || message.action === "summary-update") {
@@ -365,7 +371,7 @@ export class Receiver {
   }
 
   #applyWorkspace(address: string, channel: Channel, feed: Feed,
-    message: Extract<Request, { action: "workspace-update" | "workspace-decisions" | "timeline-history" }>): Response {
+    message: Extract<Request, { action: "workspace-update" | "workspace-decisions" | "timeline-history" | "pull-checks" }>): Response {
     if (feed !== "workspace" || channel.scope.kind !== "workspace") throw new Refused("Machine feed refused.");
     if (channel.version === null) return { status: "update-required" };
     const { relationship } = channel.scope;
@@ -373,6 +379,10 @@ export class Receiver {
     const peer = state.peers.find(one => one.key === channel.peer && one.origin === address && one.role === "receive"
       && one.relationship === relationship && !one.revoked);
     if (!peer) return { status: "revoked" };
+    if (message.action === "pull-checks") {
+      if (channel.version !== 4 || !this.#checkPeers.has(relationship) || message.relationship !== relationship) return { status: "workspace-denied" };
+      return { status: this.checks.accept(peer.key, message) ? "accepted" : "workspace-denied" };
+    }
     if (message.action === "timeline-history") {
       if (!hasHistory(channel.version)) return { status: "update-required" };
       this.#workspace.prune(this.#snapshotSource(state), this.#workspaceAuthority(state));
@@ -384,6 +394,8 @@ export class Receiver {
       if (message.decisions.some(({ offer }) => offer.relationship !== relationship)) throw new Refused("Machine feed refused.");
       if (message.features && channel.version !== 4) return { status: "update-required" };
       const features = mutualFeatures(message.features);
+      if (channel.version === 4 && features.some(row => row.name === "pull-checks")) this.#checkPeers.add(relationship);
+      else this.#checkPeers.delete(relationship);
       if (channel.version === 4 && features.some(row => row.name === "plan-detail")) this.#detailPeers.add(relationship);
       else this.#detailPeers.delete(relationship);
       if (message.history !== undefined) {
@@ -417,7 +429,7 @@ export class Receiver {
     return { status: !hasHistory(channel.version) && status === "workspace-capacity" ? "workspace-denied" : status };
   }
 
-  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "plan-detail" | "summary-check" | "summary-update" | "workspace-update" | "workspace-decisions" | "timeline-history" }>): Response {
+  #apply(state: State, channel: Channel, address: string, message: Exclude<Request, { action: "plan-detail" | "summary-check" | "summary-update" | "workspace-update" | "workspace-decisions" | "timeline-history" | "pull-checks" }>): Response {
     const { peer: key, scope } = channel;
     if (scope.kind === "pair" && message.action === "pair") {
       const invite = this.#invite;
@@ -574,6 +586,7 @@ export class Receiver {
     const state = hasGrants ? this.#store.read() : saved;
     const relationships = new Set(state.peers.filter(peer => peer.role === "receive" && !peer.revoked).map(peer => peer.relationship));
     for (const relationship of this.#workspacePeers) if (!relationships.has(relationship)) this.#workspacePeers.delete(relationship);
+    for (const id of this.#checkPeers) if (!relationships.has(id)) this.#checkPeers.delete(id);
     for (const id of this.#detailPeers) if (!relationships.has(id)) this.#detailPeers.delete(id);
     const authority = this.#workspaceAuthority(state);
     this.details.prune(state, authority);

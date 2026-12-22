@@ -530,6 +530,10 @@ expansion of backticks/`$`; omitted fields carry forward on follow-up updates):
 node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <taskId> --attempt <attemptId> --state <reserved|started> --slice <plan>/<id> --title '<title>' --model <model> --harness <harness> [--worktree <path>]
 ```
 
+When a slice PR opens, changes, resumes or closes, reconcile its
+[Dashboard pull request association](../../references/routed-assignments.md#publish-slice-pull-requests).
+Give the slice owner the same build run UUID and registered project ID.
+
 **In this session, one after another.** Only here—when isolated worktree
 subagent dispatch is absent, or `thread.launch` is absent for an interactive
 slice—does the coordinator write slice code. Deliver each slice with

@@ -965,6 +965,52 @@ the original timestamps. Viewer records at the old receiver still need
 manual cleanup. List the expected senders at the new receiver, then pair
 and approve again. A rollback uses the same steps and fresh approvals.
 
+### GitHub checks for a slice
+
+After upgrading, Build and Deliver link a registered slice to its verified
+GitHub pull request. Open the slice and expand **All checks** for job names,
+times and links. A wait for CI and a past green milestone are separate
+observations. A missing check, an incomplete list or a stale reading
+cannot establish that a pull request is ready.
+
+The local Dashboard and private receiver read independently. A compatible
+source and receiver automatically share these links and results separately
+from plan summaries with viewers paired at publication. Private repository
+and job names may be sensitive. Turn off **Share plan details** under
+**Settings → Machines** on the source before upgrading to keep these off
+the receiver. A later withdrawal takes effect on contact. A receiver with
+access can refresh while the source sleeps. It forgets an association
+after 24 hours without confirmation that the pull request is open. A
+source-only reading shows its original time and becomes stale after five
+minutes. Neither host needs a webhook, an app installation or a CLI login.
+
+Public reads start anonymously. For private repositories the reading
+server can use its existing `GH_TOKEN` or `GITHUB_TOKEN`. Limit access
+to the intended repositories and give read-only **Pull requests**,
+**Checks** and **Commit statuses** permissions. To supply one optional
+host credential instead, use an absolute `UPSHOT_GITHUB_TOKEN_FILE`
+outside the checkout, readable only by the service account. A configured
+file takes precedence. The reader never runs a credential helper.
+See the [GitHub pull request](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request),
+[check run](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference)
+and [commit status](https://docs.github.com/en/rest/commits/statuses#get-the-combined-status-for-a-specific-reference)
+permissions.
+
+For systemd, keep the token in a root-only file outside the installation.
+An administrator can use a local drop-in for `upshot-receiver.service`
+during an approved maintenance window. Keep the existing service protections.
+
+```ini
+[Service]
+LoadCredential=github:/etc/upshot-secrets/github
+Environment=UPSHOT_GITHUB_TOKEN_FILE=%d/github
+```
+
+Reload the unit definitions and restart under the normal receiver procedure
+to apply or rotate the credential. Keep the token out of commands, unit
+text, repositories, logs and browser settings. Allow outbound HTTPS to
+`api.github.com` only where the operator permits it.
+
 ## Reconcile T3 assignments
 
 During an explicit chat refresh, the refresh coordinator can check existing

@@ -314,6 +314,10 @@ What the plugin runs, for a directory's review:
   open a browser. Optional features run provider commands, start the dashboard
   at Windows sign-in or use Tailscale Serve for paired devices. See
   [the live dashboard](../PRIVACY.md#the-live-dashboard).
+  After upgrading, linked slice pull requests trigger GitHub reads. Existing
+  approved plan sources can share private repository and check names.
+  Review [sharing and the opt-out](work-dashboard.md#github-checks-for-a-slice)
+  before upgrading both ends.
   A private receiver can serve the read-only dashboard, Timeline and a
   companion view for desktop and phone. Sharing last-known plans, outstanding
   questions or quota requires separate approval. See

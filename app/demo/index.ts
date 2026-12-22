@@ -10,6 +10,18 @@ import { pairedDevices, phoneQuota, timelineQuota } from "./quota.ts";
 import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
 import { restorationDemo } from "./restoration.ts";
 
+import type { CheckView } from "../shared/checks.ts";
+import { idOf } from "./project.ts";
+
+export function demoChecks(project: string, ref: string, now: number): CheckView {
+  if (!(project === idOf(0xa1) && ref === "sync/3") && !([idOf(0xb1), idOf(0xb3)].includes(project) && ref === "offline-maps/Aa")) return null;
+  return { repository: "example/atlas", number: 104, source: "host", stale: false,
+    result: { head: "abcd".repeat(10), readAt: now, incomplete: false, jobs: [
+      { kind: "check", id: 1, name: "Desktop browser journeys", outcome: "failed", at: now - 240_000, duration: 92_000 },
+      { kind: "check", id: 2, name: "Unit tests", outcome: "passed", at: now - 300_000, duration: 38_000 },
+    ] } };
+}
+
 export type { DemoReader } from "./project.ts";
 import { buildReceiverDemo as receiverDemo, phoneStudyReceiver, type ReceiverDemo } from "./receiver.ts";
 export { RECEIVER_DEMOS, receiverDemoHistory, receiverDemoHistorySources, receiverDemoOf, receiverDemoWorkspace, type ReceiverDemo } from "./receiver.ts";

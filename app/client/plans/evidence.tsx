@@ -1,3 +1,4 @@
+import { SliceChecks } from "../checks/index.tsx";
 import { clockTime } from "../ui/index.ts";
 import { useNow } from "../data/index.ts";
 import { Tag } from "./marks.tsx";
@@ -35,11 +36,12 @@ export function CheckBadge({ evidence, compact = false }: { evidence: SliceEvide
   return <Tag tone={tones[state]} compact={compact}>{`CI · ${String(count)} ${state}`}</Tag>;
 }
 
-export function EvidenceDetails({ evidence }: { evidence: SliceEvidence | undefined }) {
+export function EvidenceDetails({ project, slice, evidence }: { project: string; slice: string; evidence: SliceEvidence | undefined }) {
   const now = useNow();
   const checks = evidence?.checks;
   const failed = checks?.jobs.filter(job => job.state === "failed") ?? [];
   return <>
+    <SliceChecks project={project} slice={slice}>
     {checks === undefined ? <p className="text-sub">Checks unavailable</p> : <section className="space-y-1 border-t border-hair pt-2">
       <h3 className="label">Checks</h3>
       <CheckBadge evidence={evidence} />
@@ -52,6 +54,7 @@ export function EvidenceDetails({ evidence }: { evidence: SliceEvidence | undefi
       </details>}
       {checks.pullRequest === null ? null : <GitHub address={checks.pullRequest}>Open pull request on GitHub</GitHub>}
     </section>}
+    </SliceChecks>
     {evidence?.subagents === undefined ? <p className="text-sub">Subagent count unavailable</p>
       : <p><b>{evidence.subagents}</b> verified running {evidence.subagents === 1 ? "subagent" : "subagents"}</p>}
   </>;

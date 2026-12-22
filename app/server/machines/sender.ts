@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { activityReportSchema, type ActivityReport } from "../../shared/activity-report.ts";
+import { defaultDetail } from "../../shared/plan-detail.ts";
 import type { SenderSummaryStatus as SummaryStatus } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
 import { SNAPSHOT_SCOPES, type SnapshotPublication, type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
@@ -10,6 +11,7 @@ import { DEFAULT_HISTORY_PERMISSION } from "../../shared/timeline-history.ts";
 import type { Identity } from "../identity/index.ts";
 import { boundActivityMessage } from "./activity-publication.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
+import { Checks } from "./checks.ts";
 import { DetailFeed } from "./detail-feed.ts";
 import { fitHistory, historyBinding, type HistoryRead } from "./history.ts";
 import { checkProject, registeredProject } from "./projects.ts";
@@ -76,6 +78,8 @@ export class Sender {
   #historyWork: { scope: string; grant: string; controller: AbortController } | undefined;
   #pollTrust: PeerWork | undefined;
   readonly details: DetailFeed;
+  readonly checks: Checks;
+  #checkPeer: string | undefined;
   #workspacePeer: { relationship: string; status: "ready"; version: number } | { relationship: string; status: "incompatible" } | undefined;
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
@@ -104,6 +108,7 @@ export class Sender {
     this.#report = report;
     this.#readSummary = readSummary;
     this.#snapshotAuthority = snapshotAuthority;
+    this.checks = new Checks(store, now);
     this.details = new DetailFeed(store, now, async (peer, message, ready) => {
       try {
         return await this.#exchange(peer, { kind: "detail", relationship: peer.relationship, part: message.kind === "part" },
@@ -277,12 +282,15 @@ export class Sender {
         }, ready);
         if (!ready()) return false;
         if (answer.status !== "workspace-decisions") {
+          this.#checkPeer = undefined;
           this.details.negotiate(peer, false);
           if (answer.status === "update-required" || answer.status === "revoked") this.#workspacePeer = { relationship: peer.relationship, status: "incompatible" };
           return false;
         }
         if (answer.decisions.length !== decisions.length
           || answer.decisions.some((result, index) => result.id !== decisions[index]?.offer.id)) return false;
+        this.#checkPeer = negotiated === 4 && mutualFeatures(answer.features).some(row => row.name === "pull-checks")
+          ? peer.relationship : undefined;
         this.details.negotiate(peer, negotiated === 4 && mutualFeatures(answer.features).some(row => row.name === "plan-detail"));
         this.#workspacePeer = { relationship: peer.relationship, status: "ready", version: negotiated };
         for (const [index, result] of answer.decisions.entries()) {
@@ -392,6 +400,7 @@ export class Sender {
   start() {
     if (this.#started) return;
     this.#started = true;
+    this.checks.start();
     this.details.start();
     this.#schedule(0);
     this.#scheduleSummaries(0);
@@ -402,7 +411,7 @@ export class Sender {
     clearTimeout(this.#summaryTimer);
     this.#stop.abort();
     this.#keys.clear();
-    return Promise.allSettled([this.#running, this.#summaryRunning, this.#workspaceRunning, this.details.close()]);
+    return Promise.allSettled([this.#running, this.#summaryRunning, this.#workspaceRunning, this.details.close(), this.checks.close()]);
   }
 
   #schedule(delay: number) {
@@ -588,6 +597,20 @@ export class Sender {
       this.#summaryStatus.set(grant.id, summaryStatusOf(answer, permission.enabled));
       if (!permission.enabled || !this.#readSummary || answer.status !== "summary-selection" || !answer.generation) return;
       const started = this.#now();
+      const generation = answer.generation;
+      if (this.#checkPeer === peer.relationship) void this.#queueWorkspace(async () => {
+        const detail = () => this.#store.read().details?.[grant.sender.id] ?? defaultDetail;
+        const permissionNow = detail();
+        if (!ready()) return false;
+        const publication = this.checks.publication({ ...binding, grant: grant.id, relationship: peer.relationship, generation,
+          summaryRevision: permission.revision, enabled: permissionNow.enabled, detailRevision: permissionNow.revision });
+        const current = () => ready() && this.#checkPeer === peer.relationship && detail().revision === permissionNow.revision
+          && this.checks.current(publication);
+        if (!current()) return false;
+        const result = await this.#exchange(peer, { kind: "workspace", relationship: peer.relationship },
+          publication, current);
+        return result.status === "accepted";
+      }, false);
       const parsed = summarySnapshot.safeParse(this.#readSummary(grant.sender.id));
       const message: Extract<Request, { action: "summary-update" }> = {
         action: "summary-update", ...binding, generation: answer.generation, permissionRevision: permission.revision,
@@ -832,6 +855,7 @@ export class Sender {
       if (key.relationship === peer.relationship) this.#keys.delete(grant);
     }
     const id = peerId(peer.key);
+    this.#checkPeer = undefined;
     this.details.negotiate(peer, false);
     this.#contacts.set(id, { at: this.#contacts.get(id)?.at ?? null, status: "pairing required" });
     this.#workspacePeer = { relationship: peer.relationship, status: "incompatible" };
@@ -858,7 +882,7 @@ export class Sender {
     if (changed.success && changedIdentity(peer.origin, opening.hello, changed.data.key, changed.data.signature)) throw new PeerProofRefused();
     const channel = finish(hello);
     if (summary && (channel.summaryVersion !== 1 || channel.version === null)) return { status: "update-required" };
-    if (scope.kind === "detail" && channel.version !== 4) return { status: "update-required" };
+    if ((scope.kind === "detail" || (typeof message !== "function" && message.action === "pull-checks")) && channel.version !== 4) return { status: "update-required" };
     if (workspace && channel.version === null) return { status: "update-required" };
     if (!ready()) throw new Error("Approval changed before sending.");
     const data = typeof message === "function" ? await message(channel.version, signal) : message;

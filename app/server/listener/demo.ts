@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 
-import { receiverDemoHistory, receiverDemoHistorySources, receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
+import { demoChecks, receiverDemoHistory, receiverDemoHistorySources, receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
+import { CHECKS_PATH, checkSelection } from "../../shared/checks.ts";
 import { QUESTION_COVERAGE, WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import { TICKET_NAME } from "../../shared/sign-in.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historySelection } from "../../shared/timeline-history.ts";
@@ -21,7 +22,7 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
   server.get("/demo", { config: { access: "page" } }, async (_request, reply) =>
     reply.redirect(`/#${TICKET_NAME}=${context.sessions.createTicket()}`));
   server.addHook("preHandler", (request, _reply, done) => {
-    if (offline && (request.routeOptions.url === WORKSPACE_PATH || request.routeOptions.url === HISTORY_PATH || request.routeOptions.url === "/api/events")) {
+    if (offline && (request.routeOptions.url === CHECKS_PATH || request.routeOptions.url === WORKSPACE_PATH || request.routeOptions.url === HISTORY_PATH || request.routeOptions.url === "/api/events")) {
       done(new Problem(503, "receiver-unreachable", "The demo receiver is unreachable."));
     } else {
       done();
@@ -32,6 +33,11 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
     return receiverDemoHistory(scenario, context.data.now());
   }
   addRoutes(server, [...events.routes, route({
+    method: "POST", path: CHECKS_PATH, body: checkSelection, handle: ({ body, session }) => {
+      if (!session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
+      return demoChecks(body.project, body.ref, context.data.now());
+    },
+  }), route({
     method: "GET", path: WORKSPACE_PATH, body: noBody,
     handle: ({ session, request, reply }) => {
       if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
