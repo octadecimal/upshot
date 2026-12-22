@@ -14,8 +14,10 @@ of recorded work on Timeline and check sharing in Settings.
 ## Decisions
 
 1. Dashboard is the original 3.x-derived application shell. Timeline, Plans,
-   Running, Retriever and the other existing sections are modules. Integrate
-   Retriever into the existing views and Settings (user, Dec 21, 2026).
+   Running and the other sections are modules. Retriever is the Dashboard
+   label for the receiver service and its sharing controls. Integrate it
+   into the existing views and Settings. Keep existing protocol terms,
+   commands and URLs (user, Dec 21, 2026).
 2. Dashboard is for desktop. Use the original desktop screenshot as the
    acceptance target for the private host's Timeline hierarchy, phase bars,
    progress, concurrency, controls and inspector. Keep existing routes
@@ -24,14 +26,19 @@ of recorded work on Timeline and check sharing in Settings.
    if needed (user, Dec 21, 2026).
 4. Companion is the separate mobile-friendly experience at its own shortcut.
    Remove the link to Companion from Dashboard navigation. Preserve both
-   shortcuts, direct Companion URLs, its existing outgoing links, behavior
-   and feeds (user, Dec 21, 2026).
+   shortcuts, direct Companion URLs, existing outgoing links and feeds
+   (user, Dec 21, 2026).
 
 5. The VPS hosts the aggregate Dashboard and Companion. Desktop and Strix
    execute jobs and publish their permitted data to Retriever on the VPS.
    Use the VPS Dashboard from either PC. Keep existing local views available
-   for diagnostics and original data without changing them for this work
-   (user, Dec 21, 2026).
+   for diagnostics and original data. Keep their display behavior and add
+   only the local sharing controls and shared data behavior needed to
+   support the VPS (user, Dec 21, 2026).
+
+6. Restore Companion's mobile presentation from the original phone mockup.
+   Retriever serves both experiences from the VPS. Companion retains its
+   independent shortcut, read-only access and feeds (user, Dec 21, 2026).
 
 ## Why
 
@@ -95,8 +102,9 @@ unauthorized selections get a clear state. Width never switches products.
 Remove the `hasCompanion` navigation entry in `app/client/shell/desktop-bar.tsx`
 and its wiring in `app/client/shell/index.tsx`. Keep the `/companion`
 route family, shortcut and existing links from Companion into Dashboard.
-Keep the new history read exclusive to Dashboard. No new Companion
-navigation, screens, permissions or data requests.
+Keep the new history read exclusive to Dashboard. Restore Companion's
+mobile presentation under Decision 6. Preserve its routes, outgoing
+links, permissions and data requests.
 
 Use the same Settings parts in each authorized context. A paired viewer
 sees safe source labels, freshness, coverage and its own access. Local owners
@@ -192,12 +200,15 @@ A synthetic 4.3.1 channel probe with two 64-hex keys, a short reference,
 role, state and three timestamps per JSON row measured 21,725 bytes for 72
 rows, 24,362 for 81 and 24,655 for 82 including the proposed envelope.
 The 72-row ciphertext was 28,988 characters. These are illustrative sizes.
-Time span alone imposes no 24-hour limit. Fit by serialized bytes and a
-hard row cap of 200. Keep newest complete evidence groups with necessary
+Time span alone imposes no 24-hour limit. Fit by serialized bytes. Carry
+repeated scoped keys once per publication and validate every row reference.
+Keep newest complete evidence groups with necessary
 boundaries, report any omissions and earliest included evidence per source.
 Keep the 72h control available. Never imply complete coverage from the
 oldest row. Prefer explicit truncation over multipart retries and partial
-assembly. Verify actual sizes with dense and sparse fixtures before release.
+assembly. Measure a busy project with 72 hours of retries, transitions and
+samples as well as sparse history. If the dense fixture truncates, show
+exactly where coverage starts and what was omitted.
 
 Expire each event at its original evidence time plus 72 hours. Clip an
 overlapping span to the rolling boundary and discard older timestamps.
@@ -209,7 +220,7 @@ reader. Keep approval metadata separate. On restart wait for a new read.
 Clear the browser before reconnect verification. No history in shared
 project sections, event bodies, URL data, logs or persistent browser stores.
 
-Negotiate workspace versions 3 and 2 with the existing signed version list.
+Negotiate workspace channel versions 3 and 2 with the existing signed version list.
 Gate history offers, decisions and publications on 3. Filter before
 batching. Keep version 2 shapes and unrelated feeds intact, including
 withdrawals. A 4.3.1 in-memory channel probe negotiated 2 in both directions
@@ -226,6 +237,9 @@ immediately on visibility changes. The current five-second workspace poll
 must not repeatedly transfer every project's history. Preserve the existing
 viewer and Companion contract. Never place private records on the common
 activity stream.
+
+Each slice that changes data collection, exposure or sharing updates
+[privacy](../../PRIVACY.md) and its date in the same PR.
 
 ## Slices
 
@@ -269,7 +283,6 @@ scope for selected viewers through the authenticated channel.
 Own the closed schemas, version negotiation, approval records, limits,
 expiry, viewer read and invalidation described above. Use the existing
 machine and owner endpoints for decisions. Keep old clients usable.
-Update [privacy](../../PRIVACY.md) and its date for every affected slice.
 
 **Verify** Prove default denial, mixed decisions, replay rejection, wrong
 project, older client, version downgrade, capacity, faulty clocks, expiry
@@ -374,6 +387,37 @@ when opened from either PC. Open Companion on the VPS directly and exercise its 
 outgoing links. Confirm its feeds are unchanged and it never requests
 Timeline history. Measure transfer,
 memory, request budgets and live update latency at maximum supported load.
+
+### Slice 7: Restore the original Companion phone presentation
+
+- **Status:** proposed
+
+**Outcome** Companion matches the supplied original phone mockup using
+the evidence available to paired viewers (Decisions 4 to 6).
+
+**Changes for members** Running and Needs you use compact stacked cards
+with project, status and age in their headers, attention badges, a dark
+navy surface and sticky four-tab navigation.
+
+- Follow the supplied phone study reference and its synthetic fixtures
+  in app/demo/phone-plans.ts and app/demo/inbox.ts. Reuse existing phone
+  card, filter, icon and navigation styles where practical.
+- Retain Running, Plans, Needs you and Quota, the project filter, source
+  context and connection indicator. Filter by source only where existing
+  authorized evidence identifies it.
+- Preserve partial coverage, independent expiry, last-known labels and
+  the existing source-computer instructions for replies.
+- Retain the current actions and permissions. A historical Timeline in
+  Companion and replying there would require separate feature decisions.
+  Keep existing outgoing links into Dashboard.
+- Where journeys currently enter through Dashboard, open Companion's
+  direct route. Keep assertions about its outgoing links.
+
+**Verify** Compare synthetic Running and Needs you at the reference phone
+width and 390 × 844. Exercise current, partial, sleeping, expired,
+sharing-off and disconnected states. Check large text, 44-pixel touch
+targets, sticky navigation, project filters and direct bookmarks.
+Verify that Companion does not request history or viewer write access.
 
 ## Separate rollout
 
