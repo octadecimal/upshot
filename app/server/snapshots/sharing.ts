@@ -58,7 +58,7 @@ function projectActivity(
       if (desktop) return { name, lastContact, expiresAt, status: current ? health(current.snapshot) : status };
       const off = ["sender revoked", "grant revoked", "grant required", "pairing required", "pending", "consent required"].includes(status);
       return { name: status === "sender revoked" ? "Expected sender" : name, lastContact: authenticatedAt ?? null, lastRead, expiresAt,
-        status: current ? health(current.snapshot) === "current" ? "current" : "incomplete report" : off ? "sharing off" : "no report" };
+        status: current ? health(current.snapshot) : off ? "sharing off" : "no report" };
     }),
   };
   if (!desktop) sharing.activityCoverage = receiverActivityCoverage(sharing.sources);

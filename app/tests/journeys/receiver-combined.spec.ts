@@ -198,8 +198,8 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await expect(reported.getByRole("button", { name: /survey\/Aa.*Desktop/ })).toBeVisible();
         await expect(reported.getByRole("button", { name: /survey\/Aa.*Laptop/ })).toBeVisible();
         await expect(reported.getByRole("button", { name: /survey\/Aa/ })).toHaveCount(2);
-        await desktopPage.getByRole("link", { name: "Running", exact: true }).click();
-        await expect(desktopPage.getByText("survey/Aa", { exact: true })).toHaveCount(2);
+        await desktopPage.getByRole("banner").getByRole("link", { name: "Running", exact: true }).click();
+        await expect(desktopPage.getByRole("main").getByText("survey/Aa", { exact: true })).toHaveCount(2);
         await desktopPage.goto(receiverOrigin + "/timeline?project=" + lab);
         await expect(reported.getByRole("button", { name: /survey\/Aa.*Laptop/ })).toBeVisible();
         await expect(reported.getByRole("button", { name: /survey\/Aa.*Desktop/ })).toHaveCount(0);

@@ -154,7 +154,7 @@ export type ProjectSharing = z.infer<typeof sharingSchema>;
 
 export function receiverActivityCoverage(sources: ProjectSharing["sources"]): NonNullable<ProjectSharing["activityCoverage"]> {
   if (sources.length && sources.every(row => row.status === "current")) return "complete";
-  return sources.some(row => row.expiresAt !== undefined && (row.status === "current" || row.status === "incomplete report"))
+  return sources.some(row => row.expiresAt !== undefined && ["current", "incomplete report", "T3 read failed", "T3 read pending"].includes(row.status))
     ? "partial" : "unknown";
 }
 

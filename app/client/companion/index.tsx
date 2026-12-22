@@ -205,6 +205,7 @@ function Machine({ name }: { name: string }) {
 
 function sourceStatus(source: Activity["sources"][number], now: number) {
   if (source.status === "sharing off") return "Sharing off";
+  if (source.status === "T3 read failed" || source.status === "T3 read pending") return source.status;
   if (source.status === "current" || source.status === "incomplete report" || source.status === "partial coverage") {
     const report = source.lastRead ?? source.lastContact;
     const prefix = source.status === "current" ? "" : "Partial · ";

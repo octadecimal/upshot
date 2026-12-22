@@ -825,6 +825,17 @@ test("current project approval delivers an activity snapshot and reports oversiz
   assert.ok(accepted.assignments.some(row => row.assignmentKey === worker.assignmentKey));
   assert.ok(accepted.assignments.some(row => row.assignmentKey === suppression.assignmentKey));
   assert.ok(accepted.samples.length > 0);
+
+  const manyEndings = samples.map(({ t3Key }) => ({ ...suppression, assignmentKey: t3Key, t3Key }));
+  const correlatedWorker = { ...worker, t3Key: "d".repeat(64) };
+  assert.equal(await fixture.sender.sendReport(grant, { ...dense, sampleHealth: "ok", samples,
+    assignments: [correlatedWorker, ...manyEndings] }), true);
+  const limited = fixture.receiver.latest()[0]?.snapshot;
+  assert.ok(limited);
+  assert.equal(limited.correlationIncomplete, true);
+  assert.deepEqual(limited.samples, []);
+  assert.ok(limited.assignments.some(row => row.assignmentKey === worker.assignmentKey && row.kind === "current"));
+  assert.deepEqual(limited.transitions, [reset]);
 });
 
 test("letter-ID activity falls back for v1 without dropping numeric work", async t => {

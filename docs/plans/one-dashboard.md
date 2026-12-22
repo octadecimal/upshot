@@ -238,37 +238,26 @@ Each slice that changes data collection, exposure or sharing updates
 
 ### Slice 1: Keep verified live jobs visible
 
-- **Status:** in progress
+- **Status:** merged in #346
 - **Merge:** after testing
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
+Timeline and Running keep verified work visible during partial reads and
+oversized publications. Activity reports preserve letter slice IDs and
+include eligible current hook turns under the existing project grant.
 
-**Outcome** Timeline and Running show current jobs with accurate source
-coverage, even when history is off.
+Rules:
 
-- Align CLI, stored observations and activity wire validation with letter
-  IDs such as `A` and `Aa`, preserving `2a` and supported legacy IDs.
-  Preserve case. Negotiate the extended activity contract independently of
-  workspace history. With version 1 receivers, safely omit incompatible
-  groups and report limited coverage without losing unrelated work. Keep
-  the short summary exchange compatible.
-- Keep the bounded T3 scan and the separate proof for linked checkouts.
-  Report deferred candidates separately from read failures. Preserve valid
-  samples at their original times. Keep confirmed monitor waits and
-  uncertain supervising parents out of independent work.
-- The sender currently empties a report above 35,000 bytes. Remove obsolete
-  transitions first. Preserve coherent live groups with required bindings,
-  resets and suppressions. If a safe subset cannot fit, report incomplete
-  coverage. Never resurrect suppressed work.
-- Use the existing verified T3 samples, assignments and eligible native
-  turn observations for live work. Keep their established source checks
-  and deadlines. Use recorded observations for history after they stop
-  qualifying as live. Reuse the current collectors.
-
-**Verify** Exercise a successful poll with a live assignment, deferred
-roots and candidates, checkout 33, a rejected read, letter refs, an
-oversized report with an active worker, two concurrent workers, a retry,
-a monitor wait and a lost source. Verify both views and mixed versions.
+- Negotiate the activity version independently of workspace history and
+  short summaries. A v1 peer receives compatible activity with partial
+  coverage when evidence is omitted.
+- Keep deferred roots and threads separate from failed reads. Keep samples
+  at their original clocks and prove their checkout before publishing them.
+- Reserve report space for current work and its bindings, resets and
+  suppressions. Omit obsolete transitions first and disclose any loss of
+  live coverage. With incomplete correlation evidence, keep verified
+  assignments and withhold unmatched T3 samples that may have been suppressed.
+- Publish only current, locally verified activity. Native turns carry opaque
+  session evidence and use their existing observation deadline.
 
 ### Slice 2: Share and retain private Timeline history
 

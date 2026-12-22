@@ -225,6 +225,8 @@ test("a sampled checkout beyond the worktree display supplies local and shared a
   tick();
   await until(() => sync.status().failed);
   assert.equal(report().sampleHealth, "failed");
+  assert.equal(received().sharing?.sources[0]?.status, "T3 read failed");
+  assert.equal(received().sharing?.activityCoverage, "partial");
   tick();
   assert.equal(report().samples.length, 0);
   assert.equal(project()?.tasks.some(task => task.source === "t3" && task.active), false);
