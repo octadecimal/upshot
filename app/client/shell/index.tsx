@@ -18,8 +18,7 @@ import { buttonClass, EmptyState, ErrorState, Loading } from "../ui/index.ts";
 import { DesktopBar } from "./desktop-bar.tsx";
 import { useFocusAfterNavigation } from "./focus.ts";
 import { PhoneTabs } from "./phone-tabs.tsx";
-import { ReceiverInsights, ReceiverNeedsYou, ReceiverQuota, ReceiverTimeline, OpenOnPCScreen } from "./receiver.tsx";
-import { ReceiverPlans } from "./receiver-plans.tsx";
+import { OpenOnPCScreen } from "./receiver.tsx";
 
 /** Every screen, under its address. The type asks for one component for each. */
 const SCREENS: Readonly<Record<keyof typeof PARENTS, ComponentType>> = {
@@ -39,20 +38,8 @@ const SCREENS: Readonly<Record<keyof typeof PARENTS, ComponentType>> = {
   "/settings": SettingsScreen,
 };
 
-// Only these bindings are used on the viewer listener.
-const RECEIVER_SCREENS: Readonly<Partial<Record<Path, ComponentType>>> = {
-  "/needs-you": ReceiverNeedsYou,
-  "/running": RunningScreen,
-  "/timeline": ReceiverTimeline,
-  "/plans": ReceiverPlans,
-  "/plan": ReceiverPlans,
-  "/slice": ReceiverPlans,
-  "/list": ReceiverPlans,
-  "/board": ReceiverPlans,
-  "/graph": ReceiverPlans,
-  "/quota": ReceiverQuota,
-  "/insights": ReceiverInsights,
-  "/settings": SCREENS["/settings"],
+const RECEIVER_SCREENS: Readonly<Record<Path, ComponentType>> = {
+  ...SCREENS,
   "/open-on-pc": OpenOnPCScreen,
   "/companion": Companion,
   "/companion/running": Companion,
@@ -86,8 +73,7 @@ function BoundReceiverScreen() {
   }, [path, project]);
   if (path === null) return <UnknownAddress />;
   const Component = RECEIVER_SCREENS[path];
-  if (Component) return <Component />;
-  return <OpenOnPCScreen />;
+  return <Component />;
 }
 
 function Shell() {

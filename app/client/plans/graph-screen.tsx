@@ -2,15 +2,21 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import type { Slice } from "../../shared/project.ts";
 import { useParameters } from "../frame/index.ts";
+import { PAGE } from "../page/index.ts";
 import { Button, EmptyState, Icon, Notice } from "../ui/index.ts";
 import { type DependencyGraph, dependencyChain, dependencyGraph, type Edge, nextInGraph } from "./graph.ts";
 import { plural, StatusTag } from "./marks.tsx";
+import { List } from "./list.tsx";
 import { SliceLink, useChange } from "./place.tsx";
 import { searchOf, slicesOf } from "./slices.ts";
 import { type View, Workspace } from "./workspace.tsx";
 
 /** Which slices wait on which. */
 export function GraphScreen() {
+  if (PAGE.isReceiver) return <Workspace shownIn={view => slicesOf(view.project, view.plan)} title="Graph">{view => <>
+    <Notice icon="document" level={2} title="Dependency edges are unavailable">Read the dependency graph on the source PC.</Notice>
+    <List {...view} />
+  </>}</Workspace>;
   return <Workspace shownIn={shownInGraph} title="Graph">{(view) => <Graph {...view} />}</Workspace>;
 }
 

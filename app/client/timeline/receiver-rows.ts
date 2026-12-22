@@ -1,4 +1,4 @@
-import type { SummaryView } from "../../shared/plan-summary.ts";
+import { summaryPlanRows, type SummaryView } from "../../shared/plan-summary.ts";
 import { type AvailableProject, type ProjectSharing, type Task, receiverActivityCoverage } from "../../shared/project.ts";
 import { isClosed, isRunning, timeOf } from "../../shared/timeline/index.ts";
 
@@ -10,12 +10,7 @@ export function reportingSource(task: Task): string | null {
 export function liveTimelineProject(
   project: AvailableProject, summary: SummaryView["plans"], source: string | null, plan: string | null,
 ): AvailableProject {
-  const plans = summary.map(({ key, state }) => ({ name: key, title: key, state, startedAt: null, completedAt: null }));
-  const slices = summary.flatMap(({ key, slices }) => slices.map(({ id, state }) => ({
-    id, state, ref: key + "/" + id, title: key + "/" + id, plan: key,
-    anchor: "", authorizedOn: null, merge: null, gates: null, dependsOn: [], summary: "",
-    url: null, prs: [], ready: false, authorizedAt: null, startedAt: null, mergedAt: null, mergePr: null,
-  })));
+  const { plans, slices } = summaryPlanRows(summary);
   const slicePlans = new Map(slices.map(slice => [slice.ref, slice.plan]));
   const open = new Map(slices.filter(slice => slice.state !== "merged" && !isClosed(slice)).map(slice => [slice.ref, slice.plan]));
   const known = new Set(plans.map(({ name }) => name));

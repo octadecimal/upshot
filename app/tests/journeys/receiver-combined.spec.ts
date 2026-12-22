@@ -144,6 +144,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
       await source.sender.pollSummaries();
     };
     await selectSummary(desktop, desktopGrant, atlas);
+    await selectSummary(laptop, labGrant, lab);
     await selectSummary(desktop, missingGrant, missing);
 
     await serveBrowser({}, async ({ args }) => {
@@ -195,7 +196,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         // complete counts without pulling in the similarly named project.
         await publishWork();
         const filter = desktopPage.getByRole("combobox", { name: "Filter by project" });
-        await filter.selectOption({ label: "Atlas" });
+        await filter.selectOption(atlas);
         await expect(desktopPage.getByLabel("2 running", { exact: true })).toBeVisible();
         await expect(desktopPage.getByText("Waiting for CI")).toBeVisible();
         await expect(desktopPage).toHaveURL(receiverOrigin + "/companion?project=" + atlas);
@@ -337,6 +338,43 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         expect(allowance.reading.remainingPercent).toBe(63);
         expect(questions.questions.map(row => row.text)).toEqual([question]);
         expect((await readWorkspace(laptopPage, other.token)).snapshots).toEqual([]);
+        const plansPath = "/list?project=" + atlas;
+        await desktopPage.goto(receiverOrigin + plansPath);
+        await expect(desktopPage.getByRole("main").locator('[data-slice="survey/1"]')).toBeVisible();
+        await desktopPage.getByRole("main").locator('[data-slice="survey/1"]').click();
+        await expect(desktopPage.getByRole("complementary", { name: "Slice details" })).toContainText("survey/1");
+        await laptopPage.goto(receiverOrigin + plansPath);
+        await expect(laptopPage.getByRole("heading", { name: "No shared plans" })).toBeVisible();
+        // Both projects publish the same plan and slice keys. Match the bookmark by project ID.
+        await laptop.sender.pollSummaries();
+        await laptopPage.goto(receiverOrigin + "/board?project=" + lab);
+        await expect(laptopPage.getByRole("heading", { name: "Atlas Lab" })).toBeVisible();
+        await expect(laptopPage.getByRole("main").locator('[data-slice="survey/1"]')).toBeVisible();
+        await desktopPage.goto(receiverOrigin + "/needs-you?project=" + atlas);
+        await desktopPage.getByRole("link").filter({ hasText: question }).click();
+        const questionAddress = desktopPage.url();
+        await expect(desktopPage.getByRole("heading", { name: question })).toBeVisible();
+        await expect(desktopPage.getByRole("button", { name: /reply|answer/i })).toHaveCount(0);
+        await laptopPage.goto(questionAddress);
+        await expect(laptopPage.getByRole("heading", { name: "Question unavailable" })).toBeVisible();
+        await desktopPage.goto(receiverOrigin + "/quota");
+        await expect(desktopPage.getByRole("main")).toContainText("63%");
+        await expect(desktopPage.getByRole("main")).toContainText("Reading expires");
+        await laptopPage.goto(receiverOrigin + "/quota");
+        await expect(laptopPage.getByRole("heading", { name: "No shared quota readings" })).toBeVisible();
+        const questionSelection = desktop.approvals.settings().records.find(row => row.offer.target.feed === "questions")?.selection;
+        assert.ok(questionSelection);
+        wall += 10;
+        expect(await desktop.sender.publishWorkspaceFrom(() => ({
+          action: "workspace-update", version: 1, scope: questionSelection.scope, sentAt: now(),
+          result: { kind: "failed", readAt: now() },
+        }))).toBe(true);
+        const failedRenewal = (await readWorkspace(desktopPage, trusted.token)).snapshots.find(row => row.kind === "questions");
+        expect(failedRenewal).toEqual({ ...questions, refresh: "unknown" });
+        const lastKnown = snapshots.snapshots.map(row => row.kind === "questions" ? { ...row, refresh: "unknown" } : row);
+        await desktopPage.goto(questionAddress);
+        await expect(desktopPage.getByRole("main")).toContainText("Refresh unknown");
+        await expect(desktopPage.getByRole("heading", { name: question })).toBeVisible();
         const viewerSettings = receiverOrigin + "/settings?section=devices";
         await phone.goto(viewerSettings);
         await expect(phone.getByRole("heading", { name: "Machines", exact: true })).toBeVisible();
@@ -358,7 +396,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await expect(freshPhone.getByRole("heading", { name: "Last known plans" })).toBeVisible();
         const main = (await freshPhone.getByRole("main").innerText()).toLowerCase();
         expect(main.indexOf(question.toLowerCase())).toBeLessThan(main.indexOf("last known plans"));
-        expect((await readWorkspace(freshPhone, trusted.token)).snapshots).toEqual(snapshots.snapshots);
+        expect((await readWorkspace(freshPhone, trusted.token)).snapshots).toEqual(lastKnown);
         await laptopPage.goto(running);
         await expect(laptopPage.getByRole("heading", { name: unknown })).toBeVisible();
         await expect(laptopPage.getByText(question, { exact: true })).toHaveCount(0);
@@ -431,10 +469,13 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         expect((await readWorkspace(freshPhone, trusted.token)).snapshots).toEqual([]);
         desktop.start();
         laptop.start();
+        const recoveryStarted = performance.now();
         await publishWork();
         desktop.quota(now() + 4 * hour);
         await advanceFeeds(13);
         await expect(freshPhone.getByLabel("2 running", { exact: true })).toBeVisible();
+        const recoveryMs = Math.round(performance.now() - recoveryStarted);
+        test.info().annotations.push({ type: "fixture recovery", description: `${String(recoveryMs)} ms from first replacement through feed polling to visible work` });
         const recovered = (await readWorkspace(freshPhone, trusted.token)).snapshots;
         expect(recovered.map(row => row.kind).sort()).toEqual(["plans", "questions"]);
         expect(recovered.every(row => row.lastRead > empty.lastRead)).toBe(true);

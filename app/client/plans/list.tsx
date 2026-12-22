@@ -1,5 +1,9 @@
+import { Link } from "react-router";
+
 import { runningNow } from "../../shared/timeline/index.ts";
 import type { Slice } from "../../shared/project.ts";
+import { linkTo } from "../frame/index.ts";
+import { PAGE } from "../page/index.ts";
 import { Button, EmptyState } from "../ui/index.ts";
 import { ProgressBar, StatusTag } from "./marks.tsx";
 import { SliceLink, useChange, useSearch } from "./place.tsx";
@@ -15,7 +19,7 @@ const CHIPS: Readonly<Record<StatusFilter, string>> = {
   "in progress": "In progress", authorized: "Authorized", blocked: "Blocked", proposed: "Proposed", merged: "Merged", "not kept": "Not kept", superseded: "Superseded",
 };
 
-function StatusChips(view: View) {
+export function StatusChips(view: View) {
   const { chips, status } = filterSlices(view.project, view);
   const change = useChange();
   return (
@@ -31,9 +35,10 @@ function StatusChips(view: View) {
   );
 }
 
-function List(view: View) {
+export function List(view: View) {
   const { slices, mergedCount } = filterSlices(view.project, view);
-  const groups = planProgress(view.project).map((plan) => ({ plan, own: slices.filter((slice) => slice.plan === plan.name) })).filter(({ own }) => own.length > 0);
+  const groups = planProgress(view.project).map((plan) => ({ plan, own: slices.filter((slice) => slice.plan === plan.name) }))
+    .filter(({ plan, own }) => own.length > 0 || (PAGE.isReceiver && plan.name === view.plan && plan.total === 0));
   if (groups.length === 0) return <Nothing mergedCount={mergedCount} view={view} />;
   return (
     <div className="flex flex-col gap-3">
@@ -47,7 +52,9 @@ function Plan({ plan: { title, name, merged, total }, slices, view }: { plan: Pl
   return (
     <section className="overflow-hidden rounded-xl border border-edge bg-surface">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair px-3.5 py-2.5">
-        <h2 className="min-w-0 flex-1 font-semibold phone:basis-full phone:text-base">{title}</h2>
+        <h2 className="min-w-0 flex-1 font-semibold wrap-anywhere phone:basis-full phone:text-base">{PAGE.isReceiver
+          ? <Link className="underline-offset-2 hover:underline" to={linkTo("/plan", { project: view.project.id, plan: name })}>{title}</Link> : title}</h2>
+        {PAGE.isReceiver ? <span className="text-compact text-sub capitalize">{view.project.plans.find(row => row.name === name)?.state}</span> : null}
         <span className="text-xs text-sub phone:text-compact">{merged} of {total} merged{count === 0 && isComplete ? null : <span className="text-mint"> · {count}{isComplete ? "" : "+"} running</span>}</span>
         <ProgressBar done={merged} total={total} />
       </header>
@@ -59,8 +66,8 @@ function Plan({ plan: { title, name, merged, total }, slices, view }: { plan: Pl
                 phone:min-h-14 phone:flex-wrap phone:gap-y-1 phone:py-2.5"
               slice={slice.ref}
             >
-              <span className="w-28 flex-none font-mono text-xs text-dim phone:w-auto phone:flex-1">{slice.ref}</span>{" "}
-              <span className="min-w-0 flex-1 phone:order-last phone:basis-full phone:text-[0.9375rem]">{slice.title}</span>{" "}
+              <span className={PAGE.isReceiver ? "min-w-0 flex-1 font-mono wrap-anywhere" : "w-28 flex-none font-mono text-xs text-dim phone:w-auto phone:flex-1"}>{slice.ref}</span>{" "}
+              {PAGE.isReceiver ? null : <span className="min-w-0 flex-1 phone:order-last phone:basis-full phone:text-[0.9375rem]">{slice.title}</span>}{" "}
               <StatusTag project={view.project} slice={slice} />
             </SliceLink>
           </li>

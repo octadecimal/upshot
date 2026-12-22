@@ -7,6 +7,7 @@ import { waitingOn } from "../../shared/timeline/index.ts";
 import { useInbox, useIsConnected, useProject } from "../data/index.ts";
 import { linkTo, Screen, useIsPhone, useParameters, useSheet } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
+import { PlanSummaryScreen } from "../plans/index.tsx";
 import { Button, buttonClass, EmptyState, ErrorState, Icon, IconButton, iconButtonClass, Loading, Popover, Sheet } from "../ui/index.ts";
 import { Parts } from "./blocks.tsx";
 import { CommentsRail, CommentsSheet } from "./comments-panel.tsx";
@@ -24,6 +25,10 @@ import { aimOf, blockOf, firstWords, type View } from "./view.ts";
 
 /** The whole text of one version of a plan, with its comments. */
 export function PlanScreen() {
+  return PAGE.isReceiver ? <PlanSummaryScreen /> : <LocalPlan />;
+}
+
+function LocalPlan() {
   const { project: id, plan, worktree, comment } = useParameters();
   const project = useProject(id)?.data;
   const inbox = useInbox();

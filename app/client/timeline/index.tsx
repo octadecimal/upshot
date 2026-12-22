@@ -4,17 +4,19 @@ import { findVersion } from "../../shared/plan.ts";
 import type { AvailableProject } from "../../shared/project.ts";
 import { useInbox, useOverview, useProject } from "../data/index.ts";
 import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { PAGE } from "../page/index.ts";
 import { buttonClass, EmptyState, Loading } from "../ui/index.ts";
 import { Chart } from "./chart.tsx";
 import { StaleLine, Unreadable } from "./notes.tsx";
 import { PhoneTimeline } from "./phone.tsx";
+import { ReceiverReportTimeline } from "./receiver.tsx";
 
 export { SliceScreen } from "./slice.tsx";
-export { ReceiverReportTimeline } from "./receiver.tsx";
 
 /** When each slice was planned, built, reviewed and merged. */
 export function TimelineScreen() {
-  return useIsPhone() ? <PhoneTimeline /> : <Screen title="Timeline"><DesktopTimeline /></Screen>;
+  const isPhone = useIsPhone();
+  return PAGE.isReceiver ? <ReceiverReportTimeline /> : isPhone ? <PhoneTimeline /> : <Screen title="Timeline"><DesktopTimeline /></Screen>;
 }
 
 function DesktopTimeline() {

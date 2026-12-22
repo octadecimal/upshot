@@ -1,10 +1,13 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
 
+import { summaryPlanRows } from "../../shared/plan-summary.ts";
 import type { AvailableProject } from "../../shared/project.ts";
 import { timelineOf } from "../../shared/timeline/index.ts";
-import { useInbox, useProject } from "../data/index.ts";
-import { linkTo, Screen, useParameters } from "../frame/index.ts";
+import { useInbox, useProject, useReceiverSummaries } from "../data/index.ts";
+import { linkTo, OpenOnPC, Screen, useParameters } from "../frame/index.ts";
+import { PAGE } from "../page/index.ts";
+import { SharedSliceDetail } from "../plans/index.tsx";
 import { buttonClass, EmptyState, Loading } from "../ui/index.ts";
 import { Callouts, Group, Phases, SliceFacts, StateLine, TaskList } from "./card.tsx";
 import { StaleLine, Unreadable } from "./notes.tsx";
@@ -12,6 +15,24 @@ import { useZone } from "./view.ts";
 
 /** One slice with its phases, tasks and checkpoints. */
 export function SliceScreen() {
+  return PAGE.isReceiver ? <SharedSlice /> : <LocalSlice />;
+}
+
+function SharedSlice() {
+  const { project, of, plan, slice } = useParameters();
+  const owner = useReceiverSummaries().find(row => row.project.id === (project ?? of));
+  const selected = owner === undefined ? undefined : summaryPlanRows(owner.plans).slices
+    .find(row => row.ref === slice && (plan === null || row.plan === plan));
+  return <Screen place={owner?.project.name ?? null} title="Slice">
+    {owner === undefined || selected === undefined
+      ? <EmptyState action={<OpenOnPC />} icon="list" title="Slice summary unavailable">No permitted slice summary matches this selection.</EmptyState>
+      : <div className="max-w-160 rounded-xl border border-edge bg-surface p-3.5">
+        <SharedSliceDetail owner={owner.project} slice={selected} standalone />
+      </div>}
+  </Screen>;
+}
+
+function LocalSlice() {
   const { project: id, slice: ref } = useParameters();
   const section = useProject(id);
   const project = section?.data.state === "available" ? section.data : null;

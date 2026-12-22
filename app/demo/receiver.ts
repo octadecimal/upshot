@@ -160,7 +160,8 @@ export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number) {
   const plan = (project: string, key: string, merged: number, ongoing: number, count: number, readAt: number, source: string): SavedSnapshot => {
     const plans = [{ key, state: "active" as const, slices: Array.from({ length: count }, (_, index) => ({
       id: key === "offline-maps" && index === 3 ? "Aa" : String(index + 1),
-      state: index < merged ? "merged" as const : index < merged + ongoing ? "in progress" as const : "proposed" as const,
+      state: index < merged ? "merged" as const : index < merged + ongoing ? "in progress" as const
+        : index === count - 1 ? "authorized" as const : "proposed" as const,
     })) }];
     return { kind: "plans", project, source, plans, ...timestamps({ kind: "plans", plans, readAt }) };
   };
@@ -168,7 +169,7 @@ export function receiverDemoWorkspace(scenario: ReceiverDemo, now: number) {
     id: idOf(0xb3), text: "Keep the last-used palette for this project?", deadline: NOW + HOUR,
   }];
   const snapshots = currentSnapshots([
-    plan(ATLAS, "offline-maps", 3, 2, 6, desktop, "Desktop"),
+    plan(ATLAS, "offline-maps", 3, 2, 7, desktop, "Desktop"),
     plan(MOSAIC, "color-tools", 2, 1, 5, laptop, "Laptop"),
     { kind: "questions", project: MOSAIC, source: "Laptop", questions, ...timestamps({ kind: "questions", questions, readAt: questionRead }) },
     ...(["codex", "claude", "antigravity"] as const).map((provider, index): SavedSnapshot => {

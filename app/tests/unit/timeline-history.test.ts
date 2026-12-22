@@ -77,6 +77,56 @@ test("a 72-hour dense fixture keeps the newest coherent evidence and reports the
   assert.equal(f.accept(dense), "accepted");
 });
 
+test("the maximum receiver history load stays within the publication and scope budgets", t => {
+  const { history, state } = fixture();
+  const other = { ...source, key: new Identity().publicKey, relationship: randomUUID(), label: "Second fixture sender" };
+  const peers = [source, other];
+  const projects = Array.from({ length: SNAPSHOT_SCOPES / peers.length }, (_, i) => ({
+    ...selection(i + 10), fingerprint: key(200 + i), label: `Synthetic project ${String(i + 1)}`, senders: peers.map(row => peerId(row.key)),
+  }));
+  const grants = projects.flatMap((project, i) => peers.map((peer, index): Grant => ({
+    id: randomUUID(), peer: peer.key, sender: { ...selection(i * peers.length + index + 100), fingerprint: project.fingerprint },
+    receiver: { id: project.id, fingerprint: project.fingerprint, generation: project.generation },
+    approval: randomUUID(), consentVersion: 1, revoked: false, notify: false,
+  })));
+  const many: State = { ...state, peers, grants, receiverProjects: projects };
+  const dense = read(Array.from({ length: 576 }, (_, i) => evidence(now - HISTORY_AGE + 1 + Math.floor(i * HISTORY_AGE / 576), i)));
+  const before = process.memoryUsage();
+  let maxPublication = 0;
+  for (const grant of grants) {
+    const peer = peers.find(row => row.key === grant.peer);
+    const binding = historyBinding(grant);
+    assert.ok(peer && binding);
+    const publication = fitHistory({ ...binding, action: "timeline-history", version: 1, sentAt: now, permission: DEFAULT_HISTORY_PERMISSION }, dense);
+    assert.ok(publication?.result.kind === "history");
+    const bytes = Buffer.byteLength(JSON.stringify(publication));
+    assert.ok(bytes <= SNAPSHOT_BYTES);
+    maxPublication = Math.max(maxPublication, bytes);
+    assert.equal(history.accept(many, peer.key, peer.relationship, publication, 0), "accepted");
+  }
+  const start = performance.now();
+  const index = history.index(many, true);
+  const metadataMs = performance.now() - start;
+  assert.equal(index.scopes.length, SNAPSHOT_SCOPES);
+  const firstRead = performance.now();
+  let copyBytes = 0;
+  for (const { scope, revision } of index.scopes) {
+    const copy = history.copy(many, scope, revision);
+    assert.ok(copy);
+    copyBytes += Buffer.byteLength(JSON.stringify(copy));
+  }
+  const indexBytes = Buffer.byteLength(JSON.stringify(index));
+  assert.ok(indexBytes < copyBytes / 10);
+  const memory = process.memoryUsage();
+  t.diagnostic([
+    "32 scopes, 2 sources, 16 projects.",
+    `Max publication ${String(maxPublication)} bytes.`,
+    `Index ${String(indexBytes)} bytes in ${metadataMs.toFixed(1)} ms.`,
+    `Copies ${String(copyBytes)} bytes in ${(performance.now() - firstRead).toFixed(1)} ms.`,
+    `Heap delta ${String(memory.heapUsed - before.heapUsed)} bytes. RSS delta ${String(memory.rss - before.rss)} bytes.`,
+  ].join(" "));
+});
+
 test("history rejects malformed fields, timestamp bounds, wrong projects and oversized transport data", () => {
   const f = fixture();
   const row = evidence(now - 300_000);

@@ -4,4 +4,5 @@ export { ConnectionButton, ConnectionSheet, ConnectionStatus } from "./connectio
 export { useFirstView } from "./first-view.ts";
 export { isCompanionPath, linkTo, type Params, PARENTS, type Path, RECEIVER_PARENTS, useIsPhone, useParameters, usePath, useSheet } from "./links.ts";
 export { ProjectFilter } from "./project-filter.tsx";
+export { OpenOnPC } from "./open-on-pc.tsx";
 export { Screen } from "./screen.tsx";
