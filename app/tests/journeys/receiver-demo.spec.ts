@@ -78,6 +78,42 @@ test("changing projects from a receiver slice returns to a useful reader view", 
   }
 });
 
+test("verified Timeline plan and slice bookmarks survive history titles and Retriever navigation", async ({ page }) => {
+  const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
+  assert.ok(listener);
+  try {
+    await page.goto(listener.address + "/demo");
+    await page.getByRole("link", { name: "Timeline", exact: true }).click();
+    const atlas = page.getByRole("region", { name: "Atlas", exact: true });
+    const inspector = atlas.getByRole("complementary", { name: "Inspector" });
+    await atlas.getByRole("button", { name: "Offline maps", exact: true }).click();
+    const planUrl = page.url();
+    expect(new URL(planUrl).searchParams.get("item")).toBe("plan:offline-maps");
+    expect(new URL(planUrl).searchParams.has("of")).toBe(true);
+    await expect(inspector.getByRole("heading", { name: "Offline maps" })).toBeVisible();
+    await expect(inspector.getByRole("link", { name: "Open plan" })).toBeVisible();
+    await page.goBack();
+    await expect(inspector.getByRole("heading", { name: "Right now" })).toBeVisible();
+    await page.goForward();
+    await expect(page).toHaveURL(planUrl);
+    await expect(inspector.getByRole("heading", { name: "Offline maps" })).toBeVisible();
+    await atlas.getByRole("button", { name: "Cache the walking route", exact: true }).click();
+    const sliceUrl = page.url();
+    expect(new URL(sliceUrl).searchParams.get("slice")).toBe("offline-maps/Aa");
+    expect(sliceUrl).not.toMatch(/Cache|walking/);
+    await expect(inspector.getByRole("link", { name: "Read the plan" })).toBeVisible();
+    await page.getByRole("link", { name: "Retriever module settings" }).click();
+    await page.getByRole("link", { name: "Back to Timeline" }).click();
+    await expect(page).toHaveURL(sliceUrl);
+    await expect(inspector.getByRole("heading", { name: "Cache the walking route" })).toBeVisible();
+    await page.goto(sliceUrl);
+    await expect(inspector.getByRole("heading", { name: "Cache the walking route" })).toBeVisible();
+  } finally {
+    await page.close();
+    await listener.stop();
+  }
+});
+
 test("receiver Timeline uses the desktop chart with concurrent reports, waits and source filters", async ({ page }, { project }) => {
   const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
   assert.ok(listener);
@@ -100,7 +136,7 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
     await expect(page.getByRole("link", { name: "Open on this PC" })).toHaveAttribute("href", "/open-on-pc");
     const atlas = page.getByRole("region", { name: "Atlas", exact: true });
     const chart = atlas.getByRole("region", { name: "Timeline", exact: true });
-    const tasks = chart.getByRole("list", { name: "Tasks of offline-maps/Aa" });
+    const tasks = chart.getByRole("list", { name: /^Tasks of (Cache the walking route|offline-maps\/Aa)$/ });
     const desktop = tasks.locator(".tl-row").filter({ hasText: "Desktop" }).getByRole("button");
     const laptop = tasks.locator(".tl-row").filter({ hasText: "Laptop" }).getByRole("button");
     await expect(desktop).toBeVisible();
@@ -125,6 +161,24 @@ test("receiver Timeline uses the desktop chart with concurrent reports, waits an
     await expect(desktop).toBeVisible();
 
     const range = chart.getByRole("group", { name: "Range of time" });
+    await expect(range.getByRole("button", { name: "6h", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(range.getByRole("button", { name: "All", exact: true })).toHaveCount(0);
+    const recorded = tasks.getByRole("button", { name: "Recorded implementation", exact: true });
+    await expect(recorded).toHaveCount(0);
+    await range.getByRole("button", { name: "72h", exact: true }).click();
+    expect(await chart.locator("[data-axis] .tl-tick").count()).toBeLessThanOrEqual(4);
+    await expect(recorded).toBeVisible();
+    await recorded.click();
+    await expect(inspector.getByRole("heading", { name: "Recorded implementation" })).toBeVisible();
+    await expect(inspector).toContainText("Completed");
+    await expect(page).toHaveURL(listener.address + "/timeline");
+    await source.selectOption("Laptop");
+    await expect(inspector.getByRole("heading", { name: "Right now" })).toBeVisible();
+    await expect(chart.getByText("Timeline history is off", { exact: false })).toBeVisible();
+    await expect(range.getByRole("button", { name: "72h", exact: true })).toHaveCount(0);
+    await expect(chart.getByRole("list", { name: "Tasks of offline-maps/Aa" })).toBeVisible();
+    await source.selectOption("");
+    await expect(range.getByRole("button", { name: "72h", exact: true })).toHaveAttribute("aria-pressed", "true");
     await range.getByRole("button", { name: "2h", exact: true }).click();
     await expect(range.getByRole("button", { name: "2h", exact: true })).toHaveAttribute("aria-pressed", "true");
     await chart.getByRole("button", { name: "Flat" }).click();
@@ -190,3 +244,30 @@ test("the receiver demo clears its verified viewer data on connection loss @smok
     await listener.stop();
   }
 });
+
+for (const [scenario, expected] of [
+  ["sleep", /Limited history.*Earliest retained.*18 attempts omitted.*42 events omitted/],
+  ["sleep-empty", /No recorded activity in this time window/],
+  ["sleep-expired", /Recorded history expired/],
+] as const) {
+  test(`the Timeline explains ${scenario} history without counting it as live`, async ({ page }) => {
+    const listener = await startServer({ home: createDemoHome(scenario), folder: BUILD });
+    assert.ok(listener);
+    try {
+      await page.goto(listener.address + "/demo");
+      await page.getByRole("link", { name: "Timeline", exact: true }).click();
+      const atlas = page.getByRole("region", { name: "Atlas", exact: true });
+      await expect(atlas.getByText(expected)).toBeVisible();
+      await expect(atlas.getByText("running total unknown", { exact: true })).toBeVisible();
+      if (scenario === "sleep") {
+        await expect(atlas.getByText(/Last known history/)).toBeVisible();
+        await atlas.getByRole("button", { name: "72h", exact: true }).click();
+        await expect(atlas.getByRole("button", { name: "Recorded implementation" })).toBeVisible();
+        await expect(atlas.getByRole("img", { name: /Timed reports: 1 verified at once/ })).toBeVisible();
+      }
+    } finally {
+      await page.close();
+      await listener.stop();
+    }
+  });
+}

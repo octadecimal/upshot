@@ -2,7 +2,7 @@ import type { InboxSection } from "../inbox.ts";
 import type { AvailableProject, MachineWait, Slice, SliceReport, Task } from "../project.ts";
 import { isClosed, mergeTime, phaseOf, type Segment, sliceSegments, waitsOf } from "./segments.ts";
 import { stageOf, type SliceStage, type StageNow } from "./stage.ts";
-import { isRunning, isSession, type Provider, providerOf, type Span, spanOf, timeOf } from "./work.ts";
+import { isRunning, isSession, type Provider, providerOf, type Span, spanOf, timeOf, workSpansOf } from "./work.ts";
 
 type Plan = AvailableProject["plans"][number];
 
@@ -181,15 +181,19 @@ export function viewOf({ plans, others }: Timeline, { plan, showsMerged, keep }:
   const isKept = ({ slice }: SliceNode) => slice.ref === keep?.slice;
   return {
     plans: chosen
-      .filter((node) => showsMerged || !node.isComplete || (live && !!node.tasks?.length) || node.name === keep?.plan || node.slices.some(isKept))
+      .filter((node) => showsMerged || !node.isComplete || (live && (!!node.tasks?.length || node.slices.some(hasRecorded))) || node.name === keep?.plan || node.slices.some(isKept))
       .toSorted(by(planGroup, (node) => -planLatest(node)))
       .map((node) => ({
         node,
-        slices: node.slices.filter((slice) => showsMerged || slice.stage !== "merged" || isKept(slice)).toSorted(by(sliceGroup, (slice) => -slice.latest)),
+        slices: node.slices.filter((slice) => showsMerged || slice.stage !== "merged" || (live && hasRecorded(slice)) || isKept(slice)).toSorted(by(sliceGroup, (slice) => -slice.latest)),
       })),
     mergedSlices: chosen.reduce((sum, { merged }) => sum + merged, 0),
     others: plan === null || live ? others : null,
   };
+}
+
+function hasRecorded(slice: SliceNode): boolean {
+  return slice.tasks.some(task => task.recorded);
 }
 
 const IDLE: ReadonlySet<SliceStage> = new Set(["not-started", "merged", "closed"]);
@@ -206,7 +210,8 @@ function stageOfLiveSlice(slice: Slice, tasks: readonly Task[], segments: readon
   const wait = waits.toSorted((a, b) => a.at - b.at)[0];
   if (wait !== undefined) return { stage: "waiting", since: wait.at, waitsFor: wait.state };
   if (tasks.some(task => task.state === "reserved" || task.state === "pending")) return { stage: "queued", since: null, waitsFor: null };
-  return stageOf(slice, tasks, segments);
+  if (slice.state === "proposed" && tasks.some(task => task.recorded)) return { stage: "unknown", since: null, waitsFor: null };
+  return stageOf(slice, tasks.filter(task => task.active), segments.filter(segment => segment.to === Infinity));
 }
 
 /** Resolve a slice for a plan view using the same evidence as the Timeline. */
@@ -297,7 +302,7 @@ function tasksOf({ plans, others }: Shown): Task[] {
 
 /** When the shown tasks and sessions worked. One that nothing verifies does not count, also when it says that it ended. */
 export function workIn(shown: Shown): Span[] {
-  return tasksOf(shown).flatMap((task) => task.evidence === "unverified" ? [] : spanOf(task) ?? []);
+  return tasksOf(shown).flatMap((task) => task.evidence === "unverified" ? [] : workSpansOf(task));
 }
 
 /** The moments from which the range `all` chooses its start. */

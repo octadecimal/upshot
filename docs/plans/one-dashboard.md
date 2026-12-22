@@ -397,24 +397,26 @@ Rules:
 
 ### Slice 8: Add recorded history to the restored Timeline
 
-- **Status:** in progress
+- **Status:** merged in #351
 - **Depends on:** Slice 3, Slice 5
-- **Merge:** after testing
+- **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
+The private Dashboard shows retained records alongside verified live work.
+Its Timeline starts at 6h and offers a 72h window for older or limited
+history. Source filters and the inspector apply to both kinds of evidence.
 
-**Outcome** The same Timeline shows authorized recorded work up to 72
-hours alongside live jobs. History stays visible through source downtime
-until it expires.
+Rules:
 
-Add the 72h range to shared Timeline. Preserve local All. Start at 6h for
-shared work, remember the range in page memory and offer 72h when earlier
-evidence exists. Show plan and slice titles with exact key fallbacks. Keep timing
-gaps visible and distinguish empty windows,
-limited records, expired data, disabled history and a stale source.
-
-**Verify** Test mixed live and recorded work, 72h, history off, dense
-coverage limits, expiry, selection invalidation and source filtering.
+- Join only an exact scoped live attempt, count its overlapping intervals
+  once, and keep different retries and reporting sources separate.
+- Draw sampled intervals and bounded waits with their gaps. Draw isolated
+  observations as points. Only verified live work contributes to Now.
+- Use authorized titles by exact project, plan and slice key. Fall back to
+  keys and discard history, titles and recorded selections on withdrawal
+  or expiry. Keep independently shared plan and slice selections bookmarkable
+  and keep history-only selections in page memory.
+- Explain empty, limited, stale, disabled and expired history separately.
+  Keep the range in page memory and preserve All on the local Timeline.
 
 ## Separate rollout
 

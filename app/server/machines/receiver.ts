@@ -121,8 +121,8 @@ export class Receiver {
     return this.#workspace.view(viewer, this.#snapshotSource(this.#store.read()));
   }
 
-  history() {
-    return this.#history.index(this.#store.read());
+  history(details = false) {
+    return this.#history.index(this.#store.read(), details);
   }
 
   historyCopy(scope: string, revision: string) {

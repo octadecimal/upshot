@@ -83,11 +83,11 @@ export function onTrouble(listener: typeof tellTrouble): void {
  * became of its own request. A `refused` problem is for the screen: it has the server's code and words.
  */
 export async function ask<Result>(method: Method, path: `/api/${string}`, schema: z.ZodType<Result>, body?: object, signal?: AbortSignal,
-  report: "connection" | "optional" = "connection"): Promise<Result> {
+  report: "connection" | "optional" = "connection", accept?: string): Promise<Result> {
   try {
     const timeout = AbortSignal.timeout(DEADLINE);
     const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
-    const answer = schema.safeParse(await readAnswer(await request(method, path, { body, deadline })));
+    const answer = schema.safeParse(await readAnswer(await request(method, path, { body, deadline, accept })));
     if (!answer.success) throw new ConnectionProblem("unreadable");
     return answer.data;
   } catch (error) {
@@ -135,6 +135,7 @@ function readEvent(text: string): StreamEvent {
 interface Options {
   deadline: AbortSignal;
   body?: object | undefined;
+  accept?: string | undefined;
   token?: string;
 }
 
@@ -273,13 +274,14 @@ export async function enterReceiverAdmin(ticket: string, leave: AbortController)
   }
 }
 
-async function send(method: Method, path: string, { body, token, deadline }: Options): Promise<Response> {
+async function send(method: Method, path: string, { body, token, deadline, accept }: Options): Promise<Response> {
   try {
     return await fetch(path, {
       method,
       headers: {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
         ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+        ...(accept === undefined ? {} : { accept }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       cache: "no-store", credentials: "omit", redirect: "error", signal: deadline,

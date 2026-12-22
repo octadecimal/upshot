@@ -195,9 +195,11 @@ test("a monotonic boundary clips samples and removes old titles even with a back
   assert.deepEqual(records.runs, []);
   assert.deepEqual(records.plans, []);
   assert.deepEqual(records.slices, []);
+  assert.equal(f.history.index(f.state, true).sources?.[0]?.state, "expired");
   f.at(now - 1000, HISTORY_AGE);
   f.history.prune(f.state);
   assert.equal(f.history.size, 0);
+  assert.equal(f.history.index(f.state, true).sources?.[0]?.state, "expired");
 });
 
 test("opt-out, binding loss and restart clear private copies and reject earlier revisions", () => {
@@ -207,6 +209,7 @@ test("opt-out, binding loss and restart clear private copies and reject earlier 
   f.grant.historyPermission = { revision: 2, enabled: false };
   f.history.prune(f.state);
   assert.equal(f.history.size, 0);
+  assert.equal(f.history.index(f.state, true).sources?.[0]?.state, "off");
   assert.equal(f.accept(good), "workspace-denied");
   f.grant.historyPermission = { revision: 3, enabled: true };
   f.at(now + 1);
@@ -219,4 +222,5 @@ test("opt-out, binding loss and restart clear private copies and reject earlier 
   assert.equal(restarted.accept(f.state, sourceKey, relationship, next, 0), "workspace-denied");
   f.grant.revoked = true;
   assert.equal(f.scope(), undefined);
+  assert.deepEqual(f.history.index(f.state, true).sources, []);
 });

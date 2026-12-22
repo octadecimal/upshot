@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
 
 import type { Task } from "../../shared/project.ts";
-import { isInside, isRunning, isSession, phaseOf, previewLanes, type SliceNode, spanOf } from "../../shared/timeline/index.ts";
-import { type ColorMode, taskColor, UNKNOWN_COLOR } from "./colors.ts";
+import { isInside, isRunning, isSession, phaseOf, previewLanes, type SliceNode, type Span, uniteSpans, workSpansOf } from "../../shared/timeline/index.ts";
+import { type ColorMode, PHASE_COLORS, taskColor, UNKNOWN_COLOR } from "./colors.ts";
 import { useMoving, usePlace } from "./moving.tsx";
 import { cutOf, labelOf, type Piece, piecesOf, type Room } from "./pieces.ts";
 import { hintOf } from "./words.ts";
@@ -79,29 +79,48 @@ export function PlanPreview({ slices, completedAt, mode, planColor }: { slices: 
 }
 
 /** An open plan: a hairline from the first to the last moment of the slices below it. */
-export function PlanLine({ slices, completedAt }: { slices: readonly SliceNode[]; completedAt: number | null }) {
-  const { span } = usePlace();
+export function PlanLine({ slices, completedAt, live = false }: { slices: readonly SliceNode[]; completedAt: number | null; live?: boolean }) {
   const segments = slices.flatMap((node) => node.segments);
-  const whole = { from: Math.min(...segments.map(({ from }) => from)), to: Math.max(...segments.map(({ to }) => to)) };
-  const isShown = useMoving(({ window, at }) => isInside(whole, window, at));
+  const spans = live ? uniteSpans(segments)
+    : [{ from: Math.min(...segments.map(({ from }) => from)), to: Math.max(...segments.map(({ to }) => to)) }];
   return (
     <div aria-hidden="true" className="tl-lane">
-      {isShown ? <i className="tl-bar tl-hairline" style={span(whole)} /> : null}
+      {spans.map(span => <Hairline key={span.from} span={span} />)}
       {completedAt === null ? null : <Diamond time={completedAt} />}
     </div>
   );
 }
 
+function Hairline({ span }: { span: Span }) {
+  const { span: place } = usePlace();
+  const isShown = useMoving(({ window, at }) => isInside(span, window, at));
+  return isShown ? <i className="tl-bar tl-hairline" style={place(span)} /> : null;
+}
+
 /** One task as a thin bar. */
 export function TaskLane({ task, mode, planColor }: { task: Task } & Colors) {
-  const span = spanOf(task);
   const phase = phaseOf(task);
   const cap = !isRunning(task) ? null : task.quietSince === null ? "live" : "quiet";
+  const work = workSpansOf(task);
   return (
     <div aria-hidden="true" className="tl-lane">
-      {span === null ? null : <Bar piece={{ ...span, phase, cap, color: taskColor(task, mode, planColor), look: phase === "failed" ? "low" : "solid", isFirst: true, isLast: true, since: span.from }} size="thin" />}
+      {work.map(span => <Bar key={span.from} piece={{ ...span, phase, cap: span.to === Infinity ? cap : null,
+        color: taskColor(task, mode, planColor), look: phase === "failed" ? "low" : "solid", isFirst: true, isLast: true, since: span.from }} size="thin" />)}
+      {task.recorded?.waits.map(wait => <Bar key={`wait-${String(wait.from)}`} size="thin" piece={{
+        ...wait, phase: wait.state === "queued" ? "queued" : "waiting", cap: null,
+        color: wait.state === "queued" ? PHASE_COLORS.queued : PHASE_COLORS.waiting,
+        look: wait.state === "queued" ? "dashed" : "hatched", isFirst: true, isLast: true, since: wait.from,
+      }} />)}
+      {task.recorded?.points.filter(time => !work.some(span => span.from <= time && time <= span.to))
+        .map(time => <Observation key={time} time={time} />)}
     </div>
   );
+}
+
+function Observation({ time }: { time: number }) {
+  const { point } = usePlace();
+  const isShown = useMoving(({ window, at }) => time >= window.from && time <= Math.min(window.to, at));
+  return isShown ? <i className="tl-observation" style={point(time)} /> : null;
 }
 
 /** Sessions and tasks outside the plans, as small blocks in one lane. A task is lower than a session. */
@@ -110,11 +129,14 @@ export function BlipLane({ tasks, mode }: { tasks: readonly Task[]; mode: ColorM
 }
 
 function Blip({ task, mode }: { task: Task; mode: ColorMode }) {
+  return workSpansOf(task).map(span => <WorkBlip key={span.from} task={task} mode={mode} span={span} />);
+}
+
+function WorkBlip({ task, mode, span }: { task: Task; mode: ColorMode; span: { from: number; to: number } }) {
   const { span: place } = usePlace();
-  const span = spanOf(task);
-  const isShown = useMoving(({ window, at }) => span !== null && isInside(span, window, at));
-  if (span === null || !isShown) return null;
-  const cap = !isRunning(task) ? null : task.quietSince === null ? "live" : "quiet";
+  const isShown = useMoving(({ window, at }) => isInside(span, window, at));
+  if (!isShown) return null;
+  const cap = span.to !== Infinity || !isRunning(task) ? null : task.quietSince === null ? "live" : "quiet";
   return <i className="tl-bar tl-blip" data-cap={cap} data-kind={isSession(task) ? "session" : "task"} style={{ "--c": taskColor(task, mode, UNKNOWN_COLOR), ...place(span) }} />;
 }
 

@@ -1,10 +1,10 @@
 import type { Starts } from "./plans.ts";
 import { DAY, HOUR, MINUTE, type Span } from "./work.ts";
 
-export const RANGES = ["30m", "2h", "6h", "24h", "all"] as const;
+export const RANGES = ["30m", "2h", "6h", "24h", "72h", "all"] as const;
 export type Range = typeof RANGES[number];
 
-const LENGTHS: Readonly<Record<Exclude<Range, "all">, number>> = { "30m": 30 * MINUTE, "2h": 2 * HOUR, "6h": 6 * HOUR, "24h": DAY };
+const LENGTHS: Readonly<Record<Exclude<Range, "all">, number>> = { "30m": 30 * MINUTE, "2h": 2 * HOUR, "6h": 6 * HOUR, "24h": DAY, "72h": 3 * DAY };
 const LONGEST = 30 * DAY;
 const SHORTEST = MINUTE;
 /** How much of a live window lies after now, as a part of the time before it. */

@@ -8,7 +8,7 @@ import { useMoving } from "./moving.tsx";
 import type { ViewChoice } from "./view.ts";
 import { windowWords, type Zone } from "./words.ts";
 
-const RANGES = [{ value: "30m", label: "30m" }, { value: "2h", label: "2h" }, { value: "6h", label: "6h" }, { value: "24h", label: "24h" }, { value: "all", label: "All" }] as const satisfies readonly { value: Range; label: string }[];
+const RANGES = [{ value: "30m", label: "30m" }, { value: "2h", label: "2h" }, { value: "6h", label: "6h" }, { value: "24h", label: "24h" }] as const satisfies readonly { value: Range; label: string }[];
 const ZONES = [{ value: "local", label: "Local" }, { value: "utc", label: "UTC" }] as const;
 const LAYOUTS = [{ value: "plans", label: "By plan" }, { value: "flat", label: "Flat" }] as const;
 const COLORS = [{ value: "status", label: "Status" }, { value: "model", label: "Model" }, { value: "plan", label: "Plan" }] as const;
@@ -23,17 +23,20 @@ export interface ToolbarProps {
   /** Why the window is not what its range says. */
   notice: string | null;
   hasInspector: boolean;
+  sharedRanges?: "with-72h" | "recent" | undefined;
   onInspector: (isShown: boolean) => void;
 }
 
 /** What decides about time stands on the left, and what decides about the rows on the right. */
-export function Toolbar({ view, onChange, onPan, merged, legend, notice, hasInspector, onInspector }: ToolbarProps) {
+export function Toolbar({ view, onChange, onPan, merged, legend, notice, hasInspector, onInspector, sharedRanges }: ToolbarProps) {
   const { range, custom, zone, layout, color, showsMerged } = view;
   const isLive = custom === null;
+  const ranges = sharedRanges === "recent" ? RANGES : [...RANGES, sharedRanges === "with-72h"
+    ? { value: "72h" as const, label: "72h" } : { value: "all" as const, label: "All" }];
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-2">
-        <Choice label="Range of time" options={RANGES} value={range} onChange={(value) => { onChange({ range: value, custom: null }); }} />
+        <Choice label="Range of time" options={ranges} value={range} onChange={(value) => { onChange({ range: value, custom: null }); }} />
         <div className="flex items-center gap-0.5">
           <IconButton icon="back" label="Earlier" onClick={() => { onPan(-1); }} />
           <Readout zone={zone} />

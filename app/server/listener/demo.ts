@@ -1,9 +1,9 @@
 import type { FastifyInstance } from "fastify";
 
-import { receiverDemoHistory, receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
+import { receiverDemoHistory, receiverDemoHistorySources, receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
 import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import { TICKET_NAME } from "../../shared/sign-in.ts";
-import { HISTORY_PATH, historySelection } from "../../shared/timeline-history.ts";
+import { HISTORY_DETAILS, HISTORY_PATH, historySelection } from "../../shared/timeline-history.ts";
 import { openEvents } from "../events/index.ts";
 import { addRoutes, type AreaContext, noBody, Problem, route } from "../http/index.ts";
 import type { PcSessions, Session } from "../sessions/index.ts";
@@ -45,9 +45,10 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
     },
   }), route({
     method: "GET", path: HISTORY_PATH, body: noBody,
-    handle: ({ session }) => {
+    handle: ({ session, request }) => {
       const copy = checkedHistory(session);
-      return { now: context.data.now(), scopes: copy ? [copy.scope] : [] };
+      const sources = request.headers.accept === HISTORY_DETAILS ? receiverDemoHistorySources(scenario, copy) : undefined;
+      return { now: context.data.now(), scopes: copy ? [copy.scope] : [], sources };
     },
   }), route({
     method: "POST", path: HISTORY_PATH, body: historySelection,

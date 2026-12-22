@@ -4,7 +4,7 @@ import { expireProjectActivity, overviewOf, type ProjectSection } from "../../sh
 import type { WorkspaceView } from "../../shared/receiver-workspace.ts";
 import type { Section, SectionName } from "../../shared/sections.ts";
 import { DEFAULT_GENERAL, type General } from "../../shared/settings.ts";
-import type { HistoryCopy } from "../../shared/timeline-history.ts";
+import type { HistoryCopy, HistorySourceStatus } from "../../shared/timeline-history.ts";
 import { showTimesIn } from "../zone/index.ts";
 
 /** What the event stream does now. `unreadable` means that its data is in a form that this page does not know. */
@@ -34,10 +34,11 @@ export interface Held {
   sections: Readonly<Partial<Record<string, Section>>>;
   workspace: WorkspaceView | null;
   history: readonly HistoryCopy[];
+  historySources: readonly HistorySourceStatus[] | null;
 }
 
 /** New each time, because Hookstate changes the object that it was given. */
-const nothing = (stream: StreamState): Held => ({ stream, isDemo: false, isUpdated: false, refusal: null, now: 0, activityNow: 0, contactAt: null, sections: {}, workspace: null, history: [] });
+const nothing = (stream: StreamState): Held => ({ stream, isDemo: false, isUpdated: false, refusal: null, now: 0, activityNow: 0, contactAt: null, sections: {}, workspace: null, history: [], historySources: null });
 
 /** The one copy of the server's data in this page. Only this area changes it. */
 const held = hookstate<Held>(nothing("connecting"));
@@ -104,6 +105,10 @@ export function useReceiverWorkspace(): WorkspaceView | null {
 
 export function useTimelineHistory(): readonly HistoryCopy[] {
   return useHookstate(held.history).get({ noproxy: true });
+}
+
+export function useHistorySources(): readonly HistorySourceStatus[] | null {
+  return useHookstate(held.historySources).get({ noproxy: true });
 }
 
 /** Whether the data is invented, also while the server is away. */
