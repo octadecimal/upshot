@@ -10,7 +10,9 @@ export function companionChangeSources(receiver: Receiver, state: State, authori
     const at = summary.lastRead ?? 0;
     return {
       // Summary source selection and permissions are independent of CI and questions.
-      project: project.id, scope: peerId(JSON.stringify([project.generation, project.summarySource?.generation, grant?.approval])),
+      project: project.id, scope: peerId(JSON.stringify([
+        project.generation, project.summarySource?.generation, grant?.approval, grant?.summaryPermission?.revision,
+      ])),
       complete: current, facts: current ? summary.plans.flatMap(plan => plan.slices.flatMap(slice => {
         const ref = changeRef.safeParse(plan.key + "/" + slice.id);
         return ref.success ? [{ kind: "slice", ref: ref.data, at, state: slice.state } as const] : [];

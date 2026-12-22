@@ -9,7 +9,7 @@ import { originFingerprint } from "./projects.ts";
 import { type MachineStore, peerId, type SavedChecks, type State, validChecks } from "./state.ts";
 import { type PullPublication, pullScope } from "./wire.ts";
 
-interface Target { project: string; scope: string; item: Pull; viewers?: string[] }
+interface Target { project: string; scope: string; item: Pull; viewers?: string[]; changesScope?: string }
 interface Cache {
   due: number;
   failures: number;
@@ -33,7 +33,8 @@ function retain(scope: SavedChecks, keep: (row: SavedChecks["rows"][number]) => 
   });
 }
 function remoteTarget(scope: SavedChecks, row: SavedChecks["rows"][number]): Target {
-  return { scope: scope.generation, project: scope.receiver.id, item: row.item, viewers: row.viewers };
+  return { scope: scope.generation, project: scope.receiver.id, item: row.item, viewers: row.viewers,
+    changesScope: peerId(JSON.stringify([scope.grant, scope.approval, scope.generation, scope.detailRevision, binding(row.item)])) };
 }
 const fresh = 5 * 60_000;
 
@@ -214,7 +215,8 @@ export class Checks {
     const targets = this.#remoteTargets(state, authorized);
     const refs = Map.groupBy(targets.flatMap(target => target.item.refs.map(ref => ({ target, ref }))),
       ({ target, ref }) => target.project + "/" + ref);
-    const lanes = targets.map(target => {
+    const lanes = targets.flatMap(target => {
+      if (!target.changesScope) return [];
       const { result, stale } = this.#view(target);
       const unique = target.item.refs.filter(ref => refs.get(target.project + "/" + ref)?.length === 1);
       const state = result?.jobs.some(job => job.outcome === "failed") ? "failed"
@@ -226,8 +228,8 @@ export class Checks {
         kind: "checks", ref, state, at: Math.min(this.#now(), result.readAt),
         observation: peerId(JSON.stringify([result.head, result.jobs.map(job => [job.kind, job.id, job.outcome, job.at]).sort()])),
       })) : [];
-      const lane: ChangeLane = { project: target.project, scope: peerId(JSON.stringify([target.scope, binding(target.item)])), complete, facts };
-      return { target, lane };
+      const lane: ChangeLane = { project: target.project, scope: target.changesScope, complete, facts };
+      return [{ target, lane }];
     });
     return new Map([...viewers].map(viewer => [viewer, lanes.flatMap(({ target, lane }) => this.#allowed(target, viewer) ? [lane] : [])]));
   }
