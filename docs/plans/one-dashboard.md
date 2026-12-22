@@ -299,7 +299,7 @@ Rules:
   retention from the recorded clocks. Keep exact retry identities, run
   ownership and reset boundaries.
 - Join stored T3 evidence to a unique assignment with the same verified
-  run, session and checkout even without volatile samples. Native turns use
+  attempt, checking any supplied session and checkout hints. Native turns use
   the same run, task and attempt identity as live activity.
 - Separate sampled spans at gaps. Keep original verified clocks and disclose
   missing, rejected and omitted evidence. Discard volatile samples when the

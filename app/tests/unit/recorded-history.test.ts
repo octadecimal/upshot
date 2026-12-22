@@ -158,6 +158,47 @@ test("stored T3 evidence joins only exact eligible assignments without volatile 
   for (const item of keepSeparate) assert.ok(result.evidence.some(one => one.attempt === activityKey(key, "t3-attempt", item.attemptId)));
 });
 
+test("an exact T3 attempt published before reconciliation joins with and without samples", async () => {
+  const f = fixture();
+  const at = now - 1_000;
+  const exact = sample(21, at, { checkout: hash(91), executionEnvironment: "desktop" });
+  const owner: ObservedAttempt = { id: "work", attemptId: "cli-binding", state: "started", t3AttemptId: exact.attemptId,
+    firstObservedAt: at - 80, observedAt: at - 60, executionEnvironment: "desktop", sliceRef: "survey/Aa" };
+  const run = f.save([owner]);
+  f.save([{ id: "t3-session", attemptId: exact.attemptId, kind: "session", source: "t3", sessionKey: exact.sessionKey,
+    worktreeKey: exact.checkout, firstObservedAt: at - 50, startedAt: at - 40, observedAt: at - 30, state: "started" }]);
+  const attempt = activityKey(key, "assignment", run, owner.id, owner.attemptId);
+  const cold = await f.read();
+  assert.deepEqual(cold.evidence.map(row => row.attempt), [attempt]);
+  assert.deepEqual(cold.evidence[0]?.events, [["sample", at - 60, at - 60, "started"], ["start", at - 40],
+    ["sample", at - 30, at - 30, "started"]]);
+
+  const series = new HistorySamples();
+  series.observe([exact], at, false);
+  const sampled = await f.read(series);
+  assert.deepEqual(sampled.evidence.map(row => row.attempt), [attempt]);
+  assert.deepEqual(sampled.evidence[0]?.events.at(-1), ["sample", at, at, "started"]);
+
+  f.save([{ ...owner, sessionKey: exact.sessionKey }], [], run);
+  assert.deepEqual((await f.read(series)).evidence, sampled.evidence, "a missing checkout hint is allowed on the linked checkout");
+
+  f.save([{ ...owner, attemptId: "wrong-checkout", worktreeKey: hash(92) }], [], run);
+  const mismatch = await f.read(series);
+  assert.equal(mismatch.evidence.length, 2);
+  assert.deepEqual(mismatch.evidence.find(row => row.role === "implementation")?.events, [["sample", at - 60, at - 60, "started"]]);
+  assert.deepEqual(mismatch.evidence.find(row => row.role === "session")?.events.at(-1), ["sample", at, at, "started"]);
+
+  const wrongMachine = new HistorySamples();
+  wrongMachine.observe([{ ...exact, executionEnvironment: "laptop" }], at, false);
+  f.save([owner], [], run);
+  const environmentMismatch = await f.read(wrongMachine);
+  assert.equal(environmentMismatch.evidence.length, 2);
+  assert.deepEqual(environmentMismatch.evidence.find(row => row.attempt === attempt)?.events, [["sample", at - 60, at - 60, "started"]]);
+
+  f.save([{ ...owner, attemptId: "second-owner", sessionKey: exact.sessionKey, worktreeKey: exact.checkout }]);
+  assert.equal((await f.read()).evidence.length, 3, "an exact digest with two eligible owners is ambiguous");
+});
+
 test("enabled hook turns deduplicate without joining retries, and an unsafe directory fails closed", async () => {
   const f = fixture();
   writeFileSync(join(f.store, "hooks.json"), JSON.stringify({ version: 1, codexActivity: true }), { mode: 0o600 });

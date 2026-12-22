@@ -81,6 +81,12 @@ function checkoutOf(record: ObservedAttempt, project: string): string {
   return record.worktreeKey ?? project;
 }
 
+function matchesT3Hints(record: ObservedAttempt, sessionKey: string | undefined, checkout: string): boolean {
+  // The CLI can publish the exact attempt before reconciliation supplies checkout and session hints.
+  return (record.sessionKey === undefined || record.sessionKey === sessionKey)
+    && (record.worktreeKey === undefined || record.worktreeKey === checkout);
+}
+
 /** Construct the feed from project-local records and verified sample spans only. */
 export async function readLocalHistory({ store, project, key, now, titles, samples, signal }: Source) {
   const input = await readHistoryRuns(store, project, now, signal);
@@ -172,8 +178,8 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
     const [session] = sessions;
     if (!session || sessions.length > 1) continue;
     const checkout = checkoutOf(session.record, project);
-    const owners = group.filter(owner => owner.record.kind !== "session" && owner.record.sessionKey === session.record.sessionKey
-      && checkoutOf(owner.record, project) === checkout);
+    const owners = group.filter(owner => owner.record.kind !== "session"
+      && matchesT3Hints(owner.record, session.record.sessionKey, checkout));
     const [owner] = owners;
     if (!owner || owners.length > 1) continue;
     const environments = new Set(sampled.get(session.record.attemptId)?.filter(({ sample }) => !sample.crossEnvironmentParent
@@ -195,9 +201,8 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
     const execution = executionEnvironment === undefined ? "reporter" : activityKey(key, "environment", executionEnvironment);
     const possible = candidates.get(attemptId) ?? [];
     const matches = possible.filter(({ record }) => {
-      const checkoutMatches = (record.worktreeKey === undefined && record.sessionKey === undefined) || checkoutOf(record, project) === checkout;
-      if (!checkoutMatches || (record.sessionKey !== undefined && record.sessionKey !== sessionKey)) return false;
-      return record.kind === "session" ? !crossEnvironmentParent
+      if (!matchesT3Hints(record, sessionKey, checkout)) return false;
+      return record.kind === "session" ? !crossEnvironmentParent && checkoutOf(record, project) === checkout
         : record.executionEnvironment === undefined || record.executionEnvironment === executionEnvironment;
     });
     const owned = matches.filter(({ record }) => record.kind !== "session");
