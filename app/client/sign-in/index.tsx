@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 
 import { ConnectionProblem, isSignedIn, onSignInChange, signIn, signOut, takeTicket } from "../connection/index.ts";
 import { endData, forgetData, startLive, tryAgain, useConnection, useHasData, useIsDemo } from "../data/index.ts";
-import { loadNewVersion, PAGE } from "../page/index.ts";
+import { loadNewVersion, PAGE, unsubscribeAlerts } from "../page/index.ts";
 import { PairPhone } from "./pair.tsx";
 import { Button, EmptyState, ErrorState, type IconName } from "../ui/index.ts";
 
@@ -36,7 +36,7 @@ export async function startSignIn(): Promise<void> {
 }
 
 export async function endSignIn(): Promise<void> {
-  await signOut();
+  await Promise.all([signOut(), unsubscribeAlerts()]);
   forgetData();
 }
 

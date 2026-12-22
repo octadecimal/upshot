@@ -6,7 +6,7 @@ import { ALERT_PATH, type alertChange, type AlertSettings, alertSettings, alertT
 import { isCurrentMemberBlocker } from "../../shared/human-action.ts";
 import { ask } from "../connection/index.ts";
 import { useReceiverWorkspace } from "../data/index.ts";
-import { PAGE } from "../page/index.ts";
+import { PAGE, unsubscribeAlerts } from "../page/index.ts";
 import { Button } from "../ui/index.ts";
 
 const denied = "Notifications are blocked. Allow them in browser settings before enabling alerts.";
@@ -26,8 +26,14 @@ async function enable(settings: AlertSettings) {
   if (Notification.permission === "denied" || await Notification.requestPermission() !== "granted") return null;
   const push = await manager();
   if (!push) throw new Error();
-  if (settings.status === "expired") await (await push.getSubscription())?.unsubscribe();
   const key = Uint8Array.from(atob(settings.publicKey.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
+  const previous = await push.getSubscription();
+  if (previous) {
+    const priorKey = new Uint8Array(previous.options.applicationServerKey ?? new ArrayBuffer(0));
+    if (settings.status === "expired" || priorKey.length !== key.length || priorKey.some((byte, i) => byte !== key[i])) {
+      await previous.unsubscribe();
+    }
+  }
   const current = await push.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   const parsed = subscription.safeParse(current.toJSON());
   if (!parsed.success) {
@@ -39,7 +45,7 @@ async function enable(settings: AlertSettings) {
 
 async function disable() {
   const saved = await save({ action: "disable" });
-  if (supported()) await manager().then(async push => (await push?.getSubscription())?.unsubscribe()).catch(() => undefined);
+  await unsubscribeAlerts();
   return saved;
 }
 
@@ -85,7 +91,7 @@ function DeviceAlerts() {
   const blocked = !supported() ? unavailable : Notification.permission === "denied" ? denied : null;
   return <section className="comp-card comp-pad flex flex-col gap-3" aria-label="Blocker alerts">
     <h2>Blocker alerts · {settings ? enabled ? "On" : settings.status === "expired" ? "Expired" : "Off" : "Checking"}</h2>
-    <p>Get an alert on this device when work needs you. Your browser’s external push service delivers a generic alert.
+    <p>Get alerts on this device for new blockers. Existing requests stay in Needs you. Your browser’s external push service delivers a generic alert.
       Work details stay private. Delivery can be late or missed. Sent alerts cannot reliably be recalled.</p>
     {blocked ? <p>{blocked}</p> : null}
     {settings?.status === "expired" ? <p>Enable alerts again to renew this subscription.</p> : null}
@@ -126,19 +132,25 @@ export function AlertLink({ connected }: { connected: boolean }) {
 
 function Target({ token }: { token: string }) {
   const workspace = useReceiverWorkspace();
-  const [target, setTarget] = useState<z.infer<typeof alertTarget>>();
+  const [target, setTarget] = useState<z.infer<typeof alertTarget> | "failed">();
   useEffect(() => {
     const controller = new AbortController();
     void ask("POST", ALERT_PATH, alertTarget, { action: "resolve", ref: token }, controller.signal, "optional")
-      .then(setTarget).catch(() => { if (!controller.signal.aborted) setTarget(null); });
+      .then(result => { if (!controller.signal.aborted) setTarget(result); })
+      .catch(() => { if (!controller.signal.aborted) setTarget("failed"); });
     return () => { controller.abort(); };
-  }, [token]);
-  const row = workspace?.actions?.find(row => row.id === target?.id && row.project === target.project && row.revision === target.revision);
-  const resolved = target?.state === "resolved" || (row && row.state !== "open");
+  }, [token, workspace]);
+  if (target === "failed") return <p role="status">Could not check this alert. Check your connection. Companion will retry.</p>;
+  const row = workspace?.actions?.find(row => row.id === target?.id && row.project === target.project);
+  const resolved = target?.state === "resolved" || (row && row.revision === target?.revision && row.state !== "open");
+  const current = target?.state === "open" && row && isCurrentMemberBlocker(row, workspace?.now ?? Infinity);
   return <section className="comp-card comp-pad mb-3 wrap-anywhere" role="status">
     {target === undefined ? "Checking this alert…" : resolved ? "This request has been resolved."
-      : !row || !isCurrentMemberBlocker(row, workspace?.now ?? Infinity) ? "This request is unavailable."
-      : <><h2>Blocked on you · {row.text}</h2><p>{row.request.reason}</p><p>Revision <bdi>{row.request.revision}</bdi></p>
+      : row?.request.actor !== "member" || !row.request.blocks ? "This request is unavailable."
+      : row.revision !== target?.revision ? "Checking this alert…"
+      : <><h2>{current ? "Blocked on you" : "Open at last report"} · {row.text}</h2>
+        {current ? null : <p>The source may be offline. This request is unconfirmed.</p>}
+        <p>{row.request.reason}</p><p>Revision <bdi>{row.request.revision}</bdi></p>
         <p>Respond in the {row.replyIn === "chat" ? "original chat" : "Dashboard inbox"} on <bdi>{row.source}</bdi>.</p></>}
   </section>;
 }

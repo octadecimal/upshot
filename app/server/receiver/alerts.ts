@@ -29,6 +29,10 @@ function identity(row: ActionCopy) {
   return createHash("sha256").update(JSON.stringify([row.project, row.id, row.request.kind, row.request.revision])).digest("hex");
 }
 
+function memberRequest(row: ActionCopy) {
+  return row.request.actor === "member" && row.request.blocks;
+}
+
 function expired(row: Device, now: number) {
   return !row.subscription || (row.subscription.expirationTime ?? Infinity) <= now;
 }
@@ -73,15 +77,32 @@ export class Alerts {
   }
 
   change(viewer: string, body: z.infer<typeof alertChange>) {
+    // Read grants outside the write transaction. The grant reader can itself read the pairing table.
+    const initial = body.action === "enable" ? this.#actions(viewer) : [];
     this.#db.write("alerts", sql => {
       const generation = randomUUID();
       switch (body.action) {
-        case "enable":
+        case "enable": {
           if ((body.subscription.expirationTime ?? Infinity) <= this.#now()) throw new Problem(409, "expired", "Subscription expired.");
+          const previous = device.optional().parse(sql.prepare("SELECT * FROM push_devices WHERE viewer=?").get(viewer));
+          // Re-pairing after an offline sign-out can return the very same browser endpoint.
+          const former = sql.prepare(`DELETE FROM push_devices WHERE viewer<>?
+            AND json_extract(subscription, '$.endpoint')=? RETURNING viewer`).get(viewer, body.subscription.endpoint);
+          if (former) sql.prepare("DELETE FROM push_deliveries WHERE viewer=? AND claimed=0").run(z.string().parse(former["viewer"]));
           sql.prepare(`INSERT INTO push_devices VALUES (?,?,?,NULL) ON CONFLICT(viewer)
             DO UPDATE SET generation=excluded.generation, subscription=excluded.subscription`)
             .run(viewer, generation, JSON.stringify(body.subscription));
+          if (!previous || expired(previous, this.#now()) || previous.subscription?.endpoint !== body.subscription.endpoint) {
+            sql.prepare("DELETE FROM push_deliveries WHERE viewer=? AND claimed=0").run(viewer);
+            // A baseline is consumed but never resolves as a notification (claimed=1).
+            const baseline = sql.prepare(`INSERT OR IGNORE INTO push_deliveries(viewer,action,ref,expires,claimed)
+              VALUES (?,?,?,?,2)`);
+            for (const row of initial) if (row.state === "open" && memberRequest(row) && row.expiresAt > this.#now()) {
+              baseline.run(viewer, identity(row), randomUUID(), row.askedAt + ACTION_MAX_AGE_MS);
+            }
+          }
           break;
+        }
         case "quiet":
           if (!sql.prepare("UPDATE push_devices SET quiet=?, generation=? WHERE viewer=? AND subscription IS NOT NULL")
             .run(body.quiet ? JSON.stringify(body.quiet) : null, generation, viewer).changes) {
@@ -101,8 +122,9 @@ export class Alerts {
       "SELECT action FROM push_deliveries WHERE viewer=? AND ref=? AND claimed=1 AND expires>?").get(viewer, ref, this.#now())));
     if (!held || !this.#ready() || !this.#viewers().includes(viewer)) return null;
     const row = this.#actions(viewer).find(row => identity(row) === held.action && row.expiresAt > this.#now());
-    if (!row || (row.state === "open" && !isCurrentMemberBlocker(row, this.#now()))) return null;
-    return { id: row.id, project: row.project, revision: row.revision, state: row.state === "open" ? "open" : "resolved" };
+    if (!row || !memberRequest(row)) return null;
+    const state = row.state !== "open" ? "resolved" : isCurrentMemberBlocker(row, this.#now()) ? "open" : "stale";
+    return { id: row.id, project: row.project, revision: row.revision, state };
   }
 
   #expire(row: Device) {
@@ -111,12 +133,14 @@ export class Alerts {
   }
 
   #pending(viewer: string, now: number) {
-    const current = new Map(this.#actions(viewer).filter(action => isCurrentMemberBlocker(action, now) && action.expiresAt > now)
+    const open = this.#actions(viewer).filter(row => memberRequest(row) && row.state === "open" && row.expiresAt > now);
+    const stale = new Set(open.filter(row => row.confirmedUntil <= now).map(identity));
+    const current = new Map(open.filter(action => isCurrentMemberBlocker(action, now))
       .map(action => [identity(action), action.askedAt + ACTION_MAX_AGE_MS]));
     const saved = this.#db.read(sql => delivery.array().parse(sql.prepare(`SELECT ref,action,claimed,retry FROM push_deliveries
       WHERE viewer=? AND (claimed=0 OR action IN (SELECT value FROM json_each(?)))`).all(viewer, JSON.stringify([...current.keys()]))));
     const pending = saved.filter(item => !item.claimed && current.has(item.action) && item.retry <= now);
-    const cancelled = saved.filter(item => !item.claimed && !current.has(item.action));
+    const cancelled = saved.filter(item => !item.claimed && !current.has(item.action) && !stale.has(item.action));
     for (const item of saved) current.delete(item.action);
     if (!current.size && !cancelled.length) return pending;
     this.#db.write("alerts", sql => {

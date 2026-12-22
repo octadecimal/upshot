@@ -350,9 +350,12 @@ reliably.
 Rules:
 
 - Only Enable alerts starts a subscription. Keep delivery off in demos.
+- Keep existing blockers in Needs you without sending alerts on opt-in.
+  A push endpoint belongs to one pairing at a time.
 - Send a generic alert with a random reference. Never include work
   details, log subscription secrets or follow push service redirects.
 - Claim each device’s delivery before dispatch. An edit or transfer alone
   never repeats an alert. Never retry an uncertain delivery.
 - Check quiet hours in the selected time zone. Recheck that the request
   still blocks this viewer after deferral. Opening an alert never answers it.
+  Label a stale but authorized request as open at last report.

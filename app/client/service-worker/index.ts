@@ -32,10 +32,14 @@ async function openAlert(ref: string) {
   const windows = await self.clients.matchAll({ type: "window" });
   const current = windows.find(client => new URL(client.url).pathname.startsWith("/companion"));
   if (current) {
-    const loaded = await current.navigate(url.href).catch(() => null);
-    if (loaded) return loaded.focus();
+    try {
+      await current.focus();
+      if (await current.navigate(url.href)) return;
+    } catch {
+      // The client may have closed or become unavailable during the tap.
+    }
   }
-  return self.clients.openWindow(url.href);
+  await self.clients.openWindow(url.href);
 }
 
 /**

@@ -820,13 +820,17 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
 
 - **Companion alerts.** The private receiver keeps its Web Push signing
   keys in its private database. Each paired browser can enable alerts
-  for itself. Its subscription endpoint and keys stay there until
-  disabled, expired or removed with the pairing. Optional quiet hours
+  for itself. Signing out asks the browser to unsubscribe even when
+  the receiver is offline. The receiver keeps the endpoint and keys
+  until disabled, expired, removed with the pairing or replaced by a
+  new pairing for that endpoint. Optional quiet hours
   include the selected time zone. To prevent repeat delivery across
   restarts, the receiver keeps a digest of the action and requested
   revision, a random reference and delivery state for up to 30 days
   from the request, pruned on the next online refresh. Removing the
-  pairing deletes its settings and delivery records.
+  pairing deletes its settings and delivery records. This includes
+  records for requests already open when alerts were enabled, which
+  stay in Needs you without triggering a notification.
 
 ## What reaches a network
 

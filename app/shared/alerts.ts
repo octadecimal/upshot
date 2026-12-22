@@ -33,5 +33,5 @@ export const alertSettings = z.strictObject({
 });
 export type AlertSettings = z.infer<typeof alertSettings>;
 export const alertTarget = z.strictObject({
-  id: z.uuid(), project: hashSchema, revision: z.int(), state: z.enum(["open", "resolved"]),
+  id: z.uuid(), project: hashSchema, revision: z.int(), state: z.enum(["open", "stale", "resolved"]),
 }).nullable();
