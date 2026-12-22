@@ -311,15 +311,28 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await phone.goto(running);
         await expect(phone.getByRole("heading", { name: "Activity coverage is partial" })).toBeVisible();
         await expect(phone.getByLabel(/\d running/)).toHaveCount(0);
+        await expect(phone.getByRole("list", { name: "Activity coverage by project and computer" }))
+          .toContainText(/Atlas.*Desktop.*Report expired/i);
+        await expect(phone.getByRole("list", { name: "Running tasks" })).toContainText("Laptop");
+        expect(await phone.evaluate<number>("document.documentElement.scrollWidth")).toBeLessThanOrEqual(390);
+        await desktopPage.goto(receiverOrigin + "/running?project=" + atlas);
+        await expect(desktopPage.getByRole("main")).toContainText(/Desktop.*report expired/i);
+        await expect(desktopPage.getByRole("main").getByText("survey/Aa", { exact: true })).toHaveCount(1);
         await laptop.stop();
         wall += minute + 5000;
         await phone.reload();
         await expect(phone.getByRole("heading", { name: unknown })).toBeVisible({ timeout: 12_000 });
         await Promise.all([desktopPage, phone].map(async page => {
           await page.goto(receiverOrigin + "/companion/plans?project=" + missing);
-          await expect(page.getByRole("heading", { name: "Plan summaries are not shared" })).toBeVisible();
-          await expect(page.getByText("Plan summary unavailable", { exact: true })).toHaveCount(0);
+          await expect(page.getByRole("heading", { name: "Unresolved", exact: true })).toBeVisible();
+          await expect(page.getByText("Plan summary unavailable", { exact: true })).toBeVisible();
+          await expect(page.getByRole("heading", { name: "Plan summaries are not shared" })).toHaveCount(0);
         }));
+        const settings = (await receiver.status()).projects.find(row => row.id === missing);
+        assert.ok(settings?.summarySource);
+        await receiver.command({ action: "summary-revoke", project: missing, previous: settings.summarySource.generation });
+        await expect(phone.getByRole("heading", { name: "Plan summaries are not shared" })).toBeVisible();
+        await expect(phone.getByText("Plan summary unavailable", { exact: true })).toHaveCount(0);
         for (const [page, token] of [[phone, trusted.token], [laptopPage, other.token]] as const) {
           expect(await readWorkspace(page, token)).toMatchObject({ snapshots: [],
             availability: { plans: "off", questions: "off", quota: "off" } });
@@ -388,7 +401,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await desktopPage.getByRole("main").locator('[data-slice="survey/1"]').click();
         await expect(desktopPage.getByRole("complementary", { name: "Slice details" })).toContainText("survey/1");
         await laptopPage.goto(receiverOrigin + plansPath);
-        await expect(laptopPage.getByRole("heading", { name: "No shared plans" })).toBeVisible();
+        await expect(laptopPage.getByRole("heading", { name: "Plans unavailable" })).toBeVisible();
         // Both projects publish the same plan and slice keys. Match the bookmark by project ID.
         await laptop.sender.pollSummaries();
         await laptopPage.goto(receiverOrigin + "/board?project=" + lab);

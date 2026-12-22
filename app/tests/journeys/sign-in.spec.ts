@@ -34,8 +34,9 @@ test("a link signs one browser in, once, and leaves the address @smoke", async (
 });
 
 const ANSWERS = {
-  "a page of its own": { type: "text/html", body: "<!doctype html><title>Other</title>" },
-  "a made-up proof": { type: "application/json", body: JSON.stringify({ run: randomUUID(), signature: "b".repeat(86), error: { code: "signed-out", message: "" } }) },
+  "a page of its own": { title: "Server identity could not be verified", type: "text/html", body: "<!doctype html><title>Other</title>" },
+  "a short proof": { title: "Server identity could not be verified", type: "application/json", body: JSON.stringify({ run: randomUUID(), signature: "AAAA" }) },
+  "a made-up proof": { title: "This is a different server", type: "application/json", body: JSON.stringify({ run: randomUUID(), signature: "b".repeat(86), error: { code: "signed-out", message: "" } }) },
 };
 for (const [label, answer] of Object.entries(ANSWERS)) {
   test(`a program that takes the port and answers with ${label} gets no token and no text`, async ({ installation, app }) => {
@@ -45,11 +46,11 @@ for (const [label, answer] of Object.entries(ANSWERS)) {
     await installation.next("stop");
     const stranger = await startStranger(Number(port), answer);
 
-    await expect(heading(app, "This is a different server")).toBeVisible({ timeout: 15_000 });
+    await expect(heading(app, answer.title)).toBeVisible({ timeout: 15_000 });
     const before = stranger.received.length;
     await app.getByRole("button", { name: "Try again" }).click();
     await expect.poll(() => stranger.received.length).toBeGreaterThan(before);
-    await expect(heading(app, "This is a different server")).toBeVisible();
+    await expect(heading(app, answer.title)).toBeVisible();
 
     for (const request of stranger.received) {
       expect(request).toMatch(/^POST \/api\/proof\n/);
@@ -61,6 +62,24 @@ for (const [label, answer] of Object.entries(ANSWERS)) {
     await stranger.close();
   });
 }
+
+test("an interrupted proof reconnects with the same sign-in", async ({ app }) => {
+  const secret = await token(app);
+  const authenticated: string[] = [];
+  app.on("request", request => {
+    if (request.headers()["authorization"]) authenticated.push(request.url());
+  });
+  await app.route("**/api/proof", route => route.abort("connectionreset"));
+  await app.reload();
+  await expect(app.getByRole("status").filter({ hasText: "Can't reach the dashboard's server." })).toBeVisible();
+  await expect(heading(app, "This is a different server")).toHaveCount(0);
+  expect(authenticated).toEqual([]);
+  expect(await token(app)).toBe(secret);
+  await app.unroute("**/api/proof");
+  await expect(connection(app)).toHaveText(/Live/);
+  expect(authenticated.some(url => url.endsWith("/api/events"))).toBe(true);
+  expect(await token(app)).toBe(secret);
+});
 
 test("a stopped server is named, and a token from before a restart is refused while drafts stay", async ({ installation, app }) => {
   const [address, secret] = [`${new URL(app.url()).origin}/`, await token(app)];

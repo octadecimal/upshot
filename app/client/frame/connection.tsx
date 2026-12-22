@@ -15,6 +15,7 @@ const NAMES: Readonly<Record<Connection, { name: string; wide?: string; more?: s
   connecting: { name: "Connecting" },
   reconnecting: { name: "Reconnecting" },
   unreachable: { name: "Offline", wide: "Paused", more: "no answer" },
+  unverified: { name: "Identity unverified" },
   "different-server": { name: "Different server" },
   "sign-in-needed": { name: "Signed out" },
   "signed-out": { name: "Signed out" },
@@ -129,6 +130,7 @@ function State({ connection }: { connection: Connection }): ReactNode {
     case "unreachable": return <Unreachable />;
     case "connecting":
     case "reconnecting":
+    case "unverified":
     case "different-server":
     case "sign-in-needed":
     case "signed-out":

@@ -117,7 +117,9 @@ function SharedPlanPicker() {
   const owner = project ?? of;
   const summary = useReceiverSummaries().find(row => row.project.id === owner);
   const plans = summary?.plans ?? [];
-  if (plans.length === 0) return <span className="truncate px-1.5 text-dim">{owner === null ? "No project chosen" : "No shared plans"}</span>;
+  if (plans.length === 0) return <span className="truncate px-1.5 text-dim">
+    {owner === null ? "No project chosen" : summary?.status === "off" || summary?.status === "available" ? "No shared plans" : "Plans unavailable"}
+  </span>;
   const to = path === "/slice" || path === "/plans" ? "/plan" : path ?? "/plan";
   const selected = plans.find(row => row.key === plan);
   const progress = selected === undefined

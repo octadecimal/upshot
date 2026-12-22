@@ -119,7 +119,8 @@ function ProjectChart({ section, plans, label, plan, copies, statuses, selected,
             }[state]}</span>)}
           {visibleCopies.map(({ scope, records }) => {
             const { earliest, missing, rejected, omittedGroups, omittedEvents } = records.coverage;
-            const stale = scope.refresh === "stale" || project.sharing?.sources.some(row => row.name === scope.source && row.status === "no report");
+            const stale = scope.refresh === "stale" || project.sharing?.sources.some(row => row.name === scope.source
+              && (row.status === "no report" || row.status === "report expired"));
             const limited = missing + rejected + omittedGroups + omittedEvents > 0;
             if (!stale && !limited) return null;
             return <span key={scope.scope}><bdi>{scope.source}</bdi>

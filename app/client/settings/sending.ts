@@ -39,6 +39,7 @@ export function failureText(error: unknown): string {
     case "refused": return error.message;
     case "unreachable": return "Your PC did not answer, so this may or may not have arrived. What you entered is still here.";
     case "unreadable": return "The answer is in a form that this page does not know. Reload the page to see what is saved.";
+    case "unverified":
     case "different-server":
     case "sign-in-needed":
     case "signed-out": return "This was not sent. What you entered is still here.";
