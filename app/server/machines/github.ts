@@ -145,7 +145,8 @@ export class GitHub {
       };
       const first = await head();
       if (!first) return "closed";
-      if (!live()) return "changed";
+      signal.throwIfAborted();
+      if (!live()) return "unavailable";
       seenHead?.(first);
       const jobs = new Map<string, Job>();
       let incomplete = false;
@@ -191,7 +192,9 @@ export class GitHub {
       }
       const last = await head();
       if (!last) return "closed";
-      if (last !== first || signal.aborted || !live()) return "changed";
+      signal.throwIfAborted();
+      if (!live()) return "unavailable";
+      if (last !== first) return "changed";
       return observation.parse({ head: last, readAt: this.#now(), jobs: [...jobs.values()].slice(0, 500),
         incomplete: incomplete || jobs.size > 500 });
     } catch (error) { return error instanceof Denied ? "denied" : "unavailable"; }
