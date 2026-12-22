@@ -123,49 +123,20 @@ Slice 7 supplies confirmed action transitions.
 
 ### Slice 1: Restore the compact header and Timeline
 
-- **Status:** in progress
+- **Status:** merged in #362
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
+Both hosts use the compact header and the existing interactive Timeline with
+the approved phase colors. Running shows verified subagents as a subset when
+that evidence is available. The Plan tab opens a selected slice in its own
+project and plan. [Comparison captures and verification](https://github.com/octadecimal/upshot/pull/362)
 
-Mockup: [Approved tl-redesign R2](mockups/dashboard-restore/1.html)
+Rules:
 
-**Outcome** Both Dashboard hosts show the same compact controls and
-interactive Timeline under Decisions 1 and 3.
-
-**Changes for members** See running work, attention counts and provider
-capacity at a glance on the private host. Open each for details.
-
-In `app/client/shell` and `app/client/timeline`, adapt the existing components.
-
-- Fit brand and version, project and plan with progress, Plan, List, Board,
-  Graph, Timeline, Needs you, Running, capacity meters, connection, Insights
-  and Settings with Retriever in one desktop row. Use compact labels and
-  popovers with direct routes. Show permitted counts, freshness, partial
-  coverage, stale readings and missing data distinctly. Keep local defaults,
-  receiver root `/plans`, aliases and role restrictions.
-- Show verified running subagents as a subset beside the Running count
-  and in its panel and page under Decision 7. Keep the single row.
-- From All plans, resolve a selected slice to its exact owning project
-  and plan on the Plan tab. Respect `of`, explicit scope and any valid
-  local worktree. Use the local file name or receiver key expected by that
-  reader. Ask for a choice if ambiguous. Preserve the prior view for Back.
-- Match R2's toolbar, legend, aligned axis and grid, concurrency, progress,
-  nested rows, folded duplicate tasks, preview lanes and 332px inspector.
-  Preserve phase colors, wait hatching, live caps, milestones and gaps
-  wherever evidenced. Keep source filters, merged toggle, grouping, color,
-  time zones, pan, drag zoom, Live and inspector close, hide and overview.
-  Omit the study controls and pin.
-- Keep verified Running and Now consistent. Preserve the receiver's 6h
-  default and 72h history, local All, retries, waits, disconnection and
-  expiry behavior. Keep history-only selections in memory.
-
-**Verify** Compare the study state and actual recorded plus live demo at
-the comparison sizes. Exercise every control, popover, deep link, Back,
-reconnect and permission loss. Repeat the local `sync/3` journey and check
-that Plan opens at the slice and Back restores Graph with All plans and
-the same selection. Test unavailable, limited and expired data.
-Verify an offline or stale source cannot inflate live counts.
+- Show shared activity and plan counts only from permitted evidence.
+  Qualify cached, incomplete and unavailable coverage.
+- Resolve the selected slice to its exact owner and the reader's plan key.
+  Keep the previous view and selection available through Back.
 
 ### Slice 2: Share a bounded plan snapshot with approved Dashboard viewers
 
