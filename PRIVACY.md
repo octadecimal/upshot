@@ -626,8 +626,9 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   off for an approved project under Settings → Machines on the source PC.
   The PC stops publishing immediately. The receiver discards the
   copy when it learns of an opt-out, withdrawal or lost project binding.
-  The source reads that project's local observation runs, including retained
-  attempts, enabled hook turns and explicit coordinator events. It gets titles
+  The source checks local run-file metadata to prioritize recent writes within
+  its reading limit. It shares eligible retained attempts, enabled hook turns
+  and explicit coordinator events from the bound project. It gets titles
   from the local plan index. With automatic T3 sync enabled, the source keeps
   a bounded series of verified sample times in memory while history is shared.
   The series preserves gaps and is cleared on restart, disable or revocation.

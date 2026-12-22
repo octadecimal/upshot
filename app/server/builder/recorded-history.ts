@@ -73,6 +73,14 @@ interface Candidate {
   before: number;
 }
 
+function withinAttempt(candidate: Candidate, at: number): boolean {
+  return at >= candidate.record.firstObservedAt && at <= candidate.before;
+}
+
+function checkoutOf(record: ObservedAttempt, project: string): string {
+  return record.worktreeKey ?? project;
+}
+
 /** Construct the feed from project-local records and verified sample spans only. */
 export async function readLocalHistory({ store, project, key, now, titles, samples, signal }: Source) {
   const input = await readHistoryRuns(store, project, now, signal);
@@ -95,12 +103,12 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
   const seen = new Map<string, HistoryEvidence>();
   function add(row: HistoryEvidence) {
     if (!row.events.length) return;
+    row.events = [...new Map(row.events.map(event => [JSON.stringify(event), event])).values()];
     if (row.events.length > 1024) {
       omittedGroups++;
       omittedEvents += row.events.length;
       return;
     }
-    row.events = [...new Map(row.events.map(event => [JSON.stringify(event), event])).values()];
     if (!historyEvidence.safeParse(row).success) { rejected++; return; }
     const prior = seen.get(row.attempt);
     if (prior) {
@@ -125,21 +133,27 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
 
   const candidates = new Map<string, Candidate[]>();
   const records: HistoryEvidence[] = [];
+  const nativeTurns = new Map<string, HistoryEvidence>();
   for (const run of input.runs.toSorted((a, b) => a.runId.localeCompare(b.runId))) {
     const runKey = activityKey(key, "coordinator-run", run.runId);
     for (const record of run.assignments) {
       const { kind, source, id, attemptId, sessionKey, t3AttemptId, executionEnvironment, sliceRef, planKey } = record;
-      if (kind === "session" && (!sessionKey || (source !== "t3" && (!source || !hooks.has(source))))) continue;
+      if (kind === "session" && (source === "t3" ? !sessionKey : !source || !hooks.has(source))) continue;
       const reset = sliceRef === undefined ? undefined : resets.get(sliceRef)?.find(at => at >= record.firstObservedAt);
       const before = Math.min(reset ?? Infinity, endState(record.state) ? record.endedAt ?? record.observedAt : Infinity);
       const execution = kind === "session" ? "reporter" : executionEnvironment === undefined ? "unknown" : activityKey(key, "environment", executionEnvironment);
-      const attempt = source === "t3" ? activityKey(key, "t3-attempt", attemptId)
-        : kind === "session" && sessionKey ? activityKey(key, "history-session", sessionKey, attemptId, execution)
-          : activityKey(key, "assignment", run.runId, id, attemptId);
+      // Native turns use the exact assignment identity that the live report emits.
+      const attempt = source === "t3" ? activityKey(key, "t3-attempt", attemptId) : activityKey(key, "assignment", run.runId, id, attemptId);
       const role = kind === "session" ? "session" : kind === "plan" ? "planning" : kind === "review" ? "review" : "implementation";
       if (record.observedAt > cutoff && ((record.startedAt ?? 0) > record.observedAt || (record.endedAt ?? 0) > record.observedAt ||
         (record.endedAt ?? Infinity) < (record.startedAt ?? 0))) rejected++;
       const row = { ...reference(planKey, sliceRef), attempt, run: runKey, role, execution, events: assignmentEvents(record, before, cutoff) } satisfies HistoryEvidence;
+      if (kind === "session" && source !== "t3" && sessionKey) {
+        const identity = JSON.stringify([source, sessionKey, id, attemptId, checkoutOf(record, project)]);
+        const prior = nativeTurns.get(identity);
+        if (prior) { prior.events.push(...row.events); continue; }
+        nativeTurns.set(identity, row);
+      }
       records.push(row);
       const binding = kind === "session" && source === "t3" ? attemptId : t3AttemptId;
       if (binding && before > cutoff) {
@@ -153,12 +167,39 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
 
   const sampled = Map.groupBy(samples?.samples ?? [], row => row.sample.attemptId);
   const joinedSessions = new Set<HistoryEvidence>();
+  for (const group of candidates.values()) {
+    const sessions = group.filter(candidate => candidate.record.source === "t3");
+    const [session] = sessions;
+    if (!session || sessions.length > 1) continue;
+    const checkout = checkoutOf(session.record, project);
+    const owners = group.filter(owner => owner.record.kind !== "session" && owner.record.sessionKey === session.record.sessionKey
+      && checkoutOf(owner.record, project) === checkout);
+    const [owner] = owners;
+    if (!owner || owners.length > 1) continue;
+    const environments = new Set(sampled.get(session.record.attemptId)?.filter(({ sample }) => !sample.crossEnvironmentParent
+      && sample.sessionKey === session.record.sessionKey && sample.checkout === checkout)
+      .flatMap(({ sample }) => sample.executionEnvironment ?? []));
+    if (environments.size > 1 || (environments.size > 0 && owner.record.executionEnvironment !== undefined
+      && !environments.has(owner.record.executionEnvironment))) continue;
+    const events = session.row.events.filter(event => withinAttempt(owner, event[1])
+      && (event[0] !== "sample" || withinAttempt(owner, event[2])));
+    if (!events.length) continue;
+    joinedSessions.add(session.row);
+    if (events.length < session.row.events.length) missing++;
+    const hasStart = owner.row.events.some(event => event[0] === "start");
+    const hasEnd = owner.row.events.some(event => event[0] === "end");
+    owner.row.events.push(...events.filter(event => !(event[0] === "start" && hasStart) && !(event[0] === "end" && hasEnd)));
+  }
   for (const { sample, spans } of samples?.samples ?? []) {
     const { attemptId, sessionKey, checkout, executionEnvironment, crossEnvironmentParent } = sample;
     const execution = executionEnvironment === undefined ? "reporter" : activityKey(key, "environment", executionEnvironment);
     const possible = candidates.get(attemptId) ?? [];
-    const matches = possible.filter(({ record }) => record.kind === "session" ? !crossEnvironmentParent && record.sessionKey === sessionKey &&
-      (record.worktreeKey ?? project) === checkout : record.executionEnvironment === undefined || record.executionEnvironment === executionEnvironment);
+    const matches = possible.filter(({ record }) => {
+      const checkoutMatches = (record.worktreeKey === undefined && record.sessionKey === undefined) || checkoutOf(record, project) === checkout;
+      if (!checkoutMatches || (record.sessionKey !== undefined && record.sessionKey !== sessionKey)) return false;
+      return record.kind === "session" ? !crossEnvironmentParent
+        : record.executionEnvironment === undefined || record.executionEnvironment === executionEnvironment;
+    });
     const owned = matches.filter(({ record }) => record.kind !== "session");
     const eligible = owned.length ? owned : matches;
     if (eligible.length > 1 || (crossEnvironmentParent && !owned.length)) { missing++; continue; }
@@ -167,7 +208,7 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
       const executions = new Set(sampled.get(attemptId)?.map(row => row.sample.executionEnvironment));
       if (!match.record.executionEnvironment && executions.size > 1) { missing++; continue; }
       const before = match.row.events.length;
-      const within = (at: number) => at >= match.record.firstObservedAt && at <= match.before;
+      const within = (at: number) => withinAttempt(match, at);
       for (const [, first, last, state] of spans) {
         if (within(first) && within(last)) match.row.events.push(["sample", first, last, state]);
         else {
@@ -176,17 +217,7 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
           missing++;
         }
       }
-      if (before < match.row.events.length) {
-        if (match.row.execution === "unknown") match.row.execution = execution;
-        // A published T3 session can overlap its bound assignment after publication or restart.
-        for (const session of matches.filter(candidate => candidate.record.source === "t3" && candidate !== match)) {
-          if (joinedSessions.has(session.row)) continue;
-          joinedSessions.add(session.row);
-          const events = session.row.events.filter(event => within(event[1]) && (event[0] !== "sample" || within(event[2])));
-          match.row.events.push(...events);
-          if (events.length !== session.row.events.length) missing++;
-        }
-      }
+      if (before < match.row.events.length && match.row.execution === "unknown") match.row.execution = execution;
     } else if (!possible.length) {
       const attempt = activityKey(key, "t3-attempt", attemptId);
       add({ attempt, run: attempt, plan: null, slice: null, role: "session", execution, events: [...spans] });

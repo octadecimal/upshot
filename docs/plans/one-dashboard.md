@@ -295,7 +295,12 @@ T3 sample times in memory while sharing is enabled.
 Rules:
 
 - Read only the bound local project's validated observation runs and plan
-  titles. Keep exact retry identities, run ownership and reset boundaries.
+  titles. Prioritize recent run writes within the input budget and determine
+  retention from the recorded clocks. Keep exact retry identities, run
+  ownership and reset boundaries.
+- Join stored T3 evidence to a unique assignment with the same verified
+  run, session and checkout even without volatile samples. Native turns use
+  the same run, task and attempt identity as live activity.
 - Separate sampled spans at gaps. Keep original verified clocks and disclose
   missing, rejected and omitted evidence. Discard volatile samples when the
   grant or collector is disabled or the source restarts.

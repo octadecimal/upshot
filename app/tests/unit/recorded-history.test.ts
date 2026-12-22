@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -85,6 +85,28 @@ test("samples preserve gaps, do not manufacture starts or ends, and disclose evi
   assert.equal(series.read(now + HISTORY_AGE).omittedGroups, 0);
 });
 
+test("recent evidence gets read ahead of old runs and artifacts that exceed the read budget", async () => {
+  const f = fixture();
+  const old = now - 240 * hour;
+  const row: ObservedAttempt = { id: "work", attemptId: "attempt", state: "started", firstObservedAt: old,
+    startedAt: old, observedAt: old };
+  for (let i = 0; i < 1030; i++) {
+    const prefix = hash(i, 8);
+    const name = `${prefix}-0000-4000-8000-000000000000`;
+    const file = join(f.directory, `${name}.json`);
+    writeFileSync(file, JSON.stringify({ version: 1, projectId: project, runId: name, observedAt: old,
+      assignments: [row], ignored: " ".repeat(4300) }), { mode: 0o600 });
+    utimesSync(file, old / 1000, old / 1000);
+    writeFileSync(join(f.directory, `${name}.lock`), "");
+  }
+  const recent = "ffffffff-0000-4000-8000-000000000000";
+  f.save([{ ...row, startedAt: now - 10, observedAt: now - 1, firstObservedAt: now - 20 }], [], recent);
+  const result = await f.read();
+  assert.deepEqual(result.evidence.map(one => one.attempt), [activityKey(key, "assignment", recent, row.id, row.attemptId)]);
+  assert.ok(result.missing > 0);
+  assert.equal(result.rejected, 0);
+});
+
 test("an exact T3 binding keeps coordinator identity and honors reset and execution boundaries", async () => {
   const f = fixture();
   const at = now - 10_000;
@@ -107,16 +129,47 @@ test("an exact T3 binding keeps coordinator identity and honors reset and execut
   assert.ok(result.missing > 0);
 });
 
+test("stored T3 evidence joins only exact eligible assignments without volatile samples", async () => {
+  const f = fixture();
+  const at = now - 1000;
+  const given = sample(11, at);
+  const owner: ObservedAttempt = { id: "work", attemptId: "recorded", state: "started", t3AttemptId: given.attemptId,
+    sessionKey: given.sessionKey, firstObservedAt: at - 50, observedAt: at - 20, executionEnvironment: "desktop", sliceRef: "survey/Aa" };
+  const t3: ObservedAttempt = { id: "t3-" + given.sessionKey.slice(0, 16), attemptId: given.attemptId, kind: "session", source: "t3",
+    sessionKey: given.sessionKey, firstObservedAt: at - 45, startedAt: at - 30, observedAt: at, state: "started" };
+  const ambiguous = sample(15, at);
+  const keepSeparate = [
+    { ...sample(12, at), owner: { sessionKey: hash(99) } },
+    { ...sample(13, at), owner: { worktreeKey: hash(98) } },
+    { ...sample(14, at), owner: { sliceRef: "survey/Bb" } },
+    { ...ambiguous, owner: { executionEnvironment: "laptop" } },
+  ];
+  const run = f.save([owner, ...keepSeparate.map((item, i) => ({ ...owner, ...item.owner, sessionKey: item.owner.sessionKey ?? item.sessionKey,
+    t3AttemptId: item.attemptId, attemptId: `independent-${String(i)}` }))],
+  [{ sliceRef: "survey/Bb", state: "reset", at: at - 40 }]);
+  f.save([{ ...owner, attemptId: "ambiguous", t3AttemptId: ambiguous.attemptId, sessionKey: ambiguous.sessionKey }]);
+  f.save([t3, ...keepSeparate.map(item => ({ ...t3, id: `t3-${item.sessionKey.slice(-16)}`, attemptId: item.attemptId, sessionKey: item.sessionKey }))]);
+  const result = await f.read();
+  const joined = result.evidence.find(one => one.attempt === activityKey(key, "assignment", run, "work", "recorded"));
+  assert.ok(joined);
+  assert.deepEqual(joined.events, [["sample", at - 20, at - 20, "started"], ["start", at - 30], ["sample", at, at, "started"]]);
+  assert.equal(joined.execution, activityKey(key, "environment", "desktop"));
+  assert.equal(result.evidence.some(one => one.attempt === activityKey(key, "t3-attempt", given.attemptId)), false);
+  for (const item of keepSeparate) assert.ok(result.evidence.some(one => one.attempt === activityKey(key, "t3-attempt", item.attemptId)));
+});
+
 test("enabled hook turns deduplicate without joining retries, and an unsafe directory fails closed", async () => {
   const f = fixture();
   writeFileSync(join(f.store, "hooks.json"), JSON.stringify({ version: 1, codexActivity: true }), { mode: 0o600 });
   const turn: ObservedAttempt = { id: "hook", attemptId: "turn-1", kind: "session", source: "codex-hook", sessionKey: hash(54),
     state: "completed", firstObservedAt: now - 20, observedAt: now - 3, startedAt: now - 20, endedAt: now - 3 };
-  f.save([turn, { ...turn, attemptId: "turn-2", source: "claude-hook" }]);
-  f.save([turn, { ...turn, attemptId: "turn-3" }]);
+  const run = f.save([turn, { ...turn, attemptId: "turn-2", source: "claude-hook" }], [], "00000000-0000-4000-8000-000000000001");
+  f.save([turn, { ...turn, attemptId: "turn-3" }], [], "00000000-0000-4000-8000-000000000002");
   const first = await f.read();
   assert.equal(first.evidence.length, 2);
   assert.ok(first.evidence.every(one => one.role === "session" && one.execution === "reporter"));
+  assert.ok(first.evidence.some(one => one.attempt === activityKey(key, "assignment", run, turn.id, turn.attemptId)),
+    "native Timeline history and live activity share the exact run/task/attempt key");
   renameSync(f.directory, `${f.directory}-old`);
   assert.deepEqual((await f.read()).evidence, []);
   writeFileSync(f.directory, "private path in an unusable source");
