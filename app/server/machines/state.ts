@@ -5,6 +5,7 @@ import { z } from "zod";
 import { machineMode } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { randomTextSchema } from "../../shared/sign-in.ts";
+import { DEFAULT_HISTORY_PERMISSION, historyPermission } from "../../shared/timeline-history.ts";
 import { hashSchema } from "../../shared/values.ts";
 import { openDatabase } from "../database/index.ts";
 import { Identity } from "../identity/index.ts";
@@ -27,6 +28,7 @@ const grant = z.strictObject({
   id: z.uuid(), peer: publicKey, sender: selection, receiver: selection.nullable(),
   approval: z.uuid().nullable(), consentVersion: z.literal(REPORT_CONSENT).optional(),
   summaryPermission: summaryPermission.optional(),
+  historyPermission: historyPermission.optional(),
   summaryWithdrawalAcknowledged: z.literal(true).optional(),
   revoked: z.boolean(), notify: z.boolean(), acknowledge: z.boolean().optional(),
 });
@@ -189,6 +191,18 @@ export class MachineStore {
       if ((permission?.enabled ?? false) === enabled && (!enabled || permission?.consentVersion === SUMMARY_CONSENT)) return;
       grant.summaryPermission = { enabled, consentVersion: SUMMARY_CONSENT, revision: (permission?.revision ?? 0) + 1 };
       delete grant.summaryWithdrawalAcknowledged;
+    });
+  }
+
+  setHistory(id: string, enabled: boolean, expected: string): void {
+    this.change(state => {
+      requireRevision(state, expected);
+      const grant = state.grants.find(one => one.id === id && !one.revoked && one.approval && one.consentVersion === REPORT_CONSENT);
+      if (!grant || !state.peers.some(peer => peer.key === grant.peer && !peer.revoked && peer.role === "send")) {
+        throw new Error("Choose an approved grant on the source PC.");
+      }
+      const previous = grant.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
+      if (previous.enabled !== enabled) grant.historyPermission = { revision: previous.revision + 1, enabled };
     });
   }
 

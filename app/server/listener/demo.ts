@@ -1,11 +1,12 @@
 import type { FastifyInstance } from "fastify";
 
-import { receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
+import { receiverDemoHistory, receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
 import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import { TICKET_NAME } from "../../shared/sign-in.ts";
+import { HISTORY_PATH, historySelection } from "../../shared/timeline-history.ts";
 import { openEvents } from "../events/index.ts";
 import { addRoutes, type AreaContext, noBody, Problem, route } from "../http/index.ts";
-import type { PcSessions } from "../sessions/index.ts";
+import type { PcSessions, Session } from "../sessions/index.ts";
 
 const LOSS_DELAY = 3_000;
 
@@ -20,12 +21,16 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
   server.get("/demo", { config: { access: "page" } }, async (_request, reply) =>
     reply.redirect(`/#${TICKET_NAME}=${context.sessions.createTicket()}`));
   server.addHook("preHandler", (request, _reply, done) => {
-    if (offline && (request.routeOptions.url === WORKSPACE_PATH || request.routeOptions.url === "/api/events")) {
+    if (offline && (request.routeOptions.url === WORKSPACE_PATH || request.routeOptions.url === HISTORY_PATH || request.routeOptions.url === "/api/events")) {
       done(new Problem(503, "receiver-unreachable", "The demo receiver is unreachable."));
     } else {
       done();
     }
   });
+  function checkedHistory(session: Session) {
+    if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
+    return receiverDemoHistory(scenario, context.data.now());
+  }
   addRoutes(server, [...events.routes, route({
     method: "GET", path: WORKSPACE_PATH, body: noBody,
     handle: ({ session }) => {
@@ -37,6 +42,18 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
         }, LOSS_DELAY).unref();
       }
       return receiverDemoWorkspace(scenario, context.data.now());
+    },
+  }), route({
+    method: "GET", path: HISTORY_PATH, body: noBody,
+    handle: ({ session }) => {
+      const copy = checkedHistory(session);
+      return { now: context.data.now(), scopes: copy ? [copy.scope] : [] };
+    },
+  }), route({
+    method: "POST", path: HISTORY_PATH, body: historySelection,
+    handle: ({ session, body }) => {
+      const copy = checkedHistory(session);
+      return copy?.scope.scope === body.scope && copy.scope.revision === body.revision ? copy : null;
     },
   })]);
 }

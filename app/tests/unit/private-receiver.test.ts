@@ -14,11 +14,12 @@ import { Inbox } from "../../server/inbox/index.ts";
 import { readRecord, RECEIVER_FILE, writeRecord } from "../../server/instance/index.ts";
 import { startServer } from "../../server/listener/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
-import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, Sender, SnapshotApprovals, SummaryEndpointUnavailable, type SnapshotApproval, type Transport } from "../../server/machines/index.ts";
-import { accept } from "../../server/machines/channel.ts";
+import { MachineStore, originFingerprint, paths, peerId, REPORT_CONSENT, revisionOf, Sender, SnapshotApprovals, SummaryEndpointUnavailable, type SnapshotApproval, type Transport } from "../../server/machines/index.ts";
+import { accept, begin, type Channel } from "../../server/machines/channel.ts";
+import { historyBinding } from "../../server/machines/history.ts";
 import { quotaWindows, SnapshotFeeds } from "../../server/machines/snapshot-feeds.ts";
 import { readSummary } from "../../server/machines/summary-source.ts";
-import { opening } from "../../server/machines/wire.ts";
+import { envelope as machineEnvelope, opening, response as machineResponse } from "../../server/machines/wire.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { ReaderStore } from "../../server/quota/index.ts";
 import { accessStatus, deviceSocket, receiverResult, receiverStatus, startReceiver } from "../../server/receiver/index.ts";
@@ -30,6 +31,7 @@ import { type SnapshotPublication, WORKSPACE_PATH, workspaceView } from "../../s
 import { signInSchema } from "../../shared/sign-in.ts";
 import { type Section, streamEventSchema } from "../../shared/sections.ts";
 import { receiverConsentPath, SNAPSHOT_DISCLOSURE, type SnapshotOwnerAction, snapshotOwnerSettings } from "../../shared/snapshot-consent.ts";
+import { HISTORY_PATH, HISTORY_SETTINGS_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { build, newHome } from "./fixtures.ts";
 
 const host = "receiver.example.ts.net:8443";
@@ -190,6 +192,8 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal(site.admin.hasRoute({ method: "POST", url: "/api/command/ticket" }), false);
   assert.equal(site.admin.hasRoute({ method: "GET", url: machineSettingsPath }), false);
   assert.equal(site.device.hasRoute({ method: "GET", url: machineSettingsPath }), false);
+  assert.equal(site.device.hasRoute({ method: "POST", url: HISTORY_SETTINGS_PATH }), false);
+  assert.equal(site.admin.hasRoute({ method: "GET", url: HISTORY_PATH }), false);
   assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: { ...controls, "x-forwarded-for": "127.0.0.1" } })).statusCode, 403);
   assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: localHeaders })).statusCode, 401);
   backend = "NeedsLogin";
@@ -424,6 +428,67 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.deepEqual((await active()).count, { coverage: "complete", verified: 2 });
   const [desktopGrant, laptopGrant] = grants;
   assert.ok(desktopGrant && laptopGrant);
+  const historyHeaders = { ...headers, authorization: "Bearer " + desktopToken };
+  const getHistory = async () => {
+    const response = await site.device.inject({ url: HISTORY_PATH, headers: historyHeaders });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["cache-control"], "no-store");
+    assert.doesNotMatch(response.body, /Synthetic retry/);
+    return historyIndex.parse(response.json());
+  };
+  const openHistory = async ({ scope, revision }: { scope: string; revision: string }) => {
+    const response = await site.device.inject({ method: "POST", url: HISTORY_PATH, headers: historyHeaders, payload: { scope, revision } });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["cache-control"], "no-store");
+    return historyCopy.nullable().parse(response.json());
+  };
+  assert.equal((await site.device.inject({ url: HISTORY_PATH, headers })).statusCode, 401);
+  const desktopApprovals = new SnapshotApprovals(desktopGrant.store, "send");
+  const syncHistory = () => desktopGrant.sender.syncWorkspaceDecisions(fixturePeer, [], desktopApprovals);
+  assert.equal(await syncHistory(), true);
+  assert.equal(desktopGrant.sender.historyCompatibility(fixturePeer.relationship), "ready");
+  const publishHistory = () => desktopGrant.sender.publishHistory(desktopGrant.grant, boundProject => {
+    assert.equal(boundProject, fixtureSender.project.id);
+    return { kind: "history", readAt: now(), missing: 0, rejected: 0, evidence: [{
+      attempt: "1".repeat(64), run: "2".repeat(64), plan: ["atlas", "Synthetic retry plan"], slice: ["Aa", "Synthetic retry slice"],
+      role: "implementation", execution: "reporter", events: [["start", now() - 2], ["end", now() - 1, "completed"]],
+    }] };
+  });
+  assert.equal(await publishHistory(), "accepted");
+  const [privateScope] = (await getHistory()).scopes;
+  assert.ok(privateScope);
+  assert.equal(privateScope.project, project);
+  assert.equal((await openHistory(privateScope))?.records.plans[0]?.[1], "Synthetic retry plan");
+  assert.equal((await openHistory({ ...privateScope, revision: randomUUID() })), null);
+  assert.doesNotMatch((await workspace(desktopToken)).body, /Synthetic retry|"history"/);
+  const streamWithHistory = await readStream(site, desktopToken);
+  streamWithHistory.close();
+  await streamWithHistory.ended;
+  assert.doesNotMatch(streamWithHistory.wire.join(""), /Synthetic retry|"history"/);
+  desktopGrant.store.setHistory(desktopGrant.grant, false, revisionOf(desktopGrant.store.read()));
+  assert.equal(await publishHistory(), "disabled");
+  assert.equal(await syncHistory(), true);
+  assert.deepEqual((await getHistory()).scopes, []);
+  assert.equal(await openHistory(privateScope), null);
+  assert.equal(persisted.read().grants.find(grant => grant.id === desktopGrant.grant)?.historyPermission?.enabled, false);
+  const activeHistoryGrant = desktopGrant.store.read().grants.find(grant => grant.id === desktopGrant.grant);
+  const historyGrant = activeHistoryGrant && historyBinding(activeHistoryGrant);
+  assert.ok(historyGrant);
+  const workspaceScope = { kind: "workspace", relationship: fixturePeer.relationship } as const;
+  const v2Exchange = async (message: object) => {
+    const { opening, finish } = await begin(desktopGrant.key, origin, fixturePeer.key, workspaceScope, [2]);
+    const channel = finish(await fixtureSender.transport(origin, paths.workspaceHello, opening, AbortSignal.timeout(5_000)));
+    assert.equal(channel.version, 2);
+    const sealed = await channel.seal("request", 1, message);
+    const answer = await fixtureSender.transport(origin, paths.workspaceExchange, sealed, AbortSignal.timeout(5_000));
+    return machineResponse.parse(await channel.open("response", machineEnvelope.parse(answer)));
+  };
+  assert.deepEqual(await v2Exchange({ action: "workspace-decisions", decisions: [] }), { status: "workspace-decisions", decisions: [] });
+  const reenable = { ...historyGrant, permission: { enabled: true, revision: 3 } };
+  assert.deepEqual(await v2Exchange({ action: "workspace-decisions", decisions: [], history: [reenable] }), { status: "update-required" });
+  assert.deepEqual(await v2Exchange({ ...reenable, action: "timeline-history", version: 1, sentAt: now(),
+    result: { kind: "failed", readAt: now() } }), { status: "update-required" });
+  assert.equal(persisted.read().grants.find(grant => grant.id === desktopGrant.grant)?.historyPermission?.enabled, false);
   const select = (grant: string, previous: string | null = null) =>
     command({ action: "summary-select", project, grant, previous, consentVersion: SUMMARY_CONSENT });
   assert.match((await select(desktopGrant.grant)).error ?? "", /current plan summary consent/);
@@ -703,6 +768,40 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const adminOwner = await snapshotOwner(site, local, (await (await admin()).tell("/api/command/receiver-admin-ticket", receiverTicket)).ticket);
   try {
     const receiverKey = openIdentity(privateDir);
+    let v2: Channel | undefined;
+    const supportedV2 = new Sender(desktopGrant.store, desktopGrant.key, async (address, path, input) => {
+      if (path === paths.workspaceHello) {
+        const established = await accept(receiverKey, address, opening.parse(input), randomUUID(), [2]);
+        v2 = established.channel;
+        assert.equal(v2.version, 2);
+        return established.answer;
+      }
+      assert.equal(path, paths.workspaceExchange);
+      assert.ok(v2);
+      assert.deepEqual(await v2.open("request", machineEnvelope.parse(input)), { action: "workspace-decisions", decisions: [] });
+      return v2.seal("response", 1, { status: "workspace-decisions", decisions: [] });
+    }, now);
+    try {
+      assert.equal(await supportedV2.syncWorkspaceDecisions(fixturePeer, [], desktopApprovals), true);
+      assert.equal(supportedV2.historyCompatibility(fixturePeer.relationship), "incompatible");
+      // The other approved grant is still on by default. A legacy peer must not invoke its read.
+      const enabledV2 = new Sender(laptopGrant.store, laptopGrant.key, async (address, path, input) => {
+        if (path === paths.workspaceHello) {
+          const established = await accept(receiverKey, address, opening.parse(input), randomUUID(), [2]);
+          v2 = established.channel;
+          return established.answer;
+        }
+        assert.ok(v2);
+        assert.deepEqual(await v2.open("request", machineEnvelope.parse(input)), { action: "workspace-decisions", decisions: [] });
+        return v2.seal("response", 1, { status: "workspace-decisions", decisions: [] });
+      }, now);
+      try {
+        const laptopPeer = laptopGrant.store.read().peers[0];
+        assert.ok(laptopPeer);
+        assert.equal(await enabledV2.syncWorkspaceDecisions(laptopPeer, [], new SnapshotApprovals(laptopGrant.store, "send")), true);
+        assert.equal(await enabledV2.publishHistory(laptopGrant.grant, () => assert.fail("v2 must not read history")), "unavailable");
+      } finally { await enabledV2.close(); }
+    } finally { await supportedV2.close(); }
     const legacy = new Sender(desktopGrant.store, desktopGrant.key, async (address, path, input) => {
       assert.equal(path, paths.workspaceHello, "never send a decision or publication to a legacy workspace channel");
       return (await accept(receiverKey, address, opening.parse(input), randomUUID(), [1])).answer;

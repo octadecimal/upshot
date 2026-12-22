@@ -2,7 +2,9 @@ import {
   currentSnapshots, type SavedSnapshot, SNAPSHOT_BYTES, SNAPSHOT_SCOPES, SNAPSHOT_SKEW,
   type SnapshotPublication, snapshotDeadline, snapshotPublication, type SnapshotScope, snapshotScope, type WorkspaceView,
 } from "../../shared/receiver-workspace.ts";
-import { snapshotDestination } from "../../shared/snapshot-consent.ts";
+import { SNAPSHOT_DISCLOSURE, snapshotDestination } from "../../shared/snapshot-consent.ts";
+import { liveBinding, livePeer } from "./snapshot-records.ts";
+import type { State } from "./state.ts";
 
 export interface SnapshotApproval {
   readonly scope: SnapshotScope;
@@ -39,6 +41,7 @@ export function checkedPublication(input: unknown): SnapshotPublication | undefi
 
 interface Entry { peer: string; scope: SnapshotScope; observed: number; copy: SavedSnapshot | null; viewers: ReadonlySet<string> }
 export type LiveSnapshotSource = (peer: string, scope: SnapshotScope) => string | undefined;
+export type WorkspaceAdmission = "accepted" | "workspace-denied" | "workspace-capacity";
 
 function keyOf(peer: string, scope: SnapshotScope) {
   return JSON.stringify([peer, scope.relationship, snapshotDestination(scope)]);
@@ -71,6 +74,16 @@ export class ReceiverWorkspace {
     for (const entry of this.#entries.values()) entry.copy = null;
   }
 
+  occupied(state: State): ReadonlySet<string> {
+    const occupied = new Set(this.#entries.keys());
+    for (const row of state.snapshots?.rows ?? []) {
+      if (row.retired || row.offer.disclosureVersion !== SNAPSHOT_DISCLOSURE
+        || livePeer(state, row)?.role !== "receive" || !liveBinding(state, row, row.selection?.scope)) continue;
+      occupied.add(row.selection ? keyOf(row.peer, row.selection.scope) : row.offer.id);
+    }
+    return occupied;
+  }
+
   prune(source: LiveSnapshotSource): void {
     const now = this.#now();
     for (const [key, entry] of this.#entries) {
@@ -83,31 +96,32 @@ export class ReceiverWorkspace {
     return approvedSnapshot(this.#authority, peer, scope) ?? checkedApproval(this.#authority?.retained?.(peer, scope), scope);
   }
 
-  accept(peer: string, input: unknown, source: LiveSnapshotSource): boolean {
+  accept(peer: string, input: unknown, source: LiveSnapshotSource, historySlots = 0, state?: State): WorkspaceAdmission {
     this.prune(source);
     const message = checkedPublication(input);
-    if (!message) return false;
+    if (!message) return "workspace-denied";
     const { scope, sentAt, result } = message;
     const label = source(peer, scope);
     const approval = approvedSnapshot(this.#authority, peer, scope);
-    if (!label || !approval) return false;
+    if (!label || !approval) return "workspace-denied";
     const received = this.#wall();
     const now = this.#now();
-    if (Math.abs(received - sentAt) > SNAPSHOT_SKEW || result.readAt < Math.max(this.#started, approval.readAfter) || result.readAt > sentAt) return false;
+    if (Math.abs(received - sentAt) > SNAPSHOT_SKEW || result.readAt < Math.max(this.#started, approval.readAfter) || result.readAt > sentAt) return "workspace-denied";
     const key = keyOf(peer, scope);
     const previous = this.#entries.get(key);
-    if (previous === undefined && this.#entries.size >= SNAPSHOT_SCOPES) return false;
-    if (previous && result.readAt <= previous.observed) return false;
+    if (previous && result.readAt <= previous.observed) return "workspace-denied";
+    const occupied = state ? this.occupied(state) : this.#entries;
+    if (!occupied.has(key) && occupied.size + historySlots >= SNAPSHOT_SCOPES) return "workspace-capacity";
     const sameGeneration = previous?.scope.generation === scope.generation;
     const viewers = sameGeneration ? previous.viewers : new Set(approval.viewers);
     if (result.kind === "failed") {
-      if (previous && !sameGeneration) return false;
+      if (previous && !sameGeneration) return "workspace-denied";
       const copy = previous?.copy ? { ...previous.copy, refresh: "unknown" as const } : null;
       this.#entries.set(key, { peer, scope, observed: result.readAt, copy, viewers });
-      return true;
+      return "accepted";
     }
     const expiresAt = snapshotDeadline(result, sentAt, received);
-    if (expiresAt <= now) return false;
+    if (expiresAt <= now) return "workspace-denied";
     const dates = { source: label, lastRead: result.readAt, expiresAt, refresh: "ok" as const };
     let copy: SavedSnapshot;
     if (scope.feed === "plans" && result.kind === "plans") copy = { ...dates, kind: "plans", project: scope.project, plans: result.plans };
@@ -119,9 +133,9 @@ export class ReceiverWorkspace {
       copy = { ...dates, kind: "questions", project: scope.project, questions };
     } else if (scope.feed === "quota" && result.kind === "quota") {
       copy = { ...dates, kind: "quota", pool: scope.pool, window: scope.window, reading: result.reading };
-    } else return false;
+    } else return "workspace-denied";
     this.#entries.set(key, { peer, scope, observed: result.readAt, copy, viewers });
-    return true;
+    return "accepted";
   }
 
   view(viewer: string | undefined, source: LiveSnapshotSource): WorkspaceView {

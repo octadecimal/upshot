@@ -17,6 +17,8 @@ import { contact, type Transport } from "./transport.ts";
 import { envelope, label, opening, origin, paths, REPORT_CONSENT, selection } from "./wire.ts";
 
 export { Receiver, Sender, MachineStore, peerId };
+export { type HistoryRead } from "./history.ts";
+export { type HistoryPublishStatus } from "./sender.ts";
 export { activityHealth } from "./sender.ts";
 export { publishQuotaWindow, type QuotaWindowSelection } from "./quota-source.ts";
 export { publishOpenQuestions } from "./open-questions.ts";
@@ -78,6 +80,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   const readers = new ReaderStore(data.database);
   const approvals = new SnapshotApprovals(store, "send", {
     now, compatibility: peer => sender.workspaceCompatibility(peer.relationship),
+    capacity: id => sender.workspaceAtCapacity(id),
     quotaChoices: () => quotaWindows(readers).map(({ pool, window, label }) => ({ pool, window, label })),
   });
   const sender: Sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,

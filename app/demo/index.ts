@@ -11,7 +11,7 @@ import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
 
 export type { DemoReader } from "./project.ts";
 import { buildReceiverDemo as receiverDemo, phoneStudyReceiver, type ReceiverDemo } from "./receiver.ts";
-export { RECEIVER_DEMOS, receiverDemoOf, receiverDemoWorkspace, type ReceiverDemo } from "./receiver.ts";
+export { RECEIVER_DEMOS, receiverDemoHistory, receiverDemoOf, receiverDemoWorkspace, type ReceiverDemo } from "./receiver.ts";
 
 /**
  * What the demo can show. `busy` is the phone study, `quiet` is its day on which nothing needs the person,

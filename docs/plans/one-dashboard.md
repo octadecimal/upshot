@@ -261,24 +261,27 @@ Rules:
 
 ### Slice 2: Share and retain private Timeline history
 
-- **Status:** in progress
-- **Merge:** after testing
+- **Status:** merged in #347
+- **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
+Added a private history publication, a source-owned opt-out in Machines
+settings and a versioned viewer read. A synthetic receiver demo exercises
+the Dashboard read.
 
-**Outcome** A synthetic publisher shares history and titles within its
-existing project grant. An owner can opt out through Retriever Settings.
+Rules:
 
-Own the history schema, version negotiation, limits, expiry, viewer read
-and invalidation. Reuse project grants and the existing Settings transport.
-Keep old clients usable.
-Measure a dense 72-hour project fixture before fixing the history contract.
-Use compact single-part records and report any truncation.
-
-**Verify** A paired viewer for a shared project sees history and titles
-by default. Cover a wrong project, older client, capacity, expiry,
-reconnect, restart and offline removal. Opt out and verify history and
-titles clear. Preserve the existing viewer and stream boundaries.
+- Use the existing project grant and signed workspace channel. Gate history
+  and its settings messages on channel version 3 and retain version 2 for
+  existing feeds.
+- Send a fresh, atomic replacement through the serialized workspace lane.
+  Keep complete evidence groups within 24 KiB and the shared 32-scope limit.
+  Reserve existing snapshot approvals before admitting history and report
+  capacity, omissions and the earliest retained evidence.
+- Expire records by evidence time and the source read, with a 72-hour limit
+  on both. Revalidate grants and pairing on each read. Keep records and
+  titles in memory and clear them on withdrawal or reconnect.
+- Use the history index on Dashboard Timeline and fetch only copies with
+  changed revisions. Companion and the common stream carry no history.
 
 ### Slice 3: Publish recorded work from each approved source
 

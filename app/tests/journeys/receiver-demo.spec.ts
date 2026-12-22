@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { BUILD } from "./built-server.ts";
 
 test("changing projects from a receiver slice returns to a useful reader view", async ({ page }) => {
@@ -32,7 +33,15 @@ test("receiver Timeline shows concurrent reports and keeps the local Timeline li
   try {
     await page.goto(listener.address + "/demo");
     await expect(page).toHaveURL(listener.address + "/plans");
+    const historyRequests: string[] = [];
+    page.on("request", request => {
+      if (request.url().endsWith(HISTORY_PATH)) historyRequests.push(request.method());
+    });
+    const records = page.waitForResponse(response => response.url().endsWith(HISTORY_PATH) && response.request().method() === "POST");
     await page.getByRole("link", { name: "Timeline", exact: true }).click();
+    const first = await records;
+    expect(first.headers()["cache-control"]).toBe("no-store");
+    expect(historyCopy.parse(await first.json()).records.slices[0]?.[2]).toBe("Cache the walking route");
     await expect(page.getByRole("heading", { name: "Timeline history is unavailable" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open on this PC" })).toHaveAttribute("href", "/open-on-pc");
     const reports = page.getByRole("region", { name: "Reported work" });
@@ -62,6 +71,9 @@ test("receiver Timeline shows concurrent reports and keeps the local Timeline li
     await expect(longer).toHaveAttribute("aria-pressed", "true");
     await expect(initial).toHaveAttribute("aria-pressed", "false");
     await expect(longer).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    const refresh = await page.waitForResponse(response => response.url().endsWith(HISTORY_PATH) && response.request().method() === "GET");
+    expect(historyIndex.parse(await refresh.json()).scopes).toHaveLength(1);
+    expect(historyRequests).toEqual(["GET", "POST", "GET"]);
     const address = new URL(page.url());
     address.searchParams.set("plan", "color-tools");
     address.searchParams.set("item", "task:expired");
@@ -70,6 +82,11 @@ test("receiver Timeline shows concurrent reports and keeps the local Timeline li
     await expect(desktop).toHaveCount(0);
     await expect(reports.getByRole("button", { name: /color-tools\/3.*Laptop/ })).toBeVisible();
     await expect(inspector).toHaveCount(0);
+    const beforeCompanion = historyRequests.length;
+    const companion = page.waitForResponse(response => response.url().endsWith(WORKSPACE_PATH) && response.ok());
+    await page.goto(listener.address + "/companion");
+    await companion;
+    expect(historyRequests).toHaveLength(beforeCompanion);
   } finally {
     await page.close();
     await listener.stop();

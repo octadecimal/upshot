@@ -73,6 +73,7 @@ export const snapshotOwnerSettings = z.strictObject({
     offer: snapshotOffer, peer: machineLabel, source: z.string(), selection: snapshotSelection.nullable(),
     state: z.enum(["pending", "confirmation-required", "active", "incompatible", "withdrawal-pending", "off"]),
     compatibility: z.enum(["ready", "incompatible", "unavailable"]),
+    capacity: z.literal(true).optional(),
   })),
 });
 export type SnapshotOwnerSettings = z.infer<typeof snapshotOwnerSettings>;

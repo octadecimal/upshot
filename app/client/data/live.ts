@@ -1,5 +1,6 @@
 import type { Section, StreamEvent } from "../../shared/sections.ts";
 import { currentSnapshots, snapshotViewKey, type WorkspaceView } from "../../shared/receiver-workspace.ts";
+import { currentHistory, type HistoryCopy, historyEvidenceDeadline, type HistoryIndex } from "../../shared/timeline-history.ts";
 import { ConnectionProblem, type Reason } from "../connection/index.ts";
 import { isKept, type SavedData } from "./saved.ts";
 import { clear, currentData, currentSections, replaceAll, replaceOne, show, type StreamState } from "./store.ts";
@@ -27,6 +28,10 @@ export interface Source {
   build: string | null;
   saved: SavedData;
   workspace?: (signal: AbortSignal) => Promise<WorkspaceView>;
+  history?: {
+    index: (signal: AbortSignal) => Promise<HistoryIndex>;
+    copy: (scope: string, revision: string, signal: AbortSignal) => Promise<HistoryCopy | null>;
+  };
 }
 
 /** Keeps the page's one copy of the server's data current, and knows what to say when it cannot. */
@@ -59,6 +64,9 @@ export class LiveData {
   #workspaceRead: AbortController | undefined;
   #workspaceClock = { server: 0, tick: 0, wall: 0 };
   #receiverTime = 0;
+  #historyProject: string | null | undefined;
+  #historyPoll: Timer;
+  #historyRead: AbortController | undefined;
 
   constructor(source: Source) {
     this.#source = source;
@@ -81,6 +89,20 @@ export class LiveData {
   /** Opens the stream now, unless it is open. The promise ends when it is live, or when the attempt failed. */
   connect(): Promise<void> {
     return this.#attempt === null ? this.#open() : this.#answer;
+  }
+
+  /** Only Timeline opts into history reads. A null project requests every visible project. */
+  setHistoryProject(project: string | null | undefined): void {
+    if (!this.#source.history || project === this.#historyProject) return;
+    this.#stopHistory();
+    this.#historyProject = project;
+    if (this.#attempt && project !== undefined) void this.#readHistory(this.#attempt);
+  }
+
+  #stopHistory(): void {
+    clearTimeout(this.#historyPoll);
+    this.#historyRead?.abort();
+    if (currentData().history.length) show({ history: [] });
   }
 
   /** Takes over what another request found out about the server. */
@@ -144,6 +166,7 @@ export class LiveData {
     clearTimeout(this.#silence);
     clearTimeout(this.#workspacePoll);
     this.#workspaceRead?.abort();
+    this.#stopHistory();
     attempt?.abort();
     this.#answered(undefined);
   }
@@ -199,7 +222,50 @@ export class LiveData {
     this.#saveSoon();
     const attempt = this.#attempt;
     if (attempt && this.#source.workspace) void this.#readWorkspace(attempt, this.#source.workspace);
+    if (attempt) void this.#readHistory(attempt);
     this.#answered(undefined);
+  }
+
+  async #readHistory(attempt: AbortController): Promise<void> {
+    const read = this.#source.history;
+    const project = this.#historyProject;
+    if (!read || project === undefined || this.#attempt !== attempt || currentData().stream !== "live") return;
+    const controller = this.#historyRead = new AbortController();
+    const active = () => this.#attempt === attempt && !controller.signal.aborted && currentData().stream === "live";
+    const tick = performance.now(), wall = Date.now();
+    try {
+      const answer = await read.index(controller.signal);
+      if (!active()) return;
+      this.#advanceWorkspaceClock(answer.now, tick, wall);
+      const now = this.#workspaceNow();
+      const scopes = answer.scopes.filter(scope => scope.expiresAt > now && (project === null || scope.project === project));
+      const prior = new Map(currentData().history.map(copy => [copy.scope.scope, copy]));
+      const kept = scopes.flatMap(scope => {
+        const old = prior.get(scope.scope);
+        return old?.scope.revision === scope.revision ? [{ now, scope, records: currentHistory(old.records, now, scope.evidenceOffset) }] : [];
+      });
+      show({ history: kept });
+      this.#scheduleExpiry();
+      const changed = scopes.filter(scope => prior.get(scope.scope)?.scope.revision !== scope.revision);
+      const fetched = await Promise.all(changed.map(async scope => {
+        const copy = await read.copy(scope.scope, scope.revision, controller.signal);
+        return copy?.scope.scope === scope.scope && copy.scope.revision === scope.revision && copy.scope.project === scope.project ? copy : null;
+      }));
+      if (!active()) return;
+      const latest = this.#workspaceNow();
+      const history = [...kept, ...fetched].flatMap(copy => copy && copy.scope.expiresAt > latest
+        ? [{ ...copy, records: currentHistory(copy.records, latest, copy.scope.evidenceOffset) }] : []);
+      show({ history });
+      this.#scheduleExpiry();
+    } catch {
+      if (active()) show({ history: [] });
+    }
+    if (active()) this.#historyPoll = setTimeout(() => { void this.#readHistory(attempt); }, WORKSPACE_REFRESH);
+  }
+
+  #advanceWorkspaceClock(server: number, tick: number, wall: number): void {
+    const elapsed = Math.max(performance.now() - tick, Date.now() - wall);
+    this.#workspaceClock = { server: Math.max(server, this.#workspaceNow() - elapsed), tick, wall };
   }
 
   async #readWorkspace(attempt: AbortController, read: NonNullable<Source["workspace"]>): Promise<void> {
@@ -213,9 +279,7 @@ export class LiveData {
     try {
       const answer = await read(controller.signal);
       if (!active()) return;
-      const oldNow = this.#workspaceNow();
-      const elapsed = Math.max(performance.now() - tick, Date.now() - wall);
-      this.#workspaceClock = { server: Math.max(answer.now, oldNow - elapsed), tick, wall };
+      this.#advanceWorkspaceClock(answer.now, tick, wall);
       show({ workspace: this.#expireWorkspace(answer) });
       this.#scheduleExpiry();
     } catch {
@@ -361,6 +425,7 @@ export class LiveData {
         }
       }
     }
+    for (const copy of currentData().history) next = Math.min(next, now + Math.max(0, historyEvidenceDeadline(copy) - workspaceNow));
     if (Number.isFinite(next)) this.#expiry = setTimeout(() => { this.#tick(); }, Math.max(1, next - now));
   }
 
@@ -374,6 +439,12 @@ export class LiveData {
         && row.questions.some(question => question.deadline !== null && question.deadline <= now)))) {
         show({ workspace: this.#expireWorkspace(workspace) });
       }
+    }
+    const history = currentData().history;
+    if (history.length) {
+      const now = this.#workspaceNow();
+      if (history.some(copy => historyEvidenceDeadline(copy) <= now)) show({ history: history.flatMap(copy => copy.scope.expiresAt > now
+        ? [{ ...copy, records: currentHistory(copy.records, now, copy.scope.evidenceOffset) }] : []) });
     }
     this.#scheduleExpiry();
     if (currentData().stream === "live" || this.#heardAt === null || isKept(this.#heardAt, Date.now())) return;

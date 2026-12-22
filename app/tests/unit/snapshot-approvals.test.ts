@@ -64,7 +64,7 @@ function fixture() {
   const source = () => "Fixture PC";
   const publish = (peer: string, scope: SnapshotScope, result: SnapshotPublication["result"]) => workspace.accept(peer, {
     action: "workspace-update", version: 1, scope, sentAt: time, result,
-  }, source);
+  }, source) === "accepted";
   const read = (peer: string, scope: SnapshotScope, readAt = time) => publish(peer, scope,
     { kind: "quota", readAt, reading: { provider: "codex", remainingPercent: 34, resetAt: null } });
   return { endpoint, identity, now, receiver, receiverStore, sender, select, read, publish,

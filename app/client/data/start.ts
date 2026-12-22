@@ -1,13 +1,24 @@
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
+import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { ask, events, isSignedIn, onTrouble } from "../connection/index.ts";
 import { PAGE } from "../page/index.ts";
 import { LiveData } from "./live.ts";
 import { SavedData } from "./saved.ts";
 
 const live = new LiveData({ events, build: PAGE.build, saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
-  ...(PAGE.isReceiver && { workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceView, undefined, signal) }),
+  ...(PAGE.isReceiver && {
+    workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceView, undefined, signal),
+    history: {
+      index: (signal: AbortSignal) => ask("GET", HISTORY_PATH, historyIndex, undefined, signal, "optional"),
+      copy: (scope: string, revision: string, signal: AbortSignal) => ask("POST", HISTORY_PATH, historyCopy.nullable(), { scope, revision }, signal, "optional"),
+    },
+  }),
 });
 let isStarted = false;
+
+export function setHistoryProject(project: string | null | undefined): void {
+  live.setHistoryProject(project);
+}
 
 /** Shows the last data that this browser kept, and then the server's, for as long as the page is open. */
 export function startLive(): void {

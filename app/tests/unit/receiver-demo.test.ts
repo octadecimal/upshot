@@ -6,6 +6,7 @@ import { RECEIVER_DEMOS, receiverDemoWorkspace } from "../../demo/index.ts";
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
+import { HISTORY_PATH, historyIndex } from "../../shared/timeline-history.ts";
 import { build, newHome, start } from "./fixtures.ts";
 import { authorize, openStream } from "./stream-fixture.ts";
 
@@ -59,6 +60,9 @@ for (const example of RECEIVER_DEMOS) {
     assert.equal(workspace.now, Date.parse(hello.now));
     const questions = workspace.snapshots.find(row => row.kind === "questions");
     const absent = example === "off" || example === "sleep-expired";
+    const history = await fetch(address + HISTORY_PATH, { headers });
+    assert.equal(history.headers.get("cache-control"), "no-store");
+    assert.equal(historyIndex.parse(await history.json()).scopes.length, absent || phone ? 0 : 1);
     assert.equal(questions?.questions.length, absent ? undefined : phone ? 2 : example === "sleep-empty" ? 0 : 1);
     assert.equal(workspace.availability.questions, example === "off" ? "off" : absent ? "unknown" : "last-known");
     assert.equal(workspace.snapshots.filter(row => row.kind === "plans").length, example === "off" || phone ? 0 : 2);
@@ -68,6 +72,7 @@ for (const example of RECEIVER_DEMOS) {
     if (example === "lost") {
       await stream.closed;
       assert.equal((await fetch(address + WORKSPACE_PATH, { headers })).status, 503);
+      assert.equal((await fetch(address + HISTORY_PATH, { headers })).status, 503);
       assert.equal((await fetch(address + "/api/events", { headers })).status, 503);
     }
   });
