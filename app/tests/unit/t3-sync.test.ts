@@ -14,6 +14,7 @@ import { startServer } from "../../server/listener/index.ts";
 import { type Sample, type Target } from "../../server/protocol/index.ts";
 import { CombinedActivity, receivedProject } from "../../server/snapshots/index.ts";
 import { type Cli, consent, desktopCli, T3Sync } from "../../server/t3-sync/index.ts";
+import { listThreads, showThread } from "../../server/t3-sync/reader.ts";
 import { git, temporaryFolder, write } from "./git-fixture.ts";
 import { openStore } from "./store-fixture.ts";
 
@@ -60,6 +61,26 @@ const thread = {
   status: "running", latestRunId: "private-run", activeRunId: "private-run", worktreePath: null,
   pendingBackgroundTasks: [],
 };
+
+test("only matching running list and show evidence under an active parent identifies a child", async () => {
+  const root = temporaryFolder();
+  const target = { root, common: hash(root) };
+  const signal = new AbortController().signal;
+  const child = { ...thread, threadId: "child", relationshipToParent: "subagent", parentThreadId: thread.threadId };
+  for (const fixture of [
+    { parent: thread, list: child, show: child, verified: true },
+    { parent: thread, list: { ...child, relationshipToParent: "fork" }, show: child },
+    { parent: thread, list: child, show: { ...child, delegatedFrom: { threadId: "another-parent" } } },
+    { parent: { ...thread, status: "idle", activeRunId: null }, list: child, show: child },
+    { parent: thread, list: child, show: { ...child, status: "waiting" } },
+  ]) {
+    const cli: Cli = query => Promise.resolve(reply("list" in query ? [fixture.parent, fixture.list] : { thread: fixture.show }));
+    const candidate = (await listThreads(cli, target, signal)).find(row => row.item.threadId === child.threadId);
+    assert.ok(candidate);
+    const sample = await showThread(cli, target, candidate, signal, () => first);
+    assert.equal(sample?.verifiedChild, fixture.verified);
+  }
+});
 
 async function until(predicate: () => boolean): Promise<void> {
   const limit = performance.now() + 20_000;

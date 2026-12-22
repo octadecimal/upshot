@@ -197,6 +197,23 @@ function isOwned(parent: Thread | undefined, child: Thread, environmentId: unkno
       task.kind === 'subagent' && task.childThreadId === child.threadId);
 }
 
+/** Discovery via a pending task never establishes a child relationship. */
+export function explicitChildParent(child: Thread): string | undefined {
+  const delegation = delegationSchema.safeParse(child.delegatedFrom).data;
+  const declared = delegation?.threadId;
+  const linked = child.parentThreadId;
+  if ((child.delegatedFrom != null && !opaque(declared))
+    || (linked != null && !opaque(linked))
+    || (opaque(declared) && opaque(linked) && declared !== linked)
+    || (child.relationshipToParent != null && child.relationshipToParent !== 'subagent')) return;
+  const parent = opaque(declared) ? declared : child.relationshipToParent === 'subagent' && opaque(linked) ? linked : undefined;
+  return parent !== child.threadId ? parent : undefined;
+}
+
+function isSupervising(thread: Thread): boolean {
+  return active.includes(String(thread.status)) && opaque(thread.latestRunId) && thread.activeRunId === thread.latestRunId;
+}
+
 function pendingSubagentIds(thread: Thread) {
   const ids = [];
   for (const task of parseRows(thread.pendingBackgroundTasks, taskSchema)) {
@@ -295,6 +312,8 @@ function analyzeT3Evidence(registry: Registry, input: Evidence, now: number, { i
     const sessionKey = t3SessionKey(binding.childThreadId);
     const worktreeKey = childInfo.isLinkedWorktree ? sha256(childInfo.top) : undefined;
     const boundKind = previous?.kind ?? (binding.kind === 'review' ? 'review' : undefined);
+    const confirmedChild = explicitChildParent(child.thread) === owner.thread.threadId && run.status === 'running'
+      && isSupervising(owner.thread) && owner.checkedAt > now - 60_000 && observedAt > now - 60_000;
     let record;
     try {
       record = sanitizeAttempt({
@@ -302,6 +321,8 @@ function analyzeT3Evidence(registry: Registry, input: Evidence, now: number, { i
         id: binding.id,
         attemptId: binding.attemptId,
         t3AttemptId: t3AttemptId(binding.childThreadId, binding.childRunId),
+        verifiedChild: confirmedChild ? sha256(t3AttemptId(binding.childThreadId, binding.childRunId)) : undefined,
+        verifiedChildEnvironment: confirmedChild ? input.environmentId : undefined,
         state,
         kind: boundKind,
         sliceRef: previous?.sliceRef ?? binding.sliceRef,

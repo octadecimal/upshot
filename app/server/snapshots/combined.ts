@@ -1,5 +1,5 @@
 import type { ActivityAssignment, ActivityReport, ActivitySample, ActivityTransition } from "../../shared/activity-report.ts";
-import type { MachineWait } from "../../shared/project.ts";
+import type { MachineWait, SubagentCount } from "../../shared/project.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -192,6 +192,56 @@ export class CombinedActivity {
         id: group(source.id, row), machine: source.name, sliceRef, state, at: row.at, expiresAt,
       }];
     });
-    return { work, waits };
+    const childUntil = new Map<string, number>();
+    const representedChildren = new Map<string, string>();
+    const expires: number[] = [];
+    const childSources = fresh.filter(source => source.report.children !== undefined);
+    const proofs = childSources.flatMap(source => (source.report.children?.proofs ?? []).flatMap(proof => {
+      const until = deadline(source, proof.observedAt, MINUTE);
+      return until > at ? [{ ...proof, until, source }] : [];
+    }));
+    let incomplete = correlationIncomplete || childSources.length < sources.length
+      || childSources.some(source => source.report.children?.coverage !== "complete");
+    if (!correlationIncomplete) for (const group of Map.groupBy(proofs, proof => proof.key).values()) {
+      const [first] = group;
+      if (!first) continue;
+      const possibleBindings = first.t3 ? candidates.get(first.key) ?? []
+        : assignments.filter(({ source, row }) => group.some(proof => proof.source.id === source.id && proof.assignment === row.assignmentKey
+          && row.kind === "current" && row.state === "started" && row.observedAt === proof.observedAt));
+      const bindings = [...new Map(possibleBindings.map(evidence => [JSON.stringify([evidence.row.assignmentKey,
+        evidence.row.reference, evidence.row.execution, evidence.retired]), evidence])).values()];
+      const matchesEnvironment = (row: ActivityAssignment) => row.execution.source !== "environment" || row.execution.key === first.environment;
+      const newerNonrunning = first.t3 && byAttempt.get(first.key)?.some(sample => sample.state !== "started"
+        && sample.observedAt >= Math.max(...group.map(proof => proof.observedAt)));
+      const conflict = group.some(proof => proof.t3 !== first.t3 || proof.environment !== first.environment)
+        || bindings.length > 1 || bindings.some(({ retired, row }) => retired || (first.t3 && !matchesEnvironment(row)))
+        || (first.t3 && endings.get(first.key)?.some(({ row }) => matchesEnvironment(row)));
+      if (newerNonrunning || conflict || (!first.t3 && bindings.length !== 1)) {
+        incomplete = true;
+        continue;
+      }
+      const until = Math.max(...group.map(proof => proof.until));
+      expires.push(until);
+      const workKey = bindings[0]?.row.assignmentKey ?? first.key;
+      if (work.some(row => row.key === workKey && row.state === "started")) {
+        childUntil.set(workKey, until);
+        representedChildren.set(first.key, workKey);
+      }
+    }
+    const complete = !incomplete && childSources.length > 0;
+    const subagents: SubagentCount = {
+      coverage: complete ? "complete" : expires.length ? "partial" : "unknown",
+      verified: expires.length,
+      expiresAt: expires.length || complete ? Math.floor(Math.min(...expires, ...childSources.map(source => source.deadline), at + MINUTE)) : null,
+    };
+    const included = new Set<string>();
+    const distinct = work.filter(row => {
+      const canonical = representedChildren.get(row.key) ?? row.key;
+      if (!childUntil.has(canonical)) return true;
+      if (canonical !== row.key || included.has(canonical)) return false;
+      included.add(canonical);
+      return true;
+    });
+    return { work: distinct, waits, subagents, childUntil };
   }
 }

@@ -15,7 +15,7 @@ export { canonicalPath, linkedWorktreeKey, openRegistry, privateDirectory, readL
 export { buildSliceSnapshot, renderSliceBrowser, runSliceBrowser, type SliceSnapshot } from "./slice-browser.ts";
 export { sliceViewCode } from "./slice-view-code.ts";
 export { buildDashboardInsights, buildDashboardSnapshot, summarizeLearningOutcomes, type DashboardSnapshot, type SnapshotMemory } from "./snapshot.ts";
-export { publishT3Sessions, reconcileT3Observations, sampledSession, t3SessionKey, t3AttemptId } from "./t3-reconciliation.ts";
+export { explicitChildParent, publishT3Sessions, reconcileT3Observations, sampledSession, t3SessionKey, t3AttemptId } from "./t3-reconciliation.ts";
 export { DEFAULT_UI_PREFS, readUiPrefs, validateUiPrefs, writeUiPrefs } from "./ui-prefs.ts";
 export { inspectProjectWorktrees, linkedCandidateProof, MAX_WORKTREES, parseWorktreePorcelainZ, refreshLinkedCandidates, verifyLinkedCandidate, type LinkedCandidate, type VerifiedWorktree } from "./worktrees.ts";
 export { runGitText } from "../programs/index.ts";

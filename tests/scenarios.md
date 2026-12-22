@@ -2205,3 +2205,15 @@ not run. Keep all sample messages, output and key paths private.
 | DI11 | Answer a dashboard-capable question in chat while a dashboard reply is waiting. Use the current revision and check that chat wins and the waiting reply becomes outdated. Repeat with pickup first and check that withdrawal reports `picked-up`; finish that reply once. An unrelated chat marker stays open in both cases. |
 | DI12 | Cancel or finish a workflow with one chat marker that no longer applies and another decision still pending. Withdraw the obsolete ID and revision without recording an answer. Resume the same owning session on the same machine using its private checkpoint. Then move the pending decision to a distinct owner. The original owner withdraws the exact old ID and revision without the chat answer flag, and the new owner reasks under its own key. Repeat with a lost key and a handoff to another machine. The person dismisses the specific old marker in Needs you. No key material is transferred. |
 | DI13 | Use an older inbox build without list or revision checks. Use the legacy withdrawal only for the session's confirmed unchanged question. For an uncertain match, leave the marker open and ask the person to review it. |
+
+## Verified running subagents
+
+Use only disposable projects and synthetic host responses. Keep the raw
+handles, prompts and execution IDs out of shared results.
+
+| Case | Action and expected result |
+| --- | --- |
+| SC1 | Let a native host accept a dispatch and later confirm the child is running. Publish only that confirmation with the verified-child digest. Repeat it, wait without a fresh confirmation, and publish the terminal state. Count one while fresh and none after expiry or completion. |
+| SC2 | Return a filtered T3 list while the coordinator confirms the known child's exact run from a status read. Then make the child visible in the list and show. Share both reports with the same paired receiver. Count one child without adding a second Running row. |
+| SC3 | Try a fork, conflicting parents, an idle parent, pending and waiting children, a monitor or an unverified foreign parent. No child proof is produced. Missing evidence leaves coverage unknown. |
+| SC4 | Fill the existing live activity budget, connect an older receiver, and revoke the new receiver's grant. Legacy evidence retains priority, older peers receive the existing shape, and the revoked source loses its live proofs. |

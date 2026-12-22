@@ -108,7 +108,9 @@ function project(number: number, name: string, live: boolean, tasks: Task[], rea
     };
   });
   return {
-    ...section, progress: null, tasks: live ? tasks : [],
+    ...section, progress: null,
+    tasks: live ? tasks.map(task => section.id === ATLAS && task.role === "Review" ? { ...task, verifiedChildUntil: NOW + 54 * SECOND } : task) : [],
+    ...(live && section.id === ATLAS && { subagents: { coverage: "partial" as const, verified: 1, expiresAt: NOW + 54 * SECOND } }),
     sources: { ...section.sources, plans: "unavailable", assignments: "unavailable", worktrees: "unavailable",
       assignmentsObservedAt: null, worktreesTotal: null },
     activeCount: { coverage: live ? "complete" : "incomplete", verified: live ? tasks.length : 0 },

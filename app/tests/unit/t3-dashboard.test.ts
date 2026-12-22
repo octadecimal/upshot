@@ -87,6 +87,23 @@ function fixture(root: string, linked: string) {
   return { input, binding, worker, coordinator, run };
 }
 
+test('a fresh exact child status read supplies proof when the list has omitted the child', t => {
+  const { registry, root, linked } = setup(t);
+  const { input, coordinator, worker, run } = fixture(root, linked);
+  Object.assign(coordinator, { status: 'waiting', latestRunId: 'parent-attempt', activeRunId: 'parent-attempt' });
+  const evidence = { ...input, environmentId: 'fixture-machine' };
+  const verified = () => reconcileT3Observations(registry, evidence, now).projects[0]?.assignments[0]?.verifiedChild;
+  assert.match(verified() ?? '', /^[a-f0-9]{64}$/);
+  worker.status = run.status = 'waiting';
+  assert.equal(verified(), undefined);
+  worker.status = run.status = 'running';
+  present(input.reads[1]).checkedAt = now - 60_000;
+  assert.equal(verified(), undefined);
+  present(input.reads[1]).checkedAt = checked;
+  delete worker.relationshipToParent;
+  assert.equal(verified(), undefined, 'pending child list does not prove a relationship');
+});
+
 test('a linked worker updates the same published attempt without counting its coordinator', t => {
   const { registry, entry, root, linked } = setup(t);
   const { input, worker } = fixture(root, linked);

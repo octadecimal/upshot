@@ -38,7 +38,7 @@ const usage = [
   '       upshot dashboard remove ID_OR_ROOT',
   '       upshot dashboard publish --run RUN_UUID --slice PLAN/ID --report queued|dependency|ci|approval|resumed|cancelled|reset [--observed-at MS] [--project ID | --project-path PATH]',
   '       upshot dashboard publish FILE [--worktree PATH]',
-  '       upshot dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID | --plan PLAN] [--execution-environment ID] [--t3-attempt DIGEST] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--note TEXT] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...',
+  '       upshot dashboard publish --run RUN_UUID --id TASK_ID --attempt ATTEMPT_ID --state STATE [--project ID | --project-path PATH] [--kind plan|review] [--slice PLAN/ID | --plan PLAN] [--execution-environment ID] [--t3-attempt DIGEST] [--verified-child DIGEST] [--title TEXT] [--model MODEL_ID] [--actual-model MODEL_ID] [--harness HARNESS] [--worktree PATH] [--started-at MS] [--ended-at MS] [--observed-at MS] [--note TEXT] [--rationale TEXT] [--subscription TEXT] [--pool POOL_ID]...',
   '       upshot dashboard t3-publish FILE',
   '       upshot dashboard capacity save --provider <codex|claude|antigravity|manual> FILE',
   '       upshot dashboard capacity list',
@@ -68,6 +68,7 @@ const options: Readonly<Record<string, ParseArgsOptionsConfig>> = {
     plan: { type: 'string' },
     'execution-environment': { type: 'string' },
     't3-attempt': { type: 'string' },
+    'verified-child': { type: 'string' },
     title: { type: 'string' },
     model: { type: 'string' },
     'actual-model': { type: 'string' },
@@ -111,6 +112,7 @@ const valuesSchema = z.object({
   report: z.string().optional(), run: z.string().optional(), id: z.string().optional(), attempt: z.string().optional(), state: z.string().optional(),
   kind: z.string().optional(), slice: z.string().optional(), title: z.string().optional(), model: z.string().optional(),
   plan: z.string().optional(), 'execution-environment': z.string().optional(), 't3-attempt': z.string().optional(),
+  'verified-child': z.string().optional(),
   'actual-model': z.string().optional(), harness: z.string().optional(), worktree: z.string().optional(),
   'started-at': z.string().optional(), 'ended-at': z.string().optional(), 'observed-at': z.string().optional(),
   note: z.string().optional(), rationale: z.string().optional(), subscription: z.string().optional(), pool: z.array(z.string()).optional(),
@@ -172,6 +174,7 @@ const PUBLISH_FLAG_KEYS: readonly (keyof Values)[] = [
   'plan',
   'execution-environment',
   't3-attempt',
+  'verified-child',
   'title',
   'model',
   'actual-model',
@@ -306,6 +309,10 @@ function runPublish(registry: Registry, values: Values, positionals: string[], n
   if (values['t3-attempt'] !== undefined && !t3AttemptPattern.test(values['t3-attempt'])) {
     throw new Error('Invalid --t3-attempt: expected the T3 thread/run digest.');
   }
+  if (values['verified-child'] !== undefined && (!/^[a-f0-9]{64}$/.test(values['verified-child']) || values.state !== 'started'
+    || (values['t3-attempt'] !== undefined && values['execution-environment'] === undefined))) {
+    throw new Error('Invalid --verified-child: expected a digest for a confirmed running child with its verified T3 environment when applicable.');
+  }
   if (values.title !== undefined && printableField(values.title, 160) === undefined) {
     throw new Error('Invalid --title: expected printable text (1-160 chars, no control characters).');
   }
@@ -366,6 +373,7 @@ function runPublish(registry: Registry, values: Values, positionals: string[], n
   if (values.plan !== undefined) assignment.planKey = values.plan;
   if (values['execution-environment'] !== undefined) assignment.executionEnvironment = values['execution-environment'];
   if (values['t3-attempt'] !== undefined) assignment.t3AttemptId = values['t3-attempt'];
+  if (values['verified-child'] !== undefined) assignment.verifiedChild = values['verified-child'];
   if (values.title !== undefined) assignment.title = values.title;
   if (values.model !== undefined) assignment.modelId = values.model;
   if (values['actual-model'] !== undefined) assignment.actualModelId = values['actual-model'];

@@ -50,6 +50,7 @@ export const taskSchema = z.object({
   reporter: z.string().optional(),
   machineGroup: z.string().optional(),
   machineExpiresAt: countSchema.optional(),
+  verifiedChildUntil: countSchema.optional(),
   expiresAt: countSchema.optional(),
   planKey: planNameSchema.optional(),
 });
@@ -166,12 +167,18 @@ export function receiverActivityCoverage(sources: ProjectSharing["sources"]): No
     ? "partial" : "unknown";
 }
 
+export const subagentCountSchema = z.object({
+  coverage: z.enum(["complete", "partial", "unknown"]), verified: countSchema, expiresAt: countSchema.nullable(),
+});
+export type SubagentCount = z.infer<typeof subagentCountSchema>;
 const identity = { id: hashSchema, name: z.string() };
+const subagents = subagentCountSchema.optional();
 /** Local plans and current activity can be available independently. */
 export const projectSectionSchema = z.discriminatedUnion("state", [
   z.object({
     ...identity,
     state: z.literal("available"),
+    subagents,
     sharing: sharingSchema.optional(),
     summary: summaryView.optional(),
     progress: progressSchema.nullable(),
@@ -193,7 +200,7 @@ export const projectSectionSchema = z.discriminatedUnion("state", [
     poolIds: z.array(z.string()),
   }),
   z.object({ ...identity, state: z.literal("unavailable"), reason: z.enum(["invalid-data", "no-answer"]),
-    sharing: sharingSchema.optional(), tasks: z.array(taskSchema).optional() }),
+    sharing: sharingSchema.optional(), tasks: z.array(taskSchema).optional(), subagents }),
 ]);
 export type ProjectSection = z.infer<typeof projectSectionSchema>;
 export type AvailableProject = Extract<ProjectSection, { state: "available" }>;
@@ -228,6 +235,9 @@ export function overviewOf(projects: readonly ProjectSection[]): OverviewSection
 
 /** Cached activity keeps its original expiry, even when the stream is unavailable. */
 export function expireProjectActivity(project: ProjectSection, now: number): ProjectSection {
+  if (project.subagents?.expiresAt != null && project.subagents.expiresAt <= now) {
+    project = { ...project, subagents: { coverage: "unknown", verified: 0, expiresAt: null } };
+  }
   if (project.state === "available" && project.summary?.expiresAt != null && project.summary.expiresAt <= now) {
     project = { ...project, summary: { ...project.summary, coverage: "stale", expiresAt: null, plans: [] } };
   }

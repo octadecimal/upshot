@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for local chat marker reconciliation,
+Last changed: December 22, 2026 (UTC), for verified subagent counts, local chat marker reconciliation,
 shared Dashboard views and recorded work in the Dashboard Timeline,
 local Timeline history publication,
 the desktop live Timeline, private Timeline history,
@@ -241,7 +241,12 @@ selected provider. See
   Disabling sync cancels sampling and removes live samples. The demo skips it.
 - **Cross-machine activity report.** A coordinator can record the verified
   execution environment ID and exact T3 thread/run digest in its private
-  observation file. The report uses a receiver-issued project key to create
+  assignment observations. Verified child execution can also carry an opaque
+  attempt proof. Compatible peers receive only grant-scoped digests and a
+  fresh observation time, within the existing live report limit. Raw parent
+  and child handles stay local. The receiver drops proof after one minute or
+  when its grant ends. Saved plans do not contain child counts.
+  The report uses a receiver-issued project key to create
   opaque match keys. It includes only grant identity, work references, source,
   role, state, original evidence times, coordinator transitions and read
   health. The local T3 reader checks the worker's own environment and checkout

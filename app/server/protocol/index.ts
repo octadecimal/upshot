@@ -17,6 +17,7 @@ export const sampleSchema = z.strictObject({
   checkout: hashSchema, observedAt: countSchema, state: z.enum(["pending", "started"]),
   executionEnvironment: executionEnvironmentSchema.optional(),
   crossEnvironmentParent: z.literal(true).optional(),
+  verifiedChild: z.literal(true).optional(),
 });
 export type Sample = z.infer<typeof sampleSchema>;
 const targetSchema = z.object({ common: hashSchema });

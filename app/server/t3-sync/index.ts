@@ -200,6 +200,13 @@ export class T3Sync {
           const prior = before.get(key);
           if (inactive || (prior && item.latestRunId && prior.attemptId !== t3AttemptId(item.threadId, item.latestRunId))) before.delete(key);
         }
+        // A new list can retract child evidence before its show slot comes around.
+        const knownChildren = new Set(rows.filter(row => row.supervisor && row.item.status === "running").map(row => row.key));
+        for (const [key, sample] of before) {
+          if (sample.verifiedChild && !knownChildren.has(key)) {
+            before.set(key, { ...sample, verifiedChild: undefined });
+          }
+        }
         const offset = this.#offsets.get(id) ?? 0;
         const eligible = rows.filter(row => row.candidate);
         const candidates = select(eligible, row => before.get(row.key)?.observedAt, offset, MAX_T3_SHOWS);

@@ -36,6 +36,32 @@ test("deduplicates an exact sample without collapsing two workers on one slice",
   assert.equal(combined.collect([laptop, pc], now, 0).work.length, 2);
 });
 
+test("two reporters agree on one child and only an exact active assignment gets the flag", () => {
+  const combined = new CombinedActivity();
+  const worker = assignment("1", "3");
+  const proof = { key: key("3"), t3: true as const, environment: key("5"), observedAt: now - 10 };
+  const children = { coverage: "partial" as const, proofs: [proof] };
+  const coordinator = machine("coordinator", "Laptop", { version: 3, assignments: [worker], children });
+  const executing = machine("executor", "Desktop", { version: 3, children, samples: [
+    { t3Key: proof.key, execution: { source: "environment", key: proof.environment }, state: "started", observedAt: proof.observedAt },
+  ] });
+  const active = combined.collect([coordinator, executing], now, 0);
+  assert.equal(active.subagents.verified, 1);
+  assert.deepEqual(active.work.map(row => row.key), [worker.assignmentKey]);
+  assert.equal(active.childUntil.get(worker.assignmentKey), proof.observedAt + 60_000);
+  const rival = machine("rival", "Other", { version: 3, children: {
+    ...children, proofs: [{ ...proof, environment: key("6") }],
+  } });
+  assert.equal(combined.collect([coordinator, executing, rival], now, 0).subagents.coverage, "unknown");
+  const ended = machine("coordinator", "Laptop", { assignments: [
+    { kind: "suppression", assignmentKey: worker.assignmentKey, runKey, t3Key: proof.key,
+      observedAt: now + 1, execution: { source: "unknown" } },
+  ] });
+  assert.equal(combined.collect([ended, executing], now + 1, 1).subagents.verified, 0);
+  assert.equal(combined.collect([executing], now + 1, 1).subagents.verified, 1, "revocation removes the former coordinator's evidence");
+  assert.equal(combined.collect([executing], now + 60_000, 60_000).subagents.coverage, "unknown");
+});
+
 test("a run reset retires its old attempts and waits expire independent of another machine", () => {
   const combined = new CombinedActivity();
   const retired = assignment("1", "3");
