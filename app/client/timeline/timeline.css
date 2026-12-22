@@ -18,16 +18,16 @@
 :root { --tl-fill: 78%; }
 
 /* The inspector stands beside the chart where there is room for both, and otherwise below it. */
-.tl-beside { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.875rem; }
+.tl-beside { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.75rem; }
 .tl-rail { display: flex; min-width: 0; flex-direction: column; gap: 0.75rem; border: 1px solid var(--color-edge); border-radius: 0.75rem; padding: 0.75rem 0.875rem 0.875rem; background: var(--color-surface); }
 @media (min-width: 1101px) {
   .tl-beside { grid-template-columns: minmax(0, 1fr) 20.75rem; }
-  .tl-rail { position: sticky; top: 0.75rem; max-height: calc(100dvh - 1.5rem); overflow-y: auto; }
+  .tl-rail { position: sticky; top: calc(var(--timeline-header-inset, 0px) + 0.75rem); max-height: calc(100dvh - var(--timeline-header-inset, 0px) - 1.5rem); overflow-y: auto; }
 }
 
 .tl-head {
   position: sticky;
-  top: 0;
+  top: var(--timeline-header-inset, 0px);
   z-index: 20;
   border-bottom: 1px solid var(--color-edge);
   border-radius: 0.75rem 0.75rem 0 0;
@@ -144,6 +144,7 @@
 .tl-select:focus-visible::after { outline: 2px solid var(--color-mint); outline-offset: -2px; }
 .tl-row[data-look="plan"] .tl-select { font-size: var(--text-sm); font-weight: 650; }
 .tl-row[data-look="task"] .tl-select { color: var(--color-sub); font-size: var(--text-xs); font-weight: 450; }
+.tl [data-ring] > [role="img"] { color: var(--c); }
 
 /*
  * Bars. `::before` is the paint, so that it can fade out where the bar goes on outside the window, while the label
@@ -280,4 +281,9 @@
 @media (max-width: 700px) {
   .tl-receiver { --tl-indent: 0.375rem; }
   .tl-receiver .tl-grid { grid-template-columns: minmax(0, 39%) minmax(0, 1fr) minmax(3.25rem, 21%); column-gap: 0.375rem; padding-inline: 0.5rem; }
+  .tl-receiver .tl-head { position: relative; }
+  .tl-receiver :is(.tl-toolbar, .tl-rail) :is(button, a), .tl-receiver .tl-row { min-height: 2.75rem; }
+  .tl-receiver .tl-chevron { min-width: 2.75rem; min-height: 2.75rem; }
+  .tl-receiver .tl-axis { height: 2.75rem; }
+  .tl-receiver .tl-axis button { min-height: 2.75rem; }
 }

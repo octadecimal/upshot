@@ -2,7 +2,7 @@ import { memo, type ReactNode, useId } from "react";
 
 import { type MachineWait, taskMachineLabel, type Task } from "../../shared/project.ts";
 import {
-  flatSlices, foldedTask, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, showsTasks, type SliceNode,
+  flatSlices, foldedTask, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, type SliceNode,
 } from "../../shared/timeline/index.ts";
 import { ProviderMark } from "../ui/index.ts";
 import { BlipLane, PlanLine, PlanPreview, SliceLane, TaskLane, WaitLane } from "./bars.tsx";
@@ -62,14 +62,23 @@ export const Rows = memo(function Rows({ shown, opened, selected, color, zone, l
 });
 
 /** A slice starts open when its tasks say more than the slice does. */
-function isOpenAtFirst({ slice, tasks, isRunning: runs, live, machineWaits }: SliceNode): boolean {
-  return live ? tasks.length + (machineWaits?.length ?? 0) > 0 : runs && showsTasks(slice, tasks);
+function isOpenAtFirst(node: SliceNode): boolean {
+  return (node.live === true || node.isRunning) && hasSliceRows(node);
+}
+
+function foldedIn({ live, slice, tasks }: SliceNode): Task | null {
+  // A shared placeholder can repeat the reference without carrying a title.
+  return live && slice.title === slice.ref ? null : foldedTask(slice, tasks);
+}
+
+function hasSliceRows(node: SliceNode): boolean {
+  return (node.tasks.length > 0 && foldedIn(node) === null) || (node.machineWaits?.length ?? 0) > 0;
 }
 
 /** The names of every row that can be opened, for the two buttons that open or close them all. */
 export function openable({ plans, others }: Shown): string[] {
   return [
-    ...plans.flatMap(({ node, slices }) => [`plan:${node.name}`, ...slices.filter(({ slice, tasks, live, machineWaits }) => live ? tasks.length + (machineWaits?.length ?? 0) > 0 : showsTasks(slice, tasks)).map(({ slice }) => `slice:${slice.ref}`)]),
+    ...plans.flatMap(({ node, slices }) => [`plan:${node.name}`, ...slices.filter(hasSliceRows).map(({ slice }) => `slice:${slice.ref}`)]),
     ...others === null ? [] : ["sessions"],
   ];
 }
@@ -80,7 +89,7 @@ export function rowWith(task: string, { plans, others }: Shown): string | null {
   if (others?.tasks.some(isIt) === true) return "sessions";
   const plan = plans.find(({ node }) => node.tasks?.some(isIt));
   if (plan) return `plan:${plan.node.name}`;
-  const node = plans.flatMap(({ slices }) => slices).find(({ slice, tasks, live }) => tasks.some(isIt) && (live ?? showsTasks(slice, tasks)));
+  const node = plans.flatMap(({ slices }) => slices).find(node => node.tasks.some(isIt) && foldedIn(node) === null);
   return node === undefined ? null : `slice:${node.slice.ref}`;
 }
 
@@ -182,16 +191,17 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
   const id = useId();
   const { slice, stage, tasks } = node;
   const depth = isFlat ? 0 : 1;
-  const folded = node.live ? null : foldedTask(slice, tasks);
-  const hasRows = (tasks.length > 0 && folded === null) || (node.live && !!node.machineWaits?.length);
+  const folded = foldedIn(node);
+  const taskRows = folded === null ? tasks : [];
+  const hasRows = taskRows.length > 0 || (node.machineWaits?.length ?? 0) > 0;
   return (
     <li>
       <Row
         below={(
           <>
             <span className="font-mono text-sub">{isFlat ? slice.ref : `#${slice.id}`}</span>
-            {hasRows && tasks.length > 0 ? ` · ${String(tasks.length)} ${tasks.length === 1 ? "task" : "tasks"}` : null}
-            {hasRows ? [...new Set(tasks.map(taskMachineLabel).filter(label => label !== null))].map(machine => <span key={machine}> · <bdi>{machine}</bdi></span>) : null}
+            {taskRows.length > 0 ? ` · ${String(taskRows.length)} ${taskRows.length === 1 ? "task" : "tasks"}` : null}
+            {[...new Set(taskRows.map(taskMachineLabel).filter(label => label !== null))].map(machine => <span key={machine}> · <bdi>{machine}</bdi></span>)}
             {folded === null ? null : <> · <ProviderMark provider={providerOf(folded)} /> {[folded.model === null ? null : modelName(folded.model), folded.role, taskMachineLabel(folded)].filter((part) => part !== null).join(" · ")}</>}
             <Alarm node={node} />
           </>
@@ -216,7 +226,7 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
       </Row>
       {isOpen && hasRows ? (
         <ul aria-label={`Tasks of ${slice.title}`} id={id}>
-          {tasks.map((task) => <TaskRow key={task.id} live={node.live === true} depth={isFlat ? 1 : 2} isSelected={task.id === selectedTask} mode={mode} planColor={planColor} sliceTitle={node.live ? null : slice.title} task={task} />)}
+          {taskRows.map((task) => <TaskRow key={task.id} live={node.live === true} depth={isFlat ? 1 : 2} isSelected={task.id === selectedTask} mode={mode} planColor={planColor} sliceTitle={node.live ? null : slice.title} task={task} />)}
           {node.live ? <WaitRows waits={node.machineWaits} depth={isFlat ? 1 : 2} /> : null}
         </ul>
       ) : null}

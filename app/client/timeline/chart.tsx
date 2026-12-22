@@ -118,9 +118,11 @@ export function Chart({ project: fullProject, inbox, plan, live }: ChartProps) {
         <DragToZoom isZoomed={custom !== null} panel={panel} onZoom={(window) => { setView({ custom: window }); }} />
         <div className="tl-head">
           {live?.header}
-          <TimeToolbar hasInspector={hasInspector} legend={legend} merged={hasPlans ? shown.mergedSlices : null} starts={starts} view={view}
-            sharedRanges={live ? live.longer ? "with-72h" : "recent" : undefined} onChange={setView} onInspector={showInspector} />
-          <Navigator work={work} {...runningNow(project, plan, isLive)} live={isLive} />
+          <div className="tl-toolbar">
+            <TimeToolbar hasInspector={hasInspector} legend={legend} merged={hasPlans ? shown.mergedSlices : null} starts={starts} view={view}
+              sharedRanges={live ? live.longer ? "with-72h" : "recent" : undefined} onChange={setView} onInspector={showInspector} />
+          </div>
+          <Navigator work={work} {...runningNow(project, plan, isLive)} live={isLive} zone={zone} />
           <Axis milestones={project.milestones} plan={plan} selected={selected} zone={zone} mostTicks={mostTicks} narrow={narrow} shared={isLive}>
             {hasPlans
               ? <OpenAll onOpen={(isOpen) => { setOpened(Object.fromEntries(openable(shown).map((name) => [name, isOpen]))); }}>Work</OpenAll>

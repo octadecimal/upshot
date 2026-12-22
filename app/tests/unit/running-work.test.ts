@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { providerOfWork, runningWork, type Work } from "../../client/running/tasks.ts";
+import { providerOfWork, runningSubagents, runningWork, type Work } from "../../client/running/tasks.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { AvailableProject, ProjectSection, Task } from "../../shared/project.ts";
 import { readDemo } from "./demo-server.ts";
@@ -36,6 +36,18 @@ test("the tasks that run are as many as the overview counts", () => {
   const { quiet, running, waiting } = look();
   const overview = sections.find((section) => section.name === "overview");
   assert.equal([...quiet, ...running, ...waiting].filter(({ isRunning }) => isRunning).length, overview?.data.activeCount.verified);
+});
+
+test("a subagent total needs current evidence for every project in scope", () => {
+  const atlas = { id: "atlas", subagents: { coverage: "complete", verified: 2, expiresAt: 200 } } as const;
+  const relay = { id: "relay", subagents: { coverage: "complete", verified: 0, expiresAt: 300 } } as const;
+  const other = { id: "other", subagents: { coverage: "partial", verified: 0, expiresAt: 300 } } as const;
+  assert.deepEqual(runningSubagents([atlas, relay], [atlas, relay], new Set(), 100), { coverage: "complete", verified: 2 });
+  assert.deepEqual(runningSubagents([atlas, relay], [atlas], new Set(), 100), { coverage: "partial", verified: 2 });
+  assert.deepEqual(runningSubagents([atlas, relay], [atlas, relay], new Set(["atlas"]), 100), { coverage: "unknown", verified: 0 });
+  assert.deepEqual(runningSubagents([atlas], [atlas], new Set(), 200), { coverage: "unknown", verified: 0 });
+  assert.deepEqual(runningSubagents([other], [other], new Set(), 100), { coverage: "unknown", verified: 0 });
+  assert.deepEqual(runningSubagents([relay], [atlas, relay], new Set(), 100), { coverage: "complete", verified: 0 });
 });
 
 test("a slice that waits shows its last task, also when that one ended", () => {

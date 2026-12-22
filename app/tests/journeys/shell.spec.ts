@@ -28,6 +28,23 @@ const title = (page: Page) => page.getByRole("heading", { level: 1 });
 /** Waits until a screen has drawn itself. "Not loading" would also be true of a page that has drawn nothing yet. */
 const settled = (page: Page) => expect(title(page)).toHaveText(/^(?!Upshot$)./);
 
+test("Plan opens the selected slice from All plans and Back restores Graph @smoke", async ({ page }, { project }) => {
+  test.skip(project.name !== "desktop", "The desktop view tabs carry the selection.");
+  await page.goto(`/timeline?project=${atlas}&slice=sync%2F3`);
+  await expect(page.getByRole("region", { name: "Timeline" })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Views" });
+  for (const view of ["Board", "List", "Graph"]) await tabs.getByRole("link", { name: view }).click();
+  const graph = page.url();
+  expect(new URL(graph).searchParams.get("plan")).toBeNull();
+  expect(new URL(graph).searchParams.get("slice")).toBe("sync/3");
+
+  await tabs.getByRole("link", { name: "Plan" }).click();
+  await expect(page).toHaveURL(`/plan?project=${atlas}&plan=sync.md&slice=sync%2F3`);
+  await expect(page.getByRole("heading", { name: /conflict/i }).first()).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(graph);
+});
+
 test("the shell opens on the demo data and leads to its screens @smoke", async ({ page }, { project }) => {
   await page.goto("/");
   if (project.name === "phone") {
@@ -243,7 +260,7 @@ test.describe("on a wide page", () => {
     await expect(logo).toHaveCSS("height", "17px");
     await expect(logo).toHaveCSS("flex-shrink", "0");
     const order = [
-      button("Skip to the content"), brand, button("Project Atlas"), button("Plan All plans"), ...VIEWS.map(link),
+      button("Skip to the content"), brand, button("Project Atlas"), button(/^Plan All plans \d+ open$/), ...VIEWS.map(link),
       link("4 need you"), button("7 running"), button(/^Capacity left/), button("Connection: Demo"), link("Insights"), link("Settings"),
     ];
     for (const control of order) {

@@ -6,7 +6,6 @@ import { setHistoryProject, useOverview, useProgress } from "../data/index.ts";
 import { ConnectionSheet, ConnectionStatus, isCompanionPath, linkTo, PARENTS, type Path, RECEIVER_PARENTS, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
 import { InsightsScreen } from "../insights/index.tsx";
 import { NeedsYouScreen, QuestionScreen, RepliesScreen } from "../needs-you/index.tsx";
-import { PlanScreen } from "../plan-reader/index.tsx";
 import { PAGE } from "../page/index.ts";
 import { BoardScreen, GraphScreen, ListScreen, PlansScreen } from "../plans/index.tsx";
 import { QuotaScreen } from "../quota/index.tsx";
@@ -18,6 +17,7 @@ import { buttonClass, EmptyState, ErrorState, Loading } from "../ui/index.ts";
 import { DesktopBar } from "./desktop-bar.tsx";
 import { useFocusAfterNavigation } from "./focus.ts";
 import { PhoneTabs } from "./phone-tabs.tsx";
+import { PlanTabScreen } from "./plan-tab.tsx";
 import { OpenOnPCScreen } from "./receiver.tsx";
 
 /** Every screen, under its address. The type asks for one component for each. */
@@ -28,7 +28,7 @@ const SCREENS: Readonly<Record<keyof typeof PARENTS, ComponentType>> = {
   "/running": RunningScreen,
   "/timeline": TimelineScreen,
   "/plans": PlansScreen,
-  "/plan": PlanScreen,
+  "/plan": PlanTabScreen,
   "/slice": SliceScreen,
   "/list": ListScreen,
   "/board": BoardScreen,

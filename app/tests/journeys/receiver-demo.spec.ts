@@ -88,8 +88,32 @@ test("changing projects from a receiver slice returns to a useful reader view", 
     await page.goBack();
     await expect(page).toHaveURL(legacy);
     await expect(sliceHeading).toBeVisible();
-    await page.getByRole("link", { name: "Quota", exact: true }).click();
+    await page.getByRole("button", { name: /^Shared capacity left/ }).click();
+    await page.getByRole("group", { name: "Capacity" }).getByRole("link", { name: "Open Quota" }).click();
     await expect(page.getByRole("button", { name: "All plans" })).toHaveCount(0);
+  } finally {
+    await page.close();
+    await listener.stop();
+  }
+});
+
+test("the shared Plan tab uses the exact owning project and keeps Back history @smoke", async ({ page }) => {
+  const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
+  assert.ok(listener);
+  try {
+    await page.goto(listener.address + "/demo");
+    await expect(page.getByRole("heading", { name: "Atlas", exact: true })).toBeVisible();
+    const owner = idOf(0xb1);
+    const graph = `/graph?of=${owner}&slice=offline-maps%2FAa`;
+    await page.goto(listener.address + graph);
+    const tabs = page.getByRole("navigation", { name: "Views" });
+    const plan = tabs.getByRole("link", { name: "Plan", exact: true });
+    const destination = `/plan?project=${owner}&plan=offline-maps&slice=offline-maps%2FAa`;
+    await expect(plan).toHaveAttribute("href", destination);
+    await plan.click();
+    await expect(page).toHaveURL(listener.address + destination);
+    await page.goBack();
+    await expect(page).toHaveURL(listener.address + graph);
   } finally {
     await page.close();
     await listener.stop();

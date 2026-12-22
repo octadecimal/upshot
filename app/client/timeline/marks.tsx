@@ -18,7 +18,7 @@ export function Pips({ slices }: { slices: readonly SliceNode[] }) {
 export function Ring({ stage }: { stage: SliceStage }) {
   const isShared = stage !== "failed" && stage !== "closed";
   return (
-    <span aria-hidden="true" className="inline-flex flex-none" data-ring={stage}>
+    <span aria-hidden="true" className="inline-flex flex-none" data-ring={stage} style={{ "--c": STAGE_COLORS[stage] }}>
       {isShared ? <StageMark stage={stage} /> : <i className="size-3.25 rounded-full border-[1.5px]" style={{ borderColor: STAGE_COLORS[stage] }} />}
     </span>
   );

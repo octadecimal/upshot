@@ -1,0 +1,60 @@
+import { Link } from "react-router";
+
+import { findVersion } from "../../shared/plan.ts";
+import { useProjects, useReceiverSummaries } from "../data/index.ts";
+import { linkTo, type Params, Screen, useParameters } from "../frame/index.ts";
+import { PAGE } from "../page/index.ts";
+import { PlanScreen } from "../plan-reader/index.tsx";
+import { buttonClass, EmptyState } from "../ui/index.ts";
+
+interface PlanChoice {
+  name: string;
+  title: string;
+  place: Params;
+}
+
+/** Only match a slice against the permitted plans of the project that owns it. */
+export function usePlanChoices(): PlanChoice[] {
+  const { project, of, plan, worktree, slice, show, status } = useParameters();
+  const projects = useProjects();
+  const summaries = useReceiverSummaries();
+  if (slice === null || (project !== null && plan !== null)) return [];
+  const owner = project ?? of;
+  const owns = (id: string) => owner === null || id === owner;
+  if (PAGE.isReceiver) {
+    return summaries.flatMap(({ project: section, plans, status: availability }) => {
+      if (!owns(section.id) || section.state !== "available" || availability !== "available") return [];
+      return plans.flatMap(({ key, slices }) =>
+        (plan === null || plan === key) && slices.some(({ id }) => slice === key + "/" + id)
+          ? [{ name: section.name, title: key, place: { project: section.id, plan: key, slice, show, status } }] : []);
+    });
+  }
+  return projects.flatMap(section => {
+    if (!owns(section.id) || section.state !== "available") return [];
+    const matched = section.slices.find(row => row.ref === slice && (plan === null || row.plan === plan));
+    if (matched === undefined) return [];
+    const version = findVersion(section.planVersions, matched.plan, worktree)
+      ?? findVersion(section.planVersions, matched.plan, null);
+    if (version === undefined) return [];
+    return [{ name: section.name, title: version.title, place: {
+      project: section.id, plan: version.plan, worktree: version.source.kind === "worktree" ? version.source.id : null,
+      slice, show, status,
+    } }];
+  });
+}
+
+/** An unscoped reference can exist in more than one project. Let the person decide. */
+export function PlanTabScreen() {
+  const { slice } = useParameters();
+  const choices = usePlanChoices();
+  if (choices.length < 2) return <PlanScreen />;
+  return <Screen title="Plan">
+    <EmptyState icon="document" title="Choose the project for this slice" action={
+      <div className="flex flex-wrap justify-center gap-2">
+        {choices.map(({ name, title, place }) => <Link key={place.project} className={buttonClass()} replace to={linkTo("/plan", place)}>
+          {name} · {title}
+        </Link>)}
+      </div>
+    }>{slice} appears in more than one project.</EmptyState>
+  </Screen>;
+}
