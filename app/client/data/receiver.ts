@@ -1,13 +1,13 @@
 import type { ProjectSection } from "../../shared/project.ts";
-import { questionSourceKey, reportIsRecent, type WorkspaceView } from "../../shared/receiver-workspace.ts";
+import { questionSourceKey, reportIsRecent, type WorkspaceView, withoutActionCopies } from "../../shared/receiver-workspace.ts";
 import { useActivityNow, useProjects, useReceiverWorkspace } from "./store.ts";
 
 export function receiverQuestions(workspace: WorkspaceView | null, projects: readonly ProjectSection[], project: string | null, now: number) {
   const names = new Map(projects.filter(row => project === null || row.id === project).map(row => [row.id, row.name]));
-  const reports = workspace?.snapshots.flatMap(snapshot => {
+  const reports = withoutActionCopies(workspace).flatMap(snapshot => {
     const name = snapshot.kind === "questions" ? names.get(snapshot.project) : undefined;
     return snapshot.kind === "questions" && name !== undefined ? [{ snapshot, name }] : [];
-  }) ?? [];
+  });
   const sources = workspace?.questionSources?.filter(row => names.has(row.project));
   const copies = new Map(reports.map(({ snapshot }) => [questionSourceKey(snapshot), snapshot]));
   const issues = sources?.flatMap(row => {
@@ -21,8 +21,10 @@ export function receiverQuestions(workspace: WorkspaceView | null, projects: rea
   }) ?? [];
   const coverage = workspace?.availability.questions === "off" || sources?.length === 0 ? "off"
     : sources === undefined ? "unknown" : issues.length > 0 ? "incomplete" : "complete";
-  const count = reports.reduce((total, { snapshot }) => total + snapshot.questions.length, 0);
-  return { reports, issues, coverage, count };
+  const actions = workspace?.actions?.filter(row => names.has(row.project) && row.expiresAt > now) ?? [];
+  const openActions = new Set(actions.filter(row => row.state === "open").map(row => `${row.project}/${row.id}`));
+  const count = reports.reduce((total, { snapshot }) => total + snapshot.questions.length, openActions.size);
+  return { reports, issues, coverage, count, actions };
 }
 
 export function useReceiverQuestions(project: string | null) {

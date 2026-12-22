@@ -2,6 +2,7 @@ import { questionSourceKey, type SavedSnapshot } from "../../shared/receiver-wor
 import { useNow, useReceiverQuestions } from "../data/index.ts";
 import { linkTo, OpenOnPC, Screen, useParameters } from "../frame/index.ts";
 import { clockTime, EmptyState, QuestionCoverage, SnapshotReadAt } from "../ui/index.ts";
+import { SharedActions } from "./actions.tsx";
 import { NeedRow, RowGroup } from "./lists.tsx";
 
 type Question = Extract<SavedSnapshot, { kind: "questions" }>["questions"][number];
@@ -10,10 +11,12 @@ export function SharedNeedsYou() {
   const now = useNow();
   const { project } = useParameters();
   const selection = useReceiverQuestions(project);
-  const { reports, coverage } = selection;
+  const { actions, coverage } = selection;
+  const reports = actions.length > 0 ? selection.reports.filter(({ snapshot }) => snapshot.questions.length > 0) : selection.reports;
   return <div className="flex flex-col gap-3">
+    <SharedActions project={project} />
     <QuestionCoverage selection={selection} className="rounded-xl border border-edge bg-surface p-3.5" />
-    {reports.length === 0 && coverage !== "incomplete" ? <EmptyState icon="inbox" title="No shared question reports">
+    {reports.length === 0 && actions.length === 0 && coverage !== "incomplete" ? <EmptyState icon="inbox" title="No shared question reports">
       {coverage === "off" ? "Question sharing is off for this selection." : "No permitted, unexpired question report is available."}
     </EmptyState> : null}
     {reports.map(({ snapshot: row, name }) => <div key={questionSourceKey(row)} className="overflow-hidden rounded-xl border border-edge bg-surface">

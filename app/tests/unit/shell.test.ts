@@ -6,11 +6,12 @@ import { test } from "node:test";
 import { receiverQuestions } from "../../client/data/receiver.ts";
 import { linkTo, PHONE } from "../../client/frame/links.ts";
 import { bindingSnapshot, questionBadge, reportIsRecent } from "../../client/shell/receiver-telemetry.ts";
+import { receiverDemoWorkspace } from "../../demo/index.ts";
 import { needsYou, type NeedsYou } from "../../shared/attention.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { ProjectSection } from "../../shared/project.ts";
 import { bindingWindow } from "../../shared/quota.ts";
-import { SNAPSHOT_SKEW, type SavedSnapshot, type WorkspaceView } from "../../shared/receiver-workspace.ts";
+import { SNAPSHOT_SKEW, type SavedSnapshot, type WorkspaceView, withoutActionCopies } from "../../shared/receiver-workspace.ts";
 import { readDemo } from "./demo-server.ts";
 import { newHome } from "./fixtures.ts";
 
@@ -131,6 +132,17 @@ test("shared question coverage ages a retained empty report and keeps known posi
   const known = receiverQuestions(positives, projects, atlas.id, now);
   assert.equal(known.coverage, "incomplete");
   assert.equal(known.count, 1);
+});
+
+test("a lapsed action is still visible when the legacy question report has just refreshed", () => {
+  const now = Date.UTC(2026, 11, 19, 18, 30);
+  const fixture = receiverDemoWorkspace("actions", now, true, true);
+  const action = fixture.actions?.[0];
+  assert.ok(action);
+  const reports = withoutActionCopies(fixture).filter(row => row.kind === "questions").filter(row => row.project === action.project);
+  const projects = [{ id: action.project }];
+  assert.equal(questionBadge(reports, projects, now, fixture.questionSources, [action]).text, "1");
+  assert.equal(questionBadge(reports, projects, now, fixture.questionSources, [{ ...action, confirmedUntil: now }]).text, "1?");
 });
 
 test("a lower quota survives as a dated reading until it expires", () => {

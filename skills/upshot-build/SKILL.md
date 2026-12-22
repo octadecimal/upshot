@@ -105,8 +105,10 @@ No name it creates or passes carries a prefix.
 Before setup in the coordinator's linked worktree, use
 [worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
 
-If you talk directly with the member, run `upshot inbox ask` for each question
-before you ask it in chat, and `upshot inbox take` when you continue. Reconcile
+If you talk directly with the member, run `upshot inbox ask` before asking in
+chat. [Record the action](../../references/dashboard-inbox.md#record-an-action-request)
+when asking them to decide, test or approve a specific revision. Run
+`upshot inbox take` when you continue. Reconcile
 [open chat decisions](../../references/dashboard-inbox.md#reconcile-chat-decisions)
 after an answer, on resume, and before a handoff, cancellation or finish.
 The first ask reports when the dashboard is unavailable. Read the

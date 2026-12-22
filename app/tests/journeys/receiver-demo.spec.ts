@@ -6,7 +6,7 @@ import { receiverDemoWorkspace } from "../../demo/index.ts";
 import { idOf } from "../../demo/project.ts";
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
-import { QUESTION_COVERAGE, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
+import { QUESTION_ACTIONS, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { BUILD } from "./built-server.ts";
 import { editProject, test as receiverTest } from "./demo-site.ts";
@@ -28,6 +28,37 @@ receiverTest("Timeline keeps the read time for history when a source is unavaila
   }
 });
 
+test("explicit action requests show who needs to act and what an answer unlocks @smoke", async ({ page }, info) => {
+  const listener = await startServer({ home: createDemoHome("actions"), folder: BUILD });
+  assert.ok(listener);
+  try {
+    await page.goto(listener.address + "/demo");
+    await expect(page.getByRole("heading", { name: "Atlas", exact: true })).toBeVisible();
+    await page.goto(listener.address + "/companion");
+    await expect(page.getByRole("region", { name: "Shared action requests" })).toContainText("Test offline maps on your phone");
+    await expect(page.getByText("Test offline maps on your phone", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("No open questions in this snapshot.")).toHaveCount(0);
+    await page.goto(listener.address + (info.project.name === "phone" ? "/companion/needs-you" : "/needs-you"));
+    const actions = page.getByRole("region", { name: "Shared action requests" });
+    if (info.project.name === "phone") {
+      await expect(page.getByRole("link", { name: "2 shared questions Needs you" })).toBeVisible();
+    } else {
+      await expect(page.getByRole("link", { name: "Needs you", exact: true })).toHaveAccessibleDescription(/2 open at last report/);
+    }
+    await expect(actions).toContainText("Blocked on you");
+    await expect(actions).toContainText("Test offline maps on your phone");
+    await expect(actions).toContainText("offline-maps/Aa, offline-maps/5");
+    await expect(actions).toContainText("Approve the tested change for merge.");
+    await expect(actions).toContainText("fixture-sha-7");
+    await expect(actions).toContainText("Original chat on Desktop");
+    await expect(actions).toContainText("Answered · Awaiting pickup");
+    await expect(actions.getByRole("button")).toHaveCount(0);
+  } finally {
+    await page.close();
+    await listener.stop();
+  }
+});
+
 test("the compact receiver header counts authorized questions while activity is away", async ({ page }, { project }) => {
   const listener = await startServer({ home: createDemoHome("sleep"), folder: BUILD });
   assert.ok(listener);
@@ -35,7 +66,7 @@ test("the compact receiver header counts authorized questions while activity is 
   try {
     await page.setViewportSize({ width: project.name === "phone" ? 390 : 1100, height: 800 });
     await page.route("**" + WORKSPACE_PATH, async route => {
-      assert.equal(route.request().headers()["accept"], QUESTION_COVERAGE);
+      assert.equal(route.request().headers()["accept"], QUESTION_ACTIONS);
       const workspace = receiverDemoWorkspace("sleep", Date.UTC(2026, 11, 19, 18, 30));
       const copy = workspace.snapshots.find(row => row.kind === "questions");
       assert.ok(copy);

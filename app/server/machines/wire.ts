@@ -5,7 +5,7 @@ import { activityReportSchema } from "../../shared/activity-report.ts";
 import { machineConsent as consent, machineConsentVersion as REPORT_CONSENT, machineLabel as label, machineOrigin as origin } from "../../shared/machines.ts";
 import { detailPermission } from "../../shared/plan-detail.ts";
 import { summarySnapshot } from "../../shared/plan-summary.ts";
-import { snapshotPublication, snapshotScope } from "../../shared/receiver-workspace.ts";
+import { actionPublication, actionReceipt, SNAPSHOT_SCOPES, snapshotPublication, snapshotScope } from "../../shared/receiver-workspace.ts";
 import { randomTextSchema as secret } from "../../shared/sign-in.ts";
 import { snapshotOffer, snapshotSelection } from "../../shared/snapshot-consent.ts";
 import { HISTORY_CHANNEL_VERSION, historyPermission, historyResult } from "../../shared/timeline-history.ts";
@@ -31,7 +31,7 @@ export const supported = [1];
 // Version 2 requires the durable, two-owner decision exchange before publication.
 export const WORKSPACE_CHANNEL_VERSIONS = [4, HISTORY_CHANNEL_VERSION, 2];
 export function hasHistory(version: number | null) { return version === HISTORY_CHANNEL_VERSION || version === 4; }
-export const FEATURES = [{ name: "plan-detail", versions: [1] }, { name: "pull-checks", versions: [1] }];
+export const FEATURES = [{ name: "plan-detail", versions: [1] }, { name: "pull-checks", versions: [1] }, { name: "human-actions", versions: [1] }];
 const features = z.array(z.strictObject({ name: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/), versions })).max(32)
   .refine(rows => new Set(rows.map(row => row.name)).size === rows.length);
 export function mutualFeatures(remote: z.infer<typeof features> = []) {
@@ -57,6 +57,7 @@ const scope = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("grant"), id: z.uuid(), relationship: z.uuid() }),
   z.strictObject({ kind: z.literal("detail"), relationship: z.uuid(), part: z.boolean() }),
   z.strictObject({ kind: z.literal("checks"), relationship: z.uuid() }),
+  z.strictObject({ kind: z.literal("actions"), relationship: z.uuid() }),
   z.strictObject({ kind: z.literal("workspace"), relationship: z.uuid() }),
 ]);
 export const hello = z.strictObject({
@@ -125,7 +126,7 @@ export const request = z.union([z.discriminatedUnion("action", [
     version: z.literal(1), sentAt: countSchema, snapshot: summarySnapshot }),
   z.strictObject({ action: z.literal("workspace-decisions"), features: features.optional(), decisions: z.array(decision).max(DECISIONS_PER_REQUEST),
     history: z.array(historySetting).max(16).refine(rows => new Set(rows.map(row => row.grant)).size === rows.length).optional() }),
-]), snapshotPublication, historyPublication, detailMessage, pullPublication]);
+]), snapshotPublication, historyPublication, detailMessage, pullPublication, actionPublication]);
 export const response = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("paired"), label, relationship: z.uuid() }),
   z.strictObject({ status: z.enum(["pending", "revoked", "accepted", "update-required", "project-unavailable", "consent-required", "summary-unsupported", "summary-unavailable", "workspace-denied", "workspace-capacity"]) }),
@@ -134,6 +135,7 @@ export const response = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("summary-selection"), generation: z.uuid().nullable() }),
   z.strictObject({ status: z.literal("summary-withdrawn"), revision: z.int().positive() }),
   z.strictObject({ status: z.literal("workspace-decisions"), features: features.optional(), decisions: z.array(decisionAnswer).max(DECISIONS_PER_REQUEST) }),
+  z.strictObject({ status: z.literal("action-receipts"), receipts: z.array(actionReceipt).max(SNAPSHOT_SCOPES) }),
 ]);
 
 export type WorkspaceDecision = z.infer<typeof decision>;

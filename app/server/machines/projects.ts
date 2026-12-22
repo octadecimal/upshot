@@ -56,3 +56,10 @@ export function checkProject(home: string, saved: Selection): ProjectHealth {
   try { return originFingerprint(url) === saved.fingerprint ? "current" : "changed"; }
   catch { return "changed"; }
 }
+
+export async function checkActionProject(home: string, saved: Selection): Promise<boolean> {
+  try {
+    const url = await openRegistry(home).inspectSharingAsync(saved.id, saved.generation);
+    return url !== null && originFingerprint(url) === saved.fingerprint;
+  } catch { return false; }
+}

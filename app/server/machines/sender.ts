@@ -6,7 +6,7 @@ import { activityReportSchema, type ActivityReport } from "../../shared/activity
 import { defaultDetail } from "../../shared/plan-detail.ts";
 import type { SenderSummaryStatus as SummaryStatus } from "../../shared/machines.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot, summarySnapshot } from "../../shared/plan-summary.ts";
-import { SNAPSHOT_SCOPES, type SnapshotPublication, type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
+import { type ActionPublication, SNAPSHOT_SCOPES, type SnapshotPublication, type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
 import { DEFAULT_HISTORY_PERMISSION } from "../../shared/timeline-history.ts";
 import type { Identity } from "../identity/index.ts";
 import { openRegistry } from "../library/index.ts";
@@ -85,6 +85,7 @@ export class Sender {
   readonly #checksPending = new Set<string>();
   #checksRunning = Promise.resolve();
   #workspacePeer: { relationship: string; status: "ready"; version: number } | { relationship: string; status: "incompatible" } | undefined;
+  #actionPeer: string | undefined;
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<boolean> | undefined;
   #summaryTimer: NodeJS.Timeout | undefined;
@@ -153,6 +154,23 @@ export class Sender {
 
   workspaceCompatibility(relationship: string) {
     return this.#workspacePeer?.relationship === relationship ? this.#workspacePeer.status : "unavailable";
+  }
+
+  actionsReady(peer: Peer) {
+    return this.#actionPeer === peer.relationship && this.workspaceCompatibility(peer.relationship) === "ready";
+  }
+
+  async publishActions(peer: Peer, message: ActionPublication, ready: () => boolean) {
+    if (!this.actionsReady(peer) || !ready()) return undefined;
+    try {
+      const answer = await this.#exchange(peer, { kind: "actions", relationship: peer.relationship }, message, ready);
+      if (answer.status === "action-receipts" && answer.receipts.length === message.observations.length &&
+          answer.receipts.every((row, index) => row.generation === message.observations[index]?.scope.generation)) return answer.receipts;
+      return undefined;
+    } catch (error) {
+      if (error instanceof PeerProofRefused) this.#lostTrust(peer);
+      return undefined;
+    }
   }
 
   historyCompatibility(relationship: string): "ready" | "incompatible" | "unavailable" {
@@ -288,14 +306,16 @@ export class Sender {
         if (answer.status !== "workspace-decisions") {
           this.#checkPeer = undefined;
           this.details.negotiate(peer, false);
+          this.#actionPeer = undefined;
           if (answer.status === "update-required" || answer.status === "revoked") this.#workspacePeer = { relationship: peer.relationship, status: "incompatible" };
           return false;
         }
         if (answer.decisions.length !== decisions.length
           || answer.decisions.some((result, index) => result.id !== decisions[index]?.offer.id)) return false;
-        this.#checkPeer = negotiated === 4 && mutualFeatures(answer.features).some(row => row.name === "pull-checks")
-          ? peer.relationship : undefined;
-        this.details.negotiate(peer, negotiated === 4 && mutualFeatures(answer.features).some(row => row.name === "plan-detail"));
+        const features = negotiated === 4 ? mutualFeatures(answer.features) : [];
+        this.details.negotiate(peer, features.some(row => row.name === "plan-detail"));
+        this.#checkPeer = features.some(row => row.name === "pull-checks") ? peer.relationship : undefined;
+        this.#actionPeer = features.some(row => row.name === "human-actions") ? peer.relationship : undefined;
         this.#workspacePeer = { relationship: peer.relationship, status: "ready", version: negotiated };
         for (const [index, result] of answer.decisions.entries()) {
           const offered = decisions[index];
@@ -877,6 +897,7 @@ export class Sender {
     this.#checkPeer = undefined;
     this.#checksSent.clear();
     this.details.negotiate(peer, false);
+    if (this.#actionPeer === peer.relationship) this.#actionPeer = undefined;
     this.#contacts.set(id, { at: this.#contacts.get(id)?.at ?? null, status: "pairing required" });
     this.#workspacePeer = { relationship: peer.relationship, status: "incompatible" };
   }
@@ -894,7 +915,7 @@ export class Sender {
   async #exchange(peer: Pick<Peer, "origin" | "key">, scope: Scope, message: Request | ((version: number | null, signal: AbortSignal) => Request | Promise<Request>),
     ready = () => true, abort = this.#stop.signal, onDispatch?: () => void, summary = false): Promise<Answer> {
     const signal = AbortSignal.any([this.#stop.signal, abort, AbortSignal.timeout(DEADLINE)]);
-    const workspace = scope.kind === "workspace" || scope.kind === "detail" || scope.kind === "checks";
+    const workspace = scope.kind === "workspace" || scope.kind === "detail" || scope.kind === "checks" || scope.kind === "actions";
     const { opening, finish } = await begin(this.#identity, peer.origin, peer.key, scope, workspace ? WORKSPACE_CHANNEL_VERSIONS : this.#versions, summary ? [1] : undefined);
     const hello = await this.#transport(peer.origin, workspace ? paths.workspaceHello : summary ? paths.summaryHello : paths.hello, opening, signal);
     signal.throwIfAborted();
@@ -902,7 +923,7 @@ export class Sender {
     if (changed.success && changedIdentity(peer.origin, opening.hello, changed.data.key, changed.data.signature)) throw new PeerProofRefused();
     const channel = finish(hello);
     if (summary && (channel.summaryVersion !== 1 || channel.version === null)) return { status: "update-required" };
-    if ((scope.kind === "detail" || scope.kind === "checks") && channel.version !== 4) return { status: "update-required" };
+    if ((scope.kind === "detail" || scope.kind === "checks" || scope.kind === "actions") && channel.version !== 4) return { status: "update-required" };
     if (workspace && channel.version === null) return { status: "update-required" };
     if (!ready()) throw new Error("Approval changed before sending.");
     const data = typeof message === "function" ? await message(channel.version, signal) : message;
@@ -926,7 +947,7 @@ function summaryStatusOf(answer: Answer, enabled: boolean): SummaryStatus {
     case "revoked": case "pending": return "grant-inactive";
     case "consent-required": case "project-unavailable": case "update-required":
     case "summary-unsupported": case "summary-unavailable": return answer.status;
-    case "detail-selection": case "approved": case "paired": case "summary-withdrawn": case "workspace-denied": case "workspace-capacity": case "workspace-decisions":
+    case "detail-selection": case "approved": case "paired": case "summary-withdrawn": case "workspace-denied": case "workspace-capacity": case "workspace-decisions": case "action-receipts":
       return enabled ? "offline" : "withdrawal-pending";
   }
 }

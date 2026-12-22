@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
+import { ACTION_LIMIT, ACTION_SAVED_MS, type actionHandoff, type ActionRequest, type TransferReceipt } from "../../shared/human-action.ts";
 
 import { CLOSED_BY_PERSON, type EditRequest, hasNoResult, type InboxSection, type Question, type ReadRequest, type Reply, type SendRequest } from "../../shared/inbox.ts";
 import type { Paragraph, PlanSource } from "../../shared/plan.ts";
@@ -21,9 +22,15 @@ export interface AgentSession {
   provider: Question["provider"];
 }
 type QuestionText = Pick<Question, "text" | "detail" | "options" | "allowText">;
-export type NewQuestion = QuestionText & Pick<Question, "projectId" | "plan" | "sliceRef" | "answerIn">;
+export type NewQuestion = QuestionText & Pick<Question, "projectId" | "plan" | "sliceRef" | "answerIn"> & {
+  actionRequest?: ActionRequest | undefined;
+  handoff?: z.infer<typeof actionHandoff> | undefined;
+};
 /** The new words of a question. What is left out stays as it was. */
-export type Revision = { [Field in keyof QuestionText]?: QuestionText[Field] | undefined } & { reason: string | null };
+export type Revision = { [Field in keyof QuestionText]?: QuestionText[Field] | undefined } & {
+  reason: string | null;
+  actionRequest?: ActionRequest | undefined;
+};
 
 /** The plan that an agent has in its folder, and what became of a comment in the version that it was written on. */
 export interface PlanCopy {
@@ -78,22 +85,42 @@ export class Inbox {
       if (questionsIn(sql, "WHERE project = ? AND state = 'open'", asked.projectId).length >= MOST_OPEN_QUESTIONS) {
         throw new Refused("not-allowed", "too-many-questions", `This project has ${String(MOST_OPEN_QUESTIONS)} open questions already. Withdraw some first.`);
       }
-      const question: Question = { ...asked, id: randomUUID(), provider: session.provider, revision: 1, previous: null, askedAt: this.#time(), state: "open" };
+      const { actionRequest, handoff, ...fields } = asked;
+      const askedAt = this.#time();
+      if (handoff && (!actionRequest || handoff.epoch < 2 || handoff.askedAt > askedAt ||
+          questionsIn(sql, "WHERE project = ? AND record ->> '$.action.identity.handle' = ?", asked.projectId, handoff.handle)
+            .some(({ question }) => {
+              const action = question.action;
+              return action !== undefined && (action.identity.epoch > handoff.epoch ||
+                (action.identity.epoch === handoff.epoch && (question.state === "open" || action.adoption === handoff.offer)));
+            }))) {
+        throw new Refused("conflict", "question-changed", "This action handoff is invalid or already adopted.");
+      }
+      const question: Question = { ...fields, id: randomUUID(), provider: session.provider, revision: handoff?.revision ?? 1,
+        previous: null, askedAt, state: "open", ...(actionRequest && { action: {
+          request: actionRequest, identity: { handle: handoff?.handle ?? randomUUID(), epoch: handoff?.epoch ?? 1, askedAt: handoff?.askedAt ?? askedAt },
+          ...(handoff && { adoption: handoff.offer }),
+        } }) };
       addQuestion(sql, question, session.id);
       return question;
     });
   }
 
   /** Changes an open question. A waiting reply to the words before it is then outdated. */
-  revise(session: AgentSession, id: string, { reason, ...changes }: Revision, revisionExpected?: number): Question {
+  revise(session: AgentSession, id: string, { reason, actionRequest, ...changes }: Revision, revisionExpected?: number): Question {
     return this.#write((sql) => {
       const question = this.#ownOpenQuestion(sql, session, id, revisionExpected);
       const { text, detail, options, allowText } = question;
       const next = {
         text: changes.text ?? text, detail: changes.detail === undefined ? detail : changes.detail, options: changes.options ?? options, allowText: changes.allowText ?? allowText,
       };
-      if (JSON.stringify(next) === JSON.stringify({ text, detail, options, allowText })) return question;
-      const revised = { ...question, ...next, revision: question.revision + 1, previous: { text, reason, changedAt: this.#time() } };
+      const request = actionRequest ?? question.action?.request;
+      if (JSON.stringify(next) === JSON.stringify({ text, detail, options, allowText }) &&
+          JSON.stringify(request) === JSON.stringify(question.action?.request)) return question;
+      const revised: Question = { ...question, ...next, revision: question.revision + 1,
+        previous: { text, reason, changedAt: this.#time() }, ...(request && { action: {
+          ...question.action, request, identity: question.action?.identity ?? { handle: randomUUID(), epoch: 1, askedAt: this.#time() },
+        } }) };
       checkAnswerable(revised);
       saveQuestion(sql, revised);
       this.#outdateReply(sql, id, "question-changed");
@@ -105,9 +132,69 @@ export class Inbox {
   withdraw(session: AgentSession, id: string, because: "withdrawn" | "answered-in-chat", revisionExpected?: number): Question {
     return this.#write((sql) => {
       const withdrawn = this.#closed(this.#ownOpenQuestion(sql, session, id, revisionExpected), "withdrawn");
+      if (withdrawn.action && because === "answered-in-chat") withdrawn.action.event = "answered";
       saveQuestion(sql, withdrawn);
       this.#outdateReply(sql, id, because);
       return withdrawn;
+    });
+  }
+
+  handoff(session: AgentSession, id: string, revision: number, transfer: string | null) {
+    return this.#write(sql => {
+      const held = this.#heldQuestion(sql, id);
+      const { question } = held;
+      const action = question.action;
+      if (held.session !== session.id || question.revision !== revision || !action || action.identity.epoch >= 0xffff ||
+          awaitingAdoption(action) || question.state !== "open" || repliesIn(sql, "WHERE question = ? AND state = 'waiting'", id).length > 0) {
+        throw new Refused("conflict", "question-changed", "Only the owner of an open, unanswered action can hand it off.");
+      }
+      const offer = action.offer && (action.transfer === transfer || transfer === null) ? action.offer : randomUUID();
+      if (action.transfer !== transfer) saveQuestion(sql, { ...question, action: { ...action, transfer, offer } });
+      return { ...action.identity, epoch: action.identity.epoch + 1, revision, offer };
+    });
+  }
+
+  recordTransfers(projectId: string, receipts: readonly TransferReceipt[]) {
+    if (receipts.length === 0) return;
+    this.#changeIfAny(sql => {
+      const changes: Question[] = [];
+      for (const receipt of receipts) {
+        const rows = questionsIn(sql, "WHERE project = ? AND state = 'open' AND record ->> '$.action.identity.handle' = ?", projectId, receipt.handle);
+        for (const { question } of rows) {
+          const action = question.action;
+          if (action?.identity.epoch !== receipt.epoch || question.revision !== receipt.revision) continue;
+          if (receipt.result === "adopted") {
+            if (awaitingAdoption(action) && action.adoption === receipt.offer) {
+              action.adopted = true;
+              changes.push(question);
+            }
+            continue;
+          }
+          if (action.transfer === undefined) continue;
+          if (receipt.result === "moved" || (receipt.target === action.transfer && receipt.offer === action.offer)) {
+            delete action.transfer;
+            delete action.offer;
+            changes.push(receipt.result === "moved" ? this.#closed(question, "withdrawn") : question);
+          }
+        }
+      }
+      return changes.length ? changes : null;
+    }, (sql, changes) => {
+      for (const question of changes) saveQuestion(sql, question);
+    });
+  }
+
+  acknowledgeAction(session: AgentSession, id: string, revision: number, event: "picked-up" | "resumed") {
+    this.#write(sql => {
+      const held = this.#heldQuestion(sql, id);
+      const { question } = held;
+      const action = question.action;
+      if (held.session !== session.id || question.revision !== revision || !action ||
+          (event === "picked-up" && action.event !== "answered" && action.event !== "picked-up") ||
+          (event === "resumed" && action.event !== "picked-up" && action.event !== "resumed")) {
+        throw new Refused("conflict", "question-changed", "Record pickup of the matching answer before recording continuation.");
+      }
+      saveQuestion(sql, { ...question, action: { ...action, event } });
     });
   }
 
@@ -146,6 +233,7 @@ export class Inbox {
           const [held] = reply.target.kind === "question" ? questionsIn(sql, "WHERE id = ?", reply.target.questionId) : [];
           if (held === undefined) return [];
           const question = this.#closed(held.question, "answered");
+          if (question.action) question.action.event = "picked-up";
           saveQuestion(sql, question);
           return [{ reply: pickUp(reply), question }];
         }),
@@ -236,6 +324,10 @@ export class Inbox {
       const { question } = this.#heldQuestion(sql, questionId);
       if (question.state === "dismissed") return;
       if (question.state !== "open") throw new Refused("conflict", "question-closed", question.state === "answered" ? "The agent already picked up your reply." : "The agent already withdrew this question.");
+      if (question.action) {
+        delete question.action.transfer;
+        delete question.action.offer;
+      }
       saveQuestion(sql, this.#closed(question, "dismissed"));
       this.#outdateReply(sql, questionId, "dismissed");
     });
@@ -247,8 +339,25 @@ export class Inbox {
 
   openQuestionsFor(projectId: string): Question[] {
     return this.#read(sql => questionsIn(sql,
-      `WHERE project = ? AND state = 'open' ORDER BY record ->> '$.askedAt', id LIMIT ${String(WORKSPACE_QUESTION_LIMIT + 1)}`, projectId)
+      `WHERE project = ? AND state = 'open' AND (record ->> '$.action.adoption' IS NULL OR record ->> '$.action.adopted' = 1)
+      ORDER BY record ->> '$.askedAt', id LIMIT ${String(WORKSPACE_QUESTION_LIMIT + 1)}`, projectId)
       .map(({ question }) => question));
+  }
+
+  actionsFor(projectId: string, since: string) {
+    const recent = new Date(this.#now() - ACTION_SAVED_MS).toISOString();
+    return this.#read(sql => questionsIn(sql, `AS q WHERE project = ? AND record ->> '$.action.identity.askedAt' >= ?
+      AND (state = 'open' OR record ->> '$.closedAt' >= ?)
+      AND NOT EXISTS (SELECT 1 FROM inbox_questions AS newer WHERE newer.project = q.project
+        AND newer.record ->> '$.action.identity.handle' = q.record ->> '$.action.identity.handle'
+        AND (newer.record ->> '$.action.identity.epoch' > q.record ->> '$.action.identity.epoch'
+          OR (newer.record ->> '$.action.identity.epoch' = q.record ->> '$.action.identity.epoch' AND newer.rowid > q.rowid)))
+      ORDER BY state <> 'open', COALESCE(record ->> '$.closedAt', record ->> '$.askedAt') DESC, id LIMIT ${String(2 * ACTION_LIMIT + 1)}`, projectId, since, recent).flatMap(({ question }) => {
+      if (!question.action) return [];
+      const waiting = question.state === "open" && repliesIn(sql, "WHERE question = ? AND state = 'waiting'", question.id)
+        .some(({ reply }) => reply.target.kind === "question" && reply.target.revision === question.revision);
+      return [{ question, state: question.action.event ?? (waiting ? "answered" as const : question.state) }];
+    }));
   }
 
   /** Everything that the screens show, oldest first. */
@@ -343,6 +452,9 @@ export class Inbox {
     if (session !== own) throw new Refused("not-allowed", "wrong-key", "Another session asked this question.");
     switch (question.state) {
       case "open":
+        if (question.action?.transfer !== undefined) {
+          throw new Refused("conflict", "question-changed", "Wait for the transfer or its cancellation before changing this action.");
+        }
         if (revisionExpected !== undefined && question.revision !== revisionExpected) {
           throw new Refused("conflict", "question-changed", "The question changed. Confirm its current revision before you revise or withdraw it.");
         }
@@ -358,6 +470,9 @@ export class Inbox {
     const { question } = this.#heldQuestion(sql, target.questionId);
     if (question.answerIn === "chat") throw new Refused("not-allowed", "chat-only", "Answer this question in the agent's chat.");
     if (question.state !== "open") throw new Refused("conflict", "question-closed", "This question is no longer open.");
+    if (question.action && (question.action.transfer !== undefined || awaitingAdoption(question.action))) {
+      throw new Refused("conflict", "question-changed", "Wait for the action transfer or its cancellation before replying.");
+    }
     if (question.revision !== target.revision) throw new Refused("conflict", "question-changed", "The question changed. Read it again before you reply.");
     if (repliesIn(sql, "WHERE question = ? AND state = 'waiting'", question.id).length > 0) {
       throw new Refused("conflict", "already-replied", "A reply to this question already waits. Edit that one.");
@@ -402,6 +517,10 @@ export class Inbox {
   #limit(): string {
     return new Date(this.#now() - KEPT_FOR).toISOString();
   }
+}
+
+function awaitingAdoption(action: NonNullable<Question["action"]>) {
+  return action.adoption !== undefined && !action.adopted;
 }
 
 function waitingComments(sql: DatabaseSync, ...place: [] | [projectId: string, plan: string]): { reply: Reply; target: CommentTarget }[] {

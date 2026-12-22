@@ -6,7 +6,7 @@ import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
 import { receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
 import { idOf } from "../../demo/project.ts";
-import { WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
+import { QUESTION_ACTIONS, WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import { BUILD, Installation } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound } from "./checks.ts";
 import { editProject, test as receiverTest } from "./demo-site.ts";
@@ -91,7 +91,7 @@ test("question badges and coverage are independent of running activity", async (
   let legacy = false;
   try {
     await page.route("**" + WORKSPACE_PATH, async route => {
-      expect(route.request().headers()["accept"]).toBe("application/vnd.upshot.question-coverage+json");
+      expect(route.request().headers()["accept"]).toBe(QUESTION_ACTIONS);
       const workspace = receiverDemoWorkspace("sleep", Date.UTC(2026, 11, 19, 18, 30));
       const copy = workspace.snapshots.find(row => row.kind === "questions");
       assert.ok(copy);

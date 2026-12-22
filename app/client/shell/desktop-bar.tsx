@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
 import { findVersion } from "../../shared/plan.ts";
+import { withoutActionCopies } from "../../shared/receiver-workspace.ts";
 import { useActivityNow, useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverSummaries, useReceiverWorkspace, useServer } from "../data/index.ts";
 import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
 import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
@@ -200,11 +201,11 @@ function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: str
   const overview = useOverview();
   const now = useActivityNow();
   if (PAGE.isReceiver) {
-    const reports = workspace?.snapshots.filter(row => row.kind === "questions") ?? [];
+    const reports = withoutActionCopies(workspace).filter(row => row.kind === "questions");
     const scope = overview?.data.projects.filter(({ id }) => project === null || project === id) ?? [];
     const { text, label } = workspace?.availability.questions === "off"
       ? { text: "–", label: "Question sharing is off" }
-      : questionBadge(reports, scope, now, workspace?.questionSources);
+      : questionBadge(reports, scope, now, workspace?.questionSources, workspace?.actions);
     return <Link aria-current={isCurrent ? "page" : undefined} aria-label="Needs you" aria-describedby={summaryId} title={label}
       className={bare + " phone:min-w-11 phone:justify-center"} to={linkTo("/needs-you", { project })}>
       <Icon className="size-3.5" name="inbox" /><span className="phone:sr-only">Needs you</span><b className="font-mono text-amber">{text}</b>

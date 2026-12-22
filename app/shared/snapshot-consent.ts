@@ -14,7 +14,7 @@ export type QuestionOverflow = z.infer<typeof questionOverflow>;
 export const snapshotWindow = z.string().regex(/^[a-zA-Z0-9_.-]{1,48}$/);
 export const snapshotDisclosures = {
   plans: { name: "Saved plans", fields: "Plan and slice keys and states. When Plan details is on, this includes titles, short excerpts, dependencies, readiness, gate presence and merge policy", retention: "Up to 72 hours from the source read" },
-  questions: { name: "Open questions", fields: "Question identifiers, text and deadlines", retention: "Up to 24 hours from the source read" },
+  questions: { name: "Open questions", fields: "Question identifiers, text, deadlines and explicit action requests with their status", retention: "Up to 24 hours from the source read" },
   quota: { name: "Quota", fields: "Provider, remaining percentage and reset time for one quota window", retention: "Until reset or 24 hours from the source read, whichever comes first" },
 };
 

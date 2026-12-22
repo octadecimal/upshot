@@ -8,17 +8,21 @@ import { Inbox, type NewQuestion } from "../../server/inbox/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
 import {
   MachineStore, paths, peerId, publishOpenQuestions, Receiver, registeredProject, REPORT_CONSENT, Sender,
-  type SnapshotApproval, type SnapshotAuthority,
+  type SnapshotApproval, SnapshotApprovals, type SnapshotAuthority,
 } from "../../server/machines/index.ts";
+import { ActionFeed } from "../../server/machines/action-feed.ts";
+import { readActions } from "../../server/machines/open-questions.ts";
 import { envelope, opening } from "../../server/machines/wire.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
-import { type SnapshotScope, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
+import { type SnapshotScope, withoutActionCopies, WORKSPACE_VERSION } from "../../shared/receiver-workspace.ts";
+import { type ActionRequest, isCurrentMemberBlocker } from "../../shared/human-action.ts";
 import { newHome } from "./fixtures.ts";
 
 const start = Date.parse("2026-12-21T00:00:00Z");
 const day = 86_400_000;
 const project = { id: "a".repeat(64), generation: randomUUID() };
 const viewer = "fixture viewer";
+const phone = "fixture phone";
 const origin = "https://receiver.example.ts.net:8443";
 type QuestionScope = Extract<SnapshotScope, { feed: "questions" }>;
 
@@ -26,12 +30,13 @@ function workspaceFixture(t: TestContext) {
   let clock = start;
   const now = () => clock;
   const approvals = new Map<string, SnapshotApproval>();
-  const authority: SnapshotAuthority = { lookup: peer => approvals.get(peer) };
+  const authority: SnapshotAuthority = { lookup: (peer, scope) => scope.feed !== "quota" ? approvals.get(peer + scope.grant) : undefined };
   const receiverHome = newHome();
   const receiverIdentity = openIdentity(openPrivateFolder(receiverHome, { create: true }));
   const receiverKey = receiverIdentity.publicKey;
   const receiverStore = new MachineStore(receiverHome);
-  const receiver = new Receiver(receiverStore, receiverIdentity, now, undefined, () => clock - start, authority);
+  const receiverOwners = new SnapshotApprovals(receiverStore, "receive", { now });
+  let receiver = new Receiver(receiverStore, receiverIdentity, now, undefined, () => clock - start, authority, receiverOwners);
 
   function pc(name: string) {
     const home = newHome();
@@ -52,14 +57,21 @@ function workspaceFixture(t: TestContext) {
     const grant = { id: scope.grant, sender: local, receiver: binding,
       approval: randomUUID(), consentVersion: REPORT_CONSENT, revoked: false, notify: false } as const;
     const peer = { origin, relationship: scope.relationship, revoked: false, notify: false };
+    const offer = { id: randomUUID(), relationship: scope.relationship, disclosureVersion: 1,
+      target: { feed: scope.feed, grant: scope.grant, project: scope.project, senderGeneration: scope.senderGeneration, receiverGeneration: scope.receiverGeneration } };
+    const selection = { scope, viewers: [{ id: "1".repeat(64), name: "Viewer" }] };
+    const snapshot = { offer, selection, confirmed: { selection, readAfter: 0 }, retained: [], retired: null };
     store.change(state => {
       state.peers.push({ ...peer, key: receiverKey, label: "Receiver", role: "send" });
       state.grants.push({ ...grant, peer: receiverKey });
+      state.snapshots = { version: 1, rows: [{ ...snapshot, peer: receiverKey }] };
     });
     receiverStore.change(state => {
       state.peers.push({ ...peer, key, label: name, role: "receive" });
       state.grants.push({ ...grant, peer: key });
       state.receiverProjects = [{ ...binding, label: "Fixture", senders: state.peers.map(one => peerId(one.key)) }];
+      state.snapshots ??= { version: 1, rows: [] };
+      state.snapshots.rows.push({ ...snapshot, peer: key });
     });
     const database = openDatabase(folder.path);
     t.after(() => database.close());
@@ -72,6 +84,9 @@ function workspaceFixture(t: TestContext) {
     });
     let approved: SnapshotApproval | undefined;
     const localAuthority: SnapshotAuthority = { lookup: peer => peer === receiverKey ? approved : undefined };
+    const owners = new SnapshotApprovals(store, "send", { now });
+    const published: { result: string; generation: string }[] = [];
+    const scopes = [scope];
     let pauseHello: (() => Promise<void>) | undefined;
     const sender = new Sender(store, identity, async (_origin, path, payload) => {
       if (path === paths.workspaceHello) {
@@ -104,11 +119,64 @@ function workspaceFixture(t: TestContext) {
     };
     return {
       inbox, session, database, ask, scope, reads, problems,
+      negotiate: () => {
+        const peer = store.read().peers[0];
+        assert.ok(peer);
+        return sender.syncWorkspaceDecisions(peer, [], owners);
+      },
+      actionFeed: new ActionFeed({
+        store, authority: owners, inbox, now,
+        sender: { actionsReady: peer => sender.actionsReady(peer), publishActions: async (...args) => {
+          const receipts = await sender.publishActions(...args);
+          published.push(...receipts ?? []);
+          return receipts;
+        } },
+      }, () => clock - start),
+      store,
+      published,
+      abandonActionOpening: async () => {
+        const peer = store.read().peers[0];
+        assert.ok(peer);
+        let checks = 0;
+        return sender.publishActions(peer, { action: "human-actions", version: 1, sentAt: now(),
+          observations: [readActions(scope, { store, authority: localAuthority, inbox, now })] }, () => checks++ === 0);
+      },
+      extraScopes: (count: number) => {
+        const additions = Array.from({ length: count }, () => ({ ...scope, grant: randomUUID(), generation: randomUUID() }));
+        for (const [machine, counterpart] of [[store, receiverKey], [receiverStore, key]] as const) {
+          machine.change(state => {
+            for (const item of additions) {
+              state.grants.push({ ...grant, id: item.grant, peer: counterpart });
+              const selected = { ...selection, scope: item };
+              state.snapshots?.rows.push({ ...snapshot, peer: counterpart,
+                offer: { ...offer, id: randomUUID(), target: { ...offer.target, grant: item.grant } },
+                selection: selected, confirmed: { selection: selected, readAfter: 0 } });
+            }
+          });
+        }
+        scopes.push(...additions);
+      },
+      revokeOriginal: () => {
+        for (const machine of [store, receiverStore]) machine.change(state => {
+          const original = state.grants.find(row => row.id === scope.grant);
+          assert.ok(original);
+          original.revoked = true;
+        });
+        approvals.delete(key + scope.grant);
+      },
+      actionRead: () => readActions(scope, { store, authority: localAuthority, inbox, now }),
+      actionSend: async (observation = readActions(scope, { store, authority: localAuthority, inbox, now })) => {
+        const peer = store.read().peers[0];
+        assert.ok(peer);
+        const [receipt] = await sender.publishActions(peer, { action: "human-actions", version: 1, sentAt: now(), observations: [observation] }, () => true) ?? [];
+        if (receipt?.transfers) inbox.recordTransfers(local.id, receipt.transfers);
+        return receipt?.result === "accepted";
+      },
       approve: (readAfter = now()) => {
         approved = { scope, readAfter, viewers: new Set([viewer]) };
-        approvals.set(key, approved);
+        for (const item of scopes) approvals.set(key + item.grant, { ...approved, scope: item, viewers: new Set([viewer, phone]) });
       },
-      deny: () => { approved = undefined; approvals.delete(key); },
+      deny: () => { approved = undefined; for (const item of scopes) approvals.delete(key + item.grant); },
       delays: (read: number, send: number) => { readDuration = read; sendLag = send; },
       publish: (requested = scope) => publishOpenQuestions(requested, {
         store, authority: localAuthority, inbox: read, sender, now: sourceClock,
@@ -137,8 +205,368 @@ function workspaceFixture(t: TestContext) {
   return {
     pc, time: (at: number) => { clock = at; },
     read: (who = viewer) => receiver.workspace(who).snapshots.filter(row => row.kind === "questions"),
+    actions: (who = viewer) => receiver.workspace(who, true, true),
+    restart: () => { receiver = new Receiver(receiverStore, receiverIdentity, now, undefined, () => clock - start, authority, receiverOwners); },
   };
 }
+
+const needsTest: ActionRequest = {
+  actor: "member", kind: "test", revision: "fixture-a", reason: "Verify offline maps",
+  unlocks: "Merge the tested changes", slices: ["fixture/1a", "fixture/2"], blocks: true,
+};
+
+test("shares explicit actions with paired viewers and fences reply, revision, and transfer races", async t => {
+  const f = workspaceFixture(t);
+  const desktop = f.pc("Desktop");
+  const laptop = f.pc("Laptop");
+  desktop.approve();
+  laptop.approve();
+  for (const pc of [desktop, laptop]) assert.ok(await pc.negotiate());
+  const chat = desktop.ask("Can you test this revision?", { actionRequest: needsTest, answerIn: "chat" });
+  const ordinary = desktop.ask("An ordinary question");
+  const reviewer = desktop.ask("Review the test", { actionRequest: { ...needsTest, actor: "reviewer" } });
+  const answer = desktop.ask("Choose a default", { actionRequest: { ...needsTest, kind: "decision" } });
+  assert.ok(await desktop.publish());
+  await desktop.actionFeed.poll();
+  assert.deepEqual(f.actions().actions?.map(row => row.request.actor).sort(), ["member", "member", "reviewer"]);
+  assert.deepEqual(f.actions(phone).actions, f.actions().actions);
+  assert.equal(f.actions().actions?.filter(row => isCurrentMemberBlocker(row, start)).length, 2);
+  assert.equal(f.actions().actions?.filter(row => row.request.slices.length === 2).length, 3);
+  assert.equal(f.actions("unknown viewer").actions, undefined);
+  assert.equal(f.read()[0]?.questions.length, 4, "the legacy snapshot still contains all open questions");
+  assert.deepEqual(withoutActionCopies(f.actions()).flatMap(row => row.kind === "questions" ?
+    row.questions.map(question => question.text) : []), [ordinary.text]);
+  const original = desktop.actionRead();
+
+  f.time(start + 1);
+  const revise = desktop.inbox.revise(desktop.session, chat.id, {
+    reason: "New revision", actionRequest: { ...needsTest, kind: "approval", revision: "fixture-b" },
+  }, 1);
+  assert.equal(revise.revision, 2);
+  assert.throws(() => desktop.inbox.withdraw(desktop.session, chat.id, "answered-in-chat", 1));
+  const send = () => desktop.inbox.send({ id: randomUUID(), target: { kind: "question", questionId: answer.id, revision: 1 },
+    body: { option: null, note: "Use the default" } }, { kind: "pc" }, () => "version-gone");
+  send();
+  assert.throws(send);
+  desktop.inbox.dismiss(reviewer.id);
+  assert.ok(await desktop.actionSend());
+  assert.equal(f.actions().actions?.find(row => row.id === answer.action?.identity.handle)?.state, "answered");
+  assert.equal(f.actions().actions?.find(row => row.id === reviewer.action?.identity.handle)?.state, "dismissed");
+  assert.equal(await desktop.actionSend(original), false);
+
+  f.time(start + 2);
+  desktop.inbox.take(desktop.session, null);
+  assert.ok(await desktop.actionSend());
+  assert.equal(f.actions().actions?.find(row => row.id === answer.action?.identity.handle)?.state, "picked-up");
+  f.time(start + 3);
+  desktop.inbox.acknowledgeAction(desktop.session, answer.id, 1, "resumed");
+  const previousOwner = desktop.actionRead();
+  const handoff = desktop.inbox.handoff(desktop.session, chat.id, 2, laptop.scope.relationship);
+  const next = laptop.ask(chat.text, { actionRequest: revise.action?.request, handoff, answerIn: "chat" });
+  assert.ok(await laptop.actionSend());
+  assert.equal(f.actions().actions?.find(row => row.id === next.action?.identity.handle)?.source, "Desktop",
+    "the new owner must wait for the old owner's transfer");
+  assert.ok(await desktop.actionSend());
+  assert.equal(desktop.inbox.openChatMarkers(desktop.session)[0]?.id, chat.id, "an offer keeps the originating question until adoption");
+  f.time(start + 4);
+  assert.ok(await laptop.actionSend());
+  const moved = f.actions().actions?.filter(row => row.id === next.action?.identity.handle);
+  assert.deepEqual(moved?.map(row => [row.source, row.revision, row.request.revision]), [["Laptop", 2, "fixture-b"]]);
+  assert.equal(f.actions().actions?.find(row => row.id === answer.action?.identity.handle)?.state, "resumed");
+  f.time(start + 5);
+  assert.ok(await desktop.actionSend({ ...previousOwner, readAt: start + 5 }));
+  assert.equal(desktop.inbox.openChatMarkers(desktop.session).some(row => row.id === chat.id), false);
+  assert.equal(f.actions().actions?.find(row => row.id === next.action?.identity.handle)?.source, "Laptop");
+
+  f.restart();
+  f.time(start + 6);
+  assert.ok(await desktop.negotiate());
+  assert.ok(await laptop.negotiate());
+  assert.ok(await desktop.actionSend({ ...previousOwner, readAt: start + 6 }));
+  assert.equal(f.actions().actions?.some(row => row.id === next.action?.identity.handle), false, "former epoch cannot revive after restart");
+  assert.ok(await laptop.actionSend());
+  f.time(start + 7);
+  assert.ok(await laptop.actionSend({ scope: laptop.scope, readAt: start + 7, result: { kind: "failed" } }));
+  assert.equal(f.actions().actions?.find(row => row.id === next.action?.identity.handle)?.confirmedUntil, 0);
+  f.time(start + 8);
+  laptop.inbox.withdraw(laptop.session, next.id, "answered-in-chat", 2);
+  assert.ok(await laptop.actionSend());
+  assert.equal(f.actions(phone).actions?.find(row => row.id === next.action?.identity.handle)?.state, "answered");
+  f.time(start + 9);
+  laptop.inbox.acknowledgeAction(laptop.session, next.id, 2, "picked-up");
+  assert.ok(await laptop.actionSend());
+  assert.equal(f.actions(phone).actions?.find(row => row.id === next.action?.identity.handle)?.state, "picked-up");
+  f.time(start + 60_010);
+  assert.equal(f.actions(phone).actions?.some(row => isCurrentMemberBlocker(row, f.actions(phone).now)), false);
+  laptop.deny();
+  assert.equal(f.actions().actions?.some(row => row.id === next.action?.identity.handle) ?? false, false);
+});
+
+test("two paired sources renew 32 approved scopes from the inbox alongside a parked snapshot feed", async t => {
+  const f = workspaceFixture(t);
+  const desktop = f.pc("Desktop");
+  const laptop = f.pc("Laptop");
+  for (const pc of [desktop, laptop]) {
+    pc.extraScopes(15);
+    pc.approve();
+    assert.ok(await pc.negotiate());
+    pc.ask("Check this source's offline route", { actionRequest: needsTest });
+  }
+  const parked = desktop.blockNextSend();
+  await parked.parked;
+  await Promise.all([desktop.actionFeed.poll(), laptop.actionFeed.poll()]);
+  for (const pc of [desktop, laptop]) {
+    assert.equal(pc.published.filter(row => row.result === "accepted").length, 16);
+  }
+  assert.equal(f.actions(phone).actions?.length, 2);
+  parked.release();
+  assert.ok(await parked.sent);
+  f.time(start + 20_000);
+  await Promise.all([desktop.actionFeed.poll(), laptop.actionFeed.poll()]);
+  assert.equal(f.actions(phone).actions?.filter(row => row.confirmedUntil === start + 80_000).length, 2);
+});
+
+test("an invalid transfer keeps the question and repeated handoffs accept newer revisions", async t => {
+  const f = workspaceFixture(t);
+  const desktop = f.pc("Desktop");
+  const laptop = f.pc("Laptop");
+  for (const pc of [desktop, laptop]) {
+    pc.approve();
+    assert.ok(await pc.negotiate());
+  }
+  const request = desktop.ask("Test on two PCs", { actionRequest: needsTest });
+  const other = desktop.ask("Keep this unrelated test", { actionRequest: needsTest });
+  assert.ok(await desktop.actionSend());
+  f.time(start + 1);
+  desktop.inbox.handoff(desktop.session, request.id, 1, randomUUID());
+  assert.ok(await desktop.actionSend());
+  const kept = desktop.inbox.section().questions.find(row => row.id === request.id);
+  assert.equal(kept?.state, "open");
+  assert.equal(kept.action?.transfer, undefined);
+
+  f.time(start + 2);
+  desktop.inbox.send({ id: randomUUID(), target: { kind: "question", questionId: request.id, revision: 1 },
+    body: { option: null, note: "Tested this one" } }, { kind: "pc" }, () => "version-gone");
+  assert.ok(await desktop.actionSend());
+  assert.equal(f.actions().actions?.find(row => row.id === request.action?.identity.handle)?.state, "answered");
+  f.time(start + 3);
+  const update = desktop.inbox.revise(desktop.session, request.id, {
+    reason: null, actionRequest: { ...needsTest, revision: "fixture-middle" },
+  }, 1);
+  const offer = desktop.inbox.handoff(desktop.session, request.id, update.revision, laptop.scope.relationship);
+  const adopted = laptop.ask(request.text, { actionRequest: update.action?.request, handoff: offer });
+  const revised = laptop.inbox.revise(laptop.session, adopted.id, { reason: null, actionRequest: { ...needsTest, revision: "fixture-laptop" } }, 2);
+  assert.ok(await desktop.actionSend());
+  f.time(start + 4);
+  assert.ok(await laptop.actionSend());
+  assert.ok(await desktop.actionSend());
+  assert.equal(f.actions().actions?.find(row => row.id === request.action?.identity.handle)?.request.revision, "fixture-laptop");
+
+  f.time(start + 5);
+  const returning = laptop.inbox.handoff(laptop.session, adopted.id, revised.revision, desktop.scope.relationship);
+  assert.ok(await laptop.actionSend());
+  desktop.ask(request.text, { actionRequest: { ...needsTest, revision: "fixture-laptop" }, handoff: returning });
+  f.time(start + 6);
+  assert.ok(await desktop.actionSend());
+  assert.ok(await laptop.actionSend());
+  const view = f.actions();
+  assert.equal(view.actions?.find(row => row.id === request.action?.identity.handle)?.source, "Desktop");
+  assert.equal(view.actions.find(row => row.id === other.action?.identity.handle)?.state, "open");
+  assert.equal(view.actionGaps, undefined);
+});
+
+test("an abandoned opening yields to a real withdrawal and re-sharing keeps open actions", async t => {
+  const f = workspaceFixture(t);
+  const desktop = f.pc("Desktop");
+  desktop.approve();
+  assert.ok(await desktop.negotiate());
+  const one = desktop.ask("Test the next change", { actionRequest: needsTest, answerIn: "chat" });
+  const two = desktop.ask("Test in the other mode", { actionRequest: needsTest });
+  assert.ok(await desktop.actionSend());
+  f.time(start + 1);
+  assert.equal(await desktop.abandonActionOpening(), undefined);
+  desktop.inbox.withdraw(desktop.session, one.id, "withdrawn", 1);
+  assert.ok(await desktop.actionSend());
+  assert.equal(f.actions().actions?.find(row => row.id === one.action?.identity.handle)?.state, "withdrawn");
+  f.time(start + 2);
+  desktop.extraScopes(1);
+  desktop.approve();
+  desktop.revokeOriginal();
+  assert.equal(f.actions().actions, undefined);
+  assert.equal(await desktop.actionSend(), false);
+  await desktop.actionFeed.poll();
+  assert.equal(f.actions().actions?.find(row => row.id === two.action?.identity.handle)?.state, "open");
+});
+
+test("cancelling or dismissing a pending transfer cannot activate a retired destination question", async t => {
+  const f = workspaceFixture(t);
+  const desktop = f.pc("Desktop");
+  const laptop = f.pc("Laptop");
+  for (const pc of [desktop, laptop]) {
+    pc.approve();
+    assert.ok(await pc.negotiate());
+  }
+  const original = desktop.ask("Test this route before merging", { actionRequest: needsTest });
+  const dismissed = desktop.ask("Test this baseline", { actionRequest: needsTest });
+  assert.ok(await desktop.actionSend());
+  f.time(start + 1);
+  const offer = desktop.inbox.handoff(desktop.session, original.id, 1, laptop.scope.relationship);
+  const staged = laptop.ask(original.text, { actionRequest: needsTest, handoff: offer });
+  const other = desktop.inbox.handoff(desktop.session, dismissed.id, 1, laptop.scope.relationship);
+  laptop.ask(dismissed.text, { actionRequest: needsTest, handoff: other });
+  assert.ok(await desktop.actionSend());
+  f.time(start + 2);
+  desktop.inbox.handoff(desktop.session, original.id, 1, null);
+  desktop.inbox.dismiss(dismissed.id);
+  assert.ok(await desktop.actionSend());
+  laptop.inbox.withdraw(laptop.session, staged.id, "withdrawn", 1);
+  assert.ok(await laptop.actionSend());
+  assert.equal(f.actions().actions?.find(row => row.id === original.action?.identity.handle)?.source, "Desktop");
+  assert.equal(f.actions().actions?.find(row => row.id === dismissed.action?.identity.handle)?.state, "dismissed");
+  assert.equal(f.actions().actionGaps, undefined);
+
+  f.time(start + 3);
+  const replacement = desktop.inbox.handoff(desktop.session, original.id, 1, laptop.scope.relationship);
+  assert.notEqual(replacement.offer, offer.offer);
+  assert.ok(await desktop.actionSend());
+  assert.ok(await laptop.actionSend());
+  assert.equal(f.actions().actions?.find(row => row.id === original.action?.identity.handle)?.source, "Desktop");
+  f.time(start + 4);
+  laptop.ask(original.text, { actionRequest: needsTest, handoff: replacement });
+  assert.ok(await laptop.actionSend());
+  assert.equal(f.actions().actions?.find(row => row.id === original.action?.identity.handle)?.source, "Laptop");
+});
+
+test("large closed sets cannot hide an open action or make unchanged scopes resend repeatedly", async t => {
+  const f = workspaceFixture(t);
+  const pc = f.pc("Desktop");
+  pc.extraScopes(1);
+  pc.approve();
+  assert.ok(await pc.negotiate());
+  for (let index = 0; index < 33; index++) {
+    const closed = pc.ask("済".repeat(450), { actionRequest: needsTest });
+    pc.inbox.withdraw(pc.session, closed.id, "withdrawn", 1);
+  }
+  const open = pc.ask("An open blocker", { actionRequest: needsTest });
+  await pc.actionFeed.poll();
+  f.time(start + 250);
+  await pc.actionFeed.poll();
+  assert.equal(f.actions().actions?.find(row => row.id === open.action?.identity.handle)?.state, "open");
+  const sent = pc.published.length;
+  for (let tick = 2; tick < 40; tick++) {
+    f.time(start + tick * 250);
+    pc.actionFeed.changed();
+    await pc.actionFeed.poll();
+  }
+  assert.equal(pc.published.length, sent);
+});
+
+test("32 question scopes fit a renewal batch while changes and lost sends rotate fairly", async t => {
+  const f = workspaceFixture(t);
+  const pc = f.pc("Desktop");
+  const peer = pc.store.read().peers[0];
+  assert.ok(peer);
+  const scopes = Array.from({ length: 32 }, () => ({
+    ...pc.scope, generation: randomUUID(), grant: randomUUID(),
+  }));
+  const changes = scopes.map(scope => {
+    const offer = { id: randomUUID(), relationship: scope.relationship, disclosureVersion: 1 as const,
+      target: { feed: scope.feed, grant: scope.grant, project: scope.project, senderGeneration: scope.senderGeneration, receiverGeneration: scope.receiverGeneration } };
+    return { offer, selection: { scope, viewers: [] }, confirmed: true, retired: false, withdrawal: null, readAfter: 0 };
+  });
+  const inbox = { actionsFor: () => [], recordTransfers: () => undefined };
+  let clock = start;
+  let version = 0;
+  let missing = true;
+  let reject: string | undefined;
+  const sent: { at: number; scopes: string[]; renewed: number }[] = [];
+  const observed = new Map<string, number>();
+  const source = new ActionFeed({
+    store: pc.store, inbox, now: () => clock,
+    authority: { changesFor: () => changes, actionApproval: (_, scope) => ({ scope, readAfter: 0, viewers: new Set([viewer]) }) },
+    sender: { actionsReady: () => true, publishActions: (_, message, ready) => {
+      assert.ok(ready());
+      assert.ok(Buffer.byteLength(JSON.stringify(message)) <= 24 * 1024);
+      sent.push({ at: clock, scopes: message.observations.map(row => row.scope.grant),
+        renewed: message.observations.filter(row => row.result.kind === "renew").length });
+      if (missing) {
+        missing = false;
+        return Promise.resolve(undefined);
+      }
+      return Promise.resolve(message.observations.map(row => {
+        if (row.scope.grant === reject) {
+          reject = undefined;
+          return { generation: row.scope.generation, result: "denied" as const };
+        }
+        observed.set(row.scope.grant, row.readAt);
+        return { generation: row.scope.generation, result: "accepted" as const };
+      }));
+    } },
+  }, () => clock - start, scope => ({
+    scope, readAt: clock, result: { kind: "full", gap: false, rows: [{
+      handle: scope.generation, epoch: 1, askedAt: new Date(start).toISOString(),
+      revision: version + 1, state: "open", text: "Verify after opening the example.",
+      legacyId: "a".repeat(64), replyIn: "chat", request: needsTest,
+    }] },
+  }));
+  await source.poll();
+  for (let attempt = 0; attempt < 12 && observed.size < 32; attempt++) {
+    clock += 250;
+    await source.poll();
+  }
+  assert.equal(observed.size, 32);
+  assert.ok(clock - start <= 3_000);
+  const affected = scopes[0]?.grant;
+  assert.ok(affected);
+  reject = affected;
+  clock += 20_000;
+  await source.poll();
+  assert.equal(sent.at(-1)?.renewed, 32);
+  clock += 2_000;
+  await source.poll();
+  assert.deepEqual(sent.at(-1)?.scopes, [affected]);
+  for (let edit = 0; edit < 300; edit++) {
+    clock += 100;
+    version++;
+    source.changed();
+    await source.poll();
+  }
+  assert.ok(sent.every(({ at }) => sent.filter(row => row.at > at - 60_000 && row.at <= at).length <= 120));
+  assert.ok([...observed.values()].every(at => clock - at < 60_000));
+  await source.close();
+});
+
+test("only fresh affirmative reads renew an unchanged open request", async t => {
+  const f = workspaceFixture(t);
+  const pc = f.pc("Desktop");
+  pc.approve();
+  assert.ok(await pc.negotiate());
+  const asked = pc.ask("Can you test offline maps?", { actionRequest: needsTest, answerIn: "chat" });
+  const olderFeed = pc.blockNextSend();
+  await olderFeed.parked;
+  await pc.actionFeed.poll();
+  assert.equal(f.actions(phone).actions?.[0]?.confirmedUntil, start + 60_000);
+  olderFeed.release();
+  assert.ok(await olderFeed.sent);
+
+  f.time(start + 20_000);
+  await pc.actionFeed.poll();
+  assert.equal(f.actions(phone).actions?.[0]?.confirmedUntil, start + 80_000);
+  f.time(start + 80_001);
+  const saved = f.actions(phone);
+  assert.equal(saved.actions?.[0]?.state, "open");
+  assert.equal(saved.actions.filter(row => isCurrentMemberBlocker(row, saved.now)).length, 0);
+  assert.deepEqual(saved.actionGaps, [pc.scope.project]);
+
+  f.time(start + 80_002);
+  assert.ok(await pc.actionSend({ scope: pc.scope, readAt: start + 80_002, result: { kind: "full", rows: [], gap: true } }));
+  assert.equal(f.actions(phone).actions?.[0]?.confirmedUntil, 0, "an overload retains unresolved evidence without renewing it");
+  assert.equal(f.actions(phone).actions?.[0]?.expiresAt, start + 20_000 + 86_400_000);
+  f.time(start + 80_003);
+  pc.inbox.withdraw(pc.session, asked.id, "withdrawn", 1);
+  assert.ok(await pc.actionSend());
+  assert.equal(f.actions(phone).actions?.[0]?.state, "withdrawn");
+});
 
 test("publishes the revised open set from the exact project without local reply or chat data", async t => {
   const f = workspaceFixture(t);

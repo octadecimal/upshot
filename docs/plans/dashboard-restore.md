@@ -276,59 +276,31 @@ Rules:
 
 ### Slice 7: Identify work that needs a human decision
 
-- **Status:** in progress
+- **Status:** merged in #366
 - **Merge:** on green
 - **Depends on:** Slice 2
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
-
-**Outcome** The receiver can distinguish a confirmed request for the
-member's action from work that is merely waiting under Decisions 8 and 9.
+The original inbox item now carries an explicit action request and its
+reply lifecycle. The receiver reads these requests over a separate
+negotiated lane with bounded updates and fresh confirmations. The
+Dashboard and Companion show the request, its owner and its exact
+revision under the existing question grants.
 
 **Changes for members** Requests to test, decide or approve show who
 needs to act, what is waiting, why and where to respond.
 
-Extend the [existing inbox workflow](../../references/dashboard-inbox.md#ask-and-close).
+Rules:
 
-- When the user-facing session asks for a decision, test or approval,
-  record an explicit action in the same inbox item, including chat-only
-  markers. Update Build and Deliver at those handoffs. Identify the
-  intended actor, required action, reason, work it unlocks, project,
-  affected slices, relevant revision, ask time and reply destination.
-  Keep an ordinary question visible even when it blocks no work.
-- Use Slice 2's negotiated action capability from `open-questions.ts`
-  under existing question access. Keep legacy scope-hashed IDs unchanged.
-  Only explicit handoffs carry the same random action handle to another
-  machine. The receiver atomically transfers ownership to the authorized
-  new source and advances its epoch. Reject former epochs and superseded
-  revisions. Deduplicate by project, handle and revision across handoffs.
-  Count a multi-slice request once. Never merge similar wording.
-- Publish changes immediately, prioritizing replies and withdrawals.
-  The 2.5-second snapshot tick needs 80 seconds for 32 scopes. Use a
-  separate action queue and admission budget with one request in flight
-  per peer, at most 120 per minute and 24 KiB per publication. Reserve
-  capacity for batched confirmations every 20 seconds covering up to 32
-  scopes after fresh reads. Confirm unchanged revisions only. On overload
-  rotate fairly, mark gaps and let unconfirmed blockers lapse.
-- Require a fresh affirmative read from the owning source within a minute
-  to claim a current block. Propagate replies, pickup, withdrawal,
-  dismissal, supersession and expiry. Stop asking for action as soon as a
-  reply is pending. A changed revision or late read cannot revive an older
-  request. Show unresolved saved evidence as last known within its existing
-  lifetime. Clear revoked evidence immediately. Never infer the actor
-  from an approval wait, a dependency, a CI failure or a plan gate.
-- Report “Answered”, “Picked up” and “Resumed” only on the matching
-  reply, source acknowledgment and explicit continuation or verified new
-  execution of the affected attempt respectively. Show “Awaiting pickup”
-  after a recorded answer until confirmed. Silence proves none of these.
-
-**Verify** Run synthetic question, hands-on test and chat-only merge
-requests through actual inbox publication and paired reads. Cover two
-devices, retries, handoff, a changed tested revision, simultaneous replies,
-stale and reordered updates, failed refresh, denied access and withdrawal.
-With 32 scopes and competing feeds, verify prompt first delivery, renewal
-within a minute, old-owner rejection and bounded overload recovery.
-Prove unrelated reviewers and generic waits never count as blocked on you.
+- Count a request once by project and action handle, even if it covers
+  several slices, appears in the legacy feed or moves between sources.
+- A current blocker requires an explicit member action and a successful
+  confirmation less than a minute old. Keep last-known evidence within
+  its original lifetime when a source read fails or skips it under load.
+- Keep the legacy question stream and approval rules. An explicit
+  transfer needs an approved destination and its adoption before the
+  current source closes its question. Reject superseded epochs and revisions.
+- Separate answer, pickup and continuation. A pending answer stops
+  asking for action. A matching source event confirms pickup or resumption.
 
 ### Slice 8: Put blocked work first on the phone
 

@@ -6,6 +6,7 @@ import { type AreaContext, Problem, routeWithoutSession } from "../http/index.ts
 import type { Identity } from "../identity/index.ts";
 import { Inbox } from "../inbox/index.ts";
 import { ReaderStore } from "../quota/index.ts";
+import { ActionFeed } from "./action-feed.ts";
 import { ownerRoutes } from "./owner.ts";
 import { Receiver } from "./receiver.ts";
 import { Sender } from "./sender.ts";
@@ -89,9 +90,11 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   });
   const sender: Sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,
     id => readSummary(data.home, id, now), approvals);
-  const feeds: SnapshotFeeds = new SnapshotFeeds({ store, approvals, sender, readers, inbox: new Inbox(data.database, now), now });
+  const inbox = new Inbox(data.database, now);
+  const feeds: SnapshotFeeds = new SnapshotFeeds({ store, approvals, sender, readers, inbox, now });
+  const actions = new ActionFeed({ store, authority: approvals, sender, inbox, now });
   const history = data.history && new HistoryFeed(sender, data.history);
-  const unwatchInbox = data.database.watch("inbox", () => { feeds.changed("questions"); });
+  const unwatchInbox = data.database.watch("inbox", () => { feeds.changed("questions"); actions.changed(); });
   const unwatchQuota = data.database.watch("quota", () => {
     try { approvals.retireMissingQuota(); } catch { /* The next tick retries; export still checks the live binding. */ }
     feeds.changed("quota");
@@ -99,6 +102,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   data.followMachines?.({ receiver, sender });
   sender.start();
   feeds.start();
+  actions.start();
   history?.start();
   const refresh = setInterval(() => {
     try { receiver.refresh(); } catch { /* Unsafe state is inaccessible to all senders. */ }
@@ -107,7 +111,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     clearInterval(refresh);
     unwatchInbox();
     unwatchQuota();
-    return Promise.allSettled([history?.close(), feeds.close(), sender.close()]);
+    return Promise.allSettled([history?.close(), feeds.close(), actions.close(), sender.close()]);
   });
   function verifiedAddress() {
     const result = origin.safeParse(address());
