@@ -1,8 +1,9 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
+import { useProjectChecks } from "../checks/index.tsx";
 import type { Slice } from "../../shared/project.ts";
 import { Button, EmptyState, Icon, Notice } from "../ui/index.ts";
-import { CheckBadge } from "./evidence.tsx";
+import { SliceBadges } from "./evidence.tsx";
 import { type DependencyGraph, dependencyChain, dependencyGraph, type Edge, nextInGraph } from "./graph.ts";
 import { plural, StatusTag } from "./marks.tsx";
 import { List } from "./list.tsx";
@@ -105,7 +106,7 @@ function Legend() {
 /* The graph's measures, in rem, so that it grows with the text. */
 const WIDTH = 12.25;
 const HEIGHT = 5.625;
-const WAIT_HEIGHT = 7;
+const WAIT_HEIGHT = 7.75;
 const GAP_X = 3;
 const GAP_Y = 0.625;
 
@@ -119,7 +120,8 @@ interface ColumnsProps {
 /** The linked slices. One Tab press reaches them, and the arrow keys then move between them. */
 function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
   const { columns, edges, external } = graph;
-  const height = external.size === 0 ? HEIGHT : WAIT_HEIGHT;
+  const hasChecks = useProjectChecks(view.project.id);
+  const height = external.size || hasChecks || view.project.subagents?.verified || view.project.sharing?.waits.length ? WAIT_HEIGHT : HEIGHT;
   const chosen = useSelectedSlice();
   const refs = columns.flat();
   const [last, setLast] = useState<string | null>(null);
@@ -247,11 +249,11 @@ function Node({ slice, view, relation, external = [], tabIndex = 0, onFocus }: N
       title={slice.title}
       onFocus={() => { onFocus?.(); }}
     >
-      <span className="truncate font-mono text-xs text-dim">{slice.ref}</span>{" "}
+      <span className="shrink-0 truncate font-mono text-xs text-dim">{slice.ref}</span>{" "}
       <span className="line-clamp-2 shrink-0 text-compact/[1.25] font-semibold wrap-anywhere">{slice.title}</span>{" "}
       <span className="mt-auto flex flex-wrap items-center gap-1">
         <StatusTag project={view.project} slice={slice} knowsReadiness={view.knowsReadiness} />
-        <CheckBadge compact evidence={view.evidence?.get(slice.ref)} />
+        <SliceBadges project={view.project} slice={slice.ref} />
       </span>
       {external.length === 0 ? null : (
         <span className="truncate text-2xs text-sub">

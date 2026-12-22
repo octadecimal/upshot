@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { CheckStatus } from "../checks/index.tsx";
 import { type Task, taskMachineLabel } from "../../shared/project.ts";
-import { useConnection, useDataTime, useNow } from "../data/index.ts";
+import { useConnection, useDataTime, useNow, useVerifiedChild } from "../data/index.ts";
 import { linkTo, useIsPhone } from "../frame/index.ts";
 import { clockTime, LiveDot, longDuration, ProviderMark, type Stage, StageMark } from "../ui/index.ts";
 import { providerOfWork, type Wait, type Work } from "./tasks.ts";
@@ -80,6 +81,8 @@ export function QuietCard({ work }: { work: Work }) {
 export function WorkRow({ work }: { work: Work }) {
   const { ago, lasting } = useTimes();
   const { task, title, isRunning, wait } = work;
+  const child = useVerifiedChild(task);
+  const ref = work.slice?.ref ?? task?.sliceRef;
   const since = wait === null ? task?.startedAt ?? null : wait.question.askedAt;
   const role = task === null ? null : isRunning ? task.role : `${task.role} ended${task.endedAt === null ? "" : ` ${ago(task.endedAt)}`}`;
   return (
@@ -89,6 +92,10 @@ export function WorkRow({ work }: { work: Work }) {
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <b className="line-clamp-2 text-sm font-semibold phone:text-[0.9375rem]">{title}</b>
           <span className="text-compact text-sub"><ProviderMark provider={providerOfWork(work)} /> {placeOf(work)}{role === null ? null : ` · ${role}`}{machineOf(task)}</span>
+          {child || ref ? <span className="flex flex-wrap items-center gap-1.5 text-compact text-sub">
+            {child ? <span>Verified subagent</span> : null}
+            {ref ? <CheckStatus project={work.project.id} slice={ref} /> : null}
+          </span> : null}
           {isRunning && task !== null ? <Checkpoint ago={ago} task={task} /> : null}
         </span>
         <span className="flex flex-none flex-col items-end gap-0.5 text-right text-compact font-semibold">
@@ -118,6 +125,8 @@ function Checkpoint({ task: { note, noteAt, reportedAt }, ago }: { task: Task; a
 export function PanelRow({ work }: { work: Work }) {
   const { lasting } = useTimes();
   const { task, title, wait, project } = work;
+  const child = useVerifiedChild(task);
+  const ref = work.slice?.ref ?? task?.sliceRef;
   const since = wait?.question.askedAt ?? task?.quietSince ?? task?.startedAt ?? null;
   const state = wait !== null ? "waits" : task?.quietSince != null ? "quiet" : null;
   return (
@@ -125,6 +134,8 @@ export function PanelRow({ work }: { work: Work }) {
       <Row className="flex min-h-7.5 items-center gap-2 rounded-lg border border-edge bg-panel px-2 py-1" work={work}>
         <ProviderMark provider={providerOfWork(work)} />
         <span className="min-w-0 flex-1 truncate text-ink" title={title}><span className="sr-only">{project.name}: </span>{title}{machineOf(task)}</span>
+        {child && <span className="text-2xs text-sub">Subagent</span>}
+        {ref && <CheckStatus project={project.id} slice={ref} />}
         <span className={`flex-none font-mono text-2xs font-medium ${state === null ? "text-sub" : "text-amber"}`}>{state === null ? null : `${state} `}{since === null ? "–" : lasting(since)}</span>
       </Row>
     </li>

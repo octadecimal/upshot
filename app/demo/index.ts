@@ -14,6 +14,10 @@ import type { CheckView } from "../shared/checks.ts";
 import { idOf } from "./project.ts";
 
 export function demoChecks(project: string, ref: string, now: number): CheckView {
+  if (project === idOf(0xb3) && ref === "offline-maps/5") return { repository: "example/atlas", number: 105, source: "host", stale: false,
+    result: { head: "ef01".repeat(10), readAt: now, incomplete: false, jobs: [
+      { kind: "check", id: 3, name: "Desktop browser journeys", outcome: "pending", at: now - 180_000, duration: null },
+    ] } };
   if (!(project === idOf(0xa1) && ref === "sync/3") && !([idOf(0xb1), idOf(0xb3)].includes(project) && ref === "offline-maps/Aa")) return null;
   return { repository: "example/atlas", number: 104, source: "host", stale: false,
     result: { head: "abcd".repeat(10), readAt: now, incomplete: false, jobs: [

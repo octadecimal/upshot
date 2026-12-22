@@ -209,3 +209,4 @@ export function machineSenderRoutes(receiver: Receiver, online: () => string, ch
     ] : [],
   ];
 }
+export { projectDetailPlans } from "./detail-source.ts";

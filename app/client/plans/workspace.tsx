@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { SliceChecks } from "../checks/index.tsx";
+import type { DetailPlans } from "../../shared/plan-detail.ts";
 import type { AvailableProject, ProjectSection, Slice } from "../../shared/project.ts";
-import { useGeneral, useNow, useOverview, useProject, useReceiverSummaries } from "../data/index.ts";
+import { useGeneral, useNow, useOverview, useProject, useReceiverPlans } from "../data/index.ts";
 import { linkTo, OpenOnPC, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, Choice, clockTime, EmptyState, Field, Loading, Notice, Sheet } from "../ui/index.ts";
-import type { PlanEvidence } from "./evidence.tsx";
 import { InspectorLayout, PlanOverview } from "./inspector.tsx";
 import { plural } from "./marks.tsx";
 import { SliceLinks, useChange, useLinkHere, useSearch, useSliceSheet } from "./place.tsx";
@@ -26,7 +26,7 @@ export interface View {
   query: string;
   knowsReadiness: boolean;
   hasPlanDetails: boolean;
-  evidence?: PlanEvidence;
+  excerpts?: DetailPlans;
 }
 
 interface WorkspaceProps {
@@ -57,7 +57,7 @@ export function Workspace({ title, ...parts }: WorkspaceProps) {
 function SharedWorkspace({ title, ...parts }: WorkspaceProps) {
   const { project, of, plan, slice, worktree } = useParameters();
   const now = useNow();
-  const summaries = useReceiverSummaries().filter(row => project === null || row.project.id === project);
+  const summaries = useReceiverPlans().filter(row => project === null || row.project.id === project);
   const owner = project ?? of ?? (summaries.length === 1 ? summaries[0]?.project.id : null) ?? null;
   const isOutline = title === "Plan";
   const scoped = summaries.filter(row => plan === null || project !== null || row.project.id === owner || row.plans.some(one => one.key === plan));
@@ -76,7 +76,7 @@ function SharedWorkspace({ title, ...parts }: WorkspaceProps) {
         <div className="flex min-w-0 flex-col gap-4">
           {selectedMissing ? <EmptyState icon="document" title="This project is unavailable">Choose an available shared project.</EmptyState> : null}
           {summaries.length === 0 && !selectedMissing ? <EmptyState icon="document" title="No shared projects">Shared projects appear here when a source is approved.</EmptyState> : null}
-          {scoped.map(({ project: section, status, label, source, readAt }) => {
+          {scoped.map(({ project: section, status, label, source, readAt, detailNotice }) => {
             const chosen = owner === section.id ? slice : null;
             const unavailable = status !== "available" || section.state !== "available";
             const data = available.find(row => row.id === section.id)?.source;
@@ -84,6 +84,7 @@ function SharedWorkspace({ title, ...parts }: WorkspaceProps) {
               <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h2 className="font-semibold wrap-anywhere">{section.name}</h2>
                 <p className="text-compact text-sub">{label}{source === null ? null : <> · <bdi>{source}</bdi></>}{readAt === null ? null : <> · Read {clockTime(readAt, now)}</>}</p>
+                {!PAGE.isReceiverDemo && detailNotice && <p className="basis-full text-compact text-sub" role="status">{detailNotice}</p>}
               </header>
               {unavailable ? (
                 <EmptyState icon="document" title={status === "off" ? "No shared plans" : chosen === null ? "Plans unavailable" : "Slice summary unavailable"}>

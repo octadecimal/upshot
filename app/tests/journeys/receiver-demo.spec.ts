@@ -6,6 +6,8 @@ import { receiverDemoWorkspace } from "../../demo/index.ts";
 import { idOf } from "../../demo/project.ts";
 import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
+import { CHECKS_PATH } from "../../shared/checks.ts";
+import { PLAN_DETAIL_PATH } from "../../shared/plan-detail.ts";
 import { QUESTION_ACTIONS, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
 import { BUILD } from "./built-server.ts";
@@ -149,7 +151,8 @@ test("Retriever settings keeps viewer access and the Timeline address @smoke", a
       `POST ${listener.address}/api/proof`, `POST ${listener.address}/api/sign-in`,
       `GET ${listener.address}/api/events`, `GET ${listener.address}${WORKSPACE_PATH}`,
     ];
-    const timelineReads = [`GET ${listener.address}${HISTORY_PATH}`, `POST ${listener.address}${HISTORY_PATH}`];
+    const timelineReads = [`GET ${listener.address}${HISTORY_PATH}`, `POST ${listener.address}${HISTORY_PATH}`,
+      `GET ${listener.address}${CHECKS_PATH}`, `GET ${listener.address}${PLAN_DETAIL_PATH}`];
     expect(requests).toContain(`GET ${listener.address}/api/events`);
     expect(requests.filter(request => ![...viewerReads, ...timelineReads].includes(request))).toEqual([]);
     expect(requests.slice(directReadsFrom).filter(request => !viewerReads.includes(request))).toEqual([]);

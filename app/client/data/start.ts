@@ -1,13 +1,24 @@
 import { QUESTION_ACTIONS, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
+import { detailCopy, detailIndex, PLAN_DETAIL_EVENTS, PLAN_DETAIL_PATH } from "../../shared/plan-detail.ts";
 import { ask, events, isSignedIn, onTrouble } from "../connection/index.ts";
 import { PAGE } from "../page/index.ts";
 import { LiveData } from "./live.ts";
 import { SavedData } from "./saved.ts";
 
-const live = new LiveData({ events, build: PAGE.build, saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
+let streamReadsDetails = false;
+const live = new LiveData({ events: signal => {
+  streamReadsDetails = PAGE.isReceiver && location.pathname.split("/")[1] !== "companion";
+  return events(signal, streamReadsDetails ? PLAN_DETAIL_EVENTS : undefined);
+},
+  build: PAGE.build, saved: new SavedData(localStorage, isSignedIn, PAGE.isReceiver),
   ...(PAGE.isReceiver && {
     workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceViewerView, undefined, signal, "optional", QUESTION_ACTIONS),
+    details: {
+      index: (signal: AbortSignal) => ask("GET", PLAN_DETAIL_PATH, detailIndex, undefined, signal, "optional"),
+      copy: (project: string, revision: string, signal: AbortSignal) =>
+        ask("POST", PLAN_DETAIL_PATH, detailCopy.nullable(), { project, revision }, signal, "optional"),
+    },
     history: {
       index: (signal: AbortSignal) => ask("GET", HISTORY_PATH, historyIndex, undefined, signal, "optional", HISTORY_DETAILS),
       copy: (scope: string, revision: string, signal: AbortSignal) => ask("POST", HISTORY_PATH, historyCopy.nullable(), { scope, revision }, signal, "optional"),
@@ -15,6 +26,12 @@ const live = new LiveData({ events, build: PAGE.build, saved: new SavedData(loca
   }),
 });
 let isStarted = false;
+
+export function watchPlanDetails(): (() => void) | undefined {
+  const release = live.watchPlanDetails();
+  if (release && !streamReadsDetails && location.pathname.split("/")[1] !== "companion") live.reconnectForPlanDetails();
+  return release;
+}
 
 export function setHistoryProject(project: string | null | undefined): void {
   live.setHistoryProject(project);

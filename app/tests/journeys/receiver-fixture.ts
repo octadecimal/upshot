@@ -9,7 +9,7 @@ import { findServer } from "../../cli/server/index.ts";
 import type { Network } from "../../server/devices/index.ts";
 import { openIdentity } from "../../server/identity/index.ts";
 import { Inbox } from "../../server/inbox/index.ts";
-import { openRegistry, runGitText } from "../../server/library/index.ts";
+import { buildSliceSnapshot, openRegistry, readSummaryPlanTexts, runGitText } from "../../server/library/index.ts";
 import { MachineStore, originFingerprint, peerId, Sender, SnapshotApprovals, type Transport } from "../../server/machines/index.ts";
 import { quotaWindows, SnapshotFeeds } from "../../server/machines/snapshot-feeds.ts";
 import { readSummary } from "../../server/machines/summary-source.ts";
@@ -28,7 +28,7 @@ export const planPrivate = "Synthetic private prose";
 export const quotaPrivate = "Synthetic pool account";
 
 /** Substitute only the network and socket-activation boundaries used by the systemd fixture. */
-export async function receiverFixture(home: string, now: () => number) {
+export async function receiverFixture(home: string, now: () => number, github?: Parameters<typeof startReceiver>[0]["github"]) {
   const reservation = createServer();
   await new Promise<void>(resolve => { reservation.listen(0, "127.0.0.1", resolve); });
   const reserved = reservation.address();
@@ -101,7 +101,7 @@ export async function receiverFixture(home: string, now: () => number) {
   };
   const start = async () => {
     site = await startReceiver({ home, built: BUILD, adminPort: reserved.port, devicePort: 800, now, tick: now,
-      network, socket: () => ({ host: "127.0.0.1", port: 0 }) });
+      network, ...(github === undefined ? {} : { github }), socket: () => ({ host: "127.0.0.1", port: 0 }) });
     if (!mapping) {
       assert.ok((await access({ action: "preview", owner, acknowledged: true })).change);
       mapping = true;
@@ -134,17 +134,19 @@ export async function receiverFixture(home: string, now: () => number) {
   };
 }
 
-export function checkout(home: string, key: string, upstream = true) {
+export function checkout(home: string, key: string, upstream = true,
+  fixture?: { origin: string; plans: Readonly<Record<string, { title: string; markdown: string }>> }) {
   const folder = join(home, key);
   mkdirSync(join(folder, "docs", "plans"), { recursive: true });
-  const url = `https://code.example.test/Team/${key}`;
+  const url = fixture?.origin ?? `https://code.example.test/Team/${key}`;
   runGitText(folder, ["init", "-b", "main"]);
   runGitText(folder, ["config", "remote.origin.url", url]);
+  const plans = fixture?.plans ?? { survey: { title: planPrivate,
+    markdown: `# ${planPrivate}\n\n**Status:** active\n\n[Planning index](../plans.md)\n\n**Goal** ${planPrivate}\n\n## Slices\n\n`
+      + `### Slice 1: ${planPrivate}\n\n- **Status:** in progress\n\n**Outcome** ${planPrivate}\n` } };
   writeFileSync(join(folder, "docs", "plans.md"), "# Planning index\n\n| Document | Read when |\n| --- | --- |\n"
-    + `| [${planPrivate}](plans/survey.md) | ${planPrivate} |\n`);
-  writeFileSync(join(folder, "docs", "plans", "survey.md"),
-    `# ${planPrivate}\n\n**Status:** active\n\n[Planning index](../plans.md)\n\n**Goal** ${planPrivate}\n\n## Slices\n\n`
-    + `### Slice 1: ${planPrivate}\n\n- **Status:** in progress\n\n**Outcome** ${planPrivate}\n`);
+    + Object.entries(plans).map(([name, { title }]) => `| [${title}](plans/${name}.md) | ${title} |\n`).join(""));
+  for (const [name, plan] of Object.entries(plans)) writeFileSync(join(folder, "docs", "plans", name + ".md"), plan.markdown);
   runGitText(folder, ["add", "docs"]);
   runGitText(folder, ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "Add fixture plans"]);
   if (upstream) {
@@ -152,7 +154,12 @@ export function checkout(home: string, key: string, upstream = true) {
     runGitText(folder, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
   }
   const project = openRegistry(home).register(folder);
-  assert.equal(readSummary(home, project.id, Date.now).coverage, upstream ? "available" : "unavailable");
+  const read = readSummary(home, project.id, Date.now);
+  if (upstream && read.coverage !== "available") {
+    const texts = readSummaryPlanTexts(folder);
+    assert.fail(texts ? JSON.stringify(buildSliceSnapshot(texts).problems) : "Missing default plan files.");
+  }
+  assert.equal(read.coverage, upstream ? "available" : "unavailable");
   return { project, fingerprint: originFingerprint(url) };
 }
 

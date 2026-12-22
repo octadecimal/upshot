@@ -5,7 +5,7 @@ import type { Slice } from "../../shared/project.ts";
 import { linkTo } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { Button, EmptyState } from "../ui/index.ts";
-import { CheckBadge } from "./evidence.tsx";
+import { SliceBadges } from "./evidence.tsx";
 import { ProgressBar, StatusTag } from "./marks.tsx";
 import { SliceLink, useChange, useSearch } from "./place.tsx";
 import { filterSlices, planProgress, type PlanProgress, type StatusFilter } from "./slices.ts";
@@ -73,7 +73,7 @@ function Plan({ plan: { title, name, merged, total }, slices, view }: { plan: Pl
               </span>{" "}
               <span className="flex flex-wrap justify-end gap-1">
                 <StatusTag project={view.project} slice={slice} knowsReadiness={view.knowsReadiness} />
-                <CheckBadge evidence={view.evidence?.get(slice.ref)} />
+                <SliceBadges project={view.project} slice={slice.ref} />
               </span>
             </SliceLink>
           </li>

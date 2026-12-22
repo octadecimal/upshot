@@ -25,9 +25,10 @@ for (const density of ["seven", "twenty"] as const) {
       const project = `project=${atlas}&plan=offline-maps`;
       await page.goto(`${demo.address}/graph?${project}`);
       await expect(graph(page).locator("[data-edge]")).toHaveCount(density === "seven" ? 8 : 21);
-      const running = node(page, "5").getByText("CI · 1 running", { exact: true });
-      const badgeBox = await boxOf(running, "Running check badge");
-      const nodeBox = await boxOf(node(page, "5"), "Slice with running check");
+      const pending = node(page, "5").getByText("CI · 1 pending", { exact: true });
+      await expect(pending).toBeVisible();
+      const badgeBox = await boxOf(pending, "Pending check badge");
+      const nodeBox = await boxOf(node(page, "5"), "Slice with pending check");
       expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(nodeBox.x + nodeBox.width);
       if (density === "seven") await expect(graph(page)).toHaveCSS("grid-template-columns", "196px 196px 196px 196px");
       await expect(node(page, "Aa")).toContainText("CI · 1 failed");

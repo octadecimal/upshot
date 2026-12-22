@@ -17,6 +17,9 @@ const STATUSES: Readonly<Record<SliceStatus, { name: string; stage: Stage }>> = 
 
 /** Plan filters use recorded status. The mark shows what is happening now. */
 export function StatusTag({ slice, project, knowsReadiness = !PAGE.isReceiver }: { slice: Slice; project: AvailableProject; knowsReadiness?: boolean }) {
+  const report = project.sharing?.waits.find(wait => wait.sliceRef === slice.ref);
+  if (PAGE.isReceiver && report && slice.state === "in progress") return <StatusMark stage="waiting"
+    name={report.state === "ci" ? "Waiting for CI" : report.state === "approval" ? "Waiting for approval" : "Waiting for a dependency"} />;
   if (!knowsReadiness) return <StatusMark stage={slice.state === "merged" ? "merged" : "unknown"}
     name={slice.state.charAt(0).toUpperCase() + slice.state.slice(1)} />;
   return <LocalStatusTag slice={slice} project={project} />;

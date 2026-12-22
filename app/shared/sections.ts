@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { detailIndex } from "./plan-detail.ts";
 
 import { inboxSectionSchema } from "./inbox.ts";
 import { overviewSectionSchema, projectSectionSchema } from "./project.ts";
@@ -47,6 +48,7 @@ export const streamEventSchema = z.discriminatedUnion("event", [
   z.object({ event: z.literal("section"), section: sectionSchema }),
   z.object({ event: z.literal("ready") }),
   z.object({ event: z.literal("heartbeat") }),
+  z.object({ event: z.literal("plan-detail"), index: detailIndex }),
   z.object({
     event: z.literal("workspace"), visible: z.array(z.string().max(512)).max(SNAPSHOT_SCOPES),
     questionCoverageUnchanged: z.boolean().optional(),

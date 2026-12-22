@@ -1,9 +1,10 @@
 import { Link } from "react-router";
 
 import { linkTo, OpenOnPC, Screen, useParameters } from "../frame/index.ts";
-import { useNow, useReceiverSummaries } from "../data/index.ts";
+import { useNow, useReceiverPlans } from "../data/index.ts";
+import { PAGE } from "../page/index.ts";
 import { clockTime, EmptyState } from "../ui/index.ts";
-import { CheckBadge } from "./evidence.tsx";
+import { SliceBadges } from "./evidence.tsx";
 import { ProgressBar, StatusTag } from "./marks.tsx";
 import { SliceLink } from "./place.tsx";
 import { receiverPresentation } from "./presentation.ts";
@@ -32,7 +33,7 @@ export function PlanOutline(view: View) {
             </div>
             <span className="flex max-w-full flex-wrap gap-1">
               <StatusTag project={project} slice={slice} knowsReadiness={view.knowsReadiness} />
-              <CheckBadge evidence={view.evidence?.get(slice.ref)} />
+              <SliceBadges project={view.project} slice={slice.ref} />
             </span>
           </SliceLink>
         </li>)}
@@ -43,18 +44,19 @@ export function PlanOutline(view: View) {
 
 export function SharedPlansOverview() {
   const { project: id } = useParameters();
-  const summaries = useReceiverSummaries().filter(row => id === null || row.project.id === id);
+  const summaries = useReceiverPlans().filter(row => id === null || row.project.id === id);
   const now = useNow();
   return <Screen title="Plans">
     {summaries.length === 0 ? <EmptyState icon="document" title="No shared projects">Shared projects appear here when a source is approved.</EmptyState> : <div className="space-y-3">
       {summaries.map(row => {
-        const { project, label, source, readAt } = row;
+        const { project, label, source, readAt, detailNotice } = row;
         const presentation = receiverPresentation(row);
         const plans = presentation === null ? [] : planProgress(presentation.project);
         return <section key={project.id} className="space-y-2 rounded-lg border border-edge bg-surface p-3">
         <header className="flex flex-wrap items-baseline gap-x-3">
           <h2 className="font-semibold wrap-anywhere">{project.name}</h2>
           <p className="text-sub">{label}{source === null ? null : <> · <bdi>{source}</bdi></>}{readAt === null ? null : <> · Read {clockTime(readAt, now)}</>}</p>
+          {!PAGE.isReceiverDemo && detailNotice && <p className="basis-full text-sub" role="status">{detailNotice}</p>}
         </header>
         {plans.length === 0 ? <p className="text-sub">No permitted plan summary is available for this project.</p> : <ul className="divide-y divide-hair">
           {plans.map(({ name, title, merged, total }) => <li key={name}>

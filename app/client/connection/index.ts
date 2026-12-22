@@ -100,11 +100,11 @@ export async function ask<Result>(method: Method, path: `/api/${string}`, schema
 }
 
 /** The server's event stream. It ends when the server closes it or `leaving` is aborted. */
-export async function* events(leaving: AbortSignal): AsyncGenerator<StreamEvent> {
+export async function* events(leaving: AbortSignal, accept?: string): AsyncGenerator<StreamEvent> {
   // The deadline is for the answer. The stream itself stays open.
   const opening = new AbortController();
   const timer = setTimeout(() => { opening.abort(); }, DEADLINE);
-  const response = await request("GET", "/api/events", { deadline: AbortSignal.any([leaving, opening.signal]) }).finally(() => { clearTimeout(timer); });
+  const response = await request("GET", "/api/events", { deadline: AbortSignal.any([leaving, opening.signal]), accept }).finally(() => { clearTimeout(timer); });
   if (!response.ok || response.body === null) {
     await readAnswer(response);
     throw new ConnectionProblem("unreadable");

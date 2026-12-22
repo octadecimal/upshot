@@ -1,7 +1,7 @@
 import { Link, Navigate, useLocation } from "react-router";
 
 import { findVersion } from "../../shared/plan.ts";
-import { useConnection, useProjects, useReceiverSummaries } from "../data/index.ts";
+import { excerptTitle, useConnection, useProjects, useReceiverPlans } from "../data/index.ts";
 import { linkTo, type Params, Screen, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { PlanScreen } from "../plan-reader/index.tsx";
@@ -20,16 +20,17 @@ export function usePlanChoices(): PlanChoice[] | null {
   const { project, of, plan, worktree, slice, show, status } = useParameters();
   const connection = useConnection();
   const projects = useProjects();
-  const summaries = useReceiverSummaries();
+  const summaries = useReceiverPlans(PAGE.isReceiver && slice !== null && (project === null || plan === null));
   if (slice === null || (project !== null && plan !== null)) return [];
   const owner = project ?? of;
   const owns = (id: string) => owner === null || id === owner;
   if (PAGE.isReceiver) {
-    return summaries.flatMap(({ project: section, plans, status: availability }) => {
+    return summaries.flatMap(({ project: section, plans, detail, status: availability }) => {
       if (!owns(section.id) || section.state !== "available" || availability !== "available") return [];
       return plans.flatMap(({ key, slices }) =>
         (plan === null || plan === key) && slices.some(({ id }) => slice === key + "/" + id)
-          ? [{ name: section.name, title: key, place: { project: section.id, plan: key, slice, show, status } }] : []);
+          ? [{ name: section.name, title: excerptTitle(detail?.find(row => row.key === key)?.title.text, key),
+            place: { project: section.id, plan: key, slice, show, status } }] : []);
     });
   }
   // A saved list can omit a second owner. Keep the bookmark and tab unscoped until the live list arrives.

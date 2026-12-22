@@ -1,4 +1,4 @@
-import { OPEN_FOR, type CheckView, type Observation, type Pull } from "../../shared/checks.ts";
+import { OPEN_FOR, summarizeChecks, type CheckSummary, type CheckView, type Observation, type Pull } from "../../shared/checks.ts";
 import { defaultDetail } from "../../shared/plan-detail.ts";
 import { SNAPSHOT_BYTES, SNAPSHOT_SKEW } from "../../shared/receiver-workspace.ts";
 import { openRegistry } from "../library/index.ts";
@@ -189,7 +189,28 @@ export class Checks {
     if (this.#viewers && (!viewer || !this.#viewers().includes(viewer))) return null;
     const rows = this.#targets(project).filter(row => row.item.refs.includes(ref));
     const target = rows[0];
-    if (rows.length !== 1 || !target || (target.viewers && (!viewer || !target.viewers.includes(viewer)))) return null;
+    return rows.length === 1 && target && this.#allowed(target, viewer) ? this.#view(target) : null;
+  }
+
+  summaries(viewer?: string): CheckSummary[] {
+    if (this.#viewers && (!viewer || !this.#viewers().includes(viewer))) return [];
+    const seen = new Map<string, CheckSummary | null>();
+    for (const target of this.#targets()) {
+      const view = this.#view(target);
+      for (const ref of target.item.refs) {
+        const key = target.project + "/" + ref;
+        // The individual read also rejects an ambiguous binding, even if one match is hidden.
+        seen.set(key, seen.has(key) || !this.#allowed(target, viewer) ? null : summarizeChecks({ project: target.project, ref }, view));
+      }
+    }
+    return [...seen.values()].filter(row => row !== null).slice(0, 8192);
+  }
+
+  #allowed(target: Target, viewer?: string) {
+    return !target.viewers || (viewer !== undefined && target.viewers.includes(viewer));
+  }
+
+  #view(target: Target): NonNullable<CheckView> {
     const entry = this.#cache.get(key(target));
     const result = entry?.direct ?? entry?.forwarded ?? null;
     return { repository: target.item.repository, number: target.item.number,

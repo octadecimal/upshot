@@ -78,7 +78,19 @@ export class Receiver {
   readonly checks: Checks;
   readonly #checkPeers = new Set<string>();
   readonly #checkRate = new Map<string, { until: number; count: number }>();
-  readonly #detailPeers = new Set<string>();
+  readonly #detailPeers = new Map<string, boolean>();
+
+  planDetailIndex(viewer: string) {
+    return this.details.index(viewer, relationship => this.#detailPeers.get(relationship));
+  }
+
+  planDetailIndices(viewers: readonly string[]) {
+    return this.details.indices(viewers, relationship => this.#detailPeers.get(relationship));
+  }
+
+  planDetailCopy(viewer: string, project: string, revision: string) {
+    return this.details.copy(viewer, project, revision, relationship => this.#detailPeers.get(relationship));
+  }
   readonly #detailRate = new Map<string, { at: number; part: boolean }[]>();
   readonly #actionPeers = new Set<string>();
   readonly #actionRates = new Map<string, number[]>();
@@ -312,7 +324,7 @@ export class Receiver {
       // A paired sender can abandon a hello on opt-out. Only a proven control opening
       // may supersede that unused slot. A pending hello or exchange still owns it.
       const prior = sessions.find(one => one.client === client);
-      if (!this.#detailPeers.has(scope.relationship) || (prior && (scope.part || !prior.channel)) || rates.length >= 192 ||
+      if (!this.#detailPeers.get(scope.relationship) || (prior && (scope.part || !prior.channel)) || rates.length >= 192 ||
         (scope.part && rates.filter(row => row.part).length >= 128)) throw new Refused("Detail opening refused.");
       if (prior?.channel) this.#sessions.delete(prior.channel.id);
       rates.push({ at: now, part: scope.part });
@@ -366,7 +378,7 @@ export class Receiver {
     if (channel.scope.kind === "detail") {
       const { relationship, part } = channel.scope;
       if (channel.version !== 4 || message.action !== "plan-detail" || part !== (message.kind === "part")
-        || !this.#detailPeers.has(relationship) || message.relationship !== relationship
+        || !this.#detailPeers.get(relationship) || message.relationship !== relationship
         || !this.#store.read().peers.some(peer => peer.key === channel.peer && peer.relationship === relationship
           && peer.origin === address && !peer.revoked && peer.role === "receive")) throw new Refused("Detail feed refused.");
       const result = this.details.accept(channel.peer, message);
@@ -449,8 +461,7 @@ export class Receiver {
       const features = mutualFeatures(message.features);
       if (channel.version === 4 && features.some(row => row.name === "pull-checks")) this.#checkPeers.add(relationship);
       else this.#checkPeers.delete(relationship);
-      if (channel.version === 4 && features.some(row => row.name === "plan-detail")) this.#detailPeers.add(relationship);
-      else this.#detailPeers.delete(relationship);
+      this.#detailPeers.set(relationship, channel.version === 4 && features.some(row => row.name === "plan-detail"));
       if (channel.version === 4 && features.some(row => row.name === "human-actions")) this.#actionPeers.add(relationship);
       else this.#actionPeers.delete(relationship);
       if (message.history !== undefined) {
@@ -644,7 +655,7 @@ export class Receiver {
     for (const relationship of this.#actionPeers) if (!relationships.has(relationship)) this.#actionPeers.delete(relationship);
     for (const relationship of this.#actionRates.keys()) if (!relationships.has(relationship)) this.#actionRates.delete(relationship);
     for (const id of this.#checkPeers) if (!relationships.has(id)) this.#checkPeers.delete(id);
-    for (const id of this.#detailPeers) if (!relationships.has(id)) this.#detailPeers.delete(id);
+    for (const id of this.#detailPeers.keys()) if (!relationships.has(id)) this.#detailPeers.delete(id);
     const authority = this.#workspaceAuthority(state);
     this.details.prune(state, authority);
     this.summaries.prune(state);

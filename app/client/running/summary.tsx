@@ -1,6 +1,6 @@
-import type { SummaryView } from "../../shared/plan-summary.ts";
-import type { MachineWait, ProjectSection } from "../../shared/project.ts";
-import { useNow } from "../data/index.ts";
+import type { MachineWait } from "../../shared/project.ts";
+import { CheckStatus } from "../checks/index.tsx";
+import { excerptTitle, type ReceiverPlan, useNow } from "../data/index.ts";
 import { clockTime } from "../ui/index.ts";
 import { QuietCard, WorkRow } from "./rows.tsx";
 import type { Work } from "./tasks.ts";
@@ -10,12 +10,10 @@ export type ProjectWait = MachineWait & { project: string; projectId: string };
 type Row = { kind: "work"; work: Work } | { kind: "wait"; wait: ProjectWait };
 const key = (projectId: string, ref: string) => projectId + "/" + ref;
 
-export function placeSummaryRows(projects: readonly ProjectSection[], work: readonly Work[], waits: readonly ProjectWait[]) {
-  const summaries = projects.flatMap(project => project.state === "available" && project.summary
-    ? [{ id: project.id, name: project.name, summary: project.summary }] : []);
+export function placeSummaryRows(summaries: readonly ReceiverPlan[], work: readonly Work[], waits: readonly ProjectWait[]) {
   const places = new Map<string, Row[]>();
-  for (const { id, summary } of summaries) {
-    for (const plan of summary.plans) {
+  for (const { project: { id }, plans } of summaries) {
+    for (const plan of plans) {
       places.set(key(id, plan.key), []);
       for (const slice of plan.slices) places.set(key(id, plan.key + "/" + slice.id), []);
     }
@@ -38,43 +36,42 @@ export function placeSummaryRows(projects: readonly ProjectSection[], work: read
   return { summaries, places, attachedWork, attachedWaits };
 }
 
-const coverageName: Record<SummaryView["coverage"], string> = {
-  off: "Plan summaries off",
-  unavailable: "Plan summary unavailable",
-  stale: "Plan summary out of date",
-  available: "Plan summary current",
-  "consent-required": "Plan summary consent required",
-};
-
 export function SummaryPlans({ summaries, places }: Pick<ReturnType<typeof placeSummaryRows>, "summaries" | "places">) {
   const now = useNow();
-  return summaries.map(({ id, name, summary }) => (
+  return summaries.map(({ project: { id, name }, plans, detail, label, source, readAt, status }) => (
     <section className="mt-5" key={id}>
       <h2 className="label">{name} plans</h2>
       <p className="mt-1 text-compact text-sub">
-        {coverageName[summary.coverage]}
-        {summary.source === null ? null : <> · Source <bdi>{summary.source}</bdi></>}
-        {summary.lastRead === null ? null : <> · Last read at {clockTime(summary.lastRead, now)}</>}
+        {label}
+        {source === null ? null : <> · Source <bdi>{source}</bdi></>}
+        {readAt === null ? null : <> · Last read at {clockTime(readAt, now)}</>}
       </p>
-      {summary.coverage === "available" && summary.plans.length === 0 ? <p className="mt-2 text-sm">No plans</p> : null}
-      {summary.plans.length === 0 ? null : (
+      {status === "available" && plans.length === 0 ? <p className="mt-2 text-sm">No plans</p> : null}
+      {plans.length === 0 ? null : (
         <ul className="mt-2 rounded-2xl border border-edge bg-surface">
-          {summary.plans.map(plan => (
+          {plans.map(plan => {
+            const excerpts = detail?.find(row => row.key === plan.key);
+            return (
             <li key={plan.key} className="border-hair px-3.5 py-2.75 not-first:border-t">
-              <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><b className="min-w-0 break-all">{plan.key}</b><span className="text-sub">{plan.state}</span></p>
+              <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><b className="min-w-0 wrap-anywhere">{excerptTitle(excerpts?.title.text, plan.key)}</b><span className="text-sub">{plan.state}</span></p>
               <SummaryRows rows={places.get(key(id, plan.key))} />
               {plan.slices.length === 0 ? null : (
                 <ul className="mt-1 border-l border-edge pl-3">
                   {plan.slices.map(slice => (
                     <li key={slice.id} className="py-1">
-                      <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-compact"><b className="min-w-0 break-all">{slice.id}</b><span className="text-sub">{slice.state}</span></p>
+                      <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-compact">
+                        <b className="min-w-0 wrap-anywhere">{slice.id} {excerpts?.slices.find(one => one.id === slice.id)?.title.text}</b>
+                        <span className="text-sub">{slice.state}</span>
+                        <CheckStatus project={id} slice={plan.key + "/" + slice.id} />
+                      </p>
                       <SummaryRows rows={places.get(key(id, plan.key + "/" + slice.id))} />
                     </li>
                   ))}
                 </ul>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>
@@ -93,6 +90,7 @@ export function MachineWaitRow({ wait }: { wait: ProjectWait }) {
     <li className="border-hair px-3.5 py-2.75 text-sm not-first:border-t">
       <b>{wait.state === "ci" ? "Waiting for CI" : wait.state === "approval" ? "Waiting for approval" : "Waiting for a dependency"}</b>
       <p className="text-compact text-sub">{wait.project} · {wait.sliceRef} · <bdi>{wait.machine}</bdi></p>
+      <CheckStatus project={wait.projectId} slice={wait.sliceRef} />
     </li>
   );
 }

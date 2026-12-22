@@ -1,6 +1,7 @@
 import { hookstate, useHookstate } from "@hookstate/core";
 
 import { expireProjectActivity, overviewOf, type ProjectSection } from "../../shared/project.ts";
+import type { HeldPlanDetails } from "./detail-reader.ts";
 import type { WorkspaceView } from "../../shared/receiver-workspace.ts";
 import type { Section, SectionName } from "../../shared/sections.ts";
 import { DEFAULT_GENERAL, type General } from "../../shared/settings.ts";
@@ -33,12 +34,13 @@ export interface Held {
   contactAt: number | null;
   sections: Readonly<Partial<Record<string, Section>>>;
   workspace: WorkspaceView | null;
+  planDetails: HeldPlanDetails | null;
   history: readonly HistoryCopy[];
   historySources: readonly HistorySourceStatus[] | null;
 }
 
 /** New each time, because Hookstate changes the object that it was given. */
-const nothing = (stream: StreamState): Held => ({ stream, isDemo: false, isUpdated: false, refusal: null, now: 0, activityNow: 0, contactAt: null, sections: {}, workspace: null, history: [], historySources: null });
+const nothing = (stream: StreamState): Held => ({ stream, isDemo: false, isUpdated: false, refusal: null, now: 0, activityNow: 0, contactAt: null, sections: {}, workspace: null, planDetails: null, history: [], historySources: null });
 
 /** The one copy of the server's data in this page. Only this area changes it. */
 const held = hookstate<Held>(nothing("connecting"));
@@ -101,6 +103,10 @@ export function useIsConnected(): boolean {
 
 export function useReceiverWorkspace(): WorkspaceView | null {
   return useHookstate(held.workspace).get({ noproxy: true });
+}
+
+export function useHeldPlanDetails(): HeldPlanDetails | null {
+  return useHookstate(held.planDetails).get({ noproxy: true });
 }
 
 export function useTimelineHistory(): readonly HistoryCopy[] {

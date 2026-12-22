@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router";
 
 import { HOUR } from "../../shared/timeline/index.ts";
 import type { HistoryCopy, HistorySourceStatus } from "../../shared/timeline-history.ts";
-import { useHistorySources, useNow, useOverview, useReceiverSummaries, useTimelineHistory } from "../data/index.ts";
+import { receiverPlanRows, useHistorySources, useNow, useOverview, useReceiverPlans, useTimelineHistory } from "../data/index.ts";
 import { linkTo, Screen, useParameters } from "../frame/index.ts";
 import { EmptyState, Loading } from "../ui/index.ts";
 import { Chart } from "./chart.tsx";
@@ -21,7 +21,7 @@ export function ReceiverReportTimeline() {
   const overview = useOverview();
   const copies = useTimelineHistory();
   const statuses = useHistorySources();
-  const summaries = useReceiverSummaries().filter(row => project === null || row.project.id === project);
+  const summaries = useReceiverPlans().filter(row => project === null || row.project.id === project);
   const charts = summaries.filter(row => row.project.state === "available");
   if (pick !== null && (pick.location !== locationKey || !charts.some(row => row.project.id === pick.project))) setPick(null);
   const legacyOwner = charts.find(({ project }) => item?.startsWith(`task:${project.id}:work:`))?.project.id;
@@ -35,30 +35,32 @@ export function ReceiverReportTimeline() {
       ? <EmptyState icon="clock" title={project === null ? "No shared projects" : "This project is unavailable"}>Choose an available shared project to see its Timeline.</EmptyState>
       : null}
     {selectedMissing && overview !== null ? <p role="status" className="text-sub">The selected project is unavailable.</p> : null}
-    {charts.map(({ project: section, plans, label }) => section.state === "available"
-      ? <ProjectChart key={section.id} section={section} plans={plans} label={label} plan={plan}
-          copies={copies.filter(copy => copy.scope.project === section.id)}
-          statuses={statuses?.filter(row => row.project === section.id) ?? null}
-          selected={pick?.project === section.id ? pick.item : pick === null && selectedProject === section.id ? address : null}
-          privatePick={pick?.project === section.id}
+    {charts.map(row => row.project.state === "available"
+      ? <ProjectChart key={row.project.id} section={row.project} plans={receiverPlanRows(row)} label={row.label} plan={plan}
+          hasDetails={row.detail !== null}
+          copies={copies.filter(copy => copy.scope.project === row.project.id)}
+          statuses={statuses?.filter(status => status.project === row.project.id) ?? null}
+          selected={pick?.project === row.project.id ? pick.item : pick === null && selectedProject === row.project.id ? address : null}
+          privatePick={pick?.project === row.project.id}
           dismissPrivate={() => { setPick(null); }}
           select={(item, privateItem) => {
             if (privateItem && item !== null) {
-              setPick({ project: section.id, item, location: locationKey });
+              setPick({ project: row.project.id, item, location: locationKey });
             } else {
               setPick(null);
-              if (address !== null || item !== null) chooseAddress(item, project === null ? section.id : null);
+              if (address !== null || item !== null) chooseAddress(item, project === null ? row.project.id : null);
             }
           }} showName={charts.length > 1} />
       : null)}
   </div></Screen>;
 }
 
-function ProjectChart({ section, plans, label, plan, copies, statuses, selected, privatePick, dismissPrivate, select, showName }: {
+function ProjectChart({ section, plans, label, plan, hasDetails, copies, statuses, selected, privatePick, dismissPrivate, select, showName }: {
   section: Parameters<typeof liveTimelineProject>[0];
   plans: Parameters<typeof liveTimelineProject>[1];
   label: string;
   plan: string | null;
+  hasDetails: boolean;
   copies: readonly HistoryCopy[];
   statuses: readonly HistorySourceStatus[] | null;
   selected: Selection | null;
@@ -82,7 +84,7 @@ function ProjectChart({ section, plans, label, plan, copies, statuses, selected,
   const visibleCopies = copies.filter(copy => chosen === null || copy.scope.source === chosen);
   const visibleStatus = (statuses ?? []).filter(row => chosen === null || row.source === chosen);
   const liveProject = liveTimelineProject(section, plans, chosen, plan);
-  const project = recordedProject(liveProject, visibleCopies, visibleStatus, plan);
+  const project = recordedProject(liveProject, visibleCopies, visibleStatus, plan, hasDetails);
   const hasSummaryReference = (item: Selection) => {
     const plan = nameIn(item, "plan");
     if (plan !== null) return liveProject.plans.some(row => row.name === plan);

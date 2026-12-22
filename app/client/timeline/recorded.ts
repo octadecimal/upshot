@@ -48,7 +48,8 @@ function titles(rows: readonly HistoryEvidence[], keyOf: (row: HistoryEvidence) 
   return known;
 }
 
-export function recordedProject(project: AvailableProject, copies: readonly HistoryCopy[], status: readonly HistorySourceStatus[], plan: string | null): TimelineProject {
+export function recordedProject(project: AvailableProject, copies: readonly HistoryCopy[], status: readonly HistorySourceStatus[], plan: string | null,
+  hasDetails = false): TimelineProject {
   const liveSources = new Map(status.flatMap(row => row.scope === null || row.project !== project.id ? [] : [[row.scope, row.liveSource] as const]));
   const rows = copies.filter(copy => copy.scope.project === project.id).flatMap(({ scope, records }) => unpackHistory(records)
     .filter(row => plan === null || row.plan?.[0] === plan)
@@ -61,14 +62,15 @@ export function recordedProject(project: AvailableProject, copies: readonly Hist
   for (const [name, titles] of planTitles) {
     const title = titles.size === 1 ? [...titles][0] ?? name : name;
     const existing = plans.get(name);
-    plans.set(name, { ...existing, name, title, state: existing?.state ?? null, startedAt: null, completedAt: null } satisfies Plan);
+    plans.set(name, { ...existing, name, title: hasDetails && existing ? existing.title : title,
+      state: existing?.state ?? null, startedAt: null, completedAt: null } satisfies Plan);
   }
   for (const [ref, titles] of sliceTitles) {
     const [name, id] = ref.split("/");
     if (!name || !id) continue;
     const title = titles.size === 1 ? [...titles][0] ?? ref : ref;
     const existing = slices.get(ref);
-    slices.set(ref, existing ? { ...existing, title } : {
+    slices.set(ref, existing ? { ...existing, title: hasDetails ? existing.title : title } : {
       id, ref, plan: name, title, state: "proposed",
       anchor: "", authorizedOn: null, merge: null, gates: null, dependsOn: [], summary: "",
       url: null, prs: [], ready: false, authorizedAt: null, startedAt: null, mergedAt: null, mergePr: null,

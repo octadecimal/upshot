@@ -26,7 +26,7 @@ export function SliceCard({ slice, view, isShown, standalone = false }: CardProp
   const isPhone = useIsPhone();
   if (!view.hasPlanDetails) return <SharedSliceDetail owner={view.project} slice={slice} showHeading={!isPhone}>
     {isShown ? null : <Hidden slice={slice} view={view} />}
-    <EvidenceDetails project={view.project.id} slice={slice.ref} evidence={view.evidence?.get(slice.ref)} />
+    <EvidenceDetails project={view.project} slice={slice.ref} />
   </SharedSliceDetail>;
   return <DetailedSliceCard slice={slice} view={view} isShown={isShown} standalone={standalone} />;
 }
@@ -49,6 +49,8 @@ function DetailedSliceCard({ slice, view, isShown, standalone = false }: CardPro
   const cycle = dependencyGraph(project, { plan: null, showsMerged: true }).cycles.find((refs) => refs.includes(ref));
   const neededBy = project.slices.filter((one) => one.dependsOn.some(({ target }) => target === ref));
   const section = gitHubLink(slice.url);
+  const excerpt = view.excerpts?.find(row => row.key === plan)?.slices.find(row => row.id === slice.id);
+  const hiddenWaits = excerpt?.waits ?? 0;
   return (
     <article className="flex flex-col gap-2.5" onClickCapture={follow}>
       <header>
@@ -58,8 +60,9 @@ function DetailedSliceCard({ slice, view, isShown, standalone = false }: CardPro
       </header>
       {isShown ? null : <Hidden slice={slice} view={view} />}
       {summary === "" ? null : <p className="whitespace-pre-line">{summary}</p>}
+      {excerpt && (excerpt.title.quality !== "full" || excerpt.summary.quality !== "full") ? <p className="text-xs text-sub">Shared excerpt</p> : null}
       <dl className="divide-y divide-hair border-y border-hair">
-        {state === "authorized" && view.knowsReadiness ? <Fact name="Readiness">{ready ? "Ready to build" : "Blocked by what it depends on"}</Fact> : null}
+        {state === "authorized" && view.knowsReadiness ? <Fact name="Readiness">{ready ? "Ready to build" : "Blocked"}</Fact> : null}
         {authorizedOn === null ? null : <Fact name="Authorized">{authorizedOn}</Fact>}
         {gates === null ? null : <Fact name="Gates">{gates}</Fact>}
         {merge === null ? null : <Fact name="Merge">{merge === "on green" ? "When its checks pass" : "After you test it"}</Fact>}
@@ -70,18 +73,19 @@ function DetailedSliceCard({ slice, view, isShown, standalone = false }: CardPro
           </Fact>
         )}
         <Fact name="Depends on">
-          {dependsOn.length === 0 ? "Nothing" : (
+          {dependsOn.length === 0 && !hiddenWaits ? "Nothing" : (
             <Lines>
               {dependsOn.map(({ text, target, resolved }) => target === null
                 ? <span key={text}>{text} <span className="text-amber">Not found</span></span>
                 : <span key={target}>{to(target)} <span className={resolved ? "text-merged" : "text-amber"}>{resolved ? "Merged" : "Waiting"}</span></span>)}
+              {hiddenWaits > 0 && <span className="text-amber">{hiddenWaits} {hiddenWaits === 1 ? "dependency reference unavailable" : "dependency references unavailable"}</span>}
             </Lines>
           )}
         </Fact>
         <Fact name="Needed by">{neededBy.length === 0 ? "Nothing" : <Lines>{neededBy.map((one) => <span key={one.ref}>{to(one.ref)}</span>)}</Lines>}</Fact>
       </dl>
       <SliceActivity owner={project} slice={slice} />
-      <EvidenceDetails project={view.project.id} slice={slice.ref} evidence={view.evidence?.get(ref)} />
+      <EvidenceDetails project={view.project} slice={slice.ref} />
       {PAGE.isReceiver ? <SharedSliceActions owner={project.id} slice={slice} standalone={standalone} /> : <p className="flex flex-wrap gap-x-4 gap-y-1">
         <Link className={link} to={linkTo("/slice", { project: project.id, slice: ref })}>Phases and tasks</Link>
         <Link className={link} to={linkTo("/plan", { project: project.id, plan, slice: ref })}>Read it in the plan</Link>
