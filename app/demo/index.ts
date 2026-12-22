@@ -1,7 +1,7 @@
 import type { PlanDocument } from "../shared/plan.ts";
 import { overviewOf, type AvailableProject, type ProjectSection } from "../shared/project.ts";
 import { isRunning } from "../shared/timeline/index.ts";
-import type { SectionContent, SectionName } from "../shared/sections.ts";
+import type { Section, SectionContent, SectionName } from "../shared/sections.ts";
 import { indexText } from "./describe.ts";
 import { busyInbox, quietInbox } from "./inbox.ts";
 import { atlasPlans, CONFLICT_RULES, EARLIER_CONFLICT_RULES, GROVE_PLANS, HOOKS, KEY_TEST, RELAY_PLANS, syncPlan } from "./phone-plans.ts";
@@ -10,7 +10,7 @@ import { pairedDevices, phoneQuota, timelineQuota } from "./quota.ts";
 import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
 import { restorationDemo } from "./restoration.ts";
 
-import type { CheckView } from "../shared/checks.ts";
+import { type CheckView, summarizeChecks } from "../shared/checks.ts";
 import { idOf } from "./project.ts";
 
 export function demoChecks(project: string, ref: string, now: number): CheckView {
@@ -24,6 +24,18 @@ export function demoChecks(project: string, ref: string, now: number): CheckView
       { kind: "check", id: 1, name: "Desktop browser journeys", outcome: "failed", at: now - 240_000, duration: 92_000 },
       { kind: "check", id: 2, name: "Unit tests", outcome: "passed", at: now - 300_000, duration: 38_000 },
     ] } };
+}
+
+export function demoCheckSummaries(sections: readonly Section[], now: number) {
+  return sections.flatMap(({ data }) => {
+    if (!("state" in data) || data.state !== "available") return [];
+    const refs = data.summary?.plans.flatMap(({ key, slices }) => slices.map(({ id }) => key + "/" + id))
+      ?? data.slices.map(slice => slice.ref);
+    return refs.flatMap(ref => {
+      const view = demoChecks(data.id, ref, now);
+      return view ? [summarizeChecks({ project: data.id, ref }, view)] : [];
+    });
+  });
 }
 
 export type { DemoReader } from "./project.ts";

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { Block } from "../../shared/plan.ts";
 import { linkTo, useIsPhone } from "../frame/index.ts";
+import { SliceBadges } from "../plans/index.tsx";
 import { Icon, StageMark } from "../ui/index.ts";
 import type { Comment } from "./comments.ts";
 import { Words } from "./inline.tsx";
@@ -134,7 +135,10 @@ function SliceCard({ block, header, view }: { block: Extract<Block, { type: "hea
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-x-4">
             <Heading block={block} className="min-w-0 flex-1 text-[0.9375rem]/[1.4] phone:text-[1.0625rem]/[1.35]" view={view}><span className="label block">Slice {slice.id} </span>{slice.title}</Heading>
-            <p className="mt-3 text-xs font-semibold text-sub phone:mt-0 phone:w-full phone:text-compact">{question?.label ?? status}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-sub phone:mt-0 phone:w-full phone:text-compact">
+              <span>{question?.label ?? status}</span>
+              {view.source.kind === "default" && <SliceBadges project={view.project} slice={slice.ref} />}
+            </div>
           </div>
           <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs phone:text-compact">
             <div className="flex flex-wrap gap-x-1.5">

@@ -7,6 +7,7 @@ import { slicesOf } from "./slices.ts";
 import { Workspace } from "./workspace.tsx";
 
 export { BoardScreen } from "./board.tsx";
+export { SliceBadges } from "./evidence.tsx";
 export { GraphScreen } from "./graph-screen.tsx";
 export { ListScreen } from "./list.tsx";
 export { SharedSliceScreen } from "./shared-slice-screen.tsx";

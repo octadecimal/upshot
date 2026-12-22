@@ -36,7 +36,8 @@ for (const density of ["seven", "twenty"] as const) {
       const details = info.project.name === "phone" ? page.getByRole("dialog") : rail(page);
       await expect(details.getByRole("heading", { name: "Cache the walking route" })).toBeVisible();
       await expect(details).toContainText("Desktop browser journeys");
-      await expect(details).toContainText("2 verified running subagents");
+      await expect(details).toContainText("At least 1 verified running subagent");
+      await expect(page.getByRole("banner").getByText("2 sub", { exact: true })).toBeVisible();
       await details.getByText("All checks", { exact: true }).click();
       await expect(details.getByText(/^Unit tests · passed/)).toBeVisible();
       await details.getByRole("link", { name: /Verify an offline walk/ }).click();

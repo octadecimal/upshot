@@ -8,6 +8,7 @@ import { type AvailableProject, taskMachineLabel } from "../../shared/project.ts
 import {
   cluster, milestonesIn, modelName, type Pin, type PlanNode, providerOf, rightNow, type SliceNode, timeOf, type Timeline,
 } from "../../shared/timeline/index.ts";
+import { useSliceSubagents, useVerifiedChild } from "../data/index.ts";
 import { linkTo } from "../frame/index.ts";
 import { buttonClass, IconButton, ProviderMark, providerName } from "../ui/index.ts";
 import { PinMark } from "./axis.tsx";
@@ -132,6 +133,7 @@ const step = <span aria-hidden="true">›</span>;
 
 function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, showsMerged, onSelect, onClose, liveLabel, hasSummaryReference }: CardProps<"slice">) {
   const { slice, tasks, stage } = node;
+  const subagents = useSliceSubagents(project, slice.ref);
   const isElsewhere = only !== null && only !== plan.name;
   return (
     <Frame
@@ -144,6 +146,7 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
       {isElsewhere ? <p className="text-xs text-dim">The chart shows another plan, so this slice has no row there.</p> : null}
       <Callouts inbox={inbox} node={node} projectId={project.id} zone={zone} />
       <SliceChecks project={project.id} slice={slice.ref} />
+      {subagents && <p className="text-xs text-sub">{subagents.complete ? null : "At least "}{subagents.verified} verified running {subagents.verified === 1 ? "subagent" : "subagents"}</p>}
       {slice.summary === "" ? null : <p className="line-clamp-4 text-sub">{slice.summary}</p>}
       <Phases node={node} zone={zone} />
       {liveLabel === undefined ? <SliceFacts node={node} zone={zone} /> : null}
@@ -182,6 +185,7 @@ function PlanCard({ subject: { plan: node }, project, onSelect, onClose, hasSumm
 
 function TaskCard({ subject: { task, slice, plan }, zone, onSelect, onClose, liveLabel }: CardProps<"task">) {
   const { at, now } = useMoment();
+  const child = useVerifiedChild(task);
   const { word, detail } = taskState(task, at);
   const [start, end] = [timeOf(task.startedAt), timeOf(task.endedAt)];
   const provider = providerOf(task);
@@ -194,6 +198,7 @@ function TaskCard({ subject: { task, slice, plan }, zone, onSelect, onClose, liv
       onClose={onClose}
     >
       <p className="flex items-center gap-1.5"><ProviderMark provider={provider} /><b className="font-semibold">{word}</b>{detail === null ? null : <span className="font-mono text-xs text-sub">· {detail}</span>}</p>
+      {child && <p className="text-xs text-sub">Verified subagent</p>}
       <QuietCallout tasks={[task]} zone={zone} />
       {task.evidence === "unverified" ? <p className="text-xs text-dim">Nothing confirms what this task says, so it does not count as running.</p> : null}
       {task.note === null ? null : <Group title="Last checkpoint"><p><Checkpoint task={task} zone={zone} /></p></Group>}

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 
-import { demoChecks, receiverDemoHistory, receiverDemoHistorySources, receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
-import { CHECKS_PATH, checkSelection, summarizeChecks } from "../../shared/checks.ts";
+import { demoChecks, demoCheckSummaries, receiverDemoHistory, receiverDemoHistorySources, receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
+import { CHECKS_PATH, checkSelection } from "../../shared/checks.ts";
 import { type DetailCopy, PLAN_DETAIL_PATH, detailSelection } from "../../shared/plan-detail.ts";
 import { QUESTION_ACTIONS, QUESTION_COVERAGE, WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import { TICKET_NAME } from "../../shared/sign-in.ts";
@@ -58,15 +58,7 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
   }), route({
     method: "GET", path: CHECKS_PATH, body: noBody, handle: ({ session }) => {
       if (!session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
-      const now = context.data.now();
-      return context.data.sections.list(session.audience).flatMap(({ data }) => {
-        if (!("summary" in data)) return [];
-        return (data.summary?.plans ?? []).flatMap(plan => plan.slices.flatMap(slice => {
-          const ref = plan.key + "/" + slice.id;
-          const view = demoChecks(data.id, ref, now);
-          return view ? [summarizeChecks({ project: data.id, ref }, view)] : [];
-        }));
-      });
+      return demoCheckSummaries(context.data.sections.list(session.audience), context.data.now());
     },
   }), route({
     method: "POST", path: CHECKS_PATH, body: checkSelection, handle: ({ body, session }) => {
