@@ -38,20 +38,21 @@ Rules:
 
 ### Slice 2: Report question coverage independently
 
-- **Status:** in progress
+- **Status:** merged in #365
 - **Merge:** on green
 - **Depends on:** Slice 1
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/355 (c52307d3f575ade9f6e474b8bc7b68fca2cf654c) on Dec 22, 2026.
+Companion and Dashboard count known questions independently of live work.
+Viewers can see which authorized project and computer supplied an empty
+copy, missed a read, failed to refresh or let a copy expire.
 
-Distinguish missing, failed, expired, empty and excluded question sources.
-Show known questions even when activity is partial. Identify project and
-source on empty results. Test a remaining empty source after others expire,
-failed renewal, permission narrowing and capacity limits. Never reveal
-excluded scopes. Negotiate richer viewer data explicitly and keep the
-legacy response unchanged. Preserve the sender format and diagnose
-overflow locally. Verify mixed versions both ways, 32 and 33 questions,
-and the 24 KiB boundary.
+Rules:
+
+- Report only sources authorized for the viewer. A successful empty read
+  applies only to its own source.
+- Never extend a saved copy's deadline after a failed refresh.
+- Negotiate source details explicitly, keep legacy responses compatible
+  and diagnose oversized question sets on the source PC.
 
 ### Slice 3: Explain activity and connection failures
 
