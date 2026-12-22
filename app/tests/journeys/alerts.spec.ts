@@ -36,15 +36,16 @@ test("the offline worker displays only a generic alert and opens the matching pr
   await Promise.all(pending);
   const target = receiverOrigin + "/companion/needs-you?alert=" + ref;
   expect(opened).toEqual([target]);
-  windows.push({ url: receiverOrigin + "/companion", focus: () => { opened.push("focus"); return Promise.resolve(); },
-    navigate: (url: string) => { opened.push(url); return Promise.resolve({}); } });
+  const focus = () => { opened.push("focus"); return Promise.resolve(); };
+  windows.push({ url: receiverOrigin + "/companion", focus,
+    navigate: (url: string) => { opened.push(url); return Promise.resolve({ focus }); } });
   tap();
   await Promise.all(pending);
-  expect(opened).toEqual([target, "focus", target]);
-  windows[0] = { url: receiverOrigin + "/companion", focus: () => Promise.reject(new Error("closed")) };
+  expect(opened).toEqual([target, target, "focus"]);
+  windows[0] = { url: receiverOrigin + "/companion", focus, navigate: () => Promise.reject(new Error("closed")) };
   tap();
   await Promise.all(pending);
-  expect(opened).toEqual([target, "focus", target, target]);
+  expect(opened).toEqual([target, target, "focus", target]);
 });
 
 test("only Enable prompts a paired browser and quiet hours are optional @smoke", async ({}, info) => {
@@ -138,7 +139,8 @@ test("only Enable prompts a paired browser and quiet hours are optional @smoke",
           expiresAt: Date.now() + 3600000, request: { actor: "member", kind: "test", blocks: true, revision: "sha1",
             reason: "Test the change", unlocks: "Next step", slices: [] },
         };
-        await page.route(receiverOrigin + WORKSPACE_PATH, route => route.fulfill({ json: { now: Date.now(), actions: [row],
+        let loading = true;
+        await page.route(receiverOrigin + WORKSPACE_PATH, route => route.fulfill({ json: { now: Date.now(), ...(!loading && { actions: [row] }),
           availability: { plans: "off", questions: "last-known", quota: "off" }, snapshots: [] } }));
         let unavailable = true;
         await page.route(receiverOrigin + ALERT_PATH, route => unavailable ? route.abort() : route.fulfill({ json: {
@@ -149,6 +151,8 @@ test("only Enable prompts a paired browser and quiet hours are optional @smoke",
         await expect(page.getByText(/Could not check this alert/)).toBeVisible();
         unavailable = false;
         const poll = { timeout: 15000 };
+        await expect(page.getByText("Checking this alert…")).toBeVisible(poll);
+        loading = false;
         await expect(page.getByText(/Open at last report · Check the fixture/)).toBeVisible(poll);
         row.revision++;
         row.text = "Edited fixture";

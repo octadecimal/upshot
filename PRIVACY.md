@@ -823,7 +823,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   for itself. Signing out asks the browser to unsubscribe even when
   the receiver is offline. The receiver keeps the endpoint and keys
   until disabled, expired, removed with the pairing or replaced by a
-  new pairing for that endpoint. Optional quiet hours
+  new pairing for that endpoint. The receiver records when the browser
+  opted in to recognize older requests after a restart. Optional quiet hours
   include the selected time zone. To prevent repeat delivery across
   restarts, the receiver keeps a digest of the action and requested
   revision, a random reference and delivery state for up to 30 days

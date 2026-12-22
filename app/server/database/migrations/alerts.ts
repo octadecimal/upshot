@@ -4,7 +4,7 @@ export const alerts: AreaMigrations = { area: "alerts", steps: [
   `CREATE TABLE push_keys (id INTEGER PRIMARY KEY CHECK(id = 1), publicKey TEXT NOT NULL, privateKey TEXT NOT NULL) STRICT;
   CREATE TABLE push_devices (
     viewer TEXT PRIMARY KEY REFERENCES phones(id) ON DELETE CASCADE,
-    generation TEXT NOT NULL, subscription TEXT, quiet TEXT
+    generation TEXT NOT NULL, subscription TEXT, quiet TEXT, enabledAt INTEGER NOT NULL
   ) STRICT;
   CREATE UNIQUE INDEX push_endpoint ON push_devices(json_extract(subscription, '$.endpoint'));
   CREATE TABLE push_deliveries (

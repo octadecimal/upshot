@@ -146,6 +146,7 @@ function Target({ token }: { token: string }) {
   const current = target?.state === "open" && row && isCurrentMemberBlocker(row, workspace?.now ?? Infinity);
   return <section className="comp-card comp-pad mb-3 wrap-anywhere" role="status">
     {target === undefined ? "Checking this alert…" : resolved ? "This request has been resolved."
+      : target && !workspace?.actions ? "Checking this alert…"
       : row?.request.actor !== "member" || !row.request.blocks ? "This request is unavailable."
       : row.revision !== target?.revision ? "Checking this alert…"
       : <><h2>{current ? "Blocked on you" : "Open at last report"} · {row.text}</h2>

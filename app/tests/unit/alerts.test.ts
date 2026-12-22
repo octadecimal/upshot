@@ -113,6 +113,43 @@ test("a definite rate refusal retries once with the same reference, after a fres
   assert.equal(refs.length, 2);
 });
 
+test("a missing report after restart cannot reset a rate refusal or bypass its deadline", async t => {
+  const refs: string[] = [];
+  const f = fixture((_sub, _keys, ref) => Promise.resolve(() => { refs.push(ref); return Promise.resolve(429); }));
+  t.after(() => { f.close(); });
+  f.alerts.change(f.a, { action: "enable", subscription: sub });
+  f.publish();
+  await f.alerts.refresh();
+  for (const delay of [59_999, 1, 60_000]) {
+    f.restart();
+    f.revoke();
+    await f.alerts.refresh();
+    f.advance(delay);
+    f.publish();
+    await f.alerts.refresh();
+    assert.equal(refs.length, delay === 59_999 ? 1 : 2);
+  }
+  assert.equal(refs[0], refs[1]);
+});
+
+test("a rate refusal cannot retry after closure, access loss or expiry", async t => {
+  for (const state of ["answered", "withdrawn", "revoked", "expired"] as const) {
+    let attempts = 0;
+    const f = fixture(() => Promise.resolve(() => { attempts++; return Promise.resolve(429); }));
+    t.after(() => { f.close(); });
+    f.alerts.change(f.a, { action: "enable", subscription: sub });
+    f.publish();
+    await f.alerts.refresh();
+    if (state === "revoked") f.revoke();
+    else if (state !== "expired") f.row.state = state;
+    f.advance(state === "expired" ? 30 * 86400000 : 60_000);
+    await f.alerts.refresh();
+    assert.equal(attempts, 1);
+    if (state === "expired") assert.equal(f.deliveries(f.a).length, 0);
+    if (state === "answered" || state === "withdrawn") assert.ok(!f.deliveries(f.a).some(item => item["claimed"] === 0));
+  }
+});
+
 test("quiet hours follow the selected wall clock over gaps and both repeated hours", () => {
   const at = (when: string, end: string) => isQuiet({ ...quiet, end }, Date.parse(when));
   assert.ok(at("2026-03-08T09:59Z", "02:30"));
@@ -144,7 +181,8 @@ function fixture(prepare?: PreparePush) {
     deliveries(viewer: string) { return db.read(sql => sql.prepare("SELECT claimed FROM push_deliveries WHERE viewer=?").all(viewer)); },
     restart() { db.close(); db = openDatabase(dir); this.alerts = open(); },
     close() { db.close(); },
-    morning() { now += 7 * 3600000; row.confirmedUntil = now + 60000; },
+    advance(ms: number) { now += ms; row.confirmedUntil = now + 60000; },
+    morning() { this.advance(7 * 3600000); },
     online(value: boolean) { online = value; }, revoke() { allowed = false; },
   };
 }
@@ -165,6 +203,28 @@ test("opt-in baselines existing blockers, including stale ones, but a new reques
   f.row.revision++;
   await f.alerts.refresh();
   assert.equal(f.sent.length, 2);
+});
+
+test("a delayed original request predating opt-in stays silent without hiding a later requested revision", async t => {
+  const f = fixture();
+  t.after(() => { f.close(); });
+  f.row.askedAt -= 3 * 86400000;
+  f.alerts.change(f.a, { action: "enable", subscription: sub });
+  f.restart();
+  f.publish();
+  await f.alerts.refresh();
+  f.row.revision++;
+  await f.alerts.refresh();
+  assert.deepEqual(f.sent, []);
+  f.row.request.revision = "sha2";
+  f.row.revision++;
+  await f.alerts.refresh();
+  assert.equal(f.sent.length, 1);
+  f.row.id = randomUUID();
+  f.row.revision = 1;
+  f.row.askedAt += 3 * 86400000 - 1000;
+  await f.alerts.refresh();
+  assert.equal(f.sent.length, 2, "allow for source clock skew");
 });
 
 test("re-pairing moves an endpoint, clears pending deliveries and preserves prior claims", async t => {
