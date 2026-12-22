@@ -2,7 +2,7 @@ import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import type { Slice } from "../../shared/project.ts";
-import { linkTo, useParameters } from "../frame/index.ts";
+import { linkTo, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { dependencyGraph } from "./graph.ts";
 import { StatusTag } from "./marks.tsx";
@@ -21,7 +21,8 @@ interface CardProps {
 
 /** Everything that its plan says about one slice, with links to the slices around it. */
 export function SliceCard({ slice, view, isShown }: CardProps) {
-  if (PAGE.isReceiver) return <SharedSliceDetail owner={view.project} slice={slice} />;
+  const isPhone = useIsPhone();
+  if (PAGE.isReceiver) return <SharedSliceDetail owner={view.project} slice={slice} showHeading={!isPhone} />;
   return <LocalSliceCard slice={slice} view={view} isShown={isShown} />;
 }
 

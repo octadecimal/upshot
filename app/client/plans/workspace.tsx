@@ -9,6 +9,7 @@ import { PAGE } from "../page/index.ts";
 import { buttonClass, Choice, clockTime, EmptyState, Field, Loading, Notice, Sheet } from "../ui/index.ts";
 import { plural } from "./marks.tsx";
 import { SliceLinks, useChange, useLinkHere, useSearch, useSliceSheet } from "./place.tsx";
+import { SharedSliceDetail } from "./shared-slice.tsx";
 import { SliceCard } from "./slice-card.tsx";
 import { defaultSlice, planProgress, readFilter, type StatusFilter } from "./slices.ts";
 import { Worktrees } from "./worktrees.tsx";
@@ -49,45 +50,68 @@ export function Workspace({ title, ...parts }: WorkspaceProps) {
   );
 }
 
+const WORKSPACE_COLUMNS = "grid grid-cols-[minmax(0,1fr)_clamp(15rem,28%,22rem)] items-start gap-3";
+const CHOOSE_SLICE = "Choose a slice to read about it here.";
+
 function SharedWorkspace({ title, ...parts }: WorkspaceProps) {
   const { project, of, plan, slice, worktree } = useParameters();
   const now = useNow();
-  const summaries = useReceiverSummaries().filter(row => project === null || row.project.id === project);
+  const isPhone = useIsPhone();
+  const summaries = useReceiverSummaries().filter(row => project === null || row.project.id === project)
+    .map(row => ({
+      ...row, available: row.status === "available" && row.project.state === "available" && (worktree === null || title !== "Plan")
+        ? { ...row.project, ...summaryPlanRows(row.plans) } : null,
+    }));
   const owner = project ?? of;
-  const selectedPlan = plan ?? (title === "Plan" ? slice?.split("/")[0] ?? null : null);
+  const selectedPlan = plan ?? (title === "Plan" && project !== null ? slice?.split("/")[0] ?? null : null);
   const selectedMissing = owner !== null && !summaries.some(row => row.project.id === owner);
+  const sharedInspector = !isPhone && project === null && summaries.length > 0;
+  const selected = owner === null && summaries.length === 1 ? summaries[0]?.available
+    : summaries.find(row => row.project.id === owner)?.available;
+  const selectedSlice = slice === null ? undefined : selected?.slices.find(({ ref }) => ref === slice);
   return (
     <Screen title={title}>
-      <div className="flex min-w-0 flex-col gap-4">
-        {selectedMissing ? <EmptyState icon="document" title="This project is unavailable">Choose an available shared project.</EmptyState> : null}
-        {summaries.length === 0 && !selectedMissing ? <EmptyState icon="document" title="No shared projects">Shared projects appear here when a source is approved.</EmptyState> : null}
-        {summaries.map(({ project: section, plans, status, label, source, readAt }) => {
-          const chosen = owner === section.id || (owner === null && summaries.length === 1) ? slice : null;
-          if (selectedPlan !== null && project === null && owner !== section.id && !plans.some(row => row.key === selectedPlan)) return null;
-          const unavailable = status !== "available" || section.state !== "available";
-          return <section key={section.id} className="flex min-w-0 flex-col gap-2.5">
-            <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="font-semibold wrap-anywhere">{section.name}</h2>
-              <p className="text-compact text-sub">{label}{source === null ? null : <> · <bdi>{source}</bdi></>}{readAt === null ? null : <> · Read {clockTime(readAt, now)}</>}</p>
-            </header>
-            {unavailable ? (
-              <EmptyState icon="document" title={chosen === null ? "No shared plans" : "Slice summary unavailable"}>
-                No permitted plan summary is available for this project.
-              </EmptyState>
-            ) : worktree !== null && title === "Plan" ? (
-              <EmptyState icon="document" title="Plan version unavailable">Worktree versions are available on the source PC.</EmptyState>
-            ) : (
-              <Project {...parts} project={{ ...section, ...summaryPlanRows(plans) }} staleSince={null}
-                shared={{ title, plan: selectedPlan, chosen, inspect: owner === section.id || summaries.length === 1 }} />
-            )}
-          </section>;
-        })}
-        {project === null && selectedPlan !== null && !selectedMissing && !summaries.some(row => row.project.id === owner || row.plans.some(one => one.key === selectedPlan))
-          ? <EmptyState icon="document" title="Plan summary unavailable">No permitted summary matches this plan.</EmptyState> : null}
-        <OpenOnPC />
+      <div className={sharedInspector ? WORKSPACE_COLUMNS : undefined}>
+        <div className="flex min-w-0 flex-col gap-4">
+          {selectedMissing ? <EmptyState icon="document" title="This project is unavailable">Choose an available shared project.</EmptyState> : null}
+          {summaries.length === 0 && !selectedMissing ? <EmptyState icon="document" title="No shared projects">Shared projects appear here when a source is approved.</EmptyState> : null}
+          {summaries.map(({ project: section, available, plans, status, label, source, readAt }) => {
+            const chosen = owner === section.id || (owner === null && summaries.length === 1) ? slice : null;
+            if (selectedPlan !== null && project === null && owner !== section.id && !plans.some(row => row.key === selectedPlan)) return null;
+            const unavailable = status !== "available" || section.state !== "available";
+            return <section key={section.id} className="flex min-w-0 flex-col gap-2.5">
+              <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 className="font-semibold wrap-anywhere">{section.name}</h2>
+                <p className="text-compact text-sub">{label}{source === null ? null : <> · <bdi>{source}</bdi></>}{readAt === null ? null : <> · Read {clockTime(readAt, now)}</>}</p>
+              </header>
+              {unavailable ? (
+                <EmptyState icon="document" title={chosen === null ? "No shared plans" : "Slice summary unavailable"}>
+                  No permitted plan summary is available for this project.
+                </EmptyState>
+              ) : available === null ? (
+                <EmptyState icon="document" title="Plan version unavailable">Worktree versions are available on the source PC.</EmptyState>
+              ) : (
+                <Project {...parts} project={available} staleSince={null} shared={{ title, plan: selectedPlan, chosen, sharedInspector }} />
+              )}
+            </section>;
+          })}
+          {project === null && selectedPlan !== null && !selectedMissing && !summaries.some(row => row.project.id === owner || row.plans.some(one => one.key === selectedPlan))
+            ? <EmptyState icon="document" title="Plan summary unavailable">No permitted summary matches this plan.</EmptyState> : null}
+          <OpenOnPC />
+        </div>
+        {sharedInspector ? <SliceInspector>
+          {selected && selectedSlice ? <SharedSliceDetail owner={selected} slice={selectedSlice} />
+            : <p className="text-sub wrap-anywhere">{slice === null ? CHOOSE_SLICE : `No current shared summary for ${slice}.`}</p>}
+        </SliceInspector> : null}
       </div>
     </Screen>
   );
+}
+
+function SliceInspector({ children }: { children: ReactNode }) {
+  return <aside aria-label="Slice details" className="sticky top-3 max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl border border-edge bg-surface p-3.5">
+    {children}
+  </aside>;
 }
 
 function ChooseProject() {
@@ -130,7 +154,7 @@ interface SharedSelection {
   title: string;
   plan: string | null;
   chosen: string | null;
-  inspect: boolean;
+  sharedInspector: boolean;
 }
 
 function Project({ project, staleSince, shownIn, filters, children, shared }: Omit<WorkspaceProps, "title"> & {
@@ -153,21 +177,22 @@ function Project({ project, staleSince, shownIn, filters, children, shared }: Om
   const missing = <MissingPlan {...view} />;
   const hasSlices = project.slices.length > 0 && (plan === null || project.plans.some(({ name }) => name === plan));
   const shown = hasSlices ? shownIn(view) : [];
-  const explained = chosen === null ? (isPhone ? null : defaultSlice(shown)) : project.slices.find(({ ref }) => ref === chosen) ?? null;
+  const explained = chosen === null ? (isPhone || shared?.sharedInspector ? null : defaultSlice(shown))
+    : project.slices.find(({ ref }) => ref === chosen) ?? null;
   const card = explained === null
-    ? <p className="text-sub wrap-anywhere">{chosen === null ? "Choose a slice to read about it here." : shared === undefined
+    ? <p className="text-sub wrap-anywhere">{chosen === null ? CHOOSE_SLICE : shared === undefined
       ? `${chosen} is not in the plans any more. It was removed, or the link is wrong.` : `No current shared summary for ${chosen}.`}</p>
     : <SliceCard isShown={shown.includes(explained)} slice={explained} view={view} />;
-  const inspect = !isPhone && (shared?.inspect ?? true);
+  const inspect = !isPhone && !shared?.sharedInspector;
   return (
-    <SliceLinks owner={shared === undefined ? undefined : project.id} shown={shared?.inspect === false ? null : explained?.ref ?? null}>
+    <SliceLinks owner={shared === undefined ? undefined : project.id} shown={explained?.ref ?? null}>
       <div className="flex flex-col gap-3">
         {staleSince === null ? null : (
           <Notice icon="clock" level={2} title="These plans are old">{`The project could not be read since ${clockTime(Date.parse(staleSince), now)}. This is what it held before.`}</Notice>
         )}
         {project.decision === null ? null : <Decision decision={project.decision} />}
         <Problems problems={project.problems} />
-        <div className={inspect ? "grid grid-cols-[minmax(0,1fr)_clamp(15rem,28%,22rem)] items-start gap-3" : "min-w-0"}>
+        <div className={inspect ? WORKSPACE_COLUMNS : "min-w-0"}>
           <div className="flex min-w-0 flex-col gap-3">
             <OtherVersion project={project} />
             {isPhone && shared === undefined ? <PlanSelect project={project} /> : null}
@@ -176,9 +201,7 @@ function Project({ project, staleSince, shownIn, filters, children, shared }: Om
               ? <>{hasFilters ? <Filters view={view}>{filters?.(view)}</Filters> : null}{children(view)}</>
               : missing}
           </div>
-          {inspect ? (
-            <aside aria-label="Slice details" className="sticky top-3 max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl border border-edge bg-surface p-3.5">{card}</aside>
-          ) : null}
+          {inspect ? <SliceInspector>{card}</SliceInspector> : null}
         </div>
         <Worktrees project={project} />
       </div>

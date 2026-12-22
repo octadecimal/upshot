@@ -6,13 +6,15 @@ import { linkTo, OpenOnPC } from "../frame/index.ts";
 import { buttonClass } from "../ui/index.ts";
 
 /** A verified summary and any current activity tied to this exact slice. */
-export function SharedSliceDetail({ owner, slice, standalone = false }: { owner: ProjectSection; slice: Slice; standalone?: boolean }) {
+export function SharedSliceDetail({ owner, slice, standalone = false, showHeading = true }: {
+  owner: ProjectSection; slice: Slice; standalone?: boolean; showHeading?: boolean;
+}) {
   const tasks = owner.tasks?.filter(row => row.sliceRef === slice.ref && isRunning(row)) ?? [];
   const waits = owner.sharing?.waits.filter(row => row.sliceRef === slice.ref) ?? [];
   return (
     <article className="flex min-w-0 flex-col gap-2.5 wrap-anywhere">
       <header>
-        <h2 className="font-mono text-base font-semibold">{slice.ref}</h2>
+        {showHeading ? <h2 className="font-mono text-base font-semibold">{slice.ref}</h2> : null}
         <p className="mt-1 text-sub capitalize">{slice.state}</p>
       </header>
       {tasks.length + waits.length === 0 ? null : <ul className="space-y-1 border-y border-hair py-2">

@@ -60,17 +60,34 @@ test("Retriever settings keeps viewer access and the Timeline address @smoke", a
   }
 });
 
-test("changing projects from a receiver slice returns to a useful reader view", async ({ page }) => {
+test("changing projects from a receiver slice returns to a useful reader view", async ({ page }, info) => {
   const listener = await startServer({ home: createDemoHome("live"), folder: BUILD });
   assert.ok(listener);
   try {
     await page.goto(listener.address + "/demo");
-    await page.goto(listener.address + "/slice?project=" + idOf(0xb1) + "&plan=offline-maps&slice=offline-maps%2FAa");
-    await expect(page.getByRole("heading", { name: "offline-maps/Aa", exact: true })).toBeVisible();
+    // Wait for the demo ticket to be exchanged before making a second document request.
+    await expect(page.getByRole("heading", { name: "Atlas", exact: true })).toBeVisible();
+    const sliceHeading = page.getByRole("main").getByRole("heading", { name: "offline-maps/Aa", exact: true });
+    await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Timeline" }).click();
+    const atlas = page.getByRole("region", { name: "Atlas", exact: true });
+    await atlas.getByRole("button", { name: "Cache the walking route", exact: true }).click();
+    await atlas.getByRole("link", { name: "Open slice in List" }).click();
+    if (info.project.name === "phone") await page.getByRole("main").locator('[data-slice="offline-maps/Aa"]').click();
+    await page.getByRole("link", { name: "Slice page" }).click();
+    await expect(sliceHeading).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/list\?.*slice=offline-maps%2FAa/);
+    const legacy = listener.address + "/slice?project=" + idOf(0xb1) + "&plan=offline-maps&slice=offline-maps%2FAa";
+    await page.goto(legacy);
+    await expect(page).toHaveURL(legacy);
+    await expect(sliceHeading).toBeVisible();
     await page.getByRole("button", { name: "Project Atlas" }).click();
     await page.getByRole("group", { name: "Choose a project" }).getByRole("link", { name: "Mosaic" }).click();
     await expect(page).toHaveURL(/\/list\?project=/);
     await expect(page.getByRole("heading", { name: "Slice summary unavailable" })).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(legacy);
+    await expect(sliceHeading).toBeVisible();
     await page.getByRole("link", { name: "Quota", exact: true }).click();
     await expect(page.getByRole("button", { name: "All plans" })).toHaveCount(0);
   } finally {
@@ -88,6 +105,35 @@ test("Board, List and Plan use the viewport and keep the selected shared slice @
   const row = main.locator(`[data-slice="${ref}"]`);
   try {
     await page.goto(listener.address + "/demo");
+    if (info.project.name === "desktop") {
+      await page.setViewportSize({ width: 2000, height: 900 });
+      await page.goto(listener.address + "/board");
+      const boards = page.getByRole("region", { name: "Board" });
+      await expect(boards).toHaveCount(2);
+      await expect(inspector).toHaveCount(1);
+      await expect(inspector).toContainText("Choose a slice");
+      const columns = async () => (await Promise.all([boards.first().boundingBox(), boards.last().boundingBox(), inspector.boundingBox()]))
+        .map(box => {
+          assert.ok(box);
+          return { x: box.x, width: box.width };
+        });
+      const before = await columns();
+      expect(before[0]).toEqual(before[1]);
+      await row.click();
+      await expect(page).toHaveURL(/\/board\?.*of=/);
+      await expect(inspector).toContainText("Waiting for CI");
+      await expect(row).toHaveAttribute("aria-current", "true");
+      expect(await columns()).toEqual(before);
+      const other = main.locator('[data-slice="color-tools/3"]');
+      await other.click();
+      await expect(inspector.getByRole("heading", { name: "color-tools/3" })).toBeVisible();
+      await expect(row).not.toHaveAttribute("aria-current", "true");
+      expect(await columns()).toEqual(before);
+      await page.goto(listener.address + "/plan");
+      await row.click();
+      await expect(inspector).toContainText("Waiting for CI");
+      await expect(main.getByRole("heading", { name: "Mosaic", exact: true })).toBeVisible();
+    }
     const widths = info.project.name === "desktop" ? [2000, 1425, 768] : [390];
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
