@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { providerOfWork, runningSubagents, runningWork, type Work } from "../../client/running/tasks.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
-import type { AvailableProject, ProjectSection, Task } from "../../shared/project.ts";
+import { expireProjectActivity, type AvailableProject, type ProjectSection, type Task } from "../../shared/project.ts";
 import { readDemo } from "./demo-server.ts";
 import { newHome } from "./fixtures.ts";
 
@@ -39,15 +39,17 @@ test("the tasks that run are as many as the overview counts", () => {
 });
 
 test("a subagent total needs current evidence for every project in scope", () => {
-  const atlas = { id: "atlas", subagents: { coverage: "complete", verified: 2, expiresAt: 200 } } as const;
+  const atlas: ProjectSection = { id: "atlas", name: "Atlas", state: "unavailable", reason: "no-answer",
+    subagents: { coverage: "complete", verified: 2, expiresAt: 200, deadlines: [200, 300] } };
   const relay = { id: "relay", subagents: { coverage: "complete", verified: 0, expiresAt: 300 } } as const;
   const other = { id: "other", subagents: { coverage: "partial", verified: 0, expiresAt: 300 } } as const;
-  assert.deepEqual(runningSubagents([atlas, relay], [atlas, relay], new Set(), 100), { coverage: "complete", verified: 2 });
-  assert.deepEqual(runningSubagents([atlas, relay], [atlas], new Set(), 100), { coverage: "partial", verified: 2 });
-  assert.deepEqual(runningSubagents([atlas, relay], [atlas, relay], new Set(["atlas"]), 100), { coverage: "unknown", verified: 0 });
-  assert.deepEqual(runningSubagents([atlas], [atlas], new Set(), 200), { coverage: "unknown", verified: 0 });
-  assert.deepEqual(runningSubagents([other], [other], new Set(), 100), { coverage: "unknown", verified: 0 });
-  assert.deepEqual(runningSubagents([relay], [atlas, relay], new Set(), 100), { coverage: "complete", verified: 0 });
+  assert.deepEqual(runningSubagents([atlas, relay], [atlas, relay], new Set()), { coverage: "complete", verified: 2 });
+  assert.deepEqual(runningSubagents([atlas, relay], [atlas], new Set()), { coverage: "partial", verified: 2 });
+  assert.deepEqual(runningSubagents([atlas, relay], [atlas, relay], new Set(["atlas"])), { coverage: "unknown", verified: 0 });
+  assert.deepEqual(runningSubagents([atlas], [expireProjectActivity(atlas, 200)], new Set()), { coverage: "partial", verified: 1 });
+  assert.deepEqual(runningSubagents([atlas], [expireProjectActivity(atlas, 300)], new Set()), { coverage: "unknown", verified: 0 });
+  assert.deepEqual(runningSubagents([other], [other], new Set()), { coverage: "unknown", verified: 0 });
+  assert.deepEqual(runningSubagents([relay], [atlas, relay], new Set()), { coverage: "complete", verified: 0 });
 });
 
 test("a slice that waits shows its last task, also when that one ended", () => {

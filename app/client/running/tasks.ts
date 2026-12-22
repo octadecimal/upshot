@@ -1,27 +1,17 @@
 import { needsYou } from "../../shared/attention.ts";
 import type { InboxSection, Question } from "../../shared/inbox.ts";
-import type { AvailableProject, ProjectSection, Slice, Task } from "../../shared/project.ts";
+import type { AvailableProject, ProjectSection, Slice, SubagentCount as ProjectSubagentCount, Task } from "../../shared/project.ts";
 import { isRunning, type Provider, providerOf } from "../../shared/timeline/index.ts";
 
-type SubagentCoverage = "complete" | "partial" | "unknown";
+export type SubagentCount = Pick<ProjectSubagentCount, "coverage" | "verified">;
 
-export interface SubagentCount {
-  coverage: SubagentCoverage;
-  verified: number;
-}
-
-interface WithSubagents {
-  id: string;
-  subagents?: SubagentCount & { expiresAt: number | null };
-}
-
-/** A project aggregate includes verified attempts that do not have their own list row. */
+/** Count projects after the store has expired their proofs. Some verified attempts have no list row. */
 export function runningSubagents(
-  listed: readonly { id: string }[], projects: readonly WithSubagents[], stale: ReadonlySet<string>, now: number,
+  listed: readonly { id: string }[], projects: readonly Pick<ProjectSection, "id" | "subagents">[], stale: ReadonlySet<string>,
 ): SubagentCount {
   const current = listed.map(({ id }) => {
     const report = projects.find(one => one.id === id)?.subagents;
-    return stale.has(id) || report === undefined || report.expiresAt === null || report.expiresAt <= now ? undefined : report;
+    return stale.has(id) || report?.expiresAt == null ? undefined : report;
   });
   const verified = current.reduce((sum, report) => sum + (report?.coverage === "unknown" ? 0 : report?.verified ?? 0), 0);
   const complete = current.length > 0 && current.every(report => report?.coverage === "complete");
