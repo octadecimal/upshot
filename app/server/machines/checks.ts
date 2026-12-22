@@ -219,7 +219,8 @@ export class Checks {
       const unique = target.item.refs.filter(ref => refs.get(target.project + "/" + ref)?.length === 1);
       const state = result?.jobs.some(job => job.outcome === "failed") ? "failed"
         : result?.jobs.some(job => job.outcome === "pending") ? "pending"
-          : result?.jobs.length && result.jobs.every(job => job.outcome === "passed" || job.outcome === "skipped") ? "passed" : "other";
+          : result && !result.incomplete && result.jobs.some(job => job.outcome === "passed")
+            && result.jobs.every(job => job.outcome === "passed" || job.outcome === "skipped") ? "passed" : "other";
       const complete = !!result && !stale && !result.incomplete && unique.length === target.item.refs.length;
       const facts = result && !stale ? unique.map<ChangeFact>(ref => ({
         kind: "checks", ref, state, at: Math.min(this.#now(), result.readAt),
