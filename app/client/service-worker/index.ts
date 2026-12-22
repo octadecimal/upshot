@@ -8,6 +8,36 @@ const FILES = "{{files}}".split(" ");
 const STORE = "upshot-app-";
 const PAGE = "/";
 
+function reference(data: unknown) {
+  if (data && typeof data === "object" && "ref" in data && typeof data.ref === "string"
+      && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(data.ref)) return data.ref;
+  return null;
+}
+
+self.addEventListener("push", event => {
+  const ref = reference(event.data?.json());
+  if (ref) event.waitUntil(self.registration.showNotification("Upshot", {
+    body: "Work needs your attention. Open Companion to check.", tag: ref, data: { ref },
+  }));
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const ref = reference(event.notification.data);
+  if (ref) event.waitUntil(openAlert(ref));
+});
+
+async function openAlert(ref: string) {
+  const url = new URL("/companion/needs-you?alert=" + ref, self.location.origin);
+  const windows = await self.clients.matchAll({ type: "window" });
+  const current = windows.find(client => new URL(client.url).pathname.startsWith("/companion"));
+  if (current) {
+    const loaded = await current.navigate(url.href).catch(() => null);
+    if (loaded) return loaded.focus();
+  }
+  return self.clients.openWindow(url.href);
+}
+
 /**
  * Lets the phone app open while the PC is away. It keeps the app's own files, and it never sees to a request for
  * data: the page itself asks the server, and shows what the browser kept when there is no answer.

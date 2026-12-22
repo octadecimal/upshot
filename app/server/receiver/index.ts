@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { ALERT_PATH, alertRequest } from "../../shared/alerts.ts";
 import { CHECKS_PATH, checkSelection, checkSummaries, checkView } from "../../shared/checks.ts";
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
@@ -30,6 +31,8 @@ import { CleanStop } from "../stop/index.ts";
 import { ACCESS_REFRESH_MS, accessRequest, accessStatus, ExternalAccess, loadReceiver } from "./access.ts";
 import { machineSettings } from "./admin-machines.ts";
 import { receiverAdminSession } from "./admin-session.ts";
+import { Alerts } from "./alerts.ts";
+import type { PreparePush } from "./push.ts";
 import { deviceSocket, ports } from "./socket.ts";
 import { combinedView } from "./view.ts";
 
@@ -67,6 +70,7 @@ interface Options extends z.infer<typeof ports> {
   built: string;
   network?: Network;
   github?: GitHubSend;
+  push?: PreparePush;
   now?: () => number;
   tick?: () => number;
   snapshotAuthority?: SnapshotAuthority;
@@ -124,6 +128,7 @@ export async function startReceiver(options: Options) {
       events.refreshPlanDetails();
       refreshActivity(discard);
       events.refreshWorkspace();
+      void alerts.refresh().catch(() => undefined);
     }
     const access = new ExternalAccess(folder, config, {
       run, identity, paired, resume: () => refresh(),
@@ -136,6 +141,9 @@ export async function startReceiver(options: Options) {
         refresh(true);
       },
     }, home, options.network);
+    const alerts = new Alerts(database, now, access.ready, () => paired.list().map(row => row.id),
+      viewer => receiver.workspace(viewer, true, true).actions ?? [], options.push);
+    stop.add("streams", () => alerts.close());
     const online = () => {
       if (!access.ready()) throw new Error("Verify private Serve access first.");
       return access.origin;
@@ -162,6 +170,17 @@ export async function startReceiver(options: Options) {
     device = createServer({ ...shared, listener: "phone", phone: {
       receiver: true, get owner() { return access.owner; }, get origin() { return access.origin; },
       ready: access.ready, observe: access.observe, paired, routes: [...events.routes, ...senderRoutes,
+        route({ method: "GET", path: ALERT_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session }) => {
+          if (!session.deviceId || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser first.");
+          return alerts.settings(session.deviceId);
+        } }),
+        route({ method: "POST", path: ALERT_PATH, body: alertRequest, audience: "pc-and-phone", handle: ({ session, body }) => {
+          if (!session.deviceId || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser first.");
+          if (body.action === "resolve") return alerts.resolve(session.deviceId, body.ref);
+          const result = alerts.change(session.deviceId, body);
+          void alerts.refresh().catch(() => undefined);
+          return result;
+        } }),
         route({ method: "GET", path: WORKSPACE_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session, request, reply }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
           reply.header("Vary", "Accept");

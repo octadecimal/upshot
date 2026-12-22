@@ -18,9 +18,11 @@
     "typecheck": "tsc --build"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
     "@hookstate/core": "4.3.2",
     "@hpke/core": "1.10.1",
     "fastify": "5.12.10",
+    "ipaddr.js": "2.5.0",
     "marked": "18.4.2",
     "qrcode-generator": "2.0.4",
     "react": "19.3.1",

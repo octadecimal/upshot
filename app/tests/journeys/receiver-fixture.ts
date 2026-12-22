@@ -101,6 +101,7 @@ export async function receiverFixture(home: string, now: () => number, github?: 
   };
   const start = async () => {
     site = await startReceiver({ home, built: BUILD, adminPort: reserved.port, devicePort: 800, now, tick: now,
+      push: () => Promise.reject(new Error("External push is disabled in browser fixtures.")),
       network, ...(github === undefined ? {} : { github }), socket: () => ({ host: "127.0.0.1", port: 0 }) });
     if (!mapping) {
       assert.ok((await access({ action: "preview", owner, acknowledged: true })).change);

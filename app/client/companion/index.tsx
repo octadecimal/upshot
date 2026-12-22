@@ -8,6 +8,7 @@ import { linkTo, type Path, useIsPhone, useParameters, usePath } from "../frame/
 import { SharedActions } from "../needs-you/index.tsx";
 import { clockTime, Icon, QuestionCoverage, shortDuration } from "../ui/index.ts";
 import { companionActivity } from "./activity.ts";
+import { AlertLink, AlertSettingsCard } from "./alerts.tsx";
 import { Blank, FEEDS, FEED_NAV, FeedEmpty, FeedHeading, Jump, Notice, PhoneQuestions, Questions, Quota, ReadOnly, SourceTime } from "./cards.tsx";
 
 import "./styles.css";
@@ -245,6 +246,7 @@ export function Companion() {
           ? <ReportingSources sources={activity.sources} now={now} />
           : subtitles[view] === undefined ? null : <p className="comp-subtitle">{subtitles[view]}</p> : null}
       </div>
+      {view === FEED_NAV.questions.path ? <AlertLink connected={connected} /> : null}
       {body}
       <footer className="comp-footer"><span className="comp-line"><Icon name="lock" />Paired viewer · Read only</span>
         <Jump to="/plans" project={ready && !unavailableSelection ? project : null}>Full dashboard</Jump>
@@ -417,6 +419,7 @@ function ReceiverHealth({ activity, activityOff, offFeeds, workspace, now, quest
           <Status label="Network">{location.protocol === "https:" ? "Private HTTPS" : "Local HTTP"}</Status>
         </dl>
       </section>
+      <AlertSettingsCard />
       <section className="comp-card comp-pad"><h2>Source computers</h2>
         {sources.length === 0 ? <p className="mt-2.5">{activityOff ? "Activity sharing is off." : "No source reports are available."}</p>
           : <dl className="comp-divided mt-2.5">{sources.map((row, index) => <Status key={index}
