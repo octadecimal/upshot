@@ -353,29 +353,30 @@ Rules:
 
 ### Slice 6: Complete shared views and verify the rollout
 
-- **Status:** in progress
+- **Status:** merged in #352
 - **Depends on:** Slice 4, Slice 7, Slice 8
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/342 (11a191996c18dff27408aaab525b1078dcb574bc) on Dec 21, 2026.
+The private Dashboard uses the existing module routes. Board, List and Plan
+use the available width and show the selected slice beside the workspace or
+in a sheet at narrow widths. Graph explains missing dependencies. Needs you
+and Quota render approved snapshots. The receiver runbook covers isolated
+rollout and guarded recovery.
 
-**Outcome** Plans and the remaining modules use the same Dashboard with
-the evidence and actions available to the signed-in person.
+Rules:
 
-Complete the route audit, removing remaining alternate Dashboard bindings.
-Use the existing Plan, Slice, List, Board, Graph, Needs you, Quota and
-Insights components and supported empty states. Keep missing capabilities
-local. Document the staged procedure, limits and recovery.
-
-**Verify** Extend `receiver-combined.spec.ts` and the synthetic receiver
-demo. Run two publishers, two paired viewers with different grants, and
-multiple projects. Include duplicate labels, source loss, no shared plans,
-failed renewal, removal, restart and recovery. Compare route behavior with
-the local journeys. Verify that the same VPS Dashboard shows both sources
-when opened from either PC. Open Companion on the VPS directly and exercise its existing
-outgoing links. Confirm its feeds are unchanged and it never requests
-Timeline history. Measure transfer,
-memory, request budgets and live update latency at maximum supported load.
+- Resolve shared selections by exact project, plan and slice keys, including
+  the owner in all-project bookmarks. Use keys and reported states when
+  readable titles or readiness are absent.
+- Show verified current work beside the selected slice. Keep plan text,
+  dependency edges, worktree versions, replies and insights on their
+  existing source PC paths.
+- Render question detail and quota only from permitted, unexpired snapshots.
+  Show read time, source and expiry from those snapshots. Keep quota
+  readings out of routing.
+- Verify mixed package revisions and restart with separate synthetic homes.
+  Preserve revocations on rollback and use a compatible build when the prior
+  reader cannot open newer permission state.
 
 ### Slice 7: Restore the original Companion phone presentation
 
