@@ -11,5 +11,5 @@ export function useReceiverPlans(enabled = true): ReceiverPlan[] {
   const details = useHeldPlanDetails();
   const connected = useIsConnected();
   useEffect(() => enabled ? watchPlanDetails() : undefined, [enabled]);
-  return summaries.map(row => reconcilePlan(row, connected ? details : null));
+  return summaries.map(row => reconcilePlan(row, connected ? details : null, connected && details === null));
 }

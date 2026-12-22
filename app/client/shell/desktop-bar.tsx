@@ -119,7 +119,8 @@ function SharedPlanPicker() {
   const summary = useReceiverPlans().find(row => row.project.id === owner);
   const plans = summary?.plans ?? [];
   if (plans.length === 0) return <span className="truncate px-1.5 text-dim">
-    {owner === null ? "No project chosen" : summary?.status === "off" || summary?.status === "available" ? "No shared plans" : "Plans unavailable"}
+    {owner === null ? "No project chosen" : summary?.detailLoading ? "Loading plans"
+      : summary?.status === "off" || summary?.status === "available" ? "No shared plans" : "Plans unavailable"}
   </span>;
   const to = path === "/slice" || path === "/plans" ? "/plan" : path ?? "/plan";
   const selected = plans.find(row => row.key === plan);
@@ -236,7 +237,9 @@ function Running({ project }: { project: string | null }) {
         <>
           <LiveDot isLive={(isSome || subagents.verified > 0) && isConnected && !isCached} />
           <span className="sr-only">{separateProofs ? "Running assignments. " : null}{words}</span>
-          <span aria-hidden="true" className="inline-flex gap-1"><b className="font-mono font-semibold text-ink">{text}</b><span>{separateProofs ? "tasks" : label}</span></span>
+          <span aria-hidden="true" className="inline-flex gap-1"><b className="font-mono font-semibold text-ink">{text}</b>
+            <span>{separateProofs ? verified === 1 ? "task" : "tasks" : label}</span>
+          </span>
           {subagents.verified > 0 || subagents.coverage === "complete" ? <small className="rounded border border-edge px-1 text-dim" title={subagentWords(subagents)}>
             {subagents.verified}{subagents.coverage === "partial" ? "+" : ""} sub
           </small> : null}

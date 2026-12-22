@@ -8,6 +8,7 @@ type Summary = ReturnType<typeof useReceiverSummaries>[number];
 export type ReceiverPlan = Summary & {
   detail: DetailPlans | null;
   detailNotice: string | null;
+  detailLoading: boolean;
 };
 
 export function excerptTitle(text: string | undefined, key: string) {
@@ -29,22 +30,24 @@ function unavailable(row: Summary, entry: DetailEntry | undefined, status: HeldP
   return "Plan details unavailable from the source";
 }
 
-export function reconcilePlan(row: Summary, held: HeldPlanDetails | null): ReceiverPlan {
+export function reconcilePlan(row: Summary, held: HeldPlanDetails | null, waiting = false): ReceiverPlan {
   const entry = held?.index.find(one => one.project === row.project.id);
   const copy = held?.copies[row.project.id];
   const legacyIsCurrent = row.status === "available" && !row.saved;
   const detailIsCurrent = entry?.coverage === "current";
+  const detailLoading = waiting || held?.loading?.includes(row.project.id) === true;
   if (entry?.revision == null || entry.readAt === null || copy?.revision !== entry.revision) {
-    return { ...row, detail: null, detailNotice: unavailable(row, entry, held?.status) };
+    return { ...row, detail: null, detailLoading, detailNotice: detailLoading ? "Loading plan details" : unavailable(row, entry, held?.status) };
   }
   // Current outranks retained. A newer contradictory summary in the same class wins in full.
   if ((legacyIsCurrent && !detailIsCurrent)
     || (row.status === "available" && legacyIsCurrent === detailIsCurrent
       && (row.readAt ?? 0) > entry.readAt && keysAndStates(row.plans) !== keysAndStates(copy.plans))) {
-    return { ...row, detail: null, detailNotice: "Showing the newer plan summary while details refresh" };
+    return { ...row, detail: null, detailLoading: false, detailNotice: entry.refresh === "ok" && held?.status === "available"
+      ? "Showing the newer plan summary while details refresh" : unavailable(row, entry, held?.status) };
   }
   return { ...row, plans: copy.plans, status: "available", detail: copy.plans, source: entry.source, readAt: entry.readAt,
-    saved: !detailIsCurrent, label: detailIsCurrent ? "Current plan details" : "Last known plan details",
+    saved: !detailIsCurrent, detailLoading: false, label: detailIsCurrent ? "Current plan details" : "Last known plan details",
     detailNotice: entry.refresh === "ok" && held?.status === "available" ? null : unavailable(row, entry, held?.status) };
 }
 

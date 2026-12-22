@@ -6,7 +6,7 @@ import { CHECKS_PATH, checkSelection, checkSummaries, checkView } from "../../sh
 import { SUMMARY_CONSENT, summaryView } from "../../shared/plan-summary.ts";
 import { type ReceiverMachineAction, receiverMachineAction, receiverMachinesPath, type ReceiverViewerAction, receiverViewerAction, receiverViewersPath } from "../../shared/receiver-admin.ts";
 import { QUESTION_ACTIONS, QUESTION_COVERAGE, snapshotViewKey, WORKSPACE_PATH, workspaceViewerView, workspaceView } from "../../shared/receiver-workspace.ts";
-import { PLAN_DETAIL_PATH, detailCopy, detailIndex, detailSelection } from "../../shared/plan-detail.ts";
+import { PLAN_DETAIL_PATH, PLAN_DETAIL_STATUS, detailCopy, detailIndex, detailSelection } from "../../shared/plan-detail.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historyCopy, historyIndex, historySelection } from "../../shared/timeline-history.ts";
 import { receiverConsentPath } from "../../shared/snapshot-consent.ts";
 import { devicesSectionSchema } from "../../shared/server.ts";
@@ -177,9 +177,10 @@ export async function startReceiver(options: Options) {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
           return checkSummaries.parse(checks.summaries(session.deviceId));
         } }),
-        route({ method: "GET", path: PLAN_DETAIL_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session }) => {
+        route({ method: "GET", path: PLAN_DETAIL_PATH, body: noBody, audience: "pc-and-phone", handle: ({ session, request, reply }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");
-          return detailIndex.parse(receiver.planDetailIndex(session.deviceId));
+          reply.header("Vary", "Accept");
+          return detailIndex.parse(receiver.planDetailIndex(session.deviceId, request.headers.accept === PLAN_DETAIL_STATUS));
         } }),
         route({ method: "POST", path: PLAN_DETAIL_PATH, body: detailSelection, audience: "pc-and-phone", handle: ({ session, body }) => {
           if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Pair this browser to read the receiver.");

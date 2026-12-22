@@ -1,6 +1,6 @@
 import { QUESTION_ACTIONS, WORKSPACE_PATH, workspaceViewerView } from "../../shared/receiver-workspace.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historyCopy, historyIndex } from "../../shared/timeline-history.ts";
-import { detailCopy, detailIndex, PLAN_DETAIL_EVENTS, PLAN_DETAIL_PATH } from "../../shared/plan-detail.ts";
+import { detailCopy, detailIndex, PLAN_DETAIL_EVENTS, PLAN_DETAIL_PATH, PLAN_DETAIL_STATUS } from "../../shared/plan-detail.ts";
 import { ask, events, isSignedIn, onTrouble } from "../connection/index.ts";
 import { PAGE } from "../page/index.ts";
 import { LiveData } from "./live.ts";
@@ -15,7 +15,7 @@ const live = new LiveData({ events: signal => {
   ...(PAGE.isReceiver && {
     workspace: (signal: AbortSignal) => ask("GET", WORKSPACE_PATH, workspaceViewerView, undefined, signal, "optional", QUESTION_ACTIONS),
     details: {
-      index: (signal: AbortSignal) => ask("GET", PLAN_DETAIL_PATH, detailIndex, undefined, signal, "optional"),
+      index: (signal: AbortSignal) => ask("GET", PLAN_DETAIL_PATH, detailIndex, undefined, signal, "optional", PLAN_DETAIL_STATUS),
       copy: (project: string, revision: string, signal: AbortSignal) =>
         ask("POST", PLAN_DETAIL_PATH, detailCopy.nullable(), { project, revision }, signal, "optional"),
     },

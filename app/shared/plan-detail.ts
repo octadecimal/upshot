@@ -7,6 +7,7 @@ import { countSchema, hashSchema } from "./values.ts";
 
 export const PLAN_DETAIL_PATH = "/api/receiver/plan-detail/v1";
 export const PLAN_DETAIL_EVENTS = "application/vnd.upshot.plan-detail-events+json";
+export const PLAN_DETAIL_STATUS = "application/vnd.upshot.plan-detail-status+json";
 export const DETAIL_SETTINGS_PATH = "/api/settings/machines/plan-detail";
 export const detailPermission = z.strictObject({ enabled: z.boolean(), revision: z.int().positive() });
 export const defaultDetail = { enabled: true, revision: 1 };

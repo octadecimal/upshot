@@ -80,8 +80,8 @@ export class Receiver {
   readonly #checkRate = new Map<string, { until: number; count: number }>();
   readonly #detailPeers = new Map<string, boolean>();
 
-  planDetailIndex(viewer: string) {
-    return this.details.index(viewer, relationship => this.#detailPeers.get(relationship));
+  planDetailIndex(viewer: string, describe: boolean) {
+    return this.details.index(viewer, relationship => this.#detailPeers.get(relationship), describe);
   }
 
   planDetailIndices(viewers: readonly string[]) {

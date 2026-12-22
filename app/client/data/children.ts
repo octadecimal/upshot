@@ -15,10 +15,14 @@ export function useVerifiedChild(task: Task | null) {
 export function useSliceSubagents(project: ProjectSection, ref: string) {
   const now = useActivityNow();
   const connected = useIsConnected();
-  if (!connected) return null;
-  const verified = project.tasks?.filter(task => task.sliceRef === ref && isVerifiedChild(task, now)).length ?? 0;
+  return connected ? sliceSubagents(project, ref, now) : null;
+}
+
+export function sliceSubagents(project: ProjectSection, ref: string, now: number) {
+  const attributed = project.tasks?.filter(task => task.sliceRef !== null && isVerifiedChild(task, now)) ?? [];
+  const verified = attributed.filter(task => task.sliceRef === ref).length;
   const report = project.subagents;
   const complete = report?.coverage === "complete" && report.expiresAt !== null
-    && report.expiresAt > now && report.verified === verified;
+    && report.expiresAt > now && report.verified === attributed.length;
   return verified || complete ? { verified, complete } : null;
 }

@@ -29,8 +29,8 @@ export function CheckSummaryProvider({ children, enabled }: { children: ReactNod
 
 const empty: ReadonlyMap<string, CheckSummary> = new Map();
 
-export function useProjectChecks(project: string) {
-  return [...useContext(Summaries).values()].some(row => row.project === project);
+export function useCheckRefs(project: string) {
+  return new Set([...useContext(Summaries).values()].flatMap(row => row.project === project ? [row.ref] : []));
 }
 
 export function CheckStatus({ project, slice }: { project: string; slice: string }) {
@@ -39,10 +39,10 @@ export function CheckStatus({ project, slice }: { project: string; slice: string
   const { outcomes, incomplete, stale, source } = reading;
   const { failed = 0, pending = 0, passed = 0, cancelled = 0, skipped = 0, unknown = 0 } = outcomes ?? {};
   const tone = stale ? "text-sub" : failed ? "text-rose" : pending ? "text-sky"
-    : passed && !incomplete && !cancelled && !unknown && !skipped ? "text-mint" : "text-sub";
-  const state = failed ? `${String(failed)} failed` : pending ? `${String(pending)} pending` : cancelled ? `${String(cancelled)} cancelled`
-    : unknown ? `${String(unknown)} unknown` : skipped ? `${String(skipped)} skipped` : passed ? `${String(passed)} passed`
-    : outcomes === null ? "unavailable" : incomplete ? "unknown" : "no checks";
+    : passed && !incomplete && !cancelled && !unknown ? "text-mint" : "text-sub";
+  const counts = Object.entries({ failed, pending, passed, cancelled, skipped, unknown })
+    .flatMap(([outcome, count]) => count > 0 ? [String(count) + " " + outcome] : []);
+  const state = counts.length ? counts.join(" · ") : outcomes === null ? "unavailable" : incomplete ? "unknown" : "no checks";
   const label = ["CI", state, stale ? "stale" : null, incomplete ? "partial" : null, source === "source" ? "source read" : null]
     .filter(part => part !== null).join(" · ");
   return <span className={`inline-flex max-w-full rounded border border-current/30 px-1 text-xs font-semibold wrap-anywhere ${tone}`}>{label}</span>;

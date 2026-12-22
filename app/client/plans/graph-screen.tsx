@@ -1,7 +1,8 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
-import { useProjectChecks } from "../checks/index.tsx";
+import { useCheckRefs } from "../checks/index.tsx";
 import type { Slice } from "../../shared/project.ts";
+import { isVerifiedChild, useActivityNow } from "../data/index.ts";
 import { Button, EmptyState, Icon, Notice } from "../ui/index.ts";
 import { SliceBadges } from "./evidence.tsx";
 import { type DependencyGraph, dependencyChain, dependencyGraph, type Edge, nextInGraph } from "./graph.ts";
@@ -14,7 +15,7 @@ import { type View, Workspace } from "./workspace.tsx";
 /** Which slices wait on which. */
 export function GraphScreen() {
   return <Workspace shownIn={shownInGraph} title="Graph">{view => view.hasPlanDetails ? <Graph {...view} /> : <>
-    <Notice icon="document" level={2} title="Dependency edges are unavailable">Read the dependency graph on the source PC.</Notice>
+    {view.detailLoading ? null : <Notice icon="document" level={2} title="Dependency edges are unavailable">Read the dependency graph on the source PC.</Notice>}
     <List {...view} />
   </>}</Workspace>;
 }
@@ -120,8 +121,14 @@ interface ColumnsProps {
 /** The linked slices. One Tab press reaches them, and the arrow keys then move between them. */
 function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
   const { columns, edges, external } = graph;
-  const hasChecks = useProjectChecks(view.project.id);
-  const height = external.size || hasChecks || view.project.subagents?.verified || view.project.sharing?.waits.length ? WAIT_HEIGHT : HEIGHT;
+  const checks = useCheckRefs(view.project.id);
+  const now = useActivityNow();
+  const childRefs = new Set(view.project.tasks.filter(task => isVerifiedChild(task, now)).map(task => task.sliceRef));
+  const rowHeights: number[] = [];
+  for (const column of columns) column.forEach((ref, row) => {
+    if (checks.has(ref) || childRefs.has(ref) || external.has(ref)) rowHeights[row] = WAIT_HEIGHT;
+    else rowHeights[row] ??= HEIGHT;
+  });
   const chosen = useSelectedSlice();
   const refs = columns.flat();
   const [last, setLast] = useState<string | null>(null);
@@ -152,12 +159,12 @@ function Columns({ graph, view, nodeOf, relationOf }: ColumnsProps) {
         role="group"
         style={{
           gridTemplateColumns: `repeat(${String(columns.length)}, ${String(WIDTH)}rem)`,
-          gridAutoRows: `${String(height)}rem`,
+          gridTemplateRows: rowHeights.map(height => `${String(height)}rem`).join(" "),
           gap: `${String(GAP_Y)}rem ${String(GAP_X)}rem`,
           paddingRight: `${String(GAP_X)}rem`,
         }}
       >
-        <Links columns={columns} edges={edges} rowHeight={height} relationOf={relationOf} />
+        <Links columns={columns} edges={edges} rowHeights={rowHeights} relationOf={relationOf} />
         {columns.flatMap((column, x) => column.map((ref, y) => {
           const slice = nodeOf(ref);
           return slice === undefined ? null : (
@@ -176,12 +183,18 @@ function nodeIn(area: HTMLElement, ref: string): HTMLElement | undefined {
 }
 
 /** The links as lines. The list of words below the graph says the same. */
-function Links({ columns, edges, rowHeight, relationOf }: {
-  columns: readonly string[][]; edges: readonly Edge[]; rowHeight: number; relationOf: ColumnsProps["relationOf"];
+function Links({ columns, edges, rowHeights, relationOf }: {
+  columns: readonly string[][]; edges: readonly Edge[]; rowHeights: readonly number[]; relationOf: ColumnsProps["relationOf"];
 }) {
-  const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, { x: x * (WIDTH + GAP_X), y: y * (rowHeight + GAP_Y) + rowHeight / 2 }] as const)));
+  let top = 0;
+  const centers: number[] = [];
+  for (const height of rowHeights) {
+    centers.push(top + height / 2);
+    top += height + GAP_Y;
+  }
+  const places = new Map(columns.flatMap((column, x) => column.map((ref, y) => [ref, { x: x * (WIDTH + GAP_X), y: centers[y] ?? 0 }] as const)));
   const width = columns.length * (WIDTH + GAP_X);
-  const height = Math.max(...columns.map(({ length }) => length)) * (rowHeight + GAP_Y) - GAP_Y;
+  const height = top - GAP_Y;
   return (
     <svg aria-hidden="true" className="pointer-events-none absolute top-0 left-0" style={{ width: `${String(width)}rem`, height: `${String(height)}rem` }} viewBox={`0 0 ${String(width)} ${String(height)}`}>
       {edges.map(({ from, to, merged }) => {

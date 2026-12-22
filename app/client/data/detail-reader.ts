@@ -12,6 +12,7 @@ export interface HeldPlanDetails {
   status: "available" | "incompatible" | "unavailable";
   index: DetailIndex["projects"];
   copies: Readonly<Record<string, { revision: string; plans: DetailPlans }>>;
+  loading?: readonly string[];
 }
 
 /** The viewer's one in-memory plan read, shared by all mounted views. */
@@ -61,7 +62,11 @@ export class DetailReader {
     if (!expired.size) return;
     this.#publish({ ...data, index: data.index.map(row => expired.has(row.project)
       ? { ...row, revision: null, expiresAt: null, readAt: null, coverage: "unavailable" } : row),
-      copies: Object.fromEntries(Object.entries(data.copies).filter(([project]) => !expired.has(project))) });
+      copies: Object.fromEntries(Object.entries(data.copies).filter(([project]) => !expired.has(project))),
+      loading: [...new Set([...data.loading ?? [], ...expired])] });
+    // A current read may still be available to this viewer as retained data.
+    // Ask immediately and use only the revision the receiver permits now.
+    if (this.#connected && this.#users) this.#refresh();
   }
 
   #publish(data: HeldPlanDetails | null) {
@@ -94,7 +99,7 @@ export class DetailReader {
       if (active()) {
         const previous = this.#data;
         if (previous && error instanceof ConnectionProblem && error.reason === "unreachable") {
-          this.#publish({ ...previous, status: "unavailable" });
+          this.#publish({ ...previous, loading: [], status: "unavailable" });
         } else this.#publish({ index: [], copies: {},
           status: error instanceof ConnectionProblem && error.code === "not-found" ? "incompatible" : "unavailable" });
       }
@@ -110,21 +115,27 @@ export class DetailReader {
       if (!old) continue;
       if (old.revision === row.revision) copies[row.project] = old;
     }
-    const data = { index: index.projects, copies, status: "available" as const };
+    const data = { index: index.projects.map(row => row.expiresAt !== null && row.expiresAt <= now
+      ? { ...row, revision: null, expiresAt: null, readAt: null, coverage: "unavailable" as const } : row),
+      copies, loading: valid.filter(row => !copies[row.project]).map(row => row.project), status: "available" as const };
     this.#publish(data);
     for (const row of valid) {
       if (copies[row.project] || row.revision === null) continue;
       const started = performance.now(), asked = Date.now();
       const answer = await this.#source.copy(row.project, row.revision, signal).catch(() => null);
       if (!active()) return;
-      if (!answer) continue;
-      const readNow = this.#clock(answer.now, started, asked);
-      const selected = answer.project;
       const latest = this.#data;
-      if (!latest || selected.project !== row.project || selected.revision !== row.revision || selected.source !== row.source
-        || selected.coverage === "unavailable" || selected.expiresAt === null || selected.expiresAt <= readNow) continue;
+      if (!latest) continue;
+      const loading = latest.loading?.filter(project => project !== row.project) ?? [];
+      const selected = answer?.project;
+      const matches = answer && selected?.project === row.project && selected.revision === row.revision && selected.source === row.source
+        && selected.coverage !== "unavailable" && selected.expiresAt !== null && selected.expiresAt > this.#clock(answer.now, started, asked);
+      if (!matches) {
+        this.#publish({ ...latest, loading });
+        continue;
+      }
       // A POST may land after a renewal (or the current copy became retained).
-      this.#publish({ ...latest, index: latest.index.map(entry => entry.project === row.project ? selected : entry),
+      this.#publish({ ...latest, loading, index: latest.index.map(entry => entry.project === row.project ? selected : entry),
         copies: { ...latest.copies, [row.project]: { revision: row.revision, plans: answer.plans } } });
     }
   }

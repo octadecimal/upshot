@@ -8,4 +8,4 @@ export {
 export { questionCountLabel, receiverQuestions, useReceiverQuestions, useReceiverSummaries } from "./receiver.ts";
 export { useReceiverPlans } from "./plan-details.ts";
 export { excerptTitle, receiverPlanRows, type ReceiverPlan } from "./plan-selection.ts";
-export { useSliceSubagents, useVerifiedChild } from "./children.ts";
+export { isVerifiedChild, useSliceSubagents, useVerifiedChild } from "./children.ts";

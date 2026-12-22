@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DetailReader, type HeldPlanDetails } from "../../client/data/detail-reader.ts";
+import { sliceSubagents } from "../../client/data/children.ts";
 import { receiverPlanRows, reconcilePlan } from "../../client/data/plan-selection.ts";
 import { detailPlans, type DetailCopy, type DetailEntry } from "../../shared/plan-detail.ts";
-import { aProject } from "./timeline-fixture.ts";
+import { aProject, aTask, NOON } from "./timeline-fixture.ts";
 
 const project = aProject({});
 const revision = "62c151a4-3e6a-4c5c-a043-c6e3d8442a55";
@@ -49,6 +50,29 @@ test("keeps complete snapshots separate when keys, states, freshness or exact au
   assert.equal(reconcilePlan({ ...contrary, saved: true }, held([entry])).plans, detail);
   assert.equal(reconcilePlan(legacy, held([])).detail, null);
   assert.equal(reconcilePlan(legacy, held([{ ...entry, revision: "changed" }])).detail, null);
+  assert.equal(reconcilePlan(legacy, held([{ ...retained, refresh: "too-large" }])).detailNotice, "The source plan is too large to share in detail");
+  assert.equal(reconcilePlan(legacy, held([{ ...retained, refresh: "failed" }])).detailNotice, "Plan details could not be refreshed");
+});
+
+test("detail reads in flight show loading and a backed-off source read reports its reason", () => {
+  assert.equal(reconcilePlan(legacy, null, true).detailNotice, "Loading plan details");
+  const loading: HeldPlanDetails = { index: [entry], copies: {}, status: "available", loading: [project.id] };
+  assert.equal(reconcilePlan(legacy, loading).detailLoading, true);
+  const limited: HeldPlanDetails = { ...loading, index: [{ ...entry, revision: null, coverage: "unavailable", reason: "permission" }], loading: [] };
+  assert.equal(reconcilePlan(legacy, limited).detailNotice, "Plan details permission required");
+});
+
+test("complete project proof gives exact counts for each attributed slice", () => {
+  const until = NOON + 1000;
+  const tasks = [
+    aTask("one", { sliceRef: "maps/Aa", verifiedChildUntil: until }),
+    aTask("two", { sliceRef: "trails/Aa", verifiedChildUntil: until }),
+  ];
+  const complete = aProject({ tasks, subagents: { coverage: "complete", expiresAt: until, verified: 2, deadlines: [until, until] } });
+  assert.deepEqual(sliceSubagents(complete, "maps/Aa", NOON), { verified: 1, complete: true });
+  assert.deepEqual(sliceSubagents(complete, "trails/Aa", NOON), { verified: 1, complete: true });
+  assert.deepEqual(sliceSubagents(complete, "trails/2", NOON), { verified: 0, complete: true });
+  assert.equal(sliceSubagents(complete, "maps/Aa", until), null);
 });
 
 test("an in-flight copy cannot restore withdrawn details, and renewal reuses only the same token", async () => {

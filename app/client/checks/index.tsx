@@ -5,7 +5,7 @@ import { ask } from "../connection/index.ts";
 import { useIsConnected, useNow } from "../data/index.ts";
 import { clockTime, shortDuration } from "../ui/index.ts";
 
-export { CheckStatus, CheckSummaryProvider, useProjectChecks } from "./summaries.tsx";
+export { CheckStatus, CheckSummaryProvider, useCheckRefs } from "./summaries.tsx";
 
 interface Selection { project: string; slice: string; children?: ReactNode }
 

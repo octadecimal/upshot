@@ -1,6 +1,7 @@
 import type { MachineWait } from "../../shared/project.ts";
 import { CheckStatus } from "../checks/index.tsx";
 import { excerptTitle, type ReceiverPlan, useNow } from "../data/index.ts";
+import { PAGE } from "../page/index.ts";
 import { clockTime } from "../ui/index.ts";
 import { QuietCard, WorkRow } from "./rows.tsx";
 import type { Work } from "./tasks.ts";
@@ -38,7 +39,7 @@ export function placeSummaryRows(summaries: readonly ReceiverPlan[], work: reado
 
 export function SummaryPlans({ summaries, places }: Pick<ReturnType<typeof placeSummaryRows>, "summaries" | "places">) {
   const now = useNow();
-  return summaries.map(({ project: { id, name }, plans, detail, label, source, readAt, status }) => (
+  return summaries.map(({ project: { id, name }, plans, detail, label, source, readAt, status, detailNotice }) => (
     <section className="mt-5" key={id}>
       <h2 className="label">{name} plans</h2>
       <p className="mt-1 text-compact text-sub">
@@ -46,6 +47,7 @@ export function SummaryPlans({ summaries, places }: Pick<ReturnType<typeof place
         {source === null ? null : <> · Source <bdi>{source}</bdi></>}
         {readAt === null ? null : <> · Last read at {clockTime(readAt, now)}</>}
       </p>
+      {PAGE.isReceiver && detailNotice && <p className="text-compact text-sub" role="status">{detailNotice}</p>}
       {status === "available" && plans.length === 0 ? <p className="mt-2 text-sm">No plans</p> : null}
       {plans.length === 0 ? null : (
         <ul className="mt-2 rounded-2xl border border-edge bg-surface">

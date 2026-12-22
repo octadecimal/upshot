@@ -26,6 +26,7 @@ export interface View {
   query: string;
   knowsReadiness: boolean;
   hasPlanDetails: boolean;
+  detailLoading?: boolean;
   excerpts?: DetailPlans;
 }
 
@@ -76,7 +77,7 @@ function SharedWorkspace({ title, ...parts }: WorkspaceProps) {
         <div className="flex min-w-0 flex-col gap-4">
           {selectedMissing ? <EmptyState icon="document" title="This project is unavailable">Choose an available shared project.</EmptyState> : null}
           {summaries.length === 0 && !selectedMissing ? <EmptyState icon="document" title="No shared projects">Shared projects appear here when a source is approved.</EmptyState> : null}
-          {scoped.map(({ project: section, status, label, source, readAt, detailNotice }) => {
+          {scoped.map(({ project: section, status, label, source, readAt, detailNotice, detailLoading }) => {
             const chosen = owner === section.id ? slice : null;
             const unavailable = status !== "available" || section.state !== "available";
             const data = available.find(row => row.id === section.id)?.source;
@@ -84,9 +85,9 @@ function SharedWorkspace({ title, ...parts }: WorkspaceProps) {
               <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h2 className="font-semibold wrap-anywhere">{section.name}</h2>
                 <p className="text-compact text-sub">{label}{source === null ? null : <> · <bdi>{source}</bdi></>}{readAt === null ? null : <> · Read {clockTime(readAt, now)}</>}</p>
-                {!PAGE.isReceiverDemo && detailNotice && <p className="basis-full text-compact text-sub" role="status">{detailNotice}</p>}
+                {detailNotice && <p className="basis-full text-compact text-sub" role="status">{detailNotice}</p>}
               </header>
-              {unavailable ? (
+              {unavailable && detailLoading ? <Loading>Loading shared plans</Loading> : unavailable ? (
                 <EmptyState icon="document" title={status === "off" ? "No shared plans" : chosen === null ? "Plans unavailable" : "Slice summary unavailable"}>
                   {status === "off" ? "Plan summary sharing is off for this project." : "No current plan summary is available for this project."}
                 </EmptyState>

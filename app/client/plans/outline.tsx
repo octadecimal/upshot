@@ -2,7 +2,6 @@ import { Link } from "react-router";
 
 import { linkTo, OpenOnPC, Screen, useParameters } from "../frame/index.ts";
 import { useNow, useReceiverPlans } from "../data/index.ts";
-import { PAGE } from "../page/index.ts";
 import { clockTime, EmptyState } from "../ui/index.ts";
 import { SliceBadges } from "./evidence.tsx";
 import { ProgressBar, StatusTag } from "./marks.tsx";
@@ -56,7 +55,7 @@ export function SharedPlansOverview() {
         <header className="flex flex-wrap items-baseline gap-x-3">
           <h2 className="font-semibold wrap-anywhere">{project.name}</h2>
           <p className="text-sub">{label}{source === null ? null : <> · <bdi>{source}</bdi></>}{readAt === null ? null : <> · Read {clockTime(readAt, now)}</>}</p>
-          {!PAGE.isReceiverDemo && detailNotice && <p className="basis-full text-sub" role="status">{detailNotice}</p>}
+          {detailNotice && <p className="basis-full text-sub" role="status">{detailNotice}</p>}
         </header>
         {plans.length === 0 ? <p className="text-sub">No permitted plan summary is available for this project.</p> : <ul className="divide-y divide-hair">
           {plans.map(({ name, title, merged, total }) => <li key={name}>

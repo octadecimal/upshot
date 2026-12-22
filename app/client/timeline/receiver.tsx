@@ -3,9 +3,9 @@ import { Link, useLocation } from "react-router";
 
 import { HOUR } from "../../shared/timeline/index.ts";
 import type { HistoryCopy, HistorySourceStatus } from "../../shared/timeline-history.ts";
-import { receiverPlanRows, useHistorySources, useNow, useOverview, useReceiverPlans, useTimelineHistory } from "../data/index.ts";
+import { type ReceiverPlan, receiverPlanRows, useHistorySources, useNow, useOverview, useReceiverPlans, useTimelineHistory } from "../data/index.ts";
 import { linkTo, Screen, useParameters } from "../frame/index.ts";
-import { EmptyState, Loading } from "../ui/index.ts";
+import { clockTime, EmptyState, Loading } from "../ui/index.ts";
 import { Chart } from "./chart.tsx";
 import { recordedProject } from "./recorded.ts";
 import { liveTimelineProject, reportingSource } from "./receiver-rows.ts";
@@ -36,8 +36,7 @@ export function ReceiverReportTimeline() {
       : null}
     {selectedMissing && overview !== null ? <p role="status" className="text-sub">The selected project is unavailable.</p> : null}
     {charts.map(row => row.project.state === "available"
-      ? <ProjectChart key={row.project.id} section={row.project} plans={receiverPlanRows(row)} label={row.label} plan={plan}
-          hasDetails={row.detail !== null}
+      ? <ProjectChart key={row.project.id} section={row.project} read={row} plan={plan}
           copies={copies.filter(copy => copy.scope.project === row.project.id)}
           statuses={statuses?.filter(status => status.project === row.project.id) ?? null}
           selected={pick?.project === row.project.id ? pick.item : pick === null && selectedProject === row.project.id ? address : null}
@@ -55,12 +54,10 @@ export function ReceiverReportTimeline() {
   </div></Screen>;
 }
 
-function ProjectChart({ section, plans, label, plan, hasDetails, copies, statuses, selected, privatePick, dismissPrivate, select, showName }: {
+function ProjectChart({ section, read, plan, copies, statuses, selected, privatePick, dismissPrivate, select, showName }: {
   section: Parameters<typeof liveTimelineProject>[0];
-  plans: Parameters<typeof liveTimelineProject>[1];
-  label: string;
+  read: ReceiverPlan;
   plan: string | null;
-  hasDetails: boolean;
   copies: readonly HistoryCopy[];
   statuses: readonly HistorySourceStatus[] | null;
   selected: Selection | null;
@@ -83,8 +80,8 @@ function ProjectChart({ section, plans, label, plan, hasDetails, copies, statuse
   if (chosen !== source) setSource(chosen);
   const visibleCopies = copies.filter(copy => chosen === null || copy.scope.source === chosen);
   const visibleStatus = (statuses ?? []).filter(row => chosen === null || row.source === chosen);
-  const liveProject = liveTimelineProject(section, plans, chosen, plan);
-  const project = recordedProject(liveProject, visibleCopies, visibleStatus, plan, hasDetails);
+  const liveProject = liveTimelineProject(section, receiverPlanRows(read), chosen, plan);
+  const project = recordedProject(liveProject, visibleCopies, visibleStatus, plan, read.detail !== null);
   const hasSummaryReference = (item: Selection) => {
     const plan = nameIn(item, "plan");
     if (plan !== null) return liveProject.plans.some(row => row.name === plan);
@@ -97,8 +94,13 @@ function ProjectChart({ section, plans, label, plan, hasDetails, copies, statuse
   const status = coverage === "complete" ? "Current activity reports" : coverage === "partial" ? "Partial activity coverage" : "Activity unknown";
   return <section aria-label={section.name} className="flex min-w-0 flex-col gap-2">
     {showName ? <h2 className="font-semibold">{section.name}</h2> : null}
-    {plan !== null && !project.plans.some(row => row.name === plan) ? <p role="status" className="text-sub">This plan is unavailable. Project-level reports are shown below.</p> : null}
-    <Chart project={project} inbox={null} plan={plan} live={{ selected, privatePick, dismissPrivate, hasSummaryReference, select, label, now, longer,
+    <div role="group" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-compact text-sub" aria-label="Plan data">
+      <p>{read.label}{read.source === null ? null : <> · <bdi>{read.source}</bdi></>}
+        {read.readAt === null ? null : <> · Read {clockTime(read.readAt, now)}</>}</p>
+      {read.detailNotice && <p role="status">{read.detailNotice}</p>}
+    </div>
+    {!read.detailLoading && plan !== null && !project.plans.some(row => row.name === plan) ? <p role="status" className="text-sub">This plan is unavailable. Project-level reports are shown below.</p> : null}
+    <Chart project={project} inbox={null} plan={plan} live={{ selected, privatePick, dismissPrivate, hasSummaryReference, select, label: read.label, now, longer,
       hasHistory: visibleCopies.some(copy => !visibleStatus.some(row => row.scope === copy.scope.scope && row.state === "expired")), header: (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 text-compact text-sub">
         <span role="status" className="font-semibold">{status}</span>

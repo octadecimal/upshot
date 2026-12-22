@@ -178,10 +178,24 @@ test("paired Dashboard updates titles, exact checks and child proofs without a p
           const { token } = await pair(viewer, receiver, "Walking planner", receiverOrigin + "/plans");
           await pair(limited, receiver, "Activity observer", receiverOrigin + "/companion");
           const graphPath = receiverOrigin + "/graph?project=" + project + "&plan=offline-maps";
-          await viewer.goto(graphPath);
+          const holdCopy = Promise.withResolvers<undefined>();
+          const detailUrl = "**" + PLAN_DETAIL_PATH;
+          await viewer.route(detailUrl, async route => {
+            if (route.request().method() === "POST") await holdCopy.promise;
+            await route.continue();
+          });
+          try {
+            await viewer.goto(graphPath);
+            await expect(viewer.getByText("Loading plan details", { exact: true })).toBeVisible();
+            await expect(viewer.getByText("Dependency edges are unavailable")).toHaveCount(0);
+            await expect(viewer.getByText("Plan details unavailable from the source")).toHaveCount(0);
+          } finally {
+            holdCopy.resolve(undefined);
+          }
           const graph = viewer.getByRole("group", { name: "Dependency graph" });
           const route = graph.locator('[data-slice="offline-maps/Aa"]');
           await expect(graph.locator("[data-edge]")).toHaveCount(8);
+          await viewer.unroute(detailUrl);
           await expect(route).toContainText("Cache the walking route");
           await expect(route).toContainText(/1\+ sub/);
           await route.click();
@@ -206,8 +220,11 @@ test("paired Dashboard updates titles, exact checks and child proofs without a p
           await expect(route).toContainText("CI · 1 pending", { timeout: 25_000 });
           const sliceAddress = "&slice=offline-maps%2FAa";
           for (const view of ["list", "board", "graph", "plan", "timeline"] as const) {
+            expect(await source.sender.sendReport(grant, activity("started", true))).toBe(true);
             await viewer.goto(`${receiverOrigin}/${view}?project=${project}&plan=offline-maps${sliceAddress}`);
             await expect(viewer.getByText("Cache the walking route", { exact: true }).first()).toBeVisible();
+            await expect(viewer.getByRole("banner").getByText("1+ sub", { exact: true })).toBeVisible();
+            if (view === "timeline") await expect(viewer.locator('[aria-label="Plan data"]')).toContainText(/Current plan details · Desktop · Read /);
             for (const [width, height] of [[1280, 800], [1425, 900], [2000, 739]] as const) {
               await viewer.setViewportSize({ width, height });
               await viewer.screenshot({ path: info.outputPath(`receiver-${view}-${String(width)}.png`), animations: "disabled" });
@@ -236,6 +253,7 @@ test("paired Dashboard updates titles, exact checks and child proofs without a p
           const local = await browser.newPage();
           local.setDefaultTimeout(10_000);
           await local.goto(sourceApp.link());
+          await expect(local.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
           await local.goto(sourceApp.address + "/settings?section=machines");
           const details = local.getByRole("switch", { name: /^Share plan details for atlas$/i });
           await expect(details).toBeChecked();
@@ -587,6 +605,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         await expect(desktopPage.getByRole("complementary", { name: "Slice details" })).toContainText("survey/1");
         await laptopPage.goto(receiverOrigin + plansPath);
         await expect(laptopPage.getByRole("heading", { name: "Plans unavailable" })).toBeVisible();
+        await expect(laptopPage.getByText("Plan details permission required")).toBeVisible();
         // Both projects publish the same plan and slice keys. Match the bookmark by project ID.
         await laptop.sender.pollSummaries();
         await laptopPage.goto(receiverOrigin + "/board?project=" + lab);
