@@ -204,7 +204,9 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await expect(page).toHaveURL(listAddress);
     await expect(list).toHaveAttribute("aria-current", "page");
     const timelineQueries = historyQueries;
-    await page.getByRole("link", { name: /fixture-plan\/1/ }).click();
+    const sliceRow = page.getByRole("main").getByRole("link", { name: /fixture-plan\/1/ })
+      .and(page.locator('[data-slice="fixture-plan/1"]'));
+    await sliceRow.click();
     const details = page.getByRole("dialog").or(page.getByRole("complementary", { name: "Slice details" }));
     await expect(details.getByRole("heading", { name: "fixture-plan/1", exact: true })).toBeVisible();
     await page.goBack();
@@ -213,7 +215,7 @@ test("receiver bookmarks survive pairing and private data clears on disconnect @
     await page.getByRole("group", { name: "State" }).getByRole("button", { name: /^in progress/i }).click();
     await page.reload();
     await expect(page).toHaveURL(/status=in\+progress$/);
-    await expect(page.getByRole("link", { name: /fixture-plan\/1/ })).toBeVisible();
+    await expect(sliceRow).toBeVisible();
     await views.getByRole("link", { name: "Board", exact: true }).click();
     await expect(page.getByRole("region", { name: "Board" }).getByRole("heading", { name: /^in progress/i })).toBeVisible();
     await views.getByRole("link", { name: "Graph", exact: true }).click();
