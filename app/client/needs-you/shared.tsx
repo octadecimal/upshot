@@ -1,5 +1,6 @@
+import { actionLabel, isCurrentMemberBlocker } from "../../shared/human-action.ts";
 import { questionSourceKey, type SavedSnapshot } from "../../shared/receiver-workspace.ts";
-import { useNow, useReceiverQuestions } from "../data/index.ts";
+import { useActivityNow, useNow, useReceiverQuestions } from "../data/index.ts";
 import { linkTo, OpenOnPC, Screen, useParameters } from "../frame/index.ts";
 import { clockTime, EmptyState, QuestionCoverage, SnapshotReadAt } from "../ui/index.ts";
 import { SharedActions } from "./actions.tsx";
@@ -38,15 +39,18 @@ export function SharedNeedsYou() {
 export function SharedQuestion() {
   const { project, of, question: id } = useParameters();
   const now = useNow();
+  const activityNow = useActivityNow();
   const { reports, actions } = useReceiverQuestions(project ?? of);
   const action = actions.find(row => row.id === id && row.project === (project ?? of) && row.replyIn === "dashboard");
   if (action) return <Screen title="Question">
     <article className="flex max-w-176 flex-col gap-2.5 rounded-xl border border-edge bg-surface p-3.5 wrap-anywhere">
+      <p className="text-sub">{actionLabel(action.state, isCurrentMemberBlocker(action, activityNow), action.confirmedUntil > activityNow)}</p>
       <h2 className="font-semibold">{action.text}</h2>
       <p>{action.request.reason}</p>
       <p>{action.request.unlocks}</p>
       <p className="text-sub">Asked {clockTime(action.askedAt, now)} · Revision <bdi>{action.request.revision}</bdi></p>
-      <p>Open the Dashboard inbox on <bdi>{action.source}</bdi> to check and reply.</p>
+      {action.state === "open" ? <p>Open the Dashboard inbox on <bdi>{action.source}</bdi> to check and reply.</p>
+        : <p>Reported by <bdi>{action.source}</bdi></p>}
       <OpenOnPC owner={action.project} />
     </article>
   </Screen>;
