@@ -1,16 +1,9 @@
 name: Private receiver systemd acceptance
 
+# `validate.yml` calls this run for a pull request whose changes reach the receiver: the paths are in
+# its `changes` job. Its `test` jobs require the result.
 on:
-  pull_request:
-    paths:
-      - ".github/workflows/receiver-systemd.yml"
-      - "deployment/systemd/**"
-      - "docs/receiver-systemd.md"
-      - "tests/receiver-systemd/**"
-      - "app/**"
-      - "assets/slice-browser/**"
-      - "tools/**"
-      - "package.json"
+  workflow_call:
 
 permissions:
   contents: read

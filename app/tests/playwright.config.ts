@@ -19,6 +19,9 @@ export default defineConfig({
   ...(process.platform === "win32" && process.env["CI"] !== undefined ? { timeout: 90_000, retries: 1 } : {}),
   fullyParallel: true,
   reporter: "list",
+  // CI merges the reports of its jobs into one. The tag keeps one system's run of a journey apart from
+  // another's, so only a test that passed on a retry in the same job is marked flaky.
+  ...(process.env["RUNNER_OS"] === undefined ? {} : { tag: `@${process.env["RUNNER_OS"]}` }),
   projects: [
     { name: "phone", testIgnore: PROCESSES, use: { ...chromium, viewport: { width: 390, height: 844 }, hasTouch: true } },
     { name: "desktop", testIgnore: PROCESSES, use: { ...chromium, viewport: { width: 1440, height: 900 } } },
