@@ -271,11 +271,10 @@ Rules:
 
 ### Slice 4: Auto-merge for `on green`
 
-- **Status:** in progress
+- **Status:** proposed
 - **Depends on:** Slice 2
-- **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/375 (49512f8c7741b5c05706b132966ada80e722a7d0) on 2026-12-23.
+Returned to proposed because the current GitHub protection could not bind native auto-merge to the reviewed commit.
 
 **Outcome** A reviewed `on green` slice merges when its checks pass, with no session awake.
 
