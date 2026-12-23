@@ -208,7 +208,10 @@ Slice 5 adds the rule that allows it. Both "superseded" and "absorbed" become
 
 ### Slice 1: Repeatable baseline
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/375 (49512f8c7741b5c05706b132966ada80e722a7d0) on 2026-12-23.
 
 **Outcome** One command turns exported GitHub records into the GitHub numbers in Why.
 
@@ -228,7 +231,10 @@ exports for the dates in Why give its GitHub numbers, or differences are explain
 
 ### Slice 2: Parallel CI jobs behind the required names
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/375 (49512f8c7741b5c05706b132966ada80e722a7d0) on 2026-12-23.
 
 **Outcome** Checks run side by side, and the two required checks pass only when every
 expected job has.
@@ -252,8 +258,11 @@ part of a split job. The receiver run happens once. Times are given before and a
 
 ### Slice 3: Fast checks on a draft
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/375 (49512f8c7741b5c05706b132966ada80e722a7d0) on 2026-12-23.
 
 **Outcome** A draft runs only lint, types and unit tests on both systems. The slow jobs,
 which Slice 2 separates, run once the pull request is ready.
@@ -272,8 +281,11 @@ receiver run.
 
 ### Slice 4: Auto-merge for `on green`
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/375 (49512f8c7741b5c05706b132966ada80e722a7d0) on 2026-12-23.
 
 **Outcome** A reviewed `on green` slice merges when its checks pass, with no session awake.
 
