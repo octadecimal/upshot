@@ -152,7 +152,7 @@ export function buildSliceSnapshot({ indexText, plans }: LoadedPlans, { project,
       ...planSlices.flatMap((slice) => [slice.authorizedAt, slice.startedAt]),
     ]);
     const completedAt = computePlanCompletedAt(planState, planSlices, planHist);
-    return { name, title, state: planState, startedAt, completedAt };
+    return { name, title, state: planState, startedAt, completedAt, unreadableSlices: planInfo.unreadableSlices };
   });
   return {
     project: project ?? "",

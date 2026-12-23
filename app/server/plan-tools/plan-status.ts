@@ -17,7 +17,7 @@ interface SliceFields { dependsOn: string[]; gates: string | null; fields: Recor
 type SliceStatus = ({ ok: true } & StateInfo & SliceFields) | { ok: false; reason: string };
 interface SlicePosition { id: string; line: number; dependsOn: string[] }
 export type PlanSlice = SlicePosition & StateInfo & SliceFields & { ref: string; heading: string; anchor: string };
-export interface PlanInfo { name: string; state: string | null; slices: PlanSlice[] }
+export interface PlanInfo { name: string; state: string | null; slices: PlanSlice[]; unreadableSlices: number }
 type DeclaredField = { name: string; field: ExtraField; reason?: string } | { name?: never; reason: string };
 
 const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
@@ -234,6 +234,7 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
 
   const slices: SlicePosition[] = [];
   const model: PlanSlice[] = [];
+  let unreadableSlices = 0;
   const anchors = new Map<string, number>();
   const idLines = new Map<string, number>();
   const planName = path.replace(/^.*\//, "");
@@ -246,15 +247,20 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
     if (first?.startsWith("Status:") === true) {
       const oldId = sliceId(heading) ?? heading;
       slices.push({ id: oldId, line: start + 1, dependsOn: [] });
+      unreadableSlices += 1;
       problems.push(`${path}:${String(start + 1)}: Slice "${oldId}" uses the old Status line. ${expected}`);
       return;
     }
     if (first?.startsWith("- **Status:**") !== true) {
-      if (named) problems.push(`${path}:${String(index + 1)}: Slice "${sliceId(heading) ?? heading}" has no field list with a Status item directly under its heading. ${expected}`);
+      if (named) {
+        unreadableSlices += 1;
+        problems.push(`${path}:${String(index + 1)}: Slice "${sliceId(heading) ?? heading}" has no field list with a Status item directly under its heading. ${expected}`);
+      }
       return;
     }
     const id = sliceId(heading);
     if (id === undefined) {
+      unreadableSlices += 1;
       problems.push(
         `${path}:${String(start + 1)}: Slice "${heading}" needs an id: start its heading with "Slice <n>" (or "<n>."), using the next unused number or a letter suffix such as 3a. Slices are never renumbered.`,
       );
@@ -295,6 +301,7 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
       });
     } else {
       slices.push({ id, line: start + 1, dependsOn: [] });
+      unreadableSlices += 1;
       problems.push(`${path}:${String(start + 1)}: Slice "${id}" has a malformed field list: ${parsed.reason}. ${expected}`);
     }
   });
@@ -302,7 +309,7 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
   const ids = new Set(slices.map((slice) => slice.id));
   for (const slice of slices) problems.push(...dependencyProblems(path, slice, ids, planNames));
   problems.push(...tableProblems(path, lines));
-  return { problems, slices: slices.length, info: { name: planName, state: planState ?? null, slices: model } };
+  return { problems, slices: slices.length, info: { name: planName, state: planState ?? null, slices: model, unreadableSlices } };
 }
 
 /** The structured slices of each plan. Slices with a malformed Status line are left out; run the check first. */

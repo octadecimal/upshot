@@ -113,9 +113,9 @@ test("the event stream sends only its four events", () => {
   for (const event of [{ event: "hello", runId: RUN }, { event: "section", section: { ...sent(server), name: "secrets" } }, { event: "command" }]) assert.equal(streamEventSchema.safeParse(event).success, false);
 });
 
-test("a phone sees every section but the devices", () => {
-  const names: SectionName[] = ["overview", `project:${ID}`, "quota", "inbox", "server", "devices"];
-  assert.deepEqual(names.filter((name) => !maySee("phone", name)), ["devices"]);
+test("a phone sees every section but the devices and hub sections", () => {
+  const names: SectionName[] = ["overview", `project:${ID}`, `hub:${ID}`, "quota", "inbox", "server", "devices"];
+  assert.deepEqual(names.filter((name) => !maySee("phone", name)), [`hub:${ID}`, "devices"]);
   assert.ok(names.every((name) => maySee("pc", name)));
 });
 

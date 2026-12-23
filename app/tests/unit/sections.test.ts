@@ -66,11 +66,12 @@ test("an unknown field never reaches a section, and data that breaks the contrac
   assert.deepEqual(store.get("overview")?.revision, 1);
 });
 
-test("only the PC sees the devices", () => {
+test("only the PC sees the devices and hub sections", () => {
   const { store } = setUp();
   store.set({ name: "devices", data: { devices: [] } });
+  store.set({ name: `hub:${ID}`, data: { id: ID, name: "Atlas", status: "unavailable", reason: "no-default-branch" } });
   store.set(overview(1));
-  assert.deepEqual(store.list("pc").map(({ name }) => name), ["devices", "overview"]);
+  assert.deepEqual(store.list("pc").map(({ name }) => name), ["devices", `hub:${ID}`, "overview"]);
   assert.deepEqual(store.list("phone").map(({ name }) => name), ["overview"]);
 });
 

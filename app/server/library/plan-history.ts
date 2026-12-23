@@ -15,6 +15,10 @@ export const MAX_BLOB_BYTES = 1 * 1024 * 1024;
 export const MAX_TOTAL_BLOB_BYTES = 16 * 1024 * 1024;
 export const HISTORY_TIMEOUT_MS = 3000;
 export const HISTORY_MAX_BUFFER = 16 * 1024 * 1024;
+export const MAX_FIRST_SEEN_COMMITS = 5000;
+export const MAX_FIRST_SEEN_RENAME_BLOBS = 200;
+export const FIRST_SEEN_TIMEOUT_MS = 3000;
+export const FIRST_SEEN_MAX_BUFFER = 16 * 1024 * 1024;
 
 const REGULAR_BLOB_MODES = new Set(['100644', '100755']);
 const ZERO_MODE = '000000';
@@ -53,6 +57,26 @@ export interface History {
   plans: Map<string, PlanHistory>;
 }
 
+export type PlanFirstSeenStatus = 'available' | 'shallow' | 'limit' | 'unavailable';
+
+export interface PlanFirstSeen {
+  status: PlanFirstSeenStatus;
+  plans: Map<string, string | null>;
+}
+
+export interface FirstSeenOptions {
+  fields?: unknown;
+  bypassCache?: boolean;
+  runGitTextImpl?: typeof runGitText;
+  runGitBufferImpl?: typeof runGitBuffer;
+  maxCommits?: number;
+  maxRenameBlobs?: number;
+  maxBlobBytes?: number;
+  maxTotalBlobBytes?: number;
+  timeoutMs?: number;
+  maxBuffer?: number;
+}
+
 interface LogEntry {
   planName: string;
   status: string;
@@ -85,6 +109,7 @@ interface HistoryOptions {
 }
 
 const historyCache = new Map<string, History>();
+const firstSeenCache = new Map<string, PlanFirstSeen>();
 const historyCacheStats = { hits: 0, misses: 0 };
 
 export function emptyPlanHistory(): History {
@@ -93,6 +118,7 @@ export function emptyPlanHistory(): History {
 
 export function clearPlanHistoryCache() {
   historyCache.clear();
+  firstSeenCache.clear();
   historyCacheStats.hits = 0;
   historyCacheStats.misses = 0;
 }
@@ -228,7 +254,15 @@ export function parseGitLogRawZ(buffer: unknown): LogCommit[] {
   return commits;
 }
 
-function readRegularBlobs(root: string, uniqueOids: string[], extraConfigArgs: string[], gitOptions: GitOptions, runBufferImpl: typeof runGitBuffer): Map<string, string> | null {
+function readRegularBlobs(
+  root: string,
+  uniqueOids: string[],
+  extraConfigArgs: string[],
+  gitOptions: GitOptions,
+  runBufferImpl: typeof runGitBuffer,
+  maxBlobBytes = MAX_BLOB_BYTES,
+  maxTotalBlobBytes = MAX_TOTAL_BLOB_BYTES,
+): Map<string, string> | null {
   if (uniqueOids.length === 0) return new Map();
   const input = Buffer.from(uniqueOids.join('\n') + '\n', 'utf8');
   const buf = runBufferImpl(root, ['cat-file', '--batch'], input, extraConfigArgs, gitOptions);
@@ -251,7 +285,7 @@ function readRegularBlobs(root: string, uniqueOids: string[], extraConfigArgs: s
     const contentStart = nl + 1;
     const contentEnd = contentStart + size;
     if (contentEnd >= buf.length || buf[contentEnd] !== 0x0a) return null;
-    if (match[2] === 'blob' && size <= MAX_BLOB_BYTES && totalBytes + size <= MAX_TOTAL_BLOB_BYTES) {
+    if (match[2] === 'blob' && size <= maxBlobBytes && totalBytes + size <= maxTotalBlobBytes) {
       totalBytes += size;
       blobs.set(expectedOid, buf.subarray(contentStart, contentEnd).toString('utf8'));
     }
@@ -356,7 +390,7 @@ function slicesOverlapForRename(beforeSlice: PlanSlice, afterSlice: PlanSlice) {
   return false;
 }
 
-function findRenamedSource(addEntry: LogEntry, afterInfo: PlanInfo, deletedInCommit: DeletedPlan[], blobs: Map<string, string>) {
+function findRenamedSource<T extends DeletedPlan>(addEntry: LogEntry, afterInfo: PlanInfo, deletedInCommit: T[], blobs: Map<string, string>): T | null {
   for (const candidate of deletedInCommit) {
     if (candidate.matched) continue;
     if (candidate.entry.oldOid === addEntry.newOid) {
@@ -367,7 +401,7 @@ function findRenamedSource(addEntry: LogEntry, afterInfo: PlanInfo, deletedInCom
 
   const afterSlices = indexSlicesById(afterInfo);
   const afterTitle = extractH1Title(blobs.get(addEntry.newOid));
-  let best: DeletedPlan | null = null;
+  let best: T | null = null;
   let bestScore = -1;
   let bestTitleMatch = false;
 
@@ -712,5 +746,328 @@ export function readPlanHistory(root: unknown, commitOid: unknown, options: Hist
     return history;
   } catch {
     return emptyPlanHistory();
+  }
+}
+
+function storeFirstSeenInCache(key: string, value: PlanFirstSeen) {
+  if (firstSeenCache.has(key)) {
+    firstSeenCache.delete(key);
+  }
+  firstSeenCache.set(key, value);
+  while (firstSeenCache.size > MAX_HISTORY_CACHE) {
+    const oldestKey = firstSeenCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    firstSeenCache.delete(oldestKey);
+  }
+}
+
+function isLimitError(error: unknown, remainingMs: number): boolean {
+  if (remainingMs <= 0) return true;
+  if (!(error instanceof Error)) return false;
+  const code = 'code' in error ? error.code : undefined;
+  return code === 'ETIMEDOUT' || code === 'ENOBUFS' || code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+}
+
+function isRegularAdd(entry: LogEntry): boolean {
+  return entry.status === 'A'
+    && entry.oldMode === ZERO_MODE
+    && REGULAR_BLOB_MODES.has(entry.newMode)
+    && COMMIT_OID.test(entry.newOid)
+    && !ZERO_OID.test(entry.newOid);
+}
+
+function isRegularDelete(entry: LogEntry): boolean {
+  return entry.status === 'D'
+    && entry.newMode === ZERO_MODE
+    && REGULAR_BLOB_MODES.has(entry.oldMode)
+    && COMMIT_OID.test(entry.oldOid)
+    && !ZERO_OID.test(entry.oldOid);
+}
+
+interface FirstSeenDeleted {
+  entry: LogEntry;
+  prevDate: string | null;
+  matched: boolean;
+}
+
+function buildFirstSeenFromCommits(
+  commits: LogCommit[],
+  blobs: Map<string, string>,
+  parseOptions: PlanOptions | undefined,
+): Map<string, string | null> {
+  const firstSeen = new Map<string, string | null>();
+  const parsedCache = new Map<string, PlanInfo | null>();
+
+  const parseBlob = (planName: string, oid: string) => {
+    const cacheKey = `${planName}\0${oid}`;
+    if (parsedCache.has(cacheKey)) return parsedCache.get(cacheKey);
+    const text = blobs.get(oid);
+    if (typeof text !== 'string') return undefined;
+    const [info] = parsePlans([{ name: planName, text }], parseOptions);
+    parsedCache.set(cacheKey, info ?? null);
+    return info ?? null;
+  };
+
+  for (let i = commits.length - 1; i >= 0; i -= 1) {
+    const commit = commits[i];
+    if (!commit) continue;
+
+    const deleteEntries: LogEntry[] = [];
+    const addEntries: LogEntry[] = [];
+    const otherEntries: LogEntry[] = [];
+
+    for (const entry of commit.entries) {
+      if (entry.status === 'D') deleteEntries.push(entry);
+      else if (isRegularAdd(entry)) addEntries.push(entry);
+      else otherEntries.push(entry);
+    }
+
+    const deletedCandidates: FirstSeenDeleted[] = [];
+    for (const entry of deleteEntries) {
+      const prevDate = firstSeen.get(entry.planName) ?? null;
+      firstSeen.delete(entry.planName);
+      if (addEntries.length > 0 && isRegularDelete(entry)) {
+        deletedCandidates.push({ entry, prevDate, matched: false });
+      }
+    }
+
+    // Resolve exact-OID renames first so they need no blob reads.
+    const unmatchedAdds: LogEntry[] = [];
+    for (const addEntry of addEntries) {
+      const exact = deletedCandidates.find(candidate => !candidate.matched && candidate.entry.oldOid === addEntry.newOid);
+      if (exact) {
+        exact.matched = true;
+        firstSeen.set(addEntry.planName, exact.prevDate);
+      } else {
+        unmatchedAdds.push(addEntry);
+      }
+    }
+
+    if (unmatchedAdds.length > 0) {
+      const unmatchedDeletes = deletedCandidates.filter(candidate => !candidate.matched);
+      if (unmatchedDeletes.length === 0) {
+        for (const addEntry of unmatchedAdds) {
+          firstSeen.set(addEntry.planName, commit.timestamp);
+        }
+      } else {
+        const allDeletesReadable = unmatchedDeletes.every(candidate => blobs.has(candidate.entry.oldOid));
+        const renamePool: (DeletedPlan & { prevDate: string | null })[] = allDeletesReadable
+          ? unmatchedDeletes.map(candidate => ({
+            entry: candidate.entry,
+            planRec: null,
+            beforeInfo: parseBlob(candidate.entry.planName, candidate.entry.oldOid) ?? null,
+            matched: false,
+            prevDate: candidate.prevDate,
+          }))
+          : [];
+        const allDeletesParsed = allDeletesReadable && renamePool.every(candidate => candidate.beforeInfo !== null);
+
+        for (const addEntry of unmatchedAdds) {
+          if (!allDeletesParsed || !blobs.has(addEntry.newOid)) {
+            firstSeen.set(addEntry.planName, null);
+            continue;
+          }
+          const afterInfo = parseBlob(addEntry.planName, addEntry.newOid);
+          if (!afterInfo) {
+            firstSeen.set(addEntry.planName, null);
+            continue;
+          }
+          const renamed = findRenamedSource(addEntry, afterInfo, renamePool, blobs);
+          if (renamed) {
+            firstSeen.set(addEntry.planName, renamed.prevDate);
+          } else {
+            firstSeen.set(addEntry.planName, commit.timestamp);
+          }
+        }
+      }
+    }
+
+    for (const entry of otherEntries) {
+      firstSeen.set(entry.planName, null);
+    }
+  }
+
+  return firstSeen;
+}
+
+/**
+ * Derive each plan's first appearance on the default branch from first-parent path history
+ * anchored at `commitOid`, reading blobs only when a commit has a possible non-exact rename.
+ */
+export function readPlanFirstSeen(root: unknown, commitOid: unknown, options: FirstSeenOptions = {}): PlanFirstSeen {
+  if (!isLocalPath(root) || typeof commitOid !== 'string' || !COMMIT_OID.test(commitOid)) {
+    return { status: 'unavailable', plans: new Map() };
+  }
+
+  let canonicalRoot: string;
+  try {
+    canonicalRoot = canonicalPath(root);
+  } catch {
+    return { status: 'unavailable', plans: new Map() };
+  }
+  if (!isLocalPath(canonicalRoot)) {
+    return { status: 'unavailable', plans: new Map() };
+  }
+
+  const { parseOptions, key: fieldsKey } = normalizeDeclaredFields(options.fields);
+  const cacheKey = fieldsKey
+    ? `${canonicalRoot}::${commitOid}::${fieldsKey}`
+    : `${canonicalRoot}::${commitOid}`;
+
+  const useCache = options.bypassCache !== true
+    && options.runGitTextImpl === undefined
+    && options.runGitBufferImpl === undefined
+    && options.maxCommits === undefined
+    && options.maxRenameBlobs === undefined
+    && options.maxBlobBytes === undefined
+    && options.maxTotalBlobBytes === undefined
+    && options.timeoutMs === undefined
+    && options.maxBuffer === undefined;
+
+  const hit = useCache ? firstSeenCache.get(cacheKey) : undefined;
+  if (hit !== undefined) {
+    firstSeenCache.delete(cacheKey);
+    firstSeenCache.set(cacheKey, hit);
+    return hit;
+  }
+
+  const runTextImpl = options.runGitTextImpl ?? runGitText;
+  const runBufferImpl = options.runGitBufferImpl ?? runGitBuffer;
+  const maxCommits = options.maxCommits !== undefined && Number.isInteger(options.maxCommits) && options.maxCommits >= 0
+    ? options.maxCommits : MAX_FIRST_SEEN_COMMITS;
+  const maxRenameBlobs = options.maxRenameBlobs !== undefined && Number.isInteger(options.maxRenameBlobs) && options.maxRenameBlobs >= 0
+    ? options.maxRenameBlobs : MAX_FIRST_SEEN_RENAME_BLOBS;
+  const maxBlobBytes = options.maxBlobBytes !== undefined && Number.isFinite(options.maxBlobBytes) && options.maxBlobBytes >= 0
+    ? options.maxBlobBytes : MAX_BLOB_BYTES;
+  const maxTotalBlobBytes = options.maxTotalBlobBytes !== undefined && Number.isFinite(options.maxTotalBlobBytes) && options.maxTotalBlobBytes >= 0
+    ? options.maxTotalBlobBytes : MAX_TOTAL_BLOB_BYTES;
+  const timeout = options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs : FIRST_SEEN_TIMEOUT_MS;
+  const maxBuffer = options.maxBuffer !== undefined && Number.isFinite(options.maxBuffer) && options.maxBuffer > 0
+    ? options.maxBuffer : FIRST_SEEN_MAX_BUFFER;
+
+  const deadline = performance.now() + timeout;
+  const remainingMs = () => Math.floor(deadline - performance.now());
+  const nextGitOptions = (limitBuffer = true): GitOptions | null => {
+    const left = remainingMs();
+    if (left <= 0) return null;
+    return limitBuffer ? { timeout: left, maxBuffer } : { timeout: left };
+  };
+
+  try {
+    const shallowOptions = nextGitOptions(false);
+    if (!shallowOptions) return { status: 'limit', plans: new Map() };
+    const shallow = runTextImpl(canonicalRoot, ['rev-parse', '--is-shallow-repository'], [], shallowOptions).trim();
+    if (shallow === 'true') {
+      return { status: 'shallow', plans: new Map() };
+    }
+
+    const filterOptions = nextGitOptions(false);
+    if (!filterOptions) return { status: 'limit', plans: new Map() };
+    const filters = options.runGitTextImpl
+      ? { ok: true, args: [] }
+      : resolveDisabledFilterConfigArgs(canonicalRoot, filterOptions);
+    if (!filters.ok) {
+      return { status: 'unavailable', plans: new Map() };
+    }
+
+    const extraConfigArgs = [
+      '-c', 'diff.external=',
+      '-c', 'diff.orderFile=/dev/null',
+      '-c', 'log.showSignature=false',
+      '-c', 'log.showRoot=true',
+      ...filters.args,
+    ];
+
+    const logOptions = nextGitOptions();
+    if (!logOptions) return { status: 'limit', plans: new Map() };
+    const logBuffer = runBufferImpl(
+      canonicalRoot,
+      [
+        'log',
+        '-m',
+        '--first-parent',
+        '--diff-filter=ADT',
+        `--max-count=${String(maxCommits + 1)}`,
+        '--format=%x1e%H%x1f%cI%x1f',
+        '--raw',
+        '-z',
+        '--no-abbrev',
+        '--no-renames',
+        '--no-textconv',
+        '--no-ext-diff',
+        commitOid,
+        '--',
+        ':(glob)docs/plans/*.md',
+      ],
+      undefined,
+      extraConfigArgs,
+      logOptions,
+    );
+
+    const commits = parseGitLogRawZ(logBuffer);
+    if (commits.length > maxCommits) {
+      return { status: 'limit', plans: new Map() };
+    }
+    if (commits.length === 0) {
+      const result: PlanFirstSeen = { status: 'available', plans: new Map() };
+      if (useCache) storeFirstSeenInCache(cacheKey, result);
+      return result;
+    }
+
+    const renameOids: string[] = [];
+    const seenOids = new Set<string>();
+    const addRenameOid = (oid: string) => {
+      if (seenOids.has(oid) || renameOids.length >= maxRenameBlobs) return;
+      seenOids.add(oid);
+      renameOids.push(oid);
+    };
+
+    for (const commit of commits) {
+      const adds = commit.entries.filter(isRegularAdd);
+      const deletes = commit.entries.filter(isRegularDelete);
+      if (adds.length === 0 || deletes.length === 0) continue;
+      const deleteUsed = new Array<boolean>(deletes.length).fill(false);
+      const unmatchedAdds: LogEntry[] = [];
+      for (const addEntry of adds) {
+        const matchIndex = deletes.findIndex((delEntry, index) => !deleteUsed[index] && delEntry.oldOid === addEntry.newOid);
+        if (matchIndex >= 0) deleteUsed[matchIndex] = true;
+        else unmatchedAdds.push(addEntry);
+      }
+      const unmatchedDeletes = deletes.filter((_, index) => !deleteUsed[index]);
+      if (unmatchedAdds.length === 0 || unmatchedDeletes.length === 0) continue;
+      for (const addEntry of unmatchedAdds) addRenameOid(addEntry.newOid);
+      for (const delEntry of unmatchedDeletes) addRenameOid(delEntry.oldOid);
+    }
+
+    let blobs = new Map<string, string>();
+    if (renameOids.length > 0) {
+      const blobOptions = nextGitOptions();
+      if (!blobOptions) return { status: 'limit', plans: new Map() };
+      try {
+        const loadedBlobs = readRegularBlobs(
+          canonicalRoot,
+          renameOids,
+          extraConfigArgs,
+          blobOptions,
+          runBufferImpl,
+          maxBlobBytes,
+          maxTotalBlobBytes,
+        );
+        if (loadedBlobs) blobs = loadedBlobs;
+      } catch (error) {
+        if (isLimitError(error, remainingMs())) return { status: 'limit', plans: new Map() };
+        blobs = new Map();
+      }
+    }
+
+    const result: PlanFirstSeen = {
+      status: 'available',
+      plans: buildFirstSeenFromCommits(commits, blobs, parseOptions),
+    };
+    if (useCache) storeFirstSeenInCache(cacheKey, result);
+    return result;
+  } catch (error) {
+    return { status: isLimitError(error, remainingMs()) ? 'limit' : 'unavailable', plans: new Map() };
   }
 }
