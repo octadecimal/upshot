@@ -198,15 +198,35 @@ actual actions, and correct demonstrated failures rather than accumulating rules
 baseline metrics for a repository without making any network calls:
 
 ```text
-gh pr list --state all --limit 400 --json number,title,body,state,isDraft,headRefName,baseRefName,createdAt,mergedAt,closedAt,additions,deletions,changedFiles > prs.json
+gh pr list --state all --limit 400 --json number,title,body,state,isDraft,headRefName,headRefOid,baseRefName,createdAt,mergedAt,closedAt,additions,deletions,changedFiles > prs.json
 gh run list --limit 1000 --json databaseId,workflowName,event,status,conclusion,headBranch,headSha,createdAt,updatedAt,startedAt,attempt > runs.json
 node app/cli/entry.ts measure <export-dir> [--from <date>] [--to <date>] [--json]
 ```
 
+Both `gh pr list --limit` and `gh run list --limit` are bounded exports: if the
+repository has more pull requests or runs than the limit, older records are
+truncated. To reproduce a historical cutoff such as the Upshot 5.0 baseline
+window, bound the export explicitly (for example,
+`gh run list --created "<=2026-12-23T01:00:00Z" --limit 1000 ...` or paginated
+REST API queries).
+
 An optional `jobs.json` in `<export-dir>` (or `--jobs <file>`) supplies job and
-step details exported with `gh run view <id> --json databaseId,attempt,jobs` or
-`gh api repos/<owner>/<repo>/actions/runs/<id>/jobs`. Pass `--prs <file>` and
-`--runs <file>` instead of `<export-dir>` to point at individual files.
+step details. For full accuracy:
+
+- **Runner queue wait** requires per-job `created_at` and `started_at` from the
+  REST jobs endpoint (`gh api repos/<owner>/<repo>/actions/runs/<id>/jobs`).
+  `gh run view --json jobs` omits job `createdAt`, so runner wait is reported as
+  unavailable when only `gh run view` or `runs.json` is supplied.
+- **Earlier attempts on reruns:** `gh run list` returns only the latest attempt
+  of each run. For any run with `attempt > 1`, export earlier attempts and their
+  jobs from
+  `gh api repos/<owner>/<repo>/actions/runs/<id>/attempts/<n>` and
+  `gh api repos/<owner>/<repo>/actions/runs/<id>/attempts/<n>/jobs`. Missing
+  earlier attempts are counted in `missingData.missingEarlierAttempts`, and
+  jobs from one attempt are never borrowed for another attempt.
+
+Pass `--prs <file>` and `--runs <file>` instead of `<export-dir>` to point at
+individual files.
 
 ### Fixed GitHub metric definitions
 
@@ -214,12 +234,18 @@ These definitions are fixed so later comparisons (such as post-5.0 measurement)
 count the exact same quantities:
 
 - **Date window:** `--from` and `--to` are inclusive bounds (`YYYY-MM-DD` expands
-  to `00:00:00.000Z` for `--from` and `23:59:59.999Z` for `--to`). Output always
-  prints both requested bounds and the observed earliest/latest PR and run dates.
+  to `00:00:00.000Z` for `--from` and `23:59:59.999Z` for `--to`). Runs are
+  windowed by their own timestamp (`startedAt ?? createdAt` for reruns, since
+  GitHub retains original `createdAt` on reruns; `createdAt ?? startedAt` for
+  attempt 1), and merges are windowed by `mergedAt`, independently of when the
+  pull request was opened. Runs are matched against all exported pull requests,
+  merges after `--to` are excluded, and in-window merges use their true
+  preceding green run even when that run finished before `--from`. Output always
+  prints both requested bounds and observed dates.
 - **Bookkeeping share:** Every pull request whose branch name starts with
   `plan-` or `build-` is bookkeeping. Bookkeeping share is
-  `merged bookkeeping PRs / total merged PRs` in the window (or `null` when no
-  PRs merged).
+  `merged bookkeeping PRs / total merged PRs` for pull requests merged within
+  the window (or `null` when no pull requests merged).
 - **Slice matching and unmatched pull requests:** Leading contiguous
   `Slice: <plan>/<id>` lines in the pull request description match one or more
   slices (several lines mark a shared pull request; each named slice gets that
@@ -228,37 +254,58 @@ count the exact same quantities:
   matching `<plan>-<id>` (after stripping an optional single `<prefix>/`) maps
   to `<plan>/<id>`. Any non-bookkeeping pull request matching neither is listed
   under unmatched pull requests.
-- **Full CI runs, draft runs, cancelled runs, and reruns:** Counted across
-  `Validate package` pull-request runs deduplicated by `(databaseId, attempt)`:
+- **Full CI runs, unknown runs, draft runs, other runs, cancelled runs,
+  unfinished runs, and reruns:** Counted across `Validate package` pull-request
+  runs deduplicated by `(databaseId, attempt)`:
   - **Cancelled run:** `conclusion` is `cancelled`; counted separately and
     excluded from full runs and failures.
-  - **Full run:** A non-cancelled run that executed the browser journeys (a
-    journey step or journey job completed with `success`, `failure`, or
-    `timed_out`). When job details are absent from the export, non-cancelled,
-    non-draft `Validate package` pull-request runs are counted as full runs and
-    reported in `missingData.runsWithoutJobs`.
-  - **Draft run:** Counted beside full runs when a run ran draft jobs
+  - **Unfinished run:** `status` is not `completed` or `conclusion` is empty;
+    never counted as full, unknown, draft, or failed.
+  - **Full run (observed):** A completed non-cancelled run with job details in
+    which an actual browser journey test step or journey job completed with
+    `success`, `failure`, or `timed_out`. Both Linux full browser journeys and
+    Windows smoke journeys count as journey test steps; setup, fetch, install,
+    cache, upload, and post steps (such as
+    `Fetch the two dashboard builds for the upgrade and return journeys`) do not.
+  - **Draft run:** Counted beside full runs when a completed run ran draft jobs
     (`draft (...)`) or was marked draft without executing journeys.
+  - **Other run:** A completed non-cancelled, non-draft run with job details
+    that did not execute journeys (for example, a docs-only run or a run that
+    failed in lint or unit tests before reaching journeys). Slices with only
+    `other` runs still count in `slicesWithFailedRun` and active slice totals.
+  - **Unknown run (missing job details):** A completed non-cancelled, non-draft
+    run lacking job details is counted under `unknownFullRuns` and
+    `missingData.runsWithoutJobs`, never asserted as an observed full run (so a
+    post-Slice-3 draft run with missing jobs is not misreported as full).
+    `repository.fullRunEvidence` reports `"observed"`, `"partial"`, or
+    `"missing_jobs"`, and `repository.estimated` reports estimated medians that
+    include `unknownFullRuns` beside the observed figures.
   - **Rerun:** Any run record with `attempt > 1`.
-- **Failed runs by step:** For each failed or timed-out run, every step whose
-  `conclusion` is `failure` or `timed_out` increments its step name (falling
-  back to the failed job name when no step failed; runs lacking job details are
-  counted in `missingData.failedRunsWithoutJobs`).
-- **Validate package duration, time to merge, and changed lines:** Run duration
-  is `updatedAt - startedAt` (falling back to `createdAt`), taking the median
-  over completed full slice runs. A slice's time to merge is
-  `latest mergedAt - earliest createdAt` across its merged pull requests. Changed
-  lines is `additions + deletions` across the slice's pull requests (`null` when
-  line counts are missing).
-- **Longest wait after green:** For each merged pull request,
-  `mergedAt - lastGreenAt`, where `lastGreenAt` is the completion time of the
-  latest successful `Validate package` run on that pull request finishing at or
-  before `mergedAt`. Reported for all merged pull requests and for slice pull
-  requests.
-- **Wait for runners:** Queue time before execution: `job.startedAt - job.createdAt`
-  when job creation timestamps are present, otherwise
-  `earliestJob.startedAt - run.createdAt`, otherwise `run.startedAt - run.createdAt`.
-  Reported as sample count, median, and max in seconds.
+- **Failed runs by step:** For each completed failed or timed-out run, every
+  step whose `conclusion` is `failure` or `timed_out` increments its step name
+  (falling back to the failed job name when no step failed; runs lacking job
+  details are counted in `missingData.failedRunsWithoutJobs`).
+- **Validate package duration, time to merge, and changed lines:** Run
+  completion time prefers the latest `job.completedAt` over mutable
+  `run.updatedAt`. Run duration is `completedAt - startedAt` (falling back to
+  earliest `job.startedAt`, or `run.createdAt` on attempt 1), taking the median
+  over completed observed full slice runs (with `estimated` medians reported
+  separately when job details are missing). A slice's time to merge is
+  `latest mergedAt - earliest createdAt` across its pull requests merged in the
+  window. Changed lines is `additions + deletions` across the slice's pull
+  requests (`null` when line counts are missing).
+- **Longest wait after green:** For each pull request merged in the window,
+  `max(0, mergedAt - lastGreenAt)`, where `lastGreenAt` is the completion time
+  (preferring `job.completedAt`) of the latest successful `Validate package`
+  run on that pull request finishing at or before `mergedAt` (allowing up to 120
+  seconds after `mergedAt` when check metadata settles just after merge on a
+  run that started before `mergedAt` and matches `headRefOid` when present).
+  Reported for all merged pull requests and for slice pull requests.
+- **Wait for runners:** Queue time before execution, computed strictly from
+  explicit per-job `job.startedAt - job.createdAt` (never falling back to
+  `run.startedAt - run.createdAt`, which is 0 on first attempts and measures
+  rerun delay on reruns). Reported as sample count, median, and max in seconds,
+  or unavailable when job creation timestamps are absent.
 
 ### Metrics outside GitHub's records
 

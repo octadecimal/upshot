@@ -74,7 +74,8 @@ const rawPrSchema = z.object({
   state: optionalString,
   isDraft: z.boolean().nullable().optional(),
   headRefName: optionalString,
-  head: z.object({ ref: z.string() }).optional(),
+  headRefOid: optionalString,
+  head: z.object({ ref: z.string(), sha: optionalString }).optional(),
   baseRefName: optionalString,
   createdAt: optionalString,
   created_at: optionalString,
@@ -140,6 +141,7 @@ export interface ExportedPr {
   body: string;
   state: string;
   headRefName: string;
+  headRefOid: string | null;
   createdAt: string | null;
   mergedAt: string | null;
   closedAt: string | null;
@@ -198,6 +200,7 @@ export function parseExportedPrs(data: unknown): ExportedPr[] {
       body: raw.body ?? "",
       state: rawState,
       headRefName: raw.headRefName ?? raw.head?.ref ?? "",
+      headRefOid: raw.headRefOid ?? raw.head?.sha ?? null,
       createdAt: normalizeTimestamp(raw.createdAt ?? raw.created_at),
       mergedAt,
       closedAt: normalizeTimestamp(raw.closedAt ?? raw.closed_at),
@@ -251,10 +254,6 @@ export function parseExportedJobs(data: unknown): JobsByRunKey {
     const existing = map.get(exactKey) ?? [];
     existing.push(job);
     map.set(exactKey, existing);
-    if (attempt !== null) {
-      const baseKey = runJobKey(runId, null);
-      if (!map.has(baseKey)) map.set(baseKey, existing);
-    }
   };
 
   const envelopes = z.array(runJobsEnvelopeSchema).safeParse(data);

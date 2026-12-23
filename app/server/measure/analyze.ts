@@ -18,8 +18,11 @@ export interface SliceMeasure {
   ref: string;
   prs: number[];
   fullRuns: number;
+  unknownFullRuns: number;
   draftRuns: number;
+  otherRuns: number;
   cancelledRuns: number;
+  unfinishedRuns: number;
   reruns: number;
   failedRuns: number;
   failedRunsByStep: Record<string, number>;
@@ -33,6 +36,8 @@ export interface UnmatchedPr {
   branch: string;
   state: string;
 }
+
+export type FullRunEvidence = "observed" | "partial" | "missing_jobs";
 
 export interface MeasureReport {
   dates: {
@@ -50,8 +55,13 @@ export interface MeasureReport {
       bookkeepingAll: number;
       totalAll: number;
     };
+    fullRunEvidence: FullRunEvidence;
     validatePackageMedianMinutes: number | null;
     fullRunsPerSliceMedian: number | null;
+    estimated: {
+      validatePackageMedianMinutes: number | null;
+      fullRunsPerSliceMedian: number | null;
+    };
     slicesWithFailedRun: { failed: number; total: number };
     failedRunsByStep: Record<string, number>;
     longestWaitAfterGreen: WaitAfterGreen | null;
@@ -67,6 +77,8 @@ export interface MeasureReport {
   missingData: {
     runsWithoutJobs: number;
     failedRunsWithoutJobs: number;
+    missingEarlierAttempts: number;
+    runsWithoutRunnerWait: number;
     prsWithoutLineCounts: number;
     runsWithoutTimings: number;
   };
@@ -84,6 +96,10 @@ const SLICE_BRANCH_NAME = /^([a-z0-9][a-z0-9-]*)-(\d+[a-z]?)$/;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const COMPLETED_CONCLUSIONS = new Set(["success", "failure", "timed_out"]);
 const FAILED_CONCLUSIONS = new Set(["failure", "timed_out"]);
+const NON_JOURNEY_STEP_PREFIX = /^(?:fetch|post|set up|setup|install|download|upload|cache|checkout|complete)\b/i;
+const NON_JOURNEY_JOB_PREFIX = /^(?:draft|fetch|setup|changes)\b/i;
+/** Narrow grace window (ms) for GitHub check/job completion timestamps settling just after merge on the merged revision. */
+const GREEN_AFTER_MERGE_TOLERANCE_MS = 120_000;
 
 /** Parses a `--from` or `--to` bound into epoch milliseconds (inclusive). */
 export function parseDateBound(value: string, bound: "from" | "to"): number {
@@ -182,7 +198,12 @@ function inWindow(timestamp: string | null, fromMs: number | null, toMs: number 
   return true;
 }
 
-type RunKind = "full" | "draft" | "cancelled" | "other";
+/** The timestamp used to place a run in a date window (startedAt for reruns since GitHub retains original createdAt). */
+function runEventTimestamp(run: ExportedRun): string | null {
+  return run.attempt > 1 ? (run.startedAt ?? run.createdAt) : (run.createdAt ?? run.startedAt);
+}
+
+type RunKind = "full" | "unknown" | "draft" | "other" | "cancelled" | "unfinished";
 
 interface ClassifiedRun {
   run: ExportedRun;
@@ -193,15 +214,30 @@ interface ClassifiedRun {
   completedAt: string | null;
 }
 
+/**
+ * Resolves jobs for a run without ever borrowing another attempt's jobs.
+ * Untagged jobs (`attempt === null`) are used only for attempt 1 when no attempt-tagged jobs exist.
+ */
 function resolveJobs(run: ExportedRun, jobsByRun: JobsByRunKey): ExportedJob[] | null {
   if (run.jobs !== null) return run.jobs;
   const exact = jobsByRun.get(runJobKey(run.databaseId, run.attempt));
   if (exact !== undefined) return exact;
-  return jobsByRun.get(runJobKey(run.databaseId, null)) ?? null;
+  if (run.attempt === 1) return jobsByRun.get(runJobKey(run.databaseId, null)) ?? null;
+  return null;
 }
 
-function isJourneyName(name: string): boolean {
-  return /journey/i.test(name);
+/** True for an actual browser journey test step, excluding setup/fetch/upload steps that merely mention journeys. */
+export function isJourneyTestStep(name: string): boolean {
+  const trimmed = name.trim();
+  if (NON_JOURNEY_STEP_PREFIX.test(trimmed)) return false;
+  return /\bjourneys?\b/i.test(trimmed);
+}
+
+/** True for a dedicated browser journey job (Slice 2+), excluding draft/fetch/setup/changes jobs. */
+export function isJourneyJob(name: string): boolean {
+  const trimmed = name.trim();
+  if (NON_JOURNEY_JOB_PREFIX.test(trimmed)) return false;
+  return /\bjourneys?\b/i.test(trimmed);
 }
 
 function isDraftJobName(name: string): boolean {
@@ -209,49 +245,63 @@ function isDraftJobName(name: string): boolean {
 }
 
 function classifyRun(run: ExportedRun, jobs: ExportedJob[] | null): ClassifiedRun {
-  const startIso = run.startedAt ?? run.createdAt;
-  const endIso = run.updatedAt;
-  const durationMinutes =
-    startIso !== null && endIso !== null && Date.parse(endIso) >= Date.parse(startIso)
-      ? (Date.parse(endIso) - Date.parse(startIso)) / 60_000
-      : null;
-
-  let completedAt = endIso;
+  // Prefer actual job completion timestamps over mutable `run.updatedAt`.
+  let completedAt: string | null = null;
+  let earliestJobStart: string | null = null;
   if (jobs !== null && jobs.length > 0) {
-    let maxJobMs = completedAt !== null ? Date.parse(completedAt) : Number.NEGATIVE_INFINITY;
+    let maxJobMs = Number.NEGATIVE_INFINITY;
+    let minJobStartMs = Number.POSITIVE_INFINITY;
     for (const job of jobs) {
-      if (job.completedAt === null) continue;
-      const ms = Date.parse(job.completedAt);
-      if (ms > maxJobMs) {
-        maxJobMs = ms;
-        completedAt = job.completedAt;
+      if (job.completedAt !== null) {
+        const ms = Date.parse(job.completedAt);
+        if (ms > maxJobMs) {
+          maxJobMs = ms;
+          completedAt = job.completedAt;
+        }
+      }
+      if (job.startedAt !== null) {
+        const ms = Date.parse(job.startedAt);
+        if (ms < minJobStartMs) {
+          minJobStartMs = ms;
+          earliestJobStart = job.startedAt;
+        }
       }
     }
   }
+  completedAt ??= run.updatedAt;
 
+  const startIso = run.startedAt ?? earliestJobStart ?? (run.attempt === 1 ? run.createdAt : null);
+  const durationMinutes =
+    startIso !== null && completedAt !== null && Date.parse(completedAt) >= Date.parse(startIso)
+      ? (Date.parse(completedAt) - Date.parse(startIso)) / 60_000
+      : null;
+
+  const status = (run.status ?? "").toLowerCase();
   const conclusion = (run.conclusion ?? "").toLowerCase();
+
   if (conclusion === "cancelled") {
     return { run, jobs, kind: "cancelled", failedSteps: [], durationMinutes, completedAt };
   }
+  if ((status !== "" && status !== "completed") || conclusion === "") {
+    return { run, jobs, kind: "unfinished", failedSteps: [], durationMinutes: null, completedAt: null };
+  }
 
   const failedSteps: string[] = [];
-  if (FAILED_CONCLUSIONS.has(conclusion)) {
-    if (jobs !== null && jobs.length > 0) {
-      for (const job of jobs) {
-        const jobFailedSteps = job.steps.filter((step) => FAILED_CONCLUSIONS.has((step.conclusion ?? "").toLowerCase()));
-        if (jobFailedSteps.length > 0) {
-          for (const step of jobFailedSteps) failedSteps.push(step.name);
-        } else if (FAILED_CONCLUSIONS.has((job.conclusion ?? "").toLowerCase())) {
-          failedSteps.push(job.name);
-        }
+  if (FAILED_CONCLUSIONS.has(conclusion) && jobs !== null && jobs.length > 0) {
+    for (const job of jobs) {
+      const jobFailedSteps = job.steps.filter((step) => FAILED_CONCLUSIONS.has((step.conclusion ?? "").toLowerCase()));
+      if (jobFailedSteps.length > 0) {
+        for (const step of jobFailedSteps) failedSteps.push(step.name);
+      } else if (FAILED_CONCLUSIONS.has((job.conclusion ?? "").toLowerCase())) {
+        failedSteps.push(job.name);
       }
     }
   }
 
   if (jobs !== null && jobs.length > 0) {
     const ranJourneys = jobs.some((job) => {
-      if (isJourneyName(job.name) && COMPLETED_CONCLUSIONS.has((job.conclusion ?? "").toLowerCase())) return true;
-      return job.steps.some((step) => isJourneyName(step.name) && COMPLETED_CONCLUSIONS.has((step.conclusion ?? "").toLowerCase()));
+      if (isJourneyJob(job.name) && COMPLETED_CONCLUSIONS.has((job.conclusion ?? "").toLowerCase())) return true;
+      return job.steps.some((step) => isJourneyTestStep(step.name) && COMPLETED_CONCLUSIONS.has((step.conclusion ?? "").toLowerCase()));
     });
     if (ranJourneys) {
       return { run, jobs, kind: "full", failedSteps, durationMinutes, completedAt };
@@ -260,9 +310,8 @@ function classifyRun(run: ExportedRun, jobs: ExportedJob[] | null): ClassifiedRu
     return { run, jobs, kind: isDraft ? "draft" : "other", failedSteps, durationMinutes, completedAt };
   }
 
-  // Without job/step details, a non-cancelled Validate package PR run is treated as a full run
-  // unless explicitly marked draft, and counted in `missingData.runsWithoutJobs`.
-  const kind: RunKind = run.isDraft === true ? "draft" : "full";
+  // Without job/step details, never assert that journeys actually ran.
+  const kind: RunKind = run.isDraft === true ? "draft" : "unknown";
   return { run, jobs: null, kind, failedSteps, durationMinutes, completedAt };
 }
 
@@ -284,13 +333,13 @@ function deduplicateRuns(runs: readonly ExportedRun[]): ExportedRun[] {
 function matchRunToPr(run: ExportedRun, candidates: readonly ExportedPr[]): ExportedPr | null {
   if (candidates.length === 0) return null;
   if (candidates.length === 1) return candidates[0] ?? null;
-  const runTime = run.createdAt ?? run.startedAt;
+  const runTime = runEventTimestamp(run);
   if (runTime === null) return candidates[candidates.length - 1] ?? null;
   const runMs = Date.parse(runTime);
   for (const pr of candidates) {
     const startMs = pr.createdAt !== null ? Date.parse(pr.createdAt) : Number.NEGATIVE_INFINITY;
     const endIso = pr.mergedAt ?? pr.closedAt;
-    const endMs = endIso !== null ? Date.parse(endIso) + 60_000 : Number.POSITIVE_INFINITY;
+    const endMs = endIso !== null ? Date.parse(endIso) + GREEN_AFTER_MERGE_TOLERANCE_MS : Number.POSITIVE_INFINITY;
     if (runMs >= startMs - 60_000 && runMs <= endMs) return pr;
   }
   const prior = candidates.filter((pr) => pr.createdAt !== null && Date.parse(pr.createdAt) <= runMs);
@@ -301,40 +350,61 @@ function increment(counts: Record<string, number>, key: string): void {
   counts[key] = (counts[key] ?? 0) + 1;
 }
 
-function runnerWaitsSeconds(runs: readonly ClassifiedRun[]): number[] {
+/**
+ * Computes runner queue wait strictly from explicit per-job `createdAt` and `startedAt`.
+ * Never falls back to `run.startedAt - run.createdAt` (which is 0 on first attempts and measures rerun delay on reruns).
+ */
+function collectRunnerWaits(runs: readonly ClassifiedRun[]): { waits: number[]; runsWithoutRunnerWait: number } {
   const waits: number[] = [];
-  for (const { run, jobs } of runs) {
-    let usedJobWaits = false;
+  let runsWithoutRunnerWait = 0;
+  for (const { jobs } of runs) {
+    let runHadWait = false;
     if (jobs !== null && jobs.length > 0) {
       for (const job of jobs) {
         if (job.createdAt !== null && job.startedAt !== null) {
           const diff = (Date.parse(job.startedAt) - Date.parse(job.createdAt)) / 1000;
           if (diff >= 0) {
             waits.push(diff);
-            usedJobWaits = true;
-          }
-        }
-      }
-      if (!usedJobWaits && run.createdAt !== null) {
-        const starts = jobs
-          .map((job) => (job.startedAt !== null ? Date.parse(job.startedAt) : Number.POSITIVE_INFINITY))
-          .filter((ms) => Number.isFinite(ms));
-        const earliest = starts.length > 0 ? Math.min(...starts) : null;
-        if (earliest !== null) {
-          const diff = (earliest - Date.parse(run.createdAt)) / 1000;
-          if (diff >= 0) {
-            waits.push(diff);
-            usedJobWaits = true;
+            runHadWait = true;
           }
         }
       }
     }
-    if (!usedJobWaits && run.createdAt !== null && run.startedAt !== null) {
-      const diff = (Date.parse(run.startedAt) - Date.parse(run.createdAt)) / 1000;
-      if (diff >= 0) waits.push(diff);
+    if (!runHadWait) runsWithoutRunnerWait += 1;
+  }
+  return { waits, runsWithoutRunnerWait };
+}
+
+function countMissingEarlierAttempts(runs: readonly ExportedRun[]): number {
+  const attemptsByRunId = new Map<number, Set<number>>();
+  for (const run of runs) {
+    const set = attemptsByRunId.get(run.databaseId) ?? new Set<number>();
+    set.add(run.attempt);
+    attemptsByRunId.set(run.databaseId, set);
+  }
+  let missing = 0;
+  for (const attempts of attemptsByRunId.values()) {
+    const maxAttempt = Math.max(...attempts);
+    for (let a = 1; a < maxAttempt; a += 1) {
+      if (!attempts.has(a)) missing += 1;
     }
   }
-  return waits;
+  return missing;
+}
+
+/** True when a green run is valid preceding (or narrowly settling) evidence for a merged PR. */
+function isPrecedingGreenForMerge(item: ClassifiedRun, pr: ExportedPr, mergedMs: number): boolean {
+  if ((item.run.conclusion ?? "").toLowerCase() !== "success") return false;
+  if (item.completedAt === null) return false;
+  const completedMs = Date.parse(item.completedAt);
+  if (completedMs <= mergedMs) return true;
+
+  // Narrow tolerance when check/job metadata settles just after merge on the same revision.
+  if (completedMs > mergedMs + GREEN_AFTER_MERGE_TOLERANCE_MS) return false;
+  const startIso = item.run.startedAt ?? item.run.createdAt;
+  if (startIso === null || Date.parse(startIso) > mergedMs) return false;
+  if (pr.headRefOid !== null && item.run.headSha !== null && pr.headRefOid !== item.run.headSha) return false;
+  return true;
 }
 
 /** Computes the repeatable baseline report purely from exported GitHub JSON records. */
@@ -349,54 +419,84 @@ export function measureBaseline(
   const fromMs = fromStr !== null ? parseDateBound(fromStr, "from") : null;
   const toMs = toStr !== null ? parseDateBound(toStr, "to") : null;
 
-  const prs = allPrs.filter((pr) => inWindow(pr.createdAt ?? pr.mergedAt, fromMs, toMs));
-  const dedupedRuns = deduplicateRuns(allRuns).filter((run) => inWindow(run.createdAt ?? run.startedAt, fromMs, toMs));
+  const dedupedAllRuns = deduplicateRuns(allRuns);
+  const classifiedAllRuns = dedupedAllRuns.map((run) => classifyRun(run, resolveJobs(run, jobsByRun)));
+  const allVpPrRuns = classifiedAllRuns.filter((item) => isValidatePackagePrRun(item.run));
 
-  const classifiedAllRuns = dedupedRuns.map((run) => classifyRun(run, resolveJobs(run, jobsByRun)));
-  const vpPrRuns = classifiedAllRuns.filter((item) => isValidatePackagePrRun(item.run));
+  // Window runs by their own execution/creation date, independently of PR creation.
+  const windowRuns = classifiedAllRuns.filter((item) => inWindow(runEventTimestamp(item.run), fromMs, toMs));
+  const windowVpPrRuns = windowRuns.filter((item) => isValidatePackagePrRun(item.run));
 
-  const prsByBranch = new Map<string, ExportedPr[]>();
-  for (const pr of prs) {
+  // Index ALL PRs by branch so runs and merges in-window still match PRs opened before `--from`.
+  const allPrsByBranch = new Map<string, ExportedPr[]>();
+  const slicesByPr = new Map<number, string[]>();
+  for (const pr of allPrs) {
+    const bookkeeping = isBookkeepingBranch(pr.headRefName);
+    slicesByPr.set(pr.number, bookkeeping ? [] : matchPrSlices(pr));
     if (pr.headRefName === "") continue;
-    const list = prsByBranch.get(pr.headRefName) ?? [];
+    const list = allPrsByBranch.get(pr.headRefName) ?? [];
     list.push(pr);
-    prsByBranch.set(pr.headRefName, list);
+    allPrsByBranch.set(pr.headRefName, list);
   }
-  for (const list of prsByBranch.values()) {
+  for (const list of allPrsByBranch.values()) {
     list.sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || a.number - b.number);
   }
 
-  const runsByPr = new Map<number, ClassifiedRun[]>();
-  for (const item of vpPrRuns) {
-    const matched = matchRunToPr(item.run, prsByBranch.get(item.run.headBranch) ?? []);
+  // Map ALL Validate package PR runs to PRs (used for pre-window green lookup on in-window merges).
+  const allRunsByPr = new Map<number, ClassifiedRun[]>();
+  for (const item of allVpPrRuns) {
+    const matched = matchRunToPr(item.run, allPrsByBranch.get(item.run.headBranch) ?? []);
     if (matched === null) continue;
-    const list = runsByPr.get(matched.number) ?? [];
+    const list = allRunsByPr.get(matched.number) ?? [];
     list.push(item);
-    runsByPr.set(matched.number, list);
+    allRunsByPr.set(matched.number, list);
   }
 
+  // Map IN-WINDOW Validate package PR runs to PRs.
+  const windowRunsByPr = new Map<number, ClassifiedRun[]>();
+  const prsWithWindowRuns = new Set<number>();
+  for (const item of windowVpPrRuns) {
+    const matched = matchRunToPr(item.run, allPrsByBranch.get(item.run.headBranch) ?? []);
+    if (matched === null) continue;
+    prsWithWindowRuns.add(matched.number);
+    const list = windowRunsByPr.get(matched.number) ?? [];
+    list.push(item);
+    windowRunsByPr.set(matched.number, list);
+  }
+
+  // Window PRs: merges by `mergedAt`, PR inventory by `createdAt` or `mergedAt` in window.
   let bookkeepingMerged = 0;
   let totalMerged = 0;
   let bookkeepingAll = 0;
+  let totalAll = 0;
   let prsWithoutLineCounts = 0;
   const unmatchedPrs: UnmatchedPr[] = [];
   const prsBySlice = new Map<string, ExportedPr[]>();
-  const slicesByPr = new Map<number, string[]>();
+  const windowPrTimestamps: (string | null)[] = [];
 
-  for (const pr of prs) {
-    if (pr.additions === null || pr.deletions === null) prsWithoutLineCounts += 1;
-    const merged = pr.state === "MERGED" || pr.mergedAt !== null;
-    if (merged) totalMerged += 1;
+  for (const pr of allPrs) {
+    const createdInWindow = inWindow(pr.createdAt, fromMs, toMs);
+    const mergedInWindow = pr.mergedAt !== null && inWindow(pr.mergedAt, fromMs, toMs);
+    const hasWindowRuns = prsWithWindowRuns.has(pr.number);
+    const activeInWindow = createdInWindow || mergedInWindow || hasWindowRuns;
+    if (!activeInWindow) continue;
+
+    if (createdInWindow) windowPrTimestamps.push(pr.createdAt);
+    if (mergedInWindow) windowPrTimestamps.push(pr.mergedAt);
 
     const bookkeeping = isBookkeepingBranch(pr.headRefName);
-    if (bookkeeping) {
-      bookkeepingAll += 1;
-      if (merged) bookkeepingMerged += 1;
+    if (createdInWindow || mergedInWindow) {
+      totalAll += 1;
+      if (pr.additions === null || pr.deletions === null) prsWithoutLineCounts += 1;
+      if (bookkeeping) bookkeepingAll += 1;
+    }
+    if (mergedInWindow) {
+      totalMerged += 1;
+      if (bookkeeping) bookkeepingMerged += 1;
     }
 
-    const matchedSlices = bookkeeping ? [] : matchPrSlices(pr);
-    slicesByPr.set(pr.number, matchedSlices);
-    if (!bookkeeping && matchedSlices.length === 0) {
+    const matchedSlices = slicesByPr.get(pr.number) ?? [];
+    if (!bookkeeping && matchedSlices.length === 0 && (createdInWindow || mergedInWindow)) {
       unmatchedPrs.push({ number: pr.number, title: pr.title, branch: pr.headRefName, state: pr.state });
       continue;
     }
@@ -407,56 +507,70 @@ export function measureBaseline(
     }
   }
 
-  // Missing data counts across Validate package PR runs
+  // Missing data counts across in-window Validate package PR runs
   let runsWithoutJobs = 0;
   let failedRunsWithoutJobs = 0;
   let runsWithoutTimings = 0;
-  for (const item of vpPrRuns) {
+  for (const item of windowVpPrRuns) {
     if (item.jobs === null) {
       runsWithoutJobs += 1;
       if (FAILED_CONCLUSIONS.has((item.run.conclusion ?? "").toLowerCase())) failedRunsWithoutJobs += 1;
     }
-    if (item.durationMinutes === null) runsWithoutTimings += 1;
+    if (item.kind !== "unfinished" && item.durationMinutes === null) runsWithoutTimings += 1;
   }
+  const missingEarlierAttempts = countMissingEarlierAttempts(windowVpPrRuns.map((item) => item.run));
+  const { waits: runnerWaits, runsWithoutRunnerWait } = collectRunnerWaits(windowVpPrRuns);
 
   // Per-slice metrics
   const sliceEntries: SliceMeasure[] = [];
   const uniqueSliceRunKeys = new Set<string>();
-  const sliceFullDurations: number[] = [];
+  const observedFullDurations: number[] = [];
+  const estimatedFullDurations: number[] = [];
   const repoFailedSteps: Record<string, number> = {};
 
   for (const [ref, slicePrs] of [...prsBySlice.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const sortedPrs = [...slicePrs].sort((a, b) => a.number - b.number);
     const seenRunKeys = new Set<string>();
     let fullRuns = 0;
+    let unknownFullRuns = 0;
     let draftRuns = 0;
+    let otherRuns = 0;
     let cancelledRuns = 0;
+    let unfinishedRuns = 0;
     let reruns = 0;
     let failedRuns = 0;
     const failedRunsByStep: Record<string, number> = {};
 
     for (const pr of sortedPrs) {
-      for (const item of runsByPr.get(pr.number) ?? []) {
+      for (const item of windowRunsByPr.get(pr.number) ?? []) {
         const key = runJobKey(item.run.databaseId, item.run.attempt);
         if (seenRunKeys.has(key)) continue;
         seenRunKeys.add(key);
 
         if (item.run.attempt > 1) reruns += 1;
         if (item.kind === "full") fullRuns += 1;
+        else if (item.kind === "unknown") unknownFullRuns += 1;
         else if (item.kind === "draft") draftRuns += 1;
+        else if (item.kind === "other") otherRuns += 1;
         else if (item.kind === "cancelled") cancelledRuns += 1;
+        else unfinishedRuns += 1;
 
-        const isFailed = FAILED_CONCLUSIONS.has((item.run.conclusion ?? "").toLowerCase());
+        const isFailed = item.kind !== "unfinished" && FAILED_CONCLUSIONS.has((item.run.conclusion ?? "").toLowerCase());
         if (isFailed) {
           failedRuns += 1;
           for (const step of item.failedSteps) increment(failedRunsByStep, step);
         }
 
-        // Repository-wide slice aggregates deduplicate shared-PR runs by run key
         if (!uniqueSliceRunKeys.has(key)) {
           uniqueSliceRunKeys.add(key);
-          if (item.kind === "full" && COMPLETED_CONCLUSIONS.has((item.run.conclusion ?? "").toLowerCase()) && item.durationMinutes !== null) {
-            sliceFullDurations.push(item.durationMinutes);
+          const completed = COMPLETED_CONCLUSIONS.has((item.run.conclusion ?? "").toLowerCase());
+          if (completed && item.durationMinutes !== null) {
+            if (item.kind === "full") {
+              observedFullDurations.push(item.durationMinutes);
+              estimatedFullDurations.push(item.durationMinutes);
+            } else if (item.kind === "unknown") {
+              estimatedFullDurations.push(item.durationMinutes);
+            }
           }
           if (isFailed) {
             for (const step of item.failedSteps) increment(repoFailedSteps, step);
@@ -465,7 +579,10 @@ export function measureBaseline(
       }
     }
 
-    const mergedPrs = sortedPrs.filter((pr) => pr.createdAt !== null && pr.mergedAt !== null);
+    // Only count merges within the requested window (`mergedAt <= toMs` and `>= fromMs` when bounded).
+    const mergedPrs = sortedPrs.filter(
+      (pr) => pr.createdAt !== null && pr.mergedAt !== null && inWindow(pr.mergedAt, fromMs, toMs),
+    );
     let timeToMergeMinutes: number | null = null;
     if (mergedPrs.length > 0) {
       const starts = mergedPrs.map((pr) => Date.parse(pr.createdAt ?? ""));
@@ -484,8 +601,11 @@ export function measureBaseline(
       ref,
       prs: sortedPrs.map((pr) => pr.number),
       fullRuns,
+      unknownFullRuns,
       draftRuns,
+      otherRuns,
       cancelledRuns,
+      unfinishedRuns,
       reruns,
       failedRuns,
       failedRunsByStep,
@@ -494,30 +614,32 @@ export function measureBaseline(
     });
   }
 
-  const slicesWithRuns = sliceEntries.filter((s) => s.fullRuns + s.draftRuns + s.cancelledRuns > 0);
-  const fullRunsPerSliceMedian = median(slicesWithRuns.map((s) => s.fullRuns));
+  // Count EVERY slice with any associated run (including `other`, `unknown`, `draft`, `cancelled`, `unfinished`).
+  const slicesWithRuns = sliceEntries.filter(
+    (s) => s.fullRuns + s.unknownFullRuns + s.draftRuns + s.otherRuns + s.cancelledRuns + s.unfinishedRuns > 0,
+  );
   const slicesWithFailedRun = {
     failed: slicesWithRuns.filter((s) => s.failedRuns > 0).length,
     total: slicesWithRuns.length,
   };
 
-  // Longest wait after green (all merged PRs and slice merged PRs)
+  const fullRunEvidence: FullRunEvidence =
+    runsWithoutJobs === 0 ? "observed" : runsWithoutJobs === windowVpPrRuns.length ? "missing_jobs" : "partial";
+  const observedFullRunsMedian = fullRunEvidence === "missing_jobs" ? null : median(slicesWithRuns.map((s) => s.fullRuns));
+  const estimatedFullRunsMedian = median(slicesWithRuns.map((s) => s.fullRuns + s.unknownFullRuns));
+
+  // Longest wait after green: evaluate merges in-window using ALL preceding green runs (even before `--from`).
   let longestWaitAfterGreen: WaitAfterGreen | null = null;
   let longestSliceWaitAfterGreen: WaitAfterGreen | null = null;
-  for (const pr of prs) {
-    if (pr.mergedAt === null) continue;
+  for (const pr of allPrs) {
+    if (pr.mergedAt === null || !inWindow(pr.mergedAt, fromMs, toMs)) continue;
     const mergedMs = Date.parse(pr.mergedAt);
-    const greenRuns = (runsByPr.get(pr.number) ?? []).filter(
-      (item) =>
-        (item.run.conclusion ?? "").toLowerCase() === "success" &&
-        item.completedAt !== null &&
-        Date.parse(item.completedAt) <= mergedMs,
-    );
+    const greenRuns = (allRunsByPr.get(pr.number) ?? []).filter((item) => isPrecedingGreenForMerge(item, pr, mergedMs));
     if (greenRuns.length === 0) continue;
     greenRuns.sort((a, b) => Date.parse(a.completedAt ?? "") - Date.parse(b.completedAt ?? ""));
     const lastGreen = greenRuns[greenRuns.length - 1];
     if (lastGreen?.completedAt === null || lastGreen === undefined) continue;
-    const waitMinutes = (mergedMs - Date.parse(lastGreen.completedAt)) / 60_000;
+    const waitMinutes = Math.max(0, (mergedMs - Date.parse(lastGreen.completedAt)) / 60_000);
     const candidate: WaitAfterGreen = {
       pr: pr.number,
       branch: pr.headRefName,
@@ -534,15 +656,14 @@ export function measureBaseline(
     }
   }
 
-  const waits = runnerWaitsSeconds(vpPrRuns);
   unmatchedPrs.sort((a, b) => a.number - b.number);
 
   return {
     dates: {
       requested: { from: fromStr, to: toStr },
       observed: {
-        prs: observedRange(prs.map((pr) => pr.createdAt ?? pr.mergedAt)),
-        runs: observedRange(dedupedRuns.map((run) => run.createdAt ?? run.startedAt)),
+        prs: observedRange(windowPrTimestamps),
+        runs: observedRange(windowRuns.map((item) => runEventTimestamp(item.run))),
       },
     },
     repository: {
@@ -551,18 +672,23 @@ export function measureBaseline(
         totalMerged,
         share: totalMerged > 0 ? bookkeepingMerged / totalMerged : null,
         bookkeepingAll,
-        totalAll: prs.length,
+        totalAll,
       },
-      validatePackageMedianMinutes: median(sliceFullDurations),
-      fullRunsPerSliceMedian,
+      fullRunEvidence,
+      validatePackageMedianMinutes: fullRunEvidence === "missing_jobs" ? null : median(observedFullDurations),
+      fullRunsPerSliceMedian: observedFullRunsMedian,
+      estimated: {
+        validatePackageMedianMinutes: median(estimatedFullDurations),
+        fullRunsPerSliceMedian: estimatedFullRunsMedian,
+      },
       slicesWithFailedRun,
       failedRunsByStep: repoFailedSteps,
       longestWaitAfterGreen,
       longestSliceWaitAfterGreen,
       runnerWait: {
-        sampleCount: waits.length,
-        medianSeconds: median(waits),
-        maxSeconds: waits.length > 0 ? Math.max(...waits) : null,
+        sampleCount: runnerWaits.length,
+        medianSeconds: median(runnerWaits),
+        maxSeconds: runnerWaits.length > 0 ? Math.max(...runnerWaits) : null,
       },
     },
     slices: sliceEntries,
@@ -570,6 +696,8 @@ export function measureBaseline(
     missingData: {
       runsWithoutJobs,
       failedRunsWithoutJobs,
+      missingEarlierAttempts,
+      runsWithoutRunnerWait,
       prsWithoutLineCounts,
       runsWithoutTimings,
     },
