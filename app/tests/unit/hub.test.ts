@@ -250,6 +250,176 @@ test("Hub handles repositories without a remote, without a verified default bran
   }
 });
 
+test("Hub default-branch resolution is independent of checked-out branch with absent, dangling, or competing remote refs", () => {
+  clearPlanHistoryCache();
+  const t1 = "2026-12-01T10:00:00.000Z";
+  const t2 = "2026-12-02T10:00:00.000Z";
+  const t3 = "2026-12-03T10:00:00.000Z";
+  const t4 = "2026-12-04T10:00:00.000Z";
+
+  // 1. Remote has origin/main, but NO origin/HEAD -> unavailable across main, feature, and detached checkouts.
+  // Existing Dashboard loadProjectPlans keeps its unchanged behavior on main.
+  const absentHead = initRepo("main");
+  writeFiles(absentHead, {
+    "docs/plans.md": indexFor("alpha.md"),
+    "docs/plans/alpha.md": planDoc("Alpha Main", "active"),
+  });
+  const absentOid = commitAt(absentHead, "initial main", t1);
+  git(absentHead, ["remote", "add", "origin", "../unused-origin"]);
+  git(absentHead, ["update-ref", "refs/remotes/origin/main", absentOid]);
+  git(absentHead, ["branch", "--set-upstream-to=origin/main"]);
+
+  assert.deepEqual(buildHubSection({ id: ID, name: "AbsentHead", root: absentHead }), {
+    id: ID,
+    name: "AbsentHead",
+    status: "unavailable",
+    reason: "no-default-branch",
+  });
+  const dashboardAbsent = loadProjectPlans(absentHead);
+  assert.equal(dashboardAbsent.historyAnchor?.source, "origin/main");
+  assert.equal(dashboardAbsent.historyAnchor.commitOid, absentOid);
+
+  git(absentHead, ["switch", "-q", "-c", "feat/check"]);
+  assert.deepEqual(buildHubSection({ id: ID, name: "AbsentHead", root: absentHead }), {
+    id: ID,
+    name: "AbsentHead",
+    status: "unavailable",
+    reason: "no-default-branch",
+  });
+
+  git(absentHead, ["checkout", "-q", "--detach", absentOid]);
+  assert.deepEqual(buildHubSection({ id: ID, name: "AbsentHead", root: absentHead }), {
+    id: ID,
+    name: "AbsentHead",
+    status: "unavailable",
+    reason: "no-default-branch",
+  });
+
+  // Dangling or non-origin origin/HEAD -> also unavailable.
+  git(absentHead, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/deleted"]);
+  assert.deepEqual(loadVerifiedHubPlans(absentHead), { status: "unavailable", reason: "no-default-branch" });
+  git(absentHead, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/main"]);
+  assert.deepEqual(loadVerifiedHubPlans(absentHead), { status: "unavailable", reason: "no-default-branch" });
+
+  // 2. Competing/stale remote refs: origin/HEAD points at origin/master while origin/main exists
+  // and local main tracks origin/main. Hub selects origin/master identically across main (aligned,
+  // behind, diverged), feature branch, and detached HEAD, while Dashboard keeps its existing resolver.
+  const competing = initRepo("master");
+  writeFiles(competing, {
+    "docs/plans.md": indexFor("master-plan.md"),
+    "docs/plans/master-plan.md": planDoc("Master Default Plan", "active"),
+  });
+  const cMaster = commitAt(competing, "master plan", t1);
+
+  git(competing, ["switch", "-q", "-c", "main"]);
+  writeFiles(competing, {
+    "docs/plans.md": indexFor("main-plan.md"),
+    "docs/plans/main-plan.md": planDoc("Main Plan v1", "active"),
+  });
+  rmSync(join(competing, "docs", "plans", "master-plan.md"));
+  const cMain1 = commitAt(competing, "main plan v1", t2);
+
+  writeFiles(competing, {
+    "docs/plans/main-plan.md": planDoc("Main Plan v2", "active"),
+  });
+  const cMain2 = commitAt(competing, "main plan v2", t3);
+
+  git(competing, ["remote", "add", "origin", "../unused-origin"]);
+  git(competing, ["update-ref", "refs/remotes/origin/master", cMaster]);
+  git(competing, ["update-ref", "refs/remotes/origin/main", cMain2]);
+  git(competing, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);
+  git(competing, ["branch", "--set-upstream-to=origin/main"]);
+
+  const expectOriginMaster = (label: string) => {
+    const hub = buildHubSection({ id: ID, name: "Competing", root: competing });
+    assert.equal(hub.status, "available", label);
+    assert.equal(hub.branch, "origin/master", label);
+    assert.equal(hub.commit, cMaster, label);
+    assert.deepEqual(hub.plans.map((p) => p.title), ["Master Default Plan"], label);
+  };
+
+  // main aligned with origin/main
+  expectOriginMaster("main aligned with origin/main");
+  assert.equal(loadProjectPlans(competing).historyAnchor?.source, "origin/main");
+
+  // main behind origin/main
+  git(competing, ["reset", "--hard", "-q", cMain1]);
+  expectOriginMaster("main behind origin/main");
+  const dashboardBehind = loadProjectPlans(competing);
+  assert.equal(dashboardBehind.sources.plansRef, "origin/main");
+  assert.equal(dashboardBehind.sources.plansCheckoutBehind, 1);
+
+  // main diverged from origin/main
+  writeFiles(competing, {
+    "docs/plans/main-plan.md": planDoc("Main Diverged Local", "superseded"),
+  });
+  commitAt(competing, "diverge main locally", t4);
+  expectOriginMaster("main diverged from origin/main");
+
+  // feature branch
+  git(competing, ["switch", "-q", "-c", "feat/other"]);
+  expectOriginMaster("feature branch");
+
+  // detached HEAD at cMain2
+  git(competing, ["checkout", "-q", "--detach", cMain2]);
+  expectOriginMaster("detached HEAD");
+});
+
+test("Hub distinguishes tracked plan markdown without an index (unreadable) from a commit with no plan data (available empty)", () => {
+  clearPlanHistoryCache();
+  const t1 = "2026-12-01T10:00:00.000Z";
+  const t2 = "2026-12-02T10:00:00.000Z";
+
+  // 1. Tracked docs/plans/*.md without docs/plans.md -> unavailable (unreadable).
+  const missingIndex = initRepo("main");
+  writeFiles(missingIndex, {
+    "docs/plans/orphan.md": planDoc("Orphan Plan", "active"),
+  });
+  const c1 = commitAt(missingIndex, "plan without index", t1);
+  assert.deepEqual(loadVerifiedHubPlans(missingIndex), { status: "unavailable", reason: "unreadable" });
+  assert.deepEqual(buildHubSection({ id: ID, name: "MissingIndex", root: missingIndex }), {
+    id: ID,
+    name: "MissingIndex",
+    status: "unavailable",
+    reason: "unreadable",
+  });
+
+  // Same behavior with verified remote origin/HEAD, while existing Dashboard loadProjectPlans on a
+  // cleanly behind checkout keeps its unchanged null-loaded remote fallback.
+  writeFiles(missingIndex, { "docs/plans/second.md": planDoc("Second Orphan", "proposed") });
+  const c2 = commitAt(missingIndex, "second plan without index", t2);
+  withOrigin(missingIndex, "main", c2);
+  git(missingIndex, ["reset", "--hard", "-q", c1]);
+  assert.deepEqual(buildHubSection({ id: ID, name: "MissingIndex", root: missingIndex }), {
+    id: ID,
+    name: "MissingIndex",
+    status: "unavailable",
+    reason: "unreadable",
+  });
+  const dashboardMissingIndex = loadProjectPlans(missingIndex);
+  assert.equal(dashboardMissingIndex.loaded, null);
+  assert.equal(dashboardMissingIndex.sources.plansRef, "origin/main");
+  assert.equal(dashboardMissingIndex.sources.plansCheckoutBehind, 1);
+
+  // 2. Commit with docs/ and non-plan assets under docs/plans/ (no docs/plans.md and no top-level
+  // docs/plans/*.md) -> available empty with noPlans: true.
+  const noPlans = initRepo("main");
+  writeFiles(noPlans, {
+    "README.md": "# No plans\n",
+    "docs/guide.md": "# Guide\n",
+    "docs/plans/mockups/v1.html": "<p>mockup</p>\n",
+  });
+  const emptyOid = commitAt(noPlans, "docs without plans", t1);
+  withOrigin(noPlans, "main", emptyOid);
+  const emptyHub = buildHubSection({ id: ID, name: "NoPlans", root: noPlans });
+  assert.equal(emptyHub.status, "available");
+  assert.equal(emptyHub.branch, "origin/main");
+  assert.equal(emptyHub.commit, emptyOid);
+  assert.equal(emptyHub.noPlans, true);
+  assert.deepEqual(emptyHub.plans, []);
+  assert.deepEqual(emptyHub.slices, []);
+});
+
 test("parser and Hub count slices left out across every malformed shape", () => {
   const text = [
     "# Broken Slices",

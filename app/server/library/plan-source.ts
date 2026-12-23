@@ -39,7 +39,7 @@ export type VerifiedHubPlans =
   | { status: 'empty'; branch: string; commitOid: string }
   | { status: 'unavailable'; reason: 'no-default-branch' | 'unreadable' };
 
-type RemotePlans = { status: 'error' | 'missing' | 'refused' } | { status: 'ok'; loaded: LoadedPlans };
+type RemotePlans = { status: 'error' | 'missing' | 'missing-index' | 'refused' } | { status: 'ok'; loaded: LoadedPlans };
 
 function isValidRemoteRef(ref: unknown): ref is string {
   if (typeof ref !== 'string' || !ref.startsWith('refs/remotes/')) return false;
@@ -360,7 +360,10 @@ function readRemoteRefPlans(root: string, commitOid: string, allowEmpty = false,
     } catch {
       return { status: 'error' };
     }
-    if (!indexEntry || (!hasPlansDir && !allowEmpty)) {
+    if (!indexEntry) {
+      return planEntries.length > 0 ? { status: 'missing-index' } : { status: 'missing' };
+    }
+    if (!hasPlansDir && !allowEmpty) {
       return { status: 'missing' };
     }
   }
@@ -507,7 +510,7 @@ export function loadProjectPlans(root: unknown, { gitRoot }: { gitRoot?: ReturnT
     if (remote.status === 'refused') {
       return { loaded: null, sources: {}, historyAnchor: null };
     }
-    if (remote.status === 'ok' || (remote.status === 'missing' && !isDiverged)) {
+    if (remote.status === 'ok' || ((remote.status === 'missing' || remote.status === 'missing-index') && !isDiverged)) {
       return {
         loaded: remote.status === 'ok' ? remote.loaded : null,
         sources: { plansRef: resolved.shortRef, plansCheckoutBehind: behind },
@@ -557,19 +560,13 @@ export function loadVerifiedHubPlans(
   let commitOid: string | null = null;
 
   if (hasRemote) {
-    if (verifiedRoot.headOid !== null) {
-      const resolved = resolveDefaultRef(root, verifiedRoot.headOid, options);
-      if (resolved) {
-        branch = resolved.shortRef;
-        commitOid = resolved.defaultOid;
-      }
-    } else {
-      const originHeadRaw = readOptionalGitLine(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], options);
-      const originHeadOid = resolveRemoteCommit(root, originHeadRaw, options);
-      if (originHeadOid) {
-        branch = shortRemoteRef(originHeadRaw);
-        commitOid = originHeadOid;
-      }
+    const originHeadRaw = readOptionalGitLine(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], options);
+    const originHeadOid = originHeadRaw.startsWith('refs/remotes/origin/') && originHeadRaw !== 'refs/remotes/origin/HEAD'
+      ? resolveRemoteCommit(root, originHeadRaw, options)
+      : null;
+    if (originHeadOid) {
+      branch = shortRemoteRef(originHeadRaw);
+      commitOid = originHeadOid;
     }
   } else {
     const mainOid = resolveCommit(root, 'refs/heads/main', options);
