@@ -64,6 +64,9 @@ here. File sizes and counts of plans are from Dec 22.
 7. The hub's design is not settled: "I feel like we're still in brainstorming mode." (user,
    Dec 22, 2026)
 
+8. “Replan Slice 4 around an exact-SHA merge after CI” (user, Dec 23, 2026).
+   This replaces the native auto-merge proposal in #375.
+
 ## Proposed design
 
 Everything from here to the slices is proposed, not decided. This plan does not release 5.0,
@@ -145,16 +148,16 @@ the pull request that removes the gates.
 
 A 5.0 build runs under the installed 4.5 guidance. CI changes help as soon as they merge.
 Guidance and commands take effect with the 5.0 release, which also rebuilds `dist/`; until
-then, new commands run from source. The proposed order is three builds, and the owner can
-name the first when merging: **Slices 1 to 4** for CI; **Slices 5, 8, 10 and 12 to 20** for
-the plan map, state from Git and a thinner coordinator; then **Slices 21 to 29**. The hub's
+then, new commands run from source. Slices 1 to 3 delivered the CI changes. Slice 4 can
+follow separately. The next proposed group is **Slices 5, 8, 10 and 12 to 20** for the
+plan map, state from Git and a thinner coordinator. **Slices 21 to 29** follow. The hub's
 Slices 6, 7, 9, 11 and 31 wait for its design, and Slices 30, 32 and 33 for their own gates.
 The table goes by dependencies alone; shared files set the merge order.
 
 | Can start | Slices |
 | --- | --- |
 | At once, together | 1, 2, 5, 12, 16, 17, 18, 19, 21, 24, 27, 29 |
-| After one round | 3 and 4 (after 2), 8 and 10 (5, 12), 13 and 15 (12), 20 (16, 17, 19), 22 (16), 25 (24) |
+| After one round | 4 (after 2), 8 and 10 (5, 12), 13 and 15 (12), 20 (16, 17, 19), 22 (16), 25 (24) |
 | Later | 14 (12, 13), 23 (18, 22), 26 (19, 25), 28 (15, 22) |
 | Gated, the hub | 6, 7 (6), 9 (7, 8, 15, 16), 11 (9, 10), 31 (11) |
 | Gated, other | 30, 32 (2), 33 (1) |
@@ -162,7 +165,7 @@ The table goes by dependencies alone; shared files set the merge order.
 **Shared files.** One slice owns each file's shape. The others change only the sentences
 their rule contradicts, in this merge order:
 
-- `.github/workflows/`: Slice 2 owns `validate.yml` and `receiver-systemd.yml`; then 3, 4.
+- `.github/workflows/`: Slice 2 owns `validate.yml` and `receiver-systemd.yml`; then 3.
 - `skills/upshot-build/SKILL.md`: Slice 20 owns it and merges last in its build. Slices 7,
   9, 14, 15 and 18 use the pages under its `references/`.
 - `references/ci-completion.md`: one section each, in the order 3, 4, 5, 14, 15, 28.
@@ -183,7 +186,7 @@ with the pull request that removes their gates.
 | Slices | Proposed policy | Reason |
 | --- | --- | --- |
 | 1, 2, 3, 6, 8, 10, 12, 13, 14, 16, 17, 18, 19, 21, 22, 24, 25, 28, 30, 32, 33 | on green | Contributor-only, or a later slice in the area is tested |
-| 4 | after testing | Merges happen with no session present |
+| 4 | after testing | It changes how the host protects the cleared commit |
 | 5 | after testing | It changes a repository rule and edits every plan |
 | 7, 9, 15 | after testing | Coordinators compete for a slot or slice, and work starts by itself |
 | 27 | after testing | It stores consent to send work to another provider |
@@ -269,28 +272,62 @@ Rules:
   via the GitHub API) and share `needs.changes.outputs.draft` across slow jobs and the gate so
   an out-of-order `synchronize` event after `gh pr ready` still runs full ready CI.
 
-### Slice 4: Auto-merge for `on green`
+### Slice 4: Merge only the cleared commit
 
 - **Status:** proposed
 - **Depends on:** Slice 2
 
-Returned to proposed because the current GitHub protection could not bind native auto-merge to the reviewed commit.
+**Outcome** An `on green` slice merges only at the commit its merge owner
+cleared. A later push by anyone needs a fresh check and clearance (Decision 8).
 
-**Outcome** A reviewed `on green` slice merges when its checks pass, with no session awake.
+- Keep the full cleared head SHA in the existing build record alongside the
+  pull request, merge owner and source of the merge policy. The cleared head
+  is the one that passed the owner's existing scope and review checks, with
+  every real finding in hand fixed. The record grants no authority.
+- On the existing watch notification, or the next turn if it was missed,
+  run the [merge recheck](../../skills/upshot-build/references/monitor-slices.md#recheck-immediately-before-every-merge)
+  against live evidence. Confirm the same open, ready pull request, base,
+  cleared head and eligible diff. Check the current policy for every included
+  slice, all holds and findings, and that every predecessor has merged.
+- Apply [CI completion](../../references/ci-completion.md#observe-the-current-revision)
+  to every applicable check on that head. Here both required `test (...)`
+  jobs must pass in the full ready run that counts. Slices 2 and 3 distinguish
+  legitimate skips from missing work and draft results. A notice alone
+  proves nothing.
+- Submit one direct merge with the cleared SHA as a condition the host
+  enforces. Here replace the `--auto` command in `AGENTS.md` with
+  `gh pr merge <number> --squash --match-head-commit <sha>` or its verified
+  host equivalent. In T3 Code use `expectedHeadSha` with `auto` off.
+  Never bypass protection or arm native auto-merge on this path. Leave merge
+  queues unchanged. If the host cannot enforce the SHA, report that limit
+  and leave the merge to the owner.
+- A session that hears a hold, pause or withdrawal of permission stops its
+  own submission and immediately alerts the merge owner. Where supported
+  and permitted, put affected ready pull requests back into draft and
+  confirm the result on the host. Until confirmed, report the hold as
+  unconfirmed. If submission was already in flight, reconcile and report
+  which took effect. A return to ready needs the hold resolved, full ready
+  CI and a fresh recheck.
+- A changed head, target branch or diff, or a conflict, invalidates clearance.
+  Movement of the base alone does not. Recheck applicable evidence and
+  follow existing base-update and repair rules. Ignore stale and duplicate
+  notices. A failure or unreplaced cancellation prevents merging. After an
+  uncertain response, establish the host's result before trying again.
+  Confirm the merge commit on the fetched default branch before advancing.
 
-- When a slice reports a cleared commit, the coordinator makes every check of the merge
-  recheck except one: the required checks may still be running, but none may have failed. It
-  then turns on the host's auto-merge for that exact commit, if no unmerged slice is ahead.
-- GitHub keeps auto-merge on after a push. So a CI job turns it off on every push, and the
-  required checks need that job. So no new commit merges uncleared, whoever pushed it.
-- The session that hears a hold, a pause or a changed policy turns it off first, and tells
-  the owner if it could not. So does the slice's session when a check fails.
-- It is used only where `AGENTS.md` says that the required checks cover every check, as they
-  do here after Slice 2, and that job. Elsewhere, or if the trial fails, nothing changes.
+Change the repository's merge command, the Build merge recheck, the slice
+merge exception in `references/ci-completion.md` and the behavior scenarios.
+Keep existing review and approval rules. Add no workflow, watch, schedule,
+credential or setting. A late notification remains Slice 30's subject.
 
-**Verify** A trial push by someone else, after auto-merge was turned on, does not merge.
-Scenarios cover a hold given in another session, a policy change, an earlier unmerged slice
-and a failed check. One real slice merges while its coordinator is idle.
+**Verify** On an isolated test fixture, demonstrate that a writer's push
+between recheck and submission causes a head mismatch, leaves auto-merge
+off and merges neither revision. Verify that a confirmed draft blocks
+merging. Exercise holds before and during submission, changed policy, an
+earlier unmerged slice, base movement, draft and ready runs on one SHA,
+legitimate and unexplained skips, a newer failed or cancelled run, duplicate
+and missing notices, a lost response and an unsupported host. Any live
+merge trial uses only an independently authorized, cleared revision.
 
 ### Slice 5: Plan registry and intake
 
@@ -413,7 +450,7 @@ without a hub session while any build runs.
   that declares none in the queue file, once for all sessions. Without them it starts only
   when nothing else in the project runs.
 - `hub first`, `hub pause` and `hub resume` keep the owner's words in Slice 15's queue file.
-  A paused plan gets no new slot, its auto-merges are turned off, and running slices finish.
+  A paused plan gets no new slot, its merges are held, and running slices finish.
 - A slot is refused while another slice is ahead, unless that one was offered a slot and did
   not take it for 15 minutes. Whoever gives back a slot runs `hub next`, and launches or
   wakes the build it names. If that fails, it tries the next at once and tells the owner.
@@ -614,7 +651,8 @@ only for something it can act on.
 - A recheck goes to the same reviewer, in T3 Code in its own thread, with its findings and
   the new changes. Where that is impossible a new reviewer gets them.
 - The coordinator confirms on the host that another provider cleared that commit. In order:
-  1. A real finding in hand holds the merge, whenever it came. Auto-merge goes off first.
+  1. A real finding in hand holds the merge, whenever it came. Apply Slice 4's
+     hold procedure first.
   2. A clearance that cannot be confirmed is no clearance. The coordinator routes one review
      itself, as it does now for a session that cannot start one.
   3. A review that fails, or runs past 30 minutes, is recorded as not run, with no further
@@ -833,8 +871,9 @@ defect, a push after testing, a changed base and a conflict.
 - **Status:** proposed
 - **Gates:** T3 Code is confirmed to allow one scheduled check of a watched pull request
 
-**Outcome** With T3 Code, a missed notification costs minutes, not hours. Slice 4 lets the
-finished slice merge; this starts the slices that wait for it.
+**Outcome** With T3 Code, a missed notification costs minutes, not hours.
+The coordinator wakes to recheck the finished slice under Slice 4 and
+start the slices that wait for its merge.
 
 - T3 Code tells agents not to schedule checks of a pull request, and this plan cannot change
   that. Until the gate opens, a coordinator finds what was missed on its next turn, as now.
@@ -925,8 +964,9 @@ total from partial data is marked a minimum.
 
 - **A state read from history could be wrong.** It is confirmed on the host before anything
   depends on it, and unknown history holds the slice (Slices 12 and 15).
-- **Auto-merge could merge too early.** The required checks cover everything, a draft's pass
-  does not count, and every push turns auto-merge off (Slices 2 to 4).
+- **A later push could overtake a merge.** The host refuses any head except
+  the cleared commit (Slice 4). A hold racing submission needs confirmation
+  on the host.
 - **The queue could stop all work** (Slices 7 and 9, gated). Dead sessions lose their slots,
   and an entry that nobody takes is passed over. A broken slot file does stop new slices, by
   choice: the owner is told and decides.
