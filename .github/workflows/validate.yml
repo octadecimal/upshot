@@ -143,6 +143,11 @@ jobs:
       # Keep this before `pip install`: it fails when any Python package is installed.
       - name: Out of the box - every helper runs with only Node.js, Python, and Git
         run: python tests/out_of_box.py --strict
+      # After the strict run, which fails when the app's packages are installed. The app's own
+      # commands below need them when they run from source.
+      - name: Dashboard app - install the locked toolchain without install scripts
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Built files - a pull request that changes dist/ commits exactly what its head builds
         if: github.event_name == 'pull_request'
         run: python tests/built_files.py pull-request HEAD^1 HEAD^2

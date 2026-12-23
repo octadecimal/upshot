@@ -237,6 +237,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sorted(JOBS), sorted(EVERY))
         self.assertIn("python3 tests/ci_gate.py", gate["steps"][-1]["run"])
 
+    def test_the_app_runs_from_source_only_after_its_packages_are_installed(self) -> None:
+        runs = {job: [step.get("run", "") for step in definition.get("steps", [])] for job, definition in self.jobs.items()}
+        from_source = {job: steps for job, steps in runs.items() if any("app/cli/entry.ts" in step for step in steps)}
+        self.assertIn("python", from_source)
+        for job, steps in from_source.items():
+            with self.subTest(job=job):
+                first = next(index for index, step in enumerate(steps) if "app/cli/entry.ts" in step)
+                self.assertTrue(any(step.startswith("npm ci ") for step in steps[:first]))
+
     def test_the_receiver_runs_once_and_only_through_validation(self) -> None:
         triggers = workflow("receiver-systemd.yml")[True]  # YAML reads the key `on` as true.
         self.assertEqual(list(triggers), ["workflow_call"])
