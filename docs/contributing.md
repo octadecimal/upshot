@@ -191,12 +191,14 @@ without the excluded paths. No ZIP file is tracked.
 Windows), the out-of-the-box and Python tests, the installed-runtime tests, the
 journeys (three shards on Linux, the smoke ones on Windows), `npx` and, when its
 paths change, the receiver's systemd run. The `journeys-report` artifact holds one
-report for all the journey jobs and marks a test that passed only on a retry.
+report for all the journey jobs and marks a test that passed only on a retry. It is
+not made when a journey job left no report of its own.
 
 The two required checks, `test (ubuntu-latest)` and `test (windows-latest)`, are a
 gate over all of those. `tests/ci_gate.py` passes only when each job passed, or was
-skipped for a reason a successful `changes` job gave. A new job goes into the
-gate's `needs` and into that file; a test fails a workflow where the two differ.
+skipped for a reason a successful `changes` job gave. Each leg of a job that ran must
+also be in the run's job list as a success. A new job or leg goes into the gate's
+`needs` and into that file; a test fails a workflow where the two differ.
 To run a failed part again, rerun the failed jobs: the gate runs again with them.
 
 The `npx` job runs

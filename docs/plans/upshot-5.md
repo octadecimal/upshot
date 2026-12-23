@@ -242,7 +242,9 @@ minutes to 12, set by the receiver; the other jobs end within 7.
 Rules:
 
 - `test (ubuntu-latest)` and `test (windows-latest)` need every other job and run with
-  `always()`. A new job goes into their `needs` and into `tests/ci_gate.py`.
+  `always()`. A new job or matrix leg goes into their `needs` and into `tests/ci_gate.py`.
+- A matrix job's result is not proof that each leg ran: the two checks also find every leg
+  as a success in the run's job list.
 - They pass only on a success, or a skip that a successful `changes` job explains. On `main`,
   where `changes` does not run, only the receiver is skipped.
 - `changes` states each of its outputs as `true` or `false`.

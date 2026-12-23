@@ -10,12 +10,25 @@ from pathlib import Path
 
 import yaml
 
-from ci_gate import JOBS, gate_problems
+from ci_gate import BLOBS, JOBS, LEGS, collect_blobs, gate_problems
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 EVERY = ["lint", "unit", "python", "installed", "journeys-linux", "journeys-windows", "journey-report", "npx", "receiver"]
 BROWSER = ["journeys-linux", "journeys-windows", "journey-report"]
+
+
+EXPECTED_LEGS = {
+    "lint": ("lint and types (ubuntu-latest)", "lint and types (windows-latest)"),
+    "unit": ("unit (ubuntu-latest 1/1)", "unit (windows-latest 1/2)", "unit (windows-latest 2/2)"),
+    "python": ("out of the box and Python (ubuntu-latest)", "out of the box and Python (windows-latest)"),
+    "installed": ("installed runtime (ubuntu-latest)", "installed runtime (windows-latest)"),
+    "journeys-linux": tuple(f"journeys (ubuntu-latest {shard})" for shard in (1, 2, 3)),
+    "journeys-windows": ("journeys (windows-latest smoke)",),
+    "journey-report": ("journey report",),
+    "npx": ("npx (ubuntu-latest)", "npx (windows-latest)"),
+    "receiver": ("receiver / receiver-systemd",),
+}
 
 
 def needs(docs_only: str = "false", browser_unchanged: str = "false", receiver: str = "true", **results: str) -> dict:
@@ -35,18 +48,32 @@ def needs(docs_only: str = "false", browser_unchanged: str = "false", receiver: 
     return context
 
 
+def listed(context: dict) -> list[dict]:
+    """The run's job list when every leg of each job ended as `context` says the job did."""
+    jobs = []
+    for name, job in context.items():
+        # A job that was skipped is listed once, before any matrix is expanded.
+        legs = (name,) if job["result"] == "skipped" else EXPECTED_LEGS.get(name, (name,))
+        jobs += [{"name": leg, "status": "completed", "conclusion": job["result"]} for leg in legs]
+    return jobs
+
+
+def verdict(event: str, context: dict) -> list[str]:
+    return gate_problems(event, context, listed(context))
+
+
 class GateTests(unittest.TestCase):
     def assert_fails(self, context: dict, job: str, event: str = "pull_request") -> None:
-        problems = gate_problems(event, context)
+        problems = verdict(event, context)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn(job, problems[0])
 
     def test_passes_when_every_job_passed(self) -> None:
-        self.assertEqual(gate_problems("pull_request", needs()), [])
+        self.assertEqual(verdict("pull_request", needs()), [])
 
     def test_passes_the_skips_a_successful_changes_job_explains(self) -> None:
         context = needs(docs_only="true", browser_unchanged="true", receiver="false")
-        self.assertEqual(gate_problems("pull_request", context), [])
+        self.assertEqual(verdict("pull_request", context), [])
 
     def test_a_failed_or_cancelled_job_fails(self) -> None:
         for job in EVERY:
@@ -72,7 +99,7 @@ class GateTests(unittest.TestCase):
             with self.subTest(result=result):
                 context = needs(docs_only="true", browser_unchanged="true", receiver="false")
                 context["changes"] = {"result": result, "outputs": {}}
-                problems = gate_problems("pull_request", context)
+                problems = verdict("pull_request", context)
                 self.assertTrue(any(problem.startswith("changes:") for problem in problems), problems)
                 self.assertTrue(any(problem.startswith("unit:") for problem in problems), problems)
 
@@ -92,12 +119,104 @@ class GateTests(unittest.TestCase):
     def test_a_push_runs_everything_but_the_classifier_and_the_receiver(self) -> None:
         context = needs(receiver="false")
         context["changes"] = {"result": "skipped", "outputs": {}}
-        self.assertEqual(gate_problems("push", context), [])
+        self.assertEqual(verdict("push", context), [])
         context["journeys-linux"]["result"] = "skipped"
         self.assert_fails(context, "journeys-linux", "push")
 
     def test_an_unknown_event_fails(self) -> None:
-        self.assertTrue(gate_problems("schedule", needs()))
+        self.assertTrue(verdict("schedule", needs()))
+
+
+class LegTests(unittest.TestCase):
+    """A job's combined result can read as a success although one of its legs never ran."""
+
+    def test_an_apparent_success_with_one_leg_missing_fails(self) -> None:
+        for job, legs in EXPECTED_LEGS.items():
+            for leg in legs:
+                with self.subTest(leg=leg):
+                    context = needs()
+                    jobs = [entry for entry in listed(context) if entry["name"] != leg]
+                    self.assertEqual(gate_problems("pull_request", context, jobs), [f"{leg}: not in the run's jobs"])
+
+    def test_a_leg_that_did_not_succeed_fails_behind_a_successful_job(self) -> None:
+        for conclusion in ("cancelled", "failure", "skipped", None):
+            with self.subTest(conclusion=conclusion):
+                context = needs()
+                jobs = listed(context)
+                next(e for e in jobs if e["name"] == "unit (windows-latest 2/2)")["conclusion"] = conclusion
+                problems = gate_problems("pull_request", context, jobs)
+                self.assertEqual(problems, [f"unit (windows-latest 2/2): {conclusion!r}"])
+
+    def test_a_docs_only_run_needs_no_leg_of_a_skipped_job(self) -> None:
+        context = needs(docs_only="true", browser_unchanged="true", receiver="false")
+        jobs = listed(context)
+        self.assertNotIn("unit (ubuntu-latest 1/1)", [entry["name"] for entry in jobs])
+        self.assertEqual(gate_problems("pull_request", context, jobs), [])
+        jobs = [entry for entry in jobs if entry["name"] != "installed runtime (windows-latest)"]
+        self.assertEqual(len(gate_problems("pull_request", context, jobs)), 1)
+
+    def test_the_legs_are_the_names_the_workflow_gives_its_jobs(self) -> None:
+        self.assertEqual({job: sorted(legs) for job, legs in LEGS.items()}, {job: sorted(legs) for job, legs in EXPECTED_LEGS.items()})
+        jobs = workflow("validate.yml")["jobs"]
+        for job, legs in LEGS.items():
+            with self.subTest(job=job):
+                self.assertEqual(sorted(legs), sorted(leg_names(job, jobs[job])))
+
+    def test_the_gate_reads_the_jobs_of_its_own_attempt(self) -> None:
+        gate = workflow("validate.yml")["jobs"]["test"]
+        self.assertEqual(gate["permissions"], {"actions": "read", "contents": "read"})
+        script = gate["steps"][-1]["run"]
+        self.assertIn("actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100", script)
+
+
+def leg_names(job: str, definition: dict) -> list[str]:
+    if "uses" in definition:
+        called = workflow(Path(definition["uses"]).name)["jobs"]
+        return [f"{job} / {name}" for name in called]
+    matrix = definition.get("strategy", {}).get("matrix")
+    if matrix is None:
+        return [definition["name"]]
+    combinations = matrix.get("include")
+    if combinations is None:
+        (key, values), = matrix.items()
+        combinations = [{key: value} for value in values]
+    return [re.sub(r"\$\{\{ matrix\.(\w+) \}\}", lambda found: str(leg[found[1]]), definition["name"]) for leg in combinations]
+
+
+class ReportTests(unittest.TestCase):
+    def collect(self, present: tuple[str, ...]) -> tuple[list[str], int]:
+        with tempfile.TemporaryDirectory() as temporary:
+            folder, out = Path(temporary) / "blobs", Path(temporary) / "all"
+            for name in present:
+                (folder / f"journeys-blob-{name}").mkdir(parents=True)
+                # The runner gives blobs of one system the same file name.
+                (folder / f"journeys-blob-{name}" / "report.zip").write_text(name, encoding="utf-8")
+            problems = collect_blobs(folder, out)
+            return problems, len(list(out.glob("*.zip"))) if out.exists() else 0
+
+    def test_a_report_is_complete_only_with_every_input(self) -> None:
+        every = ("ubuntu-1", "ubuntu-2", "ubuntu-3", "windows")
+        self.assertEqual(self.collect(every), ([], 4))
+        for missing in every:
+            with self.subTest(missing=missing):
+                problems, copied = self.collect(tuple(name for name in every if name != missing))
+                self.assertEqual((len(problems), copied), (1, 0), problems)
+                self.assertIn(missing, problems[0])
+        self.assertEqual(len(self.collect(())[0]), 4)
+
+    def test_the_inputs_are_the_artifacts_the_journey_jobs_upload(self) -> None:
+        jobs = workflow("validate.yml")["jobs"]
+        names = []
+        for job in ("journeys-linux", "journeys-windows"):
+            upload = jobs[job]["steps"][-1]
+            self.assertEqual(upload["with"]["if-no-files-found"], "error")
+            self.assertIs(upload["with"]["overwrite"], True, "a rerun of the job uploads the same name")
+            self.assertEqual(upload["if"], "${{ !cancelled() }}")
+            shards = jobs[job].get("strategy", {}).get("matrix", {}).get("shard", [None])
+            names += [upload["with"]["name"].replace("${{ matrix.shard }}", str(shard)) for shard in shards]
+        self.assertEqual(sorted(names), sorted(f"journeys-blob-{name}" for name in BLOBS))
+        steps = str(jobs["journey-report"]["steps"])
+        self.assertLess(steps.index("tests/ci_gate.py blobs"), steps.index("merge-reports"))
 
 
 def workflow(name: str) -> dict:
@@ -116,7 +235,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sorted(gate["needs"]), sorted(set(self.jobs) - {"test"}))
         self.assertEqual(sorted(gate["needs"]), sorted([*JOBS, "changes"]))
         self.assertEqual(sorted(JOBS), sorted(EVERY))
-        self.assertIn("python tests/ci_gate.py", gate["steps"][-1]["run"])
+        self.assertIn("python3 tests/ci_gate.py", gate["steps"][-1]["run"])
 
     def test_the_receiver_runs_once_and_only_through_validation(self) -> None:
         triggers = workflow("receiver-systemd.yml")[True]  # YAML reads the key `on` as true.

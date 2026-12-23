@@ -222,6 +222,8 @@ jobs:
         with:
           name: journeys-blob-ubuntu-${{ matrix.shard }}
           path: app/blob-report
+          if-no-files-found: error
+          overwrite: true
           retention-days: 3
 
   journeys-windows:
@@ -252,6 +254,8 @@ jobs:
         with:
           name: journeys-blob-windows
           path: app/blob-report
+          if-no-files-found: error
+          overwrite: true
           retention-days: 3
 
   # One report for all the journey jobs. It marks a test that passed only on a retry as flaky.
@@ -271,8 +275,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: journeys-blob-*
-          path: app/all-blobs
-          merge-multiple: true
+          path: app/blobs
+      # A report that lacks a job's journeys would read as complete, so none is made then. Each
+      # job's own report stays in its artifact, and a failed journey is in that job's log.
+      - name: Every journey job left its report
+        run: python3 tests/ci_gate.py blobs app/blobs app/all-blobs
       - name: Merge the reports
         working-directory: app
         run: npx playwright merge-reports --config tests/playwright.config.ts --reporter=list,html all-blobs
@@ -281,6 +288,7 @@ jobs:
           name: journeys-report
           path: app/playwright-report
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
 
   # Calls the tools the way an adopting repo does: one pinned npx command, no install step, no npm
@@ -332,18 +340,25 @@ jobs:
     uses: ./.github/workflows/receiver-systemd.yml
 
   # The two required checks. `always()`, because GitHub counts a skipped required job as passed.
+  # A matrix job's result can hide a leg that never ran, so the gate also reads the run's job list.
   test:
     needs: [changes, lint, unit, python, installed, journeys-linux, journeys-windows, journey-report, npx, receiver]
     if: ${{ always() }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - name: Every job passed, or was skipped for a reason the changes job gave
+      - name: Every job and every leg passed, or was skipped for a reason the changes job gave
         env:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
-        run: python tests/ci_gate.py
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python3 tests/ci_gate.py "$RUNNER_TEMP/jobs.json"
