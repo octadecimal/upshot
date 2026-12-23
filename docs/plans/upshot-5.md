@@ -265,6 +265,9 @@ Rules:
   uses draft skips or `draft (...)` names.
 - Key pull-request concurrency by PR number (`cancel-in-progress: true` on `pull_request`
   only) and fall back to `github.run_id` for pushes so `main` pushes never cancel pending runs.
+- Determine `draft` in `changes` (`false` on `ready_for_review`, otherwise live PR `.draft`
+  via the GitHub API) and share `needs.changes.outputs.draft` across slow jobs and the gate so
+  an out-of-order `synchronize` event after `gh pr ready` still runs full ready CI.
 
 ### Slice 4: Auto-merge for `on green`
 

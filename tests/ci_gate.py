@@ -41,7 +41,7 @@ DRAFT_SKIPPABLE = (
     "npx",
     "receiver",
 )
-OUTPUTS = ("docs_only", "browser_unchanged", "receiver")
+OUTPUTS = ("docs_only", "browser_unchanged", "receiver", "draft")
 
 
 SYSTEMS = ("ubuntu-latest", "windows-latest")
@@ -108,6 +108,8 @@ def gate_problems(event: str, needs: dict, jobs: list[dict], draft: str = "false
         outputs = changes.get("outputs", {})
         unstated = [key for key in OUTPUTS if outputs.get(key) not in ("true", "false")]
         problems += [f"changes: the output {key} is neither true nor false" for key in unstated]
+        if outputs.get("draft") in ("true", "false") and draft in ("true", "false") and outputs.get("draft") != draft:
+            problems.append(f"draft: gate {draft!r} does not match changes output {outputs.get('draft')!r}")
         if outputs.get("docs_only") == "true":
             skippable |= {"unit", "npx"}
         if outputs.get("browser_unchanged") == "true":

@@ -50,7 +50,7 @@ def needs(
     if receiver != "true":
         skipped.add("receiver")
     context = {name: {"result": "skipped" if name in skipped else "success"} for name in EVERY}
-    outputs = {"docs_only": docs_only, "browser_unchanged": browser_unchanged, "receiver": receiver}
+    outputs = {"docs_only": docs_only, "browser_unchanged": browser_unchanged, "receiver": receiver, "draft": draft}
     context["changes"] = {"result": "success", "outputs": outputs}
     for name, result in results.items():
         context[name.replace("_", "-")]["result"] = result
@@ -184,6 +184,7 @@ class GateTests(unittest.TestCase):
 
     def test_a_ready_run_cannot_use_draft_skips(self) -> None:
         context = needs(draft="true")
+        context["changes"]["outputs"]["draft"] = "false"
         problems = verdict("pull_request", context, draft="false")
         self.assertEqual(len(problems), len(DRAFT_SKIPPED), problems)
 
@@ -194,6 +195,16 @@ class GateTests(unittest.TestCase):
         push_context = needs(receiver="false")
         push_context["changes"] = {"result": "skipped", "outputs": {}}
         self.assertTrue(verdict("push", push_context, draft="true"))
+
+    def test_changes_draft_output_must_match_gate_draft_flag(self) -> None:
+        context = needs(draft="false")
+        context["changes"]["outputs"]["draft"] = "true"
+        problems = verdict("pull_request", context, draft="false")
+        self.assertTrue(any("draft" in problem for problem in problems), problems)
+        context = needs(draft="true")
+        del context["changes"]["outputs"]["draft"]
+        problems = verdict("pull_request", context, draft="true")
+        self.assertTrue(any("draft" in problem for problem in problems), problems)
 
 
 class LegTests(unittest.TestCase):
@@ -301,7 +312,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(gate["strategy"]["matrix"], {"os": ["ubuntu-latest", "windows-latest"]})
         self.assertEqual(
             gate["name"],
-            "${{ github.event_name == 'pull_request' && github.event.pull_request.draft && format('draft ({0})', matrix.os) || format('test ({0})', matrix.os) }}",
+            "${{ needs.changes.outputs.draft == 'true' && format('draft ({0})', matrix.os) || format('test ({0})', matrix.os) }}",
         )
         self.assertEqual(gate["if"], "${{ always() }}")
         self.assertEqual(sorted(gate["needs"]), sorted(set(self.jobs) - {"test"}))
@@ -309,7 +320,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sorted(JOBS), sorted(EVERY))
         self.assertEqual(
             gate["steps"][-1]["env"]["DRAFT"],
-            "${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}",
+            "${{ github.event_name == 'pull_request' && needs.changes.outputs.draft || 'false' }}",
         )
         self.assertIn("python3 tests/ci_gate.py", gate["steps"][-1]["run"])
 
@@ -329,13 +340,17 @@ class WorkflowTests(unittest.TestCase):
         )
 
     def test_draft_pr_skips_slow_jobs_and_keeps_fast_checks(self) -> None:
-        draft_guard = "!(github.event_name == 'pull_request' && github.event.pull_request.draft)"
+        changes = self.jobs["changes"]
+        self.assertEqual(changes["permissions"], {"contents": "read", "pull-requests": "read"})
+        self.assertEqual(changes["outputs"]["draft"], "${{ steps.state.outputs.draft }}")
+        draft_guard = "needs.changes.outputs.draft != 'true'"
         for job in DRAFT_SKIPPED:
             with self.subTest(job=job):
                 self.assertIn(draft_guard, self.jobs[job]["if"])
+                self.assertNotIn("pull_request.draft", self.jobs[job]["if"])
         for job in ("lint", "unit"):
             with self.subTest(job=job):
-                self.assertNotIn("pull_request.draft", self.jobs[job]["if"])
+                self.assertNotIn("draft", self.jobs[job]["if"])
 
     def test_the_app_runs_from_source_only_after_its_packages_are_installed(self) -> None:
         runs = {job: [step.get("run", "") for step in definition.get("steps", [])] for job, definition in self.jobs.items()}
@@ -423,6 +438,53 @@ class ClassificationTests(unittest.TestCase):
                 outputs = self.classify(path)
                 got = tuple(outputs.get(key) for key in ("docs_only", "browser_unchanged", "receiver"))
                 self.assertEqual(got, expected)
+
+
+class DraftStateTests(unittest.TestCase):
+    """Runs the `changes` job's `state` step script with stubbed `gh`."""
+
+    def run_state(self, event_action: str, gh_output: str, gh_exit: int = 0) -> tuple[int, dict[str, str]]:
+        steps = workflow("validate.yml")["jobs"]["changes"]["steps"]
+        step = next(entry for entry in steps if entry.get("id") == "state")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            gh_stub = bin_dir / "gh"
+            gh_stub.write_text(
+                f"#!/usr/bin/env bash\nprintf '%s\\n' {gh_output!r}\nexit {gh_exit}\n",
+                encoding="utf-8",
+            )
+            gh_stub.chmod(0o755)
+            output = root / "output"
+            output.write_text("", encoding="utf-8")
+            env = {
+                **os.environ,
+                "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+                "GITHUB_OUTPUT": output.as_posix(),
+                "GITHUB_REPOSITORY": "octadecimal/upshot",
+                "EVENT_ACTION": event_action,
+                "PR_NUMBER": "385",
+            }
+            result = subprocess.run([bash(), "-eo", "pipefail", "-c", step["run"]], env=env, capture_output=True, text=True)
+            parsed = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").split() if "=" in line)
+            return result.returncode, parsed
+
+    def test_ready_for_review_always_selects_full_ci(self) -> None:
+        code, outputs = self.run_state("ready_for_review", "true", gh_exit=1)
+        self.assertEqual((code, outputs), (0, {"draft": "false"}))
+
+    def test_synchronize_reads_live_pr_draft_state_so_ready_race_runs_full_ci(self) -> None:
+        code, outputs = self.run_state("synchronize", "false")
+        self.assertEqual((code, outputs), (0, {"draft": "false"}))
+        code, outputs = self.run_state("synchronize", "true")
+        self.assertEqual((code, outputs), (0, {"draft": "true"}))
+
+    def test_unexpected_or_failed_live_draft_query_fails_closed(self) -> None:
+        code, _ = self.run_state("synchronize", "null")
+        self.assertNotEqual(code, 0)
+        code, _ = self.run_state("synchronize", "false", gh_exit=1)
+        self.assertNotEqual(code, 0)
 
 
 if __name__ == "__main__":
