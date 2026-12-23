@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -18,11 +23,33 @@ jobs:
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
       browser_unchanged: ${{ steps.paths.outputs.browser_unchanged }}
       receiver: ${{ steps.paths.outputs.receiver }}
+      draft: ${{ steps.state.outputs.draft }}
     steps:
+      # `ready_for_review` always selects full CI; other PR events read live PR draft state
+      # so an out-of-order `synchronize` event after `gh pr ready` never downgrades a ready run.
+      - id: state
+        env:
+          EVENT_ACTION: ${{ github.event.action }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$EVENT_ACTION" = "ready_for_review" ]; then
+            echo "draft=false" >> "$GITHUB_OUTPUT"
+          else
+            draft=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.draft')
+            if [ "$draft" != "true" ] && [ "$draft" != "false" ]; then
+              echo "::error::unexpected pull request draft state: $draft"
+              exit 1
+            fi
+            echo "draft=$draft" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
@@ -119,7 +146,7 @@ jobs:
   python:
     name: out of the box and Python (${{ matrix.os }})
     needs: changes
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -162,7 +189,7 @@ jobs:
   installed:
     name: installed runtime (${{ matrix.os }})
     needs: changes
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -198,7 +225,7 @@ jobs:
   journeys-linux:
     name: journeys (ubuntu-latest ${{ matrix.shard }})
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' && needs.changes.outputs.browser_unchanged != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -234,7 +261,7 @@ jobs:
   journeys-windows:
     name: journeys (windows-latest smoke)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' && needs.changes.outputs.browser_unchanged != 'true' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -267,7 +294,7 @@ jobs:
   journey-report:
     name: journey report
     needs: [changes, journeys-linux, journeys-windows]
-    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' && needs.changes.outputs.browser_unchanged != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -303,7 +330,7 @@ jobs:
   npx:
     name: npx (${{ matrix.os }})
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -341,12 +368,15 @@ jobs:
 
   receiver:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.receiver == 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' && needs.changes.outputs.receiver == 'true' }}
     uses: ./.github/workflows/receiver-systemd.yml
 
   # The two required checks. `always()`, because GitHub counts a skipped required job as passed.
+  # On a draft they are renamed to `draft (...)` rather than skipped, so a draft pass cannot
+  # satisfy branch protection when the same commit is later marked ready.
   # A matrix job's result can hide a leg that never ran, so the gate also reads the run's job list.
   test:
+    name: ${{ needs.changes.outputs.draft == 'true' && format('draft ({0})', matrix.os) || format('test ({0})', matrix.os) }}
     needs: [changes, lint, unit, python, installed, journeys-linux, journeys-windows, journey-report, npx, receiver]
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -363,6 +393,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event_name == 'pull_request' && needs.changes.outputs.draft || 'false' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"

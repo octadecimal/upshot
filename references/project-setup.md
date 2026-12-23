@@ -42,6 +42,9 @@ agreement. Choose an alternative compatible with its supported shells. Have
 contributor instructions and the applicable PR CI call the same tracked
 launcher, which owns the sole pin. Follow the adoption guide's
 [CI example](../docs/adopting.md#in-ci) for Node/npm and when to run the check.
+When configuring PR CI for a repository with plans, recommend
+[fast checks on a draft](ci-completion.md#fast-checks-on-a-draft): finish
+review, fixes, and the affected journeys on the draft, then mark it ready once.
 Preserve unrelated jobs, triggers, and existing required
 check names; ask when applicable CI or launcher conventions cannot be inferred.
 

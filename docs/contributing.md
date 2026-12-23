@@ -190,7 +190,13 @@ without the excluded paths. No ZIP file is tracked.
 `.github/workflows/validate.yml` runs lint and types, unit tests (two shards on
 Windows), the out-of-the-box and Python tests, the installed-runtime tests, the
 journeys (three shards on Linux, the smoke ones on Windows), `npx` and, when its
-paths change, the receiver's systemd run. The `journeys-report` artifact holds one
+paths change, the receiver's systemd run. A draft pull request runs only
+`changes`, lint and types, and unit tests on both systems; its gate jobs run
+under the non-required names `draft (ubuntu-latest)` and `draft (windows-latest)`
+so a draft pass on a commit cannot satisfy branch protection before the full
+run passes. Marking the pull request ready (`ready_for_review`) cancels any
+in-progress draft run through the workflow's pull-request concurrency group and
+runs the full suite under the required names. The `journeys-report` artifact holds one
 report for all the journey jobs and marks a test that passed only on a retry. It is
 not made when a journey job left no report of its own.
 

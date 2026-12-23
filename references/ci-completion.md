@@ -440,6 +440,18 @@ Never push on every save. A CI failure on a draft is information for the
 slice's next task. Fix it there. Do not report it as a blocker or ask the user
 about it; only a failure on a pull request marked ready is escalated.
 
+### Fast checks on a draft
+
+Recommend configuring pull-request CI so drafts run only fast checks (lint,
+types, and unit tests) while slow suites wait until the pull request is marked
+ready (`ready_for_review`), with a concurrency group that cancels a replaced
+pull-request run. On a draft, give the final gate jobs separate non-required
+names (such as `draft (ubuntu-latest)`) instead of skipping or passing them
+under the required check names: a draft and its ready run share one commit, so
+a skip or fast pass under a required name could let the pull request merge
+before the full ready run ends. Finish review, fixes, and the affected local
+journeys on the draft, then mark the pull request ready once.
+
 ### The ready gate
 
 The gate is on marking the pull request ready, not on every push. Before

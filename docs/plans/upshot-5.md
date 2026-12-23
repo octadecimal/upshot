@@ -243,26 +243,31 @@ Rules:
 
 ### Slice 3: Fast checks on a draft
 
-- **Status:** in progress
+- **Status:** merged in #385
 - **Depends on:** Slice 2
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/375 (49512f8c7741b5c05706b132966ada80e722a7d0) on 2026-12-23.
+Draft pull requests run only `changes`, lint and types, and unit tests on both systems,
+skipping the slow suites until `ready_for_review`, with a concurrency group that cancels
+replaced pull-request runs while isolating `main` pushes per `github.run_id`. Draft gate
+jobs run as `draft (ubuntu-latest)` and `draft (windows-latest)` instead of the required
+`test (...)` names, and [CI completion](../../references/ci-completion.md#fast-checks-on-a-draft),
+[project setup](../../references/project-setup.md), and
+[contributing](../../docs/contributing.md#ci-jobs) document the same fast-draft workflow.
 
-**Outcome** A draft runs only lint, types and unit tests on both systems. The slow jobs,
-which Slice 2 separates, run once the pull request is ready.
+Rules:
 
-- The `ready_for_review` event, and a concurrency group that stops a replaced run. On a
-  draft the two final jobs run under other names, such as `draft (ubuntu-latest)`. They are
-  renamed, not skipped: a draft and its ready run share one commit, so a skip or a fast pass
-  under the required names could let it merge before the full run ends.
-- [CI completion](../../references/ci-completion.md) and
-  [project setup](../../references/project-setup.md) recommend the same: finish review,
-  fixes and the affected journeys on the draft, then mark it ready once.
-
-**Verify** On a trial with auto-merge turned on right after the pull request was marked
-ready, nothing merges before the full run passes. A draft push starts no journey and no
-receiver run.
+- Rename the final gate jobs on drafts (`draft (ubuntu-latest)` and `draft (windows-latest)`)
+  rather than skipping or passing them under `test (...)`, so a draft pass on a commit can
+  never satisfy branch protection when that commit is marked ready.
+- Pass `DRAFT` into `tests/ci_gate.py` and fail closed if `DRAFT` is neither `true` nor
+  `false`, if a draft run reports under a required `test (...)` name, or if a non-draft run
+  uses draft skips or `draft (...)` names.
+- Key pull-request concurrency by PR number (`cancel-in-progress: true` on `pull_request`
+  only) and fall back to `github.run_id` for pushes so `main` pushes never cancel pending runs.
+- Determine `draft` in `changes` (`false` on `ready_for_review`, otherwise live PR `.draft`
+  via the GitHub API) and share `needs.changes.outputs.draft` across slow jobs and the gate so
+  an out-of-order `synchronize` event after `gh pr ready` still runs full ready CI.
 
 ### Slice 4: Auto-merge for `on green`
 
