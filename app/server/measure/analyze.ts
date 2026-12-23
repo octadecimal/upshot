@@ -79,6 +79,7 @@ export interface MeasureReport {
     failedRunsWithoutJobs: number;
     missingEarlierAttempts: number;
     runsWithoutRunnerWait: number;
+    mergesWithoutEligibleGreen: number;
     prsWithoutLineCounts: number;
     runsWithoutTimings: number;
   };
@@ -216,13 +217,13 @@ interface ClassifiedRun {
 
 /**
  * Resolves jobs for a run without ever borrowing another attempt's jobs.
- * Untagged jobs (`attempt === null`) are used only for attempt 1 when no attempt-tagged jobs exist.
+ * Untagged jobs (`attempt === null`) are used only when this is the sole recorded attempt (`attempt === 1` and `attemptCount === 1`).
  */
-function resolveJobs(run: ExportedRun, jobsByRun: JobsByRunKey): ExportedJob[] | null {
+function resolveJobs(run: ExportedRun, jobsByRun: JobsByRunKey, attemptCount: number): ExportedJob[] | null {
   if (run.jobs !== null) return run.jobs;
   const exact = jobsByRun.get(runJobKey(run.databaseId, run.attempt));
   if (exact !== undefined) return exact;
-  if (run.attempt === 1) return jobsByRun.get(runJobKey(run.databaseId, null)) ?? null;
+  if (run.attempt === 1 && attemptCount === 1) return jobsByRun.get(runJobKey(run.databaseId, null)) ?? null;
   return null;
 }
 
@@ -300,7 +301,12 @@ function classifyRun(run: ExportedRun, jobs: ExportedJob[] | null): ClassifiedRu
 
   if (jobs !== null && jobs.length > 0) {
     const ranJourneys = jobs.some((job) => {
-      if (isJourneyJob(job.name) && COMPLETED_CONCLUSIONS.has((job.conclusion ?? "").toLowerCase())) return true;
+      if (isJourneyJob(job.name)) {
+        if (job.steps.length === 0) return COMPLETED_CONCLUSIONS.has((job.conclusion ?? "").toLowerCase());
+        return job.steps.some(
+          (step) => !NON_JOURNEY_STEP_PREFIX.test(step.name.trim()) && COMPLETED_CONCLUSIONS.has((step.conclusion ?? "").toLowerCase()),
+        );
+      }
       return job.steps.some((step) => isJourneyTestStep(step.name) && COMPLETED_CONCLUSIONS.has((step.conclusion ?? "").toLowerCase()));
     });
     if (ranJourneys) {
@@ -396,6 +402,9 @@ function countMissingEarlierAttempts(runs: readonly ExportedRun[]): number {
 function isPrecedingGreenForMerge(item: ClassifiedRun, pr: ExportedPr, mergedMs: number): boolean {
   if ((item.run.conclusion ?? "").toLowerCase() !== "success") return false;
   if (item.completedAt === null) return false;
+  // Reject stale prior revisions whenever both the merged PR SHA and run SHA are known.
+  if (pr.headRefOid !== null && item.run.headSha !== null && pr.headRefOid !== item.run.headSha) return false;
+
   const completedMs = Date.parse(item.completedAt);
   if (completedMs <= mergedMs) return true;
 
@@ -403,7 +412,6 @@ function isPrecedingGreenForMerge(item: ClassifiedRun, pr: ExportedPr, mergedMs:
   if (completedMs > mergedMs + GREEN_AFTER_MERGE_TOLERANCE_MS) return false;
   const startIso = item.run.startedAt ?? item.run.createdAt;
   if (startIso === null || Date.parse(startIso) > mergedMs) return false;
-  if (pr.headRefOid !== null && item.run.headSha !== null && pr.headRefOid !== item.run.headSha) return false;
   return true;
 }
 
@@ -420,7 +428,13 @@ export function measureBaseline(
   const toMs = toStr !== null ? parseDateBound(toStr, "to") : null;
 
   const dedupedAllRuns = deduplicateRuns(allRuns);
-  const classifiedAllRuns = dedupedAllRuns.map((run) => classifyRun(run, resolveJobs(run, jobsByRun)));
+  const attemptCountsByRunId = new Map<number, number>();
+  for (const run of dedupedAllRuns) {
+    attemptCountsByRunId.set(run.databaseId, (attemptCountsByRunId.get(run.databaseId) ?? 0) + 1);
+  }
+  const classifiedAllRuns = dedupedAllRuns.map((run) =>
+    classifyRun(run, resolveJobs(run, jobsByRun, attemptCountsByRunId.get(run.databaseId) ?? 1)),
+  );
   const allVpPrRuns = classifiedAllRuns.filter((item) => isValidatePackagePrRun(item.run));
 
   // Window runs by their own execution/creation date, independently of PR creation.
@@ -496,7 +510,7 @@ export function measureBaseline(
     }
 
     const matchedSlices = slicesByPr.get(pr.number) ?? [];
-    if (!bookkeeping && matchedSlices.length === 0 && (createdInWindow || mergedInWindow)) {
+    if (!bookkeeping && matchedSlices.length === 0) {
       unmatchedPrs.push({ number: pr.number, title: pr.title, branch: pr.headRefName, state: pr.state });
       continue;
     }
@@ -631,11 +645,15 @@ export function measureBaseline(
   // Longest wait after green: evaluate merges in-window using ALL preceding green runs (even before `--from`).
   let longestWaitAfterGreen: WaitAfterGreen | null = null;
   let longestSliceWaitAfterGreen: WaitAfterGreen | null = null;
+  let mergesWithoutEligibleGreen = 0;
   for (const pr of allPrs) {
     if (pr.mergedAt === null || !inWindow(pr.mergedAt, fromMs, toMs)) continue;
     const mergedMs = Date.parse(pr.mergedAt);
     const greenRuns = (allRunsByPr.get(pr.number) ?? []).filter((item) => isPrecedingGreenForMerge(item, pr, mergedMs));
-    if (greenRuns.length === 0) continue;
+    if (greenRuns.length === 0) {
+      mergesWithoutEligibleGreen += 1;
+      continue;
+    }
     greenRuns.sort((a, b) => Date.parse(a.completedAt ?? "") - Date.parse(b.completedAt ?? ""));
     const lastGreen = greenRuns[greenRuns.length - 1];
     if (lastGreen?.completedAt === null || lastGreen === undefined) continue;
@@ -698,6 +716,7 @@ export function measureBaseline(
       failedRunsWithoutJobs,
       missingEarlierAttempts,
       runsWithoutRunnerWait,
+      mergesWithoutEligibleGreen,
       prsWithoutLineCounts,
       runsWithoutTimings,
     },

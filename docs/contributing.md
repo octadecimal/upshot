@@ -267,6 +267,8 @@ count the exact same quantities:
     Windows smoke journeys count as journey test steps; setup, fetch, install,
     cache, upload, and post steps (such as
     `Fetch the two dashboard builds for the upgrade and return journeys`) do not.
+    For a split journey job that includes step details, a failure during setup
+    or checkout before any non-setup step ran does not count as a full run.
   - **Draft run:** Counted beside full runs when a completed run ran draft jobs
     (`draft (...)`) or was marked draft without executing journeys.
   - **Other run:** A completed non-cancelled, non-draft run with job details
@@ -299,8 +301,12 @@ count the exact same quantities:
   (preferring `job.completedAt`) of the latest successful `Validate package`
   run on that pull request finishing at or before `mergedAt` (allowing up to 120
   seconds after `mergedAt` when check metadata settles just after merge on a
-  run that started before `mergedAt` and matches `headRefOid` when present).
-  Reported for all merged pull requests and for slice pull requests.
+  run that started at or before `mergedAt`). Whenever both `headRefOid` and
+  `headSha` are present, they must match so a stale green from an earlier
+  revision never stands in for a failing or unverified merged head. In-window
+  merges with no eligible green run are counted in
+  `missingData.mergesWithoutEligibleGreen`. Reported for all merged pull
+  requests and for slice pull requests.
 - **Wait for runners:** Queue time before execution, computed strictly from
   explicit per-job `job.startedAt - job.createdAt` (never falling back to
   `run.startedAt - run.createdAt`, which is 0 on first attempts and measures

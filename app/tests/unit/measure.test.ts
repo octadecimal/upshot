@@ -77,6 +77,7 @@ const reportSchema = z.object({
     failedRunsWithoutJobs: z.number(),
     missingEarlierAttempts: z.number(),
     runsWithoutRunnerWait: z.number(),
+    mergesWithoutEligibleGreen: z.number(),
     prsWithoutLineCounts: z.number(),
     runsWithoutTimings: z.number(),
   }),
@@ -805,6 +806,186 @@ void describe("measure cli", () => {
     assert.equal(beta1.failedRuns, 1);
     assert.deepEqual(beta1.failedRunsByStep, { "Run Playwright journeys": 1 });
     assert.equal(report.repository.runnerWait.medianSeconds, 12);
+  });
+
+  it("rejects stale prior green on headSha mismatch, avoids ambiguous untagged jobs, ignores setup-only split journey failures, and lists unmatched PRs with in-window runs", () => {
+    const dir = writeExport({
+      "prs.json": [
+        // Stale prior green on old SHA; current merged SHA failed -> must NOT use stale 120-min green!
+        {
+          number: 70,
+          title: "feat: stale prior green with failing head",
+          body: "Slice: stale/1",
+          state: "MERGED",
+          headRefName: "stale-1",
+          headRefOid: "sha-new-70",
+          createdAt: "2026-12-21T09:00:00Z",
+          mergedAt: "2026-12-21T12:00:00Z",
+          additions: 10,
+          deletions: 5,
+        },
+        // Split journey job that failed during checkout/setup before any test step ran
+        {
+          number: 71,
+          title: "feat: split journey setup failure",
+          body: "Slice: stale/2",
+          state: "OPEN",
+          headRefName: "stale-2",
+          createdAt: "2026-12-21T10:00:00Z",
+          mergedAt: null,
+          additions: 5,
+          deletions: 0,
+        },
+        // Unmatched PR opened before --from and merged after --to, with an in-window run
+        {
+          number: 72,
+          title: "chore: unmatched active during window",
+          body: "No slice header.",
+          state: "MERGED",
+          headRefName: "misc-cleanup",
+          createdAt: "2026-12-19T10:00:00Z",
+          mergedAt: "2026-12-23T10:00:00Z",
+          additions: 8,
+          deletions: 2,
+        },
+      ],
+      "runs.json": [
+        // Older green run on stale SHA (120 min before merge)
+        {
+          databaseId: 7001,
+          workflowName: "Validate package",
+          event: "pull_request",
+          status: "completed",
+          conclusion: "success",
+          headBranch: "stale-1",
+          headSha: "sha-old-70",
+          createdAt: "2026-12-21T09:45:00Z",
+          startedAt: "2026-12-21T09:45:05Z",
+          updatedAt: "2026-12-21T10:00:00Z",
+          attempt: 1,
+        },
+        // Failing run on the merged SHA
+        {
+          databaseId: 7002,
+          workflowName: "Validate package",
+          event: "pull_request",
+          status: "completed",
+          conclusion: "failure",
+          headBranch: "stale-1",
+          headSha: "sha-new-70",
+          createdAt: "2026-12-21T11:40:00Z",
+          startedAt: "2026-12-21T11:40:05Z",
+          updatedAt: "2026-12-21T11:55:00Z",
+          attempt: 1,
+        },
+        // Multi-attempt run (attempts 1 and 2 both present) with untagged jobs in jobs.json -> ambiguous!
+        {
+          databaseId: 7003,
+          workflowName: "Validate package",
+          event: "pull_request",
+          status: "completed",
+          conclusion: "failure",
+          headBranch: "stale-2",
+          createdAt: "2026-12-21T10:05:00Z",
+          startedAt: "2026-12-21T10:05:05Z",
+          updatedAt: "2026-12-21T10:15:00Z",
+          attempt: 1,
+        },
+        {
+          databaseId: 7003,
+          workflowName: "Validate package",
+          event: "pull_request",
+          status: "completed",
+          conclusion: "success",
+          headBranch: "stale-2",
+          createdAt: "2026-12-21T10:05:00Z",
+          startedAt: "2026-12-21T10:20:05Z",
+          updatedAt: "2026-12-21T10:30:00Z",
+          attempt: 2,
+        },
+        // Split journey job that failed in setup/checkout before journey test step started
+        {
+          databaseId: 7004,
+          workflowName: "Validate package",
+          event: "pull_request",
+          status: "completed",
+          conclusion: "failure",
+          headBranch: "stale-2",
+          createdAt: "2026-12-21T10:35:00Z",
+          startedAt: "2026-12-21T10:35:05Z",
+          updatedAt: "2026-12-21T10:36:00Z",
+          attempt: 1,
+        },
+        // In-window run for unmatched PR #72 (opened before --from, merged after --to)
+        {
+          databaseId: 7005,
+          workflowName: "Validate package",
+          event: "pull_request",
+          status: "completed",
+          conclusion: "success",
+          headBranch: "misc-cleanup",
+          createdAt: "2026-12-21T11:00:00Z",
+          startedAt: "2026-12-21T11:00:05Z",
+          updatedAt: "2026-12-21T11:10:00Z",
+          attempt: 1,
+        },
+      ],
+      "jobs.json": [
+        // Untagged jobs for multi-attempt run 7003 -> must NOT attach to attempt 1
+        {
+          runId: 7003,
+          jobs: [
+            {
+              name: "test (ubuntu-latest)",
+              conclusion: "success",
+              createdAt: "2026-12-21T10:20:00Z",
+              startedAt: "2026-12-21T10:20:05Z",
+              completedAt: "2026-12-21T10:30:00Z",
+              steps: [{ name: "Dashboard app - every browser journey", conclusion: "success" }],
+            },
+          ],
+        },
+        // Split journey job 7004 failed in setup before any journey test step ran
+        {
+          runId: 7004,
+          attempt: 1,
+          jobs: [
+            {
+              name: "journeys (ubuntu-latest)",
+              conclusion: "failure",
+              createdAt: "2026-12-21T10:35:00Z",
+              startedAt: "2026-12-21T10:35:05Z",
+              completedAt: "2026-12-21T10:36:00Z",
+              steps: [
+                { name: "Set up job", conclusion: "success" },
+                { name: "Checkout repository", conclusion: "failure" },
+                { name: "Run Playwright journeys", conclusion: "skipped" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const result = runMeasure(dir, "--from", "2026-12-21", "--to", "2026-12-21", "--json");
+    assert.equal(result.code, 0, result.stderr);
+    const report = reportSchema.parse(JSON.parse(result.stdout));
+
+    // Stale prior green on sha-old-70 must NOT be accepted for PR #70 (headRefOid sha-new-70)
+    assert.equal(report.repository.longestWaitAfterGreen, null);
+    assert.equal(report.repository.longestSliceWaitAfterGreen, null);
+    assert.equal(report.missingData.mergesWithoutEligibleGreen, 1);
+
+    // stale/2: run 7003 attempts 1 & 2 both lack unambiguous jobs -> unknownFullRuns = 2, fullRuns = 0;
+    // run 7004 failed in Checkout before journey step started -> otherRuns = 1, fullRuns = 0
+    const stale2 = report.slices.find((s) => s.ref === "stale/2");
+    assert.ok(stale2 !== undefined);
+    assert.equal(stale2.fullRuns, 0);
+    assert.equal(stale2.unknownFullRuns, 2);
+    assert.equal(stale2.otherRuns, 1);
+
+    // Unmatched PR #72 had an in-window run even though opened/merged out of window -> must be listed!
+    assert.deepEqual(report.unmatchedPrs.map((pr) => pr.number), [72]);
   });
 
   it("exits 2 with usage on missing input or invalid flags", () => {

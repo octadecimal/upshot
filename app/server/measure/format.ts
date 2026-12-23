@@ -93,6 +93,7 @@ export function formatMeasureText(report: MeasureReport): string {
   if (missingData.failedRunsWithoutJobs > 0) missingParts.push(`${String(missingData.failedRunsWithoutJobs)} failed runs without jobs`);
   if (missingData.missingEarlierAttempts > 0) missingParts.push(`${String(missingData.missingEarlierAttempts)} missing earlier attempts`);
   if (missingData.runsWithoutRunnerWait > 0) missingParts.push(`${String(missingData.runsWithoutRunnerWait)} runs without runner wait`);
+  if (missingData.mergesWithoutEligibleGreen > 0) missingParts.push(`${String(missingData.mergesWithoutEligibleGreen)} merges without eligible green`);
   if (missingData.prsWithoutLineCounts > 0) missingParts.push(`${String(missingData.prsWithoutLineCounts)} PRs without line counts`);
   if (missingData.runsWithoutTimings > 0) missingParts.push(`${String(missingData.runsWithoutTimings)} runs without timings`);
   if (missingParts.length > 0) {
