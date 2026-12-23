@@ -23,9 +23,8 @@ work that never became a plan is kept there too.
   a finished one read much the same in a list, and nothing shows which plans others rely on.
 - **Work outside a plan disappears.** The Dashboard sees unlinked sessions only for as long
   as their records last. Nothing keeps the work itself.
-- **"Open" counts the wrong slices.** The plan picker and `planProgress` in
-  `app/client/plans/slices.ts` count every slice that is not merged. That includes
-  `not kept` and `superseded` ones, which nobody will build.
+- **Nothing says what is still open.** The Dashboard's plan counts treat every slice that is
+  not merged as open, including `not kept` and `superseded` ones, which nobody will build.
 - **Start dates are about to go missing.** On Dec 23, 2026 the plan history reader needed 317
   of its 500 commits and 11.1 of its 16 MiB of plan text for ten days of work. At that rate
   it passes its text limit within a week, and the oldest plans then lose their dates first.
@@ -57,7 +56,7 @@ Everything from here to the slices is proposed, not decided.
 
 Slices 1 to 3 give one registered project a read-only Hub with its real plans, and the demo
 an invented one. They add no sign-in, server route, outside program, network call or stored
-data. Slices 4 to 6 add to it independently.
+data. Slices 4, 5, 6 and 9 add to it independently.
 
 ### Where it lives
 
@@ -70,13 +69,31 @@ data. Slices 4 to 6 add to it independently.
   purpose. Slice 2 leaves it out and tests that.
 - `plan=<name>` in the address opens that plan, so a link and the Back button work.
 
-### One source for plans, states and dates
+### One verified source, kept on the PC
 
-The Hub reads the project section that the app already sends, and parses no plan itself. The
-server fills that section from one plan parser and one history reader. When
+The Hub cannot use the project section that the app already sends, for two reasons:
+
+- `loadProjectPlans` in `app/server/library/plan-source.ts` often reads the working tree, even
+  when it also returns a verified commit for history. A changed or diverged checkout would
+  then show local titles and states beside dates from the default branch.
+- Paired phones receive that section too, when a stream opens and with each change.
+
+So the server builds one **Hub section** for each project. Titles, states, dependencies and
+dates all come from **one commit**, chosen once: the verified default branch as last fetched,
+or local `main` or `master` when the repository has no remote. The section names the branch
+and commit. Without such a commit, or when it cannot be read, the section says that plans are
+unavailable and why. It never falls back to the working tree.
+
+Only a PC session may see it. The `devices` section is limited in the same way today: one
+check, `maySee` in `app/shared/sections.ts`, covers both the first set of sections and live
+changes. This needs no new permission, route or connection. Every fact that Slices 1 to 8
+add goes into this section, and the project section stays as it is.
+
+The section uses the existing plan parser and history reader. When
 [upshot-5/12](upshot-5.md#slice-12-merged-slices-and-plan-dates-from-git) and
 [upshot-5/13](upshot-5.md#slice-13-the-dashboard-shows-the-same-states) replace those readers,
-the Hub follows without a change. If they merge first, Slice 1 takes its date from them.
+the Hub's builder follows them. If they merge first, Slice 1 uses them. No second parser is
+added.
 
 ### Where an item sits
 
@@ -101,6 +118,10 @@ the dated items, ordered by name. No other date stands in for it.
   out of the project's total.
 - If a `complete` plan has open slices, the Hub shows both facts.
 - A delivery that upshot-5/12 reports as `reverted` counts as open.
+- When some of a plan's slices could not be read, the count says "at least".
+
+This definition belongs to the Hub. The counts in the existing Dashboard keep their meaning
+(Decision 7), so the Hub always writes "still open" in full.
 
 ### Outdated plans
 
@@ -110,8 +131,8 @@ recorded", which means neither current nor obsolete.
 
 | Signal | How it is used |
 | --- | --- |
-| Plan state `superseded`; a slice `superseded by` a link that resolves | Evidence of replacement |
-| Every slice `not kept` or `superseded` | Evidence that nothing was built from the plan |
+| Plan state `superseded`; a slice `superseded by` a slice or a whole plan that resolves | Evidence of replacement |
+| At least one slice, all of them read, and each `not kept` or `superseded` | Evidence that nothing was built from the plan |
 | `Replaced by` and `Retired` lines in the plan's header (Slice 7) | Evidence that names the successor or the reason |
 | `Follows`, from [upshot-5/5](upshot-5.md#slice-5-plan-registry-and-intake) | Ancestry only. A plan can follow another that is still valid |
 | Age, or time since the last change | A date to show, never a verdict |
@@ -140,8 +161,17 @@ what is authorized, running or next. The build decides that, and later
 ### Type and area
 
 A type always has its name and color. A distinct shape for each type is a proposed extra cue,
-so that color never carries the meaning alone. Types start as Plan and Unlinked activity.
+so that color never carries the meaning alone. Types start as Plan and Recent activity.
 One-off joins them once something records one.
+
+### Work without a recorded plan
+
+A missing slice does not make a session an orphan. A planning task can name its plan in
+`planKey`, which the projection to the project section drops for stored tasks
+(`app/server/builder/projection.ts`). A review of a plan has no field to name it at all. So the
+Hub keeps every stated link, and shows the absence of one as "No plan recorded", never as
+"orphan". It suggests nothing for reconciling while the evidence about links is partial.
+Today that is always so once a project has a session record.
 
 ### Actions on T3 threads
 
@@ -155,19 +185,22 @@ for the owner's decision on that action alone. Permission requests stay in T3.
 
 | Can start | Slices |
 | --- | --- |
-| At once, together | 1, 9 |
+| At once | 1 |
 | After one round | 2 (after 1) |
-| After two rounds, together | 3, 4, 5, 6 (each after 2) |
+| After two rounds, together | 3, 4, 5, 6, 9 (each after 2) |
 | After 5.0's areas | 8 (2, upshot-5/5), 7 (5, 6, upshot-5/5) |
 | Gated | 10, 11, 12 (11), 13 (11), 14, 15 (14), 16, 17, 18, 19, 20 |
 
 **Shared files.** The others add to these in modules of their own.
 
 - `app/client/frame/links.ts` and `app/client/shell/`: Slice 2 owns the new address and tab.
-- `app/client/hub/`: Slice 2 creates it. Slices 3 to 6 each add a module.
-- `app/shared/project.ts`: 1, then 5, then 7.
-- `app/server/library/plan-history.ts`: Slice 1, until upshot-5/13 moves the reader.
-- `app/server/plan-tools/plan-status.ts`: 5, then 7. Slices 5, 10 and 22 of 5.0 also change it.
+- `app/client/hub/`: Slice 2 creates it. Slices 3 to 6 and 9 each add a module.
+- `app/shared/hub.ts`: Slice 1 creates the section's contract. Slices 4, 5, 7 and 8 add fields.
+- `app/shared/sections.ts`: Slice 1 alone.
+- `app/server/library/plan-source.ts` and `plan-history.ts`: Slice 1, until upshot-5/13 moves
+  the readers.
+- `app/server/plan-tools/plan-status.ts`: 1, then 5, then 7. Slices 5, 10 and 22 of 5.0 also
+  change it.
 - `references/plan-format.md`: upshot-5/5 owns the header. Slice 7 adds to it afterwards.
 
 A slice that changes the server also updates `PRIVACY.md`. No slice commits `dist/`, so
@@ -182,36 +215,47 @@ members get the Hub with the next release.
 | Which keys work, and where | Slice 10 |
 | What is stored about a one-off, for how long, and which record owns a session | Slice 11 |
 | Which controls appear, and which thread details may be shown | Slices 14 to 18, each on its own |
-| A phone layout, and what may leave the PC | Slices 19 and 20 |
+| A phone layout, and whether a paired phone may read the Hub section | Slice 19 |
+| What may leave the PC for the receiver | Slice 20 |
 
 ## Slices
 
-### Slice 1: Plan start dates that last
+### Slice 1: A verified plan snapshot for the PC
 
 - **Status:** proposed
 
-**Outcome** The project section says when each plan first appeared on the default branch, or
-that this is unknown.
+**Outcome** The server sends PC pages one section for each project, with its plans, states and
+first appearances read from a single default-branch commit.
 
 The slice covers:
 
-- A nullable `firstSeenAt` on each plan, from the first-parent history that
-  `plan-history.ts` reads. It is the time the plan landed. `startedAt` keeps its meaning, and
-  existing views do not change.
+- The Hub section under [One verified source](#one-verified-source-kept-on-the-pc): the
+  existing plan and slice shape, the branch and commit, and for each plan its first appearance
+  and whether every slice was read. The parser counts the slices it leaves out, and that count
+  now reaches its callers.
+- One commit for texts and history. A dirty, diverged or behind checkout changes nothing in
+  the section. A repository with a remote but no verified default branch gives "unavailable".
+- `maySee` allows the section only to a PC session, both when a stream opens and with each
+  change. No browser keeps a saved copy, and no feed to another machine reads it.
+- A nullable `firstSeenAt`: the time a plan landed on the default branch, from the first-parent
+  history. `startedAt` keeps its meaning, and existing views do not change.
 - Finding the first appearance from added paths, without needing the plan's text, so the text
   limit no longer costs the oldest plans their dates. Listing every added and removed plan
   here took 0.06 seconds. The search keeps a limit and a deadline of its own.
 - A renamed plan keeps its date where the reader recognizes the rename today. When a rename is
   possible but cannot be checked, the date is unknown. A plan that was deleted and added again
   dates from its return, as now.
-- A shallow clone, a missing default branch, a passed limit or a failed read gives null.
-- No feed to the receiver or another machine carries the field. A saved browser copy without
-  it still opens.
+- A shallow clone, a passed limit or a failed history read leaves dates unknown, with plans
+  still shown.
 
-**Verify** Tests cover squash and merge commits, a rename with and without readable text, a
-plan added again, a malformed first version, a shallow clone, each limit, and an authorization
-older than a known first appearance. A history larger than the text limit keeps its oldest
-date. The existing `startedAt` tests pass unchanged.
+**Verify** Tests give the working tree other titles, states and plans than the commit, in a
+dirty, a diverged, a behind and a feature-branch checkout, and expect only the commit's. They
+cover a repository without a remote, one without a verified default branch, and a commit that
+cannot be read. For dates they cover squash and merge commits, a rename with and without
+readable text, a plan added again, a malformed first version, a shallow clone, each limit, an
+authorization older than the first appearance, and a history larger than the text limit.
+Stream tests with a PC and a phone session expect the section only on the PC, in the first set
+and after a change. The project section is unchanged for both.
 
 ### Slice 2: Open a project's Hub
 
@@ -226,7 +270,7 @@ in one timeline, newest first (Decisions 1, 4, 6, 7 and 9).
 **Changes for members** The PC's Dashboard gets a **Hub** tab. Everything else stays where it
 is.
 
-It needs Slice 1's field to place a plan. The slice covers:
+It needs Slice 1's section to show and place a plan. The slice covers:
 
 - The address, tab and project choice under [Where it lives](#where-it-lives). An unknown or
   removed project gives the existing message, never another project's data.
@@ -236,15 +280,17 @@ It needs Slice 1's field to place a plan. The slice covers:
 - Order by `firstSeenAt`, then name. A live update changes a row in place and never moves it,
   unless its first appearance itself changed. Undated plans follow the rule
   [above](#where-an-item-sits).
-- Links to the plan, always with the project in the address. The page has no control that
-  changes anything and sends no request of its own.
-- The existing notices for saved, stale, partial, unavailable and missing plans, and for a
-  checkout behind its default branch. The page never calls data fresh by its own judgment.
+- Links to the plan, always with the project in the address. A plan that this checkout does not
+  have opens the existing message that it is not here. The page has no control that changes
+  anything and sends no request of its own.
+- The branch and commit that were read, "as last fetched". Notices say when the section is
+  stale, the connection is lost, plans are unavailable, or the project has none. The page
+  never calls data fresh by its own judgment.
 - A receiver page and its demo show no tab, and `/hub` there is an unknown address. A paired
   device shows no tab either, whatever its width. There, and in a PC window at phone width,
   the address says that the Hub opens on the PC in a wider window, and links to Plans.
 - An invented project in the demo with a long plan, a finished, a replaced and an undated
-  plan, one with no slices and one that contradicts itself.
+  plan, one with no slices, one with an unreadable slice and one that contradicts itself.
 
 **Verify** Unit tests cover order, ties, undated plans, every state in the table and an update
 that moves nothing. Journeys cover the tab, a link to one project, a switch of project, a
@@ -258,48 +304,63 @@ page and Timeline journeys pass unchanged. The pull request shows the page and t
 - **Status:** proposed
 - **Depends on:** Slice 2
 
+Mockup: [Hub study, revision 9](mockups/hub-view/3.html)
+
 **Outcome** A plan opens in place to a grid of its slices in waves, with their pull requests
 (Decision 5).
 
-It needs the row that Slice 2 draws. Slice 2's mockup shows both. The slice covers:
+It needs the row that Slice 2 draws. The slice covers:
 
 - [Waves](#waves) from the existing `dependencyGraph`, exported through its area's entry file.
   The Hub adds no third way to compute depth.
-- Each slice with its id, title and state. It links to the slice in its plan, and to each pull
-  request that the plan records. Without one it says that the plan names no pull request.
+- Each slice with its id, title and state, linked to the slice in its plan.
+- Every pull request number that the plan records for a slice, in the plan's order. A number is
+  a link only when the section holds a verified GitHub address for it. The live project often
+  has none, and then the number is plain text. The page never builds an address from a guess.
+  A slice without a number says that the plan names no pull request.
 - Prerequisites outside the plan, in plain text or not found stay on the slice as "Also waits
   for". They never change its wave. A prerequisite that was `superseded` or `not kept` still
   counts as unmet, as in the plan commands.
 - Slices that wait on each other share a wave with a warning that names them.
-- A notice when the plan check could not read every slice, because the grid is then
-  incomplete.
+- A notice when a slice of the plan could not be read, because the grid is then incomplete.
 
 **Verify** Tests cover a chain, a diamond, independent slices, a cycle, a dependency on
 itself, free text, another plan's slice, a missing one, a superseded one and a malformed
-slice. The waves match the columns in Graph for the same plan. A plan with 33 slices fits at
-728 px without scrolling sideways.
+slice. They cover no pull request, one and several, each with and without a verified address,
+and an address on another host. The waves match the columns in Graph for the same plan. A plan
+with 33 slices fits at 728 px without scrolling sideways. The pull request shows the page and
+the mockup at 728 px.
 
-### Slice 4: Recent unlinked activity
+### Slice 4: Recent activity
 
 - **Status:** proposed
 - **Depends on:** Slice 2
 
-**Outcome** Recent work that belongs to no plan appears in the same timeline, and a filter
-shows one type at a time (Decisions 2 and 4).
+**Outcome** Recent work with no recorded plan appears in the same timeline, and a filter shows
+one type at a time (Decision 4).
 
 It needs the timeline of Slice 2. The slice covers:
 
-- Sessions and tasks in the project section that name no known slice, shown as **Unlinked
-  activity** at their earliest recorded start. Without one they join the undated group.
+- What each stored session or task says about its slice and plan, kept in the Hub section
+  under the rule [above](#work-without-a-recorded-plan):
+
+| The record names | The Hub shows it |
+| --- | --- |
+| A known slice or plan | Not as activity. It belongs to that plan |
+| A slice or plan that the commit does not have | As activity, "Plan not found", with the name. The plan may still be a draft |
+| Neither | As activity, "No plan recorded" |
+
+- Each item at its earliest recorded start, with its role. Without a start it joins the undated
+  group.
 - Honest limits. These are observations, not kept records: Upshot keeps at most 200 finished
   sessions for each run file, and one not seen for seven days counts as ended. The page says
-  that older activity may be missing. It never calls an item a one-off, because nobody has
-  said that it is one.
-- A planning or review task without a slice keeps its role as its label.
+  that older activity may be missing. It never calls an item a one-off or an orphan, and it
+  suggests no plan for it.
 - The filter in the address, with a count for each type and a clear way back to all.
 
-**Verify** Tests cover an unknown slice, a missing start, two attempts of one session, a
-planning task, partial coverage and an item that ages out. Nothing is written.
+**Verify** Tests cover each row of the table, a stored planning task with a plan and no slice,
+a review of a plan, a missing start, two attempts of one session, partial coverage and an item
+that ages out. A phone's stream stays as it was. Nothing is written.
 
 ### Slice 5: Show what was replaced or dropped
 
@@ -311,20 +372,27 @@ work went (Decisions 8 and 10).
 
 It needs the row of Slice 2. The slice covers:
 
-- The target of a slice's `superseded by`, which the parser drops today. It resolves by the
-  rules of `Depends on`. A target that is missing, plain text or part of a loop shows as
-  "Replacement unclear", with the text as written.
+- The target of a slice's `superseded by`, which the parser drops today. The plan format
+  allows a slice or a whole plan here, while `Depends on` resolves only slices. So a link with
+  an anchor, or a reference such as `search/2`, must match a slice, and a link to a plan file
+  without an anchor means that plan. A wrong anchor is not read as the whole plan.
+- "Replacement unclear", with the text as written, for a target that is missing, plain text,
+  outside the project's plans or part of a loop.
 - For a plan: "Replaced" when its state is `superseded`, with the plans that its slices name.
-  "Nothing built" when every slice is `not kept` or `superseded`. "2 of 7 slices replaced"
-  when only some are. The first two can apply together. Otherwise the details say "No
-  replacement recorded".
+  "Nothing built" when the plan has at least one slice, every slice was read, and each is
+  `not kept` or `superseded`. "2 of 7 slices replaced" when only some are. The first two can
+  apply together. Otherwise the details say "No replacement recorded".
+- "No slices" for a plan that has none, and "Some slices could not be read" where that is so.
+  Neither counts as evidence that nothing was built.
 - No reading of prose. A `superseded` plan whose slices name nothing links to its own text,
   until Slice 7 gives it a line.
 - Replaced plans stay in place and are quieter, not hidden.
 
 **Verify** Tests cover every row of the table under [Outdated plans](#outdated-plans) that
-exists today, a chain of replacements, a loop, a missing file and plain text. An old plan
-without evidence never reads as current or outdated. In this repository,
+exists today; a target that is a slice, a whole plan, a wrong anchor, a missing file, another
+site or plain text; a chain; and a loop through both slices and plans. They cover a plan with
+no slices, with one malformed slice among dropped ones, and with only malformed slices. An old
+plan without evidence never reads as current or outdated. In this repository,
 `timeline-redesign` shows `dashboard-4` as its replacement.
 
 ### Slice 6: Show what relies on a plan
@@ -391,25 +459,27 @@ It needs the areas and `Follows` that upshot-5/5 adds. The slice covers:
 followed plan that is still open, which does not read as replaced. Color is never the only
 cue.
 
-### Slice 9: Count only open work as open
+### Slice 9: Show only what is still open
 
 - **Status:** proposed
+- **Depends on:** Slice 2
 
-**Outcome** The plan picker, Graph and plan progress count only slices that somebody may still
-build.
+**Outcome** A person narrows the Hub to the plans that still have work open.
 
-**Changes for members** "Open" counts go down where slices were dropped or replaced. A plan
-with nothing left to build no longer counts as open.
+It needs the rows and counts of Slice 2. The slice covers:
 
-The slice covers:
+- A **Still open** choice in the Hub, off at first and held in the address, by the
+  [Hub's own definition](#what-still-open-means). It keeps the order and the undated group.
+- A plan with only merged, `not kept` or `superseded` slices is left out, as is a replaced plan
+  with slices left open. A line says how many plans are hidden, so nothing disappears unseen. A
+  plan whose slices could not all be read stays, because its count is not certain.
+- Activity from Slice 4 has no such count and is hidden while the choice is on. Whichever of
+  the two slices merges second tests them together.
+- The plan pickers, Graph, List and Board do not change, on the PC or the receiver.
 
-- The [same rule](#what-still-open-means) in the local and receiver plan pickers and in
-  `planProgress`, through the existing `isClosed`. The Hub shows its count below that picker,
-  so the two should agree. Neither has to wait for the other.
-- "Merged" totals and the setting that hides merged slices keep their meaning.
-
-**Verify** Tests cover each state, a plan with only merged and superseded slices, one with only
-dropped slices, and Graph across all plans.
+**Verify** Tests cover each slice state, a plan with only dropped slices, one without slices, a
+replaced plan with slices left open, an unreadable slice, and nothing left to show. The existing
+picker and Graph tests pass unchanged.
 
 ### Slice 10: Keyboard shortcuts
 
@@ -463,11 +533,14 @@ and an older database. A capture survives after its session record is gone.
 suggestion (Decisions 2 and 3).
 
 It changes the records of Slice 11. An attached item keeps its place in the timeline and links
-to its plan, and the plan links back. Recent unlinked activity is offered as a suggestion with
-the evidence for it. Every choice can be undone, and nothing is attached automatically.
+to its plan, and the plan links back. The person can always pick an item from recent activity.
+The Hub suggests one only when the evidence about its links is complete, and shows that
+evidence. While it is partial, as the rule [above](#work-without-a-recorded-plan) says, there
+is no suggestion. Every choice can be undone, and nothing is attached automatically.
 
-**Verify** Tests cover a renamed, replaced or removed plan, a repeated suggestion after a
-dismissal, undo, and the same choice made in two windows.
+**Verify** Tests cover partial evidence, which suggests nothing, a stated plan or slice, which
+is never offered as an orphan, a renamed, replaced or removed plan, a repeated suggestion after
+a dismissal, undo, and the same choice made in two windows.
 
 ### Slice 13: Archive
 
@@ -567,14 +640,18 @@ host that cannot enforce the commit.
 
 - **Status:** proposed
 - **Depends on:** Slice 3
-- **Gates:** the owner approves a phone layout
+- **Gates:** the owner approves a phone layout; the owner decides whether a paired phone may read
+  the Hub section, all of it or named facts only
 
 **Outcome** A paired phone opens the Hub of a project on its PC.
 
 It lays out the rows and grids of Slices 2 and 3. It replaces the message that Slice 2 shows on
-a paired device, and adds no data that the device cannot read today.
+a paired device. Phones cannot read the Hub section before this slice. A fact that the decision
+withholds is shown as unknown: without the first appearance a plan is undated, and `startedAt`
+does not stand in for it.
 
-**Verify** Journeys cover 320, 390 and 430 px, large text, Back, and the PC away.
+**Verify** Journeys cover 320, 390 and 430 px, large text, Back, and the PC away. Stream tests
+prove that a phone gets only what the decision allows, in the first set and after a change.
 
 ### Slice 20: The Hub on the private receiver
 
@@ -603,6 +680,9 @@ sources that disagree.
 - **A reach score or a "far-reaching" label.** Any threshold would be a guess. The facts behind
   it are clearer.
 - **Placing items by last activity.** Rows would move, against Decision 4.
+- **Adding the Hub's facts to the project section.** Phones read that section, and its plans can
+  come from the working tree.
+- **Correcting "open" in the existing Dashboard.** It would change views that Decision 7 keeps.
 - **Finding one-offs in commit messages.** upshot-5/12 is to be the one reader of delivery
   history. A commit also does not show when work started or that it was a one-off.
 - **A page across all projects.** The entry point is one for each project (Decision 1). It can
@@ -611,14 +691,17 @@ sources that disagree.
 
 ## Risks
 
-- **An address could expose the Hub on another device.** The receiver copies every local screen
-  by default. Slice 2 excludes the Hub by name and tests both listeners.
+- **An address or a stream could expose the Hub on another device.** The receiver copies every
+  local screen by default, and Slice 2 excludes the Hub by name. Hiding the page alone would
+  not protect the data, so Slice 1 also keeps the section from every phone session.
+- **The Hub and the Dashboard can show different plans.** A checkout with local changes differs
+  from the default branch. The Hub names the commit it read.
 - **A history read could time out and every plan lose its date.** The page then says so and
   shows one undated group. It does not put other dates in their place.
 - **Explicit evidence is sparse at first.** Most old plans will say "No replacement recorded".
   Slice 7 asks when a plan is written, which is when somebody knows the answer.
-- **Unlinked activity could pass for a full history.** Slice 4 gives it another name and states
-  its limits. Only Slice 11 keeps one.
+- **Recent activity could pass for a full history.** Slice 4 states its limits. Only Slice 11
+  keeps one.
 - **Two records of one session could drift apart.** Slice 11 stays gated until 5.0 names one
   owner.
 - **Built files are near their size limit.** `dist/library.mjs` is 255,865 of 262,144 bytes. A
