@@ -10,12 +10,13 @@ from pathlib import Path
 
 import yaml
 
-from ci_gate import BLOBS, JOBS, LEGS, collect_blobs, gate_problems
+from ci_gate import BLOBS, DRAFT_SKIPPABLE, JOBS, LEGS, collect_blobs, gate_problems
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 EVERY = ["lint", "unit", "python", "installed", "journeys-linux", "journeys-windows", "journey-report", "npx", "receiver"]
 BROWSER = ["journeys-linux", "journeys-windows", "journey-report"]
+DRAFT_SKIPPED = ["python", "installed", "journeys-linux", "journeys-windows", "journey-report", "npx", "receiver"]
 
 
 EXPECTED_LEGS = {
@@ -31,9 +32,17 @@ EXPECTED_LEGS = {
 }
 
 
-def needs(docs_only: str = "false", browser_unchanged: str = "false", receiver: str = "true", **results: str) -> dict:
+def needs(
+    docs_only: str = "false",
+    browser_unchanged: str = "false",
+    receiver: str = "true",
+    draft: str = "false",
+    **results: str,
+) -> dict:
     """The `needs` context of a pull request run in which every expected job passed."""
     skipped = set()
+    if draft == "true":
+        skipped |= set(DRAFT_SKIPPED)
     if docs_only == "true":
         skipped |= {"unit", "npx"}
     if browser_unchanged == "true":
@@ -58,13 +67,13 @@ def listed(context: dict) -> list[dict]:
     return jobs
 
 
-def verdict(event: str, context: dict) -> list[str]:
-    return gate_problems(event, context, listed(context))
+def verdict(event: str, context: dict, draft: str = "false") -> list[str]:
+    return gate_problems(event, context, listed(context), draft=draft)
 
 
 class GateTests(unittest.TestCase):
-    def assert_fails(self, context: dict, job: str, event: str = "pull_request") -> None:
-        problems = verdict(event, context)
+    def assert_fails(self, context: dict, job: str, event: str = "pull_request", draft: str = "false") -> None:
+        problems = verdict(event, context, draft=draft)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn(job, problems[0])
 
@@ -125,6 +134,66 @@ class GateTests(unittest.TestCase):
 
     def test_an_unknown_event_fails(self) -> None:
         self.assertTrue(verdict("schedule", needs()))
+
+    def test_a_draft_pr_runs_only_lint_and_unit_and_allows_skipping_slow_jobs(self) -> None:
+        self.assertEqual(sorted(DRAFT_SKIPPABLE), sorted(DRAFT_SKIPPED))
+        context = needs(draft="true")
+        jobs = listed(context) + [
+            {"name": "draft (ubuntu-latest)", "status": "in_progress", "conclusion": None},
+            {"name": "draft (windows-latest)", "status": "in_progress", "conclusion": None},
+        ]
+        self.assertEqual(gate_problems("pull_request", context, jobs, draft="true"), [])
+
+    def test_a_docs_only_draft_pr_also_allows_skipping_unit(self) -> None:
+        context = needs(docs_only="true", browser_unchanged="true", receiver="false", draft="true")
+        self.assertEqual(verdict("pull_request", context, draft="true"), [])
+
+    def test_a_draft_pr_still_requires_changes_lint_and_unit(self) -> None:
+        for job in ("lint", "unit"):
+            with self.subTest(job=job):
+                context = needs(draft="true")
+                context[job]["result"] = "skipped"
+                self.assert_fails(context, job, draft="true")
+        context = needs(draft="true")
+        context["changes"] = {"result": "failure", "outputs": {}}
+        problems = verdict("pull_request", context, draft="true")
+        self.assertTrue(any(problem.startswith("changes:") for problem in problems), problems)
+
+    def test_a_draft_pr_fails_if_any_slow_job_failed(self) -> None:
+        context = needs(draft="true", receiver="true")
+        context["python"]["result"] = "failure"
+        self.assert_fails(context, "python", draft="true")
+
+    def test_a_draft_run_cannot_report_under_required_check_names(self) -> None:
+        context = needs(draft="true")
+        for required_name in ("test (ubuntu-latest)", "test (windows-latest)"):
+            with self.subTest(required_name=required_name):
+                jobs = listed(context) + [{"name": required_name, "status": "in_progress", "conclusion": None}]
+                problems = gate_problems("pull_request", context, jobs, draft="true")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(required_name, problems[0])
+
+    def test_a_ready_or_push_run_cannot_report_under_draft_check_names(self) -> None:
+        context = needs()
+        for draft_name in ("draft (ubuntu-latest)", "draft (windows-latest)"):
+            with self.subTest(draft_name=draft_name):
+                jobs = listed(context) + [{"name": draft_name, "status": "in_progress", "conclusion": None}]
+                problems = gate_problems("pull_request", context, jobs, draft="false")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(draft_name, problems[0])
+
+    def test_a_ready_run_cannot_use_draft_skips(self) -> None:
+        context = needs(draft="true")
+        problems = verdict("pull_request", context, draft="false")
+        self.assertEqual(len(problems), len(DRAFT_SKIPPED), problems)
+
+    def test_invalid_or_push_draft_flag_fails_closed(self) -> None:
+        for bad_draft in ("", "yes", "True", "1"):
+            with self.subTest(bad_draft=bad_draft):
+                self.assertTrue(verdict("pull_request", needs(), draft=bad_draft))
+        push_context = needs(receiver="false")
+        push_context["changes"] = {"result": "skipped", "outputs": {}}
+        self.assertTrue(verdict("push", push_context, draft="true"))
 
 
 class LegTests(unittest.TestCase):
@@ -230,12 +299,43 @@ class WorkflowTests(unittest.TestCase):
     def test_the_required_names_are_the_gate_over_every_other_job(self) -> None:
         gate = self.jobs["test"]
         self.assertEqual(gate["strategy"]["matrix"], {"os": ["ubuntu-latest", "windows-latest"]})
-        self.assertNotIn("name", gate)
+        self.assertEqual(
+            gate["name"],
+            "${{ github.event_name == 'pull_request' && github.event.pull_request.draft && format('draft ({0})', matrix.os) || format('test ({0})', matrix.os) }}",
+        )
         self.assertEqual(gate["if"], "${{ always() }}")
         self.assertEqual(sorted(gate["needs"]), sorted(set(self.jobs) - {"test"}))
         self.assertEqual(sorted(gate["needs"]), sorted([*JOBS, "changes"]))
         self.assertEqual(sorted(JOBS), sorted(EVERY))
+        self.assertEqual(
+            gate["steps"][-1]["env"]["DRAFT"],
+            "${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}",
+        )
         self.assertIn("python3 tests/ci_gate.py", gate["steps"][-1]["run"])
+
+    def test_triggers_ready_for_review_and_cancels_replaced_pr_runs(self) -> None:
+        doc = workflow("validate.yml")
+        triggers = doc[True]  # YAML reads the key `on` as true.
+        self.assertEqual(
+            triggers["pull_request"]["types"],
+            ["opened", "synchronize", "reopened", "ready_for_review"],
+        )
+        self.assertEqual(
+            doc["concurrency"],
+            {
+                "group": "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+                "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+            },
+        )
+
+    def test_draft_pr_skips_slow_jobs_and_keeps_fast_checks(self) -> None:
+        draft_guard = "!(github.event_name == 'pull_request' && github.event.pull_request.draft)"
+        for job in DRAFT_SKIPPED:
+            with self.subTest(job=job):
+                self.assertIn(draft_guard, self.jobs[job]["if"])
+        for job in ("lint", "unit"):
+            with self.subTest(job=job):
+                self.assertNotIn("pull_request.draft", self.jobs[job]["if"])
 
     def test_the_app_runs_from_source_only_after_its_packages_are_installed(self) -> None:
         runs = {job: [step.get("run", "") for step in definition.get("steps", [])] for job, definition in self.jobs.items()}

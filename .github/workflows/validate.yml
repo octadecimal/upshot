@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -119,7 +124,7 @@ jobs:
   python:
     name: out of the box and Python (${{ matrix.os }})
     needs: changes
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -162,7 +167,7 @@ jobs:
   installed:
     name: installed runtime (${{ matrix.os }})
     needs: changes
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -198,7 +203,7 @@ jobs:
   journeys-linux:
     name: journeys (ubuntu-latest ${{ matrix.shard }})
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && needs.changes.outputs.browser_unchanged != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -234,7 +239,7 @@ jobs:
   journeys-windows:
     name: journeys (windows-latest smoke)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && needs.changes.outputs.browser_unchanged != 'true' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -267,7 +272,7 @@ jobs:
   journey-report:
     name: journey report
     needs: [changes, journeys-linux, journeys-windows]
-    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && needs.changes.outputs.browser_unchanged != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -303,7 +308,7 @@ jobs:
   npx:
     name: npx (${{ matrix.os }})
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -341,12 +346,15 @@ jobs:
 
   receiver:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.receiver == 'true' }}
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft) && needs.changes.outputs.receiver == 'true' }}
     uses: ./.github/workflows/receiver-systemd.yml
 
   # The two required checks. `always()`, because GitHub counts a skipped required job as passed.
+  # On a draft they are renamed to `draft (...)` rather than skipped, so a draft pass cannot
+  # satisfy branch protection when the same commit is later marked ready.
   # A matrix job's result can hide a leg that never ran, so the gate also reads the run's job list.
   test:
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && format('draft ({0})', matrix.os) || format('test ({0})', matrix.os) }}
     needs: [changes, lint, unit, python, installed, journeys-linux, journeys-windows, journey-report, npx, receiver]
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -363,6 +371,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
