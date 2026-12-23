@@ -191,3 +191,84 @@ sample repository outside the checkout, with no install step and no npm cache.
 When modifying the skills, also use the Codex plugin-creator and skill-creator
 validators if available. Run behavior trials for changed decisions, inspect their
 actual actions, and correct demonstrated failures rather than accumulating rules.
+
+## Baseline measurement
+
+`node app/cli/entry.ts measure` turns exported GitHub JSON into repeatable
+baseline metrics for a repository without making any network calls:
+
+```text
+gh pr list --state all --limit 400 --json number,title,body,state,isDraft,headRefName,baseRefName,createdAt,mergedAt,closedAt,additions,deletions,changedFiles > prs.json
+gh run list --limit 1000 --json databaseId,workflowName,event,status,conclusion,headBranch,headSha,createdAt,updatedAt,startedAt,attempt > runs.json
+node app/cli/entry.ts measure <export-dir> [--from <date>] [--to <date>] [--json]
+```
+
+An optional `jobs.json` in `<export-dir>` (or `--jobs <file>`) supplies job and
+step details exported with `gh run view <id> --json databaseId,attempt,jobs` or
+`gh api repos/<owner>/<repo>/actions/runs/<id>/jobs`. Pass `--prs <file>` and
+`--runs <file>` instead of `<export-dir>` to point at individual files.
+
+### Fixed GitHub metric definitions
+
+These definitions are fixed so later comparisons (such as post-5.0 measurement)
+count the exact same quantities:
+
+- **Date window:** `--from` and `--to` are inclusive bounds (`YYYY-MM-DD` expands
+  to `00:00:00.000Z` for `--from` and `23:59:59.999Z` for `--to`). Output always
+  prints both requested bounds and the observed earliest/latest PR and run dates.
+- **Bookkeeping share:** Every pull request whose branch name starts with
+  `plan-` or `build-` is bookkeeping. Bookkeeping share is
+  `merged bookkeeping PRs / total merged PRs` in the window (or `null` when no
+  PRs merged).
+- **Slice matching and unmatched pull requests:** Leading contiguous
+  `Slice: <plan>/<id>` lines in the pull request description match one or more
+  slices (several lines mark a shared pull request; each named slice gets that
+  pull request's metrics, while repository-wide run aggregates deduplicate by
+  `(databaseId, attempt)`). Without `Slice:` lines, a non-bookkeeping branch
+  matching `<plan>-<id>` (after stripping an optional single `<prefix>/`) maps
+  to `<plan>/<id>`. Any non-bookkeeping pull request matching neither is listed
+  under unmatched pull requests.
+- **Full CI runs, draft runs, cancelled runs, and reruns:** Counted across
+  `Validate package` pull-request runs deduplicated by `(databaseId, attempt)`:
+  - **Cancelled run:** `conclusion` is `cancelled`; counted separately and
+    excluded from full runs and failures.
+  - **Full run:** A non-cancelled run that executed the browser journeys (a
+    journey step or journey job completed with `success`, `failure`, or
+    `timed_out`). When job details are absent from the export, non-cancelled,
+    non-draft `Validate package` pull-request runs are counted as full runs and
+    reported in `missingData.runsWithoutJobs`.
+  - **Draft run:** Counted beside full runs when a run ran draft jobs
+    (`draft (...)`) or was marked draft without executing journeys.
+  - **Rerun:** Any run record with `attempt > 1`.
+- **Failed runs by step:** For each failed or timed-out run, every step whose
+  `conclusion` is `failure` or `timed_out` increments its step name (falling
+  back to the failed job name when no step failed; runs lacking job details are
+  counted in `missingData.failedRunsWithoutJobs`).
+- **Validate package duration, time to merge, and changed lines:** Run duration
+  is `updatedAt - startedAt` (falling back to `createdAt`), taking the median
+  over completed full slice runs. A slice's time to merge is
+  `latest mergedAt - earliest createdAt` across its merged pull requests. Changed
+  lines is `additions + deletions` across the slice's pull requests (`null` when
+  line counts are missing).
+- **Longest wait after green:** For each merged pull request,
+  `mergedAt - lastGreenAt`, where `lastGreenAt` is the completion time of the
+  latest successful `Validate package` run on that pull request finishing at or
+  before `mergedAt`. Reported for all merged pull requests and for slice pull
+  requests.
+- **Wait for runners:** Queue time before execution: `job.startedAt - job.createdAt`
+  when job creation timestamps are present, otherwise
+  `earliestJob.startedAt - run.createdAt`, otherwise `run.startedAt - run.createdAt`.
+  Reported as sample count, median, and max in seconds.
+
+### Metrics outside GitHub's records
+
+Four baseline measures in [Upshot 5.0](plans/upshot-5.md#why) do not live in
+GitHub's pull request or workflow-run records and are gathered from their own
+sources:
+
+| Measure | Source | How it is counted |
+| --- | --- | --- |
+| Coordinator runs | Host thread/session history for a build (such as the sample build's coordinator thread) | Total coordinator turns/runs during the build, and divided by the number of delivered slices |
+| Required reading | Checked-in repository files a role must read at startup (`AGENTS.md`, the role's `SKILL.md`, and required linked `references/` pages) | Sum of UTF-8 byte sizes of those files |
+| Review findings | Independent first-review and recheck reports on slice pull requests or host review threads | Sampled reviews tallied for material defects found in first reviews and defects only partly fixed on recheck |
+| Late notification | Host thread notification/wakeup timestamps alongside GitHub's green check and merge timestamps | GitHub records the total wait after green (`mergedAt - lastGreenAt`); host event logs show how much of that wait was a delayed notification to the coordinator |
