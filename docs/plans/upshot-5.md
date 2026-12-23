@@ -274,8 +274,11 @@ Rules:
 
 ### Slice 4: Merge only the cleared commit
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** after testing
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/389 (07fbe13d4bf5a276098ec19bdbd86e28ecb1bd22) on 2026-12-23.
 
 **Outcome** An `on green` slice merges only at the commit its merge owner
 cleared. A later push by anyone needs a fresh check and clearance (Decision 8).
