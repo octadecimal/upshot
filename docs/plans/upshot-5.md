@@ -274,63 +274,21 @@ Rules:
 
 ### Slice 4: Merge only the cleared commit
 
-- **Status:** in progress
+- **Status:** merged in #391
 - **Depends on:** Slice 2
 - **Merge:** after testing
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/389 (07fbe13d4bf5a276098ec19bdbd86e28ecb1bd22) on 2026-12-23.
+Direct slice merges now require the host to match the commit the merge
+owner cleared. A later push needs fresh clearance, even when CI passes.
 
-**Outcome** An `on green` slice merges only at the commit its merge owner
-cleared. A later push by anyone needs a fresh check and clearance (Decision 8).
+Rules:
 
-- Keep the full cleared head SHA in the existing build record alongside the
-  pull request, merge owner and source of the merge policy. The cleared head
-  is the one that passed the owner's existing scope and review checks, with
-  every real finding in hand fixed. The record grants no authority.
-- On the existing watch notification, or the next turn if it was missed,
-  run the [merge recheck](../../skills/upshot-build/references/monitor-slices.md#recheck-immediately-before-every-merge)
-  against live evidence. Confirm the same open, ready pull request, base,
-  cleared head and eligible diff. Check the current policy for every included
-  slice, all holds and findings, and that every predecessor has merged.
-- Apply [CI completion](../../references/ci-completion.md#observe-the-current-revision)
-  to every applicable check on that head. Here both required `test (...)`
-  jobs must pass in the full ready run that counts. Slices 2 and 3 distinguish
-  legitimate skips from missing work and draft results. A notice alone
-  proves nothing.
-- Submit one direct merge with the cleared SHA as a condition the host
-  enforces. Here replace the `--auto` command in `AGENTS.md` with
-  `gh pr merge <number> --squash --match-head-commit <sha>` or its verified
-  host equivalent. In T3 Code use `expectedHeadSha` with `auto` off.
-  Never bypass protection or arm native auto-merge on this path. Leave merge
-  queues unchanged. If the host cannot enforce the SHA, report that limit
-  and leave the merge to the owner.
-- A session that hears a hold, pause or withdrawal of permission stops its
-  own submission and immediately alerts the merge owner. Where supported
-  and permitted, put affected ready pull requests back into draft and
-  confirm the result on the host. Until confirmed, report the hold as
-  unconfirmed. If submission was already in flight, reconcile and report
-  which took effect. A return to ready needs the hold resolved, full ready
-  CI and a fresh recheck.
-- A changed head, target branch or diff, or a conflict, invalidates clearance.
-  Movement of the base alone does not. Recheck applicable evidence and
-  follow existing base-update and repair rules. Ignore stale and duplicate
-  notices. A failure or unreplaced cancellation prevents merging. After an
-  uncertain response, establish the host's result before trying again.
-  Confirm the merge commit on the fetched default branch before advancing.
-
-Change the repository's merge command, the Build merge recheck, the slice
-merge exception in `references/ci-completion.md` and the behavior scenarios.
-Keep existing review and approval rules. Add no workflow, watch, schedule,
-credential or setting. A late notification remains Slice 30's subject.
-
-**Verify** On an isolated test fixture, demonstrate that a writer's push
-between recheck and submission causes a head mismatch, leaves auto-merge
-off and merges neither revision. Verify that a confirmed draft blocks
-merging. Exercise holds before and during submission, changed policy, an
-earlier unmerged slice, base movement, draft and ready runs on one SHA,
-legitimate and unexplained skips, a newer failed or cancelled run, duplicate
-and missing notices, a lost response and an unsupported host. Any live
-merge trial uses only an independently authorized, cleared revision.
+- Record the cleared SHA and recheck the diff, review findings, merge order,
+  policy, holds and all applicable ready checks before submission.
+- Follow [merging a slice](../../references/ci-completion.md#merging-a-slice).
+  Never enable native auto-merge for a direct merge. Keep the queue path separate.
+- On a hold, alert the merge owner and confirm draft status where permitted.
+  Reconcile any in-flight merge on the host before reporting the outcome.
 
 ### Slice 5: Plan registry and intake
 

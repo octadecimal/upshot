@@ -94,8 +94,9 @@ again each time, as
   wait no longer counts.
 - **`on green`, and its turn:** confirm the limits of the
   [merge exceptions](../../../references/ci-completion.md#merge-exceptions),
-  [recheck](#recheck-immediately-before-every-merge), and merge with the
-  repository's own command. Ask the user nothing.
+  [recheck](#recheck-immediately-before-every-merge), and follow
+  [merging a slice](../../../references/ci-completion.md#merging-a-slice).
+  No further approval is needed.
 - **`after testing`, and its turn:** the user tests the revision that holds
   the fixes for every real review finding in hand, so those come first, as
   above. Never wait for a review that has not answered. The coordinator

@@ -350,7 +350,9 @@ The [plan format](plan-format.md) defines slices, references, states, the
 section says when each step happens. Commands, which checks are fast, the merge
 command, and branch protection come from the repository's `AGENTS.md`. When it
 names none, find the command in the repository or ask. A rule in the
-repository's `AGENTS.md` wins over a default here.
+repository's `AGENTS.md` wins over a default here. The
+[direct slice merge safeguards](#merging-a-slice) are mandatory even
+when the repository lists an older command.
 
 ### Shared slice pull requests
 
@@ -571,15 +573,21 @@ run under [which run counts](#which-run-counts) and account for
 replace it. A failure or unreplaced cancellation blocks the merge.
 
 For a [merge queue](#merging-through-a-merge-queue), follow the queue
-procedure. For a direct merge, confirm auto-merge is off. If already
-armed, stop and alert the owner immediately. Submit once with the
-repository's merge method and the full cleared SHA enforced by the host.
-Use `--match-head-commit <sha>` with `gh pr merge`, or in T3 Code set
-`expectedHeadSha` to that SHA and `auto` to `false` on `pull_request_merge`.
-Never arm native auto-merge or bypass protection. If the host cannot enforce
-the condition, report the limitation and leave the merge to the owner.
-On mismatch, stop and check the new revision from the beginning. Never
-substitute the latest head in a retry.
+procedure. The following safeguards apply to **direct merges**:
+
+- The host must enforce the full cleared head SHA. Never enable native
+  auto-merge or bypass protection. Confirm auto-merge is off. If it is
+  already armed, stop and alert the user immediately.
+- Keep the repository's merge method and compatible options. Drop `--auto`
+  and add the head condition. For example, change
+  `gh pr merge <number> --squash --auto` to
+  `gh pr merge <number> --squash --match-head-commit <sha>`. In T3 Code
+  set `expectedHeadSha` to the cleared SHA and `auto` to `false` on
+  `pull_request_merge`.
+- If repository policy forbids a safe direct merge or the host cannot
+  enforce the SHA, stop, explain the limitation to the user and leave the
+  merge to them. Otherwise submit once. On mismatch, stop and check the
+  new revision from the beginning. Never substitute the latest head in a retry.
 
 **Holds on direct merges.** Any session hearing a hold, pause or withdrawal
 of permission stops its own submission and immediately alerts the merge
