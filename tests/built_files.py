@@ -168,8 +168,9 @@ const running = startServer === undefined ? null : await startServer({ home });
 const server = running?.server ?? createServer();
 const address = running?.address ?? await server.listen({ host: "127.0.0.1", port: 0 });
 for (const page of ["/", "/app.js"]) {
-  const { status } = await fetch(address + page, { headers: { connection: "close" } });
-  if (status !== 200) throw new Error(`${page} answered ${status}`);
+  const response = await fetch(address + page);
+  if (response.status !== 200) throw new Error(`${page} answered ${response.status}`);
+  await response.arrayBuffer();
 }
 await (running === null ? server.close() : running.stop());
 fs.rmSync(home, { recursive: true, maxRetries: 5 });

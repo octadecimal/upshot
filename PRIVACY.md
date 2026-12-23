@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for Companion catch-up, optional
+Last changed: December 23, 2026 (UTC), to clarify the fixed endpoint for
+GitHub check reads. The December 22 update covered Companion catch-up, optional
 Companion alerts and shared Dashboard plan reads,
 shared human-action requests, GitHub check reads, receiver activity
 and connection status, question coverage, receiver access revalidation,
@@ -855,7 +856,7 @@ stay on the private connection. Delivery can be delayed or missed, and
 sent alerts cannot reliably be recalled.
 
 The Dashboard and receiver request linked pull requests, check runs and
-commit statuses from `api.github.com` over HTTPS. Requests identify the
+commit statuses from the fixed endpoint `https://api.github.com`. Requests identify the
 repository, PR or head commit and the reading host's IP address. Public
 requests start anonymously. For private reads the host can use its existing
 GitHub token environment or an explicitly configured read-only token file.

@@ -3,6 +3,7 @@ import { builtinModules } from "node:module";
 import { join } from "node:path";
 
 import { build, type Plugin } from "rolldown";
+import { minifySync } from "rolldown/utils";
 import ts from "typescript";
 
 import { groupByPackage } from "./groups.ts";
@@ -73,6 +74,21 @@ const standaloneSliceView: Plugin = {
 const FOR_NODE = { cwd: APP, platform: "node", tsconfig: false } as const;
 const OUTPUT = { format: "esm", minify: false, comments: false, entryFileNames: "[name].mjs" } as const;
 
+/** Keep the largest server chunks within the package's per-file budgets. */
+const compactServerChunks: Plugin = {
+  name: "upshot-compact-server-chunks",
+  renderChunk(code, { fileName }) {
+    if (!["builder.mjs", "listener.mjs", "machines.mjs"].includes(fileName)) return;
+    const result = minifySync(fileName, code, {
+      module: true,
+      compress: false,
+      mangle: fileName === "machines.mjs" ? { keepNames: true } : false,
+    });
+    if (result.errors.length > 0) this.error(`Could not compact ${fileName}: ${JSON.stringify(result.errors)}`);
+    return result.code;
+  },
+};
+
 const dashboardCommandLink: Plugin = {
   name: "upshot-dashboard-command-link",
   resolveId(source, importer) {
@@ -96,7 +112,7 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
       worker: "server/worker.ts",
     },
     transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
-    plugins: [builtIns, noLogTransports, standaloneSliceView, ...plugins],
+    plugins: [builtIns, noLogTransports, standaloneSliceView, compactServerChunks, ...plugins],
     output: {
       dir: out,
       ...OUTPUT,

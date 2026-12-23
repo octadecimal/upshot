@@ -5,6 +5,35 @@
 	const FILES = "{{files}}".split(" ");
 	const STORE = "upshot-app-";
 	const PAGE = "/";
+	function reference(data) {
+		if (data && typeof data === "object" && "ref" in data && typeof data.ref === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(data.ref)) return data.ref;
+		return null;
+	}
+	self.addEventListener("push", (event) => {
+		const ref = reference(event.data?.json());
+		if (ref) event.waitUntil(self.registration.showNotification("Upshot", {
+			body: "Work needs your attention. Open Companion to check.",
+			tag: ref,
+			data: { ref }
+		}));
+	});
+	self.addEventListener("notificationclick", (event) => {
+		event.notification.close();
+		const ref = reference(event.notification.data);
+		if (ref) event.waitUntil(openAlert(ref));
+	});
+	async function openAlert(ref) {
+		const url = new URL("/companion/needs-you?alert=" + ref, self.location.origin);
+		const current = (await self.clients.matchAll({ type: "window" })).find((client) => new URL(client.url).pathname.startsWith("/companion"));
+		if (current) {
+			const navigated = await current.navigate(url.href).catch(() => null);
+			if (navigated) {
+				await navigated.focus();
+				return;
+			}
+		}
+		await self.clients.openWindow(url.href);
+	}
 	self.addEventListener("install", (event) => {
 		event.waitUntil(keepFiles());
 	});

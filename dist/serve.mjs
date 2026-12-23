@@ -1,6 +1,6 @@
 import "./rolldown-runtime.mjs";
 import { E as DatabaseRefused, S as codeOf, n as startServer } from "./listener.mjs";
-import { h as announceEnding, m as LAUNCHED, p as EXIT_CODES } from "./programs.mjs";
+import { g as announceEnding, h as LAUNCHED, m as EXIT_CODES } from "./programs.mjs";
 
 // server/serve.ts
 const launched = process.argv[2] === LAUNCHED;
