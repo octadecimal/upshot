@@ -6,7 +6,7 @@ import { setImmediate as turn } from "node:timers/promises";
 
 import { type DataCore, openDataCore } from "../../server/data/index.ts";
 import type { AvailableProject, ProjectSection } from "../../shared/project.ts";
-import type { Section, SectionName } from "../../shared/sections.ts";
+import { isProjectSection, type Section, type SectionName } from "../../shared/sections.ts";
 import { commit, git, INDEX, plan, temporaryFolder, write } from "./git-fixture.ts";
 import { openStore, type Store } from "./store-fixture.ts";
 
@@ -73,7 +73,7 @@ function setUp(t: TestContext): Setup {
 
 function dataOf(core: DataCore, id: string): ProjectSection | undefined {
   const section = core.sections.get(`project:${id}`);
-  return section !== undefined && "id" in section.data ? section.data : undefined;
+  return section !== undefined && isProjectSection(section) ? section.data : undefined;
 }
 
 function available(core: DataCore, id: string): AvailableProject {

@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 
+import type { HubSection } from "../../shared/hub.ts";
 import { isSameSource, type PlanContent, type PlanDocument, type PlanSource } from "../../shared/plan.ts";
 import { type AvailableProject, overviewOf, type ProjectSection } from "../../shared/project.ts";
 import { isRunning } from "../../shared/timeline/index.ts";
 import type { QuotaPool, QuotaSection } from "../../shared/quota.ts";
-import type { SectionName } from "../../shared/sections.ts";
+import { isHubSection, isProjectSection, type SectionName } from "../../shared/sections.ts";
 import type { ActivityLog } from "../activity/index.ts";
 import { HistorySamples, readLocalActivity, readLocalHistory, storeFolder } from "../builder/index.ts";
 import { versionKey } from "../plans/index.ts";
@@ -420,6 +421,7 @@ export class Snapshots {
       held.live = data;
       this.#scheduleSampleExpiry();
       this.#publishProject(id, held);
+      sections.set({ name: `hub:${id}`, data: built.hub });
     } catch (error) {
       if (this.#isClosed() || held.samples !== samples) return;
       held.discoveryComplete = false;
@@ -429,6 +431,8 @@ export class Snapshots {
         held.live = { id, name, state: "unavailable", reason: "no-answer" };
         this.#publishProject(id, held);
       }
+      if (this.#hubSection(id)?.status === "available") sections.markStale(`hub:${id}`, reasonOf(error));
+      else sections.set({ name: `hub:${id}`, data: { id, name, status: "unavailable", reason: "no-answer" } });
     }
   }
 
@@ -454,6 +458,7 @@ export class Snapshots {
       if (registered.has(id)) continue;
       this.#projects.delete(id);
       this.#options.sections.remove(`project:${id}`);
+      this.#options.sections.remove(`hub:${id}`);
     }
   }
 
@@ -465,7 +470,12 @@ export class Snapshots {
 
   #section(id: string): ProjectSection | undefined {
     const section = this.#options.sections.get(`project:${id}`);
-    return section !== undefined && "state" in section.data ? section.data : undefined;
+    return section !== undefined && isProjectSection(section) ? section.data : undefined;
+  }
+
+  #hubSection(id: string): HubSection | undefined {
+    const section = this.#options.sections.get(`hub:${id}`);
+    return section !== undefined && isHubSection(section) ? section.data : undefined;
   }
 
   /** It may close while a run waits for the worker. */
@@ -474,7 +484,11 @@ export class Snapshots {
   }
 
   #names(): SectionName[] {
-    return [...[...this.#projects.keys()].map((id) => `project:${id}` as const), "overview", "quota"];
+    return [
+      ...[...this.#projects.keys()].flatMap((id): SectionName[] => [`project:${id}`, `hub:${id}`]),
+      "overview",
+      "quota",
+    ];
   }
 }
 

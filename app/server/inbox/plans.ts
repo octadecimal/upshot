@@ -1,6 +1,7 @@
 import type { ParagraphPlace, ReadRequest } from "../../shared/inbox.ts";
 import { type Block, isSameSource, type Paragraph, paragraphKey, type PlanDocument, type PlanSource } from "../../shared/plan.ts";
 import type { AvailableProject } from "../../shared/project.ts";
+import { isProjectSection } from "../../shared/sections.ts";
 import type { DataCore } from "../data/index.ts";
 import { plainText } from "../plans/index.ts";
 import type { CommentTarget, Fate, Lost } from "./service.ts";
@@ -76,7 +77,7 @@ export class LivePlans {
 
   #project(projectId: string): AvailableProject | null {
     const section = this.#data.sections.get(`project:${projectId}`);
-    return section !== undefined && "state" in section.data && section.data.state === "available" ? section.data : null;
+    return section !== undefined && isProjectSection(section) && section.data.state === "available" ? section.data : null;
   }
 }
 

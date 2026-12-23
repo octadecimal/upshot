@@ -1,5 +1,6 @@
 import { overviewOf, type AvailableProject, type Task } from "../shared/project.ts";
 import { type ActionCopy, currentSnapshots, snapshotDeadline, workspaceViewerView, type SavedSnapshot, type SuccessfulSnapshot, type WorkspaceView } from "../shared/receiver-workspace.ts";
+import { isProjectSection } from "../shared/sections.ts";
 import { isRunning } from "../shared/timeline/index.ts";
 import { currentHistory, HISTORY_AGE, type HistoryCopy, type HistoryEvidence, type HistorySourceStatus, packHistory } from "../shared/timeline-history.ts";
 import type { Demo } from "./index.ts";
@@ -68,10 +69,10 @@ export function buildReceiverDemo(scenario: Exclude<ReceiverDemo, "phone">, read
     project(0xb2, "Mosaic", live, [task("color-tools/3", "Implementation", "Laptop", 18), task(null, "Planning", "Desktop", 6)], reader),
   ];
   if (scenario === "companion") {
-    const study = restorationDemo("seven", reader, true).sections.find(row => row.name.startsWith("project:"))?.data;
+    const study = restorationDemo("seven", reader, true).sections.find(isProjectSection);
     const atlas = projects[0];
-    if (atlas && study && "state" in study && study.state === "available") {
-      projects[0] = { ...atlas, plans: study.plans, slices: study.slices, graph: study.graph };
+    if (atlas && study?.data.state === "available") {
+      projects[0] = { ...atlas, plans: study.data.plans, slices: study.data.slices, graph: study.data.graph };
     }
   }
   return {
@@ -87,8 +88,9 @@ export function buildReceiverDemo(scenario: Exclude<ReceiverDemo, "phone">, read
 export function phoneStudyReceiver({ sections, now }: Demo, reader: DemoReader): Demo {
   const inbox = sections.find(section => section.name === "inbox");
   const paused = new Set(inbox?.data.questions.filter(question => question.state === "open").map(question => question.sliceRef));
-  const projects = sections.flatMap(({ data }): AvailableProject[] => {
-    if (!("state" in data) || data.state !== "available") return [];
+  const projects = sections.flatMap((entry): AvailableProject[] => {
+    if (!isProjectSection(entry) || entry.data.state !== "available") return [];
+    const { data } = entry;
     const source = data.name === "Grove" ? MACHINES[1] : MACHINES[0];
     const tasks = data.tasks.filter(task => isRunning(task) && !paused.has(task.sliceRef)).map(({ id, role, sliceRef, startedAt, quietSince }) => ({
       ...task(sliceRef, role, source, 0), id, startedAt, quietSince,

@@ -222,43 +222,17 @@ members get the Hub with the next release.
 
 ### Slice 1: A verified plan snapshot for the PC
 
-- **Status:** in progress
+- **Status:** merged in #395
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
+Added the PC-only `hub:<projectId>` section (`app/shared/hub.ts`, `app/shared/sections.ts`), single verified commit reader (`loadVerifiedHubPlans`), bounded path-based `firstSeenAt` reader (`readPlanFirstSeen`), parser `unreadableSlices` count, and builder/snapshot wiring while leaving existing `project:<id>` sections, browser storage, phone streams, and cross-machine feeds unchanged.
 
-**Outcome** The server sends PC pages one section for each project, with its plans, states and
-first appearances read from a single default-branch commit.
+Rules:
 
-The slice covers:
-
-- The Hub section under [One verified source](#one-verified-source-kept-on-the-pc): the
-  existing plan and slice shape, the branch and commit, and for each plan its first appearance
-  and whether every slice was read. The parser counts the slices it leaves out, and that count
-  now reaches its callers.
-- One commit for texts and history. A dirty, diverged or behind checkout changes nothing in
-  the section. A repository with a remote but no verified default branch gives "unavailable".
-- `maySee` allows the section only to a PC session, both when a stream opens and with each
-  change. No browser keeps a saved copy, and no feed to another machine reads it.
-- A nullable `firstSeenAt`: the time a plan landed on the default branch, from the first-parent
-  history. `startedAt` keeps its meaning, and existing views do not change.
-- Finding the first appearance from added paths, without needing the plan's text, so the text
-  limit no longer costs the oldest plans their dates. Listing every added and removed plan
-  here took 0.06 seconds. The search keeps a limit and a deadline of its own.
-- A renamed plan keeps its date where the reader recognizes the rename today. When a rename is
-  possible but cannot be checked, the date is unknown. A plan that was deleted and added again
-  dates from its return, as now.
-- A shallow clone, a passed limit or a failed history read leaves dates unknown, with plans
-  still shown.
-
-**Verify** Tests give the working tree other titles, states and plans than the commit, in a
-dirty, a diverged, a behind and a feature-branch checkout, and expect only the commit's. They
-cover a repository without a remote, one without a verified default branch, and a commit that
-cannot be read. For dates they cover squash and merge commits, a rename with and without
-readable text, a plan added again, a malformed first version, a shallow clone, each limit, an
-authorization older than the first appearance, and a history larger than the text limit.
-Stream tests with a PC and a phone session expect the section only on the PC, in the first set
-and after a change. The project section is unchanged for both.
+- `hub:<projectId>` uses `status: "available" | "unavailable"` and reads plans, states, dependencies, and `firstSeenAt` from one verified default-branch commit chosen independently of worktree state (a valid `refs/remotes/origin/HEAD` symbolic ref when remotes exist, or local `main`/`master` without a remote), never falling back to the working tree; a verified commit with tracked `docs/plans/*.md` and no `docs/plans.md` reports `unavailable` (`unreadable`) rather than empty.
+- `maySee` restricts `hub:*` sections to `"pc"` sessions only; `SavedData` never persists them in browser storage, and no cross-machine or receiver feed reads them.
+- `firstSeenAt` is derived strictly from bounded offline first-parent `--diff-filter=ADT` path history (reading blobs only for possible non-exact renames) and fails closed to `null` on uncheckable renames, shallow clones, passed limits, or history read errors while keeping plans visible.
+- `parsePlans` exposes `unreadableSlices` for every omitted slice so downstream Hub views can tell whether all slices of a plan were read.
 
 ### Slice 2: Open a project's Hub
 

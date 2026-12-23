@@ -7,6 +7,7 @@ import { Worker } from "node:worker_threads";
 import { writeManifest } from "../../build/manifest.ts";
 import { buildNode } from "../../build/node.ts";
 import { openDataCore } from "../../server/data/index.ts";
+import { isProjectSection } from "../../shared/sections.ts";
 import { temporaryFolder } from "./git-fixture.ts";
 import { openStore } from "./store-fixture.ts";
 
@@ -27,7 +28,7 @@ test("the worker builds a project from a folder that holds only built files", as
   const section = core.sections.get(`project:${id}`);
   const text = core.plan(id, "sync.md", { kind: "default" });
   await core.close();
-  assert.ok(section !== undefined && "state" in section.data && section.data.state === "available", JSON.stringify(section));
+  assert.ok(section !== undefined && isProjectSection(section) && section.data.state === "available", JSON.stringify(section));
   assert.deepEqual(section.data.tasks.map(({ state, note }) => [state, note]), [["started", "Backfilled 3 of 8 shards"]]);
   assert.deepEqual(text?.blocks.map(({ type }) => type), ["heading", "paragraph", "heading", "paragraph"]);
 });

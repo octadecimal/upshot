@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { hubSectionSchema } from "../../shared/hub.ts";
 import { planContentSchema } from "../../shared/plan.ts";
 import { projectSectionSchema, taskSchema } from "../../shared/project.ts";
 import { quotaPoolSchema, quotaSectionSchema } from "../../shared/quota.ts";
@@ -49,6 +50,7 @@ export type Report = z.infer<typeof reportSchema>;
 
 export const builtProjectSchema = z.object({
   section: projectSectionSchema,
+  hub: hubSectionSchema,
   target: targetSchema.optional(),
   discoveryComplete: z.boolean().optional(),
   liveTasks: z.array(taskSchema).optional(),

@@ -1,7 +1,7 @@
 import type { PlanDocument } from "../shared/plan.ts";
 import { overviewOf, type AvailableProject, type ProjectSection } from "../shared/project.ts";
 import { isRunning } from "../shared/timeline/index.ts";
-import type { Section, SectionContent, SectionName } from "../shared/sections.ts";
+import { isProjectSection, type Section, type SectionContent, type SectionName } from "../shared/sections.ts";
 import { indexText } from "./describe.ts";
 import { busyInbox, quietInbox } from "./inbox.ts";
 import { atlasPlans, CONFLICT_RULES, EARLIER_CONFLICT_RULES, GROVE_PLANS, HOOKS, KEY_TEST, RELAY_PLANS, syncPlan } from "./phone-plans.ts";
@@ -27,8 +27,9 @@ export function demoChecks(project: string, ref: string, now: number): CheckView
 }
 
 export function demoCheckSummaries(sections: readonly Section[], now: number) {
-  return sections.flatMap(({ data }) => {
-    if (!("state" in data) || data.state !== "available") return [];
+  return sections.flatMap((section) => {
+    if (!isProjectSection(section) || section.data.state !== "available") return [];
+    const { data } = section;
     const refs = data.summary?.plans.flatMap(({ key, slices }) => slices.map(({ id }) => key + "/" + id))
       ?? data.slices.map(slice => slice.ref);
     return refs.flatMap(ref => {
@@ -79,7 +80,7 @@ export function buildDemo(scenario: DemoScenario, reader: DemoReader): Demo {
     }
     case "trouble": {
       const { now, sections, documents } = phoneDemo(false, reader);
-      const projects = sections.flatMap(({ data }) => "state" in data ? [data] : []).map((project): ProjectSection => (
+      const projects = sections.flatMap((section) => isProjectSection(section) ? [section.data] : []).map((project): ProjectSection => (
         project.name === "Relay" ? { id: project.id, name: project.name, state: "unavailable", reason: "invalid-data" } : project
       ));
       const others = sections.filter(({ name }) => name !== "overview" && !name.startsWith("project:"));

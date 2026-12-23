@@ -67,8 +67,13 @@ export function replaceOne(section: Section): void {
     held.sections.merge({ [section.name]: section });
     return;
   }
-  const listed = new Set<string>(section.data.projects.map(({ id }) => `project:${id}`));
-  const others = currentSections().filter(({ name }) => name !== "overview" && (!name.startsWith("project:") || listed.has(name)));
+  const listed = new Set<string>(section.data.projects.map(({ id }) => id));
+  const others = currentSections().filter(({ name }) => {
+    if (name === "overview") return false;
+    if (name.startsWith("project:")) return listed.has(name.slice("project:".length));
+    if (name.startsWith("hub:")) return listed.has(name.slice("hub:".length));
+    return true;
+  });
   replaceAll([...others, section]);
 }
 

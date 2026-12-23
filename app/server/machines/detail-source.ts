@@ -66,7 +66,8 @@ export function projectDetail(snapshot: SliceSnapshot) {
   return typeof plans === "string" ? plans : encodeDetail(plans);
 }
 
-type DetailSource = Pick<SliceSnapshot, "plans" | "problems"> & {
+type DetailSource = Pick<SliceSnapshot, "problems"> & {
+  plans: readonly Pick<SliceSnapshot["plans"][number], "name" | "state" | "title">[];
   slices: readonly Pick<SliceSnapshot["slices"][number], "plan" | "ref" | "id" | "state" | "title" | "summary" | "merge" | "gates" | "ready" | "dependsOn">[];
 };
 

@@ -5,6 +5,7 @@ import { CHECKS_PATH, checkSelection } from "../../shared/checks.ts";
 import { COMPANION_CHANGES, type ChangePage, changeRead } from "../../shared/companion-changes.ts";
 import { type DetailCopy, PLAN_DETAIL_PATH, detailSelection } from "../../shared/plan-detail.ts";
 import { QUESTION_ACTIONS, QUESTION_COVERAGE, WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
+import { isProjectSection } from "../../shared/sections.ts";
 import { TICKET_NAME } from "../../shared/sign-in.ts";
 import { HISTORY_DETAILS, HISTORY_PATH, historySelection } from "../../shared/timeline-history.ts";
 import { openEvents } from "../events/index.ts";
@@ -40,8 +41,8 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
     if (!session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
     if (scenario !== "restore-seven" && scenario !== "restore-twenty" && scenario !== "companion") return null;
     const now = context.data.now();
-    const section = context.data.sections.list(session.audience).find(({ data }) => "state" in data && data.state === "available");
-    if (!section || !("state" in section.data) || section.data.state !== "available") return null;
+    const section = context.data.sections.list(session.audience).find((row) => isProjectSection(row) && row.data.state === "available");
+    if (!section || !isProjectSection(section) || section.data.state !== "available") return null;
     const plans = projectDetailPlans(section.data);
     return typeof plans === "string" ? null : { now, plans, project: { project: section.data.id, readAt: now,
       source: "Desktop", revision: "0b34d94a-fb76-4e1c-92c4-662568a28c16", expiresAt: now + 60_000, coverage: "current", refresh: "ok" } };
@@ -52,8 +53,9 @@ export function addReceiverDemo(server: FastifyInstance, scenario: ReceiverDemo,
     method: "POST", path: COMPANION_CHANGES, body: changeRead, handle: ({ session, body }): ChangePage | null => {
       if (session.deviceId === undefined || !session.isOpen()) throw new Problem(401, "sign-in-needed", "Open the receiver demo again.");
       if (scenario !== "companion") return null;
-      const project = context.data.sections.list(session.audience).find(row => row.name === "project:" + body.project)?.data;
-      if (!project || !("state" in project) || project.state !== "available") return null;
+      const section = context.data.sections.list(session.audience).find(row => row.name === "project:" + body.project);
+      if (!section || !isProjectSection(section) || section.data.state !== "available") return null;
+      const project = section.data;
       const key = session.deviceId + "/" + body.project;
       const visitsBefore = visits.get(key) ?? 0;
       if (visits.size < 64 || visits.has(key)) visits.set(key, visitsBefore + 1);

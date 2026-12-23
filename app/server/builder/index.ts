@@ -2,17 +2,20 @@ import { createHash } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 
+import type { HubSection } from "../../shared/hub.ts";
 import { type PlanContent, planContentSchema } from "../../shared/plan.ts";
 import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersistedCapacity, sampledSession, type LinkedCandidate, type LoadedPlans, type SnapshotMemory, type VerifiedWorktree } from "../library/index.ts";
 import { loadedPlansSchema, readVersions } from "../plans/index.ts";
 import type { PlanSet } from "../../shared/project.ts";
 import { SNAPSHOT_DEADLINE_MS, type BuiltProject, type Request, type Sample, type SampleProofs, type Scan } from "../protocol/index.ts";
 import { sampleIsCurrent } from "./activity-report.ts";
+import { buildHubSection } from "./hub.ts";
 import { inspectInputs } from "./inputs.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
 import { verifySampleCheckouts } from "./sample-checkouts.ts";
 
+export { buildHubSection } from "./hub.ts";
 export { pathCleaner } from "./projection.ts";
 export { activityKey, readActivityReport, readLocalActivity } from "./activity-report.ts";
 export { HistorySamples } from "./history-samples.ts";
@@ -81,6 +84,7 @@ interface GitFacts {
   lastDiscovered?: string | undefined;
   /** The plan texts of the last answer. */
   contents: Map<string, PlanContent>;
+  hub?: HubSection | undefined;
 }
 const remembered = new Map<string, GitFacts>();
 
@@ -101,7 +105,13 @@ export function readProject(request: ProjectRequest): BuiltProject {
     if (path === null) throw new Error("The registration cannot be read.");
     return buildProject(request, path);
   } catch {
-    return { section: { id, name, state: "unavailable", reason: "invalid-data" }, reports: [], contents: [], pools: [] };
+    return {
+      section: { id, name, state: "unavailable", reason: "invalid-data" },
+      hub: { id, name, status: "unavailable", reason: "invalid-data" },
+      reports: [],
+      contents: [],
+      pools: [],
+    };
   }
 }
 
@@ -151,6 +161,7 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   const projection = { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders };
   const { section, reports, pools } = projectOf(snapshot, projection);
   const root = facts.parts.root;
+  const hub = facts.hub ??= buildHubSection({ id, name, root: path, gitRoot: root });
   const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : undefined;
   const display = new Map(facts.worktrees.map(tree => [tree.id, tree]));
   // Sampled checkouts beyond the display are verified separately and reported by sampleIndexes.
@@ -188,7 +199,7 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   facts.contents = contents;
   remembered.set(id, facts);
   return {
-    section, target, discoveryComplete, liveTasks,
+    section, hub, target, discoveryComplete, liveTasks,
     sampleIndexes: samples.flatMap((sample, index) => liveSamples.has(sample) ? [index] : []),
     sampleProofs: samples.flatMap((sample, index) => {
       const proof = proofs.get(sample);

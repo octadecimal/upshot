@@ -8,7 +8,7 @@ import { type DataCore, openDemoCore } from "../../server/data/index.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
 import { paragraphKey, type PlanSource } from "../../shared/plan.ts";
 import { type AvailableProject, overviewOf, type ProjectSection } from "../../shared/project.ts";
-import type { Section } from "../../shared/sections.ts";
+import { isProjectSection, type Section } from "../../shared/sections.ts";
 import { temporaryFolder } from "./git-fixture.ts";
 import { openStore } from "./store-fixture.ts";
 
@@ -25,7 +25,7 @@ function sectionsOf(scenario: DemoScenario): Section[] {
 }
 
 function projectsOf(scenario: DemoScenario): ProjectSection[] {
-  return sectionsOf(scenario).flatMap((section) => "state" in section.data ? [section.data] : []);
+  return sectionsOf(scenario).flatMap((section) => isProjectSection(section) ? [section.data] : []);
 }
 
 function project(scenario: DemoScenario, name: string): AvailableProject {

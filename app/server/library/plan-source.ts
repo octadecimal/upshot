@@ -34,7 +34,12 @@ export interface ProjectPlans {
   historyAnchor: HistoryAnchor | null;
 }
 
-type RemotePlans = { status: 'error' | 'missing' | 'refused' } | { status: 'ok'; loaded: LoadedPlans };
+export type VerifiedHubPlans =
+  | { status: 'ok'; branch: string; commitOid: string; loaded: LoadedPlans }
+  | { status: 'empty'; branch: string; commitOid: string }
+  | { status: 'unavailable'; reason: 'no-default-branch' | 'unreadable' };
+
+type RemotePlans = { status: 'error' | 'missing' | 'missing-index' | 'refused' } | { status: 'ok'; loaded: LoadedPlans };
 
 function isValidRemoteRef(ref: unknown): ref is string {
   if (typeof ref !== 'string' || !ref.startsWith('refs/remotes/')) return false;
@@ -255,17 +260,17 @@ function parseLsTree(buffer: Buffer) {
   return entries;
 }
 
-function inspectPathEntry(root: string, commitOid: string, targetPath: string) {
-  const entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', commitOid, '--', targetPath]));
+function inspectPathEntry(root: string, commitOid: string, targetPath: string, options: GitOptions = {}) {
+  const entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', commitOid, '--', targetPath], undefined, [], options));
   if (entries === null) return { error: true };
   const exact = entries.find(entry => entry.path === targetPath);
   return { error: false, entry: exact ?? null };
 }
 
-function readBlobs(root: string, uniqueOids: string[]): Map<string, string> | null {
+function readBlobs(root: string, uniqueOids: string[], options: GitOptions = {}): Map<string, string> | null {
   if (uniqueOids.length === 0) return new Map();
   const input = Buffer.from(uniqueOids.join('\n') + '\n', 'utf8');
-  const buf = runGitBuffer(root, ['cat-file', '--batch'], input);
+  const buf = runGitBuffer(root, ['cat-file', '--batch'], input, [], options);
   const blobs = new Map();
   let offset = 0;
   for (const expectedOid of uniqueOids) {
@@ -305,10 +310,10 @@ export function readSummaryPlanTexts(root: string): LoadedPlans | null {
   return remote.status === 'ok' ? remote.loaded : null;
 }
 
-function readRemoteRefPlans(root: string, commitOid: string, allowEmpty = false): RemotePlans {
+function readRemoteRefPlans(root: string, commitOid: string, allowEmpty = false, options: GitOptions = {}): RemotePlans {
   let entries;
   try {
-    entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', commitOid, '--', 'docs/plans.md', 'docs/plans/']));
+    entries = parseLsTree(runGitBuffer(root, ['ls-tree', '-z', commitOid, '--', 'docs/plans.md', 'docs/plans/'], undefined, [], options));
   } catch {
     return { status: 'error' };
   }
@@ -339,12 +344,12 @@ function readRemoteRefPlans(root: string, commitOid: string, allowEmpty = false)
 
   if (!indexEntry || !hasPlansDir) {
     try {
-      const docsCheck = inspectPathEntry(root, commitOid, 'docs');
+      const docsCheck = inspectPathEntry(root, commitOid, 'docs', options);
       if (docsCheck.error) return { status: 'error' };
       if (docsCheck.entry && (DISALLOWED_MODES.has(docsCheck.entry.mode) || docsCheck.entry.type !== 'tree')) {
         return { status: 'refused' };
       }
-      const plansDirCheck = inspectPathEntry(root, commitOid, 'docs/plans');
+      const plansDirCheck = inspectPathEntry(root, commitOid, 'docs/plans', options);
       if (plansDirCheck.error) return { status: 'error' };
       if (plansDirCheck.entry && (DISALLOWED_MODES.has(plansDirCheck.entry.mode) || plansDirCheck.entry.type !== 'tree')) {
         return { status: 'refused' };
@@ -355,7 +360,10 @@ function readRemoteRefPlans(root: string, commitOid: string, allowEmpty = false)
     } catch {
       return { status: 'error' };
     }
-    if (!indexEntry || (!hasPlansDir && !allowEmpty)) {
+    if (!indexEntry) {
+      return planEntries.length > 0 ? { status: 'missing-index' } : { status: 'missing' };
+    }
+    if (!hasPlansDir && !allowEmpty) {
       return { status: 'missing' };
     }
   }
@@ -364,7 +372,7 @@ function readRemoteRefPlans(root: string, commitOid: string, allowEmpty = false)
   const uniqueOids = [...new Set([indexEntry.oid, ...planEntries.map(entry => entry.oid)])];
   let blobs;
   try {
-    blobs = readBlobs(root, uniqueOids);
+    blobs = readBlobs(root, uniqueOids, options);
   } catch {
     return { status: 'error' };
   }
@@ -502,7 +510,7 @@ export function loadProjectPlans(root: unknown, { gitRoot }: { gitRoot?: ReturnT
     if (remote.status === 'refused') {
       return { loaded: null, sources: {}, historyAnchor: null };
     }
-    if (remote.status === 'ok' || (remote.status === 'missing' && !isDiverged)) {
+    if (remote.status === 'ok' || ((remote.status === 'missing' || remote.status === 'missing-index') && !isDiverged)) {
       return {
         loaded: remote.status === 'ok' ? remote.loaded : null,
         sources: { plansRef: resolved.shortRef, plansCheckoutBehind: behind },
@@ -516,4 +524,68 @@ export function loadProjectPlans(root: unknown, { gitRoot }: { gitRoot?: ReturnT
     sources: { plansCheckoutBehind: behind, plansBehindRef: resolved.shortRef },
     historyAnchor: remoteHistoryAnchor,
   };
+}
+
+/**
+ * Load plans for the Hub from a single verified default-branch commit: the verified remote-tracking
+ * default branch as last fetched, or local `main` / `master` when the repository has no remote.
+ * Never falls back to the working tree.
+ */
+export function loadVerifiedHubPlans(
+  root: unknown,
+  { gitRoot, options }: { gitRoot?: ReturnType<typeof inspectLocalGitRoot> | undefined; options?: GitOptions | undefined } = {},
+): VerifiedHubPlans {
+  if (!isLocalPath(root)) return { status: 'unavailable', reason: 'no-default-branch' };
+  try {
+    if (canonicalPath(root) !== root) return { status: 'unavailable', reason: 'no-default-branch' };
+  } catch {
+    return { status: 'unavailable', reason: 'no-default-branch' };
+  }
+
+  const verifiedRoot = gitRoot !== undefined
+    ? (gitRoot?.top === root ? gitRoot : null)
+    : inspectLocalGitRoot(root, options);
+  if (!verifiedRoot) return { status: 'unavailable', reason: 'no-default-branch' };
+
+  let hasRemote = false;
+  try {
+    const remotes = runGitText(root, ['remote'], [], options).trim();
+    const remoteRefs = runGitText(root, ['for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes'], [], options).trim();
+    hasRemote = remotes.length > 0 || remoteRefs.length > 0;
+  } catch {
+    return { status: 'unavailable', reason: 'unreadable' };
+  }
+
+  let branch: string | null = null;
+  let commitOid: string | null = null;
+
+  if (hasRemote) {
+    const originHeadRaw = readOptionalGitLine(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], options);
+    const originHeadOid = originHeadRaw.startsWith('refs/remotes/origin/') && originHeadRaw !== 'refs/remotes/origin/HEAD'
+      ? resolveRemoteCommit(root, originHeadRaw, options)
+      : null;
+    if (originHeadOid) {
+      branch = shortRemoteRef(originHeadRaw);
+      commitOid = originHeadOid;
+    }
+  } else {
+    const mainOid = resolveCommit(root, 'refs/heads/main', options);
+    if (mainOid) {
+      branch = 'main';
+      commitOid = mainOid;
+    } else {
+      const masterOid = resolveCommit(root, 'refs/heads/master', options);
+      if (masterOid) {
+        branch = 'master';
+        commitOid = masterOid;
+      }
+    }
+  }
+
+  if (!branch || !commitOid) return { status: 'unavailable', reason: 'no-default-branch' };
+
+  const remote = readRemoteRefPlans(root, commitOid, true, options);
+  if (remote.status === 'ok') return { status: 'ok', branch, commitOid, loaded: remote.loaded };
+  if (remote.status === 'missing') return { status: 'empty', branch, commitOid };
+  return { status: 'unavailable', reason: 'unreadable' };
 }

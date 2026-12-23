@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { detailIndex } from "./plan-detail.ts";
 
+import { hubSectionSchema } from "./hub.ts";
 import { inboxSectionSchema } from "./inbox.ts";
 import { overviewSectionSchema, projectSectionSchema } from "./project.ts";
 import { quotaSectionSchema } from "./quota.ts";
@@ -19,6 +20,7 @@ const envelope = {
 /** One named part of the dashboard's state. It is always sent whole. */
 export const sectionSchema = z.union([
   z.object({ ...envelope, name: z.templateLiteral(["project:", z.string().regex(/^[0-9a-f]{64}$/)]), data: projectSectionSchema }),
+  z.object({ ...envelope, name: z.templateLiteral(["hub:", z.string().regex(/^[0-9a-f]{64}$/)]), data: hubSectionSchema }),
   z.object({ ...envelope, name: z.literal("overview"), data: overviewSectionSchema }),
   z.object({ ...envelope, name: z.literal("quota"), data: quotaSectionSchema }),
   z.object({ ...envelope, name: z.literal("inbox"), data: inboxSectionSchema }),
@@ -35,7 +37,15 @@ export type Audience = "pc" | "phone";
 
 /** Whether a session of this kind may see a section. */
 export function maySee(audience: Audience, name: SectionName): boolean {
-  return audience === "pc" || name !== "devices";
+  return audience === "pc" || (name !== "devices" && !name.startsWith("hub:"));
+}
+
+export function isProjectSection<T extends SectionContent>(section: T): section is Extract<T, { name: `project:${string}` }> {
+  return section.name.startsWith("project:");
+}
+
+export function isHubSection<T extends SectionContent>(section: T): section is Extract<T, { name: `hub:${string}` }> {
+  return section.name.startsWith("hub:");
 }
 
 /**
