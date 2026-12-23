@@ -1,8 +1,8 @@
 {
-  "build": "3b1f5d16be77",
-  "version": "4.5.0",
+  "build": "679aa61df8b4",
+  "version": "5.0.0",
   "ready": true,
-  "source": "e39ad3689e637d0f9df007e9efda8891cea9832939e8f34277978e1d14b7d225",
+  "source": "ba6693d4174cacb40ab12142c6852d3510dd44d7f5b5c1e61607240bb6d86f5a",
   "files": {
     "THIRD-PARTY-LICENSES.txt": "cc8a3b27dda2dea902272bf0617805362dd41d300f977e65ec971f6388d10b69",
     "ajv.mjs": "a5fde525301cc9bc2bb3c0629dcc1743e551e2707516b97daeed0ed57408276a",
@@ -23,7 +23,7 @@
     "client/settings.js": "52f8dfaf6b8c0ebfcf70b9fd5acc4417112df6135d8128f3b6f2ec3a0c174c45",
     "client/sw.js": "f586b31cddca18916ac86e4db9b095902305e5770dbabc3cabf1e3857a5f43ea",
     "client/vendor.js": "5a709e67e8f5215063b8c2d8f12809d025f432a9e8baac50d685ce9ab1804356",
-    "command.mjs": "2bfa80a08aff1d6b6c352a83c07481dca130bc6750c7eed9593f472f79ff39b2",
+    "command.mjs": "2b69cecabcdb6b2461c760dede5db16cdd78e438326081b821621679609bfde0",
     "fastify.mjs": "5343d5025cb718195df4376572a55c5e86cafb8750da27a86c4f0d82006cf6b3",
     "json.mjs": "6709b5e59e26fa2805353c8c5b9b7e2cbde2eac5fe69aae39358c2bbff6707bd",
     "launcher.mjs": "133ae6b03ffbd16457f1a03f080504b7d2bd1091640bfc24a5223b09fadc8bfb",
