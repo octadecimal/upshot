@@ -4,7 +4,8 @@
 
 Proposed on Dec 22, 2026 from a measured critique of how Upshot plans and builds its own
 work. No slice is authorized. Merging this plan approves what it proposes, including the
-[choices listed below](#choices-that-merging-settles).
+[choices listed below](#choices-that-merging-settles). It approves nothing about
+[the hub](#the-hub), whose slices are gated while its design is brainstormed (Decision 7).
 
 [Planning index](../plans.md)
 
@@ -60,6 +61,8 @@ here. File sizes and counts of plans are from Dec 22.
 6. The hub also decides what builds next across plans and enforces one limit on running
    work, instead of only registering and showing plans: "I kind of prefer the latter. A
    single entry point." (user, Dec 22, 2026)
+7. The hub's design is not settled: "I feel like we're still in brainstorming mode." (user,
+   Dec 22, 2026)
 
 ## Proposed design
 
@@ -67,6 +70,21 @@ Everything from here to the slices is proposed, not decided. This plan does not 
 change another repository or anyone's personal instructions, or redesign a Dashboard screen.
 
 ### The hub
+
+**This section is provisional.** Decisions 5 and 6 give the direction, and the design below
+was drafted from them. The owner then reopened it (Decision 7). So Slices 6, 7, 9, 11 and 31
+carry a gate, and merging this plan settles nothing here. When the brainstorm ends, a plan
+pull request rewrites this section and those slices and removes the gates. It starts from
+what the owner said while brainstorming on Dec 22, 2026, which are not yet decisions:
+
+- A project has one hub, and it is the entry point for every kind of work, such as exploring
+  an idea or fixing a bug. It starts a session for each task and tracks it.
+- It is durable state and a single entry point, not one chat.
+- Work that enters need not become a plan.
+- Sessions that belong nowhere are reconciled.
+
+Slices 5, 8, 10 and 12 do not wait. Areas, predecessors, and plan dates and states from Git
+are needed whatever shape the hub takes.
 
 The **hub** is the one place where plans are registered, ordered and started. It is made of
 state, not of a conversation that never ends, which would lose its context to compaction and
@@ -118,24 +136,28 @@ Slice 33 measures these after one real build under 5.0:
    risk waits for the owner when a required review did not run (Slice 23). Today none waits.
 4. **`Risk` and `Touches` are built-in, optional fields** (Slice 22), not declared by each
    project.
-5. **The two defaults above** for the hub's settings. When the limit cannot be checked, no
-   new slice starts until the owner says so (Slice 7).
-6. **A slice may edit another plan** where a merged plan names the edit (Slice 5).
+5. **A slice may edit another plan** where a merged plan names the edit (Slice 5).
+
+Merging does not settle the hub's two settings or their defaults. They are confirmed with
+the pull request that removes the gates.
 
 ### Order of the builds
 
 A 5.0 build runs under the installed 4.5 guidance. CI changes help as soon as they merge.
 Guidance and commands take effect with the 5.0 release, which also rebuilds `dist/`; until
 then, new commands run from source. The proposed order is three builds, and the owner can
-name the first when merging: **Slices 1 to 4** for CI, **Slices 5 to 20** for the hub, state
-from Git and a thinner coordinator, then **Slices 21 to 29 and 31**. Slices 30, 32 and 33
-wait for gates. The table goes by dependencies alone; shared files set the merge order.
+name the first when merging: **Slices 1 to 4** for CI; **Slices 5, 8, 10 and 12 to 20** for
+the plan map, state from Git and a thinner coordinator; then **Slices 21 to 29**. The hub's
+Slices 6, 7, 9, 11 and 31 wait for its design, and Slices 30, 32 and 33 for their own gates.
+The table goes by dependencies alone; shared files set the merge order.
 
 | Can start | Slices |
 | --- | --- |
-| At once, together | 1, 2, 5, 6, 12, 16, 17, 18, 19, 21, 24, 27, 29 |
-| After one round | 3 and 4 (after 2), 7 (6), 8 (5, 6, 12), 10 (5, 12), 13 and 15 (12), 20 (16, 17, 19), 22 (16), 25 (24) |
-| Later | 9 (7, 8, 15, 16), 11 (9, 10), 14 (12, 13), 23 (18, 22), 26 (19, 25), 28 (15, 22), 31 (11) |
+| At once, together | 1, 2, 5, 12, 16, 17, 18, 19, 21, 24, 27, 29 |
+| After one round | 3 and 4 (after 2), 8 and 10 (5, 12), 13 and 15 (12), 20 (16, 17, 19), 22 (16), 25 (24) |
+| Later | 14 (12, 13), 23 (18, 22), 26 (19, 25), 28 (15, 22) |
+| Gated, the hub | 6, 7 (6), 9 (7, 8, 15, 16), 11 (9, 10), 31 (11) |
+| Gated, other | 30, 32 (2), 33 (1) |
 
 **Shared files.** One slice owns each file's shape. The others change only the sentences
 their rule contradicts, in this merge order:
@@ -155,7 +177,8 @@ their rule contradicts, in this merge order:
 ### Merge policies to confirm
 
 These follow Slice 28's rule: `on green`, except the last slice members see in an area and
-any named risk.
+any named risk. The policies of the gated hub slices (6, 7, 9, 11 and 31) are proposed again
+with the pull request that removes their gates.
 
 | Slices | Proposed policy | Reason |
 | --- | --- | --- |
@@ -302,6 +325,8 @@ loop of predecessors. The 4.5 command still passes here. Scenarios cover each an
 ### Slice 6: Session ledger
 
 - **Status:** proposed
+- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
+  to match
 
 **Outcome** Each brainstorm, plan, build and slice session leaves one record of what it owns
 and whether it waits for the owner.
@@ -319,6 +344,8 @@ and whether it waits for the owner.
 
 - **Status:** proposed
 - **Depends on:** Slice 6
+- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
+  to match
 
 **Outcome** No more slices run on a machine than its owner allows, however builds start.
 
@@ -350,25 +377,29 @@ one of them unregistered, and a review beside two running slices.
 ### Slice 8: `hub status`
 
 - **Status:** proposed
-- **Depends on:** Slice 5, Slice 6, and Slice 12
+- **Depends on:** Slice 5 and Slice 12
 
-**Outcome** One command shows every plan by area, who works on what, and what needs you.
+**Outcome** One command shows every plan by area: what it is for, what it follows, its dates
+and its state. Who works on what, and what needs you, come with Slice 6.
 
 - By the areas of Slice 5, each plan in the order they follow each other, with the dates and
-  state of Slice 12, open slices, a one-line goal and the sessions of Slice 6. This is the
-  plan map.
-- One list of what waits for the owner, from the ledger and the inbox, and one count of
-  running slices. A record not seen for an hour is shown as unknown.
+  state of Slice 12, open slices and a one-line goal. This is the plan map.
+- Where Slice 6's ledger exists, also each plan's sessions, one list of what waits for the
+  owner, from the ledger and the inbox, and one count of running slices. A record not seen
+  for an hour is shown as unknown. Slice 6 adds this part. Until then the command shows
+  plans only, and says so.
 - Text and JSON, without needing the Dashboard server. It names the branch it read and how
   far that is behind.
 
-**Verify** Tests cover no areas, no ledger, a stale session and two builds. Plans appear
-once.
+**Verify** Tests cover no areas and no ledger. Plans appear once. Slice 6 adds the tests for
+a stale session and two builds.
 
 ### Slice 9: The build queue
 
 - **Status:** proposed
 - **Depends on:** Slice 7, Slice 8, Slice 15, and Slice 16
+- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
+  to match
 
 **Outcome** One queue decides which slice starts next across every plan, and it moves
 without a hub session while any build runs.
@@ -415,6 +446,8 @@ exit code.
 
 - **Status:** proposed
 - **Depends on:** Slice 9 and Slice 10
+- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
+  to match
 
 **Outcome** The owner starts and steers all work in one place.
 
@@ -803,7 +836,7 @@ defect, a push after testing, a changed base and a conflict.
 finished slice merge; this starts the slices that wait for it.
 
 - T3 Code tells agents not to schedule checks of a pull request, and this plan cannot change
-  that. Until the gate opens, Slice 9 and Slice 31's digest pick up what was missed.
+  that. Until the gate opens, a coordinator finds what was missed on its next turn, as now.
 - One scheduled wake for each watched pull request, at the usual CI time plus a margin,
   cancelled when the notification comes. If the checks still run, one more, then the owner
   is told. Upshot's own rule that nothing polls gets this one exception.
@@ -815,6 +848,8 @@ host without the capability.
 
 - **Status:** proposed
 - **Depends on:** Slice 11
+- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
+  to match
 
 **Outcome** With T3 Code, each project has one place to return to, and a schedule keeps it
 tidy.
@@ -891,8 +926,11 @@ total from partial data is marked a minimum.
   depends on it, and unknown history holds the slice (Slices 12 and 15).
 - **Auto-merge could merge too early.** The required checks cover everything, a draft's pass
   does not count, and every push turns auto-merge off (Slices 2 to 4).
-- **The queue could stop all work.** Dead sessions lose their slots, and an entry that
-  nobody takes is passed over. A broken slot file does stop new slices, by choice: the owner
-  is told and decides.
-- **More jobs could wait for runners.** Slice 1 measures it, and Slice 7 limits slices.
+- **The queue could stop all work** (Slices 7 and 9, gated). Dead sessions lose their slots,
+  and an entry that nobody takes is passed over. A broken slot file does stop new slices, by
+  choice: the owner is told and decides.
+- **More jobs could wait for runners.** Slice 1 measures it. Slice 7, which is gated, would
+  limit running slices.
+- **The hub's slices could go stale.** They cannot start, and their text is rewritten before
+  the gates are removed (Decision 7).
 - **One plan with 33 slices is large.** Decision 4 asks for one plan, built in three runs.
