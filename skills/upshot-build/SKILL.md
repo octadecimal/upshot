@@ -314,9 +314,9 @@ Write the run's record in the session, and keep it current:
 | For each slice | Record |
 | --- | --- |
 | Authority | The user's own words and their date, the verified Plan PR URL, merge commit SHA, and merge date (for a whole-plan auto-build with no `plan only` or `merge only` limit), or the slice's `Status` on the default branch. A bare invocation of this skill, a proposal, and an open decision authorize nothing |
-| Merge policy | Found as [the merge policy](../../references/ci-completion.md#the-merge-policy) says. Green CI never implies `on green` |
+| Merge policy | The policy and its [source](../../references/ci-completion.md#the-merge-policy). Green CI never implies `on green` |
 | Not authorized | Deployment, a release, and other repositories, unless the user said otherwise |
-| Run state | How it runs, its owner's id, branch, pull request, head, and place in the merge order |
+| Run state | How it runs, its owner's id, branch, pull request, head, merge owner, [cleared head SHA](references/monitor-slices.md#recheck-immediately-before-every-merge) and place in the merge order |
 | Assignment | Selected route and reasons, reservation, and actual host attempt, as [the attempt contract](../../references/routed-assignments.md#track-the-attempt) describes |
 | Review | When the cross-provider answer is yes: its review's task, state, and findings, as [reviews during a build](references/review-during-a-build.md#the-record-and-the-counts) lists |
 

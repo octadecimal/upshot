@@ -14,12 +14,17 @@ that other projects install.
 - `main` is protected. A pull request is required, with no approving review.
   The required checks are `test (ubuntu-latest)` and `test (windows-latest)`,
   and a branch need not be up to date. The rules apply to admins, and force
-  pushes and deletion are blocked. Auto-merge is on and there is no merge
-  queue, so `gh pr merge --squash --auto` waits for the required checks only.
-  Those two checks cover all: each needs every other job of `Validate
-  package`, `npx` and the receiver's systemd run included, and passes only
-  when each one passed or was skipped as the `changes` job explains. When one
-  passed on the PR's current head, each job it skipped counts as passed.
+  pushes and deletion are blocked. There is no merge queue.
+  Both checks must pass in the full ready run that counts under
+  [CI completion](references/ci-completion.md#which-run-counts).
+  Each covers every other job of `Validate package`, including `npx` and
+  the receiver's systemd run. Each passes only when those jobs passed or
+  the `changes` job explains their skips.
+- After the merge recheck, use
+  `gh pr merge <number> --squash --match-head-commit <sha>` with the full
+  cleared head SHA. In T3 Code use `pull_request_merge` with that
+  `expectedHeadSha`, `method: "squash"` and `auto: false`. Never enable
+  auto-merge or bypass protection.
 - Merge needs the user's review or testing and explicit approval of that
   revision. Three exceptions merge once their checks pass, because each records
   an approval the user already gave:

@@ -528,8 +528,9 @@ the user already gave:
    build `in progress`, with each slice's `Merge` policy. The pick is its
    approval, whatever policies the slices carry.
 2. **A slice pull request whose [merge policy](#the-merge-policy) is
-   `on green`.** That policy records the user's approval. A slice whose policy
-   is `after testing`, or that has none, waits for the user.
+   `on green`.** That policy records the user's approval. Apply the
+   [slice merge recheck](#merging-a-slice) even when every member qualifies.
+   A slice whose policy is `after testing`, or that has none, waits for the user.
 3. **A build's Finish pull request** that only promotes rules flagged under
    "Promote" in merged slice pull requests, updates plan status, and resets
    slices that were not built. It records what already merged.
@@ -558,6 +559,41 @@ message handed the slice the merge in so many words.
 A slice whose policy is `after testing` stops at the testing handoff: a ready
 pull request, green on its current head, with the checklist. It merges only
 after the user tests that revision and approves it.
+
+### Merging a slice
+
+The [merge owner](#one-git-owner) runs the
+[Build recheck](../skills/upshot-build/references/monitor-slices.md#recheck-immediately-before-every-merge)
+before each submission. Use [current revision evidence](#observe-the-current-revision)
+for **every applicable check** on the cleared head. Require the full ready
+run under [which run counts](#which-run-counts) and account for
+[skips](#skipped-required-checks). A draft pass on the same SHA cannot
+replace it. A failure or unreplaced cancellation blocks the merge.
+
+For a [merge queue](#merging-through-a-merge-queue), follow the queue
+procedure. For a direct merge, confirm auto-merge is off. If already
+armed, stop and alert the owner immediately. Submit once with the
+repository's merge method and the full cleared SHA enforced by the host.
+Use `--match-head-commit <sha>` with `gh pr merge`, or in T3 Code set
+`expectedHeadSha` to that SHA and `auto` to `false` on `pull_request_merge`.
+Never arm native auto-merge or bypass protection. If the host cannot enforce
+the condition, report the limitation and leave the merge to the owner.
+On mismatch, stop and check the new revision from the beginning. Never
+substitute the latest head in a retry.
+
+**Holds on direct merges.** Any session hearing a hold, pause or withdrawal
+of permission stops its own submission and immediately alerts the merge
+owner. Where supported and permitted, return each affected ready PR to
+draft (`gh pr ready <number> --undo` or `pull_request_update` with
+`ready: false`). Read back the PR. Report the hold as unconfirmed until
+the host confirms the open draft, including when conversion is unavailable.
+Keep the local hold either way. If a merge was in flight, reconcile which
+operation took effect and report it. Resolve the hold before restoring
+ready status, then require fresh full ready CI and a new recheck.
+
+After an uncertain submission, establish the outcome on the host before
+any retry. While it is unknown, stop. Confirm the merged PR and verify its
+merge commit on the freshly fetched default branch before advancing.
 
 ### Plan pull request merge and watch
 

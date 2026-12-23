@@ -55,7 +55,7 @@ not answered.
 and green, look yourself:
 
 1. The pull request is ready, not a draft, and its head is the SHA reported.
-2. Every required check has passed on that head.
+2. The head passes [the slice CI checks](../../../references/ci-completion.md#merging-a-slice).
 3. Its description starts with `Slice: <ref>` and has a "Promote" heading.
 4. The diff delivers the slice's outcome and stays inside its scope. In the
    plan it changes only the slice's own section: the summary, `Rules:`, and
@@ -110,7 +110,8 @@ again each time, as
   head the question named. On "changes needed", route the fixes to the slice
   owner (via subagent continuation, a single replacement worktree subagent
   resuming the same branch and PR after the prior run ended, or `thread.send`
-  for a slice thread) and wait for its new report. On "hold", merge nothing and
+  for a slice thread) and wait for its new report. On "hold", apply the
+  [hold procedure](../../../references/ci-completion.md#merging-a-slice) and
   ask nothing more until the user returns to it. After approval,
   [recheck](#recheck-immediately-before-every-merge) and merge.
 
@@ -121,32 +122,46 @@ says.
 
 ### Recheck immediately before every merge
 
-A check made when the slice reported is old by the time it merges: the slice
-may have waited for its turn, for the user, or for another merge. Immediately
-before the merge command, every time:
+Once the merge owner has checked scope and review above and every real
+finding in hand is fixed, record the full cleared head SHA with the PR,
+target branch, reviewed diff, merge owner and each member's policy source
+in the [build record](../SKILL.md#2-record-authority-and-merge-the-status-pull-request).
+The record grants no authority.
 
-1. Fetch the default branch and read the pull request again.
-2. Compare its head with the SHA you checked. When it differs, read what
-   changed since and run the four checks above on the new head.
-3. Confirm that every required check has passed on that head. When a check
-   has several runs on the head, or a required job was skipped, judge it by
-   [which run counts](../../../references/ci-completion.md#which-run-counts)
-   and [skipped required checks](../../../references/ci-completion.md#skipped-required-checks).
-4. Find the merge policy again. A policy that became `after testing` while
-   the slice waited stops an `on green` merge.
-5. For `after testing`, confirm that the user's approval names this head. A
-   head they did not test needs a new checklist and a new question, unless
-   the push changed nothing they tested.
+On the existing watch notification, or the next turn if it was missed,
+read live state. Ignore stale and duplicate notices. Immediately before
+each submission the merge owner checks all five again:
 
-Merge only when all five hold. Otherwise go back to the step that failed.
+1. Fetch the default branch. Confirm the same open, ready PR, repository,
+   target branch, cleared head and eligible diff, with no conflict.
+2. Verify [all applicable CI](../../../references/ci-completion.md#merging-a-slice)
+   on that head.
+3. Check for holds, pauses, withdrawn permission and unresolved findings.
+   Confirm every predecessor in the merge order has merged.
+4. Read [the merge policy](../../../references/ci-completion.md#the-merge-policy)
+   again for every included slice. A change to `after testing` stops an
+   `on green` merge.
+5. For `after testing`, confirm the user's testing and approval cover this
+   revision. A head they did not test needs a new checklist and a new
+   question, unless the push changed nothing they tested.
+
+Stop on any failure or missing evidence. A changed head, target branch or diff, or a
+conflict, voids clearance. Read what changed, repeat the report and review
+checks above and clear the revision anew. Base movement alone preserves
+clearance. Recheck applicable evidence and
+[rebase only when needed](../../../references/ci-completion.md#rebase-only-when-needed).
+
+When all five hold, follow [merging a slice](../../../references/ci-completion.md#merging-a-slice)
+with the cleared SHA. Follow its hold and uncertain-result procedures even
+if another session owns the merge.
 
 ### When the slice owns the merge
 
 When the launch prompt handed the merge to the slice, do not run the merge
 command yourself. The rest stays with you:
 
-- **`on green`:** the slice merges once its required checks pass on its
-  current head. Wait for its merge report.
+- **`on green`:** the slice runs the [same recheck](#recheck-immediately-before-every-merge)
+  and merges only the cleared head. Wait for its merge report.
 - **`after testing`:** you still bring the slice to the user, in its turn,
   with the checklist and the one question. Send the answer to the slice in a
   form it can check, as
