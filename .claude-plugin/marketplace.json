@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "upshot",
-      "version": "4.5.0",
+      "version": "5.0.0",
       "source": "./",
       "description": "Planner-led workflow: brainstorming with UI previews, repo plans built slice by slice, economical workers, TDD, debugging, reviews, worktrees, and green PR completion."
     }

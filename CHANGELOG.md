@@ -2,6 +2,22 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [5.0.0] - 2026-12-23
+
+### Added
+
+- **Offline CI baseline (#377).** Contributors can run `node app/cli/entry.ts measure` from a development checkout to measure CI runs and slice outcomes from exported GitHub data.
+
+### Changed
+
+- **Parallel validation (#378).** Validation jobs run side by side. Both required checks now cover the full run, including the `npx` and receiver systemd jobs.
+- **Fast checks on drafts (#385).** Draft pull requests run lint, type checks and unit tests. Marking a pull request ready starts full CI under the required check names.
+- **Direct slice merges (#391).** The host must match the full commit SHA cleared for merge. A new push requires fresh clearance. Direct slice merges no longer use native auto-merge.
+
+### Maintenance
+
+- **Planning and build records (#375, #376, #388, #389, #390, #392, #393).** Recorded the Upshot 5.0 CI build, the Hub proposal, and the slices selected for the Hub build.
+
 ## [4.5.0] - 2026-12-22
 
 ### Added
