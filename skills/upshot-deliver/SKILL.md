@@ -249,11 +249,13 @@ until the host reports it merged or removed.
 
 **With plans.** When a [merge exception](../../references/ci-completion.md#merge-exceptions)
 applies, the approval it records stands in for the post-test approval, so do not
-ask for one. Confirm the exception's limits and observe every required check
-passing on the current head. Then [whoever merges](../../references/ci-completion.md#one-git-owner)
-does it with the repository's own command. When a build launched the slice,
-that is the build coordinator: report the green, ready PR to it and stop,
-unless the launch message handed this slice the merge in so many words.
+ask for one. Confirm the exception's limits and verify that every required
+check passed on the current head.
+For every slice, [whoever merges](../../references/ci-completion.md#one-git-owner)
+follows [merging a slice](../../references/ci-completion.md#merging-a-slice),
+including every applicable check in the full ready run on the cleared head.
+When a build launched the slice, report the green, ready PR to the build
+coordinator and stop unless the launch message explicitly handed you the merge.
 
 **With plans.** Whatever the policy, the report of a slice's merge gives the
 PR, the merge commit, and the slice's "Changes for members" when it has any. An

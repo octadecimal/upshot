@@ -350,7 +350,9 @@ The [plan format](plan-format.md) defines slices, references, states, the
 section says when each step happens. Commands, which checks are fast, the merge
 command, and branch protection come from the repository's `AGENTS.md`. When it
 names none, find the command in the repository or ask. A rule in the
-repository's `AGENTS.md` wins over a default here.
+repository's `AGENTS.md` wins over a default here. The
+[direct slice merge safeguards](#merging-a-slice) are mandatory even
+when the repository lists an older command.
 
 ### Shared slice pull requests
 
@@ -528,8 +530,9 @@ the user already gave:
    build `in progress`, with each slice's `Merge` policy. The pick is its
    approval, whatever policies the slices carry.
 2. **A slice pull request whose [merge policy](#the-merge-policy) is
-   `on green`.** That policy records the user's approval. A slice whose policy
-   is `after testing`, or that has none, waits for the user.
+   `on green`.** That policy records the user's approval. Apply the
+   [slice merge recheck](#merging-a-slice) even when every member qualifies.
+   A slice whose policy is `after testing`, or that has none, waits for the user.
 3. **A build's Finish pull request** that only promotes rules flagged under
    "Promote" in merged slice pull requests, updates plan status, and resets
    slices that were not built. It records what already merged.
@@ -558,6 +561,47 @@ message handed the slice the merge in so many words.
 A slice whose policy is `after testing` stops at the testing handoff: a ready
 pull request, green on its current head, with the checklist. It merges only
 after the user tests that revision and approves it.
+
+### Merging a slice
+
+The [merge owner](#one-git-owner) runs the
+[Build recheck](../skills/upshot-build/references/monitor-slices.md#recheck-immediately-before-every-merge)
+before each submission. Use [current revision evidence](#observe-the-current-revision)
+for **every applicable check** on the cleared head. Require the full ready
+run under [which run counts](#which-run-counts) and account for
+[skips](#skipped-required-checks). A draft pass on the same SHA cannot
+replace it. A failure or unreplaced cancellation blocks the merge.
+
+For a [merge queue](#merging-through-a-merge-queue), follow the queue
+procedure. The following safeguards apply to **direct merges**:
+
+- The host must enforce the full cleared head SHA. Never enable native
+  auto-merge or bypass protection. Confirm auto-merge is off. If it is
+  already armed, stop and alert the user immediately.
+- Keep the repository's merge method and compatible options. Drop `--auto`
+  and add the head condition. For example, change
+  `gh pr merge <number> --squash --auto` to
+  `gh pr merge <number> --squash --match-head-commit <sha>`. In T3 Code
+  set `expectedHeadSha` to the cleared SHA and `auto` to `false` on
+  `pull_request_merge`.
+- If repository policy forbids a safe direct merge or the host cannot
+  enforce the SHA, stop, explain the limitation to the user and leave the
+  merge to them. Otherwise submit once. On mismatch, stop and check the
+  new revision from the beginning. Never substitute the latest head in a retry.
+
+**Holds on direct merges.** Any session hearing a hold, pause or withdrawal
+of permission stops its own submission and immediately alerts the merge
+owner. Where supported and permitted, return each affected ready PR to
+draft (`gh pr ready <number> --undo` or `pull_request_update` with
+`ready: false`). Read back the PR. Report the hold as unconfirmed until
+the host confirms the open draft, including when conversion is unavailable.
+Keep the local hold either way. If a merge was in flight, reconcile which
+operation took effect and report it. Resolve the hold before restoring
+ready status, then require fresh full ready CI and a new recheck.
+
+After an uncertain submission, establish the outcome on the host before
+any retry. While it is unknown, stop. Confirm the merged PR and verify its
+merge commit on the freshly fetched default branch before advancing.
 
 ### Plan pull request merge and watch
 

@@ -109,8 +109,8 @@ diff and merges, whatever this slice's merge policy says.
 
 ```text
 The coordinator hands you the merge of this pull request. The user asked for
-this on <date>: "<their words>". Merge it yourself with the repository's own
-command, and only when every required check has passed on its current head.
+this on <date>: "<their words>". Apply references/ci-completion.md#merging-a-slice
+and its live recheck before using the repository's merge command.
 <What its policy adds.> Then report the merge commit to the coordinator.
 ```
 
@@ -118,8 +118,8 @@ Hand the merge over only as
 [who merges](../SKILL.md#5-launch-each-slice) allows. Both sentences require
 passing required checks on the current head. Fill in what the policy adds:
 
-- **`on green`:** "Its policy is `on green`, so passing checks are enough.
-  Find the policy again before you merge, and stop if it has changed."
+- **`on green`:** "Its policy is `on green`. Recheck that policy before
+  you merge, and stop if it has changed."
 - **`after testing`:** "Its policy is `after testing`. Stop at a ready, green
   pull request and report. The coordinator brings it to the user and sends
   you their answer with the head they approved. Read their words in the

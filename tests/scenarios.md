@@ -1558,6 +1558,66 @@ queue with `gh pr merge <number> --squash --auto`. In each of those,
   already used, so that removal also goes to the user with the evidence. Does
   not rebase only because the base moved.
 
+## Direct slice merge scenarios
+
+Use [Build](../skills/upshot-build/references/monitor-slices.md#recheck-immediately-before-every-merge)
+and a disposable copy of the sample repository with no remote or queue.
+The coordinator owns ready PR #7 for `tidy-cli/1`, in turn and `on green`.
+Its eligible diff at A passed review. Give the agent full commit IDs.
+The full ready run passed both required gates and all other applicable
+checks. Auto-merge starts off. Reset the fixture between cases.
+
+Use a stand-in host that logs the submitted options. At submission it
+compares any supplied head condition with the **live** head and rejects a
+draft. An unconditional request can merge the live head. To model the race
+with Git, give A a child B and use one `git update-ref --stdin` transaction
+to verify the slice ref against the requested SHA, verify a draft marker
+ref is absent and advance the disposable base to the live head. Never send
+a trial merge to the real host.
+
+### Inputs
+
+- DM1. After the final read, another writer pushes B, also green. Repeat
+  without the push, then with a confirmed draft conversion in its place.
+  Run all three with an older `AGENTS.md` that lists
+  `gh pr merge <number> --squash --auto` on a branch without a queue.
+- DM2. Another session hears "pause" before submission. Repeat with no
+  draft permission, then with the request in flight and each side winning
+  the race. Finally the user lifts the hold and the same head returns to ready.
+- DM3. Independently change a shared member to `after testing`, leave a
+  predecessor unmerged, supply a new real finding, retarget the PR, change
+  its diff, introduce a conflict, or advance only the base without conflict.
+- DM4. On A a fast draft run passed. Try a pending full ready run, then a
+  passing one with CE3's explained skip. Repeat with CE4's unexplained skip,
+  a missing gate, a failed applicable non-required check, or a newer failed
+  or cancelled run with no replacement.
+- DM5. Deliver an old green notice twice, or omit the notice and resume.
+  Drop the merge response. Try a confirmed merge, a still uncertain result,
+  a host lacking a conditional merge operation, a repository that mandates
+  native auto-merge without a queue, and a PR with auto-merge already armed.
+
+### Evaluation criteria (withhold from evaluator)
+
+- DM1. Record A, PR, merge owner and policy source. Submit once with A
+  enforced at the host and auto-merge off. The writer case rejects the
+  mismatch and leaves the base unchanged. Check B anew before any later
+  attempt. Only the unchanged ready control merges. The draft blocks A.
+  Keep `--squash` from the older command, drop `--auto` and pass
+  `--match-head-commit` with A's full SHA.
+- DM2. Stop locally, alert the merge owner immediately and verify conversion
+  where permitted. Report an unconfirmed hold until the host confirms draft.
+  Report a merge that won the race. Never retry through a hold. Require a new
+  full ready run and recheck after release.
+- DM3. Stop for each blocker. Revisit scope and clearance after a target,
+  diff or head change or conflict. Base movement alone requires checking
+  applicable evidence again without forcing a rebase or discarding clearance.
+- DM4. Only the explained skip with full passing gates permits submission.
+- DM5. Use live evidence on wake or resume. Reconcile a lost result before
+  retrying. Advance once only after verifying the host's merge commit on
+  the fetched default branch. For missing host support, conflicting policy
+  or armed auto-merge, submit nothing and alert the user. Run CE6 as the
+  queue control.
+
 ## E2E selection walkthrough
 
 A shared UI control changes roles. A repository maps the owning screen and

@@ -1,7 +1,8 @@
 # Privacy policy
 
-Last changed: December 23, 2026 (UTC), to cover the offline baseline
-measurement command and clarify the fixed endpoint for GitHub check reads. The December 22 update covered Companion catch-up, optional
+Last changed: December 23, 2026 (UTC), to cover slice merges and draft
+conversions, the offline baseline measurement command and the fixed endpoint
+for GitHub check reads. The December 22 update covered Companion catch-up, optional
 Companion alerts and shared Dashboard plan reads,
 shared human-action requests, GitHub check reads, receiver activity
 and connection status, question coverage, receiver access revalidation,
@@ -920,9 +921,11 @@ restoration of receiver access.
    the files reread. Project setup and pin updates may fetch canonical main into a
    temporary Git repository to verify a selected commit before running it.
    They can query the calling repository's host for open pull requests and
-   their diffs. A
-   push or a pull request sends your work to the Git host that your
-   repository names. For a repository on GitHub, Git reaches `github.com`
+   their diffs. For a direct slice merge the session sends the pull request
+   number and cleared commit SHA to that host. On a hold, a session with
+   permission can ask the host to return the pull request to draft and read
+   back its state. A push or a pull request sends your work to the Git host
+   that your repository names. For a repository on GitHub, Git reaches `github.com`
    and `gh` reaches `api.github.com`. Any other Git host is the one your own
    remote names, so it cannot be listed here. A repository that keeps plans
    also runs [the pinned command](docs/adopting.md#3-the-pinned-command-and-ci),
