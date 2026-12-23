@@ -1,9 +1,8 @@
 # Restore Dashboard and enrich Companion
 
-**Status:** proposed
+**Status:** complete
 
-Requested Dec 22, 2026. All slices are proposals. This plan authorizes no
-implementation, sharing, release, deployment or change to a running host.
+Requested Dec 22, 2026. All nine slices were picked in [#358](https://github.com/octadecimal/upshot/pull/358) and have merged.
 
 [Planning index](../plans.md)
 
@@ -63,6 +62,41 @@ slice. Choosing Plan then showed “No plan is open”.
 10. Offer phone notifications for confirmed blockers as soon as they
     arise. Start quiet hours off and never repeat an alert after the user
     acts (user, Dec 22, 2026).
+
+11. Qualify saved, partial and unavailable activity and plan evidence. Keep
+    a dated binding quota visible until verified expiry. Resolve slices by
+    exact scope and the reader's plan key, preserve the previous view and
+    selection through Back, and use the measured sticky header inset for
+    scrolling and panel positioning ([#362](https://github.com/octadecimal/upshot/pull/362)).
+12. Negotiate each publication independently by feature and version on
+    workspace channel 4 and preserve earlier payloads. Use a device-filtered
+    detail index and one opaque project revision for progress and graph
+    edges. Current details follow summary permission, and saved details also
+    require the saved-plan audience ([#364](https://github.com/octadecimal/upshot/pull/364)).
+13. Use one complete, permitted plan revision per project. Withdraw details
+    and reject late reads when the exact scope or permission changes. Expire
+    check and child proofs independently of retained plans. Qualify totals
+    when a verified child cannot be attached to an exact running row
+    ([#370](https://github.com/octadecimal/upshot/pull/370)).
+14. Treat verified counts as lower bounds when coverage is incomplete. Show
+    a definite zero only with verified complete coverage
+    ([#361](https://github.com/octadecimal/upshot/pull/361)).
+15. Show current-head GitHub checks only for explicit slice bindings.
+    Keep check results, CI waits and historical green milestones distinct.
+    Dashboard results grant no delivery authority. Keep the PR capability
+    independent and retain only approved bindings and audiences across
+    receiver restarts, subject to current source, access and the 24-hour
+    open-confirmation deadline ([#367](https://github.com/octadecimal/upshot/pull/367)).
+16. Count a human blocker only when its current owner confirmed the exact
+    unresolved member action within one minute. Keep action evidence
+    distinct from review, CI and dependency waits. Transfer within existing
+    question access and require the matching owner and revision for pickup
+    and continuation ([#366](https://github.com/octadecimal/upshot/pull/366)).
+17. Distinguish interrupted coverage from stale but comparable observations
+    and keep authorized CI history after a live binding ends. Preserve the
+    original catch-up audience and check current grants on every read.
+    Signal confirmed blockers across filters and label a stale request as
+    last known without asking for a reply ([#372](https://github.com/octadecimal/upshot/pull/372)).
 
 ## Proposed design
 
