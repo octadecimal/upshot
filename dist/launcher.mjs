@@ -5,8 +5,9 @@ import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import fs, { appendFileSync, statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import "node:readline";
+import { promisify } from "node:util";
 
 // node_modules/zod/v4/core/util.js
 function jsonStringifyReplacer(_, value) {
@@ -1702,6 +1703,7 @@ function runServer(module, { folder, home }) {
 	});
 	return promise;
 }
+const execFileAsync = promisify(execFile);
 
 // server/launch.ts
 const home = homedir();

@@ -1,4 +1,4 @@
-import { A as union, C as number, D as string, E as strictObject, M as url, N as uuid, O as templateLiteral, S as map, T as record, _ as int, b as literal, g as discriminatedUnion, h as custom, j as unknown, k as tuple, l as datetime, m as boolean, p as array, u as _enum, v as json, w as object, x as looseObject, y as lazy } from "./zod.mjs";
+import { A as tuple, C as number, D as strictObject, E as record, M as unknown, N as url, O as string, P as uuid, S as map, T as partialRecord, _ as int, b as literal, g as discriminatedUnion, h as custom, j as union, k as templateLiteral, l as datetime, m as boolean, p as array, u as _enum, v as json, w as object, x as looseObject, y as lazy } from "./zod.mjs";
 import { homedir } from "node:os";
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -265,20 +265,20 @@ const planReadSchema = object({
 });
 
 // shared/plan-summary.ts
-const summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Plan text, titles, paths, branches and PR details stay on this PC.";
+const summaryDisclosure = "Share default plan keys, slice IDs, states, read times, coverage and an opaque revision. The receiver's paired viewers can see the summary. Compatible receivers also get titles, short excerpts and dependency details by default. Excerpts may be sensitive. Turn off Plan details in Machines to share only the summary. Documents, paths, branches and PR details stay on this PC.";
 const SUMMARY_LIFETIME = 6e4;
 const key = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
 const sliceId$1 = string().regex(/^(?:[a-z0-9][a-z0-9.-]{0,63}|[A-Z][a-z]?)$/);
-const slice$1 = strictObject({
+const slice$2 = strictObject({
 	id: sliceId$1,
 	state: sliceStateSchema
 });
-const plan = strictObject({
+const plan$1 = strictObject({
 	key,
 	state: planStateSchema.nullable(),
-	slices: array(slice$1).max(512)
+	slices: array(slice$2).max(512)
 });
-const summaryPlans = array(plan).max(128).refine((rows) => new Set(rows.map((row) => row.key)).size === rows.length && rows.reduce((sum, row) => sum + row.slices.length, 0) <= 512 && rows.every((row) => new Set(row.slices.map((one) => one.id)).size === row.slices.length), "Invalid plan or slice set");
+const summaryPlans = array(plan$1).max(128).refine((rows) => new Set(rows.map((row) => row.key)).size === rows.length && rows.reduce((sum, row) => sum + row.slices.length, 0) <= 512 && rows.every((row) => new Set(row.slices.map((one) => one.id)).size === row.slices.length), "Invalid plan or slice set");
 const summarySnapshot = discriminatedUnion("coverage", [strictObject({
 	coverage: literal("available"),
 	readAt: countSchema,
@@ -371,6 +371,7 @@ const taskSchema = object({
 	reporter: string().optional(),
 	machineGroup: string().optional(),
 	machineExpiresAt: countSchema.optional(),
+	verifiedChildUntil: countSchema.optional(),
 	expiresAt: countSchema.optional(),
 	planKey: planNameSchema.optional()
 });
@@ -505,13 +506,25 @@ function receiverActivityCoverage(sources) {
 		"T3 read pending"
 	].includes(row.status)) ? "partial" : "unknown";
 }
+const subagentCountSchema = object({
+	coverage: _enum([
+		"complete",
+		"partial",
+		"unknown"
+	]),
+	verified: countSchema,
+	expiresAt: countSchema.nullable(),
+	deadlines: array(countSchema).optional()
+});
 const identity = {
 	id: hashSchema,
 	name: string()
 };
+const subagents = subagentCountSchema.optional();
 const projectSectionSchema = discriminatedUnion("state", [object({
 	...identity,
 	state: literal("available"),
+	subagents,
 	sharing: sharingSchema.optional(),
 	summary: summaryView.optional(),
 	progress: progressSchema.nullable(),
@@ -538,7 +551,8 @@ const projectSectionSchema = discriminatedUnion("state", [object({
 	state: literal("unavailable"),
 	reason: _enum(["invalid-data", "no-answer"]),
 	sharing: sharingSchema.optional(),
-	tasks: array(taskSchema).optional()
+	tasks: array(taskSchema).optional(),
+	subagents
 })]);
 const overviewSectionSchema = object({
 	projects: array(object({
@@ -576,6 +590,265 @@ function overviewOf(projects) {
 			verified: rows.reduce((sum, row) => sum + row.activeCount.verified, 0)
 		}
 	};
+}
+
+// shared/activity-report.ts
+const activityPlanSchema = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
+const legacyActivitySliceRef = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
+const activitySliceRef = /^[a-z0-9][a-z0-9-]*\/(?:[a-z0-9][a-z0-9.-]*|[A-Z][a-z]?)$/;
+const slice$1 = string().regex(activitySliceRef);
+const grant = string().regex(/^[A-Za-z0-9_-]{16,128}$/);
+const reference = discriminatedUnion("kind", [
+	strictObject({ kind: literal("project") }),
+	strictObject({
+		kind: literal("plan"),
+		key: activityPlanSchema
+	}),
+	strictObject({
+		kind: literal("slice"),
+		key: slice$1
+	})
+]);
+const execution = discriminatedUnion("source", [
+	strictObject({ source: literal("unknown") }),
+	strictObject({ source: literal("reporter") }),
+	strictObject({
+		source: literal("environment"),
+		key: hashSchema
+	})
+]);
+const match = {
+	assignmentKey: hashSchema,
+	runKey: hashSchema,
+	t3Key: hashSchema.optional(),
+	execution,
+	observedAt: countSchema
+};
+const role = _enum([
+	"implementation",
+	"planning",
+	"review",
+	"session"
+]);
+const currentState = _enum([
+	"reserved",
+	"pending",
+	"started"
+]);
+const assignments = discriminatedUnion("kind", [
+	strictObject({
+		kind: literal("current"),
+		...match,
+		reference,
+		role,
+		state: currentState,
+		firstObservedAt: countSchema,
+		startedAt: countSchema.optional()
+	}),
+	strictObject({
+		kind: literal("binding"),
+		...match,
+		t3Key: hashSchema,
+		firstObservedAt: countSchema,
+		reference: union([reference.options[1], reference.options[2]]),
+		role
+	}),
+	strictObject({
+		kind: literal("suppression"),
+		...match
+	})
+]);
+const sample = strictObject({
+	t3Key: hashSchema,
+	observedAt: countSchema,
+	boundOnly: literal(true).optional(),
+	state: currentState.exclude(["reserved"]),
+	execution: union([execution.options[1], execution.options[2]])
+});
+const transition = strictObject({
+	runKey: hashSchema,
+	sliceRef: slice$1,
+	state: sliceReportSchema.shape.state,
+	at: countSchema,
+	lastResetAt: countSchema.optional()
+});
+const sampleHealthSchema = _enum([
+	"disabled",
+	"unread",
+	"ok",
+	"failed"
+]);
+const childProof = strictObject({
+	key: hashSchema,
+	observedAt: countSchema,
+	t3: literal(true).optional(),
+	environment: hashSchema.optional(),
+	assignment: hashSchema.optional()
+}).refine((proof) => proof.t3 ? proof.environment !== void 0 : proof.assignment !== void 0);
+const MAX_CHILD_PROOFS = 128;
+function legacyAssignment(row) {
+	return row.kind === "suppression" || row.role !== "session" && (row.reference.kind !== "slice" || legacyActivitySliceRef.test(row.reference.key));
+}
+const activityReportSchema = strictObject({
+	version: union([
+		literal(1),
+		literal(2),
+		literal(3)
+	]),
+	grantId: grant,
+	readHealth: _enum(["ok", "partial"]),
+	sampleHealth: sampleHealthSchema,
+	correlationIncomplete: literal(true).optional(),
+	environments: array(strictObject({
+		key: hashSchema,
+		observedAt: countSchema
+	})),
+	assignments: array(assignments),
+	samples: array(sample),
+	transitions: array(transition),
+	children: strictObject({
+		coverage: _enum([
+			"complete",
+			"partial",
+			"unknown"
+		]),
+		proofs: array(childProof).max(128)
+	}).optional()
+}).refine((report) => report.version === 3 || report.children === void 0, "Child proofs require feed version 3").refine((report) => report.version >= 2 || report.correlationIncomplete === void 0 && report.assignments.every(legacyAssignment) && report.transitions.every((row) => legacyActivitySliceRef.test(row.sliceRef)), "Activity requires feed version 2").refine((report) => report.assignments.every((row) => row.kind === "suppression" || row.firstObservedAt <= row.observedAt && (row.kind !== "current" || row.startedAt === void 0 || row.startedAt <= row.observedAt)) && report.transitions.every((row) => row.lastResetAt === void 0 || row.lastResetAt <= row.at), "Invalid activity evidence time").refine((report) => report.sampleHealth === "ok" || report.sampleHealth === "failed" || report.samples.length === 0 && report.environments.length === 0, "Sampling must run before a report can include samples");
+
+// shared/checks.ts
+const CHECKS_PATH = "/api/slice-checks/v1";
+const OPEN_FOR = 864e5;
+const repositoryName = string().regex(/^[a-z\d-]{1,39}\/(?!\.{1,2}$)[\w.-]{1,100}$/i);
+const pull = strictObject({
+	repository: repositoryName,
+	number: int().positive(),
+	run: uuid(),
+	refs: array(string().max(128).regex(activitySliceRef)).min(1).max(32),
+	published: countSchema
+});
+const pulls = array(pull).max(16).refine((rows) => {
+	const refs = rows.flatMap((row) => row.refs);
+	return new Set(refs).size === refs.length && new Set(rows.map((row) => row.number)).size === rows.length;
+});
+const outcomes$2 = [
+	"pending",
+	"passed",
+	"failed",
+	"cancelled",
+	"skipped",
+	"unknown"
+];
+const job = strictObject({
+	id: int().positive(),
+	kind: _enum(["check", "status"]),
+	name: string().min(1).max(120).regex(/^[^<>\p{C}]+$/u),
+	outcome: _enum(outcomes$2),
+	at: countSchema.nullable(),
+	duration: countSchema.nullable()
+});
+const observation = strictObject({
+	head: string().regex(/^[a-f0-9]{40}$/),
+	readAt: countSchema,
+	incomplete: boolean(),
+	jobs: array(job).max(500)
+});
+const checkSelection = strictObject({
+	project: hashSchema,
+	ref: string().max(128).regex(activitySliceRef)
+});
+const checkView = strictObject({
+	repository: repositoryName,
+	number: int().positive(),
+	source: _enum(["host", "source"]),
+	stale: boolean(),
+	result: observation.nullable()
+}).nullable();
+const checkSummary = checkSelection.extend({
+	stale: boolean(),
+	source: _enum(["host", "source"]),
+	outcomes: partialRecord(_enum(outcomes$2), countSchema).nullable(),
+	incomplete: boolean()
+});
+const checkSummaries = array(checkSummary).max(8192);
+function summarizeChecks(selection, view) {
+	const counts = {};
+	for (const { outcome } of view.result?.jobs ?? []) counts[outcome] = (counts[outcome] ?? 0) + 1;
+	return {
+		...selection,
+		stale: view.stale,
+		source: view.source,
+		outcomes: view.result ? counts : null,
+		incomplete: view.result?.incomplete ?? false
+	};
+}
+
+// shared/human-action.ts
+const ACTION_FRESH_MS = 6e4;
+const ACTION_SAVED_MS = 864e5;
+const ACTION_MAX_AGE_MS = 30 * ACTION_SAVED_MS;
+const ACTION_BYTES = 24576;
+const plain = (length) => textSchema(length).refine((text) => !/\p{Bidi_Control}/u.test(text));
+const actionRequest = strictObject({
+	actor: _enum([
+		"member",
+		"reviewer",
+		"other"
+	]),
+	kind: _enum([
+		"decision",
+		"test",
+		"approval"
+	]),
+	reason: plain(240),
+	unlocks: plain(240),
+	slices: array(sliceRefSchema.refine((text) => !/\p{Bidi_Control}/u.test(text))).max(16).refine((rows) => new Set(rows).size === rows.length),
+	revision: lineSchema(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/),
+	blocks: boolean()
+});
+const actionIdentity = strictObject({
+	handle: uuid(),
+	epoch: int().positive().max(65535),
+	askedAt: timeSchema,
+	revision: int().positive()
+});
+const actionHandoff = actionIdentity.extend({ offer: uuid() });
+const actionState = _enum([
+	"open",
+	"answered",
+	"picked-up",
+	"resumed",
+	"withdrawn",
+	"dismissed"
+]);
+const localAction = strictObject({
+	request: actionRequest,
+	identity: actionIdentity.omit({ revision: true }),
+	event: _enum([
+		"answered",
+		"picked-up",
+		"resumed"
+	]).optional(),
+	transfer: uuid().nullable().optional(),
+	offer: uuid().optional(),
+	adoption: uuid().optional(),
+	adopted: literal(true).optional()
+});
+const transferReceipt = actionIdentity.pick({
+	handle: true,
+	epoch: true,
+	revision: true
+}).extend({
+	result: _enum([
+		"moved",
+		"cancelled",
+		"adopted"
+	]),
+	target: uuid().nullable().optional(),
+	offer: uuid().optional()
+});
+function isCurrentMemberBlocker(row, now) {
+	return row.state === "open" && row.request.actor === "member" && row.request.blocks && row.confirmedUntil > now;
 }
 
 // shared/machines.ts
@@ -752,6 +1025,8 @@ const machineAnswer = discriminatedUnion("kind", [
 // shared/receiver-workspace.ts
 const WORKSPACE_VERSION = 1;
 const WORKSPACE_PATH = "/api/receiver/workspace";
+const QUESTION_COVERAGE = "application/vnd.upshot.question-coverage+json";
+const QUESTION_ACTIONS = "application/vnd.upshot.question-actions+json";
 const SNAPSHOT_BYTES = 24576;
 const SNAPSHOT_SCOPES = 32;
 const SNAPSHOT_SKEW = 5e3;
@@ -805,6 +1080,63 @@ const workspaceQuestion = strictObject({
 	slice: summaryPlans.element.shape.slices.element.shape.id.optional()
 }).refine((row) => row.slice === void 0 || row.plan !== void 0);
 const questions = array(workspaceQuestion).max(32).refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length);
+const questionScope = snapshotScope.options[1];
+const reportedAction = actionIdentity.extend({
+	request: actionRequest,
+	state: actionState,
+	text: plainText,
+	legacyId: hashSchema,
+	replyIn: _enum(["chat", "dashboard"]),
+	transfer: uuid().nullable().optional(),
+	offer: uuid().optional(),
+	adoption: uuid().optional(),
+	adopted: literal(true).optional()
+}).refine((row) => row.transfer === void 0 && row.offer === void 0 || row.state === "open" && row.transfer !== void 0 && row.offer !== void 0).refine((row) => row.epoch === 1 ? row.adoption === void 0 : row.adoption !== void 0);
+const actionCopy = strictObject({
+	id: uuid(),
+	revision: int().positive(),
+	request: actionRequest,
+	state: actionState,
+	text: plainText,
+	legacyId: hashSchema,
+	replyIn: _enum(["chat", "dashboard"]),
+	project: hashSchema,
+	source: machineLabel,
+	askedAt: countSchema,
+	confirmedUntil: countSchema,
+	expiresAt: countSchema
+});
+const actionObservation = strictObject({
+	scope: questionScope,
+	readAt: countSchema,
+	result: discriminatedUnion("kind", [
+		strictObject({
+			kind: literal("full"),
+			rows: array(reportedAction).max(32),
+			gap: boolean()
+		}),
+		strictObject({
+			kind: literal("renew"),
+			digest: hashSchema
+		}),
+		strictObject({ kind: literal("failed") })
+	])
+});
+const actionPublication = strictObject({
+	action: literal("human-actions"),
+	version: literal(1),
+	sentAt: countSchema,
+	observations: array(actionObservation).min(1).max(32)
+}).refine(({ observations, sentAt }) => observations.every((row) => row.readAt <= sentAt) && new Set(observations.map((row) => row.scope.grant)).size === observations.length);
+const actionReceipt = strictObject({
+	generation: uuid(),
+	result: _enum([
+		"accepted",
+		"denied",
+		"copy-missing"
+	]),
+	transfers: array(transferReceipt).max(32).optional()
+});
 const reading = strictObject({
 	provider: providerSchema,
 	remainingPercent: number().min(0).max(100),
@@ -882,6 +1214,23 @@ const workspaceView = strictObject({
 		quota: availability
 	}),
 	snapshots: array(saved).max(32)
+});
+const questionSource = strictObject({
+	project: hashSchema,
+	source: machineLabel,
+	status: _enum([
+		"missing",
+		"failed",
+		"expired",
+		"empty",
+		"available"
+	])
+});
+const workspaceViewerView = workspaceView.extend({
+	questionSources: array(questionSource).max(32).optional(),
+	actions: array(actionCopy).max(64 * 32).optional(),
+	actionAliases: array(hashSchema).max(64 * 32).optional(),
+	actionGaps: array(hashSchema).max(32).optional()
 });
 function snapshotViewKey(row) {
 	return JSON.stringify(row.kind === "quota" ? [
@@ -3502,110 +3851,6 @@ function openOwnershipLedger(gitCommonDir) {
 	};
 }
 
-// shared/activity-report.ts
-const activityPlanSchema = string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/);
-const legacyActivitySliceRef = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*$/;
-const activitySliceRef = /^[a-z0-9][a-z0-9-]*\/(?:[a-z0-9][a-z0-9.-]*|[A-Z][a-z]?)$/;
-const slice = string().regex(activitySliceRef);
-const grant = string().regex(/^[A-Za-z0-9_-]{16,128}$/);
-const reference = discriminatedUnion("kind", [
-	strictObject({ kind: literal("project") }),
-	strictObject({
-		kind: literal("plan"),
-		key: activityPlanSchema
-	}),
-	strictObject({
-		kind: literal("slice"),
-		key: slice
-	})
-]);
-const execution = discriminatedUnion("source", [
-	strictObject({ source: literal("unknown") }),
-	strictObject({ source: literal("reporter") }),
-	strictObject({
-		source: literal("environment"),
-		key: hashSchema
-	})
-]);
-const match = {
-	assignmentKey: hashSchema,
-	runKey: hashSchema,
-	t3Key: hashSchema.optional(),
-	execution,
-	observedAt: countSchema
-};
-const role = _enum([
-	"implementation",
-	"planning",
-	"review",
-	"session"
-]);
-const currentState = _enum([
-	"reserved",
-	"pending",
-	"started"
-]);
-const assignments = discriminatedUnion("kind", [
-	strictObject({
-		kind: literal("current"),
-		...match,
-		reference,
-		role,
-		state: currentState,
-		firstObservedAt: countSchema,
-		startedAt: countSchema.optional()
-	}),
-	strictObject({
-		kind: literal("binding"),
-		...match,
-		t3Key: hashSchema,
-		firstObservedAt: countSchema,
-		reference: union([reference.options[1], reference.options[2]]),
-		role
-	}),
-	strictObject({
-		kind: literal("suppression"),
-		...match
-	})
-]);
-const sample = strictObject({
-	t3Key: hashSchema,
-	observedAt: countSchema,
-	boundOnly: literal(true).optional(),
-	state: currentState.exclude(["reserved"]),
-	execution: union([execution.options[1], execution.options[2]])
-});
-const transition = strictObject({
-	runKey: hashSchema,
-	sliceRef: slice,
-	state: sliceReportSchema.shape.state,
-	at: countSchema,
-	lastResetAt: countSchema.optional()
-});
-const sampleHealthSchema = _enum([
-	"disabled",
-	"unread",
-	"ok",
-	"failed"
-]);
-function legacyAssignment(row) {
-	return row.kind === "suppression" || row.role !== "session" && (row.reference.kind !== "slice" || legacyActivitySliceRef.test(row.reference.key));
-}
-const activityReportSchema = strictObject({
-	version: union([literal(1), literal(2)]),
-	grantId: grant,
-	readHealth: _enum(["ok", "partial"]),
-	sampleHealth: sampleHealthSchema,
-	correlationIncomplete: literal(true).optional(),
-	environments: array(strictObject({
-		key: hashSchema,
-		observedAt: countSchema
-	})),
-	assignments: array(assignments),
-	samples: array(sample),
-	transitions: array(transition)
-}).refine((report) => report.version === 2 || report.correlationIncomplete === void 0 && report.assignments.every(legacyAssignment) && report.transitions.every((row) => legacyActivitySliceRef.test(row.sliceRef)), "Activity requires feed version 2").refine((report) => report.assignments.every((row) => row.kind === "suppression" || row.firstObservedAt <= row.observedAt && (row.kind !== "current" || row.startedAt === void 0 || row.startedAt <= row.observedAt)) && report.transitions.every((row) => row.lastResetAt === void 0 || row.lastResetAt <= row.at), "Invalid activity evidence time").refine((report) => report.sampleHealth === "ok" || report.sampleHealth === "failed" || report.samples.length === 0 && report.environments.length === 0, "Sampling must run before a report can include samples");
-
 // server/plan-tools/plan-status.ts
 const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
 const PLAN_EXPECTED = "Expected a line **Status:** <proposed | active | complete | superseded>.";
@@ -4162,6 +4407,7 @@ const questionSchema = object({
 		"withdrawn",
 		"dismissed"
 	]),
+	action: localAction.optional(),
 	closedAt: timeSchema.optional()
 });
 const replyBodySchema = object({
@@ -4266,6 +4512,116 @@ const inboxRefusalSchema = _enum([
 	"busy"
 ]);
 
+// shared/plan-detail.ts
+const PLAN_DETAIL_PATH = "/api/receiver/plan-detail/v1";
+const PLAN_DETAIL_EVENTS = "application/vnd.upshot.plan-detail-events+json";
+const PLAN_DETAIL_STATUS = "application/vnd.upshot.plan-detail-status+json";
+const DETAIL_SETTINGS_PATH = "/api/settings/machines/plan-detail";
+const detailPermission = strictObject({
+	enabled: boolean(),
+	revision: int().positive()
+});
+const defaultDetail = {
+	enabled: true,
+	revision: 1
+};
+const detailSettings = strictObject({
+	revision: hashSchema,
+	projects: array(strictObject({
+		grant: uuid(),
+		enabled: boolean(),
+		status: _enum([
+			"waiting",
+			"off",
+			"pending",
+			"current",
+			"delayed",
+			"failed",
+			"capacity",
+			"too-large",
+			"incompatible"
+		])
+	}))
+});
+const detailChange = strictObject({
+	grant: uuid(),
+	enabled: boolean(),
+	revision: hashSchema
+});
+function redactExcerpt(text) {
+	return text.replace(/\b(?:comments?|PRs?|pull requests?)(?:\s+(?:title|body|description))?\s*[:=“"].*/iu, "…").replace(/(?:\b(?:PRs?|pull[\s\p{Pd}]requests?)\s*(?:\p{Pd}\s*)?#?\d+|#\d+).*/iu, "…").replace(/\b(?:main|master|trunk|develop|HEAD|FETCH_HEAD|ORIG_HEAD)\b/gu, "…").replace(/(?<!\S)\S+(?=\s+branch\b(?!\s+picker(?=$|[\s.,;:!?])))/giu, "…").replace(/(?<![\p{L}\p{N}_-])branch(?!\s+picker(?=$|[\s.,;:!?]))(?:\s+(?:named?|called|is))?[\s:=]+\S+|\bgit (?:checkout|switch)\s+(?:-\S+\s+)?\S+/giu, "…").replace(/\S+/gu, (word) => {
+		if (/^CI\/CD[.,;:!?]?$/u.test(word)) return word;
+		return /[\\/@#]|(?:https?|ftp|file|mailto):|\.[\p{L}_][\p{L}\p{N}_-]*|\b[a-f0-9]{7,64}\b/iu.test(word) ? "…" : word;
+	});
+}
+function safeExcerpt(text) {
+	return text.isWellFormed() && !/[\p{C}<>*_\x60~\[\]{}]|^(?:[-+>]|[0-9]+\.)\s/iu.test(text) && redactExcerpt(text) === text;
+}
+const excerpt = (max) => strictObject({
+	text: string().max(max * 2).refine((value) => safeExcerpt(value) && Array.from(value).length <= max),
+	quality: _enum([
+		"full",
+		"shortened",
+		"partial",
+		"omitted"
+	])
+}).refine((row) => row.quality === "omitted" ? !row.text : row.quality === "full" || !!row.text);
+const plan = summaryPlans.element;
+const slice = plan.shape.slices.element.extend({
+	title: excerpt(160),
+	summary: excerpt(480),
+	merge: planSliceSchema.shape.merge,
+	gated: boolean(),
+	ready: boolean(),
+	waits: countSchema,
+	targets: array(tuple([int().min(0).max(511), boolean()])).max(512)
+});
+const detailPlans = array(plan.extend({
+	title: excerpt(160),
+	slices: array(slice).max(512)
+})).max(128).refine((plans) => {
+	const slices = plans.flatMap((row) => row.slices);
+	return slices.length <= 512 && new Set(plans.map((row) => row.key)).size === plans.length && plans.every((row) => new Set(row.slices.map((one) => one.id)).size === row.slices.length) && slices.every((row) => new Set(row.targets.map(([n]) => n)).size === row.targets.length && row.targets.every(([n]) => n < slices.length));
+});
+const detailSelection = strictObject({
+	project: hashSchema,
+	revision: uuid()
+});
+const entry = strictObject({
+	project: hashSchema,
+	source: machineLabel,
+	revision: uuid().nullable(),
+	readAt: countSchema.nullable(),
+	expiresAt: countSchema.nullable(),
+	coverage: _enum([
+		"current",
+		"last-known",
+		"unavailable"
+	]),
+	refresh: _enum([
+		"ok",
+		"delayed",
+		"failed",
+		"too-large",
+		"capacity"
+	]),
+	reason: _enum([
+		"off",
+		"permission",
+		"incompatible",
+		"unavailable"
+	]).optional()
+});
+const detailIndex = strictObject({
+	now: countSchema,
+	projects: array(entry)
+});
+const detailCopy = strictObject({
+	now: countSchema,
+	project: entry,
+	plans: detailPlans
+});
+
 // shared/snapshot-consent.ts
 const SNAPSHOT_DISCLOSURE = 1;
 const SNAPSHOT_VIEWER_LIMIT = 32;
@@ -4276,16 +4632,17 @@ const snapshotFeed = _enum([
 	"questions",
 	"quota"
 ]);
+const questionOverflow = _enum(["question-limit", "byte-limit"]);
 const snapshotWindow = string().regex(/^[a-zA-Z0-9_.-]{1,48}$/);
 const snapshotDisclosures = {
 	plans: {
 		name: "Saved plans",
-		fields: "Plan and slice keys and states",
+		fields: "Plan and slice keys and states. When Plan details is on, this includes titles, short excerpts, dependencies, readiness, gate presence and merge policy",
 		retention: "Up to 72 hours from the source read"
 	},
 	questions: {
 		name: "Open questions",
-		fields: "Question identifiers, text and deadlines",
+		fields: "Question identifiers, text, deadlines and explicit action requests with their status",
 		retention: "Up to 24 hours from the source read"
 	},
 	quota: {
@@ -4435,8 +4792,58 @@ const snapshotOwnerSettings = strictObject({
 			"incompatible",
 			"unavailable"
 		]),
-		capacity: literal(true).optional()
+		capacity: literal(true).optional(),
+		questionOverflow: questionOverflow.optional()
 	}))
+});
+
+// shared/companion-changes.ts
+const COMPANION_CHANGES = "/api/receiver/companion-changes/v1";
+const CHANGE_AGE = 864e5;
+const CHANGE_PAGE = 24;
+const state = _enum([
+	"pending",
+	"passed",
+	"failed",
+	"other"
+]);
+const changeRef = string().max(193).regex(activitySliceRef);
+const change = discriminatedUnion("kind", [
+	strictObject({
+		kind: _enum([
+			"request",
+			"answered",
+			"picked-up",
+			"resumed"
+		]),
+		action: uuid(),
+		ref: changeRef.nullable(),
+		at: countSchema
+	}),
+	strictObject({
+		kind: literal("slice"),
+		ref: changeRef,
+		from: sliceStateSchema,
+		to: sliceStateSchema,
+		at: countSchema
+	}),
+	strictObject({
+		kind: literal("checks"),
+		ref: changeRef,
+		state,
+		at: countSchema
+	})
+]);
+const changeRead = strictObject({
+	project: hashSchema,
+	cursor: uuid().nullable()
+});
+const changePage = strictObject({
+	cursor: uuid(),
+	gap: boolean(),
+	partial: boolean(),
+	more: boolean(),
+	rows: array(change).max(24)
 });
 
 // shared/receiver-admin.ts
@@ -4578,6 +4985,66 @@ const receiverViewerResult = strictObject({
 	expiresAt: countSchema.optional()
 });
 
+// shared/alerts.ts
+const ALERT_PATH = "/api/alerts";
+const hour = string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+const quietHours = strictObject({
+	start: hour,
+	end: hour,
+	zone: string().min(1).max(64).refine((zone) => {
+		try {
+			new Intl.DateTimeFormat("en", { timeZone: zone });
+			return true;
+		} catch {
+			return false;
+		}
+	})
+}).refine((value) => value.start !== value.end);
+const endpoint = /^https:\/\/(?:fcm\.googleapis\.com\/(?:fcm|wp)\/send\/|updates\.push\.services\.mozilla\.com\/wpush\/v[12]\/|web\.push\.apple\.com\/Q)[A-Za-z0-9_:=.-]{1,1800}$/;
+const publicKey = string().regex(/^B[A-Za-z0-9_-]{86}$/);
+const subscription = strictObject({
+	endpoint: string().max(2048).regex(endpoint).refine((value) => !/\/\.{1,2}$/.test(value)),
+	expirationTime: number().positive().nullable(),
+	keys: strictObject({
+		auth: string().regex(/^[A-Za-z0-9_-]{22}$/),
+		p256dh: publicKey
+	})
+});
+const alertChange = discriminatedUnion("action", [
+	strictObject({
+		action: literal("enable"),
+		subscription
+	}),
+	strictObject({
+		action: literal("quiet"),
+		quiet: quietHours.nullable()
+	}),
+	strictObject({ action: literal("disable") })
+]);
+const alertRequest = union([alertChange, strictObject({
+	action: literal("resolve"),
+	ref: uuid()
+})]);
+const alertSettings = strictObject({
+	publicKey,
+	status: _enum([
+		"off",
+		"enabled",
+		"expired"
+	]),
+	quiet: quietHours.nullable()
+});
+const alertTarget = strictObject({
+	id: uuid(),
+	project: hashSchema,
+	revision: int(),
+	state: _enum([
+		"open",
+		"stale",
+		"resolved"
+	])
+}).nullable();
+
 // shared/sections.ts
 const envelope = {
 	revision: int().positive(),
@@ -4641,8 +5108,13 @@ const streamEventSchema = discriminatedUnion("event", [
 	object({ event: literal("ready") }),
 	object({ event: literal("heartbeat") }),
 	object({
+		event: literal("plan-detail"),
+		index: detailIndex
+	}),
+	object({
 		event: literal("workspace"),
-		visible: array(string().max(512)).max(32)
+		visible: array(string().max(512)).max(32),
+		questionCoverageUnchanged: boolean().optional()
 	})
 ]);
 
@@ -4777,4 +5249,4 @@ const startupSchema = object({
 });
 const startupChangeSchema = strictObject({ login: _enum(["on", "off"]) });
 
-export { MODEL_PROVIDERS as $, receiverActivityCoverage as $n, quotaReaderSchema as $t, hasNoResult as A, historySettings as An, buildInfoSchema as Ar, estimateBuild as At, checkPlanDocs as B, workspaceQuestion as Bn, learningResetSchema as Bt, snapshotWindow as C, historyCopy as Cn, providerSchema as Cr, routeAssignments as Ct, closeRequestSchema as D, historyResult as Dn, tokenSchema as Dr, openLearningStore as Dt, CLOSED_BY_PERSON as E, historyPermission as En, timeSchema as Er, modelRevision as Et, replySchema as F, currentSnapshots as Fn, DEFAULT_GENERAL as Ft, activitySliceRef as G, machineMode as Gn, routingCheckSchema as Gt, sliceFields as H, machineAction as Hn, readingRemovalSchema as Ht, sendRequestSchema as I, snapshotDeadline as In, generalChangeSchema as It, sampleHealthSchema as J, graphSchema as Jn, READER_PROVIDERS as Jt, legacyActivitySliceRef as K, machineOrigin as Kn, routingClearSchema as Kt, sliceViewCode as L, snapshotPublication as Ln, generalSchema as Lt, questionSchema as M, SNAPSHOT_BYTES as Mn, devicesSectionSchema as Mt, questionTextSchema as N, SNAPSHOT_SKEW as Nn, pairRequest as Nt, dismissRequestSchema as O, historySelection as On, isClosed as Or, sameDispatchedModel as Ot, readRequestSchema as P, WORKSPACE_PATH as Pn, phoneStatus as Pt, ownershipReleaseDigest as Q, projectSectionSchema as Qn, quotaPoolSchema as Qt, loadPlans as R, snapshotScope as Rn, learningChangeSchema as Rt, snapshotSelection as S, currentHistory as Sn, planNameSchema as Sr, reconcileAssignment as St, sourceConsentPath as T, historyIndex as Tn, textSchema as Tr, EFFORT_SUFFIXES as Tt, activityPlanSchema as U, machineConsent as Un, readingsSchema as Ut, parsePlans as V, workspaceView as Vn, readingChangeSchema as Vt, activityReportSchema as W, machineLabel as Wn, routingChangeSchema as Wt, ownershipManifestSchema as X, overviewOf as Xn, disableReaderSchema as Xt, openOwnershipLedger as Y, milestoneSchema as Yn, describeReaderProblem as Yt, ownershipRecordSchema as Z, planSchema as Zn, enableReaderSchema as Zt, receiverConsentPath as _, DEFAULT_HISTORY_PERMISSION as _n, planTextQuerySchema as _r, antigravityRoutingEvidence as _t, learningGroupSchema as a, windowName as an, SUMMARY_LIFETIME as ar, PROJECT_PREFERENCES_FILE as at, snapshotOffer as b, HISTORY_PATH as bn, hashSchema as br, codexBuckets as bt, receiverHeartbeat as c, SIGNED_OUT as cn, summaryView as cr, parseRoutingPreferences as ct, receiverSessionPath as d, proofRequestSchema as dn, plainText$1 as dr, readRoutingPreferences as dt, quotaSectionSchema as en, sliceReportSchema as er, PROFILES as et, receiverTicket as f, proofSchema as fn, planContentSchema as fr, runLearning as ft, narrowerAudience as g, signInRequestSchema as gn, planStateSchema as gr, antigravityQuestionGroups as gt, receiverViewersPath as h, sessionSchema as hn, planSliceSchema as hr, antigravityGroupFor as ht, insightsSchema as i, scopeSchema as in, worktreeSchema as ir, profileFor as it, optionSchema as j, packHistory as jn, describeBuild as jr, interpretCapacity as jt, editRequestSchema as k, historySettingChange as kn, isRunning as kr, capacityEvidence as kt, receiverMachineAction as l, TICKET_NAME as ln, isSameSource as lr, personalPreferencesPath as lt, receiverViewerAction as m, randomTextSchema as mn, planReadSchema as mr, allowanceCost as mt, costSchema as n, readerProblemSchema as nn, sourcesSchema as nr, attachProfile as nt, maySee as o, SERVER_STOPPING as on, summaryDisclosure as or, loadRoutingPreferences as ot, receiverTicketPath as p, proofText as pn, planDocumentSchema as pr, ANTIGRAVITY_GROUPS as pt, legacyAssignment as q, machineSettingsPath as qn, routingValuesSchema as qt, filterSchema as r, readerProviderSchema as rn, taskSchema as rr, modelFamily as rt, sectionSchema as s, SESSION_ENDED as sn, summarySnapshot as sr, mergeRoutingPreferences as st, startupChangeSchema as t, quotaWindowSchema as tn, sliceSchema as tr, PROFILE_KEYS as tt, receiverMachinesPath as u, problemSchema as un, paragraphKey as ur, projectPreferencesPath as ut, snapshotDestination as v, HISTORY_AGE as vn, countSchema as vr, claudeRoutingEvidence as vt, snapshotWithdrawal as w, historyEvidence as wn, sliceRefSchema as wr, selectAssignment as wt, snapshotOwnerAction as x, HISTORY_SETTINGS_PATH as xn, lineSchema as xr, codexCapacity as xt, snapshotDisclosures as y, HISTORY_DETAILS as yn, executionEnvironmentSchema as yr, codexRoutingEvidence as yt, statusSlices as z, snapshotViewKey as zn, learningForgetSchema as zt };
+export { hasNoResult as $, WORKSPACE_PATH as $n, summaryDisclosure as $r, generalChangeSchema as $t, snapshotOwnerAction as A, proofText as An, checkView as Ar, ANTIGRAVITY_GROUPS as At, detailChange as B, historyCopy as Bn, sampleHealthSchema as Br, routeAssignments as Bt, changeRead as C, buildInfoSchema as Ci, SERVER_STOPPING as Cn, actionRequest as Cr, loadRoutingPreferences as Ct, snapshotDestination as D, problemSchema as Dn, OPEN_FOR as Dr, projectPreferencesPath as Dt, receiverConsentPath as E, TICKET_NAME as En, CHECKS_PATH as Er, personalPreferencesPath as Et, DETAIL_SETTINGS_PATH as F, HISTORY_AGE as Fn, activityPlanSchema as Fr, claudeRoutingEvidence as Ft, detailSelection as G, historySelection as Gn, projectSectionSchema as Gr, sameDispatchedModel as Gt, detailIndex as H, historyIndex as Hn, milestoneSchema as Hr, EFFORT_SUFFIXES as Ht, PLAN_DETAIL_EVENTS as I, HISTORY_DETAILS as In, activityReportSchema as Ir, codexRoutingEvidence as It, safeExcerpt as J, packHistory as Jn, sliceSchema as Jr, interpretCapacity as Jt, detailSettings as K, historySettingChange as Kn, receiverActivityCoverage as Kr, capacityEvidence as Kt, PLAN_DETAIL_PATH as L, HISTORY_PATH as Ln, activitySliceRef as Lr, codexBuckets as Lt, snapshotWindow as M, sessionSchema as Mn, pull as Mr, antigravityGroupFor as Mt, snapshotWithdrawal as N, signInRequestSchema as Nn, pulls as Nr, antigravityQuestionGroups as Nt, snapshotDisclosures as O, proofRequestSchema as On, checkSelection as Or, readRoutingPreferences as Ot, sourceConsentPath as P, DEFAULT_HISTORY_PERMISSION as Pn, summarizeChecks as Pr, antigravityRoutingEvidence as Pt, editRequestSchema as Q, SNAPSHOT_SKEW as Qn, SUMMARY_LIFETIME as Qr, DEFAULT_GENERAL as Qt, PLAN_DETAIL_STATUS as R, HISTORY_SETTINGS_PATH as Rn, legacyActivitySliceRef as Rr, codexCapacity as Rt, changePage as S, isRunning as Si, windowName as Sn, actionHandoff as Sr, PROJECT_PREFERENCES_FILE as St, narrowerAudience as T, SIGNED_OUT as Tn, isCurrentMemberBlocker as Tr, parseRoutingPreferences as Tt, detailPermission as U, historyPermission as Un, overviewOf as Ur, modelRevision as Ut, detailCopy as V, historyEvidence as Vn, graphSchema as Vr, selectAssignment as Vt, detailPlans as W, historyResult as Wn, planSchema as Wr, openLearningStore as Wt, closeRequestSchema as X, QUESTION_COVERAGE as Xn, taskSchema as Xr, pairRequest as Xt, CLOSED_BY_PERSON as Y, QUESTION_ACTIONS as Yn, sourcesSchema as Yr, devicesSectionSchema as Yt, dismissRequestSchema as Z, SNAPSHOT_BYTES as Zn, worktreeSchema as Zr, phoneStatus as Zt, receiverTicketPath as _, sliceRefSchema as _i, quotaSectionSchema as _n, machineSettingsPath as _r, PROFILES as _t, learningGroupSchema as a, planContentSchema as ai, readingRemovalSchema as an, snapshotDeadline as ar, sendRequestSchema as at, CHANGE_AGE as b, tokenSchema as bi, readerProviderSchema as bn, ACTION_MAX_AGE_MS as br, modelFamily as bt, ALERT_PATH as c, planSliceSchema as ci, routingCheckSchema as cn, snapshotViewKey as cr, statusSlices as ct, subscription as d, countSchema as di, READER_PROVIDERS as dn, workspaceViewerView as dr, sliceFields as dt, summarySnapshot as ei, generalSchema as en, actionPublication as er, optionSchema as et, receiverHeartbeat as f, executionEnvironmentSchema as fi, describeReaderProblem as fn, machineAction as fr, openOwnershipLedger as ft, receiverTicket as g, providerSchema as gi, quotaReaderSchema as gn, machineOrigin as gr, MODEL_PROVIDERS as gt, receiverSessionPath as h, planNameSchema as hi, quotaPoolSchema as hn, machineMode as hr, ownershipReleaseDigest as ht, insightsSchema as i, plainText$1 as ii, readingChangeSchema as in, reportedAction as ir, replySchema as it, snapshotSelection as j, randomTextSchema as jn, observation as jr, allowanceCost as jt, snapshotOffer as k, proofSchema as kn, checkSummaries as kr, runLearning as kt, alertRequest as l, planStateSchema as li, routingClearSchema as ln, workspaceQuestion as lr, checkPlanDocs as lt, receiverMachinesPath as m, lineSchema as mi, enableReaderSchema as mn, machineLabel as mr, ownershipRecordSchema as mt, costSchema as n, isSameSource as ni, learningForgetSchema as nn, currentSnapshots as nr, questionTextSchema as nt, maySee as o, planDocumentSchema as oi, readingsSchema as on, snapshotPublication as or, sliceViewCode as ot, receiverMachineAction as p, hashSchema as pi, disableReaderSchema as pn, machineConsent as pr, ownershipManifestSchema as pt, redactExcerpt as q, historySettings as qn, sliceReportSchema as qr, estimateBuild as qt, filterSchema as r, paragraphKey as ri, learningResetSchema as rn, questionScope as rr, readRequestSchema as rt, sectionSchema as s, planReadSchema as si, routingChangeSchema as sn, snapshotScope as sr, loadPlans as st, startupChangeSchema as t, summaryView as ti, learningChangeSchema as tn, actionReceipt as tr, questionSchema as tt, quietHours as u, planTextQuerySchema as ui, routingValuesSchema as un, workspaceView as ur, parsePlans as ut, receiverViewerAction as v, textSchema as vi, quotaWindowSchema as vn, ACTION_BYTES as vr, PROFILE_KEYS as vt, changeRef as w, describeBuild as wi, SESSION_ENDED as wn, actionState as wr, mergeRoutingPreferences as wt, COMPANION_CHANGES as x, isClosed as xi, scopeSchema as xn, ACTION_SAVED_MS as xr, profileFor as xt, receiverViewersPath as y, timeSchema as yi, readerProblemSchema as yn, ACTION_FRESH_MS as yr, attachProfile as yt, defaultDetail as z, currentHistory as zn, legacyAssignment as zr, reconcileAssignment as zt };

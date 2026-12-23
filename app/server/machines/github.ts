@@ -62,10 +62,12 @@ function outcome(state: string | null): Job["outcome"] {
 interface Reply { status: number; headers: Record<string, string | string[] | undefined>; data?: unknown }
 export type Send = (path: string, token: string | undefined, signal: AbortSignal) => Promise<Reply>;
 
+const endpoint = new URL("https://api.github.com/");
+
 // HTTPS GET does not follow redirects. Neither an error response nor an API link becomes a new target.
 const sendRequest: Send = (path, token, signal) => new Promise((resolve, reject) => {
   const call = get({
-    hostname: "api.github.com", path, signal, rejectUnauthorized: true,
+    hostname: endpoint.hostname, path, signal, rejectUnauthorized: true,
     headers: { Accept: "application/vnd.github+json", "User-Agent": "Upshot-Dashboard",
       ...(token && { Authorization: "Bearer " + token }) },
   }, response => {

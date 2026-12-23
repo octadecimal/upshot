@@ -1,6 +1,7 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { delimiter, dirname, extname, isAbsolute, join, normalize, parse } from "node:path";
 import { createInterface } from "node:readline";
+import { promisify } from "node:util";
 import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeSync } from "node:fs";
 
 // server/ending/index.ts
@@ -409,6 +410,24 @@ function runGitText(root, args, config = [], options = {}) {
 		encoding: "utf8"
 	});
 }
+const execFileAsync = promisify(execFile);
+async function runGitTextAsync(root, args, options = {}) {
+	const { env, maxBuffer, timeout } = gitOptions(void 0, options);
+	const { stdout } = await execFileAsync("git", [
+		...OFFLINE_GIT,
+		"-C",
+		root,
+		...args
+	], {
+		env,
+		maxBuffer,
+		timeout,
+		killSignal: "SIGKILL",
+		windowsHide: true,
+		encoding: "utf8"
+	});
+	return stdout;
+}
 function runGitBuffer(root, args, input, config = [], options = {}) {
 	return execFileSync("git", [
 		...OFFLINE_GIT,
@@ -425,4 +444,4 @@ function gitRegistrationRoot(path) {
 	return runGitText(path, ["rev-parse", "--show-toplevel"], [], { maxBuffer: 1048576 });
 }
 
-export { runProgram as a, startServerProcess as c, localWindowsPath as d, t3Launch as f, announceEnding as h, runGitText as i, findProgram as l, LAUNCHED as m, openBrowser as n, runPython as o, EXIT_CODES as p, runGitBuffer as r, runRegistryTool as s, gitRegistrationRoot as t, isT3Id as u };
+export { runGitTextAsync as a, runRegistryTool as c, isT3Id as d, localWindowsPath as f, announceEnding as g, LAUNCHED as h, runGitText as i, startServerProcess as l, EXIT_CODES as m, openBrowser as n, runProgram as o, t3Launch as p, runGitBuffer as r, runPython as s, gitRegistrationRoot as t, findProgram as u };

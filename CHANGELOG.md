@@ -2,6 +2,28 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [4.5.0] - 2026-12-22
+
+### Added
+
+- **Shared plan details (#364, #370).** Browse approved slice summaries, dependencies, readiness and merge policy in the shared Dashboard. The inspector shows the source and distinguishes current details from saved copies.
+- **GitHub checks and subagents (#361, #367, #370).** See verified running subagents and current-head GitHub checks for linked slice pull requests. A private receiver with GitHub access can refresh checks while the source PC sleeps. With previously approved plan sharing, compatible sources automatically share check results and links with paired viewers. To opt out before upgrading, turn off **Share plan details** for the project under **Settings → Machines** on the source PC. See [GitHub checks for a slice](docs/work-dashboard.md#github-checks-for-a-slice).
+- **Companion blockers and catch-up (#366, #372).** See confirmed requests to test, decide or approve at the top of Running and Needs you, with who needs to act and where to respond. Catch up on recent shared changes and open permitted plan and check details from the phone.
+- **Optional Companion alerts (#371).** Enable alerts per paired device from Companion's Receiver screen and optionally set quiet hours. Alerts use the browser's push service and cover newly confirmed blockers.
+
+### Changed
+
+- **Dashboard layout (#362, #363, #370).** Restored the compact header and Timeline, List and Board layouts, dependency Graph, and plan inspector across local and shared views.
+
+### Fixed
+
+- **Receiver refresh and coverage (#360, #365, #368).** Keep other projects moving when a grant stalls and recover from transient verification timeouts. Show question coverage separately from activity, keep verified work visible during partial reads, and explain gaps by project and source.
+- **Chat decision recovery (#359).** The owning session can reconcile a confirmed chat decision with the exact revision of an open Dashboard question after resuming.
+
+### Maintenance
+
+- **Build and plan closeout (#355, #356, #357, #358, #369, #373).** Recorded and closed the receiver reliability and Dashboard restoration builds.
+
 ## [4.4.0] - 2026-12-22
 
 ### Added

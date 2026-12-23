@@ -5540,6 +5540,15 @@ function record(keyType, valueType, params) {
 		...normalizeParams(params)
 	});
 }
+function partialRecord(keyType, valueType, params) {
+	return new ZodRecord({
+		type: "record",
+		keyType,
+		valueType,
+		...normalizeParams(params),
+		partial: true
+	});
+}
 var ZodEnum = $constructor("ZodEnum", (inst, def) => {
 	$ZodEnum.init(inst, def);
 	ZodType.init(inst, def);
@@ -9237,4 +9246,4 @@ var createDataURL = function(width, height, getPixel) {
 	return "data:image/gif;base64," + base64;
 };
 qrcode.stringToBytes;
-export { uuid as C, url as S, strictObject as _, datetime as a, tuple as b, boolean as c, json as d, lazy as f, record as g, object as h, useHookstate as i, discriminatedUnion as l, number as m, require_jsx_runtime as n, _enum as o, literal as p, hookstate as r, array as s, qrcode as t, int as u, string as v, config as w, union as x, templateLiteral as y };
+export { url as C, union as S, config as T, record as _, datetime as a, templateLiteral as b, boolean as c, json as d, lazy as f, partialRecord as g, object as h, useHookstate as i, discriminatedUnion as l, number as m, require_jsx_runtime as n, _enum as o, literal as p, hookstate as r, array as s, qrcode as t, int as u, strictObject as v, uuid as w, tuple as x, string as y };

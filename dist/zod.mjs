@@ -5848,6 +5848,15 @@ function record$1(keyType, valueType, params) {
 		...normalizeParams(params)
 	});
 }
+function partialRecord(keyType, valueType, params) {
+	return new ZodRecord({
+		type: "record",
+		keyType,
+		valueType,
+		...normalizeParams(params),
+		partial: true
+	});
+}
 const ZodMap = /*@__PURE__*/ $constructor("ZodMap", (inst, def) => {
 	_ensureDefaultMemoizer();
 	$ZodMap.init(inst, def);
@@ -6281,4 +6290,4 @@ function nullable(innerType) {
 	});
 }
 
-export { union as A, number$1 as C, string$1 as D, strictObject as E, _regex as F, url as M, uuid as N, templateLiteral as O, ZodError as P, map as S, record$1 as T, int as _, number as a, literal as b, string as c, _null as d, _undefined as f, discriminatedUnion as g, custom as h, nullable as i, unknown$1 as j, tuple as k, datetime as l, boolean$1 as m, boolean as n, object as o, array$1 as p, looseObject as r, record as s, array as t, _enum as u, json as v, object$1 as w, looseObject$1 as x, lazy as y };
+export { tuple as A, number$1 as C, strictObject as D, record$1 as E, ZodError as F, _regex as I, unknown$1 as M, url as N, string$1 as O, uuid as P, map as S, partialRecord as T, int as _, number as a, literal as b, string as c, _null as d, _undefined as f, discriminatedUnion as g, custom as h, nullable as i, union as j, templateLiteral as k, datetime as l, boolean$1 as m, boolean as n, object as o, array$1 as p, looseObject as r, record as s, array as t, _enum as u, json as v, object$1 as w, looseObject$1 as x, lazy as y };

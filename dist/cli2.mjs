@@ -1,20 +1,20 @@
 import "./rolldown-runtime.mjs";
-import { C as number, D as string, E as strictObject, N as uuid, P as ZodError, _ as int, b as literal, g as discriminatedUnion, k as tuple, m as boolean, p as array, u as _enum, w as object } from "./zod.mjs";
+import { A as tuple, C as number, D as strictObject, F as ZodError, O as string, P as uuid, _ as int, b as literal, g as discriminatedUnion, m as boolean, p as array, u as _enum, w as object } from "./zod.mjs";
 import { homedir, tmpdir } from "node:os";
-import { P as parseWorktreePorcelainZ, _t as readLegacyServer, a as pathCleaner, bt as readBuildInfo, gt as openPrivateFolder, mt as takeLock, o as isRegistered, vt as removeFile } from "./builder.mjs";
-import { Cr as providerSchema, Jt as READER_PROVIDERS, N as questionTextSchema, Pt as phoneStatus, Sr as planNameSchema, Tr as textSchema, Un as machineConsent, Y as openOwnershipLedger, Yt as describeReaderProblem, an as windowName, f as receiverTicket, fn as proofSchema, hn as sessionSchema, in as scopeSchema, j as optionSchema, jr as describeBuild, ln as TICKET_NAME, mn as randomTextSchema, on as SERVER_STOPPING, or as summaryDisclosure, rn as readerProviderSchema, un as problemSchema, wr as sliceRefSchema, xr as lineSchema, y as snapshotDisclosures } from "./library.mjs";
+import { I as parseWorktreePorcelainZ, St as readBuildInfo, a as pathCleaner, bt as removeFile, gt as takeLock, o as isRegistered, vt as openPrivateFolder, yt as readLegacyServer } from "./builder.mjs";
+import { $r as summaryDisclosure, Cn as SERVER_STOPPING, Cr as actionRequest, Dn as problemSchema, En as TICKET_NAME, Mn as sessionSchema, O as snapshotDisclosures, Sn as windowName, Sr as actionHandoff, Zt as phoneStatus, _i as sliceRefSchema, bn as readerProviderSchema, dn as READER_PROVIDERS, et as optionSchema, fn as describeReaderProblem, ft as openOwnershipLedger, g as receiverTicket, gi as providerSchema, hi as planNameSchema, jn as randomTextSchema, kn as proofSchema, mi as lineSchema, nt as questionTextSchema, pr as machineConsent, vi as textSchema, wi as describeBuild, xn as scopeSchema } from "./library.mjs";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, opendirSync, readSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { $ as createDemoHome, C as noLog, D as openDatabase, F as installBuild, H as hasFailed, I as judge, J as RECEIVER_FILE, K as nameOf$1, L as removeInstalled, N as randomText, P as readIdentity, R as messagesOf, U as readState, V as changeState, W as buildOf, X as readRecord, Z as receiverConfigured, _ as storageRefusal, et as isDemoHome, f as findCheckout, g as Refused, h as checkAnswerable, k as isAnswered, m as Inbox, nt as RECEIVER_DEMOS, o as consent, p as planReader, q as readBuild, rt as receiverDemoOf, s as syncStatus, tt as removeDemoHome, u as Quota, z as tryEach } from "./listener.mjs";
 import { isDeepStrictEqual, parseArgs } from "node:util";
-import { c as startServerProcess, i as runGitText, n as openBrowser, p as EXIT_CODES } from "./programs.mjs";
+import { i as runGitText, l as startServerProcess, m as EXIT_CODES, n as openBrowser } from "./programs.mjs";
 import { basename, dirname, isAbsolute, join, parse as parse$1, posix, relative, resolve, sep } from "node:path";
 import { Agent, request as request$1 } from "node:http";
 import { Duplex } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { stderr, stdin as stdin$1, stdout } from "node:process";
-import { C as peerId, P as isLocalPath, S as MachineStore, T as invitation, a as accessRequest, b as SnapshotApprovals, c as describeUnavailable, d as turnOn, g as adminResult, h as admin, i as startReceiver, l as loginEntry, n as receiverResult, o as accessStatus, r as receiverStatus, s as ports, t as receiverCommandBody, u as readStartup, x as projectFingerprint } from "./machines.mjs";
+import { C as peerId, E as projectFingerprint, F as isLocalPath, S as MachineStore, T as invitation, a as accessRequest, b as SnapshotApprovals, c as describeUnavailable, d as turnOn, g as adminResult, h as admin, i as startReceiver, l as loginEntry, n as receiverResult, o as accessStatus, r as receiverStatus, s as ports, t as receiverCommandBody, u as readStartup } from "./machines.mjs";
 import { DatabaseSync } from "node:sqlite";
 
 // cli/command/index.ts
@@ -581,6 +581,12 @@ const devicesCommand = (args, { home }) => {
 
 // cli/inbox/text.ts
 var WrongCall = class extends Error {};
+function readExpectedRevision(value) {
+	if (value === void 0) return void 0;
+	const revision = Number(value);
+	if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(revision)) throw new WrongCall("--revision takes a positive integer.");
+	return revision;
+}
 const LETTERS = "abcdef";
 const { text: text$1, detail } = questionTextSchema.shape;
 const fields = {
@@ -597,13 +603,16 @@ const askSchema = strictObject({
 	...fields,
 	answerIn: _enum(["dashboard", "chat"]).optional(),
 	plan: string().optional(),
-	slice: string().optional()
+	slice: string().optional(),
+	action: actionRequest.optional(),
+	handoff: actionHandoff.optional()
 });
 const reasonSchema = textSchema(400);
 const reviseSchema = strictObject({
 	...fields,
 	text: fields.text.optional(),
-	reason: reasonSchema.optional()
+	reason: reasonSchema.optional(),
+	action: actionRequest.optional()
 });
 function readQuestion(input, clean) {
 	const given = read$1(askSchema, input);
@@ -628,11 +637,13 @@ function readQuestion(input, clean) {
 		...readText$1(question, clean),
 		sliceRef,
 		plan: plan ?? named,
-		answerIn
+		answerIn,
+		actionRequest: readAction(given.action, clean),
+		handoff: given.handoff
 	};
 }
 function readRevision(input, clean) {
-	const { reason = null, options: given, ...changes } = read$1(reviseSchema, input);
+	const { reason = null, options: given, action, ...changes } = read$1(reviseSchema, input);
 	checkSecrets(reason, "reason");
 	const whole = readText$1({
 		text: changes.text ?? "-",
@@ -645,8 +656,23 @@ function readRevision(input, clean) {
 		text: changes.text === void 0 ? void 0 : whole.text,
 		detail: changes.detail === void 0 ? void 0 : whole.detail,
 		options: given === void 0 ? void 0 : whole.options,
-		allowText: changes.allowText
+		allowText: changes.allowText,
+		actionRequest: readAction(action, clean)
 	};
+}
+function readAction(action, clean) {
+	if (action === void 0) return void 0;
+	checkSecrets(action.reason, "action.reason");
+	checkSecrets(action.unlocks, "action.unlocks");
+	checkSecrets(action.revision, "action.revision");
+	action.slices.forEach((slice) => checkSecrets(slice, "action.slices"));
+	return readField("action", actionRequest, {
+		...action,
+		reason: clean(action.reason),
+		unlocks: clean(action.unlocks),
+		slices: action.slices.map(clean),
+		revision: clean(action.revision)
+	});
 }
 function readResult(result, clean) {
 	checkSecrets(result, "result");
@@ -746,10 +772,11 @@ const EXIT_OF = {
 };
 const USAGE$1 = [
 	"upshot inbox ask      --input FILE [--key FILE | --provider NAME]",
-	"upshot inbox revise   --key FILE --id QUESTION --input FILE",
+	"upshot inbox revise   --key FILE --id QUESTION [--revision NUMBER] --input FILE",
+	"upshot inbox list     --key FILE",
 	"upshot inbox take     [--key FILE | --provider NAME] [--plan NAME] [--wait SECONDS]",
 	"upshot inbox finish   --key FILE --id ID --result TEXT",
-	"upshot inbox withdraw --key FILE --id QUESTION [--answered-in-chat]",
+	"upshot inbox withdraw --key FILE --id QUESTION [--revision NUMBER] [--answered-in-chat]",
 	"A session's first `ask` or `take --plan` names its provider (claude, codex, antigravity or other) and prints the path of its key file. Later commands name that file with --key.",
 	"--input takes a JSON file, or - for standard input. `ask` reads text, detail, options (label, effect, suggested), allowText, answerIn (dashboard or chat), plan and slice. `revise` reads the same without answerIn, plan and slice, and a reason.",
 	"--folder PATH names the checkout, when it is not the current folder. --wait takes at most 540 seconds."
@@ -919,17 +946,42 @@ const COMMANDS$1 = {
 		takes: [
 			"input",
 			"key",
-			"id"
+			"id",
+			"revision"
 		],
 		prepare: async (options, home) => {
 			const [key, question] = [needed(options, "key"), needed(options, "id")];
+			const revisionExpected = readExpectedRevision(options["revision"]);
 			const changes = readRevision(await readInput(needed(options, "input")), cleanerOf(options, home));
 			return ({ inbox, folder }) => {
-				const { id, revision } = inbox.revise(resumeSession(inbox, folder, key), question, changes);
+				const { id, revision } = inbox.revise(resumeSession(inbox, folder, key), question, changes, revisionExpected);
 				return done("revised", { question: {
 					id,
 					revision
 				} });
+			};
+		}
+	},
+	list: {
+		takes: ["key"],
+		prepare: (options) => {
+			const key = needed(options, "key");
+			return ({ inbox, folder }) => {
+				const own = resumeSession(inbox, folder, key);
+				const questions = inbox.openChatMarkers(own).map(({ id, revision, projectId, plan, sliceRef, text, detail, options, allowText, askedAt, action }) => ({
+					id,
+					revision,
+					projectId,
+					plan,
+					sliceRef,
+					text,
+					detail,
+					options,
+					allowText,
+					askedAt,
+					...action && { action: action.request }
+				}));
+				return done("listed", { questions });
 			};
 		}
 	},
@@ -977,17 +1029,66 @@ const COMMANDS$1 = {
 		takes: [
 			"key",
 			"id",
+			"revision",
 			"answered-in-chat"
 		],
 		prepare: (options) => {
 			const [key, question] = [needed(options, "key"), needed(options, "id")];
+			const revisionExpected = readExpectedRevision(options["revision"]);
 			const because = options["answered-in-chat"] === void 0 ? "withdrawn" : "answered-in-chat";
 			return ({ inbox, folder }) => {
-				const { id, revision } = inbox.withdraw(resumeSession(inbox, folder, key), question, because);
+				const { id, revision } = inbox.withdraw(resumeSession(inbox, folder, key), question, because, revisionExpected);
 				return done("withdrawn", { question: {
 					id,
 					revision
 				} });
+			};
+		}
+	},
+	handoff: {
+		takes: [
+			"key",
+			"id",
+			"revision",
+			"to",
+			"cancel"
+		],
+		prepare: (options) => {
+			const key = needed(options, "key");
+			const id = needed(options, "id");
+			const revision = readExpectedRevision(needed(options, "revision"));
+			const cancel = options["cancel"] !== void 0;
+			const target = uuid().safeParse(options["to"]);
+			if (revision === void 0 || (cancel ? options["to"] !== void 0 : !target.success)) throw new WrongCall("Give the exact revision and either --to with a machine relationship or --cancel.");
+			return ({ inbox, folder }) => {
+				const handoff = inbox.handoff(resumeSession(inbox, folder, key), id, revision, target.data ?? null);
+				return cancel ? done("cancellation-requested", {
+					id,
+					revision
+				}) : done("handoff-requested", { handoff });
+			};
+		}
+	},
+	acknowledge: {
+		takes: [
+			"key",
+			"id",
+			"revision",
+			"event"
+		],
+		prepare: (options) => {
+			const key = needed(options, "key");
+			const id = needed(options, "id");
+			const revision = readExpectedRevision(needed(options, "revision"));
+			const event = needed(options, "event");
+			if (revision === void 0 || event !== "picked-up" && event !== "resumed") throw new WrongCall("Give picked-up or resumed and the exact revision.");
+			return ({ inbox, folder }) => {
+				inbox.acknowledgeAction(resumeSession(inbox, folder, key), id, revision, event);
+				return done("acknowledged", {
+					id,
+					revision,
+					event
+				});
 			};
 		}
 	}
@@ -1045,7 +1146,7 @@ async function take({ database }, { file }, { look, seconds, mayCome }) {
 }
 function readOptions(args, takes) {
 	try {
-		const options = Object.fromEntries([...takes, "folder"].map((name) => [name, { type: name === "answered-in-chat" ? "boolean" : "string" }]));
+		const options = Object.fromEntries([...takes, "folder"].map((name) => [name, { type: name === "answered-in-chat" || name === "cancel" ? "boolean" : "string" }]));
 		const { values } = parseArgs({
 			args: [...args],
 			options,
@@ -1114,7 +1215,7 @@ async function current(home) {
 		identity: identity ? peerId(identity.publicKey) : null
 	};
 }
-function show({ identity, label, peers }) {
+function show({ identity, label, peers }, relationships) {
 	const lines = [identity ? "Local machine identity: " + identity : "The local dashboard has no installation identity."];
 	if (label) lines.push("Local machine: " + label);
 	if (!peers.some((peer) => !peer.revoked)) lines.push("Machine sharing is off.");
@@ -1129,6 +1230,8 @@ function show({ identity, label, peers }) {
 				peer.contact == null ? "no verified contact" : "last contact " + new Date(peer.contact).toISOString()
 			].filter(Boolean).join(", ")
 		].join(" | "));
+		const relationship = relationships.get(peer.id);
+		if (!peer.revoked && relationship !== void 0) lines.push("  Relationship " + relationship);
 		for (const grant of peer.grants) {
 			const state = grant.revoked ? grant.notify ? "revoked, notification pending" : "revoked" : grant.status ?? (grant.receiver ? "approved | receiver project " + grant.receiver.id : "pending approval");
 			const summary = grant.summaryStatus ?? (grant.summaryConsent ? "awaiting contact" : "off");
@@ -1209,7 +1312,11 @@ async function configure(args, { home }) {
 	const [action, first, second] = args;
 	const snapshots = snapshotCommand(new SnapshotApprovals(new MachineStore(home), "send"), args);
 	if (snapshots) return snapshots;
-	if (args.length === 1 && action === "status") return succeeded(show(await current(home)));
+	if (args.length === 1 && action === "status") {
+		const state = await current(home);
+		const relationships = new Map(new MachineStore(home).read().peers.filter((peer) => !peer.revoked).map((peer) => [peerId(peer.key), peer.relationship]));
+		return succeeded(show(state, relationships));
+	}
 	if (args.length === 2 && first && action === "fingerprint") return succeeded(projectFingerprint(home, first));
 	if (args.length === 2 && first && action === "invite") {
 		if (!stdin$1.isTTY || !process.stdout.isTTY) return failed("Generate the invitation in a private interactive terminal.");

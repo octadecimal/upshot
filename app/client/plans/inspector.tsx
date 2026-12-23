@@ -9,7 +9,6 @@ import { ProgressBar } from "./marks.tsx";
 import { SliceLink, SliceLinks, useChange } from "./place.tsx";
 import { planProgress, sliceStatus, slicesOf } from "./slices.ts";
 import type { View } from "./workspace.tsx";
-import "./workspace.css";
 
 const inspectorVisible = hookstate(true);
 
