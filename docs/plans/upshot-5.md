@@ -208,26 +208,16 @@ Slice 5 adds the rule that allows it. Both "superseded" and "absorbed" become
 
 ### Slice 1: Repeatable baseline
 
-- **Status:** in progress
+- **Status:** merged in #377
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/375 (49512f8c7741b5c05706b132966ada80e722a7d0) on 2026-12-23.
+Added the offline `node app/cli/entry.ts measure` command (`app/server/measure/`), fixed the baseline metric definitions and non-GitHub metric sources in `docs/contributing.md`, documented the offline command in `PRIVACY.md`, and added unit tests in `app/tests/unit/measure.test.ts`.
 
-**Outcome** One command turns exported GitHub records into the GitHub numbers in Why.
+Rules:
 
-- `node app/cli/entry.ts measure` reads JSON that an agent exported with `gh`, contacts
-  nothing, and prints text or JSON with its dates.
-- For each slice: full CI runs, failed runs by step, time to merge and changed lines. For
-  the repository: the bookkeeping share, the longest wait after green, the wait for runners.
-  A pull request that matches no slice, by its `Slice:` lines or branch name, is listed.
-- `docs/contributing.md` fixes what each number counts, so that Slice 33 cannot change it. A
-  full run is one that ran the journeys, and draft runs are counted beside it. Bookkeeping
-  is every `plan-` and `build-` branch.
-- Coordinator runs, reading, review findings and the late notification are not in GitHub's
-  records. The same page lists their source and how they were counted.
-
-**Verify** Tests cover a rerun, a cancelled run, a shared pull request and missing data. The
-exports for the dates in Why give its GitHub numbers, or differences are explained.
+- Keep `docs/contributing.md#baseline-measurement` as the fixed definition for every GitHub baseline number so Slice 33 compares on identical rules.
+- Treat `node app/cli/entry.ts measure` as strictly offline: validate exported JSON with Zod, never contact a network or start subprocesses, and distinguish observed full CI runs (with job details) from estimated counts when jobs are missing.
+- Never borrow jobs across attempts or fabricate runner queue waits from `run.startedAt - run.createdAt`; match `headRefOid`/`headSha` before accepting a green run for a merged pull request.
 
 ### Slice 2: Parallel CI jobs behind the required names
 

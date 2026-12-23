@@ -1,7 +1,7 @@
 # Privacy policy
 
-Last changed: December 23, 2026 (UTC), to clarify the fixed endpoint for
-GitHub check reads. The December 22 update covered Companion catch-up, optional
+Last changed: December 23, 2026 (UTC), to cover the offline baseline
+measurement command and clarify the fixed endpoint for GitHub check reads. The December 22 update covered Companion catch-up, optional
 Companion alerts and shared Dashboard plan reads,
 shared human-action requests, GitHub check reads, receiver activity
 and connection status, question coverage, receiver access revalidation,
@@ -66,6 +66,11 @@ selected provider. See
   current repository. Routing uses local preferences and the evidence its
   caller supplies. The learning store opens when routing compares recorded
   outcomes or when you use a learning command.
+- **Baseline measurement.** `node app/cli/entry.ts measure` reads only the
+  local GitHub JSON export files explicitly named on the command line (or
+  `prs.json`, `runs.json`, and optional `jobs.json` inside the supplied
+  folder). It calculates metrics in memory, starts no external programs, opens
+  no network connections, and writes nothing to disk.
 - **The skills** are instructions to the agent in your harness. They are
   text, and they run nothing by themselves.
 - **Worktree inventory.** In builds that advertise it, `worktrees sweep`
