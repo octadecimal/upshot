@@ -427,3 +427,7 @@ class ClassificationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TrialGuardTest(unittest.TestCase):
+    def test_trial_blocks_merge(self) -> None:
+        self.fail("intentional trial failure so full ready run cannot pass or merge")
