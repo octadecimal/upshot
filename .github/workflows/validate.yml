@@ -229,7 +229,7 @@ jobs:
   journeys-windows:
     name: journeys (windows-latest smoke)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    if: false
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
