@@ -222,7 +222,10 @@ members get the Hub with the next release.
 
 ### Slice 1: A verified plan snapshot for the PC
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
 
 **Outcome** The server sends PC pages one section for each project, with its plans, states and
 first appearances read from a single default-branch commit.
@@ -259,8 +262,11 @@ and after a change. The project section is unchanged for both.
 
 ### Slice 2: Open a project's Hub
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 1
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
 
 Mockup: [Hub study, revision 9](mockups/hub-view/2.html)
 
@@ -301,8 +307,11 @@ page and Timeline journeys pass unchanged. The pull request shows the page and t
 
 ### Slice 3: Expand a plan into waves
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
 
 Mockup: [Hub study, revision 9](mockups/hub-view/3.html)
 
@@ -333,8 +342,11 @@ the mockup at 728 px.
 
 ### Slice 4: Recent activity
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
 
 **Outcome** Recent work with no recorded plan appears in the same timeline, and a filter shows
 one type at a time (Decision 4).
@@ -364,8 +376,11 @@ that ages out. A phone's stream stays as it was. Nothing is written.
 
 ### Slice 5: Show what was replaced or dropped
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
 
 **Outcome** A person sees which plans were explicitly replaced or never built, and where the
 work went (Decisions 8 and 10).
@@ -397,8 +412,11 @@ plan without evidence never reads as current or outdated. In this repository,
 
 ### Slice 6: Show what relies on a plan
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
 
 **Outcome** A person sees which other plans depend on a plan before changing or retiring it
 (Decisions 8 and 10).
@@ -461,8 +479,11 @@ cue.
 
 ### Slice 9: Show only what is still open
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
+- **Merge:** on green
+
+Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
 
 **Outcome** A person narrows the Hub to the plans that still have work open.
 
