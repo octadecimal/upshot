@@ -9,15 +9,19 @@ on:
 permissions:
   contents: read
 
+# The jobs run side by side. Branch protection requires only the two `test` jobs at the end, which
+# need every other job. A new job goes into their `needs` and into `tests/ci_gate.py`.
 jobs:
-  # Classifies pull request paths for the docs fast path and browser-test skips. The jobs
-  # below skip what such a change cannot affect, and run in full when this job gives no answer.
+  # Classifies pull request paths for the docs fast path, browser-test skips and the receiver run.
+  # The jobs below skip what such a change cannot affect, and run in full when this job gives no
+  # answer. The `test` jobs fail then.
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
       browser_unchanged: ${{ steps.paths.outputs.browser_unchanged }}
+      receiver: ${{ steps.paths.outputs.receiver }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,22 +38,27 @@ jobs:
             ':(exclude,glob)docs/**/*.svg'
             ':(exclude,glob)docs/plans/mockups/**/*.html'
           )
-          status=0
-          git diff --quiet --no-renames HEAD^1 HEAD -- . "${docs_paths[@]}" || status=$?
-          if [ "$status" -gt 1 ]; then exit "$status"; fi
-          if [ "$status" -eq 0 ]; then echo "docs_only=true" >> "$GITHUB_OUTPUT"; fi
-
-          status=0
-          git diff --quiet --no-renames HEAD^1 HEAD -- . "${docs_paths[@]}" \
+          # Writes "$1=true" when the merge changes none of the paths after it, and "$1=false" otherwise.
+          unchanged() {
+            local name=$1 status=0
+            shift
+            git diff --quiet --no-renames HEAD^1 HEAD -- "$@" || status=$?
+            if [ "$status" -gt 1 ]; then exit "$status"; fi
+            if [ "$status" -eq 0 ]; then echo "$name=true"; else echo "$name=false"; fi
+          }
+          unchanged docs_only . "${docs_paths[@]}" >> "$GITHUB_OUTPUT"
+          unchanged browser_unchanged . "${docs_paths[@]}" \
             ':(exclude,glob)skills/**/*.md' ':(exclude,glob)references/**/*.md' \
-            ':(exclude)tests/scenarios.md' || status=$?
-          if [ "$status" -gt 1 ]; then exit "$status"; fi
-          if [ "$status" -eq 0 ]; then echo "browser_unchanged=true" >> "$GITHUB_OUTPUT"; fi
+            ':(exclude)tests/scenarios.md' >> "$GITHUB_OUTPUT"
+          # The paths that call the receiver's systemd run. It runs when one of them changed.
+          receiver=$(unchanged receiver .github/workflows/receiver-systemd.yml deployment/systemd \
+            docs/receiver-systemd.md tests/receiver-systemd app assets/slice-browser tools package.json)
+          if [ "$receiver" = "receiver=true" ]; then receiver=false; else receiver=true; fi
+          echo "receiver=$receiver" >> "$GITHUB_OUTPUT"
 
-  test:
+  lint:
+    name: lint and types (${{ matrix.os }})
     needs: changes
-    # Branch protection requires this job, and a skipped job counts as passed. So it also runs when
-    # `changes` fails, or is skipped on `main`.
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -59,6 +68,64 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     steps:
       # A pull request is checked out as its merge into the base. Depth 2 brings both parents of that merge.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Dashboard app - install the locked toolchain without install scripts
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Dashboard app - lint and types
+        if: needs.changes.outputs.docs_only != 'true'
+        working-directory: app
+        run: npm run lint && npm run typecheck
+      # This app test reads the plans in docs/, so a change to docs/ alone can fail it.
+      - name: Dashboard app - read this repository's plans
+        if: needs.changes.outputs.docs_only == 'true'
+        working-directory: app
+        run: node --test tests/unit/blocks.test.ts
+
+  unit:
+    name: unit (${{ matrix.os }} ${{ matrix.shard }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, shard: 1/1 }
+          - { os: windows-latest, shard: 1/2 }
+          - { os: windows-latest, shard: 2/2 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Dashboard app - install the locked toolchain without install scripts
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Dashboard app - unit tests
+        working-directory: app
+        run: node --test --test-shard=${{ matrix.shard }} "tests/unit/**/*.test.ts"
+
+  python:
+    name: out of the box and Python (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
@@ -76,36 +143,14 @@ jobs:
       # Keep this before `pip install`: it fails when any Python package is installed.
       - name: Out of the box - every helper runs with only Node.js, Python, and Git
         run: python tests/out_of_box.py --strict
-      # These stay inside this job because branch protection requires it by name.
+      # After the strict run, which fails when the app's packages are installed. The app's own
+      # commands below need them when they run from source.
       - name: Dashboard app - install the locked toolchain without install scripts
         working-directory: app
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Dashboard app - lint, types and unit tests
-        if: needs.changes.outputs.docs_only != 'true'
-        working-directory: app
-        run: npm run check
-      # This app test reads the plans in docs/, so a change to docs/ alone can fail it.
-      - name: Dashboard app - read this repository's plans
-        if: needs.changes.outputs.docs_only == 'true'
-        working-directory: app
-        run: node --test tests/unit/blocks.test.ts
-      - name: Fetch the two dashboard builds for the upgrade and return journeys
-        if: needs.changes.outputs.browser_unchanged != 'true'
-        run: git fetch --no-tags --depth=1 origin 4cfdd3251fd2bdcb899889b221eb2a9b5810c4fa 9b1707fad624582b5b13d6a48c3e429474d7f0e9
-      - name: Dashboard app - every browser journey in Chromium, and the sign-in in Firefox
-        if: runner.os == 'Linux' && needs.changes.outputs.browser_unchanged != 'true'
-        working-directory: app
-        run: npx playwright install --with-deps chromium firefox && npm run journeys
-      - name: Dashboard app - smoke journey in the installed Edge
-        if: runner.os == 'Windows' && needs.changes.outputs.browser_unchanged != 'true'
-        working-directory: app
-        run: npm run journeys -- --grep "@smoke"
       - name: Built files - a pull request that changes dist/ commits exactly what its head builds
         if: github.event_name == 'pull_request'
         run: python tests/built_files.py pull-request HEAD^1 HEAD^2
-      - run: node --test app/tests/installed/tool-exports.test.mts
-      - run: node --test app/tests/installed/dashboard-snapshot-compat.test.mts
-        if: needs.changes.outputs.docs_only != 'true'
       - run: node --test
         working-directory: tests/fixtures/sample-repo
       - run: node tools/upshot.mjs plans check
@@ -113,6 +158,32 @@ jobs:
       - run: python -m pip install -r requirements-test.txt
       - run: python -m unittest discover -s tests -v
       - run: python tests/baseline_lines.py check
+
+  installed:
+    name: installed runtime (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Dashboard app - install the locked toolchain without install scripts
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test app/tests/installed/tool-exports.test.mts
+      - run: node --test app/tests/installed/dashboard-snapshot-compat.test.mts
+        if: needs.changes.outputs.docs_only != 'true'
       - run: node --test app/tests/installed/preview-companion.test.mts app/tests/installed/preview-server-edges.test.mts
         if: needs.changes.outputs.docs_only != 'true'
       - run: node --test app/tests/installed/claude-session-start.test.mts app/tests/installed/claude-activity-hook.test.mts app/tests/installed/antigravity-activity-hook.test.mts app/tests/installed/codex-activity-hook.test.mts
@@ -122,6 +193,108 @@ jobs:
       - name: Work dashboard - verify the documented Git behavior
         if: needs.changes.outputs.docs_only == 'true'
         run: node --test --test-name-pattern="^docs/work-dashboard\.md" app/tests/installed/work-dashboard.test.mts
+
+  # Every browser journey in Chromium and the sign-in in Firefox, split over runners.
+  journeys-linux:
+    name: journeys (ubuntu-latest ${{ matrix.shard }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Dashboard app - install the locked toolchain without install scripts
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Fetch the two dashboard builds for the upgrade and return journeys
+        run: git fetch --no-tags --depth=1 origin 4cfdd3251fd2bdcb899889b221eb2a9b5810c4fa 9b1707fad624582b5b13d6a48c3e429474d7f0e9
+      - name: Dashboard app - this shard of every browser journey
+        working-directory: app
+        run: npx playwright install --with-deps chromium firefox && npm run journeys -- --shard=${{ matrix.shard }}/3 --reporter=list,blob
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: journeys-blob-ubuntu-${{ matrix.shard }}
+          path: app/blob-report
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  journeys-windows:
+    name: journeys (windows-latest smoke)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Dashboard app - install the locked toolchain without install scripts
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Fetch the two dashboard builds for the upgrade and return journeys
+        run: git fetch --no-tags --depth=1 origin 4cfdd3251fd2bdcb899889b221eb2a9b5810c4fa 9b1707fad624582b5b13d6a48c3e429474d7f0e9
+      - name: Dashboard app - smoke journey in the installed Edge
+        working-directory: app
+        run: npm run journeys -- --grep "@smoke" --reporter=list,blob
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: journeys-blob-windows
+          path: app/blob-report
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  # One report for all the journey jobs. It marks a test that passed only on a retry as flaky.
+  journey-report:
+    name: journey report
+    needs: [changes, journeys-linux, journeys-windows]
+    if: ${{ !cancelled() && needs.changes.outputs.browser_unchanged != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Dashboard app - install the locked toolchain without install scripts
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: journeys-blob-*
+          path: app/blobs
+      # A report that lacks a job's journeys would read as complete, so none is made then. Each
+      # job's own report stays in its artifact, and a failed journey is in that job's log.
+      - name: Every journey job left its report
+        run: python3 tests/ci_gate.py blobs app/blobs app/all-blobs
+      - name: Merge the reports
+        working-directory: app
+        run: npx playwright merge-reports --config tests/playwright.config.ts --reporter=list,html all-blobs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: journeys-report
+          path: app/playwright-report
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   # Calls the tools the way an adopting repo does: one pinned npx command, no install step, no npm
   # cache, from a clean directory outside the checkout. The pin is a commit that exists on GitHub:
@@ -165,3 +338,32 @@ jobs:
           echo "$version"
           expected=$(node -p "require(process.env.GITHUB_WORKSPACE + '/package.json').version")
           [[ "$version" == "Upshot dashboard $expected (build "* ]]
+
+  receiver:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.receiver == 'true' }}
+    uses: ./.github/workflows/receiver-systemd.yml
+
+  # The two required checks. `always()`, because GitHub counts a skipped required job as passed.
+  # A matrix job's result can hide a leg that never ran, so the gate also reads the run's job list.
+  test:
+    needs: [changes, lint, unit, python, installed, journeys-linux, journeys-windows, journey-report, npx, receiver]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every job and every leg passed, or was skipped for a reason the changes job gave
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python3 tests/ci_gate.py "$RUNNER_TEMP/jobs.json"

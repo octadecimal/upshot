@@ -221,30 +221,25 @@ Rules:
 
 ### Slice 2: Parallel CI jobs behind the required names
 
-- **Status:** in progress
+- **Status:** merged in #378
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/375 (49512f8c7741b5c05706b132966ada80e722a7d0) on 2026-12-23.
+`Validate package` runs its checks in side-by-side jobs, and the two required checks are now a
+gate over all of them, `npx` and the receiver's systemd run included. A full run went from 19
+minutes to 12, set by the receiver; the other jobs end within 7.
+[Times and trial runs](https://github.com/octadecimal/upshot/pull/378)
 
-**Outcome** Checks run side by side, and the two required checks pass only when every
-expected job has.
+Rules:
 
-- Separate jobs for lint and types, unit tests, the out-of-the-box and Python tests, the
-  installed-runtime tests and the journeys. Linux journeys and Windows unit tests are split
-  further: each took about ten minutes on Dec 22.
-- `test (ubuntu-latest)` and `test (windows-latest)` become small jobs that need the others
-  and always run, because GitHub counts a skipped required job as passed. They pass only
-  when every result is a success, or a skip that a successful `changes` job explains.
-- They also cover the `npx` jobs and the receiver's systemd run. That workflow loses its own
-  trigger and is called by `validate.yml`, with its path filter in `changes`. `AGENTS.md`
-  says that the two checks cover all.
-- `tests/test_out_of_box.py` reads the `test` job today. It follows the job that runs the
-  out-of-the-box check, still before any `pip install`. The journeys upload one report that
-  marks a test which passed only on a retry.
-
-**Verify** Trial pull requests show the right required result for a failing journey, a
-failing `npx` job, a docs-only change, a failed `changes` job, a cancelled job and a skipped
-part of a split job. The receiver run happens once. Times are given before and after.
+- `test (ubuntu-latest)` and `test (windows-latest)` need every other job and run with
+  `always()`. A new job or matrix leg goes into their `needs` and into `tests/ci_gate.py`.
+- A matrix job's result is not proof that each leg ran: the two checks also find every leg
+  as a success in the run's job list.
+- They pass only on a success, or a skip that a successful `changes` job explains. On `main`,
+  where `changes` does not run, only the receiver is skipped.
+- `changes` states each of its outputs as `true` or `false`.
+- The receiver's systemd run is called by `validate.yml`, with its path filter in `changes`,
+  and has no trigger of its own.
 
 ### Slice 3: Fast checks on a draft
 

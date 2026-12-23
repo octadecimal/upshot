@@ -16,9 +16,10 @@ that other projects install.
   and a branch need not be up to date. The rules apply to admins, and force
   pushes and deletion are blocked. Auto-merge is on and there is no merge
   queue, so `gh pr merge --squash --auto` waits for the required checks only.
-  The `npx` checks are not required: before any merge, observe every check
-  pass on the PR's current head. They are skipped, as expected, on a PR that
-  changes only Markdown, images, or plan mockups under `docs/`.
+  Those two checks cover all: each needs every other job of `Validate
+  package`, `npx` and the receiver's systemd run included, and passes only
+  when each one passed or was skipped as the `changes` job explains. When one
+  passed on the PR's current head, each job it skipped counts as passed.
 - Merge needs the user's review or testing and explicit approval of that
   revision. Three exceptions merge once their checks pass, because each records
   an approval the user already gave:

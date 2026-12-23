@@ -657,12 +657,12 @@ class LowestVersionTests(unittest.TestCase):
         self.assertEqual(package["engines"]["node"], f">={out_of_box.LOWEST_NODE}")
         self.assertEqual(out_of_box.LOWEST_NODE, 24)
         self.assertEqual(out_of_box.LOWEST_PYTHON, (3, 12))
-        job = test_job()
+        job = out_of_box_job()
         self.assertEqual(re.findall(r'node-version: "(\d+)"', job), [str(out_of_box.LOWEST_NODE)])
         self.assertEqual(re.findall(r'python-version: "([\d.]+)"', job), ["3.12"])
 
     def test_the_strict_run_comes_before_the_first_pip_install(self) -> None:
-        job = test_job()
+        job = out_of_box_job()
         self.assertIn("python tests/out_of_box.py --strict", job)
         pip = re.search(r"run:.*pip install", job)
         self.assertIsNotNone(pip)
@@ -670,12 +670,13 @@ class LowestVersionTests(unittest.TestCase):
         self.assertGreater(job.index("tests/out_of_box.py --strict"), job.index("actions/setup-node"))
 
 
-def test_job() -> str:
-    """The text of the `test` job of the validation workflow."""
+def out_of_box_job() -> str:
+    """The text of the job of the validation workflow that runs the out-of-the-box check."""
     workflow = real_text(".github/workflows/validate.yml")
-    found = re.search(r"^  test:\n(.*?)(?=^  \S|\Z)", workflow, re.M | re.S)
-    assert found, "the workflow has no test job"
-    return found[1]
+    jobs = re.findall(r"^  [\w-]+:\n.*?(?=^  \S|\Z)", workflow, re.M | re.S)
+    found = [job for job in jobs if "tests/out_of_box.py" in job]
+    assert len(found) == 1, "one job of the workflow runs the out-of-the-box check"
+    return found[0]
 
 
 if __name__ == "__main__":

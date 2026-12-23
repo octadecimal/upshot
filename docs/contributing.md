@@ -60,7 +60,7 @@ only Node.js, Python, and Git, and prints each program that path reaches. It
 also reads each helper's source and fails one that imports a package, or that
 names a program to start other than itself, Git, or, in the preview, the
 system's browser opener. A file added to `skills/*/scripts/`, `scripts/`, or
-`tools/` fails it until the run covers that file. The `test` jobs pass
+`tools/` fails it until the run covers that file. CI passes
 `--strict`, which also needs exactly the lowest supported versions and a
 Python install that holds no package, so they run it before `pip install`.
 When Python starts a program on Windows, the system folders are searched
@@ -144,9 +144,10 @@ and the two diagram files under `assets/`, which hold no script and no
 external reference.
 
 GitHub Actions runs those checks on Ubuntu and Windows for pull requests and for pushes
-to `main`. A pull request that changes only Markdown, images, or plan mockups under
-`docs/` skips the `npx` jobs, and from the dashboard app it runs only the test that
-reads this repository's plans.
+to `main`, [in jobs that run side by side](#ci-jobs). A pull request that changes only
+Markdown, images, or plan mockups under `docs/` skips the unit tests, the journeys and
+the `npx` jobs, and from the dashboard app it runs only the test that reads this
+repository's plans.
 They validate the complete skill catalogue, metadata, local references, and runnable
 preview/execution helpers.
 They do not run paid model calls or prove agent behavior. The repeatable manual
@@ -157,7 +158,7 @@ planning, slice delivery, routing, and builds. Use the
 with recorded tool evidence and explicit simulation limits.
 
 `requirements-test.txt` pins PyYAML for the package tests and nothing else.
-Only the `test` jobs and a contributor install it. The plugin never does, and
+Only CI and a contributor install it. The plugin never does, and
 no helper imports it.
 
 The source check also fails a helper that reaches a network. No helper loads
@@ -184,7 +185,23 @@ a file the Codex manifest names is missing, when a Markdown file in it links a
 path that was left out, or when its file list differs from the tracked files
 without the excluded paths. No ZIP file is tracked.
 
-The `npx` job in the same workflow runs
+### CI jobs
+
+`.github/workflows/validate.yml` runs lint and types, unit tests (two shards on
+Windows), the out-of-the-box and Python tests, the installed-runtime tests, the
+journeys (three shards on Linux, the smoke ones on Windows), `npx` and, when its
+paths change, the receiver's systemd run. The `journeys-report` artifact holds one
+report for all the journey jobs and marks a test that passed only on a retry. It is
+not made when a journey job left no report of its own.
+
+The two required checks, `test (ubuntu-latest)` and `test (windows-latest)`, are a
+gate over all of those. `tests/ci_gate.py` passes only when each job passed, or was
+skipped for a reason a successful `changes` job gave. Each leg of a job that ran must
+also be in the run's job list as a success. A new job or leg goes into the gate's
+`needs` and into that file; a test fails a workflow where the two differ.
+To run a failed part again, rerun the failed jobs: the gate runs again with them.
+
+The `npx` job runs
 [the pinned command](adopting.md#3-the-pinned-command-and-ci) on a copy of the
 sample repository outside the checkout, with no install step and no npm cache.
 
