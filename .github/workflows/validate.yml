@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+      - run: exit 1
       - id: paths
         run: |
           docs_paths=(
