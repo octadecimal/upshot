@@ -306,6 +306,7 @@ jobs:
         with:
           node-version: "24"
       - run: node --version && npm --version
+      - run: exit 1
       - name: Copy the sample repo outside the checkout
         shell: bash
         run: cp -R tests/fixtures/sample-repo "$RUNNER_TEMP/sample-repo"
