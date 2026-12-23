@@ -28,6 +28,7 @@ import { combinedView } from "../../server/receiver/view.ts";
 import { SectionStore } from "../../server/sections/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import { CHECKS_PATH, checkView } from "../../shared/checks.ts";
+import { COMPANION_CHANGES, changePage } from "../../shared/companion-changes.ts";
 import { machineSettingsPath } from "../../shared/machines.ts";
 import { DETAIL_SETTINGS_PATH, PLAN_DETAIL_PATH, PLAN_DETAIL_STATUS, detailCopy, detailIndex } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT, type SummarySnapshot } from "../../shared/plan-summary.ts";
@@ -358,6 +359,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   let desktopReadPending = false;
   let summaryReads = 0;
   let desktopCoverage: "available" | "unavailable" = "available";
+  let desktopSliceState: "in progress" | "merged" = "in progress";
   let desktopSlices = ["1"];
   let desktopOversized = false;
   let afterDetailHello: (() => void) | undefined;
@@ -396,7 +398,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
       if (desktopCoverage === "unavailable") return { coverage: "unavailable", readAt: now() };
       const plans: Extract<SummarySnapshot, { coverage: "available" }>["plans"] = [{
         key: "atlas", state: "active",
-        slices: desktopSlices.map(id => ({ id, state: "in progress" })),
+        slices: desktopSlices.map(id => ({ id, state: desktopSliceState })),
       }];
       if (desktopOversized) {
         for (let i = 0; i < 127; i++) {
@@ -432,6 +434,21 @@ test("a private receiver keeps viewer, sender and command access separate and me
   const addition = { action: "project-add", label: "Atlas", fingerprint, senders: senders.map(({ key }) => peerId(key.publicKey)) };
   const { project } = await command(addition);
   assert.ok(project);
+  const changeFeed = (viewer?: string, cursor: string | null = null) => site.device.inject({
+    method: "POST", url: COMPANION_CHANGES, payload: { project, cursor },
+    headers: viewer === undefined ? headers : { ...headers, authorization: "Bearer " + viewer },
+  });
+  assert.equal((await changeFeed()).statusCode, 401);
+  const initialChanges = await changeFeed(token);
+  assert.equal(initialChanges.statusCode, 200);
+  assert.equal(initialChanges.headers["cache-control"], "no-store");
+  const baseline = changePage.parse(initialChanges.json());
+  assert.deepEqual(baseline.rows, []);
+  const otherViewer = tokens[0];
+  assert.ok(otherViewer);
+  const otherBaseline = changePage.parse((await changeFeed(otherViewer, baseline.cursor)).json());
+  assert.equal(otherBaseline.gap, true);
+  assert.notEqual(otherBaseline.cursor, baseline.cursor);
   // One poll can use separate 10-second exchanges for the peer and the grant.
   const waitForExchange = async <Result>(description: string, observe: () => Promise<Result>) =>
     t.waitFor(observe, { timeout: 25_000 }).catch((cause: unknown) => {
@@ -736,6 +753,22 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.deepEqual(firstSummary?.plans.map(plan => plan.key), ["atlas"]);
   assert.equal(firstSummary.lastRead, clock);
   assert.equal(firstSummary.expiresAt, clock + 60_000);
+  const beforeSlice = changePage.parse((await changeFeed(token)).json());
+  desktopCoverage = "unavailable";
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  const delayed = changePage.parse((await changeFeed(token, beforeSlice.cursor)).json());
+  assert.deepEqual(delayed.rows, []);
+  assert.equal(delayed.gap, false);
+  assert.equal(delayed.partial, true);
+  desktopCoverage = "available";
+  desktopSliceState = "merged";
+  clock++;
+  await desktopGrant.sender.pollSummaries();
+  assert.deepEqual(changePage.parse((await changeFeed(token, beforeSlice.cursor)).json()).rows, [
+    { kind: "slice", ref: "atlas/1", from: "in progress", to: "merged", at: clock },
+  ]);
+  desktopSliceState = "in progress";
   const details = await site.device.inject({ url: PLAN_DETAIL_PATH, headers: historyHeaders });
   assert.equal(details.statusCode, 200);
   assert.equal(details.headers["cache-control"], "no-store");
@@ -1312,6 +1345,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
   await stream.ended;
   assert.equal((await site.device.inject({ url: "/api/session", headers: { ...headers, authorization: "Bearer " + token } })).statusCode, 401);
   assert.equal((await workspace(token)).statusCode, 401);
+  assert.equal((await changeFeed(token, baseline.cursor)).statusCode, 401);
   const another = tokens[0];
   assert.ok(another);
   const driftStream = await readStream(site, another);

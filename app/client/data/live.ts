@@ -85,12 +85,6 @@ export class LiveData {
 
   watchPlanDetails(): (() => void) | undefined { return this.#details?.subscribe(); }
 
-  reconnectForPlanDetails() {
-    if (currentData().stream !== "live") return;
-    this.#turn("reconnecting");
-    void this.#open();
-  }
-
   /** Shows what this browser kept, then opens the stream. */
   start(): void {
     const copy = this.#source.saved.read(Date.now());

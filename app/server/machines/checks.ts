@@ -1,14 +1,15 @@
 import { OPEN_FOR, summarizeChecks, type CheckSummary, type CheckView, type Observation, type Pull } from "../../shared/checks.ts";
+import type { ChangeFact, ChangeLane } from "../../shared/companion-changes.ts";
 import { defaultDetail } from "../../shared/plan-detail.ts";
 import { SNAPSHOT_BYTES, SNAPSHOT_SKEW } from "../../shared/receiver-workspace.ts";
 import { openRegistry } from "../library/index.ts";
 import { GitHub } from "./github.ts";
 import { historySource } from "./history.ts";
 import { originFingerprint } from "./projects.ts";
-import { type MachineStore, peerId, type SavedChecks, validChecks } from "./state.ts";
+import { type MachineStore, peerId, type SavedChecks, type State, validChecks } from "./state.ts";
 import { type PullPublication, pullScope } from "./wire.ts";
 
-interface Target { project: string; scope: string; item: Pull; viewers?: string[] }
+interface Target { project: string; scope: string; item: Pull; viewers?: string[]; changesScope?: string }
 interface Cache {
   due: number;
   failures: number;
@@ -32,7 +33,11 @@ function retain(scope: SavedChecks, keep: (row: SavedChecks["rows"][number]) => 
   });
 }
 function remoteTarget(scope: SavedChecks, row: SavedChecks["rows"][number]): Target {
-  return { scope: scope.generation, project: scope.receiver.id, item: row.item, viewers: row.viewers };
+  return { scope: scope.generation, project: scope.receiver.id, item: row.item, viewers: row.viewers,
+    changesScope: changeGrant(scope) };
+}
+function changeGrant(scope: SavedChecks) {
+  return peerId(JSON.stringify([scope.grant, scope.approval, scope.generation, scope.detailRevision]));
 }
 const fresh = 5 * 60_000;
 
@@ -160,8 +165,11 @@ export class Checks {
         catch { return []; }
       });
     }
-    const state = this.#store.read();
-    const current = new Set(this.#viewers());
+    return this.#remoteTargets(this.#store.read(), new Set(this.#viewers()), project);
+  }
+
+  #remoteTargets(state: State, current: ReadonlySet<string>, project?: string): Target[] {
+    const now = this.#now();
     return (state.checks ?? []).flatMap(scope => {
       if ((project && scope.receiver.id !== project) || !validChecks(state, scope)) return [];
       return scope.rows.filter(row => row.confirmed <= now && row.confirmed + OPEN_FOR > now
@@ -204,6 +212,47 @@ export class Checks {
       }
     }
     return [...seen.values()].filter(row => row !== null).slice(0, 8192);
+  }
+
+  changeLanes(state: State, authorized: ReadonlySet<string>, viewers: ReadonlySet<string>) {
+    const targets = this.#remoteTargets(state, authorized);
+    const refs = Map.groupBy(targets.flatMap(target => target.item.refs.map(ref => ({ target, ref }))),
+      ({ target, ref }) => target.project + "/" + ref);
+    const lanes = targets.flatMap(target => {
+      if (!target.changesScope) return [];
+      const { result, stale } = this.#view(target);
+      const unique = target.item.refs.filter(ref => refs.get(target.project + "/" + ref)?.length === 1);
+      const pending = result?.jobs.some(job => job.outcome === "pending") ?? false;
+      const state = result?.jobs.some(job => job.outcome === "failed") ? "failed"
+        : pending ? "pending"
+          : result && !result.incomplete && result.jobs.some(job => job.outcome === "passed")
+            && result.jobs.every(job => job.outcome === "passed" || job.outcome === "skipped") ? "passed" : "other";
+      const complete = !!result && !stale && !result.incomplete && unique.length === target.item.refs.length;
+      const jobs = pending ? null : result?.jobs.map(job => [job.kind, job.id, job.outcome, job.at]).sort();
+      const facts = result && !stale ? unique.map<ChangeFact>(ref => ({
+        kind: "checks", ref, state, at: Math.min(this.#now(), result.readAt),
+        observation: peerId(JSON.stringify([binding(target.item), result.head, state, jobs])),
+      })) : [];
+      const lane: ChangeLane = { project: target.project, scope: target.changesScope, complete, facts };
+      return [{ target, lane }];
+    });
+    const grants = (state.checks ?? []).filter(scope => validChecks(state, scope));
+    return new Map([...viewers].map(viewer => {
+      // A valid grant can outlive all its open PRs. Only the previously admitted viewer
+      // has events to retain, and only currently allowed bindings supply new observations.
+      const retained = new Map(grants.map(grant => {
+        const scope = changeGrant(grant);
+        const lane: ChangeLane = { project: grant.receiver.id, scope, complete: true, facts: [] };
+        return [scope, lane];
+      }));
+      for (const { target, lane } of lanes) {
+        const grant = retained.get(lane.scope);
+        if (grant && this.#allowed(target, viewer)) {
+          retained.set(lane.scope, { ...grant, complete: grant.complete && lane.complete, facts: [...grant.facts, ...lane.facts] });
+        }
+      }
+      return [viewer, [...retained.values()]];
+    }));
   }
 
   #allowed(target: Target, viewer?: string) {

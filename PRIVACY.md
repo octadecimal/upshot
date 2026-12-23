@@ -1,7 +1,7 @@
 # Privacy policy
 
-Last changed: December 22, 2026 (UTC), for optional Companion alerts,
-shared Dashboard plan reads,
+Last changed: December 22, 2026 (UTC), for Companion catch-up, optional
+Companion alerts and shared Dashboard plan reads,
 shared human-action requests, GitHub check reads, receiver activity
 and connection status, question coverage, receiver access revalidation,
 independent grant retries, verified subagent counts, synthetic plan restoration
@@ -731,6 +731,14 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   alone does not stop the receiver from refreshing. While the source
   continues to publish a retired binding, the receiver keeps only its
   digest in that grant to prevent a refresh from restoring access.
+- **Companion catch-up.** The receiver keeps a bounded list of shared
+  changes in memory for up to 24 hours independently of live report
+  expiry. Entries contain event identity, observation time, kind, allowed
+  references and state changes. Question text, excerpts, job names and
+  check details stay out of the list. Each read rechecks the original
+  audience and current project permissions. Revocation removes affected
+  entries. This browser stores only its opaque position for each project.
+  Viewing catch-up or marking changes seen leaves the work records intact.
 - **Receiver workspace snapshots.** The private receiver distinguishes source
   contact from a successful activity read. The separate snapshot channel
   requires current source and receiver approval, including the browser

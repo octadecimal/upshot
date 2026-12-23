@@ -11,6 +11,7 @@ import { openRegistry, publishObservation } from "../../server/library/index.ts"
 import { HistoryFeed } from "../../server/machines/history-feed.ts";
 import { REPORT_CONSENT } from "../../server/machines/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
+import { COMPANION_POSITION_PREFIX, changeRead } from "../../shared/companion-changes.ts";
 import { detailCopy, detailIndex, PLAN_DETAIL_PATH } from "../../shared/plan-detail.ts";
 import { SUMMARY_CONSENT } from "../../shared/plan-summary.ts";
 import { WORKSPACE_PATH, workspaceView } from "../../shared/receiver-workspace.ts";
@@ -679,7 +680,15 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
         }
         const excluded = [planPrivate, quotaPrivate, optionPrivate, root];
         const storage = await freshPhone.evaluate("JSON.stringify({ local: {...localStorage}, session: {...sessionStorage} })");
-        expect(await freshPhone.evaluate("Object.keys(localStorage)")).toEqual(["upshot.sign-in"]);
+        const saved = await freshPhone.evaluate(() => Object.keys(localStorage).map(key => ({ key, cursor: localStorage.getItem(key) })));
+        expect(saved.some(({ key }) => key === "upshot.sign-in")).toBe(true);
+        const positions = saved.filter(({ key }) => key !== "upshot.sign-in");
+        expect(positions.length).toBeGreaterThan(0);
+        for (const { key, cursor } of positions) {
+          expect(key.startsWith(COMPANION_POSITION_PREFIX)).toBe(true);
+          expect(cursor).not.toBeNull();
+          expect(changeRead.safeParse({ project: key.slice(COMPANION_POSITION_PREFIX.length), cursor }).success).toBe(true);
+        }
         expect(await freshPhone.evaluate("Object.keys(sessionStorage)")).toEqual([]);
         expect(JSON.stringify(storage)).not.toContain(question);
         expect(workspaceReads.length).toBeGreaterThan(0);

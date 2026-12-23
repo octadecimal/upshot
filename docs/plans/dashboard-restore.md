@@ -279,57 +279,32 @@ Rules:
 
 ### Slice 8: Put blocked work first on the phone
 
-- **Status:** in progress
+- **Status:** merged in #372
 - **Merge:** on green
 - **Depends on:** Slice 4, Slice 7
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/356 (2581fb4571fa3a271c96a70aaa5ba930d2b21991) on 2026-12-22.
+Companion leads Running and Needs you with confirmed member blockers.
+It uses permitted plan details for titles, summaries and dependencies, and
+keeps CI, waiting work and verified subagent evidence separate. The receiver
+adds a bounded read-only catch-up list. [Captures and verification](https://github.com/octadecimal/upshot/pull/372)
 
-**Outcome** Companion answers “What needs me now?” before showing other
-work. Keep its familiar read-only phone layout under Decision 9.
+**Changes for members** See what needs you before other work. Catch up on
+shared changes and open permitted plans, dependencies and check details
+from the phone.
 
-**Changes for members** See a prioritized **Blocked on you** section,
-changes since your last look, readable plans, CI and subagent counts
-without leaving Companion.
+Rules:
 
-Use Slice 4's shared hook and Slice 7's explicit actions in
-`app/client/companion`. Preserve the project chips and bottom navigation.
-
-- Lead Running and Needs you with confirmed blockers even during active
-  work. Show the count on Needs you, respect project filters and signal
-  blockers elsewhere. Order by known deadline then oldest request. Show
-  the action, age, reason, source and affected work. Link to the exact
-  permitted Dashboard question, slice or plan. For chat or source-only
-  decisions give copyable directions back to the right PC and conversation.
-- Group other questions, failed checks and waits separately. Label stale,
-  incomplete and offline evidence. Never count last-known actions as live
-  or show an all-clear with missing coverage. Reconcile on reconnect and
-  return from background. Browsing never requests notification permission.
-- Below blockers, show **Since your last look** with new requests, answers,
-  confirmed pickup or resumption, changed checks and slice transitions.
-  Slice 8 owns a bounded change list in `app/server/receiver`. Disclose
-  separate retention for up to 24 hours in memory under existing grants,
-  independent of live sample expiry. Keep only event identity, time, type,
-  scoped references and state changes. No raw text or check details.
-  Deduplicate by event identity, limit access to the original audience
-  and purge on revocation. Recheck access on every read. Keep only an opaque
-  position per viewer and project on this device. Advance it through
-  changes actually viewed. Opening a card never resolves a blocker.
-  Start with current facts on first use. Label gaps after restart,
-  truncation or lost coverage. Quiet work alone implies no blocker.
-- Expand existing cards for titles, summaries, progress, readiness,
-  prerequisites and dependents, linked PR and check results, timing and
-  verified subagents. Use the same evidence and fallbacks as Dashboard.
-  Retain quota, health, outgoing links and the wide Companion layout.
-
-**Verify** At 360, 390 and 430px and a wide viewport, compare with the
-existing phone experience. Check the first screen with live jobs and a
-blocker, multiple projects, a PC asleep, an offline phone, CI reruns,
-duplicate requests and a decision resolved on another device. Exercise
-unread changes on two devices, pickup before resumed work, cursor gaps,
-changes after live expiry and removal at 24 hours,
-links, Back, reload, keyboard and touch, legacy feeds, partial coverage,
-expiry and revocation. Confirm no prompts or changes to work records.
+- Count a blocker once by project and action handle. Only a fresh,
+  explicitly blocking member request belongs in the urgent count. Keep
+  generic questions, waits, failed checks and stale reports separate.
+- Reuse the Dashboard’s permission checks and reconciled plan revision.
+  Link to exact permitted work or give directions to the source conversation.
+- Keep up to 24 hours of scoped change observations in receiver memory.
+  Recheck the original audience and current grants on every read. Retain
+  authorized check changes across PR closure and purge entries on
+  revocation. Disclose gaps when observations are lost. Store only an
+  opaque position per viewer and project in the browser. Viewing changes
+  leaves work records intact.
 
 ### Slice 9: Alert a phone when work is blocked on you
 

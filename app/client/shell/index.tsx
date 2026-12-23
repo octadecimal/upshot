@@ -85,7 +85,7 @@ function Shell() {
   const showBar = PAGE.isReceiver ? !companion : !isPhone;
   return (
     <SignInGate keepReceiverShell={companion}>
-      <CheckSummaryProvider enabled={path !== null && ["/running", "/timeline", "/plan", "/slice", "/list", "/board", "/graph"].includes(path)}>
+      <CheckSummaryProvider enabled={companion || path !== null && ["/running", "/timeline", "/plan", "/slice", "/list", "/board", "/graph"].includes(path)}>
         <div className="flex min-h-dvh flex-col" onClickCapture={rememberLink}>
           {showBar ? <DesktopBar /> : null}
           <Content />

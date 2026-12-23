@@ -6,12 +6,110 @@ import { createDemoHome } from "../../server/demo-home/index.ts";
 import { startServer } from "../../server/index.ts";
 import { receiverDemoWorkspace, type ReceiverDemo } from "../../demo/index.ts";
 import { idOf } from "../../demo/project.ts";
+import { COMPANION_CHANGES } from "../../shared/companion-changes.ts";
 import { QUESTION_ACTIONS, WORKSPACE_PATH } from "../../shared/receiver-workspace.ts";
 import { BUILD, Installation } from "./built-server.ts";
 import { boxOf, enlargeText, expectSound } from "./checks.ts";
 import { editProject, test as receiverTest } from "./demo-site.ts";
 
 const questionText = "Keep the last-used palette for this project?";
+
+for (const width of [360, 390, 430, 1440]) {
+  receiverTest(`Companion prioritizes a confirmed blocker and shares permitted details at ${String(width)}px`, async ({ page, startDemo }, info) => {
+    receiverTest.skip((width === 1440) !== (info.project.name === "desktop"), "Compare layout at its intended device widths.");
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    const listener = await startDemo({ receiverDemo: "companion" });
+    const posts: string[] = [];
+    page.on("request", request => { if (request.method() === "POST") posts.push(new URL(request.url()).pathname); });
+    await inCompanion(page, listener.address);
+    const blockers = page.getByRole("region", { name: "Blocked on you" });
+    const nav = page.getByRole("navigation", { name: "Workspace" }).filter({ visible: true });
+    await expect(blockers.getByRole("heading", { name: "Test offline maps on your phone" })).toBeVisible();
+    await expect(nav.getByLabel("1 blocked on you")).toBeVisible();
+    expect(await page.getByRole("heading", { level: 2 }).first().textContent()).toContain("Blocked on you");
+    await info.attach(`Companion Running at ${String(width)}px`, { body: await page.screenshot(), contentType: "image/png" });
+    const previousPermission = await page.evaluate("Notification.permission");
+    await nav.getByRole("link", { name: "Needs you" }).click();
+    await expect(blockers).toBeVisible();
+    const changes = page.getByRole("region", { name: "Since your last look" }).locator("summary");
+    await expect(changes).toContainText("· 2");
+    await changes.click();
+    await expect(page.getByText(/Checks passed ·/)).toBeVisible();
+    await page.getByRole("button", { name: "Mark these changes seen" }).click();
+    await expect(page.getByText(/Checks passed ·/)).toHaveCount(0);
+    await expect(blockers).toBeVisible();
+    await info.attach(`Companion Needs you at ${String(width)}px`, { body: await page.screenshot(), contentType: "image/png" });
+    expect(await page.evaluate("Notification.permission")).toBe(previousPermission);
+    expect(posts).toContain(COMPANION_CHANGES);
+    expect(posts.every(path => !path.includes("/inbox/") && !path.includes("alert"))).toBe(true);
+    await nav.getByRole("link", { name: "Plans" }).click();
+    await expect(page.getByRole("link", { name: "Offline maps", exact: true })).toBeVisible();
+    await page.getByText("Slices and dependencies", { exact: true }).click();
+    const slice = page.getByRole("listitem").filter({ has: page.locator("summary").filter({ hasText: "Cache the walking route" }) });
+    await slice.locator("summary").first().click();
+    await expect(slice.getByText("Prerequisites", { exact: true })).toBeVisible();
+    await expect(slice.getByText("Dependents", { exact: true })).toBeVisible();
+    await info.attach(`Companion Plans at ${String(width)}px`, { body: await page.screenshot(), contentType: "image/png" });
+    await slice.getByRole("link", { name: "Open slice" }).click();
+    await expect(page).toHaveURL(/\/slice\?/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/companion\/plans/);
+    if (width === 390 || width === 1440) {
+      await expect(page.getByRole("heading", { name: "Plans", exact: true, level: 1 })).toBeVisible();
+      await nav.getByRole("link", { name: "Needs you" }).click();
+      await expect(page).toHaveURL(listener.address + "/companion/needs-you");
+      // History can update before the new view replaces the previous filter.
+      await expect(page.getByRole("heading", { name: "Needs you", exact: true, level: 1 })).toBeVisible();
+      if (width === 390) {
+        const filters = page.getByRole("group", { name: "Filter by project" });
+        await filters.getByRole("link", { name: "Mosaic", exact: true }).click();
+      } else {
+        await page.getByRole("combobox", { name: "Filter by project" }).selectOption({ label: "Mosaic" });
+      }
+      await expect(page).toHaveURL(listener.address + "/companion/needs-you?project=" + idOf(0xb2));
+      await expect(blockers).toHaveCount(0);
+      await expect(nav.getByLabel("1 blocked on you")).toBeVisible();
+      await page.getByRole("link", { name: "1 blocked on you in other project · View" }).click();
+      await expect(page).toHaveURL(listener.address + "/companion/needs-you");
+      await expect(blockers).toBeVisible();
+    }
+    if (width === 390) {
+      await page.context().setOffline(true);
+      try {
+        await expect(page.getByRole("heading", { name: "Cannot reach the receiver" })).toBeVisible();
+        await expect(blockers).toHaveCount(0);
+      } finally {
+        await page.context().setOffline(false);
+      }
+      await expect(blockers).toBeVisible({ timeout: 12_000 });
+      let answeredElsewhere = false;
+      let stale = false;
+      await page.route("**" + WORKSPACE_PATH, async route => {
+        const workspace = receiverDemoWorkspace("companion", listener.data.now(), true, true);
+        await route.fulfill({ json: { ...workspace, actions: workspace.actions?.map(row =>
+          row.state === "open" ? { ...row, replyIn: "dashboard", state: answeredElsewhere ? "answered" : "open",
+            confirmedUntil: stale ? 0 : row.confirmedUntil } : row) } });
+      });
+      await page.reload();
+      await blockers.getByRole("link", { name: "View hands-on test" }).click();
+      await expect(page.getByRole("heading", { name: "Test offline maps on your phone" })).toBeVisible();
+      await expect(page.getByText(/Open the Dashboard inbox on Desktop/i)).toBeVisible();
+      stale = true;
+      await page.reload();
+      await expect(page.getByText("Open at last report", { exact: true })).toBeVisible();
+      await expect(page.getByText(/Open the Dashboard inbox on Desktop/i)).toHaveCount(0);
+      stale = false;
+      answeredElsewhere = true;
+      await page.reload();
+      await expect(page.getByText("Answered · Awaiting pickup", { exact: true })).toBeVisible();
+      await page.goBack();
+      const handled = page.getByRole("region", { name: "Other action requests" }).getByRole("article")
+        .filter({ hasText: "Test offline maps on your phone" });
+      await expect(handled).toContainText("Answered · Awaiting pickup");
+      await expect(blockers).toHaveCount(0);
+    }
+  });
+}
 
 receiverTest("a gateway failure during a workspace poll keeps authorized questions", async ({ page, startDemo }, { project }) => {
   const listener = await startDemo({ receiverDemo: "live" });
@@ -301,7 +399,7 @@ test("the phone study keeps its dock and makes only viewer feed reads", async ({
     await expect(page.getByRole("heading", { name: "Quota", exact: true })).toBeVisible();
     expect(requests).toContain("GET " + WORKSPACE_PATH);
     expect(requests.filter(request => /history|timeline/i.test(request)
-      || (!request.startsWith("GET ") && request !== "POST /api/proof"))).toEqual([]);
+      || (!request.startsWith("GET ") && request !== "POST /api/proof" && request !== "POST " + COMPANION_CHANGES))).toEqual([]);
   } finally {
     await page.close().finally(listener.stop);
   }
