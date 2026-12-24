@@ -14,7 +14,11 @@ from one or more plans. Open proposed slices may appear in a prospective order.
 The command checks the proposal and leaves authorization and dispatch to the
 coordinator. Include unmerged prerequisites in the pick. The command reports
 omitted prerequisites through the full dependency chain, including their own
-blockers. Merged dependencies count as satisfied. A gate, unresolved
+blockers. The command uses the same local Git evidence as `plans ready`.
+Confirmed merges count as satisfied. A reverted slice, an unconfirmed merge,
+or a slice from a checkout missing its latest default-branch plan change is
+excluded with its reason. Unavailable history also keeps that work out of
+the order. A gate, unresolved
 dependency, cycle, or excluded prerequisite leaves its dependent slices out
 of the order.
 
@@ -61,7 +65,7 @@ Consumers validate this object with `buildOrderSchema` in
 | Field | Value |
 | --- | --- |
 | `version` | Integer 1 |
-| `slices` | Rows in plan file order with `id`, `ref`, `heading`, `anchor`, `path`, file `state`, effective `merge`, `disposition`, `reasons`, `dependsOn`, and `touches`. Each dependency gives its original `text`, a nullable `target` reference, and `resolved` when the target is merged. |
+| `slices` | Rows in plan file order with `id`, `ref`, `heading`, `anchor`, `path`, effective `state` and `merge`, `disposition`, `reasons`, `dependsOn`, and `touches`. Each dependency gives its original `text`, a nullable `target` reference, and `resolved` when the target is confirmed merged. |
 | `dependencyWaves` | Arrays of slice references grouped by dependency round |
 | `waves` | Arrays of slice references grouped after adding known shared-path predecessors |
 | `overlaps` | A row per scheduled or running pair with `first` and `second` references and `status` of `shared`, `none` or `unknown`. Shared pairs give `paths` as pairs of intersecting input patterns in the same order. |
@@ -80,7 +84,9 @@ upshot build prompt <plan/id>... --order FILE [--context FILE] [--json]
 
 Use the saved order JSON and the same plan checkout. Regenerate the order
 if the selected slices' states, dependencies, gates, or merge policies
-change. For one shared PR give
+change. A revert, unconfirmed merge, or unconfirmed checkout affecting a
+scheduled slice or its pending prerequisites also makes the order stale.
+The command names the blocker and exits without drafting a prompt. For one shared PR give
 each member's reference. The command uses the first member in plan order for
 the branch name and requires each member's dependencies to be merged.
 

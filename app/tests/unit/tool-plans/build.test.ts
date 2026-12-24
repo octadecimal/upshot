@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import { matchesPathPattern, pathPatternSchema, patternsOverlap } from "../../../shared/path-patterns.ts";
+import { commit, git } from "../git-fixture.ts";
 
 const entry = new URL("../../../cli/entry.ts", import.meta.url);
 const plan = (body: string) => `# Example\n\n**Status:** active\n\n${body}\n`;
@@ -15,13 +16,17 @@ const slice = (id: number, fields = "", status = "proposed") =>
   `### Slice ${String(id)}: Example ${String(id)}\n\n- **Status:** ${status}\n${fields}\nWork.\n\n`;
 const line = (field: string, value: string) => `- **${field}:** ${value}\n`;
 
-function fixture(t: TestContext, docs: Record<string, string>) {
+function fixture(t: TestContext, docs: Record<string, string>, withHistory = true) {
   const dir = mkdtempSync(join(tmpdir(), "upshot-build-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "docs", "plans"), { recursive: true });
   writeFileSync(join(dir, "docs", "plans.md"), "# Plans\n\n" +
     Object.keys(docs).map((name) => `| [${name}](plans/${name}.md) | Example |\n`).join(""));
   for (const [name, body] of Object.entries(docs)) writeFileSync(join(dir, "docs", "plans", `${name}.md`), body);
+  if (withHistory) {
+    git(dir, "init", "-q", "-b", "main");
+    commit(dir, {}, "Add plans");
+  }
   return {
     dir,
     run: (...args: string[]) => spawnSync(process.execPath, [fileURLToPath(entry), "build", ...args], {
@@ -36,6 +41,70 @@ const orderRows = z.object({
   slices: z.array(z.object({ ref: z.string(), state: z.string(), reasons: z.array(z.string()) })),
   overlaps: z.array(z.object({ first: z.string(), second: z.string(), status: z.string() })),
   mergeOrder: z.array(z.object({ before: z.string(), after: z.string(), reason: z.string() })),
+});
+
+void test("build order and prompts hold a reverted delivery and its dependent", (t) => {
+  const auth = "authorized on Dec 12, 2026";
+  const repo = fixture(t, { main: plan(slice(1, "", auth) + slice(2, line("Depends on", "Slice 1"), auth) + slice(3)) });
+  commit(repo.dir, { "search.txt": "search" }, "Deliver (#1)\n\nSlice: main/1");
+  const delivery = git(repo.dir, "rev-parse", "HEAD").trim();
+  const unconfirmed = orderRows.parse(JSON.parse(repo.run("plan", "main", "--json").stdout));
+  assert.equal(unconfirmed.slices.find(({ ref }) => ref === "main/1")?.state, "merged, unconfirmed");
+  assert.deepEqual(unconfirmed.waves, [["main/3"]]);
+  commit(repo.dir, { "docs/plans/main.md": plan(slice(1, "", "merged in #1") + slice(2, line("Depends on", "Slice 1"), auth) + slice(3)) });
+  const saved = repo.run("plan", "main/2", "--json");
+  assert.deepEqual(orderRows.parse(JSON.parse(saved.stdout)).waves, [["main/2"]]);
+  writeFileSync(join(repo.dir, "order.json"), saved.stdout);
+  git(repo.dir, "revert", "--no-edit", delivery);
+  const revised = repo.run("plan", "main", "--json");
+  assert.equal(revised.status, 0, revised.stderr);
+  const order = orderRows.parse(JSON.parse(revised.stdout));
+  assert.equal(order.slices.find(({ ref }) => ref === "main/1")?.state, "reverted");
+  assert.deepEqual(order.waves, [["main/3"]]);
+  const prompt = repo.run("prompt", "main/2", "--order", "order.json");
+  assert.equal(prompt.status, 2);
+  assert.match(prompt.stderr, /stale.*main\/1.*reverted/is);
+});
+
+void test("rejects a saved prompt after its pending prerequisite becomes an unconfirmed merge", (t) => {
+  const auth = "authorized on Dec 12, 2026";
+  const repo = fixture(t, { main: plan(slice(1, "", auth) + slice(2, line("Depends on", "Slice 1"), auth)) });
+  const saved = repo.run("plan", "main", "--json");
+  assert.deepEqual(orderRows.parse(JSON.parse(saved.stdout)).waves, [["main/1"], ["main/2"]]);
+  writeFileSync(join(repo.dir, "order.json"), saved.stdout);
+  commit(repo.dir, { "search.txt": "search" }, "Deliver (#2)\n\nSlice: main/1");
+  const prompt = repo.run("prompt", "main/2", "--order", "order.json");
+  assert.equal(prompt.status, 2);
+  assert.match(prompt.stderr, /stale.*main\/1.*merged, unconfirmed/is);
+});
+
+void test("holds a stale plan and keeps a current independent plan schedulable", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, "", "merged in #3")), other: plan(slice(1, line("Depends on", "main/1")) + slice(2)) });
+  const saved = repo.run("plan", "main", "other", "--json");
+  assert.deepEqual(orderRows.parse(JSON.parse(saved.stdout)).waves, [["other/1", "other/2"]]);
+  git(repo.dir, "branch", "stale");
+  commit(repo.dir, { "docs/plans/main.md": plan(slice(1)) + "\nUpdated on default.\n" });
+  git(repo.dir, "switch", "stale");
+  writeFileSync(join(repo.dir, "order.json"), saved.stdout);
+  const revised = repo.run("plan", "main", "other", "--json");
+  const order = orderRows.parse(JSON.parse(revised.stdout));
+  assert.deepEqual(order.waves, [["other/2"]]);
+  assert.match(order.slices.find(({ ref }) => ref === "main/1")?.reasons.join(" ") ?? "", /latest default.branch change/);
+  const prompt = repo.run("prompt", "other/1", "--order", "order.json");
+  assert.equal(prompt.status, 2);
+  assert.match(prompt.stderr, /stale.*main\/1.*latest default.branch change/is);
+});
+
+void test("holds build planning and previously saved prompts without usable Git history", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, line("Merge", "on green")) + slice(2)) }, false);
+  writeFileSync(join(repo.dir, "order.json"), readFileSync(new URL("./fixtures/build-order.json", import.meta.url)));
+  const revised = repo.run("plan", "main", "--json");
+  const order = orderRows.parse(JSON.parse(revised.stdout));
+  assert.deepEqual(order.waves, []);
+  assert.ok(order.slices.every(({ reasons }) => reasons.includes("default branch history unavailable")));
+  const prompt = repo.run("prompt", "main/2", "--order", "order.json");
+  assert.equal(prompt.status, 2);
+  assert.match(prompt.stderr, /stale.*default branch history unavailable/is);
 });
 
 void test("plans a pick, reports exact blockers and keeps independent work", (t) => {

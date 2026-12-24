@@ -2,7 +2,7 @@ import { readFileSync as readFile } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { checkPlanDocs, loadPlans, parsePlans, sliceFields } from "../../server/plan-tools/index.ts";
+import { checkPlanDocs, loadPlans, parsePlans, readDefaultPlanHistory, sliceFields } from "../../server/plan-tools/index.ts";
 import { failed, succeeded, type CommandResult } from "../command/index.ts";
 
 import { buildOrderSchema, buildRecordSchema, type BuildOrder } from "./order-schema.ts";
@@ -60,7 +60,7 @@ function orderCommand(args: readonly string[], root: string): CommandResult {
   const checked = checkPlanDocs(loaded.indexText, loaded.plans, options);
   if (checked.problems.length > 0) return failed("The plans do not pass the status check. Run upshot plans check first.");
   const record = buildRecordSchema.parse(values.record === undefined ? {} : readJson(root, values.record));
-  const order = planBuild(parsePlans(loaded.plans, options), positionals, record);
+  const order = planBuild(parsePlans(loaded.plans, options), positionals, record, readDefaultPlanHistory(root));
   return succeeded(values.json ? JSON.stringify(order, null, 2) : markdown(order));
 }
 
@@ -74,7 +74,7 @@ function promptCommand(args: readonly string[], root: string): CommandResult {
   const context = promptContextSchema.parse(values.context === undefined ? {} : readJson(root, values.context));
   const loaded = loadPlans(root);
   if (loaded.error !== undefined) return failed(staleOrder, 2);
-  const result = renderPrompt(order, positionals, context, loaded.indexText, loaded.plans);
+  const result = renderPrompt(order, positionals, context, loaded.indexText, loaded.plans, readDefaultPlanHistory(root));
   const stdout = values.json ? JSON.stringify(result, null, 2)
     : result.complete ? result.prompt : `INCOMPLETE\n\n${result.prompt}`;
   return { code: result.complete ? 0 : 1, stdout, stderr: "" };

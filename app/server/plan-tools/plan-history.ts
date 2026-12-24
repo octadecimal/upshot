@@ -192,7 +192,6 @@ function outsideFences(message: string) {
 }
 
 function claims(body: string) {
-  if (body.search(HOST_REVERT) >= 0) return [];
   return body.replace(/^(?:[ \t]*\n)+/, "").split(/\n(?:[ \t]*\n)+/).flatMap((paragraph) => {
     const fields = paragraph.trimEnd().split("\n").map((line) => FIELD.exec(line));
     if (fields.some((field) => field === null)) return [];
@@ -209,6 +208,33 @@ function claims(body: string) {
   });
 }
 
+function readMessages(commits: Map<string, Commit>, integrations: ReturnType<typeof integrate>) {
+  const messages = new Map<string, {
+    claims: ReturnType<typeof claims>;
+    gitReverts: string[];
+    hostReverts: { repository: string; pr: number }[];
+  }>();
+  const merged = new Map(integrations.filter(({ members }) => members.length > 1)
+    .map(({ commit, members }) => [commit.oid, members.map(({ oid }) => oid)]));
+  const key = ({ name, id }: { name: string; id: string }) => name + "/" + id;
+  // Visit ancestors first so a revert can distinguish copied trailers from its own delivery.
+  for (const commit of [...commits.values()].reverse()) {
+    const body = outsideFences(commit.message);
+    const gitReverts = [...body.matchAll(REVERT)].flatMap(([, target]) => target === undefined ? [] : [target]);
+    const hostRefs = [...body.matchAll(HOST_REVERT)];
+    const hostReverts = hostRefs.flatMap(([, repository, rawPr]) => {
+      const pr = Number(rawPr);
+      return repository !== undefined && Number.isSafeInteger(pr) && pr > 0
+        ? [{ repository: repository.toLowerCase(), pr }] : [];
+    });
+    const copied = new Set(gitReverts.flatMap((target) => (merged.get(target) ?? [target])
+      .flatMap((oid) => (messages.get(oid)?.claims ?? []).map(key))));
+    const revertOnly = hostRefs.length > 0 || (gitReverts.length > 0 && commit.message.startsWith('Revert "'));
+    messages.set(commit.oid, { claims: revertOnly ? [] : claims(body).filter((claim) => !copied.has(key(claim))), gitReverts, hostReverts });
+  }
+  return messages;
+}
+
 function repositoryName(read: ReadGit) {
   try {
     const url = read(["remote", "get-url", "origin"]).trim();
@@ -219,7 +245,7 @@ function repositoryName(read: ReadGit) {
   }
 }
 
-function readReverts(integrations: ReturnType<typeof integrate>, repo: string | undefined) {
+function readReverts(integrations: ReturnType<typeof integrate>, messages: ReturnType<typeof readMessages>, repo: string | undefined) {
   const commits = new Map<string, Revert>();
   const prs = new Map<number, Revert>();
   const located = new Map(integrations.flatMap(({ members }, position) => members.map((member) => [member.oid, { member, position }])));
@@ -230,11 +256,10 @@ function readReverts(integrations: ReturnType<typeof integrate>, repo: string | 
     const revert = { commit: integration.commit.oid, position };
     for (const member of integration.members) {
       if (commits.has(member.oid)) continue;
-      const body = outsideFences(member.message);
-      for (const [, target] of body.matchAll(REVERT)) mark(target);
-      for (const [, repository, rawPr] of body.matchAll(HOST_REVERT)) {
-        const pr = Number(rawPr);
-        if (repo === undefined || repository?.toLowerCase() !== repo || !Number.isSafeInteger(pr) || pr < 1) continue;
+      const message = messages.get(member.oid);
+      for (const target of message?.gitReverts ?? []) mark(target);
+      for (const { repository, pr } of message?.hostReverts ?? []) {
+        if (repository !== repo) continue;
         if (!prs.has(pr)) prs.set(pr, revert);
         for (const candidate of byPr.get(pr) ?? []) mark(candidate.commit.oid);
       }
@@ -273,8 +298,8 @@ function batchBlobs(readBuffer: (args: readonly string[], input: Buffer) => Buff
 
 function latestRevert(entries: readonly Delivery[], before = Infinity) {
   let latest: Revert | undefined;
-  for (const { revert, partial } of entries) {
-    if (!partial && revert && revert.position < before && (latest === undefined || revert.position > latest.position)) latest = revert;
+  for (const { revert } of entries) {
+    if (revert && revert.position < before && (latest === undefined || revert.position > latest.position)) latest = revert;
   }
   return latest;
 }
@@ -289,7 +314,8 @@ function collectHistory(
   const commits = readCommits(read, tip);
   const integrations = integrate(commits, tip);
   const changes = readChanges(read, tip);
-  const reverts = readReverts(integrations, repo);
+  const messages = readMessages(commits, integrations);
+  const reverts = readReverts(integrations, messages, repo);
   const plans = new Map<string, PlanVersion>();
   const identities = new Map<string, PlanVersion>();
   const candidateBlobs = new Set<string>();
@@ -302,11 +328,11 @@ function collectHistory(
     const mergeRevert = reverts.commits.get(commit.oid);
     if (pr !== "unknown" && mergeRevert && !reverts.prs.has(pr)) reverts.prs.set(pr, mergeRevert);
     const optionsBlob = index;
-    const candidates = members.flatMap((member) => claims(outsideFences(member.message)).flatMap(({ name, id, partial }) => {
+    const candidates = members.flatMap((member) => (messages.get(member.oid)?.claims ?? []).flatMap(({ name, id, partial }) => {
       const version = plans.get(name);
       if (version === undefined) return [];
       const revert = mergeRevert ?? reverts.commits.get(member.oid);
-      if (revert && !partial) {
+      if (revert) {
         earliestReverts.set(version.id, Math.min(earliestReverts.get(version.id) ?? Infinity, revert.position));
       }
       candidateBlobs.add(version.blob);
@@ -372,32 +398,36 @@ function collectHistory(
   const deliveries = new Map<string, Delivery[]>();
   const resolutions = new Map<string, number>();
   function effectiveRevert(key: string, entries: readonly Delivery[], prs: readonly number[], before = Infinity) {
-    const claimed = latestRevert(entries, before);
-    let latest = claimed;
+    const full = entries.findLast((entry) => !entry.partial);
+    let latest = full === undefined ? undefined : latestRevert(entries, before);
     for (const pr of prs) {
+      if (full === undefined && entries.some((entry) => entry.partial && entry.pr === pr)) continue;
       const revert = reverts.prs.get(pr);
       if (revert && revert.position < before && (latest === undefined || revert.position > latest.position)) latest = revert;
     }
-    return latest && latest.position >= (entries.findLast((entry) => !entry.partial)?.position ?? 0) &&
+    return latest && latest.position >= (full?.position ?? 0) &&
       latest.position >= (resolutions.get(key) ?? 0) ? latest : undefined;
   }
 
   for (const [position, step] of steps.entries()) {
-    const claimed = new Map<string, Delivery>();
+    const claimed = new Map<string, { key: string; delivery: Delivery }>();
     for (const { version, id, partial, revert } of step.candidates) {
       const slice = slicesAt(version, step.beforeIndex).get(id);
       if (slice?.state !== "authorized" && slice?.state !== "in progress") continue;
       const key = sliceKey(version, id);
       if (effectiveRevert(key, deliveries.get(key) ?? [], [], position)) continue;
-      const previous = claimed.get(key);
-      if (previous === undefined || (previous.partial && !partial) || (Boolean(previous.partial) === partial && !previous.revert && revert)) {
-        claimed.set(key, {
-          commit: step.commit.oid, pr: step.pr, mergedAt: step.commit.date, revertedBy: revert?.commit ?? null,
-          position, revert, ...(partial ? { partial: true } : {}),
+      const claimKey = partial ? key + "/part" : key;
+      const previous = claimed.get(claimKey);
+      if (previous === undefined || (!previous.delivery.revert && revert)) {
+        claimed.set(claimKey, {
+          key, delivery: {
+            commit: step.commit.oid, pr: step.pr, mergedAt: step.commit.date, revertedBy: revert?.commit ?? null,
+            position, revert, ...(partial ? { partial: true } : {}),
+          },
         });
       }
     }
-    for (const [key, delivery] of claimed) {
+    for (const { key, delivery } of claimed.values()) {
       const entries = deliveries.get(key) ?? [];
       entries.push(delivery);
       deliveries.set(key, entries);

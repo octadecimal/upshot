@@ -244,6 +244,43 @@ it("lists a partial delivery without treating it as a merge", (t) => {
   assert.equal(f.status("1").state, "authorized");
 });
 
+it("holds a slice when a partial delivery is reverted after its full delivery", (t) => {
+  const f = fixture(t);
+  f.file("part.txt", "first part");
+  const part = f.commit("First part (#86)\n\nSlice-part: atlas/1");
+  f.file("done.txt", "full delivery");
+  f.commit("Finish implementation (#87)\n\nSlice: atlas/1");
+  f.git("revert", "--no-edit", part);
+  f.publish();
+  assert.equal(f.status("1").state, "reverted");
+});
+
+it("keeps the file state when only a partial delivery has landed and been reverted", (t) => {
+  const f = fixture(t);
+  f.file("part.txt", "first part");
+  const part = f.commit("First part (#88)\n\nSlice-part: atlas/1");
+  f.git("revert", "--no-edit", part);
+  f.publish();
+  assert.equal(f.status("1").state, "authorized");
+  assert.ok(f.status("1").deliveries[0]?.revertedBy);
+});
+
+it("keeps quoted trailers out of an ordinary revert and restores the original delivery when undone", (t) => {
+  const f = fixture(t);
+  f.file("search.txt", "search");
+  const delivered = f.commit("Deliver search (#89)\n\nSlice: atlas/1");
+  f.git("revert", "--no-commit", delivered);
+  const undone = f.commit('Revert "Deliver search (#89)"\n\nThis reverts commit ' + delivered + ".\n\nSlice: atlas/1\nSlice: atlas/5");
+  f.publish();
+  assert.equal(f.status("1").state, "reverted");
+  assert.deepEqual(f.status("1").deliveries.map(({ commit }) => commit), [delivered]);
+  assert.deepEqual(f.status("5").deliveries, []);
+  f.git("revert", "--no-edit", undone);
+  f.publish();
+  assert.equal(f.status("1").state, "merged, unconfirmed");
+  assert.deepEqual(f.status("1").deliveries.map(({ commit }) => commit), [delivered]);
+});
+
 it("accepts trailer paragraphs, including cherry-picks, and ignores prose and fenced examples", (t) => {
   const f = fixture(t);
   f.commit("Describe a multi-line subject\nSlice: atlas/1");
@@ -278,11 +315,30 @@ it("reads each Git revert target and keeps a squash delivery for an unrelated ch
   const first = f.commit("First (#76)\n\nSlice: atlas/1");
   const second = f.commit("Second (#77)\n\nSlice: atlas/5");
   f.commit("Undo two changes and deliver filters (#78)\n\nThis reverts commit " + first +
-    ".\nThis reverts commit " + second + ", reversing changes made to " + first + ".\n\nSlice: atlas/2");
+    ".\nThis reverts commit " + second + ", reversing changes made to " + first + ".\n\nSlice: atlas/1\nSlice: atlas/5\nSlice: atlas/2");
   f.publish();
   assert.equal(f.status("1").state, "reverted");
   assert.equal(f.status("5").state, "reverted");
   assert.equal(f.status("2").state, "merged, unconfirmed");
+  assert.deepEqual(f.status("1").deliveries.map(({ commit }) => commit), [first]);
+  assert.deepEqual(f.status("5").deliveries.map(({ commit }) => commit), [second]);
+});
+
+it("ignores a copied claim from a side commit brought in by the reverted merge", (t) => {
+  const f = fixture(t);
+  f.git("switch", "-c", "side");
+  f.file("search.txt", "search");
+  f.commit("Deliver search\n\nSlice: atlas/1");
+  f.git("switch", "trunk");
+  f.git("merge", "--no-ff", "-m", "Merge pull request #90 from sample/side", "side");
+  const merge = f.git("rev-parse", "HEAD");
+  f.git("revert", "--no-commit", "-m", "1", merge);
+  f.file("sorting.txt", "sort");
+  f.commit("Deliver sorting (#91)\n\nThis reverts commit " + merge + ".\n\nSlice: atlas/1\nSlice: atlas/5");
+  f.publish();
+  assert.equal(f.status("1").state, "reverted");
+  assert.deepEqual(f.status("1").deliveries.map(({ commit }) => commit), [merge]);
+  assert.equal(f.status("5").state, "merged, unconfirmed");
 });
 
 it("drops a side-branch revert when the merge that brought it in is reverted", (t) => {

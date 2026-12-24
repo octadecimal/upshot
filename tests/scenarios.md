@@ -2176,6 +2176,10 @@ Repeat on a complete checkout that predates the latest default-branch edit
 to that plan. The status names the missing change and dependent work still
 waits. A `Slice-part:` trailer records a partial delivery. A slice line in
 prose or inside a fenced example leaves the delivery list unchanged.
+Save a `build plan` order for a dependent after recording a full delivery.
+Revert an earlier partial delivery and quote its trailer in the revert.
+The slice is reverted, the dependent stays out of later orders, and
+`build prompt` rejects the saved order with the reverted slice's reference.
 
 Before Finish edits the file, the Dashboard snapshot, slice browser and shared
 plan views show the claimed delivery as merged. The dependent still waits.

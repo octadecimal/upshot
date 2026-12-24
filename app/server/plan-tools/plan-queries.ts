@@ -12,7 +12,15 @@ interface SliceEvidence {
   lastChangedAt: string | null;
   unconfirmedReason?: string;
 }
-interface QueryRow { plan: string; slice: PlanSlice; evidence: SliceEvidence; dependsOn: ResolvedDependency[]; ready: boolean; reasons: string[] }
+interface QueryRow {
+  plan: string;
+  slice: PlanSlice;
+  evidence: SliceEvidence;
+  dependsOn: ResolvedDependency[];
+  historyBlocker: string | null;
+  ready: boolean;
+  reasons: string[];
+}
 
 const LINK = /\[[^\]]*\]\(([^)]*)\)/;
 const OPEN_STATES = ["proposed", "authorized", "in progress"];
@@ -72,12 +80,15 @@ function rows(plans: readonly PlanInfo[], dependencyTargets = false, history?: D
         ...(dependencyTargets ? { target: target?.ref ?? null } : {}),
       };
     });
+    const historyBlocker = evidence.source === "unconfirmed"
+      ? evidence.unconfirmedReason ?? "default branch history unavailable"
+      : evidence.state === "reverted" || evidence.state === "merged, unconfirmed" ? evidence.state : null;
     const reasons = [
-      ...(evidence.source === "unconfirmed" ? [evidence.unconfirmedReason ?? "default branch history unavailable"] : []),
+      ...(historyBlocker === null ? [] : [historyBlocker]),
       ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
       ...dependsOn.filter((item) => !item.resolved).map((item) => `waits on: ${item.text}`),
     ];
-    return { plan: plan.name, slice, evidence, dependsOn, ready: evidence.state === "authorized" && reasons.length === 0, reasons };
+    return { plan: plan.name, slice, evidence, dependsOn, historyBlocker, ready: evidence.state === "authorized" && reasons.length === 0, reasons };
   });
 }
 

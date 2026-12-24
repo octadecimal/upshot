@@ -327,12 +327,13 @@ selected provider. See
   working directory. Three call Git, and one runs the test command it is
   given. None opens a network connection, and a check in this repository
   fails a helper that loads a network module.
-- **Build planning** reads local plan files and an optional coordinator JSON
-  record of in-progress slices and path patterns. It prints the proposed
+- **Build planning** reads local plan files, default-branch Git history,
+  and an optional coordinator JSON record of in-progress slices and path
+  patterns. It prints the proposed
   build order, exclusions and overlap to standard output. Prompt generation
-  reads the saved order and optional coordinator context and prints a draft
-  prompt with any gaps. The commands start no programs, write no files,
-  and make no network requests.
+  reads the saved order, the current plan and Git evidence, and optional
+  coordinator context. It prints a draft prompt with any gaps. Both commands
+  run read-only local Git commands, write no files, and make no network requests.
 - **Plan status and readiness queries** also read local default-branch commit
   messages, parent IDs, committer times, and planned file changes to identify
   deliveries, reverts and first and last change dates. They read committed
