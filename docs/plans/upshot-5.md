@@ -292,7 +292,10 @@ Rules:
 
 ### Slice 5: Plan registry and intake
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** Every plan says where it belongs, and new work joins the plan it belongs to.
 
@@ -425,8 +428,11 @@ both finish with no hub session. Scenarios cover a failed launch and a crashed l
 
 ### Slice 10: Retire stalled work
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 5 and Slice 12
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** Slices that nobody will build are found instead of forgotten.
 
@@ -468,7 +474,10 @@ authorized, an approval sent to the hub, and a host without threads.
 
 ### Slice 12: Merged slices and plan dates from Git
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** The plan commands know that a slice merged without an edit to the plan.
 
@@ -494,8 +503,11 @@ shallow clone. All recorded merged slices keep their state.
 
 ### Slice 13: The Dashboard shows the same states
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 12
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** Every Dashboard view shows a merged slice as merged before the plan does.
 
@@ -510,8 +522,11 @@ view.
 
 ### Slice 14: Slices leave the plan file alone
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 12 and Slice 13
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** Marking a slice ready needs no extra commit, and slices of one plan stop sharing
 a file. The commands and the Dashboard must first learn of a merge without a plan edit.
@@ -534,8 +549,11 @@ merge, a lost checkpoint, an older pin and an unfinished build.
 
 ### Slice 15: A merged plan is the authority
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 12
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** A build starts from the merged plan, with no status pull request.
 
@@ -569,7 +587,10 @@ unreadable planning conversation; and a merged slice seen from a shallow clone.
 
 ### Slice 16: `build plan`
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** A command works out what a pick can build and in what order.
 
@@ -586,7 +607,10 @@ above, with overlap unknown.
 
 ### Slice 17: `build prompt`
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** A command writes the fixed parts of a slice's prompt.
 
@@ -600,7 +624,10 @@ request.
 
 ### Slice 18: One report for each slice
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** Findings go straight to the session that fixes them, and a coordinator wakes
 only for something it can act on.
@@ -629,7 +656,10 @@ no extra turn.
 
 ### Slice 19: Reading budgets
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** What each role must read cannot grow unnoticed.
 
@@ -643,8 +673,11 @@ no extra turn.
 
 ### Slice 20: A shorter Build skill
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 16, Slice 17, and Slice 19
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** The build skill loads whole in every host and keeps only what needs judgment.
 
@@ -662,7 +695,10 @@ decisions.
 
 ### Slice 21: Record what a replacement must keep
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** A plan that replaces something members use proves that nothing was lost.
 
@@ -676,8 +712,11 @@ plan without them reports it. A trial that adds a new screen needs neither.
 
 ### Slice 22: `Risk`, `Touches` and slice size
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 16
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** A plan can say which slices are risky and which files each will change.
 
@@ -697,8 +736,11 @@ unknown risk and a renamed file.
 
 ### Slice 23: Review by risk
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 18 and Slice 22
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** The strongest review goes where a mistake would cost most. In a run whose owner
 accepted independent review, Slice 18's review follows Slice 22's `Risk`:
@@ -716,7 +758,10 @@ and no second provider.
 
 ### Slice 24: Stored routing rules and deadlines
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** A temporary exception is one record that expires by itself, and allowance about
 to be lost is used first.
@@ -741,8 +786,11 @@ approval, which stay held, and today's files unchanged.
 
 ### Slice 25: `route <role>`
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 24
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** One command says which model to use for a role and why.
 
@@ -756,8 +804,11 @@ stored order and says that availability is unknown.
 
 ### Slice 26: Fewer routing pages
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 19 and Slice 25
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** An agent reads one short page to route work, and the rest only when needed.
 
@@ -769,7 +820,10 @@ its reason. The routing scenarios give the same decisions.
 
 ### Slice 27: Remember the review answer
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** The question about review by another provider is asked once for each project.
 
@@ -788,8 +842,11 @@ new material, a withdrawn answer, and a damaged file, which asks again.
 
 ### Slice 28: Merge policies in the plan
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 15 and Slice 22
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** The owner settles every merge policy once, when approving the plan.
 
@@ -808,7 +865,10 @@ the host, and an older plan.
 
 ### Slice 29: One test session
 
-- **Status:** proposed
+- **Status:** in progress
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
 
 **Outcome** The owner tests everything that is ready at once, and nothing untested merges.
 
