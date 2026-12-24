@@ -7,7 +7,7 @@ import { failed, succeeded, type CommandResult } from "../command/index.ts";
 
 import { buildOrderSchema, buildRecordSchema, type BuildOrder } from "./order-schema.ts";
 import { planBuild } from "./order.ts";
-import { promptContextSchema, renderPrompt } from "./prompt.ts";
+import { promptContextSchema, renderPrompt, staleOrder } from "./prompt.ts";
 
 const usage = [
   "Usage: upshot build plan <plan | plan/id>... [--record FILE] [--json]",
@@ -73,7 +73,7 @@ function promptCommand(args: readonly string[], root: string): CommandResult {
   const order = buildOrderSchema.parse(readJson(root, values.order));
   const context = promptContextSchema.parse(values.context === undefined ? {} : readJson(root, values.context));
   const loaded = loadPlans(root);
-  if (loaded.error !== undefined) return failed(loaded.error, 2);
+  if (loaded.error !== undefined) return failed(staleOrder, 2);
   const result = renderPrompt(order, positionals, context, loaded.indexText, loaded.plans);
   const stdout = values.json ? JSON.stringify(result, null, 2)
     : result.complete ? result.prompt : `INCOMPLETE\n\n${result.prompt}`;

@@ -39,7 +39,7 @@ function topologicalWaves(nodes: readonly string[], edges: readonly MergeEdge[],
 }
 
 function pendingDependencies(row: Row) {
-  return row.dependsOn.flatMap((dep) => !dep.resolved && dep.target !== null ? [dep.target] : []);
+  return new Set(row.dependsOn.flatMap((dep) => !dep.resolved && dep.target !== null ? [dep.target] : []));
 }
 
 function inCycle(row: Row, pending: ReadonlyMap<string, Row>): boolean {
@@ -75,6 +75,7 @@ export function planBuild(plans: readonly PlanInfo[], selectors: readonly string
     if (rows === undefined) throw new Error(`Unknown plan or slice: ${selector}.`);
     for (const row of rows) picked.add(row.slice.ref);
   }
+  const explicit = new Set(picked);
   const considered = new Set(picked);
   for (const ref of considered) {
     for (const dep of byRef.get(ref)?.dependsOn ?? []) {
@@ -97,26 +98,35 @@ export function planBuild(plans: readonly PlanInfo[], selectors: readonly string
     if (!picked.has(row.ref)) row.reasons.unshift("prerequisite not picked");
     return [row];
   });
-  const dependencyEdges = slices.flatMap((row) => pendingDependencies(row)
-    .map((before): MergeEdge => ({ before, after: row.ref, reason: "dependency" })));
+  const dependencyEdges = slices.flatMap((row) => Array.from(pendingDependencies(row),
+    (before): MergeEdge => ({ before, after: row.ref, reason: "dependency" })));
   // Treat external and initially blocked prerequisites as nodes that cannot run.
   const scheduled = slices.filter((row) => row.reasons.length === 0);
   const blockedRefs = new Set(slices.filter((row) => row.reasons.length > 0).map((row) => row.ref));
-  const { waves: dependencyWaves, remaining } = topologicalWaves(
+  const { waves: possibleWaves, remaining } = topologicalWaves(
     scheduled.map((row) => row.ref), dependencyEdges, blockedRefs,
   );
   const cyclicOrWaiting = new Map(scheduled.filter((row) => remaining.has(row.ref)).map((row) => [row.ref, row]));
-  const scheduledRefs = new Set(dependencyWaves.flat());
+  const ordered = new Map(slices.map((row) => [row.ref, row]));
+  const viable = new Set(possibleWaves.flat());
+  // An earlier pick only participates if a viable explicit pick still needs it.
+  const scheduledRefs = new Set([...explicit].filter((ref) => viable.has(ref)));
+  for (const ref of scheduledRefs) {
+    const row = ordered.get(ref);
+    if (row === undefined) continue;
+    for (const dependency of pendingDependencies(row)) if (viable.has(dependency)) scheduledRefs.add(dependency);
+  }
+  const dependencyWaves = possibleWaves.map((wave) => wave.filter((ref) => scheduledRefs.has(ref))).filter((wave) => wave.length > 0);
   for (const row of slices) {
     if (scheduledRefs.has(row.ref)) continue;
     row.disposition = "excluded";
+    if (viable.has(row.ref)) row.reasons.push("only needed by excluded slices");
     if (row.reasons.length === 0 && inCycle(row, cyclicOrWaiting)) row.reasons.push("dependency cycle");
     for (const ref of pendingDependencies(row)) {
       if (picked.has(ref) && !scheduledRefs.has(ref)) row.reasons.push(`waits on excluded ${ref}`);
     }
   }
 
-  const ordered = new Map(slices.map((row) => [row.ref, row]));
   const overlaps: BuildOrder["overlaps"] = [];
   const mergeOrder = dependencyEdges.filter(({ before, after }) => scheduledRefs.has(before) && scheduledRefs.has(after));
   // Orient shared-path edges in dependency order so they cannot introduce a cycle.

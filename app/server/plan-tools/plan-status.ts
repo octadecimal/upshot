@@ -84,6 +84,14 @@ function withoutFences(lines: string[]) {
   });
 }
 
+export function planTitle(text: string): string | undefined {
+  for (const line of withoutFences(text.split(/\r?\n/))) {
+    const title = /^#[ \t]+(.+)$/.exec(line)?.[1]?.trim();
+    if (title) return title;
+  }
+  return undefined;
+}
+
 /** Sets `name` on `object` as an ordinary key. Plain assignment would not for `__proto__`, which changes the prototype instead. */
 function setKey<T>(object: Record<string, T>, name: string, value: T) {
   Object.defineProperty(object, name, { value, enumerable: true, writable: true, configurable: true });

@@ -1,15 +1,17 @@
 import { z } from "zod";
 
 import { pathPatternSchema } from "../../shared/path-patterns.ts";
+import { planNameSchema, sliceRefSchema } from "../../shared/values.ts";
 
-const ref = z.string().regex(/^[a-z0-9][a-z0-9-]*\/(?:[0-9]+|[A-Z])[a-z]?$/);
+const ref = sliceRefSchema.refine((value) =>
+  planNameSchema.safeParse(`${value.slice(0, value.indexOf("/"))}.md`).success, "Expected a plan name in the slice reference.");
 export const buildRecordSchema = z.strictObject({
   inProgress: z.array(ref).default([]),
   touches: z.record(ref, z.array(pathPatternSchema)).default({}),
 });
 export type BuildRecord = z.infer<typeof buildRecordSchema>;
 
-const paths = z.array(z.tuple([pathPatternSchema, pathPatternSchema]));
+const paths = z.array(z.tuple([pathPatternSchema, pathPatternSchema])).min(1);
 export const buildOrderSchema = z.strictObject({
   version: z.literal(1),
   slices: z.array(z.strictObject({
@@ -33,6 +35,12 @@ export const buildOrderSchema = z.strictObject({
     z.strictObject({ first: ref, second: ref, status: z.literal("shared"), paths }),
   ])),
   mergeOrder: z.array(z.strictObject({ before: ref, after: ref, reason: z.enum(["dependency", "shared paths"]) })),
-});
+}).refine((order) => {
+  const refs = new Set(order.slices.map((slice) => slice.ref));
+  return refs.size === order.slices.length &&
+    order.overlaps.every(({ first, second }) => refs.has(first) && refs.has(second)) &&
+    order.mergeOrder.every(({ before, after }) => refs.has(before) && refs.has(after)) &&
+    [...order.dependencyWaves, ...order.waves].every((wave) => wave.every((slice) => refs.has(slice)));
+}, "Order rows must have unique slice references, and every wave, overlap and merge edge must refer to its rows.");
 
 export type BuildOrder = z.infer<typeof buildOrderSchema>;

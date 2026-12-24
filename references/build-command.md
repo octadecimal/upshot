@@ -33,13 +33,15 @@ The optional coordinator record is a JSON object. Both fields default to empty.
 List only verified members of this build under `inProgress`. An in-progress
 prerequisite from that list can be included from an earlier pick. Its row shows
 that it is already running and dependents still wait for it to merge.
+Prerequisites reached only through excluded slices stay out of the waves.
 
 ### Path patterns
 
 Patterns describe repository-relative Git paths. Use `/` on every platform.
-Matching is case-sensitive. A literal matches itself, `*` matches zero or
-more characters inside one segment, and a whole segment `**` matches zero or
-more segments. A trailing `/**` also covers the named path. Use
+Matching ignores case to account for case-insensitive checkouts. A literal
+path or a path ending in `/` covers that path and everything below it.
+`*` matches zero or more characters inside one segment, and a whole segment
+`**` matches zero or more segments. Use
 `src/**/*.ts` for TypeScript files directly in `src` or below it. Absolute
 paths, empty segments, `.`, `..`, backslashes, controls, drive prefixes,
 and shell glob syntax such as `?`, `[]`, `{}` and `!` are rejected.
@@ -76,14 +78,17 @@ Wait for each listed predecessor to merge before advancing its dependents.
 upshot build prompt <plan/id>... --order FILE [--context FILE] [--json]
 ```
 
-Use the saved order JSON and the same plan checkout. For one shared PR give
+Use the saved order JSON and the same plan checkout. Regenerate the order
+if the selected slices' states, dependencies, gates, or merge policies
+change. For one shared PR give
 each member's reference. The command uses the first member in plan order for
 the branch name and requires each member's dependencies to be merged.
 
 The optional context JSON supplies five nonempty text fields:
 `authority`, `coordinator`, `repositoryRules`, `priorSliceRules`, and
 `limits`. Give the exact PR URL as `pullRequest` when resuming an existing
-PR, or set `branchOnly` to true when resuming a branch without a PR. The
+PR, or set `branchOnly` to true when resuming a branch without a PR. Set
+`drafts` to false for a repository that opts out of drafts. The
 coordinator verifies these facts, reads the rendered prompt, and dispatches
 the work separately.
 

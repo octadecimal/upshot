@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** Repository-relative paths using /, * inside a segment and ** as a whole segment. */
 export const pathPatternSchema = z.string().min(1).max(4096).refine((pattern) =>
-  pattern.split("/").every((segment) =>
+  pattern.replace(/\/$/, "").split("/").every((segment) =>
     segment.length > 0 && segment.length <= 255 && segment !== "." && segment !== ".." &&
     !/[\\:?\[\]{}!\p{Cc}]/u.test(segment) &&
     (!segment.includes("**") || segment === "**")),
@@ -35,16 +35,22 @@ function intersects(
   return false;
 }
 
+function patternSegments(pattern: string): string[] {
+  const segments = pattern.toLowerCase().replace(/\/$/, "").split("/");
+  if (pattern.endsWith("/") || !pattern.includes("*")) segments.push("**");
+  return segments;
+}
+
 /** Matches a validated pattern against a literal repository-relative Git path. */
 export function matchesPathPattern(pattern: string, path: string): boolean {
-  return intersects(pattern.split("/"), path.split("/"), "**", (left, right) =>
+  return intersects(patternSegments(pattern), path.toLowerCase().split("/"), "**", (left, right) =>
     left === right || (left.includes("*") && intersects(Array.from(left), Array.from(right), "*", (x, y) => x === y, null)),
   null);
 }
 
 /** Whether two validated patterns can describe a common file, regardless of files on disk. */
 export function patternsOverlap(a: string, b: string): boolean {
-  return intersects(a.split("/"), b.split("/"), "**", (left, right) =>
+  return intersects(patternSegments(a), patternSegments(b), "**", (left, right) =>
     left === right || ((left.includes("*") || right.includes("*")) &&
       intersects(Array.from(left), Array.from(right), "*", (x, y) => x === y)));
 }

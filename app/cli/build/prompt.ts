@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { parsePlans, sliceFields, type PlanDocument } from "../../server/plan-tools/index.ts";
+import { checkPlanDocs, parsePlans, planTitle, sliceFields, statusSlices, type PlanDocument } from "../../server/plan-tools/index.ts";
 
 import type { BuildOrder } from "./order-schema.ts";
 
@@ -13,16 +13,23 @@ export const promptContextSchema = z.strictObject({
   limits: text,
   pullRequest: z.url({ protocol: /^https$/ }).optional(),
   branchOnly: z.literal(true).optional(),
+  drafts: z.boolean().optional(),
 }).refine(({ pullRequest, branchOnly }) => pullRequest === undefined || branchOnly === undefined,
   "Choose a pull request or a branch-only resume.");
 
-const delivery = [
+export const staleOrder = "The saved order is stale. Regenerate the order from the current plan.";
+
+const preparation = [
   "Use upshot-start and upshot-deliver. You are the branch's only Git owner. Edit and test the assigned slices yourself.",
   "Read references/model-routing.md#required-implementation-routing and references/ci-completion.md from #observe-the-current-revision through #completion-evidence, plus #slice-delivery-in-a-repository-with-plans.",
   "Follow references/delivery-checkpoint.md#record-and-finish-worktree-cleanup before setup.",
-  "Open a draft at the first meaningful commit. Gather your independent review on the draft, apply its findings, and mark the pull request ready once after fixes and local checks.",
-  "Report the PR URL, full head SHA, check results, cleanup handoff, Promote list, Changes for members, and two to four testing actions with expected results.",
-  "The coordinator owns the merge and talks to the user. Report a blocker or decision to the coordinator.",
+];
+
+const handoff = [
+  "Report once at readiness, or earlier if blocked or an owner decision is needed. Give the PR URL, full cleared head SHA, review evidence, check results, cleanup handoff, Promote, Changes for members, and two to four testing actions with expected results.",
+  "The coordinator checks the diff and merges under this slice's policy.",
+  "Use the ready handoff above and own any CI fixes. Replace the handoff when a repair changes the head.",
+  "The coordinator talks to the user. A worktree subagent never asks the user directly.",
 ];
 
 export function renderPrompt(
@@ -38,16 +45,27 @@ export function renderPrompt(
   if (first === undefined) throw new Error("Choose at least one slice for the prompt.");
   const owner = first.ref.slice(0, first.ref.indexOf("/"));
   if (chosen.some(({ ref }) => !ref.startsWith(`${owner}/`))) throw new Error("A shared pull request requires one plan.");
+  const options = { fields: sliceFields(index).fields };
+  if (checkPlanDocs(index, documents, options).problems.length > 0) throw new Error(staleOrder);
+  const plans = parsePlans(documents, options);
+  const rows = statusSlices(plans, `${owner}.md`, { dependencyTargets: true });
+  const document = documents.find(({ name }) => name === `${owner}.md`);
+  if (document === undefined || chosen.some((row) => {
+    const current = rows?.find(({ slice }) => slice.ref === row.ref);
+    if (current === undefined) return true;
+    const { slice, dependsOn } = current;
+    return row.path !== `docs/plans/${document.name}` || slice.id !== row.id || slice.anchor !== row.anchor ||
+      slice.heading !== row.heading || slice.gates !== null || slice.state !== row.state ||
+      !["proposed", "authorized", "in progress"].includes(slice.state) ||
+      (slice.state === "in progress") !== (row.disposition === "running") ||
+      (slice.merge ?? "after testing") !== row.merge || dependsOn.length !== row.dependsOn.length ||
+      dependsOn.some((dep, i) => {
+        const saved = row.dependsOn[i];
+        return saved?.text !== dep.text || saved.target !== (dep.target ?? null) || saved.resolved !== dep.resolved;
+      });
+  })) throw new Error(staleOrder);
   if (chosen.length > 1 && chosen.some(({ dependsOn }) => dependsOn.some(({ resolved }) => !resolved))) {
     throw new Error("A shared pull request requires every dependency of every member to have merged.");
-  }
-  const document = documents.find(({ name }) => name === `${owner}.md`);
-  const plan = document === undefined ? undefined : parsePlans([document], { fields: sliceFields(index).fields })[0];
-  if (plan === undefined || chosen.some((row) =>
-    row.path !== `docs/plans/${plan.name}` || !plan.slices.some((slice) =>
-      slice.ref === row.ref && slice.id === row.id && slice.anchor === row.anchor && slice.heading === row.heading &&
-      slice.gates === null && (slice.merge ?? "after testing") === row.merge))) {
-    throw new Error("The local plan no longer matches the order's eligible slices. Regenerate the order from the current plan.");
   }
 
   const gaps: string[] = [];
@@ -62,11 +80,18 @@ export function renderPrompt(
     : chosen.some(({ disposition }) => disposition === "running")
       ? `Resume branch ${branch}. ${supplied("existing pull request or confirmed branch-only resume", undefined)}`
       : `Use the isolated worktree. If needed, create branch ${branch} from the freshly fetched default branch.`;
-  const planLabel = /^#\s+(.+)$/m.exec(document?.text ?? "")?.[1]?.trim() ?? plan.name;
+  const planLabel = planTitle(document.text) ?? document.name;
+  const draft = context.drafts === false
+    ? context.pullRequest === undefined
+      ? "Review the finished candidate diff and full SHA before opening the PR. Follow the draft opt-out procedure in references/ci-completion.md."
+      : "Continue the assigned PR and follow the draft opt-out procedure in references/ci-completion.md."
+    : context.pullRequest === undefined
+      ? "If the repository uses drafts, open a draft at the first meaningful commit. For an opt-out, review the candidate before opening the PR."
+      : "Continue the existing pull request.";
   const other = order.slices.filter(({ disposition, ref }) => disposition !== "excluded" && !selected.has(ref)).map(({ ref }) => ref);
   const orderLines = order.mergeOrder.filter(({ before, after }) => selected.has(after) && !selected.has(before))
     .map(({ before, after, reason }) => `- ${before} before ${after} (${reason}).`);
-  const overlaps = order.overlaps.filter(({ first, second }) => selected.has(first) || selected.has(second)).flatMap((pair) => {
+  const overlaps = order.overlaps.filter(({ first, second }) => selected.has(first) !== selected.has(second)).flatMap((pair) => {
     if (pair.status === "unknown") return [`- ${pair.first} and ${pair.second}: overlap unknown.`];
     if (pair.status === "none") return [];
     return [`- ${pair.first} and ${pair.second}: ${pair.paths.map(([a, b]) => `${a} ∩ ${b}`).join(", ")}.`];
@@ -92,7 +117,13 @@ export function renderPrompt(
     ...overlaps,
     "Rebase only for a host-reported conflict or required code. Reuse the earlier slice's relevant interfaces and rules.",
     "",
-    ...delivery,
+    ...preparation,
+    draft,
+    "Follow review-during-a-build.md in the upshot-build references. Use the approved scope and capacity to review the finished, locally verified draft head or opt-out candidate independently. Fix and recheck the reviewed head.",
+    "Set up late review delivery to the coordinator. If you cannot request review or ensure delivery, use coordinator fallback with the verified head and draft URL when available.",
+    ...(context.drafts === false ? [] : ["After review clears the head, mark the draft ready once where drafts are used."]),
+    ...handoff,
+    ...(chosen.length === 1 ? [] : ["Deliver one PR and one head with evidence for each slice."]),
   ].join("\n");
   return { complete: gaps.length === 0, gaps, prompt };
 }
