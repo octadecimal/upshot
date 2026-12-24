@@ -1,7 +1,8 @@
 """What each role reads at the start, and the most it may weigh.
 
-This is the one list. `test_reading_budgets.py` reads it and fails when a role's total
-passes its limit, or a skill's body passes the body limit.
+This is the one list. `test_reading_budgets.py` reads it and fails when a
+role's total passes its limit, a skill's body passes the body limit, or a file
+passes its own limit.
 
 "At the start" means every page that a session in the role is told to read
 whatever its work is: the skills it runs on an ordinary run, the pages and
@@ -12,7 +13,7 @@ count. A page that every session of a role reads, at any step, does count, even
 when a skill links it at the step that needs it.
 
 A limit is in bytes, and only ever comes down. Raising one needs the user's
-review.
+review. The build coordinator's 150,000 is 150,000 bytes, not 150 KiB.
 
 Sizes are the same on Windows and Linux: line endings are normalized to LF and
 then counted as CRLF, in UTF-8.
@@ -33,7 +34,8 @@ from pathlib import Path
 from test_package import SECTION_ICON, markdown_lines
 
 SKILL_BODY_LIMIT = 24_000
-SKILL_BODY_EXCEPTIONS = {"upshot-build": 39_814}
+# A whole file, frontmatter included.
+FILE_LIMITS = {"skills/upshot-build/SKILL.md": 20_000}
 
 Entry = str | tuple[tuple[str, ...], ...]
 
@@ -52,6 +54,15 @@ PROVIDERS: Entry = (
     ("references/providers/claude-code.md",),
     ("references/providers/codex.md",),
 )
+# What model routing has a build read of the running harness's provider file.
+ROUTED_PROVIDERS: Entry = (
+    ("references/providers/claude-code.md#candidate-discovery..dispatch-header",
+     "references/providers/claude-code.md#follow-ups",
+      "references/providers/claude-code.md#find-the-active-plugin-root"),
+    ("references/providers/codex.md#role-mapping..t3-dispatch-from-codex-or-claude-code",
+     "references/providers/codex.md#follow-ups",
+      "references/providers/codex.md#find-the-active-plugin-root"),
+)
 
 # What a session reads of its checkpoint: what it holds and the guidance in use.
 CHECKPOINT: tuple[str, ...] = (
@@ -68,29 +79,55 @@ ROUTING_FIELDS: tuple[str, ...] = (
 )
 
 ROLES: dict[str, Role] = {
-    "build coordinator": Role(limit=306_973, reads=(
+    "build coordinator": Role(limit=192_030, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "skills/upshot-build/SKILL.md",
+        "skills/upshot-build/references/launch.md",
         "skills/upshot-build/references/slice-prompt.md",
         "skills/upshot-build/references/monitor-slices.md",
         "skills/upshot-build/references/finish-build.md",
-        "references/guidance-preflight.md",
-        "references/plan-format.md",
-        "references/ci-completion.md",
-        "references/threads.md",
-        "references/model-routing.md",
-        *ROUTING_FIELDS,
-        PROVIDERS,
-        "references/build-command.md",
-        "references/delivery-checkpoint.md#record-and-finish-worktree-cleanup",
-        "docs/worktree-cleanup.md",
-        "references/delivery-checkpoint.md#the-queue-file",
-        "references/delivery-checkpoint.md#the-summary-record",
-        *CHECKPOINT,
-        "references/dashboard-inbox.md",
-        "references/continuation.md",
         "skills/upshot-build/references/review-during-a-build.md#how-much-review",
+        "references/guidance-preflight.md#what-it-may-change..1-resolve-the-release-once",
+        "references/guidance-preflight.md#2-compare-the-effective-installation^",
+        "references/plan-format.md#slice-states..merge",
+        "references/ci-completion.md#delivery-authority",
+        "references/ci-completion.md#observe-the-current-revision^",
+        "references/ci-completion.md#which-run-counts",
+        "references/ci-completion.md#completion-evidence",
+        "references/ci-completion.md#before-starting..one-git-owner",
+        "references/ci-completion.md#the-ready-gate",
+        "references/ci-completion.md#the-summary-of-a-merged-slice..merging-a-slice",
+        "references/threads.md#titles",
+        "references/threads.md#skills-in-a-handoff",
+        "references/threads.md#settling",
+        "references/model-routing.md^",
+        "references/model-routing.md#roles..required-implementation-routing",
+        "references/model-routing.md#candidate-discovery..t3-code-model-discovery",
+        "references/model-routing.md#route-one-assignment^",
+        "references/model-routing.md#follow-ups-to-the-same-worker",
+        "references/model-routing.md#route-a-wave..track-the-attempt",
+        "references/model-routing.md#capacity-and-cost-evidence",
+        "references/model-routing.md#the-learning-question..dispatch-and-escalation",
+        *ROUTING_FIELDS,
+        ROUTED_PROVIDERS,
+        "references/build-command.md#plan-a-pick^",
+        "references/build-command.md#path-patterns",
+        "references/build-command.md#draft-a-prompt",
+        "references/delivery-checkpoint.md#record-and-finish-worktree-cleanup",
+        "references/delivery-checkpoint.md#the-summary-record",
+        "references/dashboard-inbox.md#ask-and-close",
+        "references/dashboard-inbox.md#record-an-action-request..pick-up-at-checkpoints",
+        "references/guidance-preflight.md#4-reread-what-this-session-loaded",
+        "references/plan-format.md#when-the-plan-workflow-applies",
+        "references/build-command.md#order-json-version-1",
+        "references/threads.md#host-thread-tools",
+        "references/delivery-checkpoint.md#the-queue-file",
+        "docs/worktree-cleanup.md",
+        *CHECKPOINT,
+        "references/continuation.md",
+        "references/dashboard-inbox.md#command-forms",
+        "references/dashboard-inbox.md#quota-for-routing",
         "docs/work-dashboard.md#publish-slice-pull-requests",
     )),
     "slice owner": Role(limit=92_240, reads=(
@@ -206,5 +243,12 @@ def budget_problem(name: str, size: int, limit: int) -> str | None:
 
 def body_problem(skill: str, text: str) -> str | None:
     size = crlf_bytes(skill_body(text))
-    limit = SKILL_BODY_EXCEPTIONS.get(skill, SKILL_BODY_LIMIT)
-    return f"{skill}: the skill body is {size} bytes, over its limit of {limit}" if size > limit else None
+    if size > SKILL_BODY_LIMIT:
+        return f"{skill}: the skill body is {size} bytes, over its limit of {SKILL_BODY_LIMIT}"
+    return None
+
+
+def file_problem(path: str, text: str) -> str | None:
+    size = crlf_bytes(text)
+    limit = FILE_LIMITS[path]
+    return f"{path} is {size} bytes, over its limit of {limit}" if size > limit else None
