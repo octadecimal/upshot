@@ -344,8 +344,8 @@ Added client-derived direct cross-plan dependency reach (`app/client/hub/depende
 
 Rules:
 
-- Direct cross-plan dependency reach is derived in the client (`computeHubDependencyReach`) from resolved `Depends on` targets in `hub:<projectId>` without extra requests or server changes, normalizing `<plan>/<id>` refs to `<plan>.md`, counting each dependent slice in another plan at most once, and excluding same-plan dependencies, transitive chains, and plain-text items.
-- Rows display `"No other plan depends on this"` only when every plan in the snapshot has `unreadableSlices === 0`; when any plan has unreadable slices, counts use `"at least"` wording and expandable details note both plain-text exclusions and incomplete coverage.
+- Direct cross-plan dependency reach is derived in the client (`computeHubDependencyReach`) from resolved `Depends on` targets in `hub:<projectId>` without extra requests or server changes, normalizing `<plan>/<id>` refs to `<plan>.md`, counting each dependent slice in another plan at most once, excluding open slices of `superseded` plans from `openCount`, and excluding same-plan dependencies, transitive chains, and plain-text items.
+- Rows display `"No other plan depends on this"` only when every plan in the snapshot has `unreadableSlices === 0`; when any plan has unreadable slices, counts use `"at least"` wording, slice links show id, title, and state pointing to `/plan` (`defaultOnly`), and details note that only resolved links to a slice are counted.
 
 ### Slice 7: Plans state replacement and reach
 

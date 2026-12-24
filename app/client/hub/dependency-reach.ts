@@ -1,7 +1,6 @@
 import type { HubPlan } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
-
-const OPEN_STATES = new Set<Slice["state"]>(["proposed", "authorized", "in progress"]);
+import { OPEN_STATES } from "./model.ts";
 
 export interface DependentSliceLink {
   ref: string;
@@ -84,7 +83,7 @@ export function computeHubDependencyReach(
   for (const slice of slices) {
     const sourcePlan = planByName.get(slice.plan);
     const sourcePlanTitle = sourcePlan?.title ?? slice.plan;
-    const open = OPEN_STATES.has(slice.state);
+    const open = sourcePlan?.state !== "superseded" && OPEN_STATES.has(slice.state);
 
     for (const dep of slice.dependsOn) {
       if (dep.target === null) continue;

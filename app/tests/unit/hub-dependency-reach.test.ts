@@ -145,3 +145,28 @@ test("computeHubDependencyReach uses 'at least' wording when any plan has unread
   assert.equal(consumerReach.sliceCount, 0);
   assert.equal(consumerReach.summary, "Relied on by at least 0 slices (some slices could not be read)");
 });
+
+test("computeHubDependencyReach excludes open slices of a superseded dependent plan from openCount", () => {
+  const plans = [
+    plan("base.md", { title: "Base" }),
+    plan("old.md", { title: "Old plan", state: "superseded" }),
+    plan("live.md", { title: "Live plan", state: "active" }),
+  ];
+  const slices = [
+    slice("base.md", "1", "merged"),
+    slice("old.md", "1", "proposed", [dep("base/1")]),
+    slice("old.md", "2", "in progress", [dep("base/1")]),
+    slice("live.md", "1", "authorized", [dep("base/1")]),
+  ];
+
+  const reach = computeHubDependencyReach(plans, slices);
+  const baseReach = reach.get("base.md");
+  assert.ok(baseReach);
+  assert.equal(baseReach.sliceCount, 3);
+  assert.equal(baseReach.planCount, 2);
+  assert.equal(baseReach.openCount, 1);
+  assert.equal(baseReach.summary, "Relied on by 3 slices in 2 plans, 1 still open");
+  const oldGroup = baseReach.byPlan.find((g) => g.plan === "old.md");
+  assert.ok(oldGroup);
+  assert.equal(oldGroup.openCount, 0);
+});
