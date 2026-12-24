@@ -79,7 +79,7 @@ ROUTING_FIELDS: tuple[str, ...] = (
 )
 
 ROLES: dict[str, Role] = {
-    "build coordinator": Role(limit=175_149, reads=(
+    "build coordinator": Role(limit=175_167, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "skills/upshot-build/SKILL.md",
@@ -129,7 +129,7 @@ ROLES: dict[str, Role] = {
         "references/dashboard-inbox.md#quota-for-routing",
         "docs/work-dashboard.md#publish-slice-pull-requests",
     )),
-    "slice owner": Role(limit=86_851, reads=(
+    "slice owner": Role(limit=86_869, reads=(
         "skills/upshot-start/SKILL.md",
         "skills/upshot-deliver/SKILL.md",
         "references/ci-completion.md#delivery-authority",
@@ -143,7 +143,7 @@ ROLES: dict[str, Role] = {
         "docs/work-dashboard.md#publish-slice-pull-requests",
         "skills/upshot-verify/SKILL.md#evidence-by-claim",
     )),
-    "coordinator": Role(limit=124_354, reads=(
+    "coordinator": Role(limit=124_372, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "references/ci-completion.md",

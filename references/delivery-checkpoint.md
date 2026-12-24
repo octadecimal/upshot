@@ -64,7 +64,8 @@ When a stack applies, fill the runtime fields as
 [task preview lifetime and cleanup](#task-preview-lifetime-and-cleanup) says.
 
 **With plans.** For a slice, the `Slice / merge policy` line records what
-follows. Without `docs/plans.md`, or for other work, write `not applicable`.
+follows. Without `docs/plans.md`, or for other work, write `not applicable`:
+nothing changes.
 
 - the reference, `<plan>/<id>`, as the
   [plan format](plan-format.md#references) writes it, and the slice's branch
