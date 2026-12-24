@@ -103,8 +103,8 @@ column; `check` fails one.
 
 When the index declares [areas](#areas), put `**Area:** <name>` on the line
 after Status. Use the name of the area that holds the plan's index row.
-When the plan follows an existing plan, add `**Follows:** [Title](name.md)`
-on the next line. Link a file directly in `docs/plans/` by its file name.
+When the plan follows an existing plan, add Follows on the next line. Link
+a file directly in `docs/plans/` by its file name.
 A predecessor can belong to another area. Leave Follows out for a plan
 that starts a chain. Keep a blank line after these fields.
 
@@ -113,6 +113,12 @@ them only when the index declares areas. In a registry it checks that the
 row and Area agree, each Follows names an existing plan, and the links
 form no cycle. A Follows link expresses lineage and creates no slice
 dependency.
+
+```markdown
+**Status:** active
+**Area:** Search
+**Follows:** [Earlier search plan](search.md)
+```
 
 The check reads the header and the slices. These sections are the
 usual shape, in this order, and the [template](#template) has them all:
