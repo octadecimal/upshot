@@ -1,6 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
+import { PAGE } from "../page/index.ts";
+
 /** What counts as a phone. `styles.css` has the same words as its `phone` variant. */
 export const PHONE = "(max-width: 700px), (pointer: coarse) and (max-height: 520px)";
 
@@ -106,7 +108,7 @@ export function usePath(): Path | null {
 }
 
 function isPath(text: string): text is Path {
-  return Object.hasOwn(ALL_PARENTS, text);
+  return Object.hasOwn(PAGE.isReceiver ? RECEIVER_PARENTS : ALL_PARENTS, text);
 }
 
 export function useIsPhone(): boolean {

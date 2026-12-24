@@ -8,7 +8,7 @@ import { atlasPlans, CONFLICT_RULES, EARLIER_CONFLICT_RULES, GROVE_PLANS, HOOKS,
 import { demoProject, type DemoReader, fileOf } from "./project.ts";
 import { pairedDevices, phoneQuota, timelineQuota } from "./quota.ts";
 import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
-import { hubDemo } from "./hub.ts";
+import { harborDemo, hubDemo } from "./hub.ts";
 import { restorationDemo } from "./restoration.ts";
 
 import { type CheckView, summarizeChecks } from "../shared/checks.ts";
@@ -116,17 +116,23 @@ function phoneDemo(quiet: boolean, reader: DemoReader, combined = false): Demo {
     projectOf: (plan) => documents.find((document) => document.plan === plan)?.projectId ?? "",
     conflictRules: { document: { ...earlierSync, projectId: atlas.section.id, source: { kind: "default" } }, text: seen },
   });
-  return demoOf(now, projects.map(({ section }) => combined && section.name === "Atlas" ? machinesDemo(section, now) : section), documents, [
-    { name: "quota", data: phoneQuota(now) }, { name: "inbox", data: inbox }, { name: "devices", data: pairedDevices(now) },
+  const harbor = combined ? harborDemo(reader, now) : null;
+  const allProjects = harbor ? [...projects.map(({ section }) => section), harbor.project] : projects.map(({ section }) => section);
+  const allDocuments = harbor ? [...documents, ...harbor.documents] : documents;
+  const extraHubs: SectionContent[] = harbor ? [{ name: `hub:${harbor.project.id}`, data: harbor.hub }] : [];
+  return demoOf(now, allProjects.map((section) => combined && section.name === "Atlas" ? machinesDemo(section, now) : section), allDocuments, [
+    { name: "quota", data: phoneQuota(now) }, { name: "inbox", data: inbox }, { name: "devices", data: pairedDevices(now) }, ...extraHubs,
   ]);
 }
 
 function demoOf(now: number, projects: readonly ProjectSection[], documents: PlanDocument[], others: readonly SectionContent[]): Demo {
-  const hubs: SectionContent[] = projects.map((project, index): SectionContent => {
+  const providedHubs = new Set(others.filter(({ name }) => name.startsWith("hub:")).map(({ name }) => name));
+  const hubs: SectionContent[] = projects.flatMap((project, index): SectionContent[] => {
+    if (providedHubs.has(`hub:${project.id}`)) return [];
     if (project.state === "unavailable") {
-      return { name: `hub:${project.id}`, data: { id: project.id, name: project.name, status: "unavailable", reason: "invalid-data" } };
+      return [{ name: `hub:${project.id}`, data: { id: project.id, name: project.name, status: "unavailable", reason: "invalid-data" } }];
     }
-    return {
+    return [{
       name: `hub:${project.id}`,
       data: {
         id: project.id,
@@ -144,7 +150,7 @@ function demoOf(now: number, projects: readonly ProjectSection[], documents: Pla
         slices: project.slices,
         problems: project.problems,
       },
-    };
+    }];
   });
   return {
     now, documents, stale: [],

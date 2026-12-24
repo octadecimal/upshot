@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { SavedData } from "../../client/data/saved.ts";
-import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, orderHubPlans } from "../../client/hub/model.ts";
+import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, orderHubPlans, unavailableHubMessage } from "../../client/hub/model.ts";
 import { DEMO_SCENARIOS } from "../../demo/index.ts";
 import { openDemoCore } from "../../server/data/index.ts";
 import type { AvailableHub, HubPlan } from "../../shared/hub.ts";
@@ -174,4 +174,14 @@ test("the hub demo scenario includes an invented project covering all Slice 2 fi
   } finally {
     await core.close();
   }
+});
+
+test("unavailableHubMessage uses truthful wording for no-default-branch and unreadable", () => {
+  const noDefault = unavailableHubMessage("no-default-branch");
+  assert.match(noDefault, /local-only/i);
+  assert.match(noDefault, /origin\/HEAD/);
+  assert.ok(!noDefault.startsWith("This repository has a remote"));
+  const unreadable = unavailableHubMessage("unreadable");
+  assert.match(unreadable, /planning index|commit/i);
+  assert.ok(!unreadable.startsWith("The default branch commit could not be read"));
 });

@@ -1,14 +1,14 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 
-import type { AvailableHub, HubHistoryStatus, HubPlan, HubUnavailableReason } from "../../shared/hub.ts";
+import type { AvailableHub, HubHistoryStatus, HubPlan } from "../../shared/hub.ts";
 import type { PlanVersion } from "../../shared/plan.ts";
-import { useConnection, useGeneral, useHub, useIsConnected, useNow, useOverview, useProject } from "../data/index.ts";
+import { type Connection, useConnection, useGeneral, useHub, useNow, useOverview, useProject } from "../data/index.ts";
 import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
-import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, orderHubPlans } from "./model.ts";
+import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, orderHubPlans, unavailableHubMessage } from "./model.ts";
 
 /** Read-only Hub timeline for a single registered project on the PC. */
 export function HubScreen() {
@@ -18,10 +18,10 @@ export function HubScreen() {
   const projectSection = useProject(projectId);
   const hubSection = useHub(projectId);
   const connection = useConnection();
-  const isConnected = useIsConnected();
   const now = useNow();
   useGeneral();
   const timeZone = shownZone();
+  const trouble = isConnectionTrouble(connection);
 
   const listedName = overview?.data.projects.find(({ id }) => id === projectId)?.name ?? null;
   const placeName = hubSection?.data.name ?? projectSection?.data.name ?? listedName;
@@ -71,6 +71,15 @@ export function HubScreen() {
   }
 
   if (hubSection === null) {
+    if (trouble) {
+      return (
+        <Screen place={placeName} title="Hub">
+          <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-4 py-2">
+            <ConnectionNotice connection={connection} hasSnapshot={false} />
+          </div>
+        </Screen>
+      );
+    }
     return (
       <Screen place={placeName} title="Hub">
         <Loading>Loading this project</Loading>
@@ -85,9 +94,9 @@ export function HubScreen() {
           <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <h2 className="text-2xl font-semibold tracking-tight text-ink">{hubSection.data.name}</h2>
           </header>
-          {!isConnected && connection !== "demo" ? <ConnectionLostNotice /> : null}
+          {trouble ? <ConnectionNotice connection={connection} hasSnapshot /> : null}
           <EmptyState icon="warning" title="Plans unavailable">
-            {unavailableMessage(hubSection.data.reason)}
+            {unavailableHubMessage(hubSection.data.reason)}
           </EmptyState>
         </div>
       </Screen>
@@ -101,8 +110,8 @@ export function HubScreen() {
   return (
     <Screen place={hubSection.data.name} title="Hub">
       <HubTimeline
+        connection={connection}
         hub={hubSection.data}
-        isConnected={isConnected || connection === "demo"}
         now={now}
         selectedPlan={selectedPlan}
         stale={hubSection.stale}
@@ -116,14 +125,15 @@ export function HubScreen() {
 interface HubTimelineProps {
   hub: AvailableHub;
   stale: { since: string; reason: "timeout" | "crash" | "error" } | null;
-  isConnected: boolean;
+  connection: Connection;
   now: number;
   timeZone: string | undefined;
   selectedPlan: string | null;
   worktreeVersions: readonly PlanVersion[];
 }
 
-function HubTimeline({ hub, stale, isConnected, now, timeZone, selectedPlan, worktreeVersions }: HubTimelineProps) {
+function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, worktreeVersions }: HubTimelineProps) {
+  const trouble = isConnectionTrouble(connection);
   const { dated, undated } = orderHubPlans(hub.plans);
   const dayGroups = groupHubPlansByDay(dated, timeZone, now);
   const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
@@ -146,10 +156,10 @@ function HubTimeline({ hub, stale, isConnected, now, timeZone, selectedPlan, wor
         </p>
       </header>
 
-      {!isConnected ? <ConnectionLostNotice /> : null}
+      {trouble ? <ConnectionNotice connection={connection} hasSnapshot /> : null}
       {stale === null ? null : (
         <Notice icon="warning" level={2} title="Showing an earlier read">
-          The latest Hub snapshot could not be read ({stale.reason}), so this view is from {clockTime(Date.parse(stale.since), now)}.
+          The latest Hub snapshot could not be read ({staleReason(stale.reason)}), so this view is from {clockTime(Date.parse(stale.since), now)}.
         </Notice>
       )}
       {hub.history === "available" ? null : (
@@ -242,10 +252,13 @@ function PlanRow({ projectId, plan, counts, selected, worktrees }: PlanRowProps)
       </span>
 
       <div className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2">
-        <span className="sr-only">Plan:</span>
+        <span className="inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium text-sky">
+          Plan
+        </span>
         <Link
           aria-current={selected ? "true" : undefined}
           className={`min-w-0 text-sm underline-offset-2 hover:underline ${isReplaced ? "font-normal text-sub" : "font-medium text-ink"}`}
+          state={{ defaultOnly: true }}
           to={linkTo("/plan", { project: projectId, plan: plan.name })}
         >
           {plan.title}
@@ -298,24 +311,32 @@ function stateTone(state: HubPlan["state"]): string {
   }
 }
 
-function ConnectionLostNotice() {
+function isConnectionTrouble(connection: Connection): boolean {
+  return connection === "unreachable" || connection === "updated";
+}
+
+function ConnectionNotice({ connection, hasSnapshot }: { connection: Connection; hasSnapshot: boolean }) {
+  if (connection === "updated") {
+    return (
+      <Notice icon="retry" level={2} title="Upshot was updated">
+        Reload this page to open the Hub on the current version.
+      </Notice>
+    );
+  }
   return (
-    <Notice icon="warning" level={2} title="Connection lost">
-      Showing the last Hub snapshot received by this page while reconnecting.
+    <Notice icon="offline" level={2} title={hasSnapshot ? "Can't reach Upshot" : "Can't reach the PC"}>
+      {hasSnapshot
+        ? "Showing the last Hub snapshot received by this session while reconnecting."
+        : "The Hub cannot load while the server is unreachable. It will load automatically when the connection returns."}
     </Notice>
   );
 }
 
-function unavailableMessage(reason: HubUnavailableReason): string {
+function staleReason(reason: "timeout" | "crash" | "error"): string {
   switch (reason) {
-    case "no-default-branch":
-      return "This repository has a remote, but no verified default branch was found as last fetched.";
-    case "unreadable":
-      return "The default branch commit could not be read as last fetched.";
-    case "invalid-data":
-      return "The Hub snapshot could not be read.";
-    case "no-answer":
-      return "The worker did not answer in time.";
+    case "timeout": return "timed out";
+    case "crash": return "reader exited";
+    case "error": return "read failed";
   }
 }
 

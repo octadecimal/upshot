@@ -1,4 +1,4 @@
-import type { HubPlan } from "../../shared/hub.ts";
+import type { HubPlan, HubUnavailableReason } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
 
 const OPEN_STATES = new Set<Slice["state"]>(["proposed", "authorized", "in progress"]);
@@ -115,4 +115,18 @@ export function groupHubPlansByDay(dated: readonly HubPlan[], timeZone: string |
     group.plans.push(plan);
   }
   return groups;
+}
+
+/** Truthful explanation for why a project's Hub snapshot is unavailable. */
+export function unavailableHubMessage(reason: HubUnavailableReason): string {
+  switch (reason) {
+    case "no-default-branch":
+      return "No verified default branch was found as last fetched (repositories with remotes require a verified origin/HEAD; local-only repositories require main or master).";
+    case "unreadable":
+      return "Plans could not be read from the verified default-branch commit (for example, the commit or planning index could not be read).";
+    case "invalid-data":
+      return "The Hub snapshot could not be read.";
+    case "no-answer":
+      return "The worker did not answer in time.";
+  }
 }

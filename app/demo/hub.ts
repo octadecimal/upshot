@@ -105,11 +105,15 @@ const PLANS = [
   LONG_PLAN,
   FINISHED_PLAN,
   REPLACED_PLAN,
-  UNDATED_PLAN,
   EMPTY_PLAN,
   UNREADABLE_PLAN,
   CONTRADICTORY_PLAN,
 ] as const;
+
+const WORKTREE_ONLY_PLAN: DemoPlan = {
+  ...UNDATED_PLAN,
+  body: "## Goal\n\nWorktree-only draft of early architecture notes.",
+};
 
 function extraSlice(plan: string, id: string, title: string, state: Slice["state"]): Slice {
   return {
@@ -134,17 +138,25 @@ function extraSlice(plan: string, id: string, title: string, state: Slice["state
   };
 }
 
-/** Builds an invented project exercising all Slice 2 Hub plan cases. */
-export function hubDemo(reader: DemoReader): Demo {
+/** Builds the invented Harbor project and its Hub section for demo scenarios. */
+export function harborDemo(reader: DemoReader, now = HUB_NOW): {
+  now: number;
+  project: ReturnType<typeof demoProject>["section"];
+  hub: AvailableHub;
+  documents: ReturnType<typeof demoProject>["documents"];
+} {
   const { section, documents } = demoProject({
     number: 0xa4,
     name: "Harbor",
-    now: HUB_NOW,
+    now,
     plans: PLANS,
-    worktreePlans: [{ plan: WORKTREE_LONG_PLAN, branch: "hub-modular-draft" }],
+    worktreePlans: [
+      { plan: WORKTREE_LONG_PLAN, branch: "hub-modular-draft" },
+      { plan: WORKTREE_ONLY_PLAN, branch: "early-notes-draft" },
+    ],
   }, reader);
 
-  const at = (daysAgo: number) => new Date(HUB_NOW - daysAgo * DAY).toISOString();
+  const at = (daysAgo: number) => new Date(now - daysAgo * DAY).toISOString();
   const firstSeen: Record<string, string | null> = {
     "platform-migration.md": at(1),
     "empty-backlog.md": at(2),
@@ -163,17 +175,30 @@ export function hubDemo(reader: DemoReader): Demo {
     "broken-slice.md": 1,
   };
 
-  const hubPlans: HubPlan[] = section.plans.map((plan) => ({
-    ...plan,
-    state: stateOverride[plan.name] ?? plan.state,
-    firstSeenAt: firstSeen[plan.name] ?? null,
-    unreadableSlices: unreadableOverride[plan.name] ?? 0,
-  }));
+  const hubPlans: HubPlan[] = [
+    ...section.plans.map((plan) => ({
+      ...plan,
+      state: stateOverride[plan.name] ?? plan.state,
+      firstSeenAt: firstSeen[plan.name] ?? null,
+      unreadableSlices: unreadableOverride[plan.name] ?? 0,
+    })),
+    {
+      name: "early-notes.md",
+      title: UNDATED_PLAN.title,
+      state: "active",
+      startedAt: null,
+      completedAt: null,
+      firstSeenAt: null,
+      unreadableSlices: 0,
+    },
+  ];
 
   const hubSlices: Slice[] = [
     ...section.slices,
     extraSlice("legacy-sync.md", "4", "Old delta protocol", "superseded"),
     extraSlice("legacy-sync.md", "5", "Legacy socket fallback", "not kept"),
+    extraSlice("early-notes.md", "1", "Initial sketch", "merged"),
+    extraSlice("early-notes.md", "2", "Follow-up notes", "proposed"),
   ];
 
   const hub: AvailableHub = {
@@ -189,14 +214,20 @@ export function hubDemo(reader: DemoReader): Demo {
     problems: [],
   };
 
+  return { now, project: section, hub, documents };
+}
+
+/** Builds an invented project exercising all Slice 2 Hub plan cases. */
+export function hubDemo(reader: DemoReader): Demo {
+  const { now, project, hub, documents } = harborDemo(reader);
   const sections: SectionContent[] = [
-    { name: `project:${section.id}`, data: section },
-    { name: `hub:${section.id}`, data: hub },
-    { name: "overview", data: overviewOf([section]) },
+    { name: `project:${project.id}`, data: project },
+    { name: `hub:${project.id}`, data: hub },
+    { name: "overview", data: overviewOf([project]) },
     { name: "quota", data: { coverage: "unavailable", pools: [] } },
     { name: "inbox", data: { questions: [], replies: [], readPlans: [] } },
     { name: "devices", data: { devices: [] } },
   ];
 
-  return { now: HUB_NOW, documents, stale: [], sections };
+  return { now, documents, stale: [], sections };
 }
