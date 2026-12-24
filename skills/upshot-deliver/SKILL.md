@@ -18,7 +18,9 @@ mode and authorization boundary; return material scope changes to the user.
 This skill authorizes bounded delegation with model selection; read
 [model routing](../../references/model-routing.md) before any repair edit, and
 choose each repair worker as [route one assignment](../../references/model-routing.md#route-one-assignment)
-describes.
+describes. A slice owner that a build launched at a worker tier repairs its own
+slice and reads no routing page to do it, as
+[upshot-start](../upshot-start/SKILL.md) says.
 
 The coordinator is the only integration owner. Follow project instructions for
 worktrees, commits, verification, merge method, and runtime safety. Derive repository
@@ -156,15 +158,15 @@ and any "Changes for members" callout next. Push at task boundaries after the re
 checks. The [slice delivery section](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
 gives the description's order and the push rule.
 
-For a slice, [publish its pull request association](../../references/routed-assignments.md#publish-slice-pull-requests)
+For a slice, [publish its pull request association](../../docs/work-dashboard.md#publish-slice-pull-requests)
 on open, change or resume, and withdraw it on closure or loss of evidence.
 Reuse the build's run UUID for all its updates.
 
 ## 3. Own the CI loop
 
 **With plans.** For a build-launched slice, complete the
-[ready gate](../../references/ci-completion.md#the-ready-gate) and follow the
-[slice prompt's handoff](../upshot-build/references/slice-prompt.md#parts-in-order).
+[ready gate](../../references/ci-completion.md#the-ready-gate) and give the
+handoff your launch prompt asks for.
 Report the cleared head at readiness, then observe its CI or resume on the
 coordinator's CI failure notification when your host cannot receive PR events.
 

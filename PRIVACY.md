@@ -1,8 +1,12 @@
 # Privacy policy
 
-Last changed: December 24, 2026 (UTC), to document the header statements,
-replacement statements, plan areas and lineage, plan registry checks and the
-recent activity in the PC-only Hub section, and its color choice. The December 23 update covered that
+Last changed: December 24, 2026 (UTC). This release's work added slice states
+read from Git history and pushed branches, the build planning and prompt commands
+and the local record files they read, remembered review answers, the `route`
+command and stored routing rules, and the path check that reads three Git
+settings. The same date documented the header statements, replacement statements,
+plan areas and lineage, plan registry checks, recent activity and color choice of
+the PC-only Hub section. The December 23 update covered that
 section's plan snapshot and bounded first-parent path-history date read, slice merges and draft
 conversions, the offline baseline measurement command and the fixed endpoint
 for GitHub check reads. The December 22 update covered Companion catch-up, optional
@@ -414,7 +418,8 @@ selected provider. See
 - **Stored routing preferences.** A coordinator that routes work reads the
   member's personal preferences file and the repository's optional project
   file. A local helper validates them and merges them with the session's
-  instructions in memory for the selector. It reads only those two files,
+  instructions in memory for the selector, their rules, quota floors, quota
+  pace setting and credit deadlines included. It reads only those two files,
   writes nothing, and sends nothing. The agent writes the personal file only
   when you ask it to record a preference.
 - **Ordinary delegation routing.** TDD, Tasks, Parallel, Debug and Deliver
@@ -1113,14 +1118,24 @@ Upshot writes these, and the developer never receives them:
   no prompt text, code, credentials or account identifiers.
 
 - `~/.upshot-routing/preferences.json`, when you ask for one, holds your
-  routing preferences: a strategy, preferred and allowed models, providers,
-  hosts, harnesses, host instances or subscription aliases, and metered-usage
-  and cost limits. It stays outside every repository, and no run record or
-  portable handoff copies it.
+  routing preferences: a strategy, a pin, preferred and allowed models,
+  providers, hosts, harnesses, host instances or subscription aliases,
+  metered-usage and cost limits, and a temporary `override` of those
+  choices with its `expiresAt`. It can also hold:
+  - `rules`: for each, a `role`, its `prefer` order of route filters, the
+    `reason` in your own words and an optional `expiresAt`.
+  - `quotaFloors`: a `poolId`, a `minRemainingPercent` and the `roles` the
+    floor reserves it for.
+  - `quotaPace`: true or false.
+  - `creditDeadlines`: a `poolId` and its `expiresAt`.
+  Times are stored as ISO 8601 text with a zone. It stays outside every
+  repository, and no run record or portable handoff copies it.
 - `.upshot-routing.json` at a repository root, when the team adds one, holds
-  shared routing constraints (including shared hosts). It is committed like any
-  other project file, so the helper rejects account and host-instance
-  identifiers in it.
+  shared routing constraints (including shared hosts). It takes the same
+  fields, `rules` with their free-text `reason` included. It is committed like
+  any other project file, so the helper rejects account and host-instance
+  fields in its route filters. A `poolId` or `reason` is text the team
+  writes, and the helper does not inspect it for account details.
 
 - `.upshot/` in the working tree, which holds task briefs and review
   packages.
@@ -1265,7 +1280,7 @@ agent makes for you are your own work, in your own repository.
   `learning inspect` shows the choice and saved outcomes, `learning forget`
   removes a project's outcomes, and `learning reset` clears the entire
   learning history. A coordinator can correct a saved outcome for you. See
-  [routing learning](references/routing-learning.md).
+  [routing learning](references/routing-fields.md#learning-store).
 
 - Edit or delete your routing preferences file at any time, directly or
   in the dashboard's Settings. Without

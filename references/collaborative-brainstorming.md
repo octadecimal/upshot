@@ -26,7 +26,7 @@ answer and other contributors' answers out of the initial briefs.
 
 Route each brief as a separate bounded work assignment requiring `read-only`.
 Give each brief its own task ID and each attempt a unique ID in the ledger.
-Use the [assignment contract](routed-assignments.md) to preview options,
+Use the [assignment contract](model-routing.md#route-a-wave) to preview options,
 reserve authorized work, and reconcile the host results through
 `routeAssignments` and `reconcileAssignment`. Record the actual participant,
 route and child handle privately. If a launch is unresolved, reconcile its
@@ -68,6 +68,6 @@ Brainstorm contributions inform the design. Formal independent review uses
 its own approval, inputs, revision and reporting scope, with independence
 checked by model provider against the covered authors. Follow the
 [review procedure](cross-provider-review.md) and the assignment contract's
-[review scope](routed-assignments.md#review-scope) at that point. The
+[review scope](routing-fields.md#review-requests) at that point. The
 [delivery authority](ci-completion.md#delivery-authority) still governs
 implementation and delivery.

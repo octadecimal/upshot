@@ -309,7 +309,7 @@ function reconsideration(optimization: Optimization | null | undefined, entries:
   return { routeId: target.candidate.routeId, at, mode: canSchedule ? 'scheduler' : 'live-session' };
 }
 
-/** Select an authorized child route from normalized live evidence. See references/routing-selector.md. */
+/** Select an authorized child route from normalized live evidence. See references/routing-fields.md#selector-inputs. */
 export function selectAssignment({
   task, candidates, capacity, preferences = {}, limits = {}, optimization, learningHome,
 }: SelectionInput) {

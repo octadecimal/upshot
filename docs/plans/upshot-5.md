@@ -585,20 +585,25 @@ Rules:
 
 ### Slice 19: Reading budgets
 
-- **Status:** in progress
+- **Status:** merged in #418
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+A test now fails when what a role reads at the start, or a skill's body,
+passes its limit. A fresh build's files are held to the size limits of
+tracked files.
 
-**Outcome** What each role must read cannot grow unnoticed.
+Rules:
 
-- A list of what each role reads at the start. A package test fails when a role's total
-  passes its limit, which begins at today's size.
-- A limit of 24,000 bytes for each skill's body, with Windows line endings, because one host
-  drops the rest silently. The build skill is the one exception until Slice 20.
-- A slice owner that delegates nothing stops reading the routing pages.
-
-**Verify** Tests fail one byte over each limit and give the same result on both systems.
+- "At the start" is every page that each session of a role is told to read,
+  at any step, with the sections a slice owner's launch prompt names. A page
+  read only in a particular case does not count.
+- `tests/reading_budgets.py` holds the one list and its limits. A limit only
+  comes down, and raising one needs the owner's review.
+- A skill's body is at most 24,000 bytes with CRLF line endings. The build
+  skill's own limit of 39,814 lasts until Slice 20.
+- A slice owner that delegates nothing reads no routing page.
+- `tests/size_budgets.json` holds the file size limits for both the package
+  test and the app's check of a fresh build.
 
 ### Slice 20: A shorter Build skill
 
@@ -719,19 +724,26 @@ Rules:
 
 ### Slice 26: Fewer routing pages
 
-- **Status:** in progress
+- **Status:** merged in #418
 - **Depends on:** Slice 19 and Slice 25
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+One page says how to route and one holds the stored fields, in place of the
+eight routing pages.
 
-**Outcome** An agent reads one short page to route work, and the rest only when needed.
+Rules:
 
-- One page on how to route and one reference for stored fields replace the eight. They leave
-  out what Slice 25's command answers and what a test enforces. Slice 19's limits come down.
-
-**Verify** Every old rule is kept, moved into a tested command, or listed as removed with
-its reason. The routing scenarios give the same decisions.
+- `references/model-routing.md` holds how to route: roles, implementation and
+  planning ownership, discovery, one assignment or a wave, review requests,
+  capacity and cost, credit consent, the learning question and escalation.
+- `references/routing-fields.md` holds the stored fields and records:
+  evidence, selector inputs, decisions, capacity records, preferences,
+  curated profiles, requests, the learning store, observations and
+  explaining a route.
+- Publishing slice pull requests is in `docs/work-dashboard.md`, because every
+  slice owner reads it and it is not routing.
+- A slice owner reads a routing page only to run a review step its prompt
+  names or a planner for a material replan.
 
 ### Slice 27: Remember the review answer
 

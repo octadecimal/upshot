@@ -1,17 +1,17 @@
-/** Provider ID rules for recognizing a model family. See references/routing-profiles.md. */
+/** Provider ID rules for recognizing a model family. See references/routing-fields.md#curated-profiles. */
 export const MODEL_PROVIDERS = Object.freeze({
   anthropic: Object.freeze({ prefix: 'claude', bareAlias: true }),
   openai: Object.freeze({ prefix: 'gpt' }),
   google: Object.freeze({ prefix: 'gemini' }),
 });
 
-/** Role-mapping keys a profile can be attached for. See references/routing-profiles.md. */
+/** Role-mapping keys a profile can be attached for. See references/routing-fields.md#curated-profiles. */
 export const PROFILE_KEYS = Object.freeze(['planner', 'planner.deep', 'worker.narrow', 'worker.routine', 'worker.difficult']);
 
 const row = (host: string, modelProvider: string, family: string, key: string, quality: number, isDefault: boolean) =>
   Object.freeze({ host, modelProvider, family, key, quality, default: isDefault });
 
-/** The curated profile table, one row per host provider role-mapping entry. See references/routing-profiles.md. */
+/** The curated profile table, one row per host provider role-mapping entry. See references/routing-fields.md#curated-profiles. */
 export const PROFILES = Object.freeze([
   row('claude-code', 'anthropic', 'opus', 'planner', 2, true),
   row('claude-code', 'anthropic', 'fable', 'planner.deep', 2, true),
@@ -34,7 +34,7 @@ export const PROFILES = Object.freeze([
   row('antigravity', 'google', 'neon', 'worker.difficult', 2, true),
 ]);
 
-/** Find the provider and family in a live model ID, or null. See references/routing-profiles.md. */
+/** Find the provider and family in a live model ID, or null. See references/routing-fields.md#curated-profiles. */
 export function modelFamily(modelId: unknown) {
   if (typeof modelId !== 'string') return null;
   const id = modelId.toLowerCase();
@@ -51,7 +51,7 @@ export function modelFamily(modelId: unknown) {
   return null;
 }
 
-/** Return the `{ quality, default }` profile for a model ID, key, and host, or null. See references/routing-profiles.md. */
+/** Return the `{ quality, default }` profile for a model ID, key, and host, or null. See references/routing-fields.md#curated-profiles. */
 export function profileFor(modelId: unknown, key: unknown, host?: unknown) {
   if (typeof key !== 'string' || !PROFILE_KEYS.includes(key)) throw new TypeError(`unknown profile key: ${String(key)}`);
   if (typeof host !== 'string' || !host) return null;
@@ -62,7 +62,7 @@ export function profileFor(modelId: unknown, key: unknown, host?: unknown) {
   return match ? { quality: match.quality, default: match.default } : null;
 }
 
-/** Copy a candidate with the curated profile for its model ID, key, and host, or none. See references/routing-profiles.md. */
+/** Copy a candidate with the curated profile for its model ID, key, and host, or none. See references/routing-fields.md#curated-profiles. */
 type CuratedProfile = NonNullable<ReturnType<typeof profileFor>>;
 
 export function attachProfile<T extends { modelId?: unknown; host?: unknown; profile?: unknown }>(

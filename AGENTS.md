@@ -157,7 +157,7 @@ The other rules on this page stay true until the slice that changes them merges:
   On Windows the app may run the system folder's
   `taskkill.exe /PID <pid> /T /F` to end a reader's process tree. Slices 15 and 16
   add the login entry and Tailscale.
-- Every tracked file is under 256 KiB, apart from the list in the package test.
+- Every tracked file is under 256 KiB, apart from the list in `tests/size_budgets.json`, which the package test reads.
   The same test caps `dist/` at 40 files. Only the user's review raises a limit.
 - Every built module sits directly in `dist/`, and nobody edits built files by
   hand. Only Slices 1, 7, 17, 19 and 20 and releases commit a build. A release

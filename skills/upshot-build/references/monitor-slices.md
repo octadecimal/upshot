@@ -7,8 +7,8 @@ host cannot receive PR events, the coordinator watches the ready PR and
 resumes that owner for failures. Use host notifications or one bounded
 check watch. Never poll with periodic thread reads or repeated short waits.
 
-Apply host events to [the assignment attempt](../../../references/routed-assignments.md#track-the-attempt)
-and [publish verified updates](../../../references/routed-assignments.md#publish-dashboard-observations)
+Apply host events to [the assignment attempt](../../../references/model-routing.md#track-the-attempt)
+and [publish verified updates](../../../references/routing-fields.md#publish-dashboard-observations)
 for registered projects through the active installed plugin's `tools/upshot.mjs`
 (never the repository's pinned `plans` command). A terminal child outcome
 releases its reservation. Publish heartbeats (`--state started`) only on

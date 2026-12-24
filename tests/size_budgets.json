@@ -1,0 +1,19 @@
+{
+  "limit": 262144,
+  "own_limits": {
+    "dist/machines.mjs": 276480
+  },
+  "large_files": [
+    "tests/baseline-line-hashes.txt",
+    "dist/client/react-dom.js",
+    "app/package-lock.json",
+    "dist/client/app.js"
+  ],
+  "image_suffixes": [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp"
+  ]
+}

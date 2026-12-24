@@ -254,7 +254,7 @@ The coordinator retains sole Git ownership (the planner never stages, commits,
 pushes, or opens a pull request). Degrade to inline drafting only when subagent
 dispatch is absent from the live tool schema, disclosing the missing
 capability. When publishing for a registered project under
-[dashboard observations](../../references/routed-assignments.md#publish-dashboard-observations),
+[dashboard observations](../../references/routing-fields.md#publish-dashboard-observations),
 publish frontier planner authoring (or inline drafting) with `--kind plan` via
 the active plugin's single-line `dashboard publish` (`--state started` on
 dispatch/start with single-quoted `--title` to avoid shell expansion of

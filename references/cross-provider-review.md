@@ -8,7 +8,7 @@ describes. A slice with a [risk](../skills/upshot-build/references/review-during
 has a second reviewer and waits for the owner when a required review did not
 run. Other slices proceed independently.
 
-Use the [assignment selector](routed-assignments.md#review-scope) to produce
+Use the [assignment selector](routing-fields.md#review-requests) to produce
 an ordered eligible set from all live dispatch routes. Provider guides supply
 curated profiles and supported tool settings in their "Other provider" tables.
 Check the model provider of
@@ -167,7 +167,7 @@ Persist the confirmed preferred-model rejection, notice state, applicable
 constraints, and each review and attempt in the run record. A build run
 includes later added picks. On resume reconcile that record with live task
 state before dispatching; do not forget a rejection or repeat a notice.
-Apply the [dashboard publication procedure](routed-assignments.md#publish-dashboard-observations)
+Apply the [dashboard publication procedure](routing-fields.md#publish-dashboard-observations)
 at these transitions and on verified wait checks. Use the separate attempt IDs
 for the rejected route and its replacement.
 Remember a confirmed preferred-model rejection for the rest of this approved

@@ -52,12 +52,12 @@ function absolute(path: unknown, name: string) {
   return path;
 }
 
-/** Where the member's personal routing preferences live. See references/routing-preferences.md. */
+/** Where the member's personal routing preferences live. See references/routing-fields.md#stored-preferences. */
 export function personalPreferencesPath(home = homedir()) {
   return join(absolute(home, 'home folder'), '.upshot-routing', 'preferences.json');
 }
 
-/** Where a repository's committed routing preferences live. See references/routing-preferences.md. */
+/** Where a repository's committed routing preferences live. See references/routing-fields.md#stored-preferences. */
 export function projectPreferencesPath(projectRoot: unknown) {
   return join(absolute(projectRoot, 'project root'), PROJECT_PREFERENCES_FILE);
 }
@@ -190,7 +190,7 @@ export function effectiveRoutePreference(preferences: ScopedPreferences, task: {
   return { prefer: preferences.prefer ?? [], source: 'preference' } as const;
 }
 
-/** Validate one parsed preferences file and normalize it. See references/routing-preferences.md. */
+/** Validate one parsed preferences file and normalize it. See references/routing-fields.md#stored-preferences. */
 export function parseRoutingPreferences(raw: unknown, scope: unknown) {
   if (scope !== 'personal' && scope !== 'project') throw new TypeError('Expected a personal or project scope');
   const check = checker(scope);
@@ -222,7 +222,7 @@ function readScope(path: string, scope: Scope) {
   return parseRoutingPreferences(value, scope);
 }
 
-/** Read the stored preference files without writing anything. See references/routing-preferences.md. */
+/** Read the stored preference files without writing anything. See references/routing-fields.md#stored-preferences. */
 export function readRoutingPreferences({ home = homedir(), projectRoot }: ReadOptions = {}) {
   return {
     personal: readScope(personalPreferencesPath(home), 'personal'),
@@ -312,7 +312,7 @@ function mergeMaxCost(stored: StoredLayers, session: Session, loosen: boolean, n
   return { maxCost: { amount: lowest.amount, currency: lowest.currency } };
 }
 
-/** Combine stored and session preferences into selector input. See references/routing-preferences.md. */
+/** Combine stored and session preferences into selector input. See references/routing-fields.md#stored-preferences. */
 export function mergeRoutingPreferences({ personal = null, project = null, session = {}, now }: { personal?: StoredPreferences | null; project?: StoredPreferences | null; session?: Session | undefined; now?: number | undefined }) {
   if (now === undefined || !Number.isFinite(now)) throw new RangeError('Merging preferences requires a clock');
   checkSession(session);
@@ -361,7 +361,7 @@ export function mergeRoutingPreferences({ personal = null, project = null, sessi
   return { preferences, limits, notes };
 }
 
-/** Read the stored files and merge them with the session's instructions. See references/routing-preferences.md. */
+/** Read the stored files and merge them with the session's instructions. See references/routing-fields.md#stored-preferences. */
 export function loadRoutingPreferences({ home, projectRoot, session, now }: ReadOptions & { session?: Session | undefined; now?: number | undefined } = {}) {
   const stored = readRoutingPreferences({ ...(home === undefined ? {} : { home }), projectRoot });
   return mergeRoutingPreferences({ ...stored, session, now });

@@ -167,7 +167,7 @@ function readLimit(limit: Limit, { now, maxAgeMs, observations, reservations, us
   };
 }
 
-/** Read each applicable quota window once. See references/routing-capacity.md. */
+/** Read each applicable quota window once. See references/routing-fields.md#capacity-records. */
 export function interpretCapacity({ poolIds, ...inputs }: CapacityInput & { poolIds: readonly string[] }) {
   const context = createCapacityContext(inputs);
   const limits = [...context.resolveLimits(poolIds).values()].map(context.readLimit);

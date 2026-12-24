@@ -217,7 +217,7 @@ when a pool's balance is unknown.
 ## Publish assignment observations
 
 Build, Plan, and Review coordinators publish verified updates from the
-[assignment lifecycle](../references/routed-assignments.md#publish-dashboard-observations)
+[assignment lifecycle](../references/routing-fields.md#publish-dashboard-observations)
 across external routed launches, inline coordinator slice passes, frontier
 planner authoring (`--kind plan`), and build- or plan-scoped cross-provider
 reviews (`--kind review`) under each coordinator's single `runId`, keeping PR
@@ -231,7 +231,7 @@ node <plugin-root>/tools/upshot.mjs dashboard publish --run RUN_UUID --slice PLA
 node <plugin-root>/tools/upshot.mjs dashboard publish FILE [--worktree PATH]
 ```
 
-A [coordinator report](../references/routed-assignments.md#publish-dashboard-observations)
+A [coordinator report](../references/routing-fields.md#publish-dashboard-observations)
 takes no assignment flags. A file can include `reports`, an array of
 `{ sliceRef, state, at }` transitions with the same report names and integer
 epoch milliseconds no later than publication. Use `assignments: []` for
@@ -266,7 +266,7 @@ coordinator never auto-attaches its own `process.cwd()` as `worktreeKey`.
 
 The optional dispatch fields are `planKey` (`--plan`), `executionEnvironment`
 (`--execution-environment`), and `t3AttemptId` (`--t3-attempt`) in both
-input forms. See the [coordinator contract](../references/routed-assignments.md#publish-dashboard-observations)
+input forms. See the [coordinator contract](../references/routing-fields.md#publish-dashboard-observations)
 for how to verify and retain them. A batch publication may omit them on an
 update. The existing attempt carries them forward. An implicit first kind
 means implementation. Review and planning publications set their kind on
@@ -376,6 +376,24 @@ activity hook sessions (`kind: "session"`, `source: "claude-hook"`,
   `sources.assignments` cannot upgrade to `"available"` (current evidence stays
   `"partial"`, while `"stale"` and `"unavailable"` remain unchanged) and
   `project.activeCount.coverage` stays `"incomplete"`.
+
+### Publish slice pull requests
+
+Build and Deliver use the same run UUID. When a slice PR opens, changes or
+resumes, verify its open state, base repository, number, branch and all leading
+slice references against the build assignment and the host, then publish once
+for the whole PR with the plugin on the source PC (quote the argument with `#`):
+
+```sh
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --slice <plan>/<id>,<plan>/<other> --pull-request 'OWNER/REPO#NUMBER'
+```
+
+Use one ref for one slice. Reconcile superseded bindings first. On closure,
+replacement, cancellation or conflict, repeat the last verified command with
+`--withdraw`. If identity or assignment is unknown, leave checks unknown, and
+never derive a number from titles, waits or milestones. Publication trouble is
+advisory: continue the
+[current revision check](../references/ci-completion.md#observe-the-current-revision).
 
 ## Opt-in Claude Code activity hook
 
@@ -1147,7 +1165,7 @@ assignment rows carry pool references without publishing capacity readings.
 
 - Each project record has its registered `id`, `observedAt` in epoch
   milliseconds, and the ordered `assignments` ledger and route `decisions`
-  from [Build and Review](../references/routed-assignments.md). Supply
+  from [Build and Review](../references/model-routing.md#route-a-wave). Supply
   `candidates` from the same routing run so harness evidence joins by route.
   Supply the latest verified ledger for the project. Include
   `assignmentsComplete: false` when the ledger covers only part of the
@@ -1164,7 +1182,7 @@ assignment rows carry pool references without publishing capacity readings.
   `prNumber`, and display-safe `label <= 120` chars without control chars),
   `decision` with `title`, `detail`, and `checklist`, and
   `githubRepo` as `OWNER/REPO` for plan and PR links.
-- Supply `capacity` as the [capacity helper's input evidence](../references/routing-capacity.md#evidence-and-reservations),
+- Supply `capacity` as the [capacity helper's input evidence](../references/routing-fields.md#capacity-records),
   including `maxAgeMs`, pool definitions, and balance observations. The
   snapshot uses its refresh clock, collects holds from active attempts, and
   resolves aliases and parent pools. Include extra reservations only if they

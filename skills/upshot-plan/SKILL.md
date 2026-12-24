@@ -139,7 +139,7 @@ registered repository, resolve once at planning start (`dashboard resolve`),
 skip quietly when unregistered or ambiguous, and publish frontier planner
 authoring (`--kind plan`) and opted-in cross-provider plan adversary reviews
 (`--kind review`) under the planning coordinator's `runId` using single-line
-[dashboard publish](../../references/routed-assignments.md#publish-dashboard-observations)—never
+[dashboard publish](../../references/routing-fields.md#publish-dashboard-observations)—never
 publishing prompts, credentials, private notes, or raw filesystem paths.
 
 Use the user's latest intent:

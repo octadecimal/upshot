@@ -104,12 +104,12 @@ Antigravity remain unprofiled for `planner`. Hydrogen and Neon have their worker
 tiers because a bounded worker run verified each, as the trial evidence below
 records. Hydrogen is the default for `worker.routine`. Neon is the alternative
 there and the only family for `worker.difficult`. The
-[curated profiles](../routing-profiles.md) give each entry its selector value.
+[curated profiles](../routing-fields.md#curated-profiles) give each entry its selector value.
 
 ## Select the assignment
 
 Translate the live catalog and permission evidence using the
-[selector contract](../routing-selector.md). Set `host: "antigravity"` on
+[selector contract](../routing-fields.md#selector-inputs). Set `host: "antigravity"` on
 native Antigravity CLI, ACP, or subagent routes and on T3 Code routes whose
 `orchestrator_capabilities` provider entry reports `driverKind: "antigravity"`,
 while keeping opaque `harness` and `providerInstance` values unchanged. A T3
@@ -146,7 +146,7 @@ usable evidence for this route.
 
 An Antigravity route's capacity and billing class come from one reading per
 routing run, collected and applied as
-[capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
+[capacity and cost evidence](../model-routing.md#capacity-and-cost-evidence)
 describes. The catalog reports neither.
 
 Without dashboard evidence for this route, the member can report the CLI reading.

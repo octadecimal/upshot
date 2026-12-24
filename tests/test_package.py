@@ -732,22 +732,20 @@ def root_package_problems(package: dict) -> list[str]:
 
 # How many tracked files the committed build may hold.
 FILE_BUDGET = {"dist/": 40}
-# Files that may pass 256 KiB, which holds a submission for a reviewer and does not block it.
+# The size limits of tracked files. The app's built-file test reads the same file, so neither keeps a copy.
+# Files that may pass 256 KiB, which holds a submission for a reviewer and does not block it:
 #   - Decision 43 of the 2.0 plan keeps the hash file in one piece. Git stores it as 300,365 bytes.
 #   - React DOM is one module, which no bundler can split, and minifying it would hide code from a scan.
 #   - The lockfile grows with the lint and browser test tools.
-LARGE_FILES = (
-    "tests/baseline-line-hashes.txt",
-    "dist/client/react-dom.js",
-    "app/package-lock.json",
-    # Approved for 4.3.0 and 4.3.1: keep the generated receiver UI bundle intact.
-    "dist/client/app.js",
-)
+#   - The generated receiver UI bundle stays intact, approved for 4.3.0 and 4.3.1.
 # Dylan approved up to 270 KiB for the generated machine and receiver bundle
 # on 2026-12-22 to ship the shared Dashboard and Timeline history together.
+SIZE_BUDGETS = json.loads((Path(__file__).parent / "size_budgets.json").read_text(encoding="utf-8"))
+FILE_LIMIT = SIZE_BUDGETS["limit"]
+LARGE_FILES = tuple(SIZE_BUDGETS["large_files"])
 MACHINES_BUNDLE = "dist/machines.mjs"
-MACHINES_BUNDLE_LIMIT = 270 * 1024
-IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+MACHINES_BUNDLE_LIMIT = SIZE_BUDGETS["own_limits"][MACHINES_BUNDLE]
+IMAGES = set(SIZE_BUDGETS["image_suffixes"])
 
 
 def budget_problems(names: list[str], sizes: dict[str, int]) -> list[str]:
@@ -759,7 +757,7 @@ def budget_problems(names: list[str], sizes: dict[str, int]) -> list[str]:
             problems.append(f"{folder or 'the repository'} holds {count} files, and the limit is {limit}")
     problems += [
         f"{name} is 256 KiB or more" for name, size in sorted(sizes.items())
-        if name != MACHINES_BUNDLE and size >= 256 * 1024
+        if name != MACHINES_BUNDLE and size >= FILE_LIMIT
         and PurePosixPath(name).suffix.lower() not in IMAGES and name not in LARGE_FILES
     ]
     if sizes.get(MACHINES_BUNDLE, 0) > MACHINES_BUNDLE_LIMIT:
