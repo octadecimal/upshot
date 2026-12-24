@@ -26,7 +26,7 @@ export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount
           className="inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink"
           to={address(isOn ? null : "open")}
         >
-          <b className="font-medium text-ink tabular-nums">{openCount}</b>
+          <b className="font-medium text-ink tabular-nums">{openCount}</b>{" "}
           {openCount === 1 ? "plan still open" : "plans still open"}
         </Link>
       </nav>

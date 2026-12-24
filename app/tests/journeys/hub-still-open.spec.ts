@@ -24,7 +24,7 @@ test("Still open narrows the Hub to plans with work left, held in the address @s
   await page.goto(`/hub?project=${harbor}`);
   const choice = page.getByRole("navigation", { name: "Narrow the Hub" }).getByRole("link");
   const rows = page.locator("[data-plan]");
-  const names = () => rows.evaluateAll((all) => all.map((row) => row.getAttribute("data-plan")));
+  const names = async () => Promise.all((await rows.all()).map((row) => row.getAttribute("data-plan")));
 
   // Off at first.
   await expect(choice).toHaveText("4 plans still open");
