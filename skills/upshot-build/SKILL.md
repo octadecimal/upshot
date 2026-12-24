@@ -15,8 +15,7 @@ itself, except in the
 
 **With plans only.** This skill applies only when the repository has
 `docs/plans.md`, the
-[planning index](../../references/plan-format.md#when-the-plan-workflow-applies).
-Check for the file first. Without it, no step below runs: say in one line
+planning index. Check for the file first. Without it, no step below runs: say in one line
 that the repository keeps no plans and that
 [upshot-plan](../upshot-plan/SKILL.md) can start them, and stop. Do not
 create the file, do not read other Markdown as plans even when it looks like
@@ -26,6 +25,8 @@ find no plans, or when `plans check` reports a problem in the index itself,
 say in one line what you found, show the file or the problem, ask whether it is
 the planning index, and stop. Build nothing from a file the tools do not read as
 a plan.
+[When the plan workflow applies](../../references/plan-format.md#when-the-plan-workflow-applies)
+says what follows the answer.
 
 **Check which thread this is.** Settle this before recording a pick, opening a
 status pull request or launching a slice. Judge from the session's first
@@ -53,32 +54,9 @@ holds new recording and launches. Slices already running continue.
 
 ## What to read
 
-**Every build** reads these, then the pages each step names. In prompts and
-messages, name Upshot files as
+**Every build** reads [what every build reads](references/reading.md) now, then
+the pages each step names. In prompts and messages, name Upshot files as
 [skills in a handoff](../../references/threads.md#skills-in-a-handoff) says.
-
-- [The plan format](../../references/plan-format.md): Slice states and Merge.
-- [CI completion](../../references/ci-completion.md): Delivery authority; Observe
-  the current revision with Which run counts; Completion evidence; and in slice
-  delivery, Before starting, Claim a slice through One Git owner, The ready gate,
-  and The summary of a merged slice through Merging a slice.
-- [Threads](../../references/threads.md): Titles,
-  [Skills in a handoff](../../references/threads.md#skills-in-a-handoff) and
-  Settling.
-- [Model routing](../../references/model-routing.md) (its planning ownership
-  and credits sections when their case arises), with Selector
-  inputs and Assignment requests in
-  [routing fields](../../references/routing-fields.md).
-- [The inbox](../../references/dashboard-inbox.md): Ask and close, and Record an
-  action request through Pick up at checkpoints.
-
-Read the rest of a page only when its case arises:
-[skipped checks](../../references/ci-completion.md#skipped-required-checks) when a
-required check is skipped;
-[delivery history](../../references/plan-format.md#delivery-history) when a
-revert or unconfirmed merge shows or a delivery needs `--merged`;
-[branch names](../../references/plan-format.md#branch-names) when a branch you
-find does not fit `<plan>-<id>`.
 
 **The repository's own rules come from its `AGENTS.md`**, read at run time: the
 pinned `plans` command, fast checks, slice tests, merge command, branch
@@ -95,20 +73,24 @@ recommended choice first and what each choice leads to. Reports, checklists and
 menus are not questions: send them as text first, then ask. The first slice pick
 is an exception: the [pick menu](references/pick-menu.md) says how to ask it.
 
-Title this session as [threads](../../references/threads.md#titles) says. Its
+Title this session as [threads](../../references/threads.md#titles) says, with
+the [host's thread tools](../../references/threads.md#host-thread-tools). Its
 status and Finish pull requests use the coordinator's branch: the one its
 launcher or host made for its worktree, otherwise `build-<plan>`, or
 `build-batch` when the pick spans plans. No name it creates or passes carries a
 prefix. Before setup in the coordinator's linked worktree, follow
 [worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
-If you talk directly with the member, run `upshot inbox ask` before asking in
-chat,
+If you talk directly with the member, use
+[the inbox](../../references/dashboard-inbox.md): run `upshot inbox ask` before
+asking in chat,
 [record the action](../../references/dashboard-inbox.md#record-an-action-request)
 when asking them to decide, test or approve a revision, run `upshot inbox take`
 when you continue, and reconcile
 [open chat decisions](../../references/dashboard-inbox.md#reconcile-chat-decisions)
-after an answer, on resume and before a handoff, cancellation or finish. Read
-the inbox pages above before your first question.
+after an answer, on resume and before a handoff, cancellation or finish.
+`upshot inbox ask` with no `--input` prints the command forms and input fields;
+read [command forms](../../references/dashboard-inbox.md#command-forms) when a
+command is refused.
 
 ## 1. Choose the slices
 

@@ -27,7 +27,8 @@ rerun on the same SHA keeps the existing handoff and review evidence.
 
 When the first PR needing the user's testing reaches its turn, take the
 consecutive `after testing` PRs that can follow it now in merge order. Each
-must be eligible under the current-head CI and review checks above. Respect
+must be eligible under the current-head CI and review checks of
+[the ready handoff](monitor-slices.md). Respect
 dependencies and holds. Treat a shared PR as one unit. Keep any PR whose
 merge was handed to its slice in its own test session. Never delay the
 first eligible PR to fill a group or test a later PR ahead of its turn.
@@ -51,7 +52,8 @@ check the remaining order and dependencies, rebuild the preview for the
 eligible remainder and obtain fresh testing and explicit approval before
 merging any of it. The excluded change could have hidden a defect.
 
-Before each merge, apply the recheck below and read the live head, checks
+Before each merge, apply
+[the merge recheck](monitor-slices.md#recheck-immediately-before-every-merge) and read the live head, checks
 and holds of every remaining PR in the approved group. Reconstruct the
 tested tree from the fresh base and the exact approved heads still to merge,
 in order. Verify that any merged prefix landed as expected and the result

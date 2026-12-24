@@ -48,7 +48,8 @@ parts are never left out:
 - **Who merges.** The coordinator, by default: the slice reports at readiness and
   owns CI repairs. Hand a merge to a slice only when the user asked, in their own
   words, for that slice to merge itself, no unmerged slice is ahead of it in the
-  merge order, and it runs as a thread that can read this one.
+  merge order, and it runs as a thread that can read this one. Then set
+  `handedMerge` and `thread` in the context.
 - **Who brings the work to the user.** The coordinator, in merge order, in
   `Build: <plan>`. The slice sends its preview and checklist to the coordinator
   and asks the user nothing about merging.
@@ -61,7 +62,8 @@ fetched default branch and set model and effort explicitly, as
 `<plan>-<id>` (exact, no prefix) if the host did not. Start at the routine worker
 tier; use the difficult tier only for the slice-specific reason that page
 requires. The owner does its own planning, edits and tests. For an interactive
-slice thread choose model and effort the same way and pass them, give it the
+slice thread ([host tools](../../../references/threads.md#host-thread-tools))
+choose model and effort the same way and pass them, give it the
 [title](../../../references/threads.md#titles), its own worktree from the fresh
 default branch, and the branch `<plan>-<id>` passed exactly, as
 [launching a thread](../../../references/threads.md#launching-a-thread) says. It

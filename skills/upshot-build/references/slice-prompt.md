@@ -55,21 +55,14 @@ installation.
    source or scope cannot be confirmed, the slice sends nothing to a reviewer and
    uses coordinator fallback, with
    [a fresh check before each send](../../../references/cross-provider-review.md#before-each-send).
-7. **Add by hand.** The shared plan label, and for a slice thread its exact
-   expected [title](../../../references/threads.md#titles). The handed-over
-   merge sentence below, only when it applies. That the owner uses `upshot-start`
-   throughout and `upshot-deliver` for delivery, is the worker for the slice, and
-   edits and tests it itself. That a slice thread answers the user when they
-   write to it and asks them nothing about merging. For an owner at a worker
-   tier, say that it delegates only a review the prompt names or a planner for a
-   material replan, and reads a routing page only to do that. 
-   Name the sections it reads:
-   - always, in `references/ci-completion.md`, `#delivery-authority`,
-     everything from `#observe-the-current-revision` through
-     `#completion-evidence`, and `#slice-delivery-in-a-repository-with-plans`;
-   - `#runnable-testing-preparation` when the slice has a preview;
-   - `#merging-through-a-merge-queue` when it was handed a merge there;
-   - the rest of that file only when its work reaches that case.
+7. **The slice's thread and merge.** Set `thread.title` for a slice thread, to
+   its exact expected [title](../../../references/threads.md#titles), and
+   `handedMerge`, the user's date and words, only as
+   [who merges](launch.md#the-prompt) allows. The command then prints who merges,
+   with the policy, and who talks to the user. Add the shared plan label by
+   hand, and `#runnable-testing-preparation` of `references/ci-completion.md`
+   when the slice has a preview, or `#merging-through-a-merge-queue` when it was
+   handed a merge there.
 
 For a slice with `Touches`, check that the prompt asks for `plans touches`, and
 for [CI repairs](monitor-cases.md#when-ready-ci-fails) that it keeps them with
@@ -78,33 +71,6 @@ merge policy, specification, mockup and verification, give the one assigned
 branch, PR scope and merge order, and use the recorded owner title with every
 reference. The owner delivers the whole group and reports one PR and head with
 evidence for each slice.
-
-## Who merges
-
-Use exactly one. The first is the default.
-
-```text
-The coordinator checks the diff and merges under this slice's policy.
-Use the ready handoff above and own any CI fixes.
-```
-
-```text
-The coordinator hands you the merge of this pull request. The user asked for
-this on <date>: "<their words>". Apply references/ci-completion.md#merging-a-slice
-and its live recheck before using the repository's merge command.
-<What its policy adds.> Then report the merge commit to the coordinator.
-```
-
-Hand the merge over only as [who merges](launch.md#the-prompt) allows. Both merge
-paths require passing checks on the current head. Fill in what the policy adds:
-
-- **`on green`:** "Its policy is `on green`. Recheck that policy before
-  you merge, and stop if it has changed."
-- **`after testing`:** "Its policy is `after testing`. Report at readiness. After CI passes,
-  the coordinator tests this PR with the user on its own and sends
-  you their answer with the head they approved. Read their words in the
-  coordinator's thread yourself, and merge only that head. A later push needs
-  a new approval."
 
 ## After the launch
 

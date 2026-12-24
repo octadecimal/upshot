@@ -387,3 +387,47 @@ void test("reports one dependency edge per pair", (t) => {
   const { mergeOrder } = orderRows.parse(JSON.parse(result.stdout));
   assert.deepEqual(mergeOrder, [{ before: "main/1", after: "main/2", reason: "dependency" }]);
 });
+
+void test("counts an earlier pick of this run that has not started as picked, in the wave before", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, "", "authorized on Jan 1, 2026") + slice(2, line("Depends on", "Slice 1"))) });
+  writeFileSync(join(repo.dir, "record.json"), '{"inProgress":["main/1"]}');
+  const result = repo.run("plan", "main/2", "--record", "record.json", "--json");
+  assert.equal(result.status, 0, result.stderr);
+  const { dependencyWaves, slices } = orderRows.parse(JSON.parse(result.stdout));
+  assert.deepEqual(dependencyWaves, [["main/1"], ["main/2"]]);
+  assert.deepEqual(slices.map(({ reasons }) => reasons), [[], []]);
+});
+
+void test("sends the owner of a resumed slice with no branch to the claim or a new branch", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, "", "in progress")) });
+  writeFileSync(join(repo.dir, "record.json"), '{"inProgress":["main/1"]}');
+  writeFileSync(join(repo.dir, "order.json"), repo.run("plan", "main/1", "--record", "record.json", "--json").stdout);
+  const { stdout } = repo.run("prompt", "main/1", "--order", "order.json");
+  assert.match(stdout, /When origin already has it.*Otherwise create it from the freshly fetched default branch/);
+  assert.doesNotMatch(stdout, /Resume branch|branch-only resume/);
+});
+
+void test("prints one sentence for who merges and one for who talks to the user", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, line("Merge", "on green")) + slice(2)) });
+  writeFileSync(join(repo.dir, "order.json"), readFileSync(new URL("./fixtures/build-order.json", import.meta.url)));
+  const prompt = (context: object, ...refs: string[]) => {
+    writeFileSync(join(repo.dir, "context.json"), JSON.stringify(context));
+    return repo.run("prompt", ...refs, "--order", "order.json", "--context", "context.json");
+  };
+  const byDefault = prompt({}, "main/1").stdout;
+  assert.match(byDefault, /The coordinator checks the diff and merges/);
+  assert.match(byDefault, /A worktree subagent never asks the user directly/);
+  assert.doesNotMatch(byDefault, /hands you the merge|slice thread titled/);
+
+  const thread = { title: "Example: main/1" };
+  const handedMerge = { date: "Jan 1", words: "merge it yourself" };
+  const handed = prompt({ thread, handedMerge }, "main/1").stdout;
+  assert.match(handed, /hands you the merge.*on Jan 1: "merge it yourself".*Its policy is `on green`/);
+  assert.match(handed, /slice thread titled "Example: main\/1".*ask them nothing about merging/);
+  assert.doesNotMatch(handed, /The coordinator checks the diff and merges|A worktree subagent|The coordinator talks to the user/);
+  assert.match(prompt({ thread, handedMerge }, "main/1", "main/2").stdout, /Its policy is `after testing`/);
+
+  const refused = prompt({ handedMerge }, "main/1");
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /needs a slice thread/);
+});

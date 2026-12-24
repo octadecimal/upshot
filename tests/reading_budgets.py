@@ -79,10 +79,11 @@ ROUTING_FIELDS: tuple[str, ...] = (
 )
 
 ROLES: dict[str, Role] = {
-    "build coordinator": Role(limit=192_030, reads=(
+    "build coordinator": Role(limit=187_703, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "skills/upshot-build/SKILL.md",
+        "skills/upshot-build/references/reading.md",
         "skills/upshot-build/references/launch.md",
         "skills/upshot-build/references/slice-prompt.md",
         "skills/upshot-build/references/monitor-slices.md",
@@ -119,14 +120,11 @@ ROLES: dict[str, Role] = {
         "references/dashboard-inbox.md#ask-and-close",
         "references/dashboard-inbox.md#record-an-action-request..pick-up-at-checkpoints",
         "references/guidance-preflight.md#4-reread-what-this-session-loaded",
-        "references/plan-format.md#when-the-plan-workflow-applies",
-        "references/build-command.md#order-json-version-1",
         "references/threads.md#host-thread-tools",
         "references/delivery-checkpoint.md#the-queue-file",
         "docs/worktree-cleanup.md",
         *CHECKPOINT,
         "references/continuation.md",
-        "references/dashboard-inbox.md#command-forms",
         "references/dashboard-inbox.md#quota-for-routing",
         "docs/work-dashboard.md#publish-slice-pull-requests",
     )),

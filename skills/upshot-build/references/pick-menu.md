@@ -3,8 +3,8 @@
 Read this when the user names no slices or asks which are ready to build.
 
 Run the repository's `plans ready --all` and `plans status --json`, and
-[`build plan`](../../../references/build-command.md#plan-a-pick) on every plan
-with open slices. It gives the reasons for each slice it excludes. Sort the open
+one [`build plan`](../../../references/build-command.md#plan-a-pick) call that
+names every plan with open slices, so dependencies across plans are seen. It gives the reasons for each slice it excludes. Sort the open
 slices:
 
 - **Ready:** authorized, and `plans ready` lists it with no gate and nothing it

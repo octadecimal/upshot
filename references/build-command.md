@@ -38,9 +38,10 @@ and paths it names for a slice replace the plan's.
 }
 ```
 
-List only verified members of this build under `inProgress`. An in-progress
-prerequisite from that list can be included from an earlier pick. Its row shows
-that it is already running and dependents still wait for it to merge.
+List only verified members of this build under `inProgress`. A prerequisite
+from that list counts as picked, from an earlier pick: one already running shows
+as running, and one still authorized or queued is scheduled in its own wave.
+Dependents wait for it to merge.
 Prerequisites reached only through excluded slices stay out of the waves.
 
 ### Path patterns
@@ -100,8 +101,12 @@ the branch name and requires each member's dependencies to be merged.
 The optional context JSON supplies five nonempty text fields:
 `authority`, `coordinator`, `repositoryRules`, `priorSliceRules`, and
 `limits`. Give the exact PR URL as `pullRequest` when resuming an existing
-PR, or set `branchOnly` to true when resuming a branch without a PR. Set
-`drafts` to false for a repository that opts out of drafts.
+PR, or set `branchOnly` to true when resuming a branch without a PR. With
+neither, the owner starts from the branch on origin, or creates it. Set
+`drafts` to false for a repository that opts out of drafts. Set `thread` to
+`{"title": "..."}` for a slice thread, and `handedMerge` to
+`{"date": "...", "words": "..."}`, with `thread`, when the user asked for the
+slice to merge itself.
 
 Give each selected slice's
 [review level](../skills/upshot-build/references/review-during-a-build.md#how-much-review)

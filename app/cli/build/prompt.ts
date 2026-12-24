@@ -30,10 +30,16 @@ export const promptContextSchema = z.strictObject({
   pullRequest: z.url({ protocol: /^https$/ }).optional(),
   branchOnly: z.literal(true).optional(),
   drafts: z.boolean().optional(),
+  // Set for a slice that runs in its own thread instead of as a worktree subagent.
+  thread: z.strictObject({ title: z.string().trim().min(1) }).optional(),
+  // Set only when the user asked, in their own words, for this slice to merge itself.
+  handedMerge: z.strictObject({ date: z.string().trim().min(1), words: z.string().trim().min(1) }).optional(),
   review: z.union([z.literal("none"), review]).optional(),
   levels: z.record(z.string(), reviewLevel).optional(),
 }).refine(({ pullRequest, branchOnly }) => pullRequest === undefined || branchOnly === undefined,
-  "Choose a pull request or a branch-only resume.");
+  "Choose a pull request or a branch-only resume.")
+  .refine(({ handedMerge, thread }) => handedMerge === undefined || thread !== undefined,
+    "A handed-over merge needs a slice thread that can read the coordinator.");
 
 export const staleOrder = "The saved order is stale. Regenerate the order from the current plan.";
 
@@ -45,12 +51,23 @@ const preparation = [
   "For slices with Touches, run the repository's plans touches command before the handoff and report each warning.",
 ];
 
-const handoff = [
-  "Report once at readiness, or earlier if blocked or an owner decision is needed. Give the PR URL, full cleared head SHA, check results, cleanup handoff, Promote, Changes for members, and two to four testing actions with expected results.",
-  "The coordinator checks the diff and merges under this slice's policy.",
-  "Use the ready handoff above and own any CI fixes. Replace the handoff when a repair changes the head.",
-  "The coordinator talks to the user. A worktree subagent never asks the user directly.",
-];
+type Context = z.infer<typeof promptContextSchema>;
+
+/** Who merges and who talks to the user: exactly one sentence for each. */
+function handoff({ thread, handedMerge }: Context, policies: readonly string[]): string[] {
+  // A shared pull request with any slice that needs testing waits for that testing.
+  const policy = policies.every((merge) => merge === "on green")
+    ? "Its policy is `on green`. Recheck that policy before you merge, and stop if it has changed."
+    : "Its policy is `after testing`. Report at readiness. After CI passes, the coordinator tests this PR with the user on its own and sends you their answer with the head they approved. Read their words in the coordinator's thread yourself, and merge only that head. A later push needs a new approval.";
+  return [
+    "Report once at readiness, or earlier if blocked or an owner decision is needed. Give the PR URL, full cleared head SHA, check results, cleanup handoff, Promote, Changes for members, and two to four testing actions with expected results.",
+    handedMerge === undefined ? "The coordinator checks the diff and merges under this slice's policy."
+      : `The coordinator hands you the merge of this pull request. The user asked for this on ${handedMerge.date}: "${handedMerge.words}". Apply references/ci-completion.md#merging-a-slice and its live recheck before using the repository's merge command. ${policy} Then report the merge commit to the coordinator.`,
+    "Use the ready handoff above and own any CI fixes. Replace the handoff when a repair changes the head.",
+    thread === undefined ? "The coordinator talks to the user. A worktree subagent never asks the user directly."
+      : `You run as a slice thread titled "${thread.title}". Answer the user when they write to you, and ask them nothing about merging.`,
+  ];
+}
 
 export function renderPrompt(
   order: BuildOrder, refs: readonly string[], context: z.infer<typeof promptContextSchema>,
@@ -113,9 +130,8 @@ export function renderPrompt(
   const branch = first.ref.replace("/", "-");
   const assignment = context.pullRequest !== undefined ? `Resume branch ${branch} and pull request ${context.pullRequest}.`
     : context.branchOnly ? `Resume branch ${branch}.`
-    : chosen.some(({ disposition }) => disposition === "running")
-      ? `Resume branch ${branch}. ${supplied("existing pull request or confirmed branch-only resume", undefined)}`
-      : `Use the isolated worktree on branch ${branch}. When origin already has it as the coordinator's claim, start from it. Otherwise create it from the freshly fetched default branch.`;
+    // A running slice may have no branch yet, so the owner looks before it starts one.
+    : `Use the isolated worktree on branch ${branch}. When origin already has it, as the coordinator's claim or with earlier work, start from it and keep what it holds. Otherwise create it from the freshly fetched default branch.`;
   const levels = new Map(Object.entries(context.levels ?? {}));
   const other = [...levels.keys()].find((ref) => !selected.has(ref));
   if (other !== undefined) throw new Error(`The context gives a review level for ${other}, which is not in this prompt.`);
@@ -202,7 +218,7 @@ export function renderPrompt(
     ...preparation,
     draft,
     ...steps,
-    ...handoff,
+    ...handoff(context, chosen.map(({ merge }) => merge)),
     ...(chosen.length === 1 ? [] : ["Deliver one PR and one head with evidence for each slice."]),
   ].join("\n");
   return { complete: gaps.length === 0, gaps, prompt };
