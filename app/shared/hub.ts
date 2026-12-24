@@ -8,6 +8,9 @@ export const hubPlanSchema = z.object({
   ...planSchema.shape,
   firstSeenAt: timeSchema.nullable(),
   unreadableSlices: countSchema,
+  area: z.string().optional(),
+  /** The file name of the plan this one says it follows. */
+  follows: z.string().optional(),
 });
 export type HubPlan = z.infer<typeof hubPlanSchema>;
 
@@ -50,6 +53,8 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
     slices: z.array(sliceSchema),
     problems: z.array(z.string()),
     activity: hubActivitySchema.optional(),
+    /** The areas the index declares, in its order. Absent when it declares none. */
+    areas: z.array(z.string()).optional(),
     // Each superseded slice, with its text as written and what that names. No target means unclear.
     // The schemas are inline to keep the built server library small.
     replacements: z.array(z.object({

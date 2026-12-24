@@ -3,6 +3,7 @@ import { overviewOf, type Slice } from "../shared/project.ts";
 import type { SectionContent } from "../shared/sections.ts";
 import { type DemoPlan, merged } from "./describe.ts";
 import { harborActivity } from "./hub-activity.ts";
+import { harborAreas, withHarborHeaders } from "./hub-areas.ts";
 import type { Demo } from "./index.ts";
 import { demoProject, type DemoReader, idOf } from "./project.ts";
 
@@ -225,7 +226,8 @@ export function harborDemo(reader: DemoReader, now = HUB_NOW): {
     commit: idOf(0xd4).slice(0, 40),
     noPlans: false,
     history: "available",
-    plans: hubPlans,
+    areas: harborAreas,
+    plans: withHarborHeaders(hubPlans),
     slices: hubSlices,
     problems: [],
     replacements: [

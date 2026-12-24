@@ -341,24 +341,17 @@ scenario covers a plan that replaces another.
 
 ### Slice 8: Color by area
 
-- **Status:** in progress
+- **Status:** merged in #412
 - **Depends on:** Slice 2 and upshot-5/5
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-23.
+Added a **Color by: Type | Area** choice to the Hub and each open plan's ancestry (`app/client/hub/area-model.ts`, `area.tsx`). The Hub section now also carries the areas the index declares and each plan's `area` and `follows` (`app/shared/hub.ts`, `app/server/builder/hub.ts`, `declaredAreas` in the plan tools), with invented values for Harbor (`app/demo/hub-areas.ts`).
 
-**Outcome** A person can switch the timeline's color from type to area, and see which plan
-another one follows (Decision 6).
+Rules:
 
-It needs the areas and `Follows` that upshot-5/5 adds. The slice covers:
-
-- A toggle, off by default and remembered in the browser. Each area also shows its name. A
-  plan without one says "No area" in a neutral color. A project without areas has no toggle.
-- "Follows" and "Followed by" links in a plan's details, worded as ancestry.
-
-**Verify** Tests cover no areas, one plan without an area, more areas than colors and a
-followed plan that is still open, which does not read as replaced. Color is never the only
-cue.
+- The choice starts at type, is kept in the browser (`upshot.hub-color`, removed at sign-out) and is offered only when the commit's index declares areas; without it color stands for type, whatever the browser remembers.
+- In area mode each plan row shows its area's name beside the color, and a plan with no declared area says **No area** in a neutral color. Colors follow the index's order and repeat after six (`--color-area-1` to `6`); recent activity stays neutral.
+- **Follows** and **Followed by** appear in the open plan, whether or not areas are declared. They are ancestry only and never mark a plan replaced; a predecessor the commit lacks is named as such.
 
 ### Slice 9: Show only what is still open
 

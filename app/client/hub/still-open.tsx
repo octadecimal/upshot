@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { linkTo } from "../frame/index.ts";
@@ -13,23 +14,28 @@ interface StillOpenProps {
   openCount: number;
   hiddenPlans: number;
   hiddenActivity: number;
+  /** A control that shares the choice's line, at its far end. */
+  aside?: ReactNode;
 }
 
 /** The Hub's "Still open" choice, held in the address, and what it hides while it is on. */
-export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hiddenPlans, hiddenActivity }: StillOpenProps) {
+export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hiddenPlans, hiddenActivity, aside }: StillOpenProps) {
   const address = (still: "open" | null) => linkTo("/hub", { project: projectId, plan: selectedPlan, type, still });
   return (
     <div className="flex flex-col gap-3">
-      <nav aria-label="Narrow the Hub" className="flex flex-wrap text-compact">
-        <Link
-          aria-current={isOn ? "true" : undefined}
-          className="inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink"
-          to={address(isOn ? null : "open")}
-        >
-          <b className="font-medium text-ink tabular-nums">{openCount}</b>{" "}
-          {openCount === 1 ? "plan still open" : "plans still open"}
-        </Link>
-      </nav>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <nav aria-label="Narrow the Hub" className="flex flex-wrap text-compact">
+          <Link
+            aria-current={isOn ? "true" : undefined}
+            className="inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink"
+            to={address(isOn ? null : "open")}
+          >
+            <b className="font-medium text-ink tabular-nums">{openCount}</b>{" "}
+            {openCount === 1 ? "plan still open" : "plans still open"}
+          </Link>
+        </nav>
+        {aside}
+      </div>
       {isOn ? (
         <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub">
           <span>{hiddenWords(hiddenPlans, hiddenActivity)}</span>

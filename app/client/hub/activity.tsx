@@ -11,10 +11,12 @@ interface HubTypeFilterProps {
   type: HubType | null;
   planCount: number;
   activityCount: number;
+  /** Set while color stands for area, so that no type keeps a color of its own. */
+  byArea?: boolean;
 }
 
 /** Shows one type of item at a time. The choice is in the address. */
-export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount }: HubTypeFilterProps) {
+export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, byArea = false }: HubTypeFilterProps) {
   const choices = [
     { value: null, label: "All", count: planCount + activityCount },
     { value: "plan", label: "Plans", count: planCount },
@@ -29,7 +31,7 @@ export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activi
           className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 text-xs font-medium text-sub hover:text-ink aria-[current]:border-edge-strong aria-[current]:bg-elev aria-[current]:text-ink"
           to={linkTo("/hub", { project: projectId, plan: selectedPlan, type: choice.value })}
         >
-          {choice.value === null ? null : <TypeMark type={choice.value} />}
+          {choice.value === null ? null : <TypeMark byArea={byArea} type={choice.value} />}
           {choice.label}
           <b className="font-mono font-semibold text-dim">{choice.count}</b>
         </Link>
@@ -39,8 +41,8 @@ export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activi
 }
 
 /** The shape of a type, so that color is never the only cue. */
-function TypeMark({ type }: { type: HubType }) {
-  return <i aria-hidden="true" className={type === "plan" ? "block size-2.25 rounded-[2.5px] bg-sky" : "block h-1 w-2.75 rounded-xs bg-dim"} />;
+function TypeMark({ type, byArea }: { type: HubType; byArea: boolean }) {
+  return <i aria-hidden="true" className={type === "plan" ? `block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}` : "block h-1 w-2.75 rounded-xs bg-dim"} />;
 }
 
 /** One task or session that names no plan or slice of the commit. It suggests none. */
