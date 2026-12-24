@@ -257,8 +257,7 @@ test("Hub default-branch resolution is independent of checked-out branch with ab
   const t3 = "2026-12-03T10:00:00.000Z";
   const t4 = "2026-12-04T10:00:00.000Z";
 
-  // 1. Remote has origin/main, but NO origin/HEAD -> unavailable across main, feature, and detached checkouts.
-  // Existing Dashboard loadProjectPlans keeps its unchanged behavior on main.
+  // 1. The only default-named remote ref is origin/main, independent of the checkout.
   const absentHead = initRepo("main");
   writeFiles(absentHead, {
     "docs/plans.md": indexFor("alpha.md"),
@@ -269,31 +268,22 @@ test("Hub default-branch resolution is independent of checked-out branch with ab
   git(absentHead, ["update-ref", "refs/remotes/origin/main", absentOid]);
   git(absentHead, ["branch", "--set-upstream-to=origin/main"]);
 
-  assert.deepEqual(buildHubSection({ id: ID, name: "AbsentHead", root: absentHead }), {
-    id: ID,
-    name: "AbsentHead",
-    status: "unavailable",
-    reason: "no-default-branch",
-  });
+  const expectOriginMain = () => {
+    const hub = buildHubSection({ id: ID, name: "AbsentHead", root: absentHead });
+    assert.equal(hub.status, "available");
+    assert.equal(hub.branch, "origin/main");
+    assert.equal(hub.commit, absentOid);
+  };
+  expectOriginMain();
   const dashboardAbsent = loadProjectPlans(absentHead);
   assert.equal(dashboardAbsent.historyAnchor?.source, "origin/main");
   assert.equal(dashboardAbsent.historyAnchor.commitOid, absentOid);
 
   git(absentHead, ["switch", "-q", "-c", "feat/check"]);
-  assert.deepEqual(buildHubSection({ id: ID, name: "AbsentHead", root: absentHead }), {
-    id: ID,
-    name: "AbsentHead",
-    status: "unavailable",
-    reason: "no-default-branch",
-  });
+  expectOriginMain();
 
   git(absentHead, ["checkout", "-q", "--detach", absentOid]);
-  assert.deepEqual(buildHubSection({ id: ID, name: "AbsentHead", root: absentHead }), {
-    id: ID,
-    name: "AbsentHead",
-    status: "unavailable",
-    reason: "no-default-branch",
-  });
+  expectOriginMain();
 
   // Dangling or non-origin origin/HEAD -> also unavailable.
   git(absentHead, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/deleted"]);

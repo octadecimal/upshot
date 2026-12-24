@@ -2172,6 +2172,10 @@ the delivery, and shows `merged, unconfirmed`. The dependent stays out of
 its number. Revert the delivery and check that the slice shows `reverted`
 even if Finish recorded the original pull request. In a shallow copy, check
 that the source is `unconfirmed`, nothing is ready, and `plans check` passes.
+Repeat on a complete checkout that predates the latest default-branch edit
+to that plan. The status names the missing change and dependent work still
+waits. A `Slice-part:` trailer records a partial delivery. A slice line in
+prose or inside a fenced example leaves the delivery list unchanged.
 
 Before Finish edits the file, the Dashboard snapshot, slice browser and shared
 plan views show the claimed delivery as merged. The dependent still waits.

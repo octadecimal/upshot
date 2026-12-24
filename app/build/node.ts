@@ -19,9 +19,6 @@ const LIBRARY = {
   includeDependenciesRecursively: false,
 };
 
-/** Programs start from a module of their own, which the same test names. */
-const PROGRAMS = { name: "programs", test: /[\\/]server[\\/]programs[\\/]/, priority: 100 };
-
 /** Machine sharing, login, and plan-source handling used by the server and command. */
 const MACHINES = {
   name: "machines",
@@ -57,17 +54,22 @@ const noLogTransports: Plugin = {
 };
 
 /** The standalone browser has the program in its HTML and needs no asset request. */
+const SLICE_VIEW_CODE = "__UPSHOT_STANDALONE_SLICE_VIEW_CODE__";
 const standaloneSliceView: Plugin = {
   name: "upshot-standalone-slice-view",
   load: {
     filter: { id: /[\\/]server[\\/]library[\\/]slice-view-code\.ts$/ },
-    handler() {
-      const source = readFileSync(join(APP, "slice-view", "slice-view.ts"), "utf8").replaceAll("\r\n", "\n");
-      const { outputText } = ts.transpileModule(source, {
-        compilerOptions: { target: ts.ScriptTarget.ES2024, module: ts.ModuleKind.ESNext },
-      });
-      return `export const sliceViewCode = ${JSON.stringify(outputText)};`;
-    },
+    handler: () => `export const sliceViewCode = "${SLICE_VIEW_CODE}";`,
+  },
+  // Keep the embedded program a quoted string after the surrounding module is compacted.
+  renderChunk(code) {
+    const marker = /(["'`])__UPSHOT_STANDALONE_SLICE_VIEW_CODE__\1/;
+    if (!marker.test(code)) return;
+    const source = readFileSync(join(APP, "slice-view", "slice-view.ts"), "utf8").replaceAll("\r\n", "\n");
+    const { outputText } = ts.transpileModule(source, {
+      compilerOptions: { target: ts.ScriptTarget.ES2024, module: ts.ModuleKind.ESNext },
+    });
+    return code.replace(marker, () => JSON.stringify(outputText));
   },
 };
 
@@ -78,13 +80,12 @@ const OUTPUT = { format: "esm", minify: false, comments: false, entryFileNames: 
 const compactServerChunks: Plugin = {
   name: "upshot-compact-server-chunks",
   renderChunk(code, { fileName }) {
-    if (!["builder.mjs", "listener.mjs", "machines.mjs", "library.mjs"].includes(fileName)) return;
+    if (!["builder.mjs", "library.mjs", "listener.mjs", "machines.mjs"].includes(fileName)) return;
     const result = minifySync(fileName, code, {
       module: true,
       compress: false,
       mangle: fileName === "machines.mjs" || fileName === "library.mjs" ? { keepNames: true } : false,
-      // Preserve escaped quotes inside the library's embedded slice-browser source.
-      codegen: { removeWhitespace: fileName !== "library.mjs" },
+      codegen: { removeWhitespace: true },
     });
     if (result.errors.length > 0) this.error(`Could not compact ${fileName}: ${JSON.stringify(result.errors)}`);
     return result.code;
@@ -98,34 +99,46 @@ const commandLinks: Plugin = {
     if (source === "./index.ts" && from?.endsWith("/cli/entry.ts") === true) {
       return { id: "./cli.mjs", external: true };
     }
-    if (source === "../programs/index.ts" && from?.endsWith("/server/plan-tools/plan-history.ts") === true) {
-      return { id: "./programs-api.mjs", external: true };
-    }
     return null;
+  },
+};
+
+const programLink: Plugin = {
+  name: "upshot-program-link",
+  resolveId(source) {
+    return source.startsWith(".") && source.endsWith("/programs/index.ts")
+      ? { id: "./programs.mjs", external: true }
+      : null;
   },
 };
 
 /** Builds the command, the server and the worker as modules that import only each other and Node.js. */
 export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
+  // Both entry points import the same program runner with stable named exports.
+  await build({
+    ...FOR_NODE,
+    input: { programs: "server/programs/index.ts" },
+    plugins: [builtIns, ...plugins],
+    output: { dir: out, ...OUTPUT, codeSplitting: false },
+  });
   await build({
     ...FOR_NODE,
     preserveEntrySignatures: "allow-extension",
     input: {
       cli: "cli/index.ts",
       open: "cli/open.ts",
-      "programs-api": "server/programs/index.ts",
       server: "server/index.ts",
       serve: "server/serve.ts",
       worker: "server/worker.ts",
     },
     transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
-    plugins: [builtIns, noLogTransports, standaloneSliceView, compactServerChunks, ...plugins],
+    plugins: [builtIns, programLink, noLogTransports, compactServerChunks, standaloneSliceView, ...plugins],
     output: {
       dir: out,
       ...OUTPUT,
       chunkFileNames: "[name].mjs",
       codeSplitting: {
-        groups: [PROGRAMS, LIBRARY, MACHINES, ...groupByPackage({
+        groups: [LIBRARY, MACHINES, ...groupByPackage({
           zod: ["zod"],
           uri: ["fast-uri"],
           ajv: ["ajv"],
@@ -142,7 +155,7 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
   await build({
     ...FOR_NODE,
     input: { command: "cli/entry.ts" },
-    plugins: [builtIns, commandLinks, ...plugins],
+    plugins: [builtIns, commandLinks, programLink, ...plugins],
     output: {
       dir: out, ...OUTPUT, codeSplitting: false,
       // Keep the standalone command inside the package's per-file limit.

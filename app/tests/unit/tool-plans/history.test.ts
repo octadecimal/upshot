@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,7 +18,9 @@ const rows = z.array(z.looseObject({
   deliveries: z.array(z.object({
     commit: z.string(), pr: z.union([z.number(), z.literal("unknown")]),
     revertedBy: z.string().nullable(),
+    partial: z.literal(true).optional(),
   })),
+  unconfirmedReason: z.string().optional(),
   firstChangedAt: z.string().nullable(), lastChangedAt: z.string().nullable(),
 }));
 
@@ -69,6 +71,35 @@ function fixture(t: TestContext) {
   return { root, git, file, commit, plan, publish, query, status };
 }
 
+function importDeliveries(f: ReturnType<typeof fixture>, count: number) {
+  const original = readFileSync(join(f.root, planPath), "utf8");
+  const data = (value: string) => `data ${String(Buffer.byteLength(value))}\n${value}\n`;
+  const base = f.git("rev-parse", "HEAD");
+  const stream = Array.from({ length: count }, (_, number) => [
+    "commit refs/heads/trunk\ncommitter Test <test@example.invalid> 1797056400 +0000\n",
+    data(`Deliver (#${String(number + 100)})\r\n\r\nReview complete.\r\n\r\n\r\nSlice: atlas/1\r\n`),
+    ...(number === 0 ? [`from ${base}\n`] : []),
+    `M 100644 inline ${planPath}\n`,
+    data(`${original}\nRevision ${String(number)}\n`),
+    "\n",
+  ].join("")).join("");
+  execFileSync("git", ["-C", f.root, "fast-import", "--quiet"], { input: stream, stdio: ["pipe", "pipe", "pipe"] });
+  f.git("restore", "--source=HEAD", "--staged", "--worktree", "--", planPath);
+  f.publish();
+}
+
+it("parses the pull request number from a raw CRLF squash subject", (t) => {
+  const f = fixture(t);
+  importDeliveries(f, 1);
+  assert.equal(f.status("1").deliveries[0]?.pr, 100);
+});
+
+it("reads 200 deliveries from 200 distinct committed plan versions", (t) => {
+  const f = fixture(t);
+  importDeliveries(f, 200);
+  assert.equal(f.status("1").deliveries.length, 200);
+});
+
 it("uses only the default branch and ignores a claim before authorization", (t) => {
   const f = fixture(t);
   f.commit("Mention a proposed slice (#28)\n\nSlice: atlas/3");
@@ -110,7 +141,7 @@ it("lists squash, merge and rebase deliveries but holds every unconfirmed depend
   assert.equal(row.source, "git");
   assert.deepEqual(row.deliveries, [
     { commit: squash, pr: 31, revertedBy: null },
-    { commit: merge, pr: 32, revertedBy: null },
+    { commit: merge, pr: 32, revertedBy: null, partial: true },
     { commit: rebase, pr: "unknown", revertedBy: null },
   ]);
   assert.equal(f.query("ready", "--all").find(({ ref }) => ref === "atlas/2")?.ready, false);
@@ -204,3 +235,149 @@ it("projects delivery states consistently in live, Hub and shared plan snapshots
   const held = [["proposed", false, null], ["authorized", false, null]];
   assert.deepEqual(states(), [held, held, held]);
 });
+
+it("lists a partial delivery without treating it as a merge", (t) => {
+  const f = fixture(t);
+  f.commit("First part (#70)\n\nSlice-part: atlas/1");
+  f.publish();
+  assert.equal(f.status("1").deliveries[0]?.partial, true);
+  assert.equal(f.status("1").state, "authorized");
+});
+
+it("accepts trailer paragraphs, including cherry-picks, and ignores prose and fenced examples", (t) => {
+  const f = fixture(t);
+  f.commit("Describe a multi-line subject\nSlice: atlas/1");
+  f.commit("Describe the proposal\n\nSample text follows:\nSlice: atlas/1");
+  f.commit("Show a format\n\n~~~text\n\nSlice: atlas/1\n\n~~~");
+  f.publish();
+  assert.deepEqual(f.status("1").deliveries, []);
+  f.git("switch", "-c", "example");
+  f.file("search.txt", "search");
+  const original = f.commit("Deliver search\n\nSlice: atlas/1\nReviewed-by: Test\n\nLater squash paragraph");
+  f.git("switch", "trunk");
+  f.git("cherry-pick", original);
+  f.publish();
+  assert.equal(f.status("1").state, "merged, unconfirmed");
+});
+
+it("recognizes a GitHub revert only for this repository and ignores its delivery trailer", (t) => {
+  const f = fixture(t);
+  f.git("remote", "add", "origin", "https://github.com/sample/atlas.git");
+  f.commit("Delivery (#73)\n\nSlice: atlas/1");
+  f.commit("Undo elsewhere (#74)\n\nReverts other/atlas#73");
+  f.publish();
+  assert.equal(f.status("1").state, "merged, unconfirmed");
+  f.commit("Undo at home (#75)\n\nReverts sample/atlas#73\n\nSlice: atlas/5");
+  f.publish();
+  assert.equal(f.status("1").state, "reverted");
+  assert.deepEqual(f.status("5").deliveries, []);
+});
+
+it("reads each Git revert target and keeps a squash delivery for an unrelated change", (t) => {
+  const f = fixture(t);
+  const first = f.commit("First (#76)\n\nSlice: atlas/1");
+  const second = f.commit("Second (#77)\n\nSlice: atlas/5");
+  f.commit("Undo two changes and deliver filters (#78)\n\nThis reverts commit " + first +
+    ".\nThis reverts commit " + second + ", reversing changes made to " + first + ".\n\nSlice: atlas/2");
+  f.publish();
+  assert.equal(f.status("1").state, "reverted");
+  assert.equal(f.status("5").state, "reverted");
+  assert.equal(f.status("2").state, "merged, unconfirmed");
+});
+
+it("drops a side-branch revert when the merge that brought it in is reverted", (t) => {
+  const f = fixture(t);
+  f.file("search.txt", "search");
+  const delivered = f.commit("Deliver (#79)\n\nSlice: atlas/1");
+  f.git("switch", "-c", "undo");
+  f.git("revert", "--no-edit", delivered);
+  f.git("switch", "trunk");
+  f.git("merge", "--no-ff", "-m", "Merge pull request #80 from sample/undo", "undo");
+  f.publish();
+  assert.equal(f.status("1").state, "reverted");
+  f.git("revert", "--no-edit", "-m", "1", "HEAD");
+  f.publish();
+  assert.equal(f.status("1").state, "merged, unconfirmed");
+});
+
+it("holds a stale plan, including its dependents, until the checkout contains the latest default change", (t) => {
+  const f = fixture(t);
+  f.plan("merged in #81");
+  f.commit("Record prior delivery");
+  f.git("branch", "stale");
+  f.plan("in progress");
+  const current = f.commit("Reopen search");
+  f.publish();
+  f.git("switch", "stale");
+  const row = f.status("1");
+  assert.equal(row.state, "merged");
+  assert.equal(row.source, "unconfirmed");
+  assert.match(row.unconfirmedReason ?? "", /latest default.branch change/);
+  assert.deepEqual(f.query("ready"), []);
+  f.git("switch", "--detach", current);
+  assert.equal(f.status("1").source, "file");
+});
+
+it("carries dates and claims through a rename to another valid plan name", (t) => {
+  const f = fixture(t);
+  const delivered = f.commit("Deliver search (#82)\n\nSlice: atlas/1");
+  f.git("mv", planPath, "docs/plans/Atlas_2.md");
+  f.file("docs/plans.md", "| Plan |\n| --- |\n| [Atlas](plans/Atlas_2.md) |\n");
+  f.commit("Rename the plan", "2026-12-13T09:00:00Z");
+  f.publish();
+  const row = present(f.query("status", "Atlas_2/1")[0]);
+  assert.equal(row.state, "merged, unconfirmed");
+  assert.equal(row.deliveries[0]?.commit, delivered);
+  assert.equal(row.firstChangedAt, "2026-12-10T09:00:00.000Z");
+  assert.equal(row.lastChangedAt, "2026-12-13T09:00:00.000Z");
+  f.commit("Deliver sorting (#83)\n\nSlice: Atlas_2/5");
+  f.publish();
+  assert.equal(present(f.query("status", "Atlas_2/5")[0]).state, "merged, unconfirmed");
+});
+
+it("excludes symlinks and gitlinks from plan dates and authorization", (t) => {
+  const f = fixture(t);
+  const blob = f.git("rev-parse", "HEAD:" + planPath);
+  const target = f.git("rev-parse", "HEAD");
+  const path = "docs/plans/special.md";
+  f.git("update-index", "--add", "--cacheinfo", "120000," + blob + "," + path);
+  f.commit("Add a link", "2026-12-11T09:00:00Z");
+  f.commit("Claim through a link\n\nSlice: special/1");
+  f.git("update-index", "--cacheinfo", "160000," + target + "," + path);
+  f.commit("Switch to a gitlink", "2026-12-12T09:00:00Z");
+  f.file(path, "# Special\n\n**Status:** active\n\n## Slice 1: One\n\n- **Status:** " + authorized + "\n");
+  f.file("docs/plans.md", "| Plan |\n| --- |\n| [Atlas](plans/atlas.md) |\n| [Special](plans/special.md) |\n");
+  f.commit("Add the regular plan", "2026-12-13T09:00:00Z");
+  f.publish();
+  const row = present(f.query("status", "special/1")[0]);
+  assert.equal(row.firstChangedAt, "2026-12-13T09:00:00.000Z");
+  assert.deepEqual(row.deliveries, []);
+});
+
+it("keeps the default-branch resolution of a revert when the checkout edits the plan", (t) => {
+  const f = fixture(t);
+  f.file("search.txt", "search");
+  const delivery = f.commit("Deliver (#84)\n\nSlice: atlas/1");
+  f.git("revert", "--no-edit", delivery);
+  f.plan("authorized on Dec 12, 2026");
+  f.commit("Pick another attempt");
+  f.publish();
+  f.plan("in progress");
+  assert.equal(f.status("1").state, "in progress");
+});
+
+for (const remote of [false, true]) {
+  it(`uses the same default branch for the live Dashboard, Hub and CLI with ${remote ? "a tracking ref without origin/HEAD" : "no remote"}`, (t) => {
+    const f = fixture(t);
+    f.git("branch", "-m", "main");
+    f.commit("Deliver (#85)\n\nSlice: atlas/1");
+    if (remote) f.git("update-ref", "refs/remotes/origin/main", "HEAD");
+    f.git("switch", "-c", "feature");
+    const dashboard = buildDashboardSnapshot([{ id: "atlas", name: "Atlas", path: f.root }], {}, "atlas");
+    const hub = loadVerifiedHubPlans(f.root);
+    assert.equal(hub.status, "ok");
+    assert.equal(f.status("1").state, "merged, unconfirmed");
+    assert.equal(present(dashboard.projects[0]).slices?.slices.find(({ id }) => id === "1")?.state, "merged");
+    assert.equal(buildSliceSnapshot(hub.loaded).slices.find(({ id }) => id === "1")?.state, "merged");
+  });
+}

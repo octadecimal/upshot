@@ -336,7 +336,10 @@ selected provider. See
 - **Plan status and readiness queries** also read local default-branch commit
   messages, parent IDs, committer times, and planned file changes to identify
   deliveries, reverts and first and last change dates. They read committed
-  plan text to determine whether a slice was authorized at delivery time.
+  plan text in a bounded batch to determine whether a slice was authorized
+  at delivery time. The local origin URL identifies the repository when a
+  GitHub revert names a pull request. The checkout's committed ancestry
+  determines whether it contains each plan's latest default-branch change.
   Queries write no files and make no network requests. The Dashboard, slice
   browser and private plan feeds use the same computed slice state. Shared
   plan feeds send their existing state fields. `plans check` only reads the

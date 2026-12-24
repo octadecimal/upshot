@@ -1,10 +1,15 @@
 import { z } from "zod";
-import { runGitText } from "../programs/index.ts";
-import { namedRef, parsePlans, sliceFields, type PlanSlice } from "./plan-status.ts";
+import { planNameSchema } from "../../shared/values.ts";
+import { runGitBuffer, runGitText, type GitOptions } from "../programs/index.ts";
+import { parsePlans, sliceFields, type PlanSlice } from "./plan-status.ts";
 
 const INDEX = "docs/plans.md";
-const PLAN_PATH = /^docs\/plans\/([a-z0-9][a-z0-9-]*\.md)$/;
+const PLAN_DIR = "docs/plans/";
 const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const MAX_BLOBS = 2000;
+const MAX_BLOB_BYTES = 1024 * 1024;
+const MAX_BLOB_BATCH = 16 * MAX_BLOB_BYTES;
+const HISTORY_CACHE_SIZE = 8;
 const commitFields = z.tuple([
   z.string().regex(OID),
   z.string().transform((parents) => parents === "" ? [] : parents.split(" ")).pipe(z.array(z.string().regex(OID))),
@@ -18,6 +23,7 @@ export interface SliceDelivery {
   pr: number | "unknown";
   mergedAt: string;
   revertedBy: string | null;
+  partial?: true;
 }
 export interface PlanChangeDates {
   firstChangedAt: string;
@@ -26,35 +32,64 @@ export interface PlanChangeDates {
 interface Revert { commit: string; position: number }
 interface Delivery extends SliceDelivery { position: number; revert: Revert | undefined }
 interface Commit { oid: string; parents: string[]; date: string; message: string; order: number }
-interface PathChange { path: string; deleted: boolean }
+interface PathChange { path: string; before: string; blob: string | null; renamed: boolean }
+interface PlanVersion { id: number; name: string; blob: string; commit: string; dates: PlanChangeDates }
 export interface DefaultPlanHistory {
   tip: string;
   dates: ReadonlyMap<string, PlanChangeDates>;
-  hasPlan(name: string): boolean;
+  issue(name: string): string | null;
   slice(slice: PlanSlice): { deliveries: SliceDelivery[]; revert: string | null };
 }
 
-function defaultTip(read: ReadGit) {
+function defaultBranch(read: ReadGit) {
   const refs = read([
     "for-each-ref", "--format=%(refname)%00%(objectname)%00%(objecttype)%00%(symref)",
     "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master",
     "refs/heads/main", "refs/heads/master",
   ]);
   const commits = new Map<string, string>();
-  for (const line of refs.trimEnd().split("\n")) {
+  for (const line of refs.split(/\r?\n/)) {
     const [ref, oid, type, symbolic] = line.split("\0");
     if (ref === undefined || oid === undefined || type !== "commit" || !OID.test(oid)) continue;
-    if (ref === "refs/remotes/origin/HEAD" && /^refs\/remotes\/origin\/(?!HEAD$)\S+$/.test(symbolic ?? "")) return oid;
+    if (ref === "refs/remotes/origin/HEAD") {
+      return symbolic && /^refs\/remotes\/origin\/(?!HEAD$)\S+$/.test(symbolic)
+        ? { tip: oid, branch: symbolic.slice("refs/remotes/".length) }
+        : null;
+    }
     commits.set(ref, oid);
   }
-  const remote = [commits.get("refs/remotes/origin/main"), commits.get("refs/remotes/origin/master")];
-  if (remote.some(Boolean)) return exactlyOne(remote);
-  return read(["remote"]).trim() === "" ? exactlyOne([commits.get("refs/heads/main"), commits.get("refs/heads/master")]) : null;
+  // A dangling symbolic ref is omitted by for-each-ref. Only an absent HEAD allows a fallback.
+  try {
+    if (read(["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]).trim() !== "") return null;
+  } catch (error) {
+    if (!(error instanceof Error && "status" in error && error.status === 1)) throw error;
+  }
+  const remote = candidates("refs/remotes/", ["origin/main", "origin/master"]);
+  if (remote.length > 0) return remote.length === 1 ? remote[0] ?? null : null;
+  if (read(["remote"]).trim() !== "" ||
+      read(["for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes"]).trim() !== "") return null;
+  const local = candidates("refs/heads/", ["main", "master"]);
+  return local.length === 1 ? local[0] ?? null : null;
+
+  function candidates(prefix: string, branches: string[]) {
+    return branches.flatMap((branch) => {
+      const tip = commits.get(prefix + branch);
+      return tip === undefined ? [] : [{ tip, branch }];
+    });
+  }
 }
 
-function exactlyOne(values: (string | undefined)[]) {
-  const present = values.filter((value) => value !== undefined);
-  return present.length === 1 ? present[0] ?? null : null;
+/** Resolve the same local default branch for a checkout, Hub and shared plan feeds. */
+export function resolveDeliveryDefaultBranch(root: string, options: GitOptions = {}) {
+  try {
+    return defaultBranch((args) => runGitText(root, ["--no-replace-objects", ...args], [], { ...options, repositoryOnly: true }));
+  } catch {
+    return null;
+  }
+}
+
+function planName(path: string) {
+  return path.startsWith(PLAN_DIR) ? planNameSchema.safeParse(path.slice(PLAN_DIR.length)).data : undefined;
 }
 
 function readCommits(read: ReadGit, tip: string) {
@@ -70,9 +105,9 @@ function readCommits(read: ReadGit, tip: string) {
 
 function readChanges(read: ReadGit, tip: string) {
   const fields = read([
-    "log", "--root", "--first-parent", "--full-history", "--diff-merges=first-parent", "--no-renames",
+    "log", "--root", "--first-parent", "--full-history", "--diff-merges=first-parent", "--find-renames",
     "--no-color", "--no-follow", "--no-ext-diff", "--no-textconv", "--no-notes", "--no-show-signature",
-    "--format=%x00%H", "--name-status", "-z", tip, "--", INDEX, "docs/plans/",
+    "--format=%x00%H", "--raw", "--no-abbrev", "-z", tip, "--", INDEX, PLAN_DIR,
   ]).split("\0");
   const changes = new Map<string, PathChange[]>();
   let current: PathChange[] | undefined;
@@ -83,16 +118,22 @@ function readChanges(read: ReadGit, tip: string) {
       current = [];
       changes.set(oid, current);
     } else {
-      const status = z.enum(["A", "D", "M", "T"]).parse(field?.trim());
-      const path = z.string().min(1).parse(fields[++index]);
-      if (path === INDEX || PLAN_PATH.test(path)) current?.push({ path, deleted: status === "D" });
+      const match = /^:(\d{6}) (\d{6}) ([0-9a-f]+) ([0-9a-f]+) ([ADMTR])\d*$/.exec(field?.trim() ?? "");
+      if (!match || !current) throw new Error("Invalid plan path history");
+      const before = z.string().min(1).parse(fields[++index]);
+      const renamed = match[5] === "R";
+      const path = renamed ? z.string().min(1).parse(fields[++index]) : before;
+      if (!planName(path) && !planName(before) && path !== INDEX && before !== INDEX) continue;
+      // Modes 120000 and 160000 hold pointers rather than plan text.
+      const blob = /^100(?:644|755)$/.test(match[2] ?? "") ? z.string().regex(OID).parse(match[4]) : null;
+      if (blob !== null || /^100(?:644|755)$/.test(match[1] ?? "")) current.push({ path, before, blob, renamed });
     }
   }
   return changes;
 }
 
-function pullRequest(message: string) {
-  const subject = message.split("\n", 1)[0] ?? "";
+function pullRequest(message: string): SliceDelivery["pr"] {
+  const subject = message.split(/\r?\n/, 1)[0] ?? "";
   const token = /^Merge pull request #(\d+)\b/.exec(subject)?.[1] ?? / \(#(\d+)\)$/.exec(subject)?.[1];
   const number = Number(token);
   return Number.isSafeInteger(number) && number > 0 ? number : "unknown";
@@ -129,154 +170,327 @@ function integrate(commits: Map<string, Commit>, tip: string) {
   });
 }
 
-const REVERT = /^This reverts commit ([0-9a-f]{40}|[0-9a-f]{64})(?:\.|, reversing)\s*$/m;
+const REVERT = /^This reverts commit ([0-9a-f]{40}|[0-9a-f]{64})(?:\.|, reversing(?: changes made to [0-9a-f]{40,64}\.)?)[ \t]*$/gm;
+const HOST_REVERT = /^Reverts ([\w.-]+\/[\w.-]+)#(\d+)\.?[ \t]*$/gmi;
+const FIELD = /^([A-Za-z][A-Za-z0-9-]*):[ \t]+(.+?)[ \t]*$/;
+
+function outsideFences(message: string) {
+  let fence: string | undefined;
+  return message.replace(/\r\n/g, "\n").split("\n").map((line) => {
+    const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    const run = marker?.[1];
+    if (fence !== undefined) {
+      if (run?.startsWith(fence) && !marker?.[2]?.trim()) fence = undefined;
+      return "\u0001";
+    }
+    if (run !== undefined) {
+      fence = run;
+      return "\u0001";
+    }
+    return line;
+  }).join("\n");
+}
+
+function claims(body: string) {
+  if (body.search(HOST_REVERT) >= 0) return [];
+  return body.replace(/^(?:[ \t]*\n)+/, "").split(/\n(?:[ \t]*\n)+/).flatMap((paragraph) => {
+    const fields = paragraph.trimEnd().split("\n").map((line) => FIELD.exec(line));
+    if (fields.some((field) => field === null)) return [];
+    return fields.flatMap((field) => {
+      const label = field?.[1];
+      const ref = /^([^/]+)\/([0-9]+[a-z]?|[A-Z][a-z]?)$/.exec(field?.[2] ?? "");
+      if ((label !== "Slice" && label !== "Slice-part") || ref === null) return [];
+      const slug = ref[1];
+      const id = ref[2];
+      if (slug === undefined || id === undefined) return [];
+      const name = planNameSchema.safeParse(slug + ".md").data;
+      return name === undefined ? [] : [{ name, id, partial: label === "Slice-part" }];
+    });
+  });
+}
+
+function repositoryName(read: ReadGit) {
+  try {
+    const url = read(["remote", "get-url", "origin"]).trim();
+    return /^(?:(?:https?:\/\/|ssh:\/\/(?:[^/@]+@)?)github\.com\/|git@github\.com:)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i
+      .exec(url)?.[1]?.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+function readReverts(integrations: ReturnType<typeof integrate>, repo: string | undefined) {
+  const commits = new Map<string, Revert>();
+  const prs = new Map<number, Revert>();
+  const located = new Map(integrations.flatMap(({ members }, position) => members.map((member) => [member.oid, { member, position }])));
+  const byPr = Map.groupBy(integrations, ({ commit }) => pullRequest(commit.message));
+  for (let position = integrations.length - 1; position >= 0; position -= 1) {
+    const integration = integrations[position];
+    if (integration === undefined || commits.has(integration.commit.oid)) continue;
+    const revert = { commit: integration.commit.oid, position };
+    for (const member of integration.members) {
+      if (commits.has(member.oid)) continue;
+      const body = outsideFences(member.message);
+      for (const [, target] of body.matchAll(REVERT)) mark(target);
+      for (const [, repository, rawPr] of body.matchAll(HOST_REVERT)) {
+        const pr = Number(rawPr);
+        if (repo === undefined || repository?.toLowerCase() !== repo || !Number.isSafeInteger(pr) || pr < 1) continue;
+        if (!prs.has(pr)) prs.set(pr, revert);
+        for (const candidate of byPr.get(pr) ?? []) mark(candidate.commit.oid);
+      }
+
+      function mark(target: string | undefined) {
+        const location = target === undefined ? undefined : located.get(target);
+        if (target !== undefined && location !== undefined && location.position <= position &&
+            location.member.order > member.order && !commits.has(target)) commits.set(target, revert);
+      }
+    }
+  }
+  return { commits, prs };
+}
+
+function batchBlobs(readBuffer: (args: readonly string[], input: Buffer) => Buffer, ids: Set<string>) {
+  if (ids.size === 0) return new Map<string, string>();
+  if (ids.size > MAX_BLOBS) throw new Error("Too many historical plan blobs");
+  const output = readBuffer(["cat-file", "--batch"], Buffer.from([...ids].join("\n") + "\n"));
+  const blobs = new Map<string, string>();
+  let offset = 0;
+  for (const oid of ids) {
+    const newline = output.indexOf(10, offset);
+    if (newline < 0) throw new Error("Incomplete plan blob batch");
+    const header = /^([0-9a-f]+) blob (\d+)$/.exec(output.toString("ascii", offset, newline));
+    const size = Number(header?.[2]);
+    const end = newline + 1 + size;
+    if (header?.[1] !== oid || !Number.isSafeInteger(size) || size < 0 || size > MAX_BLOB_BYTES || output[end] !== 10) {
+      throw new Error("Unreadable or oversized historical plan blob");
+    }
+    blobs.set(oid, output.toString("utf8", newline + 1, end));
+    offset = end + 1;
+  }
+  if (offset !== output.length) throw new Error("Unexpected plan blob batch data");
+  return blobs;
+}
 
 function latestRevert(entries: readonly Delivery[], before = Infinity) {
   let latest: Revert | undefined;
-  for (const { revert } of entries) {
-    if (revert && revert.position < before && (latest === undefined || revert.position > latest.position)) latest = revert;
+  for (const { revert, partial } of entries) {
+    if (!partial && revert && revert.position < before && (latest === undefined || revert.position > latest.position)) latest = revert;
   }
   return latest;
 }
 
-function readReverts(integrations: ReturnType<typeof integrate>) {
-  const reverts = new Map<string, Revert>();
-  const located = new Map(integrations.flatMap(({ members }, position) => members.map((member) => [member.oid, { member, position }])));
-  for (let position = integrations.length - 1; position >= 0; position -= 1) {
-    const integration = integrations[position];
-    if (integration === undefined) continue;
-    for (const member of integration.members) {
-      const target = REVERT.exec(member.message)?.[1];
-      const location = target === undefined ? undefined : located.get(target);
-      if (target === undefined || location === undefined || location.position > position || location.member.order <= member.order ||
-          reverts.has(member.oid) || reverts.has(target)) continue;
-      reverts.set(target, { commit: integration.commit.oid, position });
-    }
-  }
-  return reverts;
+function sliceKey(version: PlanVersion, id: string) {
+  return String(version.id) + "/" + id;
 }
 
-function collectHistory(read: ReadGit, tip: string): DefaultPlanHistory {
-  const integrations = integrate(readCommits(read, tip), tip);
+function collectHistory(
+  read: ReadGit, tip: string, repo: string | undefined, readBuffer: (args: readonly string[], input: Buffer) => Buffer,
+) {
+  const commits = readCommits(read, tip);
+  const integrations = integrate(commits, tip);
   const changes = readChanges(read, tip);
-  const reverts = readReverts(integrations);
-  const deliveries = new Map<string, Delivery[]>();
-  const revertedPrs = new Map<number, Revert>();
-  const dates = new Map<string, PlanChangeDates>();
-  const versions = new Map<string, string>();
-  const parsedPlans = new Map<string, PlanSlice[]>();
+  const reverts = readReverts(integrations, repo);
+  const plans = new Map<string, PlanVersion>();
+  const identities = new Map<string, PlanVersion>();
+  const candidateBlobs = new Set<string>();
+  const earliestReverts = new Map<number, number>();
+  let nextPlanId = 0;
+  let index: string | null = null;
 
-  function planAtVersion(name: string) {
-    const path = "docs/plans/" + name;
-    const version = versions.get(path);
-    if (version === undefined) return [];
-    const index = versions.get(INDEX);
-    const key = name + ":" + version + ":" + (index ?? "");
-    const cached = parsedPlans.get(key);
-    if (cached !== undefined) return cached;
-    const options = index === undefined ? undefined : { fields: sliceFields(read(["show", index + ":" + INDEX])).fields };
-    const [plan] = parsePlans([{ name, text: read(["show", version + ":" + path]) }], options);
-    const slices = plan?.slices ?? [];
-    parsedPlans.set(key, slices);
+  const steps = integrations.map(({ commit, members }) => {
+    const pr = pullRequest(commit.message);
+    const mergeRevert = reverts.commits.get(commit.oid);
+    if (pr !== "unknown" && mergeRevert && !reverts.prs.has(pr)) reverts.prs.set(pr, mergeRevert);
+    const optionsBlob = index;
+    const candidates = members.flatMap((member) => claims(outsideFences(member.message)).flatMap(({ name, id, partial }) => {
+      const version = plans.get(name);
+      if (version === undefined) return [];
+      const revert = mergeRevert ?? reverts.commits.get(member.oid);
+      if (revert && !partial) {
+        earliestReverts.set(version.id, Math.min(earliestReverts.get(version.id) ?? Infinity, revert.position));
+      }
+      candidateBlobs.add(version.blob);
+      if (optionsBlob !== null) candidateBlobs.add(optionsBlob);
+      return [{ version, id, partial, revert }];
+    }));
+
+    const updated: { old: PlanVersion; next: PlanVersion }[] = [];
+    for (const change of changes.get(commit.oid) ?? []) {
+      if (change.path === INDEX) index = change.blob;
+      const before = planName(change.before);
+      const name = planName(change.path);
+      const old = before === undefined ? undefined : plans.get(before);
+      const previous = before === undefined ? undefined : identities.get(before);
+      if (before !== undefined && (change.renamed || change.blob === null)) plans.delete(before);
+      if (before !== undefined && change.renamed) identities.delete(before);
+      if (name === undefined || change.blob === null) continue;
+      const next: PlanVersion = {
+        id: previous?.id ?? nextPlanId++,
+        name,
+        blob: change.blob,
+        commit: commit.oid,
+        dates: { firstChangedAt: previous?.dates.firstChangedAt ?? commit.date, lastChangedAt: commit.date },
+      };
+      identities.set(name, next);
+      plans.set(name, next);
+      if (old !== undefined) updated.push({ old, next });
+    }
+    return { commit, pr, candidates, updated, beforeIndex: optionsBlob, afterIndex: index };
+  });
+
+  let firstPrRevert = Infinity;
+  for (const { position } of reverts.prs.values()) firstPrRevert = Math.min(firstPrRevert, position);
+  const mayResolve = (planId: number, position: number) =>
+    Math.min(earliestReverts.get(planId) ?? Infinity, firstPrRevert) < position;
+  for (const [position, step] of steps.entries()) {
+    for (const { old, next } of step.updated) {
+      if (!mayResolve(old.id, position)) continue;
+      candidateBlobs.add(old.blob);
+      candidateBlobs.add(next.blob);
+      if (step.beforeIndex !== null) candidateBlobs.add(step.beforeIndex);
+      if (step.afterIndex !== null) candidateBlobs.add(step.afterIndex);
+    }
+  }
+  const blobs = batchBlobs(readBuffer, candidateBlobs);
+  const parsed = new Map<string, Map<string, PlanSlice>>();
+  const declared = new Map<string, ReturnType<typeof sliceFields>["fields"]>();
+  function slicesAt(version: PlanVersion, optionsBlob: string | null) {
+    const key = version.blob + ":" + (optionsBlob ?? "");
+    const existing = parsed.get(key);
+    if (existing !== undefined) return existing;
+    let fields = optionsBlob === null ? undefined : declared.get(optionsBlob);
+    if (optionsBlob !== null && fields === undefined) {
+      fields = sliceFields(blobs.get(optionsBlob) ?? "").fields;
+      declared.set(optionsBlob, fields);
+    }
+    const [plan] = parsePlans([{ name: version.name, text: blobs.get(version.blob) ?? "" }], fields === undefined ? undefined : { fields });
+    const slices = new Map(plan?.slices.map((slice) => [slice.id, slice]));
+    parsed.set(key, slices);
     return slices;
   }
 
-  const earliestRevertByPlan = new Map<string, number>();
-  const resolvedReverts = new Map<string, { revert: Revert; slice: PlanSlice }>();
-  for (const [position, { commit, members }] of integrations.entries()) {
-    const pr = pullRequest(commit.message);
-    const mergeRevert = reverts.get(commit.oid);
-    if (pr !== "unknown" && mergeRevert) revertedPrs.set(pr, mergeRevert);
+  const deliveries = new Map<string, Delivery[]>();
+  const resolutions = new Map<string, number>();
+  function effectiveRevert(key: string, entries: readonly Delivery[], prs: readonly number[], before = Infinity) {
+    const claimed = latestRevert(entries, before);
+    let latest = claimed;
+    for (const pr of prs) {
+      const revert = reverts.prs.get(pr);
+      if (revert && revert.position < before && (latest === undefined || revert.position > latest.position)) latest = revert;
+    }
+    return latest && latest.position >= (entries.findLast((entry) => !entry.partial)?.position ?? 0) &&
+      latest.position >= (resolutions.get(key) ?? 0) ? latest : undefined;
+  }
+
+  for (const [position, step] of steps.entries()) {
     const claimed = new Map<string, Delivery>();
-    for (const member of members) {
-      if (REVERT.test(member.message)) continue;
-      for (const match of member.message.matchAll(/^Slice(?:-part)?: ([^\s]+)[ \t]*$/gm)) {
-        const ref = match[1] ?? "";
-        const parts = namedRef(ref);
-        if (parts === undefined) continue;
-        const slice = planAtVersion(parts.plan + ".md").find((candidate) => candidate.ref === ref);
-        if (slice?.state !== "authorized" && slice?.state !== "in progress") continue;
-        const earlierRevert = latestRevert(deliveries.get(ref) ?? [], position);
-        if (earlierRevert && resolvedReverts.get(ref)?.revert !== earlierRevert) continue;
-        const revert = mergeRevert ?? reverts.get(member.oid);
-        if (revert) {
-          const name = parts.plan + ".md";
-          earliestRevertByPlan.set(name, Math.min(earliestRevertByPlan.get(name) ?? Infinity, revert.position));
-        }
-        const previous = claimed.get(ref);
-        if (previous === undefined || (!previous.revert && revert)) {
-          claimed.set(ref, { commit: commit.oid, pr, mergedAt: commit.date, revertedBy: revert?.commit ?? null, position, revert });
-        }
+    for (const { version, id, partial, revert } of step.candidates) {
+      const slice = slicesAt(version, step.beforeIndex).get(id);
+      if (slice?.state !== "authorized" && slice?.state !== "in progress") continue;
+      const key = sliceKey(version, id);
+      if (effectiveRevert(key, deliveries.get(key) ?? [], [], position)) continue;
+      const previous = claimed.get(key);
+      if (previous === undefined || (previous.partial && !partial) || (Boolean(previous.partial) === partial && !previous.revert && revert)) {
+        claimed.set(key, {
+          commit: step.commit.oid, pr: step.pr, mergedAt: step.commit.date, revertedBy: revert?.commit ?? null,
+          position, revert, ...(partial ? { partial: true } : {}),
+        });
       }
     }
-    for (const [ref, delivery] of claimed) {
-      const entries = deliveries.get(ref) ?? [];
+    for (const [key, delivery] of claimed) {
+      const entries = deliveries.get(key) ?? [];
       entries.push(delivery);
-      deliveries.set(ref, entries);
+      deliveries.set(key, entries);
     }
-    const pathChanges = changes.get(commit.oid) ?? [];
-    // Once the plan explicitly picks a different non-merged state after a revert, use that decision.
-    const previousPlans = new Map<string, PlanSlice[]>();
-    for (const { path } of pathChanges) {
-      const name = PLAN_PATH.exec(path)?.[1];
-      if (name && (earliestRevertByPlan.get(name) ?? Infinity) < position) {
-        previousPlans.set(name, planAtVersion(name));
-      }
-    }
-    for (const { path, deleted } of pathChanges) {
-      if (deleted) versions.delete(path);
-      else versions.set(path, commit.oid);
-      const name = PLAN_PATH.exec(path)?.[1];
-      if (name !== undefined) {
-        dates.set(name, { firstChangedAt: dates.get(name)?.firstChangedAt ?? commit.date, lastChangedAt: commit.date });
-      }
-    }
-    for (const [name, previous] of previousPlans) {
-      for (const slice of planAtVersion(name)) {
-        const old = previous.find(({ ref }) => ref === slice.ref);
-        const revert = latestRevert(deliveries.get(slice.ref) ?? [], position);
-        if (revert && slice.state !== "merged" &&
-            (old?.state !== slice.state || old.authorizedOn !== slice.authorizedOn)) {
-          resolvedReverts.set(slice.ref, { revert, slice });
-        }
+    for (const { old, next } of step.updated) {
+      if (!mayResolve(old.id, position)) continue;
+      const previous = slicesAt(old, step.beforeIndex);
+      for (const slice of slicesAt(next, step.afterIndex).values()) {
+        const earlier = previous.get(slice.id);
+        if (slice.state === "merged" || (earlier?.state === slice.state && earlier.authorizedOn === slice.authorizedOn)) continue;
+        const key = sliceKey(next, slice.id);
+        if (effectiveRevert(key, deliveries.get(key) ?? [], earlier?.prs ?? [], position)) resolutions.set(key, position);
       }
     }
   }
 
   return {
     tip,
-    dates,
-    hasPlan: (name) => versions.has("docs/plans/" + name),
-    slice(slice) {
-      const entries = deliveries.get(slice.ref) ?? [];
-      const latest = entries.at(-1);
-      const reverted = latestRevert(entries);
-      const resolved = resolvedReverts.get(slice.ref);
-      const resolutionMatches = resolved !== undefined && resolved.revert === reverted &&
-        resolved.slice.state === slice.state && resolved.slice.authorizedOn === slice.authorizedOn;
-      const legacy = slice.prs.map((pr) => revertedPrs.get(pr)).filter((revert) => revert !== undefined);
-      const matchingRevert = [...legacy, ...(reverted && !resolutionMatches ? [reverted] : [])]
-        .sort((a, b) => b.position - a.position)[0];
+    plans,
+    dates: new Map([...plans].map(([name, version]) => [name, version.dates])),
+    parents: new Map([...commits].map(([oid, commit]) => [oid, commit.parents])),
+    slice: (slice: PlanSlice) => {
+      const name = slice.ref.slice(0, slice.ref.lastIndexOf("/")) + ".md";
+      const plan = plans.get(name);
+      const key = plan === undefined ? "" : sliceKey(plan, slice.id);
+      const entries = deliveries.get(key) ?? [];
       return {
-        deliveries: entries.map(({ commit, pr, mergedAt, revertedBy }) => ({ commit, pr, mergedAt, revertedBy })),
-        revert: matchingRevert && matchingRevert.position >= (latest?.position ?? 0) ? matchingRevert.commit : null,
+        deliveries: entries.map(({ commit, pr, mergedAt, revertedBy, partial }): SliceDelivery =>
+          ({ commit, pr, mergedAt, revertedBy, ...(partial ? { partial } : {}) })),
+        revert: effectiveRevert(key, entries, slice.prs)?.commit ?? null,
       };
     },
   };
 }
 
-/** Reads one complete local default-branch snapshot. Null means the history cannot authorize a start. */
-export function readDefaultPlanHistory(root: string, knownTip?: string): DefaultPlanHistory | null {
+const cache = new Map<string, ReturnType<typeof collectHistory>>();
+
+function sharedAncestors(read: ReadGit, source: string, tip: string, parents: ReadonlyMap<string, string[]>) {
+  const found = new Set<string>();
+  let pending: string[];
+  try {
+    pending = read(["merge-base", "--all", source, tip]).trim().split(/\s+/).filter((oid) => OID.test(oid));
+  } catch {
+    return found;
+  }
+  while (pending.length > 0) {
+    const oid = pending.pop();
+    if (oid === undefined || found.has(oid)) continue;
+    found.add(oid);
+    pending.push(...parents.get(oid) ?? []);
+  }
+  return found;
+}
+
+/** Read the default branch and compare its latest plan changes against the commit supplying the files. */
+export function readDefaultPlanHistory(root: string, sourceCommit?: string): DefaultPlanHistory | null {
   const deadline = Date.now() + 10_000;
-  const read: ReadGit = (args) => {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) throw new Error("Default branch history read timed out");
-    return runGitText(root, ["--no-replace-objects", ...args], [], { timeout: remaining, repositoryOnly: true });
+  const options = (): GitOptions => {
+    const timeout = deadline - Date.now();
+    if (timeout <= 0) throw new Error("Default branch history read timed out");
+    return { timeout, repositoryOnly: true };
   };
+  const read: ReadGit = (args) => runGitText(root, ["--no-replace-objects", ...args], [], options());
   try {
     if (read(["rev-parse", "--is-shallow-repository", "--show-prefix"]).trim() !== "false") return null;
-    const tip = knownTip === undefined ? defaultTip(read) : z.string().regex(OID).parse(knownTip);
-    return tip === null ? null : collectHistory(read, tip);
+    const branch = defaultBranch(read);
+    if (branch === null) return null;
+    const { tip } = branch;
+    const repo = repositoryName(read);
+    const key = JSON.stringify([root, tip, repo]);
+    const data = cache.get(key) ?? collectHistory(read, tip, repo, (args, input) =>
+      runGitBuffer(root, ["--no-replace-objects", ...args], input, [], { ...options(), maxBuffer: MAX_BLOB_BATCH }));
+    cache.delete(key);
+    cache.set(key, data);
+    for (const oldest of cache.keys()) {
+      if (cache.size <= HISTORY_CACHE_SIZE) break;
+      cache.delete(oldest);
+    }
+    const { plans, parents, dates, slice } = data;
+    const source = sourceCommit ?? read(["rev-parse", "--verify", "HEAD^{commit}"]).trim();
+    if (!OID.test(source)) return null;
+    const ancestors = source === tip ? null : sharedAncestors(read, source, tip, parents);
+    return {
+      tip,
+      dates,
+      slice,
+      issue(name) {
+        const version = plans.get(name);
+        if (version === undefined) return "plan is absent from the default branch";
+        if (ancestors !== null && !ancestors.has(version.commit)) return "checkout lacks the latest default-branch change to this plan";
+        return null;
+      },
+    };
   } catch {
     return null;
   }

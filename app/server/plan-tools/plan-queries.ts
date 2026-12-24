@@ -10,6 +10,7 @@ interface SliceEvidence {
   revertedBy: string | null;
   firstChangedAt: string | null;
   lastChangedAt: string | null;
+  unconfirmedReason?: string;
 }
 interface QueryRow { plan: string; slice: PlanSlice; evidence: SliceEvidence; dependsOn: ResolvedDependency[]; ready: boolean; reasons: string[] }
 
@@ -41,18 +42,20 @@ function dependencyTarget(item: string, plan: PlanInfo, plans: readonly PlanInfo
 
 function evidenceFor(plan: PlanInfo, slice: PlanSlice, history: DefaultPlanHistory | null | undefined): SliceEvidence {
   const historyEvidence = history?.slice(slice);
+  const issue = history?.issue(plan.name) ?? null;
   const dates = history?.dates.get(plan.name);
   const deliveries = historyEvidence?.deliveries ?? [];
-  const revertedBy = historyEvidence?.revert ?? null;
-  const wasDelivered = deliveries.at(-1)?.revertedBy === null && OPEN_STATES.includes(slice.state);
-  const state = revertedBy !== null ? "reverted" : wasDelivered ? "merged, unconfirmed" : slice.state;
+  const revertedBy = issue === null ? historyEvidence?.revert ?? null : null;
+  const wasDelivered = deliveries.findLast(({ partial }) => !partial)?.revertedBy === null && OPEN_STATES.includes(slice.state);
+  const state = issue !== null ? slice.state : revertedBy !== null ? "reverted" : wasDelivered ? "merged, unconfirmed" : slice.state;
   return {
     state,
-    source: state !== slice.state ? "git" : history?.hasPlan(plan.name) === false || history === null ? "unconfirmed" : "file",
+    source: state !== slice.state ? "git" : issue !== null || history === null ? "unconfirmed" : "file",
     deliveries,
     revertedBy,
     firstChangedAt: dates?.firstChangedAt ?? null,
     lastChangedAt: dates?.lastChangedAt ?? null,
+    ...(issue === null ? {} : { unconfirmedReason: issue }),
   };
 }
 
@@ -70,7 +73,7 @@ function rows(plans: readonly PlanInfo[], dependencyTargets = false, history?: D
       };
     });
     const reasons = [
-      ...(evidence.source === "unconfirmed" ? ["default branch history unavailable"] : []),
+      ...(evidence.source === "unconfirmed" ? [evidence.unconfirmedReason ?? "default branch history unavailable"] : []),
       ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
       ...dependsOn.filter((item) => !item.resolved).map((item) => `waits on: ${item.text}`),
     ];
@@ -123,6 +126,7 @@ function textLine(row: QueryRow) {
   return [
     slice.ref,
     stateText(row) + (row.evidence.source === "unconfirmed" ? ", unconfirmed" : ""),
+    ...(row.evidence.unconfirmedReason === undefined ? [] : [row.evidence.unconfirmedReason]),
     ...(slice.merge === null ? [] : [`merge: ${slice.merge}`]),
     ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
     ...(waits.length === 0 ? [] : [`waits on: ${waits.join(", ")}`]),
