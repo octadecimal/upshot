@@ -87,12 +87,15 @@ notes. A slice routes any question through the coordinator.
    Only choosing the independent approach permits those additional inputs.
    Never include secrets, notes, URLs with credentials or review content.
    For an unrepresentable scope, ask and use the answer only this run.
-3. Only a successful exact match of `review`, `approach` (plans only) or
-   `skip` settles the question. For `ask`, `ask-each-time`, an error, an
+3. A saved `review` or `approach` (plans only) covers any nonempty subset
+   of the approved providers and material kinds. Only `approach` covers
+   approach inputs. Check ordinary draft reviews without those inputs,
+   even if the original question offered them. A saved `skip` matches the
+   exact offer. For `ask`, `ask-each-time`, an error, an
    unavailable command or any other result, ask the applicable question
    below before sharing anything unless the user's current reply settles it.
-   This includes a move, a change in remotes, visibility, providers,
-   material or limits, and a damaged file. Use one
+   This includes a move, a change in remote destinations, visibility or
+   limits, a new provider or material kind, and a damaged file. Use one
    line each run to state the effective choice, its source, project, provider
    names, material and limits, or why there is no review.
 4. In the question name that scope. When saving is available and the user

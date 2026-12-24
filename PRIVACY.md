@@ -76,8 +76,10 @@ selected provider. See
   take JSON on standard input. They verify the primary checkout with local
   Git and read, replace or remove the matching personal file. To compare
   remotes, the command reads their names and effective fetch and push URLs
-  locally and stores only a combined fingerprint. The command makes no
-  network requests and sends no review material.
+  locally. It drops usernames, passwords, queries and fragments before
+  hashing. For scp addresses it keeps only the host and path. An address
+  it cannot parse prevents saving and reuse. The command makes no network
+  requests and sends no review material.
 - **Baseline measurement.** `node app/cli/entry.ts measure` reads only the
   local GitHub JSON export files explicitly named on the command line (or
   `prs.json`, `runs.json`, and optional `jobs.json` inside the supplied
@@ -1006,8 +1008,9 @@ restoration of receiver access.
    read. After explaining what it will remember, Upshot saves your answer
    separately for plans and builds in [a personal file](#files-on-your-machine).
    Before every send the agent checks the push destination's current identity
-   and visibility with the host. A copy, move, change of remotes, visibility
-   or scope, unreachable host or unreadable answer requires a new decision.
+   and visibility with the host. A send may use fewer approved providers or
+   kinds of material. A copy, move, changed destination, visibility or limits,
+   wider scope, unreachable host or unreadable answer requires a new decision.
    Each run states what applies. If an approved attempt
    qualifies for replacement, the same approved immutable snapshot and
    consent-scoped material may be sent to an eligible model within your
@@ -1065,10 +1068,12 @@ restoration of receiver access.
 Upshot writes these, and the developer never receives them:
 
 - `~/.upshot-reviews/` holds one file per primary checkout and review kind,
-  plus a local lock for changes. Each answer records the checkout path and
-  Git directory identity, project name and ID, plan or build, choice and
-  checksum. Except for “ask each time”, it also records a fingerprint of
-  the remotes, visibility, provider IDs, kinds of material and limits.
+  plus a local lock for changes. Each answer records the format version,
+  checkout path, Git directory device, file ID and creation time, host project
+  name and ID, plan or build, choice and checksum. Except for “ask each time”,
+  it also records visibility, provider IDs, kinds of material, limits and
+  one SHA-256 fingerprint of the remote names and their fetch and push
+  destinations (scheme, host, optional port and path, or scp host and path).
   It stores no remote URLs or review content. The folder and files are
   owner-only (0700 and 0600 on Unix, profile permissions on Windows).
   Ask to forget an answer or delete the folder when the commands are idle

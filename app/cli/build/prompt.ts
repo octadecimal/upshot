@@ -1,10 +1,21 @@
 import { z } from "zod";
 
 import { checkPlanDocs, parsePlans, planTitle, sliceFields, statusSlices, type DefaultPlanHistory, type PlanDocument } from "../../server/plan-tools/index.ts";
+import { buildMaterial, reviewDestination, reviewScope } from "../../server/review-scope/index.ts";
 
 import type { BuildOrder } from "./order-schema.ts";
 
 const text = z.string().trim().min(1).optional();
+const review = z.strictObject({
+  source: z.union([z.literal("remembered"), z.strictObject({ thread: text, message: text })]),
+  primaryCheckout: reviewScope.shape.root,
+  pushDestination: z.string().refine(value => reviewDestination(value) === value, "Supply a credential-free push destination."),
+  project: reviewScope.shape.project,
+  visibility: reviewScope.shape.visibility,
+  providers: z.array(reviewScope.shape.providers.element).max(32),
+  material: z.array(buildMaterial),
+  limits: reviewScope.shape.limits,
+}).partial();
 export const promptContextSchema = z.strictObject({
   authority: text,
   coordinator: text,
@@ -14,6 +25,7 @@ export const promptContextSchema = z.strictObject({
   pullRequest: z.url({ protocol: /^https$/ }).optional(),
   branchOnly: z.literal(true).optional(),
   drafts: z.boolean().optional(),
+  review: z.union([z.literal("none"), review]).optional(),
 }).refine(({ pullRequest, branchOnly }) => pullRequest === undefined || branchOnly === undefined,
   "Choose a pull request or a branch-only resume.");
 
@@ -26,7 +38,7 @@ const preparation = [
 ];
 
 const handoff = [
-  "Report once at readiness, or earlier if blocked or an owner decision is needed. Give the PR URL, full cleared head SHA, review evidence, check results, cleanup handoff, Promote, Changes for members, and two to four testing actions with expected results.",
+  "Report once at readiness, or earlier if blocked or an owner decision is needed. Give the PR URL, full cleared head SHA, check results, cleanup handoff, Promote, Changes for members, and two to four testing actions with expected results.",
   "The coordinator checks the diff and merges under this slice's policy.",
   "Use the ready handoff above and own any CI fixes. Replace the handoff when a repair changes the head.",
   "The coordinator talks to the user. A worktree subagent never asks the user directly.",
@@ -81,7 +93,7 @@ export function renderPrompt(
 
   const gaps: string[] = [];
   const supplied = (label: string, value: string | undefined) => {
-    if (value !== undefined) return value;
+    if (value !== undefined && value !== "") return value;
     gaps.push(label);
     return `[Fill in ${label}]`;
   };
@@ -92,13 +104,36 @@ export function renderPrompt(
       ? `Resume branch ${branch}. ${supplied("existing pull request or confirmed branch-only resume", undefined)}`
       : `Use the isolated worktree. If needed, create branch ${branch} from the freshly fetched default branch.`;
   const planLabel = planTitle(document.text) ?? document.name;
-  const draft = context.drafts === false
-    ? context.pullRequest === undefined
-      ? "Review the finished candidate diff and full SHA before opening the PR. Follow the draft opt-out procedure in references/ci-completion.md."
-      : "Continue the assigned PR and follow the draft opt-out procedure in references/ci-completion.md."
-    : context.pullRequest === undefined
-      ? "If the repository uses drafts, open a draft at the first meaningful commit. For an opt-out, review the candidate before opening the PR."
-      : "Continue the existing pull request.";
+  const draft = context.pullRequest !== undefined ? "Continue the existing pull request."
+    : context.drafts === false ? "Follow the draft opt-out procedure in references/ci-completion.md."
+    : "If the repository uses drafts, open a draft at the first meaningful commit.";
+  const decision = context.review;
+  const steps: string[] = [];
+  if (decision === undefined) steps.push(supplied("review decision", undefined));
+  else if (decision === "none") steps.push("No review. Send nothing to a reviewer.");
+  else {
+    const before = gaps.length;
+    const source = decision.source === "remembered" ? "remembered build answer"
+      : decision.source === undefined ? supplied("consent source", undefined)
+      : `thread ${supplied("source thread", decision.source.thread)}, message ${supplied("source message", decision.source.message)}`;
+    steps.push(
+      `Review source — ${source}. This prompt grants no consent.`,
+      `Primary checkout — ${supplied("primary checkout", decision.primaryCheckout)}`,
+      `Push destination — ${supplied("push destination", decision.pushDestination)}`,
+      `Host project and ID — ${supplied("host project and ID", decision.project)}`,
+      `Visibility — ${supplied("visibility", decision.visibility)}`,
+      `Providers — ${supplied("review providers", decision.providers?.join(", "))}`,
+      `Material — ${supplied("review material", decision.material?.join(", "))}`,
+      `Review limits — ${supplied("review limits", decision.limits)}`,
+      'Follow "Before each send" in references/cross-provider-review.md. If you cannot confirm consent, send nothing and use coordinator fallback.',
+    );
+    if (gaps.length === before) steps.push(
+      "Follow review-during-a-build.md in the upshot-build references. Arrange independent review of the locally verified draft head or, for an opt-out, review the finished candidate diff and full SHA before opening the PR.",
+      "Set up late review delivery to the coordinator. If you cannot request review or ensure delivery, use coordinator fallback with the verified head and draft URL when available.",
+      "Fix and recheck the reviewed head. Include review evidence in the handoff.",
+      ...(context.drafts === false ? [] : ["After review clears the head, mark the draft ready once where drafts are used."]),
+    );
+  }
   const other = order.slices.filter(({ disposition, ref }) => disposition !== "excluded" && !selected.has(ref)).map(({ ref }) => ref);
   const orderLines = order.mergeOrder.filter(({ before, after }) => selected.has(after) && !selected.has(before))
     .map(({ before, after, reason }) => `- ${before} before ${after} (${reason}).`);
@@ -130,9 +165,7 @@ export function renderPrompt(
     "",
     ...preparation,
     draft,
-    "Follow review-during-a-build.md in the upshot-build references. Use the approved scope and capacity to review the finished, locally verified draft head or opt-out candidate independently. Fix and recheck the reviewed head.",
-    "Set up late review delivery to the coordinator. If you cannot request review or ensure delivery, use coordinator fallback with the verified head and draft URL when available.",
-    ...(context.drafts === false ? [] : ["After review clears the head, mark the draft ready once where drafts are used."]),
+    ...steps,
     ...handoff,
     ...(chosen.length === 1 ? [] : ["Deliver one PR and one head with evidence for each slice."]),
   ].join("\n");

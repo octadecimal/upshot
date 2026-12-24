@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import { run } from "../../cli/entry.ts";
+import { reviewDestination } from "../../server/review-scope/index.ts";
 import { build as cliFolder } from "./fixtures.ts";
 import { git, repository, temporaryFolder } from "./git-fixture.ts";
 
@@ -38,7 +39,7 @@ test("review choices persist separately for builds and plans, including refusal 
   assert.equal(await answer("check", plan), "ask");
   for (const choice of ["review", "approach", "skip"]) {
     await answer("save", { ...plan, answer: choice });
-    assert.equal(await answer("check", plan), choice);
+    assert.equal(await answer("check", plan), choice === "review" ? "ask" : choice);
   }
   await answer("forget", { root: build.root, kind: "build" });
   assert.equal(await answer("check", build), "ask");
@@ -47,7 +48,36 @@ test("review choices persist separately for builds and plans, including refusal 
   assert.equal(await answer("check", plan), "ask-each-time");
   await answer("forget", { root: plan.root, kind: "plan" });
   await answer("save", { ...plan, answer: "review" });
-  assert.equal(await answer("check", plan), "review");
+  assert.equal(await answer("check", { ...plan, material: ["draft"] }), "review");
+});
+
+test("strip credentials only from the remote authority, leaving the path intact", () => {
+  const address = "ssh://forge.example:2222/team/archive://docs@v1";
+  assert.equal(reviewDestination(address), address);
+  assert.equal(reviewDestination("ssh://git@forge.example:2222/team/atlas"), "ssh://forge.example:2222/team/atlas");
+});
+
+test("remote credentials, queries, fragments and scp users never enter the fingerprint", async () => {
+  const { root, build, answer } = fixture();
+  git(root, "remote", "set-url", "--push", "origin", "git@forge.example:team/atlas.git");
+  await answer("save", { ...build, answer: "review" });
+  git(root, "remote", "set-url", "origin", "https://tester:fake@forge.example/team/atlas.git?token=x#user");
+  git(root, "remote", "set-url", "--push", "origin", "another@forge.example:team/atlas.git");
+  assert.equal(await answer("check", build), "review");
+  git(root, "remote", "set-url", "--push", "origin", "another@forge.example:other/atlas.git");
+  assert.equal(await answer("check", build), "ask");
+});
+
+test("an unsafe remote cannot create an answer or authorize a send", async () => {
+  const { root, build, home, answer, command } = fixture();
+  for (const destination of ["relative/path", "https://:bad/path", "helper::https://example.invalid/path"]) {
+    git(root, "remote", "set-url", "origin", destination);
+    for (const choice of ["review", "ask-each-time"]) {
+      assert.notEqual((await command("save", { ...build, answer: choice })).code, 0);
+    }
+    assert.equal(await answer("check", build), "ask");
+    assert.deepEqual(readdirSync(home), ["atlas"]);
+  }
 });
 
 test("a changed fetch, push, additional or absent remote invalidates a matching offer without storing URLs", async () => {
@@ -93,6 +123,24 @@ test("a recheck sharing review findings needs those findings in the offer", asyn
   assert.equal(await answer("check", recheck), "ask");
   await answer("save", { ...recheck, answer: "review" });
   assert.equal(await answer("check", recheck), "review");
+  assert.equal(await answer("check", build), "review");
+});
+
+test("a plan send can narrow the approved sets but only an approach choice covers approach inputs", async () => {
+  const { plan, answer, command } = fixture();
+  await answer("save", { ...plan, answer: "review" });
+  const send = { ...plan, providers: ["north"], material: ["draft", "index", "brief"] };
+  assert.equal(await answer("check", send), "review");
+  for (const change of [
+    { material: ["approach"] }, { material: ["evidence"] }, { providers: ["west"] },
+    { visibility: "private" }, { limits: "none" }, { project: "forge.example/team/atlas/456" },
+  ]) assert.equal(await answer("check", { ...send, ...change }), "ask");
+  for (const empty of [{ providers: [] }, { material: [] }]) {
+    assert.equal((await command("check", { ...send, ...empty })).code, 2);
+  }
+  await answer("save", { ...plan, answer: "approach" });
+  assert.equal(await answer("check", { ...send, material: ["approach"] }), "approach");
+  assert.equal(await answer("check", send), "approach");
 });
 
 test("a concurrent writer cannot race an ask-each-time change", async () => {

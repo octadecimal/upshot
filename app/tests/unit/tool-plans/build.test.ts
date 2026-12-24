@@ -202,6 +202,42 @@ void test("path patterns compare literals and glob intersections without consult
   assert.ok(!patternsOverlap("app/client", "app/client-extra/nav.ts"));
 });
 
+const review = {
+  source: { thread: "build-123", message: "reply-456" }, primaryCheckout: "/work/sample",
+  pushDestination: "https://forge.example/team/sample.git", project: "forge.example/team/sample/123",
+  visibility: "private", providers: ["north", "east"], material: ["plan", "diff"], limits: "included only",
+};
+
+void test("prompt names missing review details and omits review steps when consent is absent", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, line("Merge", "on green")) + slice(2)) });
+  writeFileSync(join(repo.dir, "order.json"), readFileSync(new URL("./fixtures/build-order.json", import.meta.url)));
+  function render(decision: unknown) {
+    writeFileSync(join(repo.dir, "context.json"), JSON.stringify({
+      authority: "Yes", coordinator: "Build 1", repositoryRules: "None", priorSliceRules: "None",
+      limits: "None", review: decision, drafts: false,
+    }));
+    return repo.run("prompt", "main/1", "--order", "order.json", "--context", "context.json");
+  }
+  const missing = render(undefined);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /review decision/);
+  const partial = render({ source: { thread: "build" }, providers: [], material: [] });
+  assert.equal(partial.status, 1, partial.stderr);
+  for (const field of ["source message", "primary checkout", "push destination", "host project and ID", "visibility", "providers", "material", "limits"]) {
+    assert.ok(partial.stdout.includes(field), field);
+  }
+  const skipped = render("none");
+  assert.equal(skipped.status, 0, skipped.stderr);
+  assert.match(skipped.stdout, /No review/);
+  for (const output of [missing, partial, skipped]) {
+    assert.doesNotMatch(output.stdout, /review-during|review the|review evidence|recheck|review delivery/i);
+  }
+  assert.equal(render({ ...review, source: "remembered" }).status, 0);
+  const unsafe = render({ ...review, pushDestination: "https://fake:secret@forge.example/team/sample" });
+  assert.equal(unsafe.status, 2);
+  assert.doesNotMatch(unsafe.stdout + unsafe.stderr, /secret/);
+});
+
 void test("renders prompts for a new slice, a resumed branch and a shared pull request", (t) => {
   const repo = fixture(t, { main: plan(slice(1, line("Merge", "on green")) + slice(2)) });
   const order = readFileSync(new URL("./fixtures/build-order.json", import.meta.url), "utf8");
@@ -214,7 +250,7 @@ void test("renders prompts for a new slice, a resumed branch and a shared pull r
   assert.match(fresh.stdout, /main\/1 before main\/2/);
   assert.match(fresh.stdout, /app\/\*\*.*app\/example\.ts/);
   assert.match(fresh.stdout, /The coordinator checks the diff and merges under this slice's policy/);
-  assert.match(fresh.stdout, /coordinator fallback/);
+  assert.match(fresh.stdout, /review decision/);
   assert.match(fresh.stdout, /own any CI fixes/);
   assert.match(fresh.stdout, /A worktree subagent never asks the user directly/);
   for (const gap of ["repository rules", "prior slice rules", "known limits"]) assert.ok(fresh.stdout.includes(gap));
@@ -226,12 +262,16 @@ void test("renders prompts for a new slice, a resumed branch and a shared pull r
     repositoryRules: "Run npm test.",
     priorSliceRules: "None recorded.",
     limits: "Keep the work local to the repository.",
+    review,
   }));
   const resumed = repo.run("prompt", "main/2", "--order", "order.json", "--context", "context.json");
   assert.equal(resumed.status, 0, resumed.stderr);
   assert.match(resumed.stdout, /Resume branch main-2 and pull request https:\/\/example\.invalid\/org\/repo\/pull\/5/);
   assert.doesNotMatch(resumed.stdout, /open a draft/i);
   assert.doesNotMatch(resumed.stdout, /INCOMPLETE/);
+  for (const detail of [review.primaryCheckout, review.pushDestination, review.project, review.visibility,
+    review.source.thread, review.source.message, ...review.providers, ...review.material, review.limits,
+    "Before each send", "grants no consent", "coordinator fallback"]) assert.ok(resumed.stdout.includes(detail), detail);
   const shared = repo.run("prompt", "main/2", "main/1", "--order", "order.json", "--context", "context.json");
   assert.equal(shared.status, 0, shared.stderr);
   assert.match(shared.stdout, /Resume branch main-1/);
@@ -250,7 +290,7 @@ void test("renders prompts for a new slice, a resumed branch and a shared pull r
 void test("leaves out draft creation when the repository opts out", (t) => {
   const repo = fixture(t, { main: plan(slice(1, line("Merge", "on green")) + slice(2)) });
   writeFileSync(join(repo.dir, "order.json"), readFileSync(new URL("./fixtures/build-order.json", import.meta.url)));
-  writeFileSync(join(repo.dir, "context.json"), '{"drafts":false}');
+  writeFileSync(join(repo.dir, "context.json"), JSON.stringify({ drafts: false, review }));
   const result = repo.run("prompt", "main/1", "--order", "order.json", "--context", "context.json");
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /review.*before opening the PR/i);
