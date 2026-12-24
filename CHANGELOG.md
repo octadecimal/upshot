@@ -25,7 +25,7 @@ All notable changes to Upshot are documented in this file.
 
 ### Known limit
 
-- **Planning index below the repository root (#408).** Plan history is read only when `docs/plans.md` is at the repository's root. Elsewhere, slices show as `unconfirmed` and none is ready to start.
+- **Planning index below the repository root (#408).** Plan history is read only when `docs/plans.md` is at the repository's root. Elsewhere, including a folder with no Git history, slices show as `unconfirmed` and none is ready to start.
 
 ### Maintenance
 

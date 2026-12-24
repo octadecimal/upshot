@@ -346,9 +346,15 @@ jobs:
         with:
           node-version: "24"
       - run: node --version && npm --version
+      # Plan history comes from Git, so the copy is committed as a repository of its own.
       - name: Copy the sample repo outside the checkout
         shell: bash
-        run: cp -R tests/fixtures/sample-repo "$RUNNER_TEMP/sample-repo"
+        run: |
+          cp -R tests/fixtures/sample-repo "$RUNNER_TEMP/sample-repo"
+          cd "$RUNNER_TEMP/sample-repo"
+          git init -q -b main
+          git add docs
+          git -c user.name=sample -c user.email=sample@example.invalid commit -q -m "Add plans"
       - name: plans check at the pinned commit
         shell: bash
         working-directory: ${{ runner.temp }}/sample-repo
