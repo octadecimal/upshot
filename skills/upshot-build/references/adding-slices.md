@@ -46,15 +46,16 @@ each slice the pick names.
   [merge and verify](../../upshot-plan/planning-with-plans.md#5-merge-and-verify)
   says. Add the slice after it has merged and the user or the planning thread
   names it again.
-- **Refuse what a first pick would refuse**, with the same reasons: run
-  `build plan` under the named-slice rules of
-  [step 1](../SKILL.md#1-choose-the-slices), and for a merged plan also apply
-  [its checks](handoffs.md#a-whole-merged-plan-the-default). For an automatic
+- **Refuse what a first pick would refuse**, with the same reasons: see
+  "Slices named" and the whole-plan revision-binding and dependency-closure
+  checks in [step 1](../SKILL.md#1-choose-the-slices) (including `Gates:`,
+  free-text dependencies, unresolved external references, dependency cycles,
+  and transitive dependents of blocking excluded slices). For an automatic
   merged-plan handoff, also exclude slices added after its verified merge
   commit and hold slices materially changed after that commit; a direct user
   instruction in this build thread that explicitly names a later-added or
   materially changed slice authorizes it as a new explicit pick (still subject
-  to the named-slice dependency, gate, and cycle checks, and recorded as
+  to normal "Slices named" dependency, gate, and cycle checks, and recorded as
   step 3 says). A dependency is covered when it has already merged
   or this run builds it, and an earlier pick of this run counts.
 - **A slice already in this run is not added twice.** When the pick gives it

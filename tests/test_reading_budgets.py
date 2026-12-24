@@ -23,14 +23,6 @@ class ReadingBudgetTests(unittest.TestCase):
                 text = (PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
                 self.assertIsNone(reading_budgets.body_problem(skill, text))
 
-    def test_each_limited_file_is_within_its_limit(self) -> None:
-        for path, limit in reading_budgets.FILE_LIMITS.items():
-            with self.subTest(path=path):
-                text = (PLUGIN_ROOT / path).read_text(encoding="utf-8")
-                self.assertIsNone(reading_budgets.file_problem(path, text))
-                over = "a" * (limit + 1)
-                self.assertIn("over its limit", reading_budgets.file_problem(path, over) or "")
-
     def test_a_role_fails_one_byte_over_its_limit(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

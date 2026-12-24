@@ -39,7 +39,7 @@ export const staleOrder = "The saved order is stale. Regenerate the order from t
 
 const preparation = [
   "Use upshot-start and upshot-deliver. You are the branch's only Git owner. Edit and test the assigned slices yourself.",
-  "Delegate only a review step named below or a planner for a material replan, and read a routing page only to do that.",
+  "Delegate only a review the steps below name or a planner for a material replan, and read a routing page only to do that.",
   "Read references/ci-completion.md from #observe-the-current-revision through #completion-evidence, plus #slice-delivery-in-a-repository-with-plans.",
   "Follow references/delivery-checkpoint.md#record-and-finish-worktree-cleanup before setup.",
   "For slices with Touches, run the repository's plans touches command before the handoff and report each warning.",
