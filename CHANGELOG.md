@@ -2,6 +2,35 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [5.1.0] - 2026-12-24
+
+### Added
+
+- **Hub view in the PC Dashboard (#395, #396, #397, #398, #399, #400, #410, #412, #413).** A new Hub tab shows a project's plans in one timeline: their waves of slices, what relies on them, what replaced or retired them, recent work with no recorded plan, a filter for plans still open and color by area. Phones and private receivers do not receive it.
+- **Plan registry and intake (#403).** The planning index can declare areas, and plans can name an area and the plan they follow. Planning shows an area's open work and asks whether to add to it.
+- **Plan lineage statements (#413).** Plans accept `Replaced by`, `Retired` and `Affects` header lines.
+- **Keeping behavior in replacements (#404).** A plan that replaces something members use records its behavior and what is kept, changed or dropped.
+- **Build planning commands (#407).** `build plan` shows which slices can run together and `build prompt` drafts a slice's assignment.
+- **Routing preferences and `route` (#405).** Preferences can hold rules for each role, quota floors, quota pace and credit deadlines. `route <role>` shows the resulting order. Update every Upshot copy before adding the new fields.
+- **Remembered review answers (#409).** Upshot remembers the plan and build review choice for each project.
+- **`hub status` (#421).** One command lists every plan by area with its goal, dates and open slices.
+
+### Changed
+
+- **A merged plan authorizes its build (#417).** No separate status pull request records it. A build claims a slice by creating its branch on the remote, slice pull requests leave the plan file alone, and the build's Finish pull request writes their summaries.
+- **Review depends on risk (#414).** In a build where you accepted independent review, a contributor-only slice with no named risk gets none, a slice members see gets one and a slice with a risk gets two. A risky slice waits for you when a required review did not run. Plans accept `Risk` and `Touches`; older pinned commands reject them, so update a project's pin first. `plans stale` and `plans touches` are new.
+- **Plan states come from Git (#408).** Status and dates come from the default branch's history and pushed branches, and a reverted delivery is shown as such.
+- **Review before full CI, and grouped testing (#406).** A slice's review finishes on the draft, and several slices that need testing share one checklist and preview.
+- **Shorter guidance (#418, #419).** A build coordinator reads about half as much. Six routing pages became one.
+
+### Known limit
+
+- **Planning index below the repository root (#408).** Plan history is read only when `docs/plans.md` is at the repository's root. Elsewhere, slices show as `unconfirmed` and none is ready to start.
+
+### Maintenance
+
+- **Planning and build records (#401, #402, #411, #415, #416, #420).** Recorded the remaining Upshot 5.0 and Hub view builds, the start of the `hub status` slice and a proposed Hub follow-up.
+
 ## [5.0.0] - 2026-12-23
 
 ### Added

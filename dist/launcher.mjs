@@ -1276,8 +1276,11 @@ const ATTEMPT_PAUSE = 5;
 const MOST_ATTEMPTS = 200;
 const pauseCell = new Int32Array(new SharedArrayBuffer(4));
 function openPrivateFolder(home, { create }) {
+	return openFolder(home, PARTS, create);
+}
+function openFolder(home, parts, create) {
 	let path = fs.realpathSync.native(home);
-	for (const part of PARTS) {
+	for (const part of parts) {
 		path = join(path, part);
 		if (!privateDirectory(path, create)) return null;
 	}

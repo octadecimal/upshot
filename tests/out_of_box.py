@@ -1193,10 +1193,16 @@ def helpers_part(narrow: Narrow, problems: list[str]) -> None:
         env = with_coverage(narrow.env, folder)
         sample = ROOT / "tests" / "fixtures" / "sample-repo"
         expected = ROOT / "tests" / "fixtures" / "sample-repo-expected"
+        # Plan history is read only for a repository's root, so query a committed copy of the sample.
+        checkout = Path(folder) / "sample-repo"
+        shutil.copytree(sample, checkout)
+        identity = ["-c", "user.name=sample", "-c", "user.email=sample@example.invalid", "-c", "commit.gpgSign=false"]
+        for arguments in (["init", "-b", "main"], ["add", "docs"], [*identity, "commit", "-m", "Add plans"]):
+            settle(problems, run_step("plan tools: commit the sample", [narrow.git, *arguments], env, checkout))
         for query in ("check", "status", "ready"):
             command = [node, str(ROOT / "tools" / "upshot.mjs"), "plans", query]
             check = same_text(expected / f"{query}.txt")
-            settle(problems, run_step(f"plan tools: plans {query}", command, env, sample, check=check))
+            settle(problems, run_step(f"plan tools: plans {query}", command, env, checkout, check=check))
         command = [node, str(ROOT / "tools" / "upshot.mjs"), "dashboard", "slices"]
         settle(problems, run_step("plan tools: render the slice browser", command, env, sample,
                                   check=lambda view: None if 'id="slice-snapshot"' in view else "missing slice browser"))

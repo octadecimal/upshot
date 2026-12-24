@@ -26,14 +26,9 @@ that other projects install.
   `expectedHeadSha`, `method: "squash"` and `auto: false`. Never enable
   auto-merge or bypass protection.
 - Merge needs the user's review or testing and explicit approval of that
-  revision. Three exceptions merge once their checks pass, because each records
-  an approval the user already gave:
-  - a PR that only marks the slices the user picked for a build `in progress`,
-    with each slice's `Merge` policy (see
-    [Until the next release](#until-the-next-release))
-  - a slice PR whose `- **Merge:**` item says `on green`
-  - a build's Finish PR that only promotes rules flagged in merged slice PRs,
-    updates plan status, and resets unbuilt slices
+  revision. The
+  [merge exceptions](references/ci-completion.md#merge-exceptions) merge once
+  their checks pass, because each records an approval the user already gave.
 - Releases go through a release pull request (on branch `release-<version>`)
   that bumps the version across the plugin manifests, `package.json`,
   `docs/install.md`, `site/index.html`, and `tests/test_package.py` and
@@ -60,16 +55,18 @@ that other projects install.
 - Implementation is authorized only for slices whose `- **Status:**` item says
   `authorized on <date>` or `in progress`. A proposal is not permission to
   implement.
-- In the plans, a slice PR edits its own section and any plan edits the
-  merged plan explicitly names for that slice, limited to the named scope.
-  A build may group related slices of one plan into a
+- In the plans, a slice PR that a build runs leaves its plan section and
+  mockup alone, and puts its summary and "Rules:" list in its description.
+  The build's Finish PR
+  [writes them](references/ci-completion.md#the-summary-of-a-merged-slice).
+  A slice PR delivered outside a build edits its own section before it is
+  ready.
+- A slice PR makes only the other plan edits the merged plan explicitly names
+  for that slice, limited to the named scope. A build may group related slices
+  of one plan into a
   [shared slice PR](references/ci-completion.md#shared-slice-pull-requests)
-  when they are verified and reverted together. That PR edits each named
-  slice's section. Split a group well past about 1,000 changed lines at a
-  slice boundary.
-- A slice PR sets `- **Status:**` to
-  `merged in #N` with its own PR number and, in the push that marks it ready,
-  replaces the slice's text with a short summary and a "Rules:" list.
+  when they are verified and reverted together. Split a group well past about
+  1,000 changed lines at a slice boundary.
 - Name planning branches `plan-<subject>`, slice branches `<plan>-<id>`,
   and a build coordinator's branch `build-<plan>`.
 - Include a `Slice: <plan>/<id>` line in each commit that delivers a slice.
@@ -97,24 +94,6 @@ that other projects install.
   the one command in [docs/install.md](docs/install.md). The Claude manifest
   gets no privacy, terms, or `network` field until that work has a plan of
   its own.
-
-## Until the next release
-
-The skills and references in this checkout already describe the first release
-that includes slices 14, 15 and 28 of the Upshot 5.0 plan. Builds of this
-repository run the installed release's guidance, and until that first release
-these rules hold here, whatever those pages say:
-
-- A build records its pick with a status PR that sets `in progress`, a merged
-  plan's slices included.
-- Each slice PR edits its own plan section, with `merged in #N`, the summary and
-  "Rules:", and removes its mockup.
-
-From that release a merged plan authorizes its slices with no status PR,
-`in progress` comes from the pushed branch, and slice PRs leave their sections
-to the build's Finish PR. The release PR replaces this section, the merge
-exceptions above and the two slice PR rules under
-[Planning and implementation](#planning-and-implementation).
 
 ## Application code
 
