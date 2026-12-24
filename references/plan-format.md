@@ -96,7 +96,7 @@ even a period. Any explanation goes in its own paragraph after a blank line.
 | `proposed` | Written for review. Nothing in it is approved |
 | `active` | Accepted. Some slices are authorized, being built, or still to come |
 | `complete` | Every slice is merged, not kept, or superseded |
-| `superseded` | Replaced. The paragraph after the line links the replacement |
+| `superseded` | Replaced. A `Replaced by` header line, or the paragraph after the header, links the replacement |
 
 A plan's status describes the whole plan and changes rarely. Slice status
 lives only in each slice's field list. A plan holds no table with a `Status`
@@ -120,6 +120,32 @@ dependency.
 **Status:** active
 **Area:** Search
 **Follows:** [Earlier search plan](search.md)
+```
+
+Three more header lines are optional. Each goes with the other header lines
+under Status, after Area and Follows, and at most once. `check` fails an Area
+or Follows line that comes after one of them. Each states something
+about the plan that nothing else in it can show.
+
+| Line | On | Says | `check` fails it when |
+| --- | --- | --- | --- |
+| `**Replaced by:** <links>` | A `superseded` plan | What took its place | A link has no label or names no other plan and no slice of one, anything but links is listed, or the work leads back to this plan |
+| `**Retired:** <reason>` | A `complete` plan | Its result was removed, with no successor | The reason is empty |
+| `**Affects:** <areas>` | Any plan | The [areas](#areas) it reaches, separated by commas | A name is empty or not under the index's `## Areas`, or the index declares none |
+
+A `Replaced by` or `Retired` line on a plan in another state fails too. A
+`superseded` plan without `Replaced by` still passes. The work leads back when
+what a line names leads back to this plan or one of its slices: through other
+`Replaced by` lines, through the replaced slices it names, and through the
+replaced slices of a plan that is superseded or had nothing built from it. `Area`
+is where a plan belongs; `Affects` is how far it reaches. Below the first
+level-two heading, a line that starts this way is ordinary text.
+
+```markdown
+**Status:** superseded
+**Area:** Search
+**Replaced by:** [Search index](search-index.md)
+**Affects:** Search, Accounts
 ```
 
 The check reads the header and the slices. These sections are the
@@ -568,7 +594,8 @@ Plans stay one file each. Two habits keep them small:
 A slice that moves to another plan gets an id there. Mark the old section
 `superseded by` a link to the new one.
 
-Plans whose state is `complete` or `superseded` are left as they are.
+Plans whose state is `complete` or `superseded` are left as they are, apart
+from a `Replaced by` or `Retired` line that later work calls for.
 
 ## Slice fields
 

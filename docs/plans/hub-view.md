@@ -1,6 +1,6 @@
 # Hub view
 
-**Status:** proposed
+**Status:** active
 **Area:** Dashboard
 **Follows:** [Restore Dashboard and enrich Companion](dashboard-restore.md)
 
@@ -311,54 +311,33 @@ Rules:
 
 ### Slice 7: Plans state replacement and reach
 
-- **Status:** in progress
+- **Status:** merged in #413
 - **Depends on:** Slice 5, Slice 6, and upshot-5/5
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-23.
+Added three optional plan header lines, `Replaced by`, `Retired` and `Affects`: the parser and `plans check` read and validate them (`app/server/plan-tools/plan-status.ts`, which also resolves slice replacements now), the PC-only Hub section carries them (`app/shared/hub.ts`, `app/server/builder/hub.ts`), and the Hub shows them on plan rows and open plans (`app/client/hub/`). Planning guidance asks whether a new plan replaces an earlier one.
 
-**Outcome** A plan can name its successor, say that it was retired and list the areas it
-affects. The check validates each statement and the Hub shows it (Decision 10).
+Rules:
 
-**Changes for members** Plans accept three more optional header lines. Existing plans still
-pass.
-
-It adds to the header format and the area list that upshot-5/5 introduces, and shows its
-result where Slices 5 and 6 draw theirs. The slice covers:
-
-- `**Replaced by:** <links>` on a `superseded` plan. Each link must resolve to another plan or
-  its slice, and a loop fails the check. A `superseded` plan without the line still passes.
-- `**Retired:** <reason>` on a `complete` plan whose result was removed with no successor.
-- `**Affects:** <areas>`, each one from the index's `## Areas`. A name that is not there fails
-  the check, so a typing error cannot become a new area.
-- One question in planning: whether the new plan replaces an earlier one. If so, the plan
-  names the edit to the older file, as upshot-5/5 allows.
-- An explicit line wins over what Slice 5 derived. A disagreement shows both.
-
-**Verify** Tests cover each line in each plan state, a loop, a missing plan, an unknown area,
-an index without areas and older plans. The pinned command still passes here. A planning
-scenario covers a plan that replaces another.
+- `Replaced by` holds only links to other plans or their slices, on a `superseded` plan; `Retired` gives a reason on a `complete` plan; a loop, through these lines and the replaced slices of superseded or nothing-built plans, fails the check.
+- One graph in `planReplacements` resolves header lines and superseded slices for both the check and the Hub.
+- `Affects` names are split at commas and must be under the index's `## Areas`; an index without areas fails the line.
+- The new lines count only among the header lines under Status; below the first level-two heading they are prose.
+- In the Hub the header line names the successor first; a plan that only its slices name is shown beside it. Without a declared area a row says "Affected areas not recorded".
 
 ### Slice 8: Color by area
 
-- **Status:** in progress
+- **Status:** merged in #412
 - **Depends on:** Slice 2 and upshot-5/5
 - **Merge:** on green
 
-Picked for a build by the user on 2026-12-23.
+Added a **Color by: Type | Area** choice to the Hub and each open plan's ancestry (`app/client/hub/area-model.ts`, `area.tsx`). The Hub section now also carries the areas the index declares and each plan's `area` and `follows` (`app/shared/hub.ts`, `app/server/builder/hub.ts`, `declaredAreas` in the plan tools), with invented values for Harbor (`app/demo/hub-areas.ts`).
 
-**Outcome** A person can switch the timeline's color from type to area, and see which plan
-another one follows (Decision 6).
+Rules:
 
-It needs the areas and `Follows` that upshot-5/5 adds. The slice covers:
-
-- A toggle, off by default and remembered in the browser. Each area also shows its name. A
-  plan without one says "No area" in a neutral color. A project without areas has no toggle.
-- "Follows" and "Followed by" links in a plan's details, worded as ancestry.
-
-**Verify** Tests cover no areas, one plan without an area, more areas than colors and a
-followed plan that is still open, which does not read as replaced. Color is never the only
-cue.
+- The choice starts at type, is kept in the browser (`upshot.hub-color`, removed at sign-out) and is offered only when the commit's index declares areas; without it color stands for type, whatever the browser remembers.
+- In area mode each plan row shows its area's name beside the color, and a plan with no declared area says **No area** in a neutral color. Colors follow the index's order and repeat after six (`--color-area-1` to `6`); recent activity stays neutral.
+- **Follows** and **Followed by** appear in the open plan, whether or not areas are declared. They are ancestry only and never mark a plan replaced; a predecessor the commit lacks is named as such.
 
 ### Slice 9: Show only what is still open
 

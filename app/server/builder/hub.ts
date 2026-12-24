@@ -1,8 +1,7 @@
 import { type HubSection, hubPlanSchema, hubSectionSchema } from "../../shared/hub.ts";
 import { sliceSchema } from "../../shared/project.ts";
 import { buildSliceSnapshot, loadVerifiedHubPlans, readPlanFirstSeen, readPlanHistory, type SnapshotMemory } from "../library/index.ts";
-import { parsePlans, sliceFields } from "../plan-tools/index.ts";
-import { resolveReplacements } from "./hub-replacements.ts";
+import { declaredAreas, parsePlans, planReplacements, sliceFields } from "../plan-tools/index.ts";
 
 export interface HubBuildInput {
   id: string;
@@ -41,7 +40,15 @@ export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): Hub
     const history = readPlanHistory(root, source.commitOid, { fields: declaredFields });
     const snapshot = buildSliceSnapshot(source.loaded, { project: name, history });
 
-    const replacements = resolveReplacements(parsePlans(source.loaded.plans, { fields: declaredFields }));
+    const parsed = parsePlans(source.loaded.plans, { fields: declaredFields });
+    const { headers, slices: replacements } = planReplacements(parsed);
+    const areas = declaredAreas(source.loaded.indexText);
+    const statements = new Map(parsed.map(({ name, retired, affects }) => [name, {
+      ...(retired && { retired }),
+      ...(affects && { affects: { areas: affects.filter((area) => areas.includes(area)), unknown: affects.filter((area) => !areas.includes(area)) } }),
+    }]));
+    const successors = new Map(headers.map(({ plan, text, targets }) => [plan, { text, targets }]));
+    const header = new Map(parsed.map((plan) => [plan.name, plan]));
 
     return hubSectionSchema.parse({
       id,
@@ -51,6 +58,7 @@ export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): Hub
       commit: source.commitOid,
       noPlans: false,
       ...(replacements.length === 0 ? {} : { replacements }),
+      ...(areas.length === 0 ? {} : { areas }),
       history: firstSeen.status,
       plans: snapshot.plans.map((plan) => hubPlanSchema.parse({
         name: plan.name,
@@ -60,6 +68,10 @@ export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): Hub
         completedAt: plan.completedAt,
         firstSeenAt: firstSeen.plans.get(plan.name) ?? null,
         unreadableSlices: plan.unreadableSlices,
+        area: header.get(plan.name)?.area,
+        follows: header.get(plan.name)?.follows,
+        replacedBy: successors.get(plan.name),
+        ...statements.get(plan.name),
       })),
       slices: snapshot.slices.map((slice) => sliceSchema.parse({
         id: slice.id,

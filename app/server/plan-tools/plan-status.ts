@@ -28,7 +28,9 @@ type SliceStatus = ({ ok: true } & StateInfo & SliceFields) | { ok: false; reaso
 interface SlicePosition { id: string; line: number; dependsOn: string[] }
 export type PlanSlice = SlicePosition & StateInfo & SliceFields & { ref: string; heading: string; anchor: string };
 interface PlanRegistryFields { area?: string; follows?: string }
-export interface PlanInfo extends PlanRegistryFields { name: string; state: string | null; slices: PlanSlice[]; unreadableSlices: number }
+/** The header's `Replaced by`, `Retired` and `Affects` lines, each only when it fits the plan's state. */
+interface PlanStatements { replacedBy?: string; retired?: string; affects?: string[] }
+export interface PlanInfo extends PlanRegistryFields, PlanStatements { name: string; state: string | null; slices: PlanSlice[]; unreadableSlices: number }
 type DeclaredField = { name: string; field: ExtraField; reason?: string } | { name?: never; reason: string };
 
 const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
@@ -297,6 +299,9 @@ function planRegistryFields(lines: string[], statusAt: number, path: string) {
   const fields: PlanRegistryFields = {};
   const problems: string[] = [];
   const seen = new Set<string>();
+  const statements = new Map<string, { line: number; value: string }>();
+  const statementProblems: string[] = [];
+  const firstSection = lines.findIndex((row) => row.startsWith("## "));
   let inHeader = false;
   let followsAt = 0;
   for (const [index, row] of lines.entries()) {
@@ -304,7 +309,7 @@ function planRegistryFields(lines: string[], statusAt: number, path: string) {
       inHeader = true;
       continue;
     }
-    const field = /^\*\*(Area|Follows):\*\*(.*)$/.exec(row);
+    const field = /^\*\*(Area|Follows|Replaced by|Retired|Affects):\*\*(.*)$/.exec(row);
     if (field === null) {
       inHeader = false;
       continue;
@@ -313,6 +318,16 @@ function planRegistryFields(lines: string[], statusAt: number, path: string) {
     const where = `${path}:${String(line)}`;
     const name = field[1] ?? "";
     const value = (field[2] ?? "").trim();
+    if (name !== "Area" && name !== "Follows") {
+      // In a section such a line is prose, so older plans keep passing.
+      if (!inHeader && firstSection >= 0 && index > firstSection) continue;
+      if (!inHeader) statementProblems.push(`${where}: Put ${name} directly below Status, with the other header lines.`);
+      else if (statements.has(name)) statementProblems.push(`${where}: ${name} is given more than once.`);
+      else if (value === "") statementProblems.push(`${where}: Give ${name} a value.`);
+      else statements.set(name, { line, value });
+      continue;
+    }
+    if (inHeader && statements.size > 0) statementProblems.push(`${where}: Put ${name} before Replaced by, Retired and Affects.`);
     if (!inHeader) {
       problems.push(`${where}: Put ${name} directly below Status, with Area before Follows.`);
     } else if (seen.has(name)) {
@@ -332,7 +347,7 @@ function planRegistryFields(lines: string[], statusAt: number, path: string) {
     }
     seen.add(name);
   }
-  return { fields, problems, followsAt };
+  return { fields, problems, followsAt, statements, statementProblems };
 }
 
 function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>, options?: PlanOptions) {
@@ -434,7 +449,24 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
   const ids = new Set(slices.map((slice) => slice.id));
   for (const slice of slices) problems.push(...dependencyProblems(path, slice, ids, planNames));
   problems.push(...tableProblems(path, lines));
-  const info: PlanInfo = { name: planName, state: planState ?? null, ...registry.fields, slices: model, unreadableSlices };
+  problems.push(...registry.statementProblems);
+  const stated = (name: string, state?: string) => {
+    const found = registry.statements.get(name);
+    if (found === undefined || state === undefined || state === planState) return found?.value;
+    problems.push(`${path}:${String(found.line)}: ${name} belongs only on a ${state} plan.`);
+    return undefined;
+  };
+  const replacedBy = stated("Replaced by", "superseded");
+  const retired = stated("Retired", "complete");
+  let affects = stated("Affects")?.split(",").map((area) => area.trim());
+  if (affects?.includes("")) {
+    problems.push(`${path}:${String(registry.statements.get("Affects")?.line)}: Affects holds an empty name; put one comma between two area names.`);
+    affects = undefined;
+  }
+  const info: PlanInfo = {
+    name: planName, state: planState ?? null, ...registry.fields, slices: model, unreadableSlices,
+    ...(replacedBy && { replacedBy }), ...(retired && { retired }), ...(affects && { affects }),
+  };
   return { problems, slices: slices.length, info, registry, statusAt };
 }
 
@@ -442,6 +474,133 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
 export function parsePlans(plans: readonly PlanDocument[], options?: PlanOptions): PlanInfo[] {
   const names = new Set(plans.map((plan) => plan.name));
   return plans.map((plan) => inspectPlan(`docs/plans/${plan.name}`, plan.text, names, options).info);
+}
+
+const LINK_ITEM = /^\[[^\]]*\]\(([^)\s]*)\)$/;
+const LABELLED_ITEM = /^\[[^\]]+\]\(/;
+
+interface Successor { plan: string; slice: string | null }
+/** One plan's `Replaced by` line. With a problem it names no target, and only its text is known. */
+export interface PlanSuccessors { plan: string; text: string; targets: Successor[]; problem?: "unresolved" | "loop" }
+
+/** The plan or slice that one item of a replacement names. */
+function successorOf(item: string, plan: PlanInfo, plans: ReadonlyMap<string, PlanInfo>): Successor | null {
+  const own = namedSlice(item);
+  if (own !== undefined) return slicesWhere(plan, (slice) => slice.id === own);
+  const ref = namedRef(item);
+  if (ref !== undefined) return slicesWhere(plans.get(`${ref.plan}.md`), (slice) => slice.id === ref.id);
+  const destination = LINK_ITEM.exec(item)?.[1];
+  if (destination === undefined) return null;
+  const hash = destination.indexOf("#");
+  const file = (hash < 0 ? destination : destination.slice(0, hash)).replace(/^\.\//, "");
+  const named = file === "" && hash >= 0 ? plan : plans.get(file);
+  if (hash < 0) return named === undefined ? null : { plan: named.name, slice: null };
+  const anchor = destination.slice(hash + 1);
+  return slicesWhere(named, (slice) => slice.anchor === anchor);
+}
+
+/** The one slice of a plan that matches. A plan that is missing, or ids used twice, name none. */
+function slicesWhere(plan: PlanInfo | undefined, matches: (slice: PlanSlice) => boolean): Successor | null {
+  const [slice, more] = plan?.slices.filter(matches) ?? [];
+  return plan === undefined || slice === undefined || more !== undefined ? null : { plan: plan.name, slice: slice.ref };
+}
+
+function hasMovedOn({ state, slices, unreadableSlices }: PlanInfo) {
+  if (state === "superseded") return true;
+  return slices.length > 0 && unreadableSlices === 0 && slices.every((slice) => slice.state === "not kept" || slice.state === "superseded");
+}
+
+/**
+ * What each `Replaced by` line and each superseded slice names, resolved together so that one graph finds
+ * the loops. A slice leads to its targets, and a header line to what it names. A plan leads on to where its
+ * slices went only when it is superseded or nothing was built from it. A target that is part of a loop, or
+ * that sends work to another plan that is, is no answer. A line loops when what it names leads back to its
+ * plan or to one of that plan's slices.
+ */
+export function planReplacements(plans: readonly PlanInfo[]) {
+  const byName = new Map(plans.map((plan) => [plan.name, plan]));
+  const resolve = (text: string, plan: PlanInfo, valid: (item: string, target: Successor) => boolean) => {
+    const items = splitList(text);
+    const targets = items.flatMap((item) => {
+      const target = successorOf(item, plan, byName);
+      return target !== null && valid(item, target) ? [target] : [];
+    });
+    return targets.length === items.length ? targets : [];
+  };
+  const headers = plans.flatMap((plan) => plan.replacedBy === undefined ? [] : [{
+    plan: plan.name,
+    text: plan.replacedBy,
+    targets: resolve(plan.replacedBy, plan, (item, target) => LABELLED_ITEM.test(item) && target.plan !== plan.name),
+  }]);
+  const slices = plans.flatMap((plan) => plan.slices.flatMap((slice) => slice.replacedBy === undefined ? [] : [
+    { slice: slice.ref, plan: plan.name, text: slice.replacedBy, targets: resolve(slice.replacedBy, plan, () => true) },
+  ]));
+
+  const next = new Map<string, string[]>();
+  const lead = (from: string, to: string) => {
+    const list = next.get(from);
+    if (list === undefined) next.set(from, [to]);
+    else list.push(to);
+  };
+  const movedOn = new Set(plans.filter(hasMovedOn).map((plan) => plan.name));
+  for (const { slice, plan, targets } of slices) {
+    for (const target of targets) {
+      const node = target.slice ?? target.plan;
+      lead(slice, node);
+      if (target.slice !== null && target.plan !== plan) lead(slice, target.plan);
+      if (movedOn.has(plan)) {
+        lead(plan, node);
+        if (target.slice !== null && target.plan !== plan) lead(plan, target.plan);
+      }
+      if (target.slice === null && target.plan === plan) lead(plan, slice);
+    }
+  }
+  const nodesOf = (targets: readonly Successor[]) => targets.flatMap((target) => target.slice === null ? [target.plan] : [target.slice, target.plan]);
+  for (const { plan, targets } of headers) for (const node of nodesOf(targets)) lead(plan, node);
+
+  const reached = (starts: readonly string[]) => {
+    const seen = new Set<string>();
+    const queue = [...starts];
+    for (let node = queue.pop(); node !== undefined; node = queue.pop()) {
+      if (seen.has(node)) continue;
+      seen.add(node);
+      queue.push(...next.get(node) ?? []);
+    }
+    return seen;
+  };
+  const looping = new Set([...next.keys()].filter((start) => reached(next.get(start) ?? []).has(start)));
+  return {
+    headers: headers.map(({ plan, text, targets }): PlanSuccessors => {
+      if (targets.length === 0) return { plan, text, targets, problem: "unresolved" };
+      const own = `${plan.replace(/\.md$/, "")}/`;
+      const back = [...reached(nodesOf(targets))].some((node) => node === plan || node.startsWith(own));
+      return back ? { plan, text, targets: [], problem: "loop" } : { plan, text, targets };
+    }),
+    slices: slices.map(({ slice, plan, text, targets }) => ({
+      slice,
+      text,
+      targets: targets.some((target) => looping.has(target.slice ?? target.plan) || (target.plan !== plan && looping.has(target.plan))) ? [] : targets,
+    })),
+  };
+}
+
+function statementProblems(inspected: ReturnType<typeof inspectPlan>[], areas: ReadonlySet<string>) {
+  const found: string[] = [];
+  const where = new Map(inspected.map(({ info, registry }) =>
+    [info.name, (name: string) => `docs/plans/${info.name}:${String(registry.statements.get(name)?.line)}`]));
+  for (const { plan, problem } of planReplacements(inspected.map(({ info }) => info)).headers) {
+    if (problem === undefined) continue;
+    const reason = problem === "loop"
+      ? "Replaced by leads back to this plan."
+      : "Replaced by must hold only links, each to another plan or one of its slices.";
+    found.push(`${String(where.get(plan)?.("Replaced by"))}: ${reason}`);
+  }
+  for (const { info } of inspected) {
+    for (const area of info.affects ?? []) {
+      if (!areas.has(area)) found.push(`${String(where.get(info.name)?.("Affects"))}: Affects names "${area}", which the index does not declare under ## Areas.`);
+    }
+  }
+  return found;
 }
 
 const FIELDS_EXPECTED =
@@ -562,6 +721,11 @@ function indexAreas(lines: readonly string[], path: string) {
   return { areas, problems, declared: start > 0 };
 }
 
+/** The areas the index declares, in its priority order. */
+export function declaredAreas(indexText: string) {
+  return [...indexAreas(withoutFences(indexText.split(/\r?\n/)), "").areas];
+}
+
 /** Problems in the planning index: one table row per plan file, no row without a file, and well-formed declarations. */
 export function indexProblems(path: string, text: string, planNames: ReadonlySet<string>) {
   const lines = withoutFences(text.split(/\r?\n/));
@@ -635,6 +799,7 @@ export function checkPlanDocs(indexText: string, plans: readonly PlanDocument[],
   let slices = 0;
   const inspected = plans.map((plan) => inspectPlan(`docs/plans/${plan.name}`, plan.text, names, options));
   if (registry.areas.size > 0) problems.push(...registryProblems(inspected, rows));
+  problems.push(...statementProblems(inspected, registry.areas));
   const refs = new Set(inspected.flatMap((result) => result.info.slices.map((slice) => slice.ref)));
   for (const result of inspected) {
     problems.push(...result.problems);

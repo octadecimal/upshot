@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import type { AvailableHub, HubHistoryStatus, HubPlan } from "../../shared/hub.ts";
@@ -10,9 +10,11 @@ import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index
 import { shownZone } from "../zone/index.ts";
 import { hubEntryWords, type HubEntry, hubTimeline, type HubType } from "./activity-model.ts";
 import { HubActivityLimits, HubActivityRow, HubTypeFilter } from "./activity.tsx";
+import { areaOf, type HubArea, readHubColor, writeHubColor } from "./area-model.ts";
+import { AreaName, ColorByChoice, PlanAncestry } from "./area.tsx";
 import { computeHubDependencyReach, type PlanDependencyReach } from "./dependency-reach.ts";
 import { countHubPlanSlices, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, unavailableHubMessage } from "./model.ts";
-import { PlanReach } from "./plan-reach.tsx";
+import { PlanAffects, PlanReach } from "./plan-reach.tsx";
 import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
 import { ReplacementMarks } from "./replacement.tsx";
 import { stillOpenPlans } from "./still-open-model.ts";
@@ -146,6 +148,9 @@ interface HubTimelineProps {
 
 function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, type, worktreeVersions }: HubTimelineProps) {
   const trouble = isConnectionTrouble(connection);
+  const [color, setColor] = useState(() => readHubColor(localStorage));
+  const areas = hub.areas ?? [];
+  const byArea = color === "area" && areas.length > 0;
   const activity = hub.activity?.items ?? [];
   const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
   const openPlans = stillOpenPlans(hub.plans, countsByPlan);
@@ -164,6 +169,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   const rowOf = (entry: HubEntry) => entry.kind === "activity" ? <HubActivityRow key={entry.key} item={entry.item} /> : (
     <PlanRow
       key={entry.key}
+      area={byArea ? areaOf(entry.plan, areas) : undefined}
       counts={countsByPlan.get(entry.plan.name) ?? countHubPlanSlices(entry.plan, hub.slices)}
       hub={hub}
       plan={entry.plan}
@@ -201,6 +207,9 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 
       {hub.plans.length === 0 ? null : (
         <StillOpenChoice
+          aside={areas.length === 0 ? null : (
+            <ColorByChoice color={color} onChoose={(next) => { setColor(next); writeHubColor(next, localStorage); }} />
+          )}
           hiddenActivity={activity.length}
           hiddenPlans={planCount - openPlans.length}
           isOn={narrowed}
@@ -211,7 +220,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
         />
       )}
       {narrowed || (activity.length === 0 && type === null) ? null : (
-        <HubTypeFilter activityCount={activity.length} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} type={type} />
+        <HubTypeFilter activityCount={activity.length} byArea={byArea} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} type={type} />
       )}
       {narrowed || hub.activity === undefined || type === "plan" ? null : <HubActivityLimits activity={hub.activity} />}
 
@@ -258,6 +267,8 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 
 interface PlanRowProps {
   hub: AvailableHub;
+  /** The plan's area, only while color stands for area. */
+  area?: HubArea | undefined;
   plan: HubPlan;
   counts: HubSliceCounts;
   reach?: PlanDependencyReach | undefined;
@@ -266,7 +277,7 @@ interface PlanRowProps {
   worktrees: readonly PlanVersion[];
 }
 
-function PlanRow({ hub, plan, counts, reach, selected, anotherIsOpen, worktrees }: PlanRowProps) {
+function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, worktrees }: PlanRowProps) {
   const projectId = hub.id;
   const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -284,11 +295,13 @@ function PlanRow({ hub, plan, counts, reach, selected, anotherIsOpen, worktrees 
       data-plan={plan.name}
     >
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
-        <i className={`block size-2.25 rounded-[2.5px] ring-[3px] ring-bg ${isReplaced ? "border-[1.5px] border-dim bg-bg" : "bg-sky"}`} />
+        <i className={`block size-2.25 rounded-[2.5px] ring-[3px] ring-bg ${area === undefined
+          ? isReplaced ? "border-[1.5px] border-dim bg-bg" : "bg-sky"
+          : `${area.color ?? "text-dim"} ${isReplaced ? "border-[1.5px] border-current bg-bg" : "bg-current"}`}`} />
       </span>
 
       <div ref={rowRef} className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2">
-        <span className="inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium text-sky">
+        <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${area === undefined ? "text-sky" : "text-sub"}`}>
           Plan
         </span>
         <Link
@@ -312,11 +325,15 @@ function PlanRow({ hub, plan, counts, reach, selected, anotherIsOpen, worktrees 
           ) : (
             <span>No slices</span>
           )}
+          {area === undefined ? null : <AreaName area={area} />}
         </span>
 
         <ReplacementMarks hub={hub} plan={plan} />
 
-        {reach === undefined ? null : <PlanReach projectId={projectId} reach={reach} />}
+        <div className="flex basis-full flex-wrap items-baseline gap-x-4">
+          {reach === undefined ? null : <PlanReach projectId={projectId} reach={reach} />}
+          <PlanAffects affects={plan.affects} />
+        </div>
 
         {worktrees.length > 0 ? (
           <span className="flex flex-wrap items-center gap-1.5 basis-full pl-0 text-xs text-dim">
@@ -336,7 +353,12 @@ function PlanRow({ hub, plan, counts, reach, selected, anotherIsOpen, worktrees 
           </span>
         ) : null}
       </div>
-      {selected ? <PlanWaves hub={hub} plan={plan} /> : null}
+      {selected ? (
+        <>
+          <PlanAncestry hub={hub} plan={plan} />
+          <PlanWaves hub={hub} plan={plan} />
+        </>
+      ) : null}
     </li>
   );
 }

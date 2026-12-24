@@ -66,7 +66,7 @@ test.describe("Hub fixture cases in default combined demo", () => {
     await expect(page.getByRole("link", { name: "Legacy polling sync" })).toHaveAttribute("aria-expanded", "true");
 
     // The keyboard moves to another plan, and Back from its text returns to the open plan.
-    const platform = page.getByRole("link", { name: "Platform migration and modular runtime boundaries across workspaces" });
+    const platform = page.locator('[data-plan="platform-migration.md"]').getByRole("link", { name: "Platform migration and modular runtime boundaries across workspaces" });
     await platform.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(`/hub?project=${harbor}&plan=platform-migration.md`);
