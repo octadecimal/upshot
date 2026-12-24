@@ -240,7 +240,8 @@ delegation publishes no dashboard observations. Before the first selection, ask
    `providerInstance` unchanged, and set
    [`modelRevision`](routing-fields.md#learning-store).
 3. **Profile** each candidate with `attachProfile(candidate, key)` from
-   `tools/routing/profiles.mjs`. Never write a profile by hand.
+   `tools/routing/profiles.mjs`. Never write a profile by hand. A review takes the
+   key of the work it reviews.
 4. **Load preferences** with
    [`loadRoutingPreferences`](routing-fields.md#loading-preferences) and pass
    its `preferences` and `limits` unchanged.

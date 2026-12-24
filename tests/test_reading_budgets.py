@@ -63,21 +63,29 @@ class ReadingBudgetTests(unittest.TestCase):
         # Each line links one page and names its sections by their headings.
         folder = PLUGIN_ROOT / "skills/upshot-build/references"
         listed = (folder / "reading.md").read_text(encoding="utf-8")
-        named: set[tuple[str, str]] = set()
+        # A section counted only up to its first subsection says so, and when the rest applies.
+        opening = r" \(opening only, with the rest [^();]+\)$"
+        named: set[tuple[str, str, bool]] = set()
         for target, names in re.findall(r"^- \[[^\]]+\]\(([^)]+)\): (.+)\.$", listed, re.M):
             path = os.path.relpath(folder / target, PLUGIN_ROOT).replace(os.sep, "/")
             for name in re.split("; | through ", names) if target.startswith("..") else []:
-                named.add((path, "" if name in ("the opening", "all of it") else reading_budgets.anchor_of(name)))
+                if name in ("the opening", "all of it"):
+                    named.add((path, "", False))
+                    continue
+                title = re.sub(opening, "", name)
+                named.add((path, reading_budgets.anchor_of(title), title != name))
         # A provider page's headings name its host, so those sections are links of their own.
         for target in re.findall(r"\]\((\.\.[^)#]+/providers/[^)]+#[^)]+)\)", listed):
             path, _, anchor = target.partition("#")
-            named.add((os.path.relpath(folder / path, PLUGIN_ROOT).replace(os.sep, "/"), anchor))
-        counted: set[tuple[str, str]] = set()
+            named.add((os.path.relpath(folder / path, PLUGIN_ROOT).replace(os.sep, "/"), anchor, False))
+        counted: set[tuple[str, str, bool]] = set()
         for read in reading_budgets.ROLES["build coordinator"].reads:
             for entry in [read] if isinstance(read, str) else [each for option in read for each in option]:
                 if entry.startswith(("references/", "docs/")):
                     path, _, anchors = entry.removesuffix("^").partition("#")
-                    counted.update((path, anchor) for anchor in anchors.split(".."))
+                    *first, last = anchors.split("..")
+                    counted.update((path, anchor, False) for anchor in first)
+                    counted.add((path, last, bool(last) and entry.endswith("^")))
         self.assertEqual(sorted(named), sorted(counted))
 
     def test_each_limited_file_is_within_its_limit(self) -> None:

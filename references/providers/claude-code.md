@@ -4,7 +4,7 @@ How the provider-neutral [model routing](../model-routing.md) policy maps onto
 Claude Code. The live `Agent` tool schema and its `model` enum remain
 authoritative.
 
-## Refresh an installed plugin
+## Find the effective installation
 
 From a neutral directory use `claude plugin list --json` and `claude plugin
 marketplace list --json` to inspect installations and registrations. A personal
@@ -12,9 +12,7 @@ record can have `scope: user`, a stale cache `installPath`, and
 `readFromFolder` naming the registered source. When registration confirms
 load-in-place, `readFromFolder` is the effective artifact; independently hash
 its complete content. A stale cache and `up_to_date` response are neither proof
-nor failure for a direct-folder install. For a verified existing user install,
-use `claude plugin update upshot@<registered-marketplace> --scope user` and
-verify the effective artifact as the calling skill requires.
+nor failure for a direct-folder install.
 
 Use the two lists to corroborate each other. When the plugin record has a
 `readFromFolder`, it must name the same folder as the marketplace's `path`, and
@@ -26,21 +24,19 @@ malformed, or the two disagree, the installation is unproven, and the
 [guidance preflight](../guidance-preflight.md#when-proof-or-refresh-is-unavailable)
 warns and goes on.
 
+## Refresh an installed plugin
+
+[Find the effective installation](#find-the-effective-installation) first.
+For a verified existing user install,
+use `claude plugin update upshot@<registered-marketplace> --scope user` and
+verify the effective artifact as the calling skill requires.
+
 Already-loaded skill text may be old while references read on demand reflect
 the changed folder. A running session rereads both together from the verified
 root, as [the preflight](../guidance-preflight.md#4-reread-what-this-session-loaded)
 says. Read the files directly, because the `Skill` tool can return the text it
 loaded earlier. The user can also run `/reload-plugins` or start a fresh
 session. Preserve running sessions.
-
-The `Agent` tool spawns only when the user asks for a subagent, and overrides
-`model` or `effort` only when the user or instructions such as CLAUDE.md or a skill
-ask for it. The personal instruction installed in `~/.claude/CLAUDE.md` (see the
-README) is the user's explicit request for the delegation Upshot's routing calls
-for. Upshot's skills request the model and `effort` choices, including a model
-more capable than the session's own where the role mapping calls for one. Not
-delegating outside the routing policy's listed exceptions is a routing failure,
-not a permitted choice.
 
 ## Candidate discovery
 
@@ -125,6 +121,15 @@ When it gives none, follow [the fallback reading](#fallback-reading).
 Always set `subagent_type: "general-purpose"`, `model`, and `effort` explicitly.
 A `fork` inherits the parent's context and model and ignores a `model` override,
 so it never serves a routed dispatch.
+
+The `Agent` tool spawns only when the user asks for a subagent, and overrides
+`model` or `effort` only when the user or instructions such as CLAUDE.md or a skill
+ask for it. The personal instruction installed in `~/.claude/CLAUDE.md` (see the
+README) is the user's explicit request for the delegation Upshot's routing calls
+for. Upshot's skills request the model and `effort` choices, including a model
+more capable than the session's own where the role mapping calls for one. Not
+delegating outside the routing policy's listed exceptions is a routing failure,
+not a permitted choice.
 
 Issue independent parallel dispatches as multiple `Agent` calls in one message.
 Agents run in the background by default; set `run_in_background: false` only when

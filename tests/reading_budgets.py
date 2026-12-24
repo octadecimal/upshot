@@ -56,10 +56,15 @@ PROVIDERS: Entry = (
 )
 # What model routing has a build read of the running harness's provider file.
 ROUTED_PROVIDERS: Entry = (
-    ("references/providers/claude-code.md#candidate-discovery..dispatch-header",
+    ("references/providers/claude-code.md#find-the-effective-installation",
+     "references/providers/claude-code.md#candidate-discovery..dispatch-header",
+     "references/providers/claude-code.md#thread-tools",
      "references/providers/claude-code.md#follow-ups",
-      "references/providers/claude-code.md#find-the-active-plugin-root"),
-    ("references/providers/codex.md#role-mapping..t3-dispatch-from-codex-or-claude-code",
+     "references/providers/claude-code.md#find-the-active-plugin-root",
+     # Its candidate discovery sends a T3 session here.
+     "references/providers/codex.md#t3-dispatch-from-codex-or-claude-code"),
+    ("references/providers/codex.md#find-the-effective-installation",
+     "references/providers/codex.md#role-mapping..thread-tools",
      "references/providers/codex.md#follow-ups",
       "references/providers/codex.md#find-the-active-plugin-root"),
 )
@@ -79,7 +84,7 @@ ROUTING_FIELDS: tuple[str, ...] = (
 )
 
 ROLES: dict[str, Role] = {
-    "build coordinator": Role(limit=175_167, reads=(
+    "build coordinator": Role(limit=180_434, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "skills/upshot-build/SKILL.md",
@@ -99,6 +104,7 @@ ROLES: dict[str, Role] = {
         "references/ci-completion.md#before-starting..one-git-owner",
         "references/ci-completion.md#the-ready-gate",
         "references/ci-completion.md#the-summary-of-a-merged-slice..merging-a-slice",
+        "references/ci-completion.md#progress-without-repetition",
         "references/threads.md#titles",
         "references/threads.md#skills-in-a-handoff",
         "references/threads.md#settling",
@@ -129,7 +135,7 @@ ROLES: dict[str, Role] = {
         "references/dashboard-inbox.md#quota-for-routing",
         "docs/work-dashboard.md#publish-slice-pull-requests",
     )),
-    "slice owner": Role(limit=86_869, reads=(
+    "slice owner": Role(limit=87_346, reads=(
         "skills/upshot-start/SKILL.md",
         "skills/upshot-deliver/SKILL.md",
         "references/ci-completion.md#delivery-authority",
@@ -143,7 +149,7 @@ ROLES: dict[str, Role] = {
         "docs/work-dashboard.md#publish-slice-pull-requests",
         "skills/upshot-verify/SKILL.md#evidence-by-claim",
     )),
-    "coordinator": Role(limit=124_372, reads=(
+    "coordinator": Role(limit=124_681, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "references/ci-completion.md",

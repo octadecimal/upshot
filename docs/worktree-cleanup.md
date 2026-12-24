@@ -37,6 +37,13 @@ values from the sweep, assignment and authority check.
 }
 ```
 
+For a routed owner, use [ownership recovery](../references/ownership-recovery.md)
+and supply `route` with the assignment's `attempt` and latest ledger
+`token`. Reconcile the recorded revision and grant before each operation.
+Use the active owner after a ledger resume. For an unrouted owner use
+`route: null`. To support PID-based recovery, include `process` with
+positive integer `pid` and exact start-time string `started` from the start.
+
 Use Unix milliseconds for `observedAt`. Observations expire in five
 minutes. Keep exclusive control through completion. Confirm the original
 instructions still allow the exact action. Never designate operator data,
@@ -90,13 +97,6 @@ For a renamed remnant, a tree that only a shell still holds, a successor or a
 nonzero exit, read [recovery](#recovery).
 
 ## Recovery
-
-For a routed owner, use [ownership recovery](../references/ownership-recovery.md)
-and supply `route` with the assignment's `attempt` and latest ledger
-`token`. Reconcile the recorded revision and grant before each operation.
-Use the active owner after a ledger resume. For an unrouted owner use
-`route: null`. To support PID-based recovery, include `process` with
-positive integer `pid` and exact start-time string `started` from the start.
 
 A successor supplies a fresh owner and attempt on full apply. Add
 `previous` containing the outgoing `owner`, `attempt`, `route`, any

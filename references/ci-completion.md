@@ -502,7 +502,8 @@ A repository that opts out of draft pull requests in its `AGENTS.md` follows
 
 ### Pushes at task boundaries
 
-Push to a draft only at task boundaries, after the fast checks pass: lint, type
+Push to a draft only at task boundaries, after the
+[fast checks](#fast-checks-on-a-draft) pass: lint, type
 checks, and the touched unit tests, or whatever the repository calls fast.
 Never push on every save. A CI failure on a draft is information for the
 slice's next task. Fix it there. Do not report it as a blocker or ask the user

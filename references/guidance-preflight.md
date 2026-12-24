@@ -48,8 +48,8 @@ release. Update's own target for an ordinary request stays as it is.
 ## 2. Compare the effective installation
 
 Find the installation through the provider's own records, as its guide says:
-[claude-code.md](providers/claude-code.md#refresh-an-installed-plugin),
-[codex.md](providers/codex.md#refresh-an-installed-plugin) or
+[claude-code.md](providers/claude-code.md#find-the-effective-installation),
+[codex.md](providers/codex.md#find-the-effective-installation) or
 [antigravity.md](providers/antigravity.md#refresh-an-installed-plugin). It must
 be the session's active plugin root, which the same guide says how to find. A
 different or unresolved root, such as a project's own installation, leaves this
@@ -90,7 +90,9 @@ on. This is the result for:
 ## 3. Refresh a stale installation
 
 Refresh against the recorded commit, with Update's checks immediately before
-and after each write. Then verify the complete artifact again.
+and after each write. Then verify the complete artifact again. The provider
+guide has the refresh ([claude-code.md](providers/claude-code.md#refresh-an-installed-plugin),
+[codex.md](providers/codex.md#refresh-an-installed-plugin)).
 
 The provider copies whatever its source holds, so run its refresh only while
 the source is at exactly the recorded commit. A source already there is not

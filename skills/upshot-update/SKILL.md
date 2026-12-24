@@ -64,8 +64,9 @@ pin-only neither discovers nor requires installations.
 Use the provider's own list and marketplace records to identify the installed
 `upshot` entry, its scope, marketplace, registered source, and installed
 artifact. Use the relevant provider's instructions for discovery and refresh:
-[codex.md](../../references/providers/codex.md#refresh-an-installed-plugin)
-or [claude-code.md](../../references/providers/claude-code.md#refresh-an-installed-plugin).
+[codex.md](../../references/providers/codex.md#find-the-effective-installation)
+or [claude-code.md](../../references/providers/claude-code.md#find-the-effective-installation),
+each followed by that guide's refresh section.
 Use supported provider help when formats differ.
 Accept only an unambiguous existing user-scoped installation and independently
 registered local source whose Git repository has a verified canonical remote

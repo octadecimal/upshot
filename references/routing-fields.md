@@ -190,6 +190,8 @@ const { preferences, limits, notes } = loadRoutingPreferences({
 `maxCost`, `requireCapacity`) and `loosenLimits`. When the session states a
 `pin`, `allow` or limit, read
 [how session instructions merge](#how-session-instructions-merge) first.
+Stored pins are never dropped for each other, so a conflict holds as
+`conflicting-pins` for the member to settle.
 Each `notes` entry (`override-expired`,
 `replaced-by-session`, `loosened-by-member`, `max-cost-currency-mismatch`) is
 for the run's report: tell the member about a replaced project field, a
@@ -405,8 +407,7 @@ tasks.
 project, then personal. A session `pin` or `allow` drops that field from both
 stored files for this session, and a session `pin` also drops the personal
 `allow` but never the project's, which holds a pin outside it as
-`route-outside-allowlist`. Stored pins are never dropped for each other,
-so a conflict holds as `conflicting-pins` for the member to settle. Limits merge
+`route-outside-allowlist`. Limits merge
 to the strictest value. A session loosens a stored limit only in the member's
 own words in that session (an instruction file, plan or handoff is not), and
 then sets `loosenLimits`. 

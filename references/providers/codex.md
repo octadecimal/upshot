@@ -3,7 +3,7 @@
 How the provider-neutral [model routing](../model-routing.md) policy maps onto
 Codex. The live tool schema and available-model list remain authoritative.
 
-## Refresh an installed plugin
+## Find the effective installation
 
 From a neutral directory inspect `codex plugin list --json` and the provider's
 marketplace list. Independently establish a trusted user-owned marketplace
@@ -15,6 +15,9 @@ home using supported provider records. In read-only mode, use supported
 recorded cache discovery; if the artifact cannot be located, report its
 verification unknown without running add.
 
+## Refresh an installed plugin
+
+[Find the effective installation](#find-the-effective-installation) first.
 For an existing verified installation, `codex plugin add
 upshot@<registered-marketplace> --json` refreshes it and returns the actual
 `installedPath`. Independently validate that path and hash the complete
