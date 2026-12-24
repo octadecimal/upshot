@@ -1,7 +1,7 @@
 import type { HubPlan, HubUnavailableReason } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
 
-const OPEN_STATES = new Set<Slice["state"]>(["proposed", "authorized", "in progress"]);
+export const OPEN_STATES = new Set<Slice["state"]>(["proposed", "authorized", "in progress"]);
 const CLOSED_WITHOUT_BUILD_STATES = new Set<Slice["state"]>(["not kept", "superseded"]);
 
 export interface HubSliceCounts {

@@ -8,7 +8,9 @@ import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
+import { computeHubDependencyReach, type PlanDependencyReach } from "./dependency-reach.ts";
 import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, orderHubPlans, unavailableHubMessage } from "./model.ts";
+import { PlanReach } from "./plan-reach.tsx";
 import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
 
 /** Read-only Hub timeline for a single registered project on the PC. */
@@ -138,6 +140,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, work
   const { dated, undated } = orderHubPlans(hub.plans);
   const dayGroups = groupHubPlansByDay(dated, timeZone, now);
   const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
+  const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
   const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
   const planCount = hub.plans.length;
   const openSummary = projectOpen.open > 0 || projectOpen.atLeast
@@ -189,6 +192,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, work
                     counts={countsByPlan.get(plan.name) ?? countHubPlanSlices(plan, hub.slices)}
                     hub={hub}
                     plan={plan}
+                    reach={reachByPlan.get(plan.name)}
                     selected={selectedPlan === plan.name}
                     worktrees={worktreeVersions.filter((version) => version.plan === plan.name)}
                   />
@@ -211,6 +215,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, work
                     counts={countsByPlan.get(plan.name) ?? countHubPlanSlices(plan, hub.slices)}
                     hub={hub}
                     plan={plan}
+                    reach={reachByPlan.get(plan.name)}
                     selected={selectedPlan === plan.name}
                     worktrees={worktreeVersions.filter((version) => version.plan === plan.name)}
                   />
@@ -228,11 +233,12 @@ interface PlanRowProps {
   hub: AvailableHub;
   plan: HubPlan;
   counts: HubSliceCounts;
+  reach?: PlanDependencyReach | undefined;
   selected: boolean;
   worktrees: readonly PlanVersion[];
 }
 
-function PlanRow({ hub, plan, counts, selected, worktrees }: PlanRowProps) {
+function PlanRow({ hub, plan, counts, reach, selected, worktrees }: PlanRowProps) {
   const projectId = hub.id;
   const toggle = usePlanToggle(projectId, plan.name, selected);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -279,6 +285,8 @@ function PlanRow({ hub, plan, counts, selected, worktrees }: PlanRowProps) {
             <span>No slices</span>
           )}
         </span>
+
+        {reach === undefined ? null : <PlanReach projectId={projectId} reach={reach} />}
 
         {worktrees.length > 0 ? (
           <span className="flex flex-wrap items-center gap-1.5 basis-full pl-0 text-xs text-dim">
