@@ -370,8 +370,13 @@ one of them unregistered, and a review beside two running slices.
 
 ### Slice 8: `hub status`
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 5 and Slice 12
+- **Merge:** on green
+
+Picked for a build by the user on Dec 24, 2026, after hearing that it would be merged on green:
+"Yes it can include hub status, just not worried about the ui this run" (user, Dec 24, 2026).
+It changes no Dashboard, Hub or Companion screen.
 
 **Outcome** One command shows every plan by area: what it is for, what it follows, its dates
 and its state. Who works on what, and what needs you, come with Slice 6.
