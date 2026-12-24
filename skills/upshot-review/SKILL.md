@@ -26,13 +26,13 @@ Keep review evidence out of the coordinator's context when a file can carry it.
 Read [model routing](../../references/model-routing.md) before dispatch. Use a lower-cost reviewer for a small mechanical diff, the routine tier for ordinary cross-file changes, the difficult tier only with the recorded reason that guide requires, and the planner for consequential architecture, final whole-branch review, or material plan assessment. The live dispatch tool schema is authoritative.
 
 Select and reserve the reviewer with
-[Build and review assignments](../../references/routed-assignments.md), using
+[Build and review assignments](../../references/model-routing.md#route-a-wave), using
 the fixed brief and read-only capability. For an opted-in cross-provider
-review also apply [independence and replacement scope](../../references/routed-assignments.md#review-scope).
+review also apply [independence and replacement scope](../../references/routing-fields.md#review-requests).
 Record the host-confirmed reviewer and settle the reservation on the observed
 terminal outcome. A held or unstarted review supplies no findings.
 For a registered project, the coordinator
-[publishes assignment observations](../../references/routed-assignments.md#publish-dashboard-observations)
+[publishes assignment observations](../../references/routing-fields.md#publish-dashboard-observations)
 when reserving, reconciling a dispatch response, or confirming a terminal
 outcome. Publish again on host-verified progress or wait checks, even when
 the state stays the same. Reviewers do not publish.

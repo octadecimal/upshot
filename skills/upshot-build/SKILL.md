@@ -75,7 +75,7 @@ that the receiver reads its own copy:
   one-voice rule, settling, and the fallback.
 - [Cross-provider review](../../references/cross-provider-review.md) and
   [model routing](../../references/model-routing.md).
-- [Build and review assignments](../../references/routed-assignments.md):
+- [Build and review assignments](../../references/model-routing.md#route-a-wave):
   selector inputs, wave previews, reservations, and host outcomes.
 
 **The repository's own rules come from its `AGENTS.md`**, read at run time:
@@ -277,7 +277,7 @@ slice's merge policy: "Building `search/2` (after testing) and `billing/4`
 (on green)."
 
 **Proposed assignments.** At the existing pick, use
-[the wave preview](../../references/routed-assignments.md#preview-and-reserve)
+[the wave preview](../../references/model-routing.md#preview-and-reserve)
 to show the proposed route and reason per slice, concurrency, and expected
 capacity impact, including any unknowns. Reflect dependencies and file
 overlap in the waves. With a named or handed-off pick, give the same report
@@ -308,7 +308,7 @@ it gives the slice-owned draft review and coordinator fallback.
 With any other answer, no review runs.
 
 **The learning question.** Run `learning inspect` as
-[routing learning](../../references/routing-learning.md#the-question) says.
+[routing learning](../../references/model-routing.md#the-learning-question) says.
 When the setting is `not-chosen`, ask its question once, with the pick's
 other questions, and save the answer with `learning on` or `learning off`.
 When each slice's task settles, record its outcome as that reference
@@ -324,7 +324,7 @@ Write the run's record in the session, and keep it current:
 | Merge policy | The policy and its [source](../../references/ci-completion.md#the-merge-policy). Green CI never implies `on green` |
 | Not authorized | Deployment, a release, and other repositories, unless the user said otherwise |
 | Run state | How it runs, its owner's id, branch, pull request, head, merge owner, [cleared head SHA](references/monitor-slices.md#recheck-immediately-before-every-merge) and place in the merge order |
-| Assignment | Selected route and reasons, reservation, and actual host attempt, as [the attempt contract](../../references/routed-assignments.md#track-the-attempt) describes |
+| Assignment | Selected route and reasons, reservation, and actual host attempt, as [the attempt contract](../../references/model-routing.md#track-the-attempt) describes |
 | Review | When the cross-provider answer is yes: its review's task, state, and findings, as [reviews during a build](references/review-during-a-build.md#the-record-and-the-counts) lists |
 
 Record four things for the run as a whole: the cross-provider answer, each
@@ -390,7 +390,7 @@ is fetched again. Other threads and machines see what is being built from each
 [claimed branch](../../references/ci-completion.md#claim-a-slice).
 
 For a registered project, once the pick is recorded, publish
-[coordinator reports](../../references/routed-assignments.md#publish-dashboard-observations)
+[coordinator reports](../../references/routing-fields.md#publish-dashboard-observations)
 for each scheduled slice before any reservation. Report `queued` even for later
 waves, then `dependency` if blocked. On resumption, keep the existing run and
 dates. A new owner reports the state it actually takes over.
@@ -531,7 +531,7 @@ subagents, and do not silently fan out non-interactive slices via
 worker slot exhaustion is not a missing capability: wait or reuse a worker
 instead of falling back.
 
-For an external launch, take [a fresh reservation](../../references/routed-assignments.md#preview-and-reserve)
+For an external launch, take [a fresh reservation](../../references/model-routing.md#preview-and-reserve)
 over eligible routes before dispatch, use supported host settings, and record
 the actual outcome. Start authorized assignments within limits without a second
 question; hold and report route/limit blocks while continuing other eligible
@@ -540,7 +540,7 @@ absent (or `thread.launch` is absent for an interactive slice). Release
 reservations on confirmed completion, cancellation, or failure (pending starts
 stay reserved). For a registered project, publish verified updates via the
 active plugin's single-line
-[dashboard publish](../../references/routed-assignments.md#publish-dashboard-observations)
+[dashboard publish](../../references/routing-fields.md#publish-dashboard-observations)
 at reservation/start and confirmed terminal completion (pass `--worktree <path>`
 explicitly for linked worktrees; single-quote `--title` to avoid shell
 expansion of backticks/`$`; omitted fields carry forward on follow-up updates):
@@ -550,7 +550,7 @@ node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runI
 ```
 
 When a slice PR opens, changes, resumes or closes, reconcile its
-[Dashboard pull request association](../../references/routed-assignments.md#publish-slice-pull-requests).
+[Dashboard pull request association](../../references/routing-fields.md#publish-slice-pull-requests).
 Give the slice owner the same build run UUID and registered project ID.
 
 **In this session, one after another.** Only here—when isolated worktree

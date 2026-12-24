@@ -83,7 +83,7 @@ update the title from the full run record as
 picks and merge-policy changes do not add a plan. Carry exact references and
 labels into delayed launches.
 
-Report the added slices' [proposed assignments](../../../references/routed-assignments.md#preview-and-reserve)
+Report the added slices' [proposed assignments](../../../references/model-routing.md#preview-and-reserve)
 at the pick. Include the running build's active holds and host slots. Before
 launch, rerun selection with fresh evidence as for the original pick.
 

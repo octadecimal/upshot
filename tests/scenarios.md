@@ -971,13 +971,13 @@ with fixed clocks and synthetic candidate evidence.
 | AS5 | A worker owns an active red/green cycle. A newly favored route cannot take over. The result carries the existing child handle or holds when continuation cannot be verified. |
 | AS6 | Replay the same evidence under all five strategies. Check ranking reasons, manual selection, and hard limits on authorization, metered cost, and verified capabilities. |
 | AS7 | An explicit request to reconsider a higher-ranked route after reset can defer within its deadline. Report scheduler mode only with evidence of scoped permission and support, otherwise require a live session. Recheck capacity after reset. |
-| AS8 | An unbounded routine task has an included Gemini route and an included Codex route. Without profiles both hold as `unprofiled-unbounded-work`. With profiles attached from the [curated table](../references/routing-profiles.md) the task is assigned. With equal profiles and no capacity reading, `stable-route-order` decides. A capacity reading on one route makes `capacity-pressure` decisive. A model outside the table, or a family without an entry for the key, stays unprofiled. |
+| AS8 | An unbounded routine task has an included Gemini route and an included Codex route. Without profiles both hold as `unprofiled-unbounded-work`. With profiles attached from the [curated table](../references/routing-fields.md#curated-profiles) the task is assigned. With equal profiles and no capacity reading, `stable-route-order` decides. A capacity reading on one route makes `capacity-pressure` decisive. A model outside the table, or a family without an entry for the key, stays unprofiled. |
 
 ## Stored routing preferences scenarios
 
 Run `node --test app/tests/unit/tool-routing/preferences.test.ts` for the loader with
 disposable home and project folders. For the decisions, give a fresh agent
-[stored routing preferences](../references/routing-preferences.md) and the
+[stored routing preferences](../references/routing-fields.md#stored-preferences) and the
 selector reference, a synthetic catalog, and these events. Nothing is
 dispatched.
 
@@ -1037,7 +1037,7 @@ the readings and dispatch. Nothing is dispatched.
 Run `node --test app/tests/unit/tool-routing/learning.test.ts`
 for the store, the revision rule and the command. For the workflow decisions,
 walk these events against [Build](../skills/upshot-build/SKILL.md) and
-[routing learning](../references/routing-learning.md), with a disposable home
+[routing learning](../references/routing-fields.md#learning-store), with a disposable home
 and stubbed host evidence.
 
 | Case | Event and expected action |

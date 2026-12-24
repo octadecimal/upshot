@@ -31,7 +31,7 @@ from pathlib import Path
 from test_package import SECTION_ICON, markdown_lines
 
 SKILL_BODY_LIMIT = 24_000
-SKILL_BODY_EXCEPTIONS = {"upshot-build": 39_833}
+SKILL_BODY_EXCEPTIONS = {"upshot-build": 39_820}
 
 Entry = str | tuple[tuple[str, ...], ...]
 
@@ -52,7 +52,7 @@ PROVIDERS: Entry = (
 )
 
 ROLES: dict[str, Role] = {
-    "build coordinator": Role(limit=293_886, reads=(
+    "build coordinator": Role(limit=276_999, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "skills/upshot-build/SKILL.md",
@@ -64,22 +64,22 @@ ROLES: dict[str, Role] = {
         "references/ci-completion.md",
         "references/threads.md",
         "references/model-routing.md",
-        "references/routed-assignments.md",
-        "references/routing-learning.md#the-question",
+        "references/routing-fields.md#selector-inputs..decisions",
+        "references/routing-fields.md#assignment-requests",
         PROVIDERS,
         "references/build-command.md",
         "references/delivery-checkpoint.md#record-and-finish-worktree-cleanup",
         "references/delivery-checkpoint.md#the-queue-file",
         "references/dashboard-inbox.md",
     )),
-    "slice owner": Role(limit=68_214, reads=(
+    "slice owner": Role(limit=68_210, reads=(
         "skills/upshot-start/SKILL.md",
         "skills/upshot-deliver/SKILL.md",
         "references/ci-completion.md#observe-the-current-revision..completion-evidence",
         "references/ci-completion.md#slice-delivery-in-a-repository-with-plans",
         "references/delivery-checkpoint.md#record-and-finish-worktree-cleanup",
     )),
-    "coordinator": Role(limit=101_040, reads=(
+    "coordinator": Role(limit=100_441, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "references/ci-completion.md",

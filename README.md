@@ -146,7 +146,7 @@ Upshot uses readings your host exposes or dated figures you provide. It tracks s
 <a href="assets/readme/capacity.png"><picture><source media="(max-width: 680px)" srcset="assets/readme/capacity-phone.png"><img src="assets/readme/capacity.png" width="850" alt="Codex has 31% left with 20 percentage points reserved and 11 percentage points usable. Claude Fable has 0% left. Google AI has no reading."></picture></a>
 <details><summary>What happens when a model hits a limit?</summary>
 
-Upshot can use an approved fallback and keep independent work moving. A pinned assignment waits when its model is unavailable. With an included-usage-only limit, work waits if the cost cannot be verified. Paid usage requires permission. See [capacity and reservations](references/routing-capacity.md).
+Upshot can use an approved fallback and keep independent work moving. A pinned assignment waits when its model is unavailable. With an included-usage-only limit, work waits if the cost cannot be verified. Paid usage requires permission. See [capacity and reservations](references/routing-fields.md#capacity-records).
 </details>
 
 ## <img src="assets/readme/icons/resume.svg" width="32" alt="">Resume with another provider

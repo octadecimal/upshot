@@ -98,7 +98,7 @@ usable evidence for this route.
 
 A Codex route's capacity and billing class come from one App Server reading
 per routing run, collected and applied as
-[capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
+[capacity and cost evidence](../model-routing.md#capacity-and-cost-evidence)
 describes, whatever harness the coordinator runs in. The catalog reports
 neither. If the dashboard gives no usable reading for this route, use the
 [App Server collection](#app-server-collection) below. When the local `codex` command is unavailable or the account
@@ -122,7 +122,7 @@ pool ID:
 | Reading for the pool | Cost |
 | --- | --- |
 | Remaining allowance in every window | `{ kind: 'included' }` |
-| An exhausted window, credits spendable | `{ kind: 'metered', includedExhausted: true }`, so the selector reports `credits-need-approval` until the member [approves the spend](../routed-assignments.md#ask-before-spending-credits) for a task |
+| An exhausted window, credits spendable | `{ kind: 'metered', includedExhausted: true }`, so the selector reports `credits-need-approval` until the member [approves the spend](../model-routing.md#ask-before-spending-credits) for a task |
 | An exhausted window, no spendable credits | `{ kind: 'included' }`, with the exhausted observation, so the selector reports `capacity-shortfall` and the reset time |
 | No reading, a stale reading, a missing window balance, or an exhausted window without `creditsSpendable` | `null`: cost unknown |
 

@@ -7,7 +7,7 @@ authority are established.
 
 ## Collect current evidence
 
-1. Find the current task and attempt in the [assignment ledger](routed-assignments.md#track-the-attempt).
+1. Find the current task and attempt in the [assignment ledger](model-routing.md#track-the-attempt).
    Ask the originating harness for the live child status and reconcile the
    recorded attempt with `reconcileAssignment`. A timeout, missing thread,
    exhausted allowance or expired reservation leaves the status unresolved.

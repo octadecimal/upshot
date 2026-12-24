@@ -116,7 +116,7 @@ usable evidence for this route.
 
 A Claude route's capacity and billing class come from one reading per routing
 run, collected and applied as
-[capacity and cost evidence](../routed-assignments.md#capacity-and-cost-evidence)
+[capacity and cost evidence](../model-routing.md#capacity-and-cost-evidence)
 describes. The catalog reports neither.
 
 For the fallback, Claude Code documents one reading of the subscription allowance: the
@@ -165,7 +165,7 @@ pool ID:
 | Reading for the pool | Cost |
 | --- | --- |
 | Remaining allowance in both windows | `{ kind: 'included' }` |
-| An exhausted window, usage credits spendable | `{ kind: 'metered', includedExhausted: true }`, so the selector reports `credits-need-approval` until the member [approves the spend](../routed-assignments.md#ask-before-spending-credits) for a task |
+| An exhausted window, usage credits spendable | `{ kind: 'metered', includedExhausted: true }`, so the selector reports `credits-need-approval` until the member [approves the spend](../model-routing.md#ask-before-spending-credits) for a task |
 | An exhausted window, no spendable usage credits | `{ kind: 'included' }`, with the exhausted observation, so the selector reports `capacity-shortfall` and the reset time |
 | No reading, a stale reading, a missing window, or an exhausted window without `usageCreditsSpendable` | `null`: cost unknown |
 

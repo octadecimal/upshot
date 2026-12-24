@@ -1265,7 +1265,7 @@ agent makes for you are your own work, in your own repository.
   `learning inspect` shows the choice and saved outcomes, `learning forget`
   removes a project's outcomes, and `learning reset` clears the entire
   learning history. A coordinator can correct a saved outcome for you. See
-  [routing learning](references/routing-learning.md).
+  [routing learning](references/routing-fields.md#learning-store).
 
 - Edit or delete your routing preferences file at any time, directly or
   in the dashboard's Settings. Without

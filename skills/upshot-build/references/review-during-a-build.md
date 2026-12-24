@@ -70,7 +70,7 @@ The slice owner requests review after pushing its finished, locally verified
 work, including the [ready gate](../../../references/ci-completion.md#the-ready-gate)
 contents, to the draft. Opening a draft alone starts no review. Verify the PR
 and full head SHA on the host first. The owner uses the run's approved
-[review scope](../../../references/routed-assignments.md#review-scope) and
+[review scope](../../../references/routing-fields.md#review-requests) and
 confirmed review capacity. The coordinator keeps the shared assignment
 record and can set aside review capacity in the launch prompt. The slice
 uses the selector within that allocation with fresh host and quota evidence.
@@ -149,7 +149,7 @@ slice without a risk: a ready pull request with one stays held for the owner.
 
 The coordinator records verified outcomes and publishes them under the
 build's one run ID through
-[dashboard observations](../../../references/routed-assignments.md#publish-dashboard-observations).
+[dashboard observations](../../../references/routing-fields.md#publish-dashboard-observations).
 Use `--kind review` and the same task ID across a review and its recheck,
 with separate attempt IDs. Publish only states the host evidence supports.
 The slice owns its review evidence and the coordinator owns the shared record.
