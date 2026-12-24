@@ -59,24 +59,22 @@ class ReadingBudgetTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 size("a.md#two..one^")
 
-    def test_the_build_reading_list_and_the_budget_name_the_same_pages(self) -> None:
-        listed = (PLUGIN_ROOT / "skills/upshot-build/references/reading.md").read_text(encoding="utf-8")
+    def test_the_build_reading_list_and_the_budget_name_the_same_sections(self) -> None:
+        # Each line links one page and names its sections by their headings.
         folder = PLUGIN_ROOT / "skills/upshot-build/references"
-        named = set()
-        for target in re.findall(r"\]\(([^)]+)\)", listed):
-            path, _, anchor = target.partition("#")
-            named.add((os.path.relpath(folder / path, PLUGIN_ROOT).replace(os.sep, "/"), anchor))
-        counted = set()
+        listed = (folder / "reading.md").read_text(encoding="utf-8")
+        named: set[tuple[str, str]] = set()
+        for target, names in re.findall(r"^- \[[^\]]+\]\(([^)]+)\): (.+)\.$", listed, re.M):
+            path = os.path.relpath(folder / target, PLUGIN_ROOT).replace(os.sep, "/")
+            for name in re.split("; | through ", names) if target.startswith("..") else []:
+                named.add((path, "" if name in ("the opening", "all of it") else reading_budgets.anchor_of(name)))
+        counted: set[tuple[str, str]] = set()
         for read in reading_budgets.ROLES["build coordinator"].reads:
             for entry in [read] if isinstance(read, str) else [each for option in read for each in option]:
                 if entry.startswith(("references/", "docs/")):
                     path, _, anchors = entry.removesuffix("^").partition("#")
                     counted.update((path, anchor) for anchor in anchors.split(".."))
-        # A whole page and its opening are both linked without a section.
-        missing = sorted(entry for entry in counted - named if entry != ("references/model-routing.md", ""))
-        uncounted = sorted(path for path, _ in named if (PLUGIN_ROOT / path).parent != folder
-                           and path not in {counted_path for counted_path, _ in counted})
-        self.assertEqual((missing, uncounted), ([], []))
+        self.assertEqual(sorted(named), sorted(counted))
 
     def test_each_limited_file_is_within_its_limit(self) -> None:
         for path, limit in reading_budgets.FILE_LIMITS.items():
