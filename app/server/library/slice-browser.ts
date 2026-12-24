@@ -2,7 +2,7 @@ import { readFileSync as readTemplate } from "node:fs";
 import { parseArgs } from "node:util";
 import { join } from 'node:path';
 
-import { checkPlanDocs, loadPlans, parsePlans, sliceFields, statusSlices, type ResolvedDependency } from '../plan-tools/index.ts';
+import { checkPlanDocs, loadPlans, parsePlans, readDefaultPlanHistory, sliceFields, statusSlices, type ResolvedDependency } from '../plan-tools/index.ts';
 import { errorMessage } from './input.ts';
 import { pluginRoot } from './layout.ts';
 import { parseAuthorizedOnUtc, prSetKey, type PlanHistory } from './plan-history.ts';
@@ -99,7 +99,7 @@ function describeSlice(lines: readonly string[], line: number) {
 }
 
 /** Build one read-only project snapshot from the same parser and readiness query as the plans commands. */
-export function buildSliceSnapshot({ indexText, plans }: LoadedPlans, { project, githubRepo, history }: SliceOptions = {}) {
+export function buildSliceSnapshot({ indexText, plans, readDeliveryHistory }: LoadedPlans, { project, githubRepo, history }: SliceOptions = {}) {
   if (githubRepo !== undefined && !/^[\w-]+\/[\w.-]+$/.test(githubRepo)) {
     throw new Error("Expected --github-repo OWNER/REPO.");
   }
@@ -107,8 +107,13 @@ export function buildSliceSnapshot({ indexText, plans }: LoadedPlans, { project,
   const sections = new Map(plans.map(({ name, text }) => [name, text.split(/\r?\n/)]));
   const options = { fields: sliceFields(indexText).fields };
   const parsed = parsePlans(plans, options);
-  const slices = (statusSlices(parsed, undefined, { dependencyTargets: true }) ?? []).map((row) => {
-    const { id, ref, heading, anchor, state, authorizedOn, prs, gates, merge } = row.slice;
+  const deliveryHistory = parsed.some(({ slices }) => slices.length > 0) ? readDeliveryHistory?.() : undefined;
+  const slices = (statusSlices(parsed, undefined, {
+    dependencyTargets: true, ...(deliveryHistory === undefined ? {} : { history: deliveryHistory }),
+  }) ?? []).map((row) => {
+    const { id, ref, heading, anchor, authorizedOn, prs, gates, merge } = row.slice;
+    const historyState = row.evidence.state;
+    const state = historyState === "merged, unconfirmed" ? "merged" : historyState === "reverted" ? "proposed" : historyState;
     const path = "docs/plans/" + row.plan;
     const planHist = history?.plans.get(row.plan) ?? null;
     const sliceHist = planHist?.slices.get(id) ?? null;
@@ -267,7 +272,10 @@ export function runSliceBrowser(args: readonly string[], root = process.cwd()) {
     const { values } = parseArgs({ args: [...args], options: { project: { type: "string" }, "github-repo": { type: "string" } } });
     const loaded = loadPlans(root);
     if ("error" in loaded) throw new Error(loaded.error);
-    const snapshot = buildSliceSnapshot(loaded, { project: values.project, githubRepo: values["github-repo"] });
+    const snapshot = buildSliceSnapshot(
+      { ...loaded, readDeliveryHistory: () => readDefaultPlanHistory(root) },
+      { project: values.project, githubRepo: values["github-repo"] },
+    );
     return { code: 0, stdout: renderSliceBrowser(snapshot), stderr: "" };
   } catch (error) {
     return { code: 2, stdout: "", stderr: errorMessage(error) + "\nUsage: upshot dashboard slices [--project NAME] [--github-repo OWNER/REPO]" };

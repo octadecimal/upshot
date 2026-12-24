@@ -71,6 +71,8 @@ that other projects install.
   replaces the slice's text with a short summary and a "Rules:" list.
 - Name planning branches `plan-<subject>`, slice branches `<plan>-<id>`,
   and a build coordinator's branch `build-<plan>`.
+- Include a `Slice: <plan>/<id>` line in each commit that delivers a slice.
+  Keep that line in the squash commit message so the plan tools can find it.
 - Upshot's shipped files (`skills/`, `references/`, `scripts/`, `tools/`,
   `tests/`) never name a project that uses Upshot. Plans under `docs/plans/`
   may.

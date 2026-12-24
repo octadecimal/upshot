@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { loadPlans, type PlanDocument } from '../plan-tools/index.ts';
+import { loadPlans, readDefaultPlanHistory, resolveDeliveryDefaultBranch, type DefaultPlanHistory, type PlanDocument } from '../plan-tools/index.ts';
 import { runGitBuffer, runGitText, type GitOptions } from '../programs/index.ts';
 import { canonicalPath } from './registry.ts';
 
@@ -15,6 +15,7 @@ export const isLocalPath = (value: unknown): value is string => typeof value ===
 export interface LoadedPlans {
   indexText: string;
   plans: PlanDocument[];
+  readDeliveryHistory?: () => DefaultPlanHistory | null;
 }
 
 export interface HistoryAnchor {
@@ -304,10 +305,12 @@ export function readDefaultPlanTexts(root: string, historyAnchor: HistoryAnchor 
 /** A shareable plan set always comes from the verified default branch commit. */
 export function readSummaryPlanTexts(root: string): LoadedPlans | null {
   const head = verifyRootAndHead(root);
-  const source = head ? resolveDefaultRef(root, head) : null;
-  if (!source?.defaultRef.startsWith('refs/remotes/origin/')) return null;
-  const remote = readRemoteRefPlans(root, source.defaultOid, true);
-  return remote.status === 'ok' ? remote.loaded : null;
+  const source = head ? resolveDeliveryDefaultBranch(root) : null;
+  if (!source?.branch.startsWith('origin/')) return null;
+  const remote = readRemoteRefPlans(root, source.tip, true);
+  return remote.status === 'ok'
+    ? { ...remote.loaded, readDeliveryHistory: () => readDefaultPlanHistory(root, source.tip) }
+    : null;
 }
 
 function readRemoteRefPlans(root: string, commitOid: string, allowEmpty = false, options: GitOptions = {}): RemotePlans {
@@ -547,45 +550,15 @@ export function loadVerifiedHubPlans(
     : inspectLocalGitRoot(root, options);
   if (!verifiedRoot) return { status: 'unavailable', reason: 'no-default-branch' };
 
-  let hasRemote = false;
-  try {
-    const remotes = runGitText(root, ['remote'], [], options).trim();
-    const remoteRefs = runGitText(root, ['for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes'], [], options).trim();
-    hasRemote = remotes.length > 0 || remoteRefs.length > 0;
-  } catch {
-    return { status: 'unavailable', reason: 'unreadable' };
-  }
-
-  let branch: string | null = null;
-  let commitOid: string | null = null;
-
-  if (hasRemote) {
-    const originHeadRaw = readOptionalGitLine(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], options);
-    const originHeadOid = originHeadRaw.startsWith('refs/remotes/origin/') && originHeadRaw !== 'refs/remotes/origin/HEAD'
-      ? resolveRemoteCommit(root, originHeadRaw, options)
-      : null;
-    if (originHeadOid) {
-      branch = shortRemoteRef(originHeadRaw);
-      commitOid = originHeadOid;
-    }
-  } else {
-    const mainOid = resolveCommit(root, 'refs/heads/main', options);
-    if (mainOid) {
-      branch = 'main';
-      commitOid = mainOid;
-    } else {
-      const masterOid = resolveCommit(root, 'refs/heads/master', options);
-      if (masterOid) {
-        branch = 'master';
-        commitOid = masterOid;
-      }
-    }
-  }
-
-  if (!branch || !commitOid) return { status: 'unavailable', reason: 'no-default-branch' };
+  const source = resolveDeliveryDefaultBranch(root, options);
+  if (!source) return { status: 'unavailable', reason: 'no-default-branch' };
+  const { branch, tip: commitOid } = source;
 
   const remote = readRemoteRefPlans(root, commitOid, true, options);
-  if (remote.status === 'ok') return { status: 'ok', branch, commitOid, loaded: remote.loaded };
+  if (remote.status === 'ok') {
+    const loaded = { ...remote.loaded, readDeliveryHistory: () => readDefaultPlanHistory(root, commitOid) };
+    return { status: 'ok', branch, commitOid, loaded };
+  }
   if (remote.status === 'missing') return { status: 'empty', branch, commitOid };
   return { status: 'unavailable', reason: 'unreadable' };
 }

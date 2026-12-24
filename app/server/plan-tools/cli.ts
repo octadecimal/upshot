@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkPlanDocs, sliceFields, type PlanOptions } from "./plan-status.ts";
 import { runQuery, usage } from "./plan-queries.ts";
+import { readDefaultPlanHistory } from "./plan-history.ts";
 
 const COMMANDS = ["check", "status", "ready"];
 
@@ -24,7 +25,7 @@ export function loadPlans(root: string) {
  * Runs `upshot <args>` from `root` and returns the exit code and what to print. The extra slice
  * fields come from the "Slice fields" section of `root`'s docs/plans.md (no section means none); pass
  * `options`, as `{ fields: { <name>: { pattern } } }`, to use them instead. A mistake in the section
- * is a check problem either way. No other file is read.
+ * is a check problem either way. Only queries consult local default-branch Git history.
  */
 export function run(args: readonly string[], root = process.cwd(), options?: PlanOptions) {
   const [group, command, ...rest] = args;
@@ -35,7 +36,7 @@ export function run(args: readonly string[], root = process.cwd(), options?: Pla
   const loaded = loadPlans(root);
   if (loaded.error !== undefined) return { code: 2, stdout: "", stderr: loaded.error };
   const checker = options ?? { fields: sliceFields(loaded.indexText).fields };
-  if (command !== "check") return runQuery([command, ...rest], loaded.indexText, loaded.plans, checker);
+  if (command !== "check") return runQuery([command, ...rest], loaded.indexText, loaded.plans, checker, () => readDefaultPlanHistory(root));
 
   const result = checkPlanDocs(loaded.indexText, loaded.plans, checker);
   if (result.problems.length > 0) {

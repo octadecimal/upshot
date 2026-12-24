@@ -1,5 +1,5 @@
 import { present } from "../present.ts";
-import { describe, after, it } from "node:test";
+import { describe, after, before, it } from "node:test";
 import { z } from "zod";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -18,6 +18,18 @@ const rowsSchema = z.array(z.looseObject({
 function rowsFrom(text: string) {
   const data: unknown = JSON.parse(text);
   return rowsSchema.parse(data);
+}
+
+function commitPlans(dir: string) {
+  const date = "2026-12-14T00:00:00Z";
+  for (const args of [["init", "-b", "main"], ["add", "docs"], ["commit", "-m", "Add plans"]]) {
+    const result = spawnSync("git", [
+      "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+      "-c", "commit.gpgSign=false", "-c", "core.hooksPath=.git/no-hooks", ...args,
+    ], { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
+    assert.equal(result.status, 0, result.stderr);
+  }
+  return dir;
 }
 
 void describe("plan format", () => {
@@ -132,7 +144,7 @@ void describe("plan format", () => {
     it("has an example plan that passes check with its index, in the states it describes", () => {
       const [index] = blocks("## The planning index");
       const [plan] = blocks("## Example");
-      const dir = repo({ "docs/plans.md": present(index), "docs/plans/search.md": present(plan) });
+      const dir = commitPlans(repo({ "docs/plans.md": present(index), "docs/plans/search.md": present(plan) }));
       const result = upshot(dir, "plans", "check");
       assert.equal(result.code, 0, result.stderr);
       const slices = rowsFrom(upshot(dir, "plans", "status", "--json").stdout);
@@ -206,7 +218,7 @@ void describe("plans cli", () => {
     }
 
     it("checks and queries frozen plans without rewriting their Markdown or mockup", () => {
-      const dir = repo(files);
+      const dir = commitPlans(repo(files));
       assert.deepEqual(upshot(dir, "plans", "check"), {
         code: 0, stdout: "Plan check passed: 2 plans, 3 slices.\n", stderr: "",
       });
@@ -229,7 +241,7 @@ void describe("plans cli", () => {
 
     it("blocks readiness when the linked slice is reopened", () => {
       const path = "docs/plans/catalog.md";
-      const dir = repo({ ...files, [path]: files[path].replace("merged in #17", "in progress") });
+      const dir = commitPlans(repo({ ...files, [path]: files[path].replace("merged in #17", "in progress") }));
       const [browse] = query(dir, "ready", "--all");
       assert.equal(present(browse).ref, "one/1");
       assert.equal(present(browse).ready, false);
@@ -291,7 +303,7 @@ void describe("plans cli", () => {
   });
 
   void describe("upshot plans status and ready", () => {
-    const dir = () => repo({ "docs/plans.md": INDEX, "docs/plans/one.md": good });
+    const dir = () => commitPlans(repo({ "docs/plans.md": INDEX, "docs/plans/one.md": good }));
 
     it("prints status lines", () => {
       const result = upshot(dir(), "plans", "status");
@@ -336,7 +348,7 @@ void describe("plans cli", () => {
     const files = (section = SECTION, plan = withParity("M12, H5 and AD1"), extra = {}) => ({ "docs/plans.md": INDEX + section, "docs/plans/one.md": plan, ...extra });
 
     it("makes a declared field pass the check and appear under fields in --json", () => {
-      const cwd = repo(files());
+      const cwd = commitPlans(repo(files()));
       const check = upshot(cwd, "plans", "check");
       assert.equal(check.code, 0, check.stderr);
       assert.equal(check.stdout, "Plan check passed: 1 plan, 1 slice.\n");
@@ -477,6 +489,9 @@ void describe("sample repo", () => {
   ];
 
   void describe("the sample repository", () => {
+    let checkout: string;
+    before(() => { checkout = commitPlans(copyFixture()); });
+
     it("is plain files, with no Git metadata and no settings file", () => {
       assert.equal(existsSync(join(fixture, ".git")), false);
       assert.deepEqual(readdirSync(fixture).sort(), ["AGENTS.md", "docs", "package.json", "src", "test"]);
@@ -485,7 +500,7 @@ void describe("sample repo", () => {
     });
 
     it("holds every state, both merge policies, and each kind of dependency", () => {
-      const rows = rowsFrom(upshot(fixture, "plans", "status", "--json").stdout);
+      const rows = rowsFrom(upshot(checkout, "plans", "status", "--json").stdout);
       assert.deepEqual([...new Set(rows.map((row) => row.state))].sort(), ["authorized", "in progress", "merged", "not kept", "proposed", "superseded"]);
       assert.deepEqual([...new Set(rows.map((row) => row.merge).filter((merge) => merge !== null))].sort(), ["after testing", "on green"]);
       assert.ok(rows.some((row) => row.gates !== null), "a gated slice");
@@ -510,7 +525,7 @@ void describe("sample repo", () => {
 
     for (const [name, args] of CASES) {
       it(`matches ${name}`, () => {
-        const result = upshot(fixture, ...args);
+        const result = upshot(checkout, ...args);
         assert.equal(result.code, 0, result.stderr);
         assert.equal(result.stderr, "");
         const file = join(expectedDir, present(name));

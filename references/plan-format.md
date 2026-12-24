@@ -267,6 +267,35 @@ has passed.
 `ready --all` also lists the authorized slices that wait, with the reasons.
 A slice `in progress` is already started, so `ready` does not list it.
 
+### Delivery history
+
+`plans status` and `plans ready` use the locally available default-branch
+history. A commit claims delivery for a slice authorized before the commit
+reached the default branch. Put `Slice: <plan>/<id>` in a message paragraph
+made up entirely of `Name: value` lines, outside code fences. A
+`Slice-part: <plan>/<id>` line records a partial delivery and preserves the
+state in the plan. The query reports a Git-only full claim as `merged, unconfirmed`.
+After a full delivery, a later revert of any part of that delivery holds the slice.
+Before relying on it, confirm on the host that the commit came from a merged
+pull request for that slice's branch and record the pull request number.
+
+A final state in the plan takes precedence until a later Git revert of the
+delivery. A `reverted` slice and its dependents wait for the plan to record
+what follows. Git's revert references and GitHub's `Reverts owner/repo#N` for
+this repository identify the undone delivery. A normal Git revert makes no
+claim, and a combined commit's copied trailers do not claim fresh delivery.
+A shallow clone, unavailable
+history or checkout missing the latest default-branch change to a plan leaves
+the file's state visible as unconfirmed and prevents new starts from that
+plan. `plans check` needs only the files.
+
+In query JSON, `source` is `file`, `git` or `unconfirmed`. `deliveries` gives
+the default-branch commit for each claim, its pull request number or
+`"unknown"`, its committer time, and any revert commit. Partial deliveries
+include `partial: true`. `firstChangedAt` and `lastChangedAt` are the committer
+times of changes to the regular plan file on the default branch, or `null`
+when unavailable. A Git-detected rename carries the plan's history forward.
+
 ### Declared fields
 
 A repository can add its own slice fields by declaring them in its planning

@@ -1,4 +1,4 @@
-import { statusSlices, type PlanInfo } from "../../server/plan-tools/index.ts";
+import { statusSlices, type DefaultPlanHistory, type PlanInfo } from "../../server/plan-tools/index.ts";
 import { patternsOverlap } from "../../shared/path-patterns.ts";
 
 import type { BuildOrder, BuildRecord } from "./order-schema.ts";
@@ -65,13 +65,16 @@ function pairOverlap(first: Row, second: Row): BuildOrder["overlaps"][number] {
   return paths.length > 0 ? { ...pair, status: "shared", paths } : { ...pair, status: "none" };
 }
 
-export function planBuild(plans: readonly PlanInfo[], selectors: readonly string[], record: BuildRecord): BuildOrder {
-  const allRows = statusSlices(plans, undefined, { dependencyTargets: true }) ?? [];
+export function planBuild(plans: readonly PlanInfo[], selectors: readonly string[], record: BuildRecord, history: DefaultPlanHistory | null): BuildOrder {
+  const allRows = statusSlices(plans, undefined, { dependencyTargets: true, history }) ?? [];
   const byRef = new Map(allRows.map((row) => [row.slice.ref, row]));
-  const own = new Set(record.inProgress.filter((ref) => byRef.get(ref)?.slice.state === "in progress"));
+  const own = new Set(record.inProgress.filter((ref) => {
+    const row = byRef.get(ref);
+    return row?.evidence.state === "in progress" && row.historyBlocker === null;
+  }));
   const picked = new Set<string>();
   for (const selector of selectors) {
-    const rows = statusSlices(plans, selector, { dependencyTargets: true });
+    const rows = statusSlices(plans, selector, { dependencyTargets: true, history });
     if (rows === undefined) throw new Error(`Unknown plan or slice: ${selector}.`);
     for (const row of rows) picked.add(row.slice.ref);
   }
@@ -84,17 +87,18 @@ export function planBuild(plans: readonly PlanInfo[], selectors: readonly string
       if (own.has(dep.target)) picked.add(dep.target);
     }
   }
-  const slices: Row[] = allRows.flatMap(({ plan, slice, dependsOn }) => {
+  const slices: Row[] = allRows.flatMap(({ plan, slice, dependsOn, evidence, historyBlocker }) => {
     if (!considered.has(slice.ref)) return [];
     const touches = record.touches[slice.ref];
     const row: Row = {
       ref: slice.ref, id: slice.id, heading: slice.heading, anchor: slice.anchor, path: `docs/plans/${plan}`,
-      state: slice.state, merge: slice.merge ?? "after testing",
+      state: evidence.state, merge: slice.merge ?? "after testing",
       disposition: own.has(slice.ref) ? "running" : "scheduled",
       reasons: [], touches: touches?.length ? [...new Set(touches)] : null,
       dependsOn: dependsOn.map(({ text, target, resolved }) => ({ text, target: target ?? null, resolved })),
     };
     row.reasons = reasonsFor(row, picked, own, slice.gates);
+    if (historyBlocker !== null) row.reasons.unshift(historyBlocker);
     if (!picked.has(row.ref)) row.reasons.unshift("prerequisite not picked");
     return [row];
   });

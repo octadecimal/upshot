@@ -216,8 +216,10 @@ selected provider. See
   `-c log.showSignature=false`, `-c log.showRoot=true`, fail-closed filter
   disabling, UNC rejection, bounded timeouts and blob caps, and an in-memory
   LRU cache keyed by canonical root and commit OID), reading only commit OIDs,
-  committer ISO timestamps, and regular plan blobs while never reading or
-  emitting commit messages, author names, emails, or local paths. For each registered Git repository, the snapshot
+  committer ISO timestamps, and regular plan blobs. The separate delivery
+  query described below also reads commit messages for slice claims and
+  reverts. Neither history pass emits commit messages or requests Git
+  author metadata. For each registered Git repository, the snapshot
   also inventories up to 32 linked Git worktrees via local read-only Git
   commands (`git worktree list --porcelain -z`, `git rev-parse`, `git config`,
   `git status`, and `git rev-list` with the same offline flags, `-c diff.external=`,
@@ -325,12 +327,24 @@ selected provider. See
   working directory. Three call Git, and one runs the test command it is
   given. None opens a network connection, and a check in this repository
   fails a helper that loads a network module.
-- **Build planning** reads local plan files and an optional coordinator JSON
-  record of in-progress slices and path patterns. It prints the proposed
+- **Build planning** reads local plan files, default-branch Git history,
+  and an optional coordinator JSON record of in-progress slices and path
+  patterns. It prints the proposed
   build order, exclusions and overlap to standard output. Prompt generation
-  reads the saved order and optional coordinator context and prints a draft
-  prompt with any gaps. The commands start no programs, write no files,
-  and make no network requests.
+  reads the saved order, the current plan and Git evidence, and optional
+  coordinator context. It prints a draft prompt with any gaps. Both commands
+  run read-only local Git commands, write no files, and make no network requests.
+- **Plan status and readiness queries** also read local default-branch commit
+  messages, parent IDs, committer times, and planned file changes to identify
+  deliveries, reverts and first and last change dates. They read committed
+  plan text in a bounded batch to determine whether a slice was authorized
+  at delivery time. The local origin URL identifies the repository when a
+  GitHub revert names a pull request. The checkout's committed ancestry
+  determines whether it contains each plan's latest default-branch change.
+  Queries write no files and make no network requests. The Dashboard, slice
+  browser and private plan feeds use the same computed slice state. Shared
+  plan feeds send their existing state fields. `plans check` only reads the
+  planning index and plan files.
 - **The capacity calculator** reads allowance observations, reservation
   records, and estimate ranges supplied by its caller. It calculates in
   memory. It reads no account, writes no records, and sends nothing.

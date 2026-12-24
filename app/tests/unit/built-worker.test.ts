@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,7 +9,7 @@ import { writeManifest } from "../../build/manifest.ts";
 import { buildNode } from "../../build/node.ts";
 import { openDataCore } from "../../server/data/index.ts";
 import { isProjectSection } from "../../shared/sections.ts";
-import { temporaryFolder } from "./git-fixture.ts";
+import { commit, git, plan, repository, temporaryFolder } from "./git-fixture.ts";
 import { openStore } from "./store-fixture.ts";
 
 const folder = temporaryFolder();
@@ -46,4 +47,16 @@ test("a worker without a home folder says which build it is, and ends", async ()
 test("only the programs area and the launcher can start a program", () => {
   const files = readdirSync(built).filter((name) => readFileSync(join(built, name), "utf8").includes('child_process'));
   assert.deepEqual(files, ["launcher.mjs", "programs.mjs"]);
+});
+
+test("the built plan command reads a Git delivery through the programs module", () => {
+  const cwd = repository(folder, "delivery");
+  commit(cwd, {
+    "docs/plans/sync.md": plan("Offline sync", "active", "## Slice 1: Sync\n\n- **Status:** authorized on Dec 13, 2026\n"),
+  });
+  git(cwd, "commit", "--allow-empty", "-m", "Implement sync (#12)\n\nSlice: sync/1");
+  const stdout = execFileSync(process.execPath, [join(built, "command.mjs"), "plans", "status", "sync/1"], {
+    cwd, encoding: "utf8",
+  });
+  assert.equal(stdout, "sync/1  merged, unconfirmed\n");
 });

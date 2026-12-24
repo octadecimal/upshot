@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { sliceReportSchema } from '../../shared/project.ts';
 
-import { sliceFields } from '../plan-tools/index.ts';
+import { readDefaultPlanHistory, sliceFields } from '../plan-tools/index.ts';
 import { capacityEvidence, openLearningStore } from '../routing/index.ts';
 import {
   mergeRoutingPreferences,
@@ -215,7 +215,10 @@ function projectPlans(entry: RegistryEntry, githubRepo: unknown, gitRoot: Snapsh
     const history = historyAnchor?.commitOid
       ? readPlanHistory(entry.path, historyAnchor.commitOid, { fields: declaredFields })
       : null;
-    const slices = buildSliceSnapshot(loaded, {
+    const readDeliveryHistory = () => readDefaultPlanHistory(
+      entry.path, sources.plansRef === undefined ? undefined : historyAnchor?.commitOid,
+    );
+    const slices = buildSliceSnapshot({ ...loaded, readDeliveryHistory }, {
       project: entry.name,
       githubRepo: text(githubRepo) && /^[\w-]+\/[\w.-]+$/.test(githubRepo) ? githubRepo : undefined,
       history,

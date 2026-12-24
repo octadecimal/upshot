@@ -1,8 +1,26 @@
 // Read-only queries over docs/plans: every slice's status, and which authorized slices are ready to start.
 import { checkPlanDocs, namedRef, namedSlice, parsePlans, type PlanDocument, type PlanInfo, type PlanOptions, type PlanSlice } from "./plan-status.ts";
+import type { DefaultPlanHistory, SliceDelivery } from "./plan-history.ts";
 
 export interface ResolvedDependency { text: string; resolved: boolean; target?: string | null }
-interface QueryRow { plan: string; slice: PlanSlice; dependsOn: ResolvedDependency[]; ready: boolean; reasons: string[] }
+interface SliceEvidence {
+  state: PlanSlice["state"] | "merged, unconfirmed" | "reverted";
+  source: "file" | "git" | "unconfirmed";
+  deliveries: SliceDelivery[];
+  revertedBy: string | null;
+  firstChangedAt: string | null;
+  lastChangedAt: string | null;
+  unconfirmedReason?: string;
+}
+interface QueryRow {
+  plan: string;
+  slice: PlanSlice;
+  evidence: SliceEvidence;
+  dependsOn: ResolvedDependency[];
+  historyBlocker: string | null;
+  ready: boolean;
+  reasons: string[];
+}
 
 const LINK = /\[[^\]]*\]\(([^)]*)\)/;
 const OPEN_STATES = ["proposed", "authorized", "in progress"];
@@ -30,47 +48,75 @@ function dependencyTarget(item: string, plan: PlanInfo, plans: readonly PlanInfo
   return owner?.slices.find((slice) => slice.anchor === anchor);
 }
 
-function rows(plans: readonly PlanInfo[], dependencyTargets = false): QueryRow[] {
-  return plans.flatMap((plan) =>
-    plan.slices.map((slice) => {
-      const dependsOn = slice.dependsOn.map((text) => {
-        const target = dependencyTarget(text, plan, plans);
-        return {
-          text,
-          resolved: target?.state === "merged",
-          ...(dependencyTargets ? { target: target?.ref ?? null } : {}),
-        };
-      });
-      const reasons = [
-        ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
-        ...dependsOn.filter((item) => !item.resolved).map((item) => `waits on: ${item.text}`),
-      ];
-      return { plan: plan.name, slice, dependsOn, ready: slice.state === "authorized" && reasons.length === 0, reasons };
-    }),
-  );
+function evidenceFor(plan: PlanInfo, slice: PlanSlice, history: DefaultPlanHistory | null | undefined): SliceEvidence {
+  const historyEvidence = history?.slice(slice);
+  const issue = history?.issue(plan.name) ?? null;
+  const dates = history?.dates.get(plan.name);
+  const deliveries = historyEvidence?.deliveries ?? [];
+  const revertedBy = issue === null ? historyEvidence?.revert ?? null : null;
+  const wasDelivered = historyEvidence?.delivered === true && OPEN_STATES.includes(slice.state);
+  const state = issue !== null ? slice.state : revertedBy !== null ? "reverted" : wasDelivered ? "merged, unconfirmed" : slice.state;
+  return {
+    state,
+    source: state !== slice.state ? "git" : issue !== null || history === null ? "unconfirmed" : "file",
+    deliveries,
+    revertedBy,
+    firstChangedAt: dates?.firstChangedAt ?? null,
+    lastChangedAt: dates?.lastChangedAt ?? null,
+    ...(issue === null ? {} : { unconfirmedReason: issue }),
+  };
+}
+
+function rows(plans: readonly PlanInfo[], dependencyTargets = false, history?: DefaultPlanHistory | null): QueryRow[] {
+  const slices = plans.flatMap((plan) => plan.slices.map((slice) => ({ plan, slice, evidence: evidenceFor(plan, slice, history) })));
+  const evidenceByRef = new Map(slices.map(({ slice, evidence }) => [slice.ref, evidence]));
+  return slices.map(({ plan, slice, evidence }) => {
+    const dependsOn = slice.dependsOn.map((text) => {
+      const target = dependencyTarget(text, plan, plans);
+      const targetEvidence = target === undefined ? undefined : evidenceByRef.get(target.ref);
+      return {
+        text,
+        resolved: targetEvidence?.state === "merged" && targetEvidence.source !== "unconfirmed",
+        ...(dependencyTargets ? { target: target?.ref ?? null } : {}),
+      };
+    });
+    const historyBlocker = evidence.source === "unconfirmed"
+      ? evidence.unconfirmedReason ?? "default branch history unavailable"
+      : evidence.state === "reverted" || evidence.state === "merged, unconfirmed" ? evidence.state : null;
+    const reasons = [
+      ...(historyBlocker === null ? [] : [historyBlocker]),
+      ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
+      ...dependsOn.filter((item) => !item.resolved).map((item) => `waits on: ${item.text}`),
+    ];
+    return { plan: plan.name, slice, evidence, dependsOn, historyBlocker, ready: evidence.state === "authorized" && reasons.length === 0, reasons };
+  });
 }
 
 /** Every slice, in file order, only one plan's (by file name, with or without .md), or only the slice with a given ref. Undefined for an unknown plan or ref. */
-export function statusSlices(plans: readonly PlanInfo[], plan?: string, { dependencyTargets = false } = {}) {
-  if (plan === undefined) return rows(plans, dependencyTargets);
+export function statusSlices(
+  plans: readonly PlanInfo[], plan?: string, { dependencyTargets = false, history }: {
+    dependencyTargets?: boolean; history?: DefaultPlanHistory | null;
+  } = {},
+) {
+  if (plan === undefined) return rows(plans, dependencyTargets, history);
   if (plan.includes("/")) {
-    const found = rows(plans, dependencyTargets).filter((row) => row.slice.ref === plan);
+    const found = rows(plans, dependencyTargets, history).filter((row) => row.slice.ref === plan);
     return found.length === 0 ? undefined : found;
   }
   const name = plan.endsWith(".md") ? plan : `${plan}.md`;
   // Dependencies resolve against every plan, so filter the rows rather than the plans.
   return plans.some((candidate) => candidate.name === name)
-    ? rows(plans, dependencyTargets).filter((row) => row.plan === name)
+    ? rows(plans, dependencyTargets, history).filter((row) => row.plan === name)
     : undefined;
 }
 
 /** Ready slices, or with `all`, every authorized slice with the reasons it is not ready. */
-export function readySlices(plans: readonly PlanInfo[], all: boolean) {
-  return rows(plans).filter((row) => row.slice.state === "authorized" && (all || row.ready));
+export function readySlices(plans: readonly PlanInfo[], all: boolean, history?: DefaultPlanHistory | null) {
+  return rows(plans, false, history).filter((row) => row.evidence.state === "authorized" && (all || row.ready));
 }
 
-function stateText(slice: PlanSlice) {
-  switch (slice.state) {
+function stateText({ slice, evidence }: QueryRow) {
+  switch (evidence.state) {
     case "authorized":
       return `authorized on ${slice.authorizedOn ?? ""}`;
     case "merged":
@@ -79,23 +125,26 @@ function stateText(slice: PlanSlice) {
     case "in progress":
     case "not kept":
     case "superseded":
-      return slice.state;
+    case "merged, unconfirmed":
+    case "reverted":
+      return evidence.state;
   }
 }
 
 function textLine(row: QueryRow) {
   const { slice } = row;
-  const waits = OPEN_STATES.includes(slice.state) ? row.dependsOn.filter((item) => !item.resolved).map((item) => item.text) : [];
+  const waits = OPEN_STATES.includes(row.evidence.state) ? row.dependsOn.filter((item) => !item.resolved).map((item) => item.text) : [];
   return [
     slice.ref,
-    stateText(slice),
+    stateText(row) + (row.evidence.source === "unconfirmed" ? ", unconfirmed" : ""),
+    ...(row.evidence.unconfirmedReason === undefined ? [] : [row.evidence.unconfirmedReason]),
     ...(slice.merge === null ? [] : [`merge: ${slice.merge}`]),
     ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
     ...(waits.length === 0 ? [] : [`waits on: ${waits.join(", ")}`]),
   ].join("  ");
 }
 
-function jsonRow(row: QueryRow, withReadiness: boolean) {
+function jsonRow(row: QueryRow, withReadiness: boolean, withHistory: boolean) {
   const { slice } = row;
   return {
     plan: row.plan,
@@ -105,13 +154,14 @@ function jsonRow(row: QueryRow, withReadiness: boolean) {
     anchor: slice.anchor,
     path: `docs/plans/${row.plan}`,
     line: slice.line,
-    state: slice.state,
+    state: row.evidence.state,
     authorizedOn: slice.authorizedOn,
     prs: slice.prs,
     dependsOn: row.dependsOn,
     gates: slice.gates,
     fields: slice.fields,
     merge: slice.merge,
+    ...(withHistory ? row.evidence : {}),
     ...(withReadiness ? { ready: row.ready, reasons: row.reasons } : {}),
   };
 }
@@ -119,7 +169,10 @@ function jsonRow(row: QueryRow, withReadiness: boolean) {
 export const usage = (message: string) => ({ code: 2, stdout: "", stderr: `${message}\n${USAGE}` });
 
 /** Runs a `status` or `ready` query over the plan files and returns what to print. `options` are the extra slice fields. */
-export function runQuery(args: readonly string[], indexText: string, plans: readonly PlanDocument[], options?: PlanOptions) {
+export function runQuery(
+  args: readonly string[], indexText: string, plans: readonly PlanDocument[], options?: PlanOptions,
+  readHistory?: () => DefaultPlanHistory | null,
+) {
   const flags = args.filter((arg) => arg.startsWith("--"));
   const words = args.filter((arg) => !arg.startsWith("--"));
   const [command, plan, ...extra] = words;
@@ -133,12 +186,15 @@ export function runQuery(args: readonly string[], indexText: string, plans: read
     return { code: 1, stdout: "", stderr: "The plans do not pass the status check. Run upshot plans check first." };
   }
   const infos = parsePlans(plans, options);
-  const found = command === "status" ? statusSlices(infos, plan) : readySlices(infos, flags.includes("--all"));
+  const history = readHistory?.();
+  const found = command === "status"
+    ? statusSlices(infos, plan, history === undefined ? {} : { history })
+    : readySlices(infos, flags.includes("--all"), history);
   if (found === undefined) return usage(`Unknown ${plan?.includes("/") === true ? "slice" : "plan"}: ${plan ?? ""}.`);
   const json = flags.includes("--json");
   const stdout = json
     ? JSON.stringify(
-        found.map((row) => jsonRow(row, command === "ready")),
+        found.map((row) => jsonRow(row, command === "ready", history !== undefined)),
         null,
         2,
       )

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { checkPlanDocs, parsePlans, planTitle, sliceFields, statusSlices, type PlanDocument } from "../../server/plan-tools/index.ts";
+import { checkPlanDocs, parsePlans, planTitle, sliceFields, statusSlices, type DefaultPlanHistory, type PlanDocument } from "../../server/plan-tools/index.ts";
 
 import type { BuildOrder } from "./order-schema.ts";
 
@@ -34,7 +34,7 @@ const handoff = [
 
 export function renderPrompt(
   order: BuildOrder, refs: readonly string[], context: z.infer<typeof promptContextSchema>,
-  index: string, documents: readonly PlanDocument[],
+  index: string, documents: readonly PlanDocument[], history: DefaultPlanHistory | null,
 ) {
   const selected = new Set(refs);
   const chosen = order.slices.filter(({ ref }) => selected.has(ref));
@@ -48,14 +48,25 @@ export function renderPrompt(
   const options = { fields: sliceFields(index).fields };
   if (checkPlanDocs(index, documents, options).problems.length > 0) throw new Error(staleOrder);
   const plans = parsePlans(documents, options);
-  const rows = statusSlices(plans, `${owner}.md`, { dependencyTargets: true });
+  const rows = statusSlices(plans, undefined, { dependencyTargets: true, history }) ?? [];
+  const byRef = new Map(rows.map((row) => [row.slice.ref, row]));
+  // A pending prerequisite can become blocked without changing the selected slice's saved dependency fields.
+  const required = new Set(order.slices.filter(({ disposition }) => disposition !== "excluded").map(({ ref }) => ref));
+  for (const ref of required) {
+    const current = byRef.get(ref);
+    if (current === undefined) continue;
+    if (current.historyBlocker !== null) throw new Error(`${staleOrder} ${ref}: ${current.historyBlocker}.`);
+    for (const dep of current.dependsOn) {
+      if (!dep.resolved && typeof dep.target === "string") required.add(dep.target);
+    }
+  }
   const document = documents.find(({ name }) => name === `${owner}.md`);
   if (document === undefined || chosen.some((row) => {
-    const current = rows?.find(({ slice }) => slice.ref === row.ref);
+    const current = byRef.get(row.ref);
     if (current === undefined) return true;
-    const { slice, dependsOn } = current;
+    const { slice, evidence, dependsOn } = current;
     return row.path !== `docs/plans/${document.name}` || slice.id !== row.id || slice.anchor !== row.anchor ||
-      slice.heading !== row.heading || slice.gates !== null || slice.state !== row.state ||
+      slice.heading !== row.heading || slice.gates !== null || evidence.state !== row.state ||
       !["proposed", "authorized", "in progress"].includes(slice.state) ||
       (slice.state === "in progress") !== (row.disposition === "running") ||
       (slice.merge ?? "after testing") !== row.merge || dependsOn.length !== row.dependsOn.length ||

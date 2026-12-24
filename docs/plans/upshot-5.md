@@ -466,51 +466,36 @@ authorized, an approval sent to the hub, and a host without threads.
 
 ### Slice 12: Merged slices and plan dates from Git
 
-- **Status:** in progress
+- **Status:** merged in #408
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Plan and build commands use local default-branch history to report deliveries,
+reverts, each plan's first and last change, and the source of each slice state.
 
-**Outcome** The plan commands know that a slice merged without an edit to the plan.
+Rules:
 
-- A `Slice: <plan>/<id>` line in a commit message on the slice's branch. Squash merges here
-  keep commit messages, not the description. An earlier pull request of several says
-  `Slice-part:`. `AGENTS.md` asks for the line at once.
-- One reader of the default branch's local history lists each slice's deliveries, with the
-  commit and its pull request number, or `unknown` where the message has none, as after a
-  rebase merge. It also gives each plan's first and last change.
-- The line is a claim, not proof. The reader reports `merged, unconfirmed`, and ignores a
-  line for a slice that was not authorized. Before anything depends on it, an agent confirms
-  on the host that the commit came from a merged pull request of that slice's branch, and
-  records the number.
-- A final state written in the file wins, except that a later revert of the delivery makes
-  the slice `reverted`: neither done nor ready until the plan says what follows. Without
-  usable history the file's state is shown as unconfirmed, and nothing starts from it.
-- JSON gives the source of each state, which shows that a pinned command supports this.
-  `plans check` still reads files only.
-
-**Verify** Tests cover squash, merge and rebase merges, an edited message with no line, a
-line in an unrelated commit, several deliveries, a revert before and after Finish, and a
-shallow clone. All recorded merged slices keep their state.
+- Use `Slice: <plan>/<id>` for a full delivery and `Slice-part:` for an earlier
+  partial delivery. Keep those lines in the squash commit message.
+- Hold dependent work until the plan records a confirmed delivery. A revert or
+  unusable history also holds work. When the plan resolves a revert, earlier
+  deliveries remain in JSON and only later deliveries affect the new state.
+- Keep `plans check` file-based.
 
 ### Slice 13: The Dashboard shows the same states
 
-- **Status:** in progress
+- **Status:** merged in #408
 - **Depends on:** Slice 12
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Dashboard snapshots, the Hub, the slice browser, and shared plan feeds use
+the same delivery history. Until Finish, the Plan Reader shows the state
+written in the file.
 
-**Outcome** Every Dashboard view shows a merged slice as merged before the plan does.
+Rules:
 
-- The snapshot, slice browser and plan history in `app/server/library/` read states from
-  plan files. They move to Slice 12's reader, or Slice 14 would leave merged slices looking
-  unfinished. An unconfirmed merge shows as merged, because nothing starts from the
-  Dashboard.
-- The feeds to other devices keep their fields, and no layout changes.
-
-**Verify** One plan with its states in the file, then in history, looks the same in each
-view.
+- Show Git-only deliveries as merged in Dashboard projections. Represent a
+  reverted slice with the existing proposed state in shared views.
+- Keep the fields in feeds to other devices.
 
 ### Slice 14: Slices leave the plan file alone
 

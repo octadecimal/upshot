@@ -20,7 +20,7 @@ export const buildOrderSchema = z.strictObject({
     heading: z.string(),
     anchor: z.string(),
     path: z.string(),
-    state: z.enum(["proposed", "authorized", "in progress", "merged", "not kept", "superseded"]),
+    state: z.enum(["proposed", "authorized", "in progress", "merged", "not kept", "superseded", "merged, unconfirmed", "reverted"]),
     merge: z.enum(["on green", "after testing"]),
     disposition: z.enum(["scheduled", "running", "excluded"]),
     reasons: z.array(z.string()),
