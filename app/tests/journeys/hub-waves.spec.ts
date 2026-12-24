@@ -83,6 +83,12 @@ test("a plan opens in place into waves, with pull requests, and Back closes it",
   await expectSound(page, "hub waves at 728px (light)");
   await page.emulateMedia({ colorScheme: "dark" });
 
+  // A slice of a real plan arrives at its heading in that plan.
+  await page.goto(`${HUB}&plan=platform-migration.md`);
+  await page.locator('[data-slice="platform-migration/10"]').getByRole("link", { name: /Legacy adapter removal/ }).click();
+  await expect(page.getByRole("heading", { name: /Legacy adapter removal/ })).toBeInViewport();
+  await page.goto(OPEN);
+
   // A slice opens in its plan, and Back returns to the open grid.
   await cell(4).getByRole("link", { name: /Roll out/ }).click();
   await expect(page).toHaveURL(`/plan?project=${harbor}&plan=${NAME}&slice=wide-rollout%2F4`);
@@ -91,6 +97,9 @@ test("a plan opens in place into waves, with pull requests, and Back closes it",
   await expect(cell(4)).toBeVisible();
 
   // Closing what was opened here goes back, so Back does not open it again.
+  await page.goto(HUB);
+  await title.click();
+  await expect(page).toHaveURL(OPEN);
   await title.click();
   await expect(page).toHaveURL(HUB);
   await expect(cell(4)).toHaveCount(0);
