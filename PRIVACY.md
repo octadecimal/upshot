@@ -323,6 +323,12 @@ selected provider. See
   working directory. Three call Git, and one runs the test command it is
   given. None opens a network connection, and a check in this repository
   fails a helper that loads a network module.
+- **Build planning** reads local plan files and an optional coordinator JSON
+  record of in-progress slices and path patterns. It prints the proposed
+  build order, exclusions and overlap to standard output. Prompt generation
+  reads the saved order and optional coordinator context and prints a draft
+  prompt with any gaps. The commands start no programs, write no files,
+  and make no network requests.
 - **The capacity calculator** reads allowance observations, reservation
   records, and estimate ranges supplied by its caller. It calculates in
   memory. It reads no account, writes no records, and sends nothing.

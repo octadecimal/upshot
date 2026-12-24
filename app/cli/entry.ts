@@ -1,5 +1,6 @@
 import { run as runMeasureCommand } from "../server/measure/index.ts";
 import { run as runPlanCommand } from "../server/plan-tools/index.ts";
+import { runBuildCommand } from "./build/index.ts";
 import type { CommandContext, CommandResult } from "./command/index.ts";
 
 export {
@@ -7,7 +8,7 @@ export {
   readySlices, runQuery, sliceFields, statusSlices, USAGE, usage,
 } from "../server/plan-tools/index.ts";
 
-export { runMeasureCommand, runPlanCommand };
+export { runBuildCommand, runMeasureCommand, runPlanCommand };
 
 /** Runs the dashboard command only after a caller requests it. */
 export async function run(args: readonly string[], changes?: Partial<CommandContext>): Promise<CommandResult> {
@@ -17,7 +18,8 @@ export async function run(args: readonly string[], changes?: Partial<CommandCont
 const entry = process.argv[1];
 if (entry !== undefined && pathToFileURL(entry).href === import.meta.url) {
   const cliArgs = process.argv.slice(2);
-  const { stdout, stderr, code } = cliArgs[0] === "measure" ? runMeasureCommand(cliArgs) : runPlanCommand(cliArgs);
+  const { stdout, stderr, code } = cliArgs[0] === "build" ? runBuildCommand(cliArgs.slice(1))
+    : cliArgs[0] === "measure" ? runMeasureCommand(cliArgs) : runPlanCommand(cliArgs);
   if (stdout !== "") console.log(stdout);
   if (stderr !== "") console.error(stderr);
   process.exitCode = code;

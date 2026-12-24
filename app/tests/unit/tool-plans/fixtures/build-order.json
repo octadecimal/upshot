@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "slices": [
+    {
+      "ref": "main/1",
+      "id": "1",
+      "heading": "Slice 1: Example 1",
+      "anchor": "slice-1-example-1",
+      "path": "docs/plans/main.md",
+      "state": "proposed",
+      "merge": "on green",
+      "disposition": "scheduled",
+      "reasons": [],
+      "dependsOn": [],
+      "touches": ["app/**"]
+    },
+    {
+      "ref": "main/2",
+      "id": "2",
+      "heading": "Slice 2: Example 2",
+      "anchor": "slice-2-example-2",
+      "path": "docs/plans/main.md",
+      "state": "proposed",
+      "merge": "after testing",
+      "disposition": "scheduled",
+      "reasons": [],
+      "dependsOn": [],
+      "touches": ["app/example.ts"]
+    }
+  ],
+  "dependencyWaves": [["main/1", "main/2"]],
+  "waves": [["main/1"], ["main/2"]],
+  "overlaps": [
+    { "first": "main/1", "second": "main/2", "status": "shared", "paths": [["app/**", "app/example.ts"]] }
+  ],
+  "mergeOrder": [{ "before": "main/1", "after": "main/2", "reason": "shared paths" }]
+}
