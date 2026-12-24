@@ -227,6 +227,11 @@ export function useProject(id: string | null): Found<`project:${string}`> {
   return data === section.data ? section : { ...section, data };
 }
 
+export function useHub(id: string | null): Found<`hub:${string}`> {
+  const section = useSection(`hub:${id ?? ""}`);
+  return section !== null && isHub(section) ? section : null;
+}
+
 /** The sections of every listed project, in the overview's order. */
 export function useProjects(): ProjectSection[] {
   const overview = useOverview();
@@ -250,4 +255,8 @@ export function useOldProjects(): { id: string; name: string; since: string }[] 
 
 function isProject(section: Section): section is Named<`project:${string}`> {
   return section.name.startsWith("project:");
+}
+
+function isHub(section: Section): section is Named<`hub:${string}`> {
+  return section.name.startsWith("hub:");
 }

@@ -4,8 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 /** What counts as a phone. `styles.css` has the same words as its `phone` variant. */
 export const PHONE = "(max-width: 700px), (pointer: coarse) and (max-height: 520px)";
 
-/** PC screens and the address Back uses when the browser has no previous entry. */
-export const PARENTS = {
+const SHARED_PARENTS = {
   "/needs-you": null,
   "/question": "/needs-you",
   "/replies": "/needs-you",
@@ -22,8 +21,14 @@ export const PARENTS = {
   "/settings": "/plans",
 } as const satisfies Readonly<Record<string, `/${string}` | null>>;
 
+/** PC screens and the address Back uses when the browser has no previous entry. */
+export const PARENTS = {
+  ...SHARED_PARENTS,
+  "/hub": null,
+} as const satisfies Readonly<Record<string, `/${string}` | null>>;
+
 export const RECEIVER_PARENTS = {
-  ...PARENTS,
+  ...SHARED_PARENTS,
   "/open-on-pc": "/plans",
   "/companion": "/plans",
   "/companion/running": "/companion",
@@ -32,7 +37,17 @@ export const RECEIVER_PARENTS = {
   "/companion/quota": "/companion",
   "/companion/receiver": "/companion",
 } as const satisfies Readonly<Record<string, `/${string}` | null>>;
-export type Path = keyof typeof RECEIVER_PARENTS;
+export type ReceiverPath = keyof typeof RECEIVER_PARENTS;
+export type Path = keyof typeof PARENTS | ReceiverPath;
+const ALL_PARENTS: Readonly<Record<Path, Path | null>> = { ...PARENTS, ...RECEIVER_PARENTS };
+
+export function parentOf(path: Path): Path | null {
+  return ALL_PARENTS[path];
+}
+
+export function isReceiverPath(path: Path): path is ReceiverPath {
+  return Object.hasOwn(RECEIVER_PARENTS, path);
+}
 
 export function isCompanionPath(path: Path | null): boolean {
   return path === "/companion" || path?.startsWith("/companion/") === true;
@@ -91,7 +106,7 @@ export function usePath(): Path | null {
 }
 
 function isPath(text: string): text is Path {
-  return Object.hasOwn(RECEIVER_PARENTS, text);
+  return Object.hasOwn(ALL_PARENTS, text);
 }
 
 export function useIsPhone(): boolean {
@@ -111,7 +126,7 @@ export function useGoBack(): () => void {
   const path = usePath();
   const navigate = useNavigate();
   return () => {
-    if (key === FIRST) void navigate(linkTo((path === null ? null : RECEIVER_PARENTS[path]) ?? "/plans", { project }), { replace: true });
+    if (key === FIRST) void navigate(linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project }), { replace: true });
     else void navigate(-1);
   };
 }
