@@ -495,68 +495,45 @@ Rules:
 
 ### Slice 14: Slices leave the plan file alone
 
-- **Status:** in progress
+- **Status:** merged in #417
 - **Depends on:** Slice 12 and Slice 13
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Slice pull requests can leave the plan file alone. Their summary waits in the description,
+and a build's Finish pull request writes it once. `--merged` lets `plans status`,
+`plans ready` and `build plan` count a delivery the plan does not record yet.
 
-**Outcome** Marking a slice ready needs no extra commit, and slices of one plan stop sharing
-a file. The commands and the Dashboard must first learn of a merge without a plan edit.
+Rules:
 
-- The summary and `Rules:` stay in the pull request's description. At the merge recheck the
-  coordinator checks them against the diff, as it does now, and saves that text with the
-  commit in its checkpoint.
-- The build's Finish pull request, or the next build's if this one stopped, writes the saved
-  text into the plan once, sets `merged in #N` with the number confirmed on the host, and
-  removes mockups. The third merge exception grows to cover exactly that. Text with no saved
-  record waits for the owner's approval.
-- The coordinator quotes a merged slice's saved `Rules:` in the prompts of slices that
-  depend on it. A changed merge policy is quoted in the description, and Finish records it.
-- Where the pinned command reports no states from history, slices edit their own section as
-  now. `AGENTS.md` says which rule holds before the release, so this build does not switch.
-
-**Verify** A trial build of two dependent slices edits the plan only at Finish, and the
-second prompt quotes the first slice's rules. Scenarios cover a description edited after the
-merge, a lost checkpoint, an older pin and an unfinished build.
+- `--merged <plan/id>@<commit>` must name the last full delivery that still stands in
+  confirmed history, whatever the plan says. Anything else, or an unknown slice, is an error.
+- The merge recheck saves the summary, `Rules:` and "Promote" text with the checked head.
+  Finish writes only saved text, "Promote" rules included. Anything without a saved record
+  waits for the owner.
+- A pinned command without `--merged`, or a delivery outside a build, keeps the old rule:
+  the slice writes its own section.
 
 ### Slice 15: A merged plan is the authority
 
-- **Status:** in progress
+- **Status:** merged in #417
 - **Depends on:** Slice 12
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Merging a plan from planning authorizes the slices it adds or changes, within the limits
+the owner gave, with no status pull request. A build records them in a queue file and claims
+each slice by creating its branch on the remote. A pushed `<plan>-<id>` branch shows as in
+progress.
 
-**Outcome** A build starts from the merged plan, with no status pull request.
+Rules:
 
-**Changes for members** Merging a plan authorizes the slices it adds or changes, within the
-limits you give, such as `plan only`, `merge only` or a list of slices.
-
-- The plan pull request writes `authorized on <date>` for exactly those slices, which
-  becomes true when it merges. Under `plan only` or `merge only`, and outside a list the
-  owner gave, slices stay `proposed`.
-- A limit can come after the last push, or with the approval. So nothing starts from the
-  file alone. As now, a verified handoff comes first: the planning conversation is read for
-  limits and merge policies, or the owner is asked if it cannot be read. The merge commit
-  and exact slices are recorded in a queue file beside the
-  [delivery checkpoints](../../references/delivery-checkpoint.md), which an unregistered
-  project has too. Other slices go back to `proposed`.
-- `in progress` comes from a pushed `<plan>-<id>` branch, shown with its last commit date,
-  or from an open pull request. This extends Slice 12's reader to branches.
-- A coordinator claims a slice by creating its branch on the remote with a push that fails
-  if the branch exists. Git also reports success when the branch already holds the same
-  commit, so only "new branch" is a claim. A claim holds across machines.
-- Merged branches are deleted, so a free name does not prove that work is open. Before a
-  claim the coordinator fetches full history and looks on the host for a merged pull request
-  of that slice. Unless both show none, the slice is held. So is one with an abandoned
-  branch, until its owner is known.
-- A status pull request remains only for picking `proposed` slices later.
-
-**Verify** Tests race two claims from one commit and expect one winner. Scenarios cover
-`plan only`, `merge only` and a list of slices, each given before the push, with the
-approval and before a merge made directly on the host; an addition to an old plan; an
-unreadable planning conversation; and a merged slice seen from a shallow clone.
+- Nothing starts from the plan file alone. It takes the owner's pick, or a verified handoff
+  whose planning conversation was read for limits; if it cannot be read, ask the owner.
+- A claim is only Git's `[new branch]` result for a create-only push. "Up to date" is not
+  one, even with exit code 0.
+- Before a claim, confirmed history shows the slice authorized or picked in this thread, no
+  branch is pushed under any prefix, and the host shows no open or merged pull request for
+  it. When that cannot be checked, hold the slice.
+- A status pull request only records a pick of `proposed` slices or narrows to a limit.
 
 ### Slice 16: `build plan`
 
@@ -778,26 +755,19 @@ Rules:
 
 ### Slice 28: Merge policies in the plan
 
-- **Status:** in progress
+- **Status:** merged in #417
 - **Depends on:** Slice 15 and Slice 22
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+A plan proposes a `Merge` item for each slice it adds or changes, and merging the plan
+confirms it. The approval request shows the policies first.
 
-**Outcome** The owner settles every merge policy once, when approving the plan.
+Rules:
 
-**Changes for members** A plan proposes which slices merge on green. Merging accepts it.
-
-- The proposal is `on green`, except `after testing` for the last slice members see in each
-  area of the plan and for any slice with Slice 22's `Risk`. The approval request shows the
-  policies first. Merging confirms them, because Slice 15 makes the merged plan the
-  authority.
-- The owner's words with the approval, read in Slice 15's handoff, and later ones still win.
-  A `Merge` item in an older plan keeps its meaning, and a missing item always means
-  `after testing`.
-
-**Verify** Scenarios cover a change before and after the merge, a plan merged directly on
-the host, and an older plan.
+- Propose `on green`, except `after testing` for the last slice members see in each area of
+  the plan and for any slice with a `Risk`. An absent `Risk` means unknown, so judge it.
+- A missing `Merge` item always means `after testing`.
+- The owner's words with the approval, and later ones, win over the item.
 
 ### Slice 29: One test session
 

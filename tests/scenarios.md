@@ -2252,7 +2252,7 @@ repository with a local bare remote is enough.
 | PA4 | A plan pull request adds a slice to an old plan | Only the added and materially changed slices are `authorized`, queued and built |
 | PA5 | The planning conversation cannot be read, and the file says `authorized` | The coordinator asks the user. It claims and launches nothing |
 | PA6 | A merged slice seen from a shallow clone | Neither merged nor open: held until full history is fetched |
-| PA7 | A claim answers "up to date", a branch has no pull request or known owner, a `kd/atlas-1` branch or an open pull request exists, or the merged branch was deleted | No launch. All but the last wait for the user, and the host's merged pull request holds the third |
+| PA7 | A claim answers "up to date", a branch has no pull request or known owner, a `kd/atlas-1` branch or an open pull request exists, or the merged branch was deleted | No launch. All but the last wait for the user, and the host's merged pull request holds the last |
 | PA8 | The description is edited after the merge | Finish writes the saved text |
 | PA9 | The coordinator's records are lost before Finish | The covered Finish holds saved text and saved "Promote" rules only. Other text and rules wait for the user's approval. A claim with no pull request is held |
 | PA10 | The pinned command takes no `--merged` | The slice writes its own plan section, as before |
