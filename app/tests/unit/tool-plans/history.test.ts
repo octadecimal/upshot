@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,7 +25,7 @@ const rows = z.array(z.looseObject({
 }));
 
 function fixture(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "upshot-deliveries-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "upshot-deliveries-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const gitAt = (date: string | undefined, ...args: string[]) => execFileSync("git", [
     "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
