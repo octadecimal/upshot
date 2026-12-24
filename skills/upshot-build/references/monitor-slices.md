@@ -45,10 +45,10 @@ events. First apply any hold for a real finding already in hand. Then check:
    before testing or merging. A watch wake on the current head takes the
    place of a second ordinary report from the owner.
 3. Its description starts with `Slice: <ref>` and has a "Promote" heading.
-4. The diff delivers the slice's outcome and stays inside its scope. In the
-   plan it changes only the slice's own section: the summary, `Rules:`, and
-   `merged in #N` with this pull request's number. For an adopted feasibility
-   decision, check that the diff delivers the required mechanism or that a
+4. The diff delivers the slice's outcome and meets the
+   [ready gate's plan edit limits](../../../references/ci-completion.md#the-ready-gate).
+   For an adopted feasibility decision, check that the diff delivers the
+   required mechanism or that a
    replacement has the comparison and decision required by
    [validated design defaults](../../upshot-deliver/SKILL.md#validated-design-defaults).
 
@@ -66,20 +66,19 @@ says. A real finding the slice has not fixed is a fix it owes: wait for its
 next report, and merge no head that lacks the fix.
 
 For a [shared slice pull request](../../../references/ci-completion.md#shared-slice-pull-requests),
-check the leading slice lines against the recorded group, allow summaries
-and mockup retirement for exactly those members, and verify each member's
-evidence instead of the single-slice checks in items 3 and 4. Use the shared
-PR's combined merge requirements below and at the immediate recheck. Check every covered slice's
-review disposition, then watch and merge the PR once. Confirm the merged
+check the leading slice lines against the recorded group and apply items 3
+and 4 to each member's evidence. Use the shared PR's combined merge
+requirements below and at the immediate recheck. Check every covered
+slice's review disposition, then watch and merge the PR once. Confirm the merged
 result against every member's summary and update each member's build status.
 
 **Then act on the slice's policy and its place in the order.** Find the policy
 again each time, as
 [the merge policy](../../../references/ci-completion.md#the-merge-policy) says:
 
-- **Not its turn:** tell the user it is green and what it waits behind. When
-  its turn comes, start again from the check above. What you saw before the
-  wait no longer counts.
+- **Not its turn:** record that it is green and what it waits behind in the
+  build record. Repeat the checks when its turn comes. Bring the user in for
+  a merge, a decision or testing they owe, or the build report.
 - **`on green`, and its turn:** confirm the limits of the
   [merge exceptions](../../../references/ci-completion.md#merge-exceptions),
   [recheck](#recheck-immediately-before-every-merge), and follow
@@ -93,13 +92,31 @@ the pull request: read it and act on it as
 [merging through a merge queue](../../../references/ci-completion.md#merging-through-a-merge-queue)
 says.
 
+### When ready CI fails
+
+The slice owner repairs failures on the ready PR and follows the
+[ready gate](../../../references/ci-completion.md#the-ready-gate) for a new
+push. Keep it ready during ordinary CI repair. Where independent review
+applies, a fix that changes shipped behavior, guidance or tests needs a
+recheck of the new full SHA from the same reviewer under the
+[review procedure](review-during-a-build.md#review-the-draft-in-the-slice-session).
+Use the coordinator fallback if the owner cannot run that recheck. Keep
+merge held pending clearance or a permitted optional-review disposition
+for that head. Preserve any separate hold for a real finding.
+
+For every repair push send the new full SHA, what changed and the review
+evidence that applies to it. This replaces the original ready handoff.
+The coordinator verifies it and attaches the watch to the new head. A
+rerun on the same SHA keeps the existing handoff and review evidence.
+
 ### One test session
 
 When the first PR needing the user's testing reaches its turn, take the
 consecutive `after testing` PRs that can follow it now in merge order. Each
-must be eligible under the current-head CI and review checks above. Respect dependencies and
-holds. Treat a shared PR as one unit. Never delay the first eligible PR to
-fill a group or ask the user to test a later PR ahead of its turn.
+must be eligible under the current-head CI and review checks above. Respect
+dependencies and holds. Treat a shared PR as one unit. Keep any PR whose
+merge was handed to its slice in its own test session. Never delay the
+first eligible PR to fill a group or test a later PR ahead of its turn.
 
 For multiple compatible PRs, use a separate, unpublished local worktree.
 Starting at the freshly fetched target commit, integrate their exact heads
@@ -112,8 +129,9 @@ with the first eligible PR immediately.
 
 Send one preview and a checklist by slice, with each PR URL, full head SHA,
 any "Changes for members", and the expected test results. For docs-only
-work provide a walkthrough. The question names the exact combination and
-offers tested and merge, changes needed, or hold. Only explicit approval of
+work provide a walkthrough. The question itself names each PR, its slice
+or slices, its full head SHA and the exact combination. Offer tested and
+merge, changes needed, or hold. Only explicit approval of
 the tested combination authorizes merging it. If the user excludes a PR,
 check the remaining order and dependencies, rebuild the preview for the
 eligible remainder and obtain fresh testing and explicit approval before
@@ -180,8 +198,8 @@ command yourself. The rest stays with you:
 
 - **`on green`:** the slice runs the [same recheck](#recheck-immediately-before-every-merge)
   and merges only the cleared head. Wait for its merge report.
-- **`after testing`:** you still bring the slice to the user, in its turn,
-  with the checklist and the one question. Send the answer to the slice in a
+- **`after testing`:** bring this PR to the user in its turn for individual
+  testing, with its checklist and approval question. Send the answer to the slice in a
   form it can check, as
   [messages between threads](../../../references/threads.md#messages-between-threads)
   says: the user's words, quoted, with their date, the full head SHA they

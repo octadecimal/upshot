@@ -61,9 +61,9 @@ your pick, and the ones it will not offer, each with its reason.
 
 **The merge policy.** Each slice has one, in its `Merge` item:
 
-- `after testing` is the default. The slice stops at a green, ready pull
-  request. The coordinator sends you a checklist and one question that names
-  the head, and it merges only the revision you tested and approved.
+- `after testing` is the default. After CI passes, the coordinator sends
+  a checklist and an approval question naming the revision. It merges only
+  the revision you tested and approved.
 - `on green` records your approval ahead of time. The slice merges once every
   required check has passed on its current head, with no question.
 

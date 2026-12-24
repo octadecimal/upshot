@@ -71,14 +71,17 @@ installation.
    ready once. Report when cleared for full CI, when blocked or when an
    owner decision is needed. Give the PR URL, full head SHA, review evidence,
    current checks, "Promote", any "Changes for members", and a preview when
-   applicable with two to four test actions and expected results. Own CI
-   repairs after the ready handoff.
+   applicable with two to four test actions and expected results. Own
+   [CI repairs](monitor-slices.md#when-ready-ci-fails) and replace the handoff
+   when a repair changes the head.
 9. **The coordinator.** Give its title and id and the host's notification
-   path. When the slice cannot start or receive review itself, hand off the
-   verified draft for [coordinator fallback](review-during-a-build.md#coordinator-fallback).
-   On a completion-only host use the run result for that draft handoff or,
-   when the slice can review itself, for its ordinary ready handoff.
-   Name how the host resumes the owner for a disposition or a CI failure.
+   path. Name the coordinator as the late review destination and specify
+   event delivery. If the slice cannot ensure delivery, pass the verified
+   draft for [coordinator fallback](review-during-a-build.md#coordinator-fallback)
+   before dispatch. On completion-only hosts use the run result for that
+   fallback or the ordinary ready handoff when direct review can finish or
+   relay its late result. Name how the host resumes the owner for a
+   disposition or CI failure.
    Include known limits so later slices can avoid repeating the same failure.
 10. **Who talks to the user.** The coordinator brings the work to the user in
     `Build: <plan>`. A worktree subagent never asks the user directly; an
@@ -113,7 +116,7 @@ Hand the merge over only as
 - **`on green`:** "Its policy is `on green`. Recheck that policy before
   you merge, and stop if it has changed."
 - **`after testing`:** "Its policy is `after testing`. Report at readiness. After CI passes,
-  the coordinator brings the revision to the user and sends
+  the coordinator tests this PR with the user on its own and sends
   you their answer with the head they approved. Read their words in the
   coordinator's thread yourself, and merge only that head. A later push needs
   a new approval."

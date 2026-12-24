@@ -965,6 +965,7 @@ restoration of receiver access.
    independent model for plan review, or a slice's plan and verified draft
    diff during a build. The slice's session requests the review. When its
    host cannot, the coordinator requests it within the same approval.
+   A late result can go to the build coordinator after the slice hands off.
    A recheck shares the findings and revised diff within that scope.
    With the independent
    approach it sends your request, the constraints, and the documents to

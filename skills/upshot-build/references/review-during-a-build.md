@@ -20,8 +20,14 @@ If it needs unallocated capacity, use the coordinator fallback.
 Use [the reviewer's brief](../../../references/cross-provider-review.md#the-reviewers-brief).
 Give the slice reference, plan path, PR URL and full SHA. Point to the original
 slice specification on the default branch or in the PR body. The reviewer
-reads that revision, edits nothing, and reports back to the requesting session
-only. Verify independence against the actual providers that wrote the work.
+reads that revision, edits nothing, and reports to the slice while it owns
+the review. At dispatch include the coordinator's thread and a supported
+event or message path for any result after the slice's ready handoff or exit.
+Pass the live review handle and deadline in that handoff so the coordinator
+can receive the result. If delivery can only reach the slice and it cannot
+outlive the review, use coordinator fallback before dispatch. This includes
+completion-only hosts without a way to deliver directly to the coordinator.
+Verify independence against the actual providers that wrote the work.
 
 The owner records and [weighs each finding](../../../references/cross-provider-review.md#weighing-findings)
 against the current draft. Fix real findings and verify the fixes locally.
@@ -40,8 +46,8 @@ SHAs. Any other change needs clearance of the new diff.
 
 ## Coordinator fallback
 
-If the slice session cannot start or receive independent review, it hands
-off the verified draft URL and full head SHA instead of marking ready.
+If the slice cannot start independent review or ensure delivery of its
+result, it hands off the verified draft URL and full head SHA before readiness.
 A completion-only owner returns it as the run result. The coordinator
 verifies the draft and routes the approved review on that head once, using
 the same rubric and deadline. It sends the disposition, including any real
@@ -58,11 +64,15 @@ including the verified start and deadline for a timeout.
 The coordinator reads the independent report and host evidence of its actual
 provider and revision. A self-report or clearance for a superseded SHA is
 insufficient. Route one independent review if clearance cannot be confirmed.
-Use the draft when available. For a draft opt-out, the fallback handoff
-can use the verified commit and immutable diff before the PR opens. If the
-PR is already ready, hold merge until
-that review is resolved or the optional gate expires. An authenticated
-failure or timeout follows the deadline procedure without another attempt.
+Use the draft when available. For a draft opt-out, the coordinator reviews
+the verified commit and immutable diff before the PR opens. At handoff it
+compares that SHA with the live bookkeeping SHA itself and carries the
+disposition forward only for the changes listed in the
+[opt-out procedure](../../../references/ci-completion.md#draft-pull-request-at-the-first-commit).
+If a PR is already ready and lacks verifiable clearance, hold merge until
+review is resolved or the optional gate releases under the deadline procedure.
+A verified failure or timeout is a disposition under that procedure and
+does not trigger a new review.
 
 The coordinator records verified outcomes and publishes them under the
 build's one run ID through
@@ -76,11 +86,13 @@ The slice owns its review evidence and the coordinator owns the shared record.
 The requester records every finding and weighs it against the current head.
 Only a verified, in-scope problem is real. Record other findings with the
 reason, or send an unresolved product or risk decision through the coordinator.
-If the slice session has ended or already handed off the PR, route the result
-to the coordinator. The coordinator reads the PR's live state before acting.
-It applies the [merge hold](../../../references/ci-completion.md#merging-a-slice)
-first for a real finding in hand on a ready PR, even if review evidence is
-missing or CI is green.
+After the slice hands off or ends, deliver the result to the coordinator
+through the configured path. The recipient checks the live PR state.
+If a real finding reaches either the slice or the coordinator while the PR
+is ready and open, that session immediately applies the
+[merge hold](../../../references/ci-completion.md#merging-a-slice).
+The slice alerts the coordinator in that same step. CI and clearance never
+override a real finding in hand.
 
 ### The slice has not merged
 
@@ -139,13 +151,16 @@ nothing builds a follow-up until the user picks it.
 Start the 30-minute deadline when the verified head is submitted for review,
 including fallback routing. A requested recheck has its own 30 minutes.
 Use a host completion-or-timeout wait or a one-time deadline wake. If the
-slice cannot arrange either, use the coordinator fallback before dispatch.
-If the coordinator also lacks that capability, record the review as
-"not run" and release the review gate. Never poll. Other slices proceed.
+slice cannot arrange either, use coordinator fallback before dispatch.
+If the coordinator also lacks that capability, record "not run" and release
+the review gate. Never poll. Other slices proceed.
+A qualifying [terminal launch rejection](../../../references/cross-provider-review.md#replacement-after-a-rejection)
+before substantive output can use one eligible replacement within the
+original deadline. Both attempts count as one review.
 
-If a review cannot start, fails, or exceeds its deadline, record "not run"
-with the reason and make no further attempt for that review. The optional
-review gate releases on the current head once all real findings in hand
+If no eligible attempt can start, review itself fails, or the deadline
+expires, record "not run" with the reason and end dispatch for that review.
+The optional review gate releases on the current head once all real findings in hand
 are fixed and verified. Keep any required-review, human, or other merge
 hold. In the coordinator fallback, send the owner the disposition even
 when review failed. In either path, a late finding follows
@@ -154,8 +169,8 @@ when review failed. In either path, a late finding follows
 Record any review still running as late, alongside the timeout if one
 occurred. The build can report progress and merge eligible slices but
 settles only after those review tasks answer or terminate, or the user
-stops the wait. Route late delivery to the coordinator when the slice
-session ends. If the build report already went out, send the updated counts
+stops the wait. Receive late results through the delivery path set at
+dispatch. If the build report already went out, send the updated counts
 and any follow-up. A timeout or failure does not count as zero findings.
 
 ## The record and the counts

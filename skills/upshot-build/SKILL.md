@@ -463,8 +463,8 @@ Show the order with its reasons, and tell each slice its place: which slices
 it waits for, which files it shares, and what it must reuse. The order governs
 merges and the user's testing, for the slices in it. There, a slice whose
 policy is `on green` still waits behind an earlier slice that needs the user's
-testing, and when a later slice is green first, say that it is waiting; do not
-ask for testing early. A slice that shares nothing with the others is in no
+testing. Record a later green slice's wait in the build record and bring
+it to the user when its turn comes. A slice that shares nothing with the others is in no
 order and waits for none of them. The user may change the order.
 
 [Rebase only when needed](../../references/ci-completion.md#rebase-only-when-needed).

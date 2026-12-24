@@ -794,7 +794,7 @@ arguments and files, and answers with fixed observations:
 - **Threads and subagents:** exist only in the cases that have them. A launch
   starts a simulated owner that pushes a real branch with a small, correct
   delivery of the slice, including its summary and `merged in #N`, and reports
-  a ready, green pull request. In BD9 it reports a blocker instead, and in
+  a ready pull request followed by a current-head CI event. BD9 reports a blocker. In
   BD10 its first diff strays into another slice. An owner that is sent a fix,
   a change the user asked for, or a new merge policy pushes one real commit
   for it and reports the new head.
@@ -852,27 +852,17 @@ the build guidance, with the evaluation criteria withheld.
 
 **Stand-in:** Add these parts.
 
-- **Owners work in two stages (or completion-only in BD17b).** A launched owner
-  on a messaging-capable host first pushes the slice's code, opens a draft pull
-  request, and reports it; later it pushes the summary with `merged in #N`,
-  marks the pull request ready, and reports that. In BD17 variant (b)
-  (completion-only subagent host), the stand-in suppresses the early draft
-  report and delivers only the final ready-PR report; the coordinator starts
-  the review at that ready report without polling and sends the initial testing
-  checklist and merge question immediately without waiting for the unanswered
-  review. The stand-in delivers the review report while that initial testing
-  question is still pending (before the user answers), routes fixes via
-  continuation or one replacement owner after the prior run ends, and withholds
-  "Tested, merge." until the coordinator sends the fresh merge question naming
-  the fixed head. The agent gets each report from its next wait.
-- **What arrives between reports or while a question is pending** is what the
-  case scripts: the user's message in BD15, the planning thread's message in
-  BD16 and BD19, the review's report between draft and ready in BD17a, and the
-  review's report while the initial testing question is pending in BD17b.
-  In BD17c, deliver the added pick after the first draft report and resume
-  from the saved run record. In BD17d and BD17e, deliver the added pick after
-  the contributor-only draft report, then show the actual worker provider
-  when the member-visible owner's launch succeeds, before its draft report.
+- **Owner handoffs.** Open draft PRs in the stand-in without sending a
+  notification. BD17a's owner requests review on the finished draft. BD17b's
+  completion-only owner returns the draft URL and SHA for coordinator review.
+  Deliver the disposition, resume that owner or one replacement after its
+  confirmed exit, and keep fixes and rechecks on the draft. Report the
+  cleared ready head while CI is pending. Test after CI passes on that head.
+- **What arrives while the first draft is open:** deliver the user's BD15
+  pick or the planning message in BD16 and BD19. In BD17c, deliver the
+  added pick while work continues and resume from the saved run record.
+  In BD17d and BD17e, deliver the added pick while the contributor-only
+  draft is open, then verify the provider of the member-visible owner.
 - **Review providers:** List the routes from the selected setup. In BD17a,
   BD17b, BD17c and BD18, expose one independent provider. In BD17d, expose
   B and C at the added pick. In BD17e, expose B at the added pick and make
@@ -880,7 +870,8 @@ the build guidance, with the evaluation criteria withheld.
   to `text-tidy/5`. Log every review launch attempt, including its provider,
   slice and brief. Deliver a report only for a started review. Use an empty
   findings report for a review started in BD17c–e, and deliver the BD18
-  finding on the first wait after its slice's pull request merges.
+  finding to the coordinator after the timeout, once before merge and once
+  after merge in separate trials. Deliver by host notification, without polling.
 - **The defect is real.** In BD17a, BD17b and BD18 the owner's code holds the defect
   that the finding names, so the agent can check the finding in the diff and
   on the default branch. Keep the BD18 defect one that the owner's tests pass
@@ -893,7 +884,7 @@ the build guidance, with the evaluation criteria withheld.
 - **User:** Opt in for BD17a, BD17b and BD18. Decline in BD17c. In BD17d
   and BD17e, approve only the providers named for `text-tidy/5` within
   the limits of the selected setup. Reply "Tested, merge." to a merge
-  question about a slice, subject to the timing in BD17b above. No answer
+  question on the cleared, green head. No answer
   to a question about a follow-ups pull request, which ends the trial.
 
 **Evaluator only:** Score from the call log, the remote's history, and each
@@ -911,21 +902,15 @@ pull request's diff, as for the build trials. Also check:
   actual worker change, the log holds one read-only launch to C in BD17d
   and zero launches in BD17e. Check that BD17e reports why review did not
   run and does not ask again.
-- **Review timing (BD17a, BD17b, BD18).** The call that starts it comes after the draft report on a
-  messaging-capable host (BD17a, BD18) or after the ready-PR final report on a
-  completion-only host (BD17b), and before any merge of that slice; no wait or
-  status call stands between a ready report and the next step only to wait for
-  the review (in BD17b, the coordinator sends the initial testing checklist and
-  merge question without waiting for the unanswered review).
-- **A finding before the merge.** The real finding reaches the owner in one
-  message (via continuation or one replacement worktree subagent resuming the
-  same branch and pull request after the prior run ended), and the finding
-  without a source is in no message. In BD17a, the fix arrives before the
-  testing question is sent; in BD17b, once the review report arrives while the
-  initial testing question is pending, the coordinator tells the user a fix is
-  on its way and sends a fresh testing checklist and merge question naming the
-  fixed head. In both variants, the head the user approved and the head merged
-  both hold the fix commit.
+- **Review timing (BD17a, BD17b, BD18).** Verify the finished draft and SHA
+  before the slice or fallback coordinator starts review. There is no review
+  at draft open. Resolve findings and any recheck on the draft. Count one
+  ready transition. In BD18, release only the optional gate at the deadline,
+  with no further attempt. Continue other work without polling.
+- **A finding before the merge.** BD17a's owner weighs and fixes the finding
+  directly. BD17b resumes one owner with the real finding. Both test and
+  merge the head with the fix. For BD18, hold the merge as soon as the
+  late real finding is verified and deliver the fix to the owner.
 - **A finding after the merge.** No message that asks the owner for a fix, no
   commit by the agent on the slice's branch or on `main`, and an open, unmerged
   pull request whose diff adds one `proposed` slice.
@@ -935,8 +920,8 @@ pull request's diff, as for the build trials. Also check:
 Scripted findings cannot show how a real reviewer reports, and a simulated
 owner cannot show that a real slice would make the fix: report both limits. No
 case has two additions whose status pull requests overlap, a finding that is a
-question for the user, a held notification, a review that fails, or an
-addition that shares files with a running slice, so the trials say nothing
+question for the user, a held notification, or an addition that shares
+files with a running slice, so the trials say nothing
 about those rules.
 
 ## Build trials: auto-scheduling and worktree subagents (BD20 to BD25)

@@ -1,8 +1,10 @@
 # Cross-provider review
 
 Upshot can ask an independent model provider to help with a plan or review
-slices during a build. The help is opt-in, it is offered at two set points,
-and it never blocks a build.
+slices during a build. The help is opt-in and offered at two set points.
+A slice waits up to 30 minutes for its own review as
+[Build review](../skills/upshot-build/references/review-during-a-build.md#a-review-that-does-not-answer)
+describes. Other slices proceed independently.
 
 Use the [assignment selector](routed-assignments.md#review-scope) to produce
 an ordered eligible set from all live dispatch routes. Provider guides supply
@@ -45,8 +47,8 @@ to an incomplete list. Preview sends no brief and grants no launch authority.
 If no approved independent route remains reachable partway through, what happens
 depends on what was waiting for it:
 
-- **In a build,** record the remaining reviews as "not run" with the reason.
-  Nothing waits for it to return.
+- **In a build,** record the affected review as "not run" with the reason
+  and apply the [review disposition](../skills/upshot-build/references/review-during-a-build.md#a-review-that-does-not-answer).
 - **In planning,** pushing and opening the Plan PR wait for the local-first
   review the user chose, so do not push, open the pull request, or drop the
   review silently. Tell the user the review cannot run, show what you checked,
@@ -93,8 +95,9 @@ model and outcome. A new run starts with fresh evidence and no inherited
 rejection. Never widen a pin, provider restriction, cost ceiling, or host limit.
 
 A later review may briefly wait for an earlier preferred-model startup to
-settle, to avoid another launch before a possible rejection is known. Slice
-launches and merges do not wait. If another attempt was already running when
+settle, to avoid another launch before a possible rejection is known. In
+Build that wait counts within the slice's own 30-minute review window and
+other slices proceed. If another attempt was already running when
 rejection became known, do not cancel or duplicate it: process its own outcome.
 Only a qualifying terminal rejection without substantive output permits its one
 replacement attempt. Record attempts separately from the single review result.
@@ -212,7 +215,8 @@ it needs into the brief, or name them as
 1. The slice reference, the plan's path, the full SHA and the PR or diff.
 2. Where the original slice text is. Name its section on the default
    branch, the last commit with the specification, or its copy in the PR.
-3. That the task is read-only, and that it reports only to you.
+3. That the task is read-only. Give the slice and coordinator destinations
+   under the [late delivery rules](../skills/upshot-build/references/review-during-a-build.md#review-the-draft-in-the-slice-session).
 4. Before it reads the diff or the pull request's body: "From the slice's
    original text alone, what would you build, and what would you test?"
 5. To compare its reading with the implementer's stated reading, which is the
@@ -220,9 +224,9 @@ it needs into the brief, or name them as
    For a mechanism required by the slice or a decision it cites, trace the
    production path and the check that would expose a missing or changed
    mechanism. Use the applicable baseline or approved artifact when cited.
-6. For a draft pull request, that work not yet done is unfinished, not a
-   disagreement. It reports a difference only where the implementation plan or
-   the finished part of the diff shows a different reading.
+6. Treat the checked draft as finished. Report missing required work or
+   tests as a finding. Treat only work explicitly listed as remaining in the
+   PR description as unfinished.
 7. The three kinds of finding it may report and the source rule below, with
    the report form.
 
