@@ -1,6 +1,6 @@
 # Hub view
 
-**Status:** proposed
+**Status:** active
 **Area:** Dashboard
 **Follows:** [Restore Dashboard and enrich Companion](dashboard-restore.md)
 
