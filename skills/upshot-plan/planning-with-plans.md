@@ -256,11 +256,13 @@ node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runI
   how to verify it.
 - **Replacements.** When a plan replaces something members use, start with a
   slice that records current behavior, such as screen journeys and captures or
-  command output. Make the switch-over slice depend on that record. In the
-  switch-over slice, list each behavior from the comparison as kept, changed
-  on purpose, or dropped by the owner. Cite the owner's decision for each drop
-  and verify the outcomes against the record. A new screen or command that
-  leaves existing behavior in place needs no replacement slices.
+  command output. List the behaviors and owner decisions known when drafting.
+  Make the switch-over slice depend on the finished record. When building
+  the switch-over, classify every behavior in that record as kept, changed
+  on purpose, or dropped by the owner. Get the owner's decision before dropping
+  a behavior discovered after drafting. Cite the decision for each drop and
+  verify each outcome against the record. A new screen or command that leaves
+  existing behavior in place needs no replacement slices.
 - **Start prerequisites and integration.** For each slice, ask whether it can
   start and be tested with what exists today. Retain an edge only for an
   artifact, behavior, decision, or compatibility guarantee needed to begin
