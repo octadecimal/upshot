@@ -77,6 +77,8 @@ export interface Params {
   show?: "merged" | "open" | null;
   /** The one state of slices that a list shows. */
   status?: string | null;
+  /** The one type of item that the Hub shows. Without it, all of them. */
+  type?: "plan" | "activity" | null;
 }
 
 export function linkTo(path: Path, params: Params = {}): string {
@@ -99,6 +101,7 @@ export function useParameters(): Required<Params> {
     section: search.get("section"),
     show: (["merged", "open"] as const).find((one) => one === search.get("show")) ?? null,
     status: search.get("status"),
+    type: (["plan", "activity"] as const).find((one) => one === search.get("type")) ?? null,
   };
 }
 

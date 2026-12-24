@@ -1,8 +1,8 @@
 # Privacy policy
 
-Last changed: December 24, 2026 (UTC), to document plan registry checks. The
-December 23 update covered the PC-only Hub plan snapshot section and bounded
-first-parent path-history date read, slice merges and draft
+Last changed: December 24, 2026 (UTC), to document plan registry checks and the
+recent activity in the PC-only Hub section. The December 23 update covered that
+section's plan snapshot and bounded first-parent path-history date read, slice merges and draft
 conversions, the offline baseline measurement command and the fixed endpoint
 for GitHub check reads. The December 22 update covered Companion catch-up, optional
 Companion alerts and shared Dashboard plan reads,
@@ -535,7 +535,11 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   with filters and textconv disabled, reading blobs only when a commit has a
   possible non-exact rename, to derive each plan's `firstSeenAt` date. The Hub
   section is streamed only to PC sessions, is never written to browser storage,
-  and is never included in feeds sent to paired phones or private receivers.
+  and is never included in feeds sent to paired phones or private receivers. The
+  section also lists recent activity from the reported tasks and observed
+  sessions that Upshot already holds: for each one that names no plan or slice of
+  that commit, its title, role, earliest recorded start and the plan or slice it
+  names, if any. It is read when the section is built and is stored nowhere else.
   Paths on your machine stay inside the server and are taken out of what agents
   wrote. It stores a local database, `~/.upshot-dashboard/app/dashboard.sqlite`, with the
   companions that SQLite keeps beside it. For each running task the file holds the

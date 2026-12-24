@@ -89,32 +89,44 @@ export function orderHubPlans(plans: readonly HubPlan[]): { dated: HubPlan[]; un
   return { dated, undated };
 }
 
+export interface HubDay<Item> {
+  key: string;
+  label: string;
+  items: Item[];
+}
+
+/** Groups items that are in time order by their calendar day in the displayed time zone, preserving their order. */
+export function groupByDay<Item>(items: readonly Item[], timeOf: (item: Item) => string | null, timeZone: string | undefined, now: number): HubDay<Item>[] {
+  const keyFmt = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone });
+  const labelFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone });
+  const todayKey = keyFmt.format(new Date(now));
+  const groups: HubDay<Item>[] = [];
+  const byKey = new Map<string, HubDay<Item>>();
+  for (const item of items) {
+    const time = timeOf(item);
+    if (time === null) continue;
+    const date = new Date(time);
+    const key = keyFmt.format(date);
+    let group = byKey.get(key);
+    if (group === undefined) {
+      group = { key, label: key === todayKey ? "Today" : labelFmt.format(date), items: [] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
+}
+
 export interface HubDayGroup {
   key: string;
   label: string;
   plans: HubPlan[];
 }
 
-/** Groups dated plans by their calendar day in the displayed time zone, preserving their order. */
+/** Groups dated plans by day. */
 export function groupHubPlansByDay(dated: readonly HubPlan[], timeZone: string | undefined, now: number): HubDayGroup[] {
-  const keyFmt = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone });
-  const labelFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone });
-  const todayKey = keyFmt.format(new Date(now));
-  const groups: HubDayGroup[] = [];
-  const byKey = new Map<string, HubDayGroup>();
-  for (const plan of dated) {
-    if (plan.firstSeenAt === null) continue;
-    const date = new Date(plan.firstSeenAt);
-    const key = keyFmt.format(date);
-    let group = byKey.get(key);
-    if (group === undefined) {
-      group = { key, label: key === todayKey ? "Today" : labelFmt.format(date), plans: [] };
-      byKey.set(key, group);
-      groups.push(group);
-    }
-    group.plans.push(plan);
-  }
-  return groups;
+  return groupByDay(dated, (plan) => plan.firstSeenAt, timeZone, now).map(({ key, label, items }) => ({ key, label, plans: items }));
 }
 
 /** Truthful explanation for why a project's Hub snapshot is unavailable. */
