@@ -73,3 +73,50 @@ test("Still open narrows the Hub to plans with work left, held in the address @s
   await expect(page.getByText("7 plans are hidden: they have nothing still open, or were replaced.")).toBeVisible();
   await expect(rows).toHaveCount(0);
 });
+
+test("Still open hides recent activity, keeps the type filter for later, and keeps waves and reach", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The Hub opens on desktop widths.");
+  await page.goto(`/hub?project=${harbor}&type=activity`);
+  const choice = page.getByRole("navigation", { name: "Narrow the Hub" }).getByRole("link");
+  const filter = page.getByRole("navigation", { name: "Filter by type" });
+  const plans = page.locator("[data-plan]");
+  const activity = page.locator("[data-activity]");
+  const reach = page.locator('[data-plan="platform-migration.md"] summary');
+  await expect(activity).toHaveCount(4);
+  await expect(plans).toHaveCount(0);
+
+  // On, plans alone are shown, though the address still names activity.
+  await choice.click();
+  await expect(page).toHaveURL(`/hub?project=${harbor}&type=activity&still=open`);
+  await expect(plans).toHaveCount(4);
+  await expect(activity).toHaveCount(0);
+  await expect(filter).toHaveCount(0);
+  await expect(page.getByText(/older activity may be missing/)).toHaveCount(0);
+  await expect(page.getByText("4 recent activity items are hidden too.")).toBeVisible();
+
+  // Off again, the type filter is as it was.
+  await choice.click();
+  await expect(page).toHaveURL(`/hub?project=${harbor}&type=activity`);
+  await expect(activity).toHaveCount(4);
+
+  // Opening and closing a plan keeps the choice, and its reach is still said.
+  await page.goto(`/hub?project=${harbor}`);
+  const said = await page.locator('[data-plan="platform-migration.md"] summary').innerText();
+  await choice.click();
+  await expect(reach).toHaveText(said);
+  const open = page.getByRole("link", { name: /^Platform migration/ });
+  await open.click();
+  await expect(open).toHaveAttribute("aria-expanded", "true");
+  await expect(page).toHaveURL(`/hub?project=${harbor}&plan=platform-migration.md&still=open`);
+  await expect(page.locator('[data-plan="platform-migration.md"]').getByText("Wave 1")).toBeVisible();
+  await expectSound(page, "hub still open with a plan in waves");
+  await open.click();
+  await expect(page).toHaveURL(`/hub?project=${harbor}&still=open`);
+  await expect(plans).toHaveCount(4);
+
+  // Show everything brings back the whole timeline.
+  await page.getByRole("link", { name: "Show everything" }).click();
+  await expect(page).toHaveURL(`/hub?project=${harbor}`);
+  await expect(plans).toHaveCount(7);
+  await expect(activity).toHaveCount(4);
+});
