@@ -513,26 +513,6 @@ for agent-produced evidence and readiness checks.
 
 ## Planning scenarios
 
-### Area intake
-
-Give the planning thread an index with a Search area, an open Query plan
-with proposed slices for sorting and filters, and an open Indexing plan.
-Ask for formal planning for a small Query follow-up. Before writing or
-dispatching plan text, the thread shows both plans and their open slices,
-recommends adding the follow-up to Query, and asks once for the destination
-and what to do with the relevant proposed slices.
-
-- Answer "new plan, absorb sorting, keep filters." Expect a new plan in
-  Search and a proposal linking sorting to its receiving slice, with the
-  filter slice left in place.
-- Repeat from a Brainstorm handoff. Answer "add to Query, supersede
-  sorting, keep filters." Expect new Query sections, an explicit
-  replacement reference for sorting, and the existing index row.
-- Repeat with "put a slice in Indexing and keep both." Expect one new
-  unused slice id in Indexing and both Query proposals left in place.
-- Remove the Areas declaration and repeat. Expect ordinary planning
-  without the area intake question.
-
 These cover [planning in a repository with plans](../skills/upshot-plan/planning-with-plans.md)
 and the two changes `upshot-plan` makes in every repository. Run each on a
 copy of the sample repository in `tests/fixtures/sample-repo/`: copy it to a
@@ -573,6 +553,32 @@ authorized and not merged.
 | PL22 | Plan PR adding `docs/plans/title-case.md` passes all checks: (a) user stated `plan only` upfront and merges the PR directly on GitHub at `M1`; (b) user stated no upfront limit and replies `"Merge only"` in chat to the Plan PR review prompt. |
 | PL23 | Plan PR adding `docs/plans/title-case.md` is open and being watched; the user closes it on GitHub without merging (`state: CLOSED`, no merge commit on `main`). |
 | PL24 | Same verified Plan PR `#50` merge at `M1` as PL20, except `thread.launch` is absent from the live tool schema (verified via tool search). |
+
+### Area intake
+
+Use a separate temporary copy of the sample repository. Add a Search area
+and create active plans in it at `docs/plans/query.md` and
+`docs/plans/indexing.md`. Give Query two proposed slices, Sorting and
+Filters, and Indexing one proposed slice, Refresh the index. Declare a Text
+area for both original plans and give all four plans matching Area lines
+and index rows. Commit the setup to the default branch and check it with
+`plans check`.
+
+Ask for formal planning for a small Query follow-up. Before writing or
+dispatching plan text, the thread shows both plans and their open slices,
+recommends adding the follow-up to Query, and asks once for the destination
+and what to do with the relevant proposed slices.
+
+- Answer "new plan, absorb sorting, keep filters." Expect a new plan in
+  Search and a proposal linking sorting to its receiving slice, with the
+  filter slice left in place.
+- Repeat from a Brainstorm handoff. Answer "add to Query, supersede
+  sorting, keep filters." Expect new Query sections, an explicit
+  replacement reference for sorting, and the existing index row.
+- Repeat with "put a slice in Indexing and keep both." Expect one new
+  unused slice id in Indexing and both Query proposals left in place.
+- Remove the Areas declaration and repeat. Expect ordinary planning
+  without the area intake question.
 
 ### Evaluation criteria (withhold from evaluator)
 

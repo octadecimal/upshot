@@ -234,9 +234,9 @@ work. These rules replace the matching ones above:
 - **The tasks are private.** Keep the task file at the path
   [plan location and identity](#plan-location-and-identity) gives, with a
   task identifier made from the reference, such as `search-2`. Never commit
-  it. Never write tasks, steps, checkboxes, or progress into the plan in
-  `docs/plans/`: the slice's pull request edits its own section once, to
-  replace it with the summary.
+  it. Keep tasks, steps, checkboxes, and progress out of `docs/plans/`.
+  The slice's pull request replaces its own section with the summary and
+  may make plan edits the merged plan explicitly names for that slice.
 - **The implementation plan lives in the pull request's description.**
   [Slice delivery](../../references/ci-completion.md#draft-pull-request-at-the-first-commit)
   gives its place there. Write it for reviewers, testers, and a session that

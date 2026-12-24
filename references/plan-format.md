@@ -101,15 +101,16 @@ A plan's status describes the whole plan and changes rarely. Slice status
 lives only in each slice's field list. A plan holds no table with a `Status`
 column; `check` fails one.
 
-When the index declares [areas](#areas), put `**Area:** <name>` on the line
-after Status. Use the name of the area that holds the plan's index row.
+When the index declares [areas](#areas), every plan needs an
+`**Area:** <name>` line immediately after Status. Use the name of the area
+that holds the plan's index row. The check fails if a plan omits Area.
 When the plan follows an existing plan, add Follows on the next line. Link
 a file directly in `docs/plans/` by its file name.
 A predecessor can belong to another area. Leave Follows out for a plan
 that starts a chain. Keep a blank line after these fields.
 
-The two fields are optional outside an area registry. The check validates
-them only when the index declares areas. In a registry it checks that the
+Without declared areas, both fields are optional and the check ignores
+them. In a registry Follows is optional, and the check verifies that the
 row and Area agree, each Follows names an existing plan, and the links
 form no cycle. A Follows link expresses lineage and creates no slice
 dependency.

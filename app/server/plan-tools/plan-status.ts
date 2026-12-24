@@ -220,16 +220,19 @@ function planRegistryFields(lines: string[], statusAt: number, path: string) {
   const fields: PlanRegistryFields = {};
   const problems: string[] = [];
   const seen = new Set<string>();
-  let inHeader = true;
+  let inHeader = false;
   let followsAt = 0;
-  for (const [index, row] of lines.slice(statusAt + 1).entries()) {
-    if (/^#{1,6}\s/.test(row)) break;
+  for (const [index, row] of lines.entries()) {
+    if (index === statusAt) {
+      inHeader = true;
+      continue;
+    }
     const field = /^\*\*(Area|Follows):\*\*(.*)$/.exec(row);
     if (field === null) {
       inHeader = false;
       continue;
     }
-    const line = statusAt + index + 2;
+    const line = index + 1;
     const where = `${path}:${String(line)}`;
     const name = field[1] ?? "";
     const value = (field[2] ?? "").trim();
@@ -263,7 +266,7 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
   const h1 = lines.findIndex((line) => line.startsWith("# "));
   const header = lines.slice(h1 + 1, h1 + 11);
   const statusLine = h1 < 0 ? undefined : header.find((line) => line.startsWith("**Status:**"));
-  const statusAt = statusLine === undefined ? Math.max(h1, 0) : h1 + 1 + header.indexOf(statusLine);
+  const statusAt = statusLine === undefined ? -1 : h1 + 1 + header.indexOf(statusLine);
   const registry = planRegistryFields(lines, statusAt, path);
   const planState = statusLine === undefined ? undefined : PLAN_STATUS.exec(statusLine.trimEnd())?.[1];
   if (statusLine === undefined || planState === undefined) {
@@ -511,7 +514,7 @@ function registryProblems(inspected: ReturnType<typeof inspectPlan>[], rows: Ret
     found.push(...registry.problems);
     const row = rows.get(name)?.[0];
     if (area === undefined && registry.problems.length === 0) {
-      found.push(`docs/plans/${name}:${String(statusAt + 1)}: Add an Area below Status.`);
+      found.push(`docs/plans/${name}:${String(Math.max(1, statusAt + 1))}: Add an Area below Status.`);
     } else if (area !== undefined && row !== undefined && area !== row.heading) {
       found.push(`docs/plans.md:${String(row.line)}: plans/${name} is under "${row.heading}" but declares Area "${area}".`);
     }

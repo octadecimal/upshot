@@ -45,6 +45,24 @@ void describe("plan registry", () => {
     }
   });
 
+  it("reports registry fields above Status or under a later heading", () => {
+    for (const [name, value] of [["Area", "Search"], ["Follows", "[Accounts](b.md)"]] as const) {
+      const field = `**${name}:** ${value}`;
+      for (const [line, text] of [
+        [3, a.text.replace("**Status:**", `${field}\n**Status:**`)],
+        [7, a.text + `## Why\n\n${field}\n`],
+      ] as const) {
+        const problems = checkPlanDocs(registry, [{ ...a, text }, b]).problems;
+        matches(problems, new RegExp(`a\\.md:${String(line)}: Put ${name} directly below Status`));
+      }
+    }
+  });
+
+  it("ignores registry examples in fenced code", () => {
+    const text = a.text + "## Why\n\n~~~markdown\n**Area:** Accounts\n**Follows:** [Accounts](b.md)\n~~~\n";
+    assert.deepEqual(checkPlanDocs(registry, [{ ...a, text }, b]).problems, []);
+  });
+
   function matches(problems: string[], pattern: RegExp) {
     assert.match(problems.join("\n"), pattern);
   }
