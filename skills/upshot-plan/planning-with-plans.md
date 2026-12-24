@@ -52,7 +52,7 @@ branch's name from the remote.
 
 - **A request to plan** authorizes writing the plan on a planning branch,
   pushing it, and opening its pull request. The pull request is the proposal:
-  it authorizes no slice by itself, and its merge follows
+  it authorizes nothing until it merges, and its merge follows
   [plan PR review and watch](#4-plan-pr-review-and-watch) and
   [plan pull request merge and watch](../../references/ci-completion.md#plan-pull-request-merge-and-watch).
   Do not ask first whether to write the plan down or open the pull request.
@@ -65,7 +65,9 @@ branch's name from the remote.
 - **"Plan only" or "merge only" means nothing gets built.** Neither stops the
   plan pull request from opening or merging. Both suppress the post-merge build
   handoff: no slice is authorized, and step 6 does not run. The limit holds
-  until the user lifts it in their own words.
+  until the user lifts it in their own words. When it, or a list of slices,
+  arrives after the plan says `authorized`, apply
+  [what a merged plan authorizes](../../references/ci-completion.md#what-a-merged-plan-authorizes).
 - **Brainstorm-only, explore-only, local-only, no-push, and no-PR limits stop
   before any push.** Stay in the conversation, or keep the draft local, as the
   limit says, and stop there. Nothing is pushed and no pull request opens
@@ -160,15 +162,16 @@ Before writing any plan text:
    Skip this lookup for a first adoption with no existing plans.
 3. **List the open pull requests and the files each changes.** For each one
    that changes a file you will edit (a plan, the index, or a mockup folder),
-   read its diff of that file. A slice can be `in progress` there while the
-   default branch still says `proposed`: a build's status pull request, or a
-   slice's own pull request, has not merged yet.
+   read its diff of that file. A slice can be picked or delivered there while
+   the default branch does not say so yet, and a slice with a pushed branch or
+   an open pull request is in progress.
 4. When thread tools exist, list the threads, and note any running build.
 
 What you find binds the draft:
 
 - **A slice's state is the later of the two records.** A slice that an open
-  pull request marks `in progress`, or delivers, is in progress. Never
+  pull request marks `in progress`, or delivers, or whose branch is pushed, is
+  in progress. Never
   describe it as `proposed`, and never include it in the post-merge auto-build
   scope.
 - **Never edit the section of a slice that is in progress**, in another plan
@@ -270,9 +273,11 @@ node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runI
   [template](../../references/plan-format.md#template). A new plan adds one
   row to the index. New slices in an existing plan take the next unused ids.
   Split a different scope into a plan of its own.
-- **States.** Every slice you add is `proposed`. Do not write `authorized` or
-  `in progress`: the build records the user's pick. Write a `Merge` item only
-  when the user has given that slice's policy in their own words.
+- **States and policies.** Write `authorized on <today>` and a
+  [proposed `Merge` item](../../references/plan-format.md#merge) for each slice
+  you add or materially change. Under `plan only` or `merge only`, and outside
+  a list of slices the user gave, the slice stays `proposed`, and keeps its
+  proposed item. Never write `in progress`. Edit no slice that is in progress.
 - **Numbered decisions.** The plan's Decisions section holds only what the
   user confirmed, one numbered item each, with the date. Every answer to a
   design question becomes a decision, and so does every answer to a framing
@@ -390,7 +395,8 @@ pushing or opening the pull request:
    description says:
    - what the plan proposes, and the slices it adds, by reference;
    - which decisions the user confirmed;
-   - that it authorizes nothing by itself;
+   - which slices merging authorizes, each with its proposed merge policy, and
+     that nothing is authorized before the merge;
    - any open pull request that shares a file with it;
    - the compact
      [Adversary Review Triage](../../references/cross-provider-review.md#planner-owned-triage)
@@ -426,19 +432,18 @@ open, present the pull request to the user:
   summary (reviewing model, counts of findings / accepted / rejected /
   escalated, concise per-item rationale, and any unresolved escalations), or
   the one-line "not offered / not run" note with reason;
-- what will auto-build upon merge—for a new plan, all open ungated slices at
-  that revision; for an amendment to an existing plan, only the slices added or
-  materially modified by this plan pull request (noting any `Gates:` or blocked
-  slices and that slice merge policies default to `after testing` unless
-  explicit `on green` overrides or slice restrictions apply)—or, under
-  `plan only` or `merge only`, that nothing will build upon merge.
+- first, each slice's proposed merge policy, which merging confirms;
+- what will auto-build upon merge: the slices this pull request adds or
+  materially modifies, noting any `Gates:` or blocked slices and any limit the
+  user gave. Under `plan only` or `merge only`, that nothing will build.
 
 Ask for the user's review and explicit merge approval on that head revision,
 and never proactively offer or suggest auto-merge on a plan pull request. Do
 not present a redundant slice-picking menu. Under `plan only`, offer only
 merging the plan or leaving the pull request open. Honor any `merge only`,
-`plan only`, explicit plan-wide or per-slice `on green` override, or explicit
-slice subset restriction the user states before or with merge approval.
+`plan only`, merge policy change, or explicit slice subset restriction the
+user states before or with merge approval. Before asking for approval, push a
+change the user asked for into the plan.
 
 **Watch and apply the merge rules.** Watch the open plan pull request and apply
 any explicit `auto-merge on green` safety valve strictly per
@@ -481,8 +486,10 @@ default branch, and verify there—not on the planning branch:
    `plans check` command passes;
 3. `plans status` reflects the merged plan cleanly.
 
-Under `plan only` or `merge only` (whether set earlier or in the user's merge
-reply), no build launches and every slice keeps its state: go to
+A limit given with the approval or before a merge on the host, which the plan
+does not show, takes a
+[status pull request](../../references/ci-completion.md#what-a-merged-plan-authorizes)
+from this thread. Under `plan only` or `merge only`, no build launches: go to
 [Settle](#7-settle). Otherwise proceed to
 [Hand off to a build](#6-hand-off-to-a-build).
 
@@ -492,10 +499,9 @@ Align this planning thread's title before handing off, as
 [titles](../../references/threads.md#titles) describes.
 
 The build is run by the [upshot-build](../upshot-build/SKILL.md) skill, in a
-top-level coordinator thread of its own. This thread never marks a slice
-`in progress`, creates a slice branch, or implements a slice: the build
-coordinator does, starting with the status pull request that records the
-verified merged-plan authority.
+top-level coordinator thread of its own. This thread never claims a slice,
+creates a slice branch, or implements a slice: the build coordinator does,
+starting by recording the verified merged-plan authority.
 
 **Reconcile and deduplicate before launching.** Before launching or sending
 anything—including on a repeated merge notification or a post-launch resume—fetch
@@ -599,10 +605,10 @@ it with this planning thread's title and id (confirming that no `plan only` or
   explicit slice subset by reference with each slice's heading when the user
   restricted it. Say that this handoff comes from a verified merged plan so the
   build does not show its manual slice-picking menu.
-- **Merge policies and overrides:** default `after testing`, plus any explicit
-  plan-wide or per-slice `on green` overrides (or explicit user answer quoted
-  with its date and recorded in this thread, by title and id, so the build can
-  verify limits and overrides as
+- **Merge policies and overrides:** each slice's `Merge` item at the merge
+  commit, plus every change the user made with or after the approval (their
+  answer quoted with its date and recorded in this thread, by title and id, so
+  the build can verify limits and changes as
   [messages between threads](../../references/threads.md#messages-between-threads)
   describes).
 - **Active work in flight:** open pull requests, running builds, and any stale
@@ -639,14 +645,13 @@ Report once, then settle:
 - the plan pull request's URL and either its verified merge commit or that it
   closed without merging;
 - for a merged plan with auto-build handoff: what was handed off (whole-plan
-  auto-build or explicit subset, default `after testing` plus any explicit
-  `on green` overrides) and where it went—the new or reused `Build: <plan label>`
+  auto-build or explicit subset, and the merge policies with any change) and
+  where it went—the new or reused `Build: <plan label>`
   thread by title and id, the earlier already-settled coordinator's title, id,
   and outcome (noting that any unbuilt slices require a fresh user pick), the
   running build it joined, or the copyable fallback text;
 - for a merged plan under `plan only` or `merge only`, or for a pull request
-  closed without merging: that no build was launched and every slice kept its
-  state;
+  closed without merging: that no build was launched, and each slice's state;
 - any slices or handoffs held because of unresolved ownership or missing
   prerequisites, with the reason;
 - worktree cleanup results and any deferrals with their retry owners;

@@ -289,9 +289,9 @@ authority, and evidence are checked as
        that revision), and
     2. the sending planning thread record (identified by title and id, read
        with `thread.read`), confirming that no `plan only` or `merge only`
-       limit applies and reading any explicit plan-wide or per-slice
-       `on green` overrides or slice subset restrictions (even when the plan
-       pull request was merged directly on the host with no chat reply);
+       limit applies and reading any merge policy the user changed or slice
+       subset restrictions (even when the plan pull request was merged directly
+       on the host with no chat reply). When it cannot be read, ask the user;
   - for a **legacy explicit slice-pick handoff from planning**, the user's own
     answer in the sending thread (identified by title and id, read with
     `thread.read`), checking that the answer covers each picked slice and its

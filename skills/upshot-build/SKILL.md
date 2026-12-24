@@ -34,7 +34,7 @@ describes, and stop. Build nothing from a file the tools do not read as a
 plan.
 
 **Check which thread this is.** Settle whether this session may be the
-coordinator before it records a pick, opens the status pull request or
+coordinator before it records a pick, opens a status pull request or
 launches a slice. Judge from its first messages, its title and its recorded
 checkpoint. A compaction summary that calls it the coordinator is not evidence.
 Take the first row that applies:
@@ -165,7 +165,7 @@ by reference:
 
 - a slice that is merged, `not kept`, or superseded;
 - a slice with a `Gates` item. Name the gate. Never clear it yourself, and
-  never remove it in the status pull request: the user clears a gate in a
+  never remove it in a status pull request: the user clears a gate in a
   reviewed pull request;
 - a slice with a free-text dependency or an unresolved external reference (an
   unmerged slice in another plan not covered by this run, or a reference to a
@@ -176,7 +176,7 @@ by reference:
   that slice, or once that slice has merged.
 
 **A pick may hold a slice together with the slices it depends on.** Compute
-full dependency closure across the pick before opening the status pull request.
+full dependency closure across the pick before recording it.
 A dependency counts as covered when it has merged, or when this run builds it:
 it is in this pick and not refused, or in an earlier pick of this run. The
 dependent slice is picked and recorded now, and
@@ -184,7 +184,7 @@ dependent slice is picked and recorded now, and
 merged. A slice that another build is building is not covered: refuse the
 slice that waits on it. When a slice in the pick is refused or excluded—or
 part of a cycle—exclude every slice that transitively depends on it too so no
-unlaunchable slice is ever marked `in progress`.
+unlaunchable slice is ever recorded or claimed.
 
 Build the slices that remain, and stop only when none do.
 
@@ -201,12 +201,14 @@ handoff without a label, derive it from the plan as
 [threads](../../references/threads.md#titles) says. Handle both handoff forms:
 
 - **Whole-plan merged-plan handoff (default after a merged Plan PR):**
-  1. **Verify authority and revision.** Confirm on the freshly fetched default
+  1. **Verify authority and revision** as
+     [what a merged plan authorizes](../../references/ci-completion.md#what-a-merged-plan-authorizes)
+     says. Confirm on the freshly fetched default
      branch that the Plan PR's merge commit SHA is present on it, and read the
      sending planning thread as
      [messages between threads](../../references/threads.md#messages-between-threads)
      says to confirm no `plan only` or `merge only` limit applies and to read
-     any explicit plan-wide or per-slice `on green` overrides or slice subset
+     any merge policy the user changed or slice subset
      restrictions. A verified Plan PR merge with no `plan only` or
      `merge only` limit authorizes whole-plan auto-scheduling even when the
      Plan PR was merged directly on the host with no chat reply. If the sending
@@ -225,14 +227,14 @@ handoff without a label, derive it from the plan as
        included them).
      Intersect that candidate set with current `plans status` on the freshly
      fetched default branch and any later direct user instructions in this
-     session: omit slices that are already `merged in #N` from the new status
-     pull request because they are already done (they count as **satisfied**
+     session: omit slices that are already `merged in #N` from the queue
+     because they are already done (they count as **satisfied**
      dependencies and never block dependents); exclude any slice added by a
      later pull request after the merge commit and any slice that is `not kept`,
      `superseded`, or `in progress` under another build; and hold any slice
      whose scope, `Gates:`, dependencies, or `Merge` policy materially changed
      after the merge commit (reporting exactly what changed).
-  3. **Run full dependency-closure checks before the status pull request.**
+  3. **Run full dependency-closure checks before recording the queue.**
      A dependency counts as **satisfied** when it is already `merged in #N` on
      the default branch (whether or not it was in the candidate set) or when
      this run schedules it (in this pick and not excluded or held, or in an
@@ -246,10 +248,11 @@ handoff without a label, derive it from the plan as
      unschedulable — never an already-merged prerequisite). Report every
      excluded or held slice by reference with its exact reason, and proceed with
      all remaining schedulable slices (stopping only when none remain).
-  4. **Apply default policy and schedule optimal waves.** Default every
-     schedulable slice's merge policy to `after testing` while honoring
-     explicit plan-wide or per-slice `on green` overrides from the user or
-     plan (green CI never implies `on green`). Automatically compute optimal
+  4. **Apply each policy and schedule optimal waves.** Take each
+     schedulable slice's `Merge` item at the merge commit, with the user's
+     later words [winning](../../references/ci-completion.md#the-merge-policy);
+     a slice with no item is `after testing`, and green CI never implies
+     `on green`. Automatically compute optimal
      parallel waves, `Depends on` sequencing, and shared-file merge order
      across the schedulable slices without showing a manual slice-picking menu.
 - **Legacy explicit slice-pick handoff:** check the user's answer in the
@@ -351,23 +354,23 @@ checking for existing work. Once a
 pick is accepted, record its newly joined plans and update the title from the
 full run record as [threads](../../references/threads.md#titles) says.
 
-**The status pull request.** Picking a slice for a build—or confirming a
-verified Plan PR merge without a `plan only` or `merge only` limit (even when
-merged directly on the host with no chat reply)—authorizes its schedulable
-slices, and one docs-only pull request records that before any slice starts. It
-marks every newly scheduled slice that passed the revision-binding and
-dependency-closure checks of [step 1](#1-choose-the-slices), including one that
-will launch in a later wave because it waits on another slice in the run, and
-never marks an excluded, held, gated, cyclic, or unschedulable slice. On the
-coordinator's branch, from the fresh default branch, for each scheduled slice
-that is not yet `in progress`:
+**A merged plan needs no status pull request.** Write the
+[queue file](../../references/delivery-checkpoint.md#the-queue-file) for every
+newly scheduled slice that passed the revision-binding and dependency-closure
+checks of [step 1](#1-choose-the-slices), including one that will launch in a
+later wave. A slice the user put outside a limit goes back to `proposed`, as
+[what a merged plan authorizes](../../references/ci-completion.md#what-a-merged-plan-authorizes)
+says.
 
-1. Set `Status` to `in progress`.
+**The status pull request** records a pick of `proposed` slices, and no
+excluded, held, gated, cyclic, or unschedulable slice. On the coordinator's
+branch, from the fresh default branch, for each:
+
+1. Set `Status` to `authorized on <date>`, or to `in progress` where the
+   repository's `AGENTS.md` says a pick is recorded that way.
 2. Add or update its `Merge` item with the policy from the record.
 3. Add one sentence as its own paragraph, after the blank line that ends the
-   field list: `"Picked for a build by the user on <date>."` for an explicit
-   pick, or `"Picked for a build from merged Plan PR <url> (<merge-commit-sha>) on <merge-date>."`
-   for a verified merged-plan auto-build.
+   field list: `"Picked for a build by the user on <date>."`
 
 Change nothing else, and run the repository's `plans check`. This is the first
 of the [merge exceptions](../../references/ci-completion.md#merge-exceptions):
@@ -377,14 +380,14 @@ without asking the user.
 
 It never edits a slice that is already `in progress`. Skip it when the pick
 holds no slice to mark. When the user changes the policy of a slice that is
-already `in progress`, the status pull request does not record it: the
-slice's owner does, in the slice's own next push, as
+already being built, the status pull request does not record it: the
+slice's owner does, as
 [the merge policy](../../references/ci-completion.md#the-merge-policy) says.
 Give the owner the user's words with their date, and where they were given.
 
-Launch nothing before it has merged and the default branch is fetched again.
-Each slice's branch then starts from the `in progress` line it later replaces,
-and every other thread sees what is being built.
+When there is one, launch nothing before it has merged and the default branch
+is fetched again. Other threads and machines see what is being built from each
+[claimed branch](../../references/ci-completion.md#claim-a-slice).
 
 For a registered project, once the pick is recorded, publish
 [coordinator reports](../../references/routed-assignments.md#publish-dashboard-observations)
@@ -419,8 +422,9 @@ who that is:
 | Found | Do |
 | --- | --- |
 | A live thread working on it | Read it and send what it lacks: this coordinator's title and id, its place in the order, and who merges. Hold the message while it is asking the user something |
-| A branch or pull request with no live owner | Launch one owner that resumes that branch and pull request. Its prompt names them and tells it to continue, not to start again |
-| A merged pull request, with the slice still `in progress` | Do not relaunch. Compare the plan with that pull request and tell the user what differs |
+| A pull request with no live owner, or a branch whose known owner is not live | Launch one owner that resumes that branch and pull request. Its prompt names them and tells it to continue, not to start again |
+| A merged pull request, with the slice still open in the plan | Do not relaunch. Where its [summary waits for Finish](../../references/ci-completion.md#the-summary-of-a-merged-slice), note it for this build's Finish. Otherwise tell the user what differs |
+| A branch with no pull request and no known owner | Hold the slice and ask the user whose it is |
 | A worktree with uncommitted changes and no known owner | Leave it untouched and ask the user whose it is |
 
 ## 4. Plan the merge order
@@ -480,21 +484,30 @@ conflict.
 
 ## 5. Launch each slice
 
-Launch only after the status pull request has merged.
+Launch only after any status pull request for the slice has merged.
 
 **Recheck immediately before every launch.** Time passes between the pick and
 a launch, and much more for a slice that waited on another slice or was held
 back for overlap. Fetch the default branch, then read the slice there. Launch
 it only when all of these hold:
 
-- its `Status` is still `in progress`;
+- its `Status` is still `authorized on <date>` or `in progress`, and it is in
+  this run's pick or queue;
 - it has no `Gates` item and no free-text dependency;
-- every slice it depends on has merged.
+- every slice it depends on has merged, as the plan records or as
+  [the summary of a merged slice](../../references/ci-completion.md#the-summary-of-a-merged-slice)
+  confirms.
 
 When one does not hold, do not launch. Keep waiting when the only thing
 missing is a merge that this run is still working on. Otherwise hold the
 slice, tell the user what changed since the pick, and keep the other slices
 moving.
+
+**Then claim it.** With its prompt drafted,
+[claim the slice](../../references/ci-completion.md#claim-a-slice) and dispatch
+only on a claim. A slice that resumes a known branch needs none. Record the
+claimed commit, and list the slice under `inProgress` in the next
+[build record](../../references/build-command.md#plan-a-pick).
 
 **How each slice runs.** Check the live tool schema, and the harness's tool
 search when it defers tools, before calling a capability absent. Keep the build

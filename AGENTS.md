@@ -29,7 +29,8 @@ that other projects install.
   revision. Three exceptions merge once their checks pass, because each records
   an approval the user already gave:
   - a PR that only marks the slices the user picked for a build `in progress`,
-    with each slice's `Merge` policy
+    with each slice's `Merge` policy (see
+    [Until the 5.0 release](#until-the-50-release))
   - a slice PR whose `- **Merge:**` item says `on green`
   - a build's Finish PR that only promotes rules flagged in merged slice PRs,
     updates plan status, and resets unbuilt slices
@@ -96,6 +97,23 @@ that other projects install.
   the one command in [docs/install.md](docs/install.md). The Claude manifest
   gets no privacy, terms, or `network` field until that work has a plan of
   its own.
+
+## Until the 5.0 release
+
+The skills and references in this checkout already describe 5.0. Builds of this
+repository run the installed 4.5 guidance until the release, and these rules
+hold here, whatever those pages say:
+
+- A build records its pick with a status PR that sets `in progress`, a merged
+  plan's slices included.
+- Each slice PR edits its own plan section, with `merged in #N`, the summary and
+  "Rules:", and removes its mockup.
+
+From the 5.0 release a merged plan authorizes its slices with no status PR,
+`in progress` comes from the pushed branch, and slice PRs leave their sections
+to the build's Finish PR. The release PR replaces this section, the merge
+exceptions above and the two slice PR rules under
+[Planning and implementation](#planning-and-implementation).
 
 ## Application code
 

@@ -2,7 +2,7 @@ import { readFileSync as readFile } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { checkPlanDocs, loadPlans, parsePlans, readDefaultPlanHistory, sliceFields } from "../../server/plan-tools/index.ts";
+import { checkPlanDocs, confirmedMerges, loadPlans, parsePlans, readDefaultPlanHistory, sliceFields } from "../../server/plan-tools/index.ts";
 import { failed, succeeded, type CommandResult } from "../command/index.ts";
 
 import { buildOrderSchema, buildRecordSchema, type BuildOrder } from "./order-schema.ts";
@@ -10,7 +10,7 @@ import { planBuild } from "./order.ts";
 import { promptContextSchema, renderPrompt, staleOrder } from "./prompt.ts";
 
 const usage = [
-  "Usage: upshot build plan <plan | plan/id>... [--record FILE] [--json]",
+  "Usage: upshot build plan <plan | plan/id>... [--record FILE] [--merged <plan/id>@<commit>]... [--json]",
   "       upshot build prompt <plan/id>... --order FILE [--context FILE] [--json]",
 ].join("\n");
 
@@ -51,7 +51,8 @@ function markdown(order: BuildOrder): string {
 
 function orderCommand(args: readonly string[], root: string): CommandResult {
   const { values, positionals } = parseArgs({
-    args: [...args], allowPositionals: true, options: { json: { type: "boolean" }, record: { type: "string" } },
+    args: [...args], allowPositionals: true,
+    options: { json: { type: "boolean" }, record: { type: "string" }, merged: { type: "string", multiple: true } },
   });
   if (positionals.length === 0) return failed(usage, 2);
   const loaded = loadPlans(root);
@@ -60,7 +61,9 @@ function orderCommand(args: readonly string[], root: string): CommandResult {
   const checked = checkPlanDocs(loaded.indexText, loaded.plans, options);
   if (checked.problems.length > 0) return failed("The plans do not pass the status check. Run upshot plans check first.");
   const record = buildRecordSchema.parse(values.record === undefined ? {} : readJson(root, values.record));
-  const order = planBuild(parsePlans(loaded.plans, options), positionals, record, readDefaultPlanHistory(root));
+  const order = planBuild(
+    parsePlans(loaded.plans, options), positionals, record, readDefaultPlanHistory(root), confirmedMerges(values.merged ?? []),
+  );
   return succeeded(values.json ? JSON.stringify(order, null, 2) : markdown(order));
 }
 

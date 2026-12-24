@@ -359,6 +359,10 @@ selected provider. See
   at delivery time. The local origin URL identifies the repository when a
   GitHub revert names a pull request. The checkout's committed ancestry
   determines whether it contains each plan's latest default-branch change.
+  They also read the names and last commit dates of the locally known branches
+  of `origin`, and print the one that shows a slice is in progress. A build
+  claims a slice by creating its branch on that remote with your Git, and
+  releases an unused claim the same way.
   Queries write no files and make no network requests. The Dashboard, slice
   browser and private plan feeds use the same computed slice state. Shared
   plan feeds send their existing state fields. `plans check` only reads the

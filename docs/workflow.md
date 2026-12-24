@@ -96,7 +96,8 @@ plan pull request); explicit `auto-merge on green` is honored only under
 [plan pull request merge and watch](../references/ci-completion.md#plan-pull-request-merge-and-watch),
 including its safety valve on unresolved adversary triage escalations. Once the
 plan pull request's merge is verified on the default branch, Upshot
-automatically hands off to a new `Build:` coordinator thread unless “plan only”
+automatically hands off to a new `Build:` coordinator thread, with no status
+pull request, unless “plan only”
 or “merge only” applies (which suppress any post-merge build), while closing
 the pull request without merging launches nothing. The other limits above still
 stop before any push.

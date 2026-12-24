@@ -256,7 +256,7 @@ void test("renders prompts for a new slice, a resumed branch and a shared pull r
   const fresh = repo.run("prompt", "main/2", "--order", "order.json");
   assert.equal(fresh.status, 1, fresh.stderr);
   assert.match(fresh.stdout, /INCOMPLETE/);
-  assert.match(fresh.stdout, /branch main-2 from the freshly fetched default branch/);
+  assert.match(fresh.stdout, /on branch main-2\..*Otherwise create it from the freshly fetched default branch/);
   assert.match(fresh.stdout, /main\/1 before main\/2/);
   assert.match(fresh.stdout, /app\/\*\*.*app\/example\.ts/);
   assert.match(fresh.stdout, /The coordinator checks the diff and merges under this slice's policy/);

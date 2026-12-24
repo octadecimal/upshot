@@ -55,8 +55,8 @@ each slice the pick names.
   commit and hold slices materially changed after that commit; a direct user
   instruction in this build thread that explicitly names a later-added or
   materially changed slice authorizes it as a new explicit pick (still subject
-  to normal "Slices named" dependency, gate, and cycle checks, and recorded in
-  a new status pull request). A dependency is covered when it has already merged
+  to normal "Slices named" dependency, gate, and cycle checks, and recorded as
+  step 3 says). A dependency is covered when it has already merged
   or this run builds it, and an earlier pick of this run counts.
 - **A slice already in this run is not added twice.** When the pick gives it
   another merge policy, that is a policy change for a slice in progress:
@@ -97,9 +97,12 @@ before sending anything.
 | No, or the question was not offered | No review. Name the added slices that have a [risk](review-during-a-build.md#how-much-review) |
 | Never asked, because no earlier pick held a slice members will see or one with a risk | Apply the [reachability check](../../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached) when this pick holds either. Use the same build choices and keep the result for the run |
 
-## 3. Merge a status pull request for them
+## 3. Record them
 
-Open a new status pull request for the added slices only, exactly as
+A handoff from a merged plan gets its own
+[queue file](../../../references/delivery-checkpoint.md#the-queue-file) and no
+pull request. For added slices that are `proposed`, open a new status pull
+request for them only, exactly as
 [step 2](../SKILL.md#2-record-authority-and-merge-the-status-pull-request)
 describes, and merge it the same way. It still never edits a slice that is
 already `in progress`.
@@ -115,8 +118,8 @@ status pull request of this run:
   recorded, and plan step 4. Open the new pick's status pull request once the
   earlier one has merged and the default branch is fetched again.
 
-Launch none of the added slices before their own status pull request has
-merged and the default branch is fetched again. A slice from an earlier pick
+Launch none of the added slices before their own status pull request, where
+they have one, has merged and the default branch is fetched again. A slice from an earlier pick
 launches on that pick's status pull request and does not wait for this one.
 
 ## 4. Fit them into the merge order
