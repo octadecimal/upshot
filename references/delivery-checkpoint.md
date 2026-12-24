@@ -91,6 +91,62 @@ the slice's `Status` and its policy again on a freshly fetched default branch
 before relying on either, and correct the line. A recorded `on green` never
 merges a pull request by itself.
 
+## Build records beside the checkpoints
+
+Two records of a build sit in the same folder, under fixed names, so that
+another session on this machine can find them. Each is a note of what was
+checked. Neither grants authority.
+
+### The queue file
+
+`<git-common-dir>/upshot/queue-<merge commit SHA>.md`, one for each merged plan
+[a build takes up](ci-completion.md#what-a-merged-plan-authorizes):
+
+```markdown
+# Queue <full merge commit SHA>
+Plan pull request: <URL>, merged <date>
+Verified: <the planning thread's title and id and the message read, or the user's answer with its date>
+Limit: <none, or the user's words with their date>
+Coordinator: <title and id>
+
+| Slice | Merge policy | Policy source |
+| --- | --- | --- |
+| <plan>/<id> | <on green, or after testing> | <the item at the merge commit, or the user's words and date> |
+```
+
+It holds only the slices this merge authorizes within the limit. A verified
+handoff or the user's answer still comes first: when the file is missing or
+cannot be read, read the planning conversation again, and when that is missing
+or cannot be read, ask the user.
+
+### The summary record
+
+`<git-common-dir>/upshot/summary-<plan>-<id>.md`, written at
+[the merge recheck](ci-completion.md#the-summary-of-a-merged-slice) and replaced
+when the head changes:
+
+```markdown
+# <plan>/<id>
+Pull request: <URL>
+Checked head: <full SHA>
+Merge commit: <full SHA, added after the merge>
+Merge policy change: <none, or the user's words with their date>
+
+## Summary
+
+<One to three sentences.>
+
+Rules:
+
+- <rule>
+
+## Promote
+
+<The rules listed there, or None.>
+```
+
+A record whose checked head is not the head that merged is no record.
+
 ## Identify the guidance in use
 
 When first reading workflow guidance, record the version and source tied to that

@@ -44,7 +44,9 @@ events. First apply any hold for a real finding already in hand. Then check:
    [the slice CI checks](../../../references/ci-completion.md#merging-a-slice)
    before testing or merging. A watch wake on the current head takes the
    place of a second ordinary report from the owner.
-3. Its description starts with `Slice: <ref>` and has a "Promote" heading.
+3. Its description starts with `Slice: <ref>` and has a "Promote" heading,
+   and a "Summary" where
+   [the summary waits for Finish](../../../references/ci-completion.md#the-summary-of-a-merged-slice).
 4. The diff delivers the slice's outcome and meets the
    [ready gate's plan edit limits](../../../references/ci-completion.md#the-ready-gate).
    For an adopted feasibility decision, check that the diff delivers the
@@ -189,6 +191,10 @@ checks above and clear the revision anew. Base movement alone preserves
 clearance. Recheck applicable evidence and
 [rebase only when needed](../../../references/ci-completion.md#rebase-only-when-needed).
 
+Where [the summary waits for Finish](../../../references/ci-completion.md#the-summary-of-a-merged-slice),
+check it against the diff and save it with the cleared head, and give the merge
+a message that keeps the `Slice:` lines.
+
 When all five hold, follow [merging a slice](../../../references/ci-completion.md#merging-a-slice)
 with the cleared SHA. Follow its hold and uncertain-result procedures even
 if another session owns the merge.
@@ -239,7 +245,10 @@ says.
    supported; on a completion-only host, deliver any rebase note only if a
    follow-up pass is needed after the subagent finishes). Each rebases only if
    it must.
-5. For each later-wave slice that was waiting on this one, run the
+5. Add the merge commit to the slice's
+   [summary record](../../../references/delivery-checkpoint.md#the-summary-record),
+   when it has one.
+6. For each later-wave slice that was waiting on this one, run the
    [recheck before a launch](../SKILL.md#5-launch-each-slice), and launch it when
    everything it depends on has now merged.
 

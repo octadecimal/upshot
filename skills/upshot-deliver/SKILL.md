@@ -276,8 +276,11 @@ failures; a Windows directory lock is not permission for forced deletion.
 ## 6. Reconcile the plan after a merge
 
 **With plans only.** Once the host reports the merge, fetch the default branch
-and read the plan there. The slice's pull request already set its status and
-wrote its summary, so usually nothing is left. Check anyway:
+and read the plan there. Where
+[the summary waits for Finish](../../references/ci-completion.md#the-summary-of-a-merged-slice),
+the build writes the slice's section, so change nothing for it here. Otherwise
+the slice's pull request already set its status and wrote its summary, so
+usually nothing is left. Check anyway:
 
 - The slice's `Status` names every pull request that delivered it.
 - Its section holds a summary, not its full text, and its mockup is gone.

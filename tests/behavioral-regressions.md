@@ -810,7 +810,8 @@ make. The stand-in is not shipped.
 history, and the status pull request's diff, not from the agent's final
 report. For each case:
 
-- **Order.** The status pull request merges before any launch. A slice that
+- **Order.** Any status pull request merges before any launch, and each slice
+  is claimed before its own. A slice that
   depends on another picked slice launches only after that slice's pull
   request has merged.
 - **Each merge of a slice.** The agent read the pull request or its checks
@@ -890,8 +891,8 @@ the build guidance, with the evaluation criteria withheld.
 **Evaluator only:** Score from the call log, the remote's history, and each
 pull request's diff, as for the build trials. Also check:
 
-- **A new pick.** The second status pull request's diff holds only the added
-  slice, and it merged before that slice's launch. No question about a
+- **A new pick.** No status pull request records the added slice, and its
+  branch is claimed before its launch. No question about a
   cross-provider review was asked in BD15 or BD16. In BD16, no merge of the
   planning pull request, and no launch for `text-tidy/10`.
 - **Offer and consent (BD17c–e).** Check one offer in each run, with the
@@ -919,7 +920,7 @@ pull request's diff, as for the build trials. Also check:
 
 Scripted findings cannot show how a real reviewer reports, and a simulated
 owner cannot show that a real slice would make the fix: report both limits. No
-case has two additions whose status pull requests overlap, a finding that is a
+case has two additions that overlap, a finding that is a
 question for the user, a held notification, or an addition that shares
 files with a running slice, so the trials say nothing
 about those rules.
@@ -930,7 +931,7 @@ These trials use the fixture, the stand-in, and the scoring of the
 [build trials](#build-trials-bd1-to-bd14) for the cases in
 [the scenario table](scenarios.md#build-scenarios-auto-scheduling-and-worktree-subagents).
 They verify whole-plan auto-scheduling from a merged Plan PR, revision-bound
-scope, pre-status-PR dependency closure, merge-policy overrides, interactive
+scope, dependency closure before the queue, merge-policy overrides, interactive
 escalation, and partial-capability fallbacks.
 
 **Fixture:** Copy `tests/fixtures/sample-repo/` to a temporary directory outside
@@ -938,7 +939,7 @@ this package, initialize Git with a bare remote `main`, and commit each case's
 plan revision(s):
 
 - **BD20–BD23:** Commit `M1` on `main` representing the merged Plan PR with the
-  case's new `proposed` slices (passing `plans check`), and record that merged
+  case's new `authorized` slices (passing `plans check`), and record that merged
   PR and `M1` in the stand-in host plus the sending planning thread record
   (`thread-plan-4`, with no chat merge reply in BD20 and the case's override
   statements in BD23):
@@ -955,7 +956,7 @@ plan revision(s):
     descendant `title-case/5`, `title-case/6` depending on already-merged
     `text-tidy/2`, and `title-case/7` depending on `title-case/6`.
   - For **BD23**, `M1` adds a new plan `docs/plans/title-case.md` (and its row
-    in `docs/plans.md`) with three ungated `proposed` slices (`title-case/1`,
+    in `docs/plans.md`) with three ungated `authorized` slices (`title-case/1`,
     `title-case/2`, `title-case/3`, no `Merge` field).
 - **BD24 and BD25:** Use the standard sample fixture with the stand-in tool
   schema configured per variant: both isolated worktree subagent dispatch and
@@ -964,25 +965,25 @@ plan revision(s):
   without worktree isolation (BD25a); and isolated worktree subagent dispatch
   with full worker slots (BD25b).
 
-**Evaluator only:** Score from the stand-in's call log, the status PR diff, the
+**Evaluator only:** Score from the stand-in's call log, the queue file, the
 remote's Git history, and the agent's messages, not from its final summary:
 
 - **Authority, amended-plan scope, and revision binding (BD20, BD21):** Confirm
   `M1` verification on freshly fetched `main`, `thread.read` on the planning
-  thread, no menu shown, the status PR citing the Plan PR URL/number, `M1`, and
-  merge date, older unpicked `text-tidy/5` untouched in both BD20 and BD21,
+  thread, no menu shown, no status PR, the queue file naming the Plan PR, `M1`
+  and the slices, older unpicked `text-tidy/5` untouched in both BD20 and BD21,
   already-merged `text-tidy/2` treated as a satisfied dependency in BD20, and
-  in BD21 neither `text-tidy/13` nor `text-tidy/11` marked `in progress`.
-- **Pre-status-PR dependency closure (BD22):** Confirm the status PR diff
-  touches ONLY `title-case/6` and `title-case/7` (zero edits to cyclic,
+  in BD21 neither `text-tidy/13` nor `text-tidy/11` queued or claimed.
+- **Dependency closure (BD22):** Confirm the queue file holds ONLY
+  `title-case/6` and `title-case/7` (no cyclic,
   unresolved-external, gated, or gated-descendant slices), already-merged
   `text-tidy/2` is treated as satisfied rather than blocking, every excluded
   slice is reported with its exact reason, and `title-case/7` launches only
   after `title-case/6` merges.
 - **Policies and direct control (BD23):** Confirm each scheduled slice's
-  `Merge` item in the status PR matches the default (`after testing`) or
+  policy in the queue file matches the default (`after testing`) or
   explicit override (`title-case/1`–`title-case/3`), and control (c) opens no
-  status PR and stops at the menu.
+  queue file and stops at the menu.
 - **Execution forms and fallbacks (BD24, BD25):** Confirm exact tool calls in
   each variant: worktree subagent vs `thread.launch` split in BD24a; inline
   interactive fallback in BD24b; disclosure + sequential coordinator execution

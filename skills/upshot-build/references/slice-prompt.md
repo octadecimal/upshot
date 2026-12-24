@@ -23,8 +23,9 @@ installation.
 1. **What it owns.** The slice reference, the plan's path, the slice's
    heading, shared plan label, and its branch, exactly `<plan>-<id>` with no
    prefix. For an isolated worktree subagent, note that it works in its
-   isolated worktree and creates `<plan>-<id>` from the freshly fetched default
-   branch if the host did not already check out that branch. For an escalated
+   isolated worktree, and starts `<plan>-<id>` from the coordinator's claim on
+   the remote, or creates it from the freshly fetched default branch when there
+   is none, if the host did not already check out that branch. For an escalated
    slice thread, include its exact expected title from
    [titles](../../../references/threads.md#titles). The receiver is the
    branch's only Git owner. For existing work, name the branch and the pull
@@ -36,8 +37,15 @@ installation.
 3. **Who merges.** One of the two sentences below, in so many words.
 4. **What to read.** The repository's `AGENTS.md`, the plan and the slice's
    section in it, the decisions the slice cites, quoted or named by number,
-   the summaries and `Rules:` lists of the merged slices it depends on, and its
-   mockup when it has one. Name
+   the summaries and `Rules:` lists of the merged slices it depends on, quoted
+   from their
+   [saved records](../../../references/delivery-checkpoint.md#the-summary-record)
+   where the plan does not hold them yet (a lost record: quote the pull
+   request's, checked against the merged diff, and say it was not saved), and
+   its mockup when it has one. Say whether the slice leaves its summary in the
+   description or writes its plan section, as
+   [the summary of a merged slice](../../../references/ci-completion.md#the-summary-of-a-merged-slice)
+   decides. Name
    [slice delivery in a repository with plans](../../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
    as the delivery rules, written as
    `references/ci-completion.md#slice-delivery-in-a-repository-with-plans`, and

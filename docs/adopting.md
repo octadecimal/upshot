@@ -49,11 +49,11 @@ template, and a worked example.
 
 | Step | Skill | What happens |
 | --- | --- | --- |
-| 1. Plan | [`upshot-plan`](../skills/upshot-plan/SKILL.md) | Asking for a plan gets one: a fresh-context planner writes it on a planning branch, runs any opted-in local-first adversary review and triage, and opens a pull request. Its new slices are `proposed`, which authorizes nothing by itself |
+| 1. Plan | [`upshot-plan`](../skills/upshot-plan/SKILL.md) | Asking for a plan gets one: a fresh-context planner writes it on a planning branch, runs any opted-in local-first adversary review and triage, and opens a pull request. Merging it authorizes the slices it adds or changes, within any limit you give, and accepts the merge policy it proposes for each |
 | 2. Review, merge, and hand off | `upshot-plan` | Once the plan pull request is green, Upshot asks for your review and merge approval (never proactively offering auto-merge) and watches the pull request for merge without polling. Confirming the merge on the default branch automatically launches a `Build:` coordinator thread for that merged revision unless `plan only` or `merge only` applies; closing without merge launches nothing |
-| 3. Record authority and schedule waves | [`upshot-build`](../skills/upshot-build/SKILL.md) | The verified merged plan (or an explicit manual slice pick) authorizes its schedulable slices. A docs-only status pull request marks them `in progress` before any wave starts |
-| 4. Build each slice | `upshot-build`, then [`upshot-deliver`](../skills/upshot-deliver/SKILL.md) in each slice | Each slice runs on its own branch with one Git owner (by default as an isolated worktree subagent). It opens a draft pull request at its first commit, and its last push replaces the slice's text in the plan with a short summary and the rules later work relies on |
-| 5. Merge | `upshot-build` | The build coordinator checks each pull request itself, keeps the merge order, and merges. Then it reports what merged and what members will notice |
+| 3. Record authority and schedule waves | [`upshot-build`](../skills/upshot-build/SKILL.md) | The verified merged plan records its schedulable slices on this machine. A pick of `proposed` slices takes a docs-only status pull request. Before a slice starts, the build claims it by creating its branch on the remote |
+| 4. Build each slice | `upshot-build`, then [`upshot-deliver`](../skills/upshot-deliver/SKILL.md) in each slice | Each slice runs on its own branch with one Git owner (by default as an isolated worktree subagent). It opens a draft pull request at its first commit, and its description ends up holding a short summary and the rules later work relies on |
+| 5. Merge | `upshot-build` | The build coordinator checks each pull request itself, keeps the merge order, and merges. A Finish pull request then writes the summaries into the plan. It reports what merged and what members will notice |
 
 A build also starts without a new plan. Ask "What can we build next?" and
 `upshot-build` lists the slices that are ready, the ones that only wait for
@@ -469,8 +469,8 @@ the index. Then:
   unless `plan only` or `merge only` applies, while closing without merging
   launches nothing.
 - **A build is its own skill.** Ask "What can we build next?" or name the
-  slices, and `upshot-build` records the pick in a status pull request, runs
-  each slice on its own branch, and merges each pull request in order.
+  slices, and `upshot-build` records the pick, claims each slice's branch, runs
+  each slice on it, and merges each pull request in order.
 - **Each slice has a merge policy.** `after testing`, the default, waits for
   your testing and your approval of that revision. `on green` merges once every
   required check passes, because you approved it when you set the policy.

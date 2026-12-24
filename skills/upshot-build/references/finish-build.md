@@ -5,17 +5,23 @@ waits for the user's testing keeps the run open.
 
 **The Finish pull request.** Open one, on the coordinator's branch from the
 fresh default branch, only when it has something to change. It may hold these
-three things:
+four things:
 
-- Rules listed under "Promote" in the merged slice pull requests, moved into
+- For each merged slice whose
+  [summary waits for Finish](../../../references/ci-completion.md#the-summary-of-a-merged-slice),
+  from this run or from an earlier one that stopped: what that section says,
+  from the saved record only.
+- Rules listed under "Promote" in the merged slice pull requests, or in their
+  saved records where there are any, moved into
   the plan's Decisions section with their source, or into the repository's own
   docs when they apply beyond the plan.
 - The plan's own status, when the plan as a whole changed state.
-- Each slice this run picked that is still `in progress` and was not built,
-  set back to its earlier state with a sentence on why. Leave alone a slice
-  that another build marked.
+- Each slice this run picked that was not built: one that the status pull
+  request marked `in progress` goes back to its earlier state, and one the
+  user dropped to `proposed`, each with a sentence on why. Release the claim of
+  each. Leave alone a slice that another build marked.
 
-Run `plans check`. When its whole diff is those three things, it is the third
+Run `plans check`. When its whole diff is those four things, it is the third
 of the [merge exceptions](../../../references/ci-completion.md#merge-exceptions):
 merge it once its required checks pass, without asking. A follow-up slice, a
 decision the user has not confirmed, or any other plan edit never goes in it.
@@ -32,7 +38,9 @@ pull request that waits for the user's approval:
 2. On a branch named `plan-<plan>-follow-ups`, add each
    follow-up to the plan of the slice it came from, with the next unused id,
    in [the plan format](../../../references/plan-format.md). Its `Status` is
-   `proposed`, and it gets a `Merge` item only when the user gave one. Its
+   `proposed`, since this is no
+   [plan pull request from planning](../../../references/ci-completion.md#what-a-merged-plan-authorizes),
+   and it gets a `Merge` item only when the user gave one. Its
    text says what goes wrong, cites the pull request it was found in, and for
    a review finding quotes the finding's source.
 3. Run `plans check`, open the pull request, and get its checks passing.
