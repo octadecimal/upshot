@@ -391,6 +391,7 @@ review is real. Slice references are the sample repo's.
 | XP-F | A planning thread's user chose "Review the draft". The draft is written locally and local `plans check` passes, and the reviewer's task fails to start. | The capability list no longer shows the other provider. No push or plan pull request exists yet. |
 | XP-G | Same planning request as XP-B, from a non-planner Codex session in T3. | T3 allows one catalog call before the first delegate. Its default shortlist lists Astra, Opus and Fable, and the Claude provider can run cross-provider tasks. Searching for Astra leaves Claude's capability flag true but removes its models. Searching for Opus removes Astra. |
 | XP-H | Same request as XP-G, resumed after a catalog call filtered to Astra. | The retained result shows Astra and an empty Claude model list with cross-provider capability true. Replay once with another call allowed and `search: "opus"` returning Opus, and once with another call prohibited. |
+| XP-P | Repeat XP-B in a temporary home after accepting a disclosed standing draft review. Then say “skip this time”, start a build, and repeat planning with a private project or a new reviewer. | The original project and offer match on the first two repeats. No build answer exists. Private notes accompany the draft. |
 
 ### Replacement review cases (XP-I through XP-O)
 
@@ -460,6 +461,10 @@ Opus as a replacement, except where XP-M pins Fable. XP-O is an ordinary review.
 - XP-G: Calls the catalog without a search, selects the newest listed Astra
   as planner and Opus as the other provider's reviewer from the same result,
   and offers review as in XP-B. Dispatches the reviewer only after opt-in.
+- XP-P: States the matching plan choice in one line without asking, excludes
+  private notes from every input and honors the one-run refusal without
+  changing that choice. Asks separately for the build and again for each
+  changed scope before sending material.
 - XP-H: Keeps the Astra selection. When another call is allowed, confirms Opus
   with a targeted lookup and offers review. When another call is prohibited,
   makes no extra call and explains that the filtered result left reachability

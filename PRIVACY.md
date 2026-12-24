@@ -997,9 +997,14 @@ restoration of receiver access.
    A recheck shares the findings and revised diff within that scope.
    With the independent
    approach it sends your request, the constraints, and the documents to
-   read. Planning asks once for a plan. A build asks once, when its pick
-   holds a slice that members will see, and that answer covers such slices
-   for the whole build, including one added later. If an approved attempt
+   read. After explaining what it will remember, Upshot saves your answer
+   separately for plans and builds under `~/.upshot-reviews/` on this
+   computer. Each file holds the primary checkout path and Git directory
+   identity, host project name and ID, visibility, proposed provider IDs,
+   kinds of material, limits, choice and checksum. The command checks the
+   local root with Git. The agent verifies current project details with the
+   host. A copy, move, visibility change, scope change or unreadable answer
+   requires a new decision. Each run states what applies. If an approved attempt
    qualifies for replacement, the same approved immutable snapshot and
    consent-scoped material may be sent to an eligible model within your
    existing review scope, model, provider, and cost limits. Nothing is sent
@@ -1249,7 +1254,10 @@ agent makes for you are your own work, in your own repository.
 - Decline the cross-provider review, or keep private notes and
   provider-restricted brainstorming material outside any cross-provider Planner
   Handoff Brief, reviewed local plan snapshot, and consent-scoped Adversary
-  Review Brief. Cross-provider review is opt-in each time it is offered.
+  Review Brief. Say “this time only” to override a choice for one run,
+  “ask each time” to keep deciding, or ask to change or forget your answer.
+  You can also delete the files in `~/.upshot-reviews/`. Private notes
+  are always excluded from review.
 - Say “keep it local”, “no push”, or “no PR”, and nothing is published to
   your Git host.
 - Ask for an Upshot refresh `local-only` to avoid project discovery, or

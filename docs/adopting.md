@@ -85,9 +85,9 @@ sequentially on their own branches unless you explicitly ask to fan out into
 separate threads. See [threads](../references/threads.md).
 
 **An optional second opinion.** When the session can reach the other provider,
-planning asks once whether you want a cross-provider review, and a build asks
-once per run when its pick holds a slice members will see. It is opt-in and
-never holds a build. See
+you can opt into review separately for plans and builds. Upshot remembers
+your choices on this computer for this project and the scope you approved.
+Say “this time only”, “ask each time” or change your answer at any time. See
 [cross-provider review](../references/cross-provider-review.md).
 
 ## The plan tools

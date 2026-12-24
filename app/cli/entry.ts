@@ -19,7 +19,7 @@ const entry = process.argv[1];
 if (entry !== undefined && pathToFileURL(entry).href === import.meta.url) {
   const cliArgs = process.argv.slice(2);
   const { stdout, stderr, code } = cliArgs[0] === "build" ? runBuildCommand(cliArgs.slice(1))
-    : cliArgs[0] === "route" ? await run(cliArgs)
+    : cliArgs[0] === "route" || cliArgs[0] === "review-answer" ? await run(cliArgs)
     : cliArgs[0] === "measure" ? runMeasureCommand(cliArgs) : runPlanCommand(cliArgs);
   if (stdout !== "") console.log(stdout);
   if (stderr !== "") console.error(stderr);

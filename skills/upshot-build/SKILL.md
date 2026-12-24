@@ -290,12 +290,14 @@ a change to something members already see. A slice only contributors see
 changes code, tests, tooling, or contributors' docs, and nothing a member can
 see or use. When you cannot tell, treat it as one members will see.
 
-**The cross-provider question.** Ask it once per run, now, only when the pick
+**The cross-provider question.** Resolve it now, only when the pick
 holds a slice members will see. First
 [check for eligible independent reviewers](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached),
 and when it cannot, do what that section says: it covers both a pick that
 never mentioned a review and a user who asked for one by name. A handed-off
-pick still gets the question. Record the answer with the pick. When it is
+pick follows the same rule. For a reachable route, apply
+[Remember the answer](../../references/cross-provider-review.md#remember-the-answer)
+for builds, including its check before each send. Record the answer with the pick. When it is
 yes, read [reviews during a build](references/review-during-a-build.md) now:
 it gives the slice-owned draft review and coordinator fallback.
 With any other answer, no review runs.

@@ -87,7 +87,9 @@ Report the added slices' [proposed assignments](../../../references/routed-assig
 at the pick. Include the running build's active holds and host slots. Before
 launch, rerun selection with fresh evidence as for the original pick.
 
-**The cross-provider answer is the run's, not the pick's.** Do not ask again:
+**The cross-provider answer covers added picks within scope.** Recheck
+[what the answer covers](../../../references/cross-provider-review.md#remember-the-answer)
+before sending anything.
 
 | The run's answer so far | For the added slices |
 | --- | --- |

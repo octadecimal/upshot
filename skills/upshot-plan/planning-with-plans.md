@@ -109,14 +109,14 @@ before installing or compiling.
    draft, including after a Brainstorm handoff. Carry agreed dispositions
    into the plan proposal. Keep any proposed slice the user leaves in place
    and respect ownership of work in flight.
-3. **Ask the cross-provider question.** At the brainstorm-to-plan transition,
+3. **Resolve the cross-provider question.** At the brainstorm-to-plan transition,
    run
    [the reachability check](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached)
    for an independent frontier provider (`planner` role, independent of the
    plan author's provider, preferring eligible quality-2 frontier routes before
-   any approved provider-scoped quality-1 replacement). If the user has not
-   already specified whether to run cross-provider review and an independent
-   frontier provider is reachable, ask once by default using
+   any approved provider-scoped quality-1 replacement). When reachable, apply
+   [Remember the answer](../../references/cross-provider-review.md#remember-the-answer)
+   for plans, including its check before each send. If no answer applies, ask using
    [At planning start](../../references/cross-provider-review.md#at-planning-start-three-choices):
    a local-first review of the draft (recommended by default), no
    cross-provider help, or an independent approach and then a review
@@ -594,8 +594,8 @@ it with this planning thread's title and id (confirming that no `plan only` or
 - **What is not authorized:** deployment, a release, work in another
   repository, and any merge beyond what each slice's policy allows.
 
-Do not pass on a cross-provider answer. The planning question covered the
-plan; a build asks its own question for its run.
+Do not pass on a cross-provider answer. A build resolves its own answer
+separately from planning.
 
 ### Without a thread to launch
 
