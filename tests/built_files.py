@@ -66,14 +66,15 @@ STARTS_PROGRAMS = {"node:child_process", "node:cluster"}
 SPACE = r"(?:\s|/\*[^*]*(?:\*(?!/)[^*]*)*\*/)*"
 BEFORE = r"""(?<!["'`\\\w$])"""
 STATIC_IMPORT = re.compile(
-    BEFORE + r"""(?<!\.)(?:import|export)\b(?:(?:\{[^{}]*\}|[^;'"`(){}])*?\bfrom)?\s*(["'])([^"'\n]+)\1"""
+    BEFORE + r"""(?<!\.)(?:import|export)\b(?:(?:\{[^{}]*\}|[^;'"`(){}])*?\bfrom)?\s*(["'])(?P<name>[^"'\n]+)\1"""
 )
 # `require(x)`, `import(x)`, and what the bundler makes of them: `__require$1(x)` and `(__require())(x)`.
-# The second group is a plain string that is the whole name. Without it, the name is computed.
+# The whole name must be a quoted string or a backtick string without interpolation.
+PLAIN_CALLED_NAME = r"""(?:(["'])(?P<name>[^"'\\\n]+)\1|`(?![^`]*\$\{)(?P<template>[^`\\\n]+)`)"""
 CALLED_IMPORT = re.compile(
     BEFORE + r"(?:(?:__)?require(?:\$\d+)?|(?<!\.)import)\b" + SPACE + r"(?:\(" + SPACE + r"\))?(?:" + SPACE + r"\))*"
     + SPACE + r"(?:\?\.)?" + SPACE + r"\((?!" + SPACE + r"\))"
-    + r"(?:" + SPACE + r"""(["'])([^"'\\\n]+)\1""" + SPACE + r"[,)])?"
+    + r"(?:" + SPACE + PLAIN_CALLED_NAME + SPACE + r"[,)])?"
 )
 # The two forms in which the bundler makes a loader. It calls each with no argument, or through `__require`.
 MADE_LOADER = re.compile(r"createRequire(?:\$\d+)?\s*\((?!import\.meta\.url\);|import\.meta\.url\)\)\(\);)")
@@ -125,7 +126,7 @@ def import_problems(dist: Path) -> list[str]:
             problems.append(f"{path.name}:{text.count(chr(10), 0, position) + 1}: {problem}")
 
         for match in [*STATIC_IMPORT.finditer(text), *CALLED_IMPORT.finditer(text)]:
-            name = match[2]
+            name = match["name"] or match.groupdict().get("template")
             if name is None:
                 report(match.start(), "loads a module by a name that is not a plain string")
                 continue

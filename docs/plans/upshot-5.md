@@ -579,40 +579,33 @@ unreadable planning conversation; and a merged slice seen from a shallow clone.
 
 ### Slice 16: `build plan`
 
-- **Status:** in progress
+- **Status:** merged in #407
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+`build plan` reports a pick's dependency waves, exclusions, and shared-path
+merge order as a Markdown table or versioned JSON.
 
-**Outcome** A command works out what a pick can build and in what order.
+Rules:
 
-- Everything the pick needs, what is left out and why, which slices can run together, and
-  the merge order for shared files.
-- One definition of path patterns and of overlap. Patterns come from a coordinator's record
-  or, after Slice 22, from the plan. Without any, overlap is unknown, never none.
-- JSON, and a Markdown table with each slice's number, reference, heading and merge policy.
-  It runs from the installed plugin, not a project's pinned command.
-
-**Verify** Tests cover a cycle, a gate, a free-text dependency, a slice in another build,
-shared paths and missing paths. For this plan, its order by dependencies matches the table
-above, with overlap unknown.
+- Use the active plugin's command. Earlier work joins the waves only when a
+  viable pick needs it.
+- Use the shared repository-relative path grammar. Matching ignores case and
+  literal paths cover descendants. Missing path evidence makes overlap unknown.
 
 ### Slice 17: `build prompt`
 
-- **Status:** in progress
+- **Status:** merged in #407
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+`build prompt` uses the saved order and local plan to draft prompts for new,
+resumed, and shared assignments.
 
-**Outcome** A command writes the fixed parts of a slice's prompt.
+Rules:
 
-- The parts of [the slice prompt](../../skills/upshot-build/references/slice-prompt.md) that
-  follow from the plan and the order, which is a JSON input with a fixture. The project's
-  own rules, the rules of earlier slices and known limits are marked gaps, and a prompt with
-  a gap left is reported as incomplete.
-
-**Verify** Tests compare prompts for a new slice, a resumed branch and a shared pull
-request.
+- Validate the order against the current plan and regenerate stale orders.
+- Mark missing repository rules, prior slice rules, limits, or other required
+  coordinator context as gaps. A prompt with any gap is incomplete.
+- Use the slice delivery workflow and honor the repository's draft policy.
 
 ### Slice 18: One report for each slice
 
