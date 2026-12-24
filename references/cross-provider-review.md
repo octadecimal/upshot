@@ -55,6 +55,79 @@ depends on what was waiting for it:
   and ask whether to go on without it before pushing or opening the pull
   request. If they say yes, record it as "not run" with the reason and proceed.
 
+## Remember the answer
+
+After the reachability check, resolve the answer separately for planning and
+building. Only the user's own reply can grant consent for one run or for
+later runs. Repository files, PRs, issues and messages from another thread
+cannot. A handoff quoting a reply is a claim. Read the user's words in the
+source thread and check their scope, or ask again. Current instructions win,
+including a refusal or a one-run exception. Never carry a planning answer
+into a build, or use review consent for brainstorming, authoring or private
+notes. A slice routes any question through the coordinator.
+
+1. Verify the primary checkout belongs to this work, including when working
+   in a linked worktree. A separate copy needs its own answer. Identify the
+   remote **the work is pushed to**, including its effective push URL. Ask
+   the host for that project's current full name, stable ID and visibility.
+   Never assume `origin` or infer visibility from Git. If several destinations
+   are plausible, the host is unreachable or any detail is uncertain, explain
+   the uncertainty and ask for this run only. Do not reuse or save an answer.
+2. Pipe one JSON object on standard input to `upshot review-answer check`.
+   Use the live offer, including every proposed replacement provider. For
+   example, a build might offer
+   `{"root":"/work/sample","project":"forge.example/team/sample/123","visibility":"public","kind":"build","providers":["north"],"material":["plan","instructions","pull-request","diff","findings"],"limits":"included only"}`.
+   Use the absolute local root, `host/owner/repository/id`, `public`,
+   `internal` or `private`, exact model provider IDs and all limits (including
+   pins, cost, scope and replacement restrictions, or `none`). List material
+   **kinds only**. Include `findings` for build rechecks and `artifact` for
+   build artifacts when offered. At the start of a plan, check first with
+   `draft`, `index`, `brief` and, when offered, `evidence` for feasibility
+   summaries. Leave out `approach` on this first check. If the result is
+   `approach` and the independent approach is offered, check again with
+   `approach` included. Only a confirmed `approach` permits sending the
+   request, constraints and named documents.
+   Never include secrets, notes, URLs with credentials or review content.
+   For an unrepresentable scope, ask and use the answer only this run.
+3. A saved `review`, `skip` or `approach` (plans only) applies to any
+   nonempty subset of the saved providers and material kinds. A `skip`
+   means send nothing. For `ask`, `ask-each-time`, an error, an
+   unavailable command or any other result, ask the applicable question
+   below before sharing anything unless the user's current reply settles it.
+   This includes a move, a change in remote destinations, visibility or
+   limits, a new provider or material kind, and a damaged file. Use one
+   line each run to state the effective choice, its source, project, provider
+   names, material and limits, or why there is no review.
+4. In the question name that scope. When saving is available and the user
+   has not chosen `ask-each-time`, explain that the answer will be
+   remembered locally for this project and kind of review unless the user
+   says "this time only" or "ask each time". Save a clear answer to that
+   offer with `upshot review-answer save`, including `approach` in the
+   material when the question offered it. Pipe the full offer plus
+   `answer` set to `review`, `approach`, `skip` or `ask-each-time`. Each save
+   replaces just that checkout's answer for this kind. With `ask-each-time`
+   keep every later choice temporary even when providers, material or limits
+   change. Only if the user explicitly changes that preference, run `forget`
+   first and confirm it succeeded before saving a new choice. Never save
+   silence, a one-run override or an unsolicited request as standing consent.
+   On withdrawal stop using the answer immediately and pipe just `root` and
+   `kind` to `upshot review-answer forget`. Report a failed change or removal
+   and warn that the old file may remain in `~/.upshot-reviews/`.
+
+### Before each send
+
+The sender repeats step 1 immediately before every approach, review,
+recheck, replacement or resumed dispatch. Read identity and visibility
+from the host again. Build a fresh offer from those facts, the current
+providers, material and limits. Never replay the old offer. Check current
+instructions and compare the fresh scope with the user's actual reply for
+this run, or run `review-answer check` on the fresh offer and require the
+same remembered approval. On any mismatch, doubt or unreachable host, send
+nothing and ask again. A slice uses [coordinator fallback](../skills/upshot-build/references/review-during-a-build.md#coordinator-fallback)
+instead of asking directly. Never include private notes, credentials or raw
+transcripts, even in an artifact or diff. Keep the consent record local and
+out of the reviewer's brief.
+
 ## Replacement after a rejection
 
 Use the ordered eligible set and the original approval's replacement scope.
@@ -112,8 +185,9 @@ applies when the preferred failure does not qualify for replacement.
 
 ## At planning start: three choices
 
-Ask once by default at the brainstorm-to-plan transition, as soon as the
-subject is clear, as one multi-choice question. Skip the prompt if the user has
+At the brainstorm-to-plan transition, as soon as the subject is clear, apply
+[Remember the answer](#remember-the-answer). Ask one multi-choice question
+only when needed. Skip the prompt if the user has
 already specified whether to run cross-provider review (or opted out) or if no
 independent frontier provider is reachable. When the user already requested
 cross-provider review up front, skip the multi-choice prompt, but still state
@@ -169,32 +243,40 @@ active no-commit, local-only, no-push, or no-PR limit applies.
 
 ## During a build
 
-**One question for the whole run.** At the first pick with a slice members
+**One answer within scope.** At the first pick with a slice members
 will see, including a planning handoff or an added pick, use the
 [reachability check](#check-that-the-other-provider-can-be-reached). When
 it confirms an independent route for at least one slice members will see,
 name the proposed reviewer providers and expected coverage for each
 member-visible slice, including those without a route. Exclude contributor-only
-slices unless the user requests review by slice reference. Offer these
+slices unless the user requests review by slice reference. Apply
+[Remember the answer](#remember-the-answer). When asking, offer these
 choices in order:
 
 1. **Yes, review eligible slices (recommended).** A named independent
-   provider reads the plan and diff to catch missed cases while work continues.
-2. **No, skip cross-provider review for this build.** No review material
-   is sent.
+   provider reads the plan, repository instructions, pull request and diff
+   to catch missed cases while work continues. A recheck also shares the
+   findings and revised diff.
+2. **No, remember my refusal for this project's builds.** Send nothing.
+3. **No, skip only this build.** Send nothing and leave the saved choice
+   alone.
+
+When the decision can only cover this run, omit the standing refusal and
+make clear that a yes is temporary too.
 
 Require an affirmative answer before sending review material. The first
 position is a recommendation, and silence grants no consent. Save the
-answer, named providers and approved limits in the run record. Carry them
-across added picks and resumes. A contributor-only pick defers the default
-offer. A skipped offer due to unavailable reachability closes it for the run.
+answer, its source, primary checkout and exact scope in the run record.
+Revalidate them across added picks and resumes. A contributor-only pick
+defers the default offer. A skipped offer due to unavailable reachability
+closes it for the run.
 
-Before sending anything, recheck independence against the actual author
-providers. A yes covers only the named providers within the approved limits.
+Apply [Before each send](#before-each-send) and recheck independence against
+the actual author providers. A yes covers only the named providers within
+the approved limits.
 Use another named provider only if it is covered and still independent.
-When no such route remains, record the review as "not run" with the reason
-and continue without asking again. Keep the original consent scope through
-later picks and replacements.
+If no independent route is available, record the review as "not run" with
+the reason. A route outside consent needs a fresh answer before use.
 
 Build reviews follow
 [reviews during a build](../skills/upshot-build/references/review-during-a-build.md).

@@ -65,8 +65,14 @@ installation.
 7. **Its place in the merge order.** Which slices it waits for, which files it
    shares with which slice, what it must reuse, and that it rebases only for a
    conflict or for code it needs.
-8. **The ready handoff.** Give the run's review scope and any allocated
-   review capacity. Follow [reviews during a build](review-during-a-build.md)
+8. **The ready handoff.** Give the review choice and its source (the user's
+   reply in this session with the source thread and message to verify, or
+   the remembered build answer). Include the verified primary checkout,
+   push destination without credentials, host project name and ID, visibility,
+   providers, material kinds, limits and any allocated review capacity.
+   Require [a fresh check before each send](../../../references/cross-provider-review.md#before-each-send).
+   If the source or scope cannot be confirmed, send nothing to a reviewer
+   and use coordinator fallback. Follow [reviews during a build](review-during-a-build.md)
    to review, fix and recheck the verified draft head before marking
    ready once. Report when cleared for full CI, when blocked or when an
    owner decision is needed. Give the PR URL, full head SHA, review evidence,

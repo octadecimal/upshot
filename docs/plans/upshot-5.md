@@ -770,25 +770,23 @@ its reason. The routing scenarios give the same decisions.
 
 ### Slice 27: Remember the review answer
 
-- **Status:** in progress
+- **Status:** merged in #409
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Upshot remembers separate plan and build review answers for each primary
+checkout in personal files outside the repository. Users can change or
+withdraw an answer, choose once or ask to be asked each time.
 
-**Outcome** The question about review by another provider is asked once for each project.
+Rules:
 
-**Changes for members** Your answer is stored on your computer for one project. You can
-change it, or ask to be asked each time.
-
-- One answer for builds and one for plans, in a personal file of its own, never in a
-  repository. Each names the project, the providers, the material they may read and any
-  limits, as the question does now.
-- Anything outside it is a new question: another project, provider or kind of material, or a
-  project that moved or became private. Private notes are never covered.
-- Each run says in one line what applies. The words in the current session win.
-
-**Verify** Tests cover each answer, a second project, a copy of the project at another path,
-new material, a withdrawn answer, and a damaged file, which asks again.
+- State the effective choice and its source each run. The user's current
+  reply takes precedence. Private notes are never covered.
+- Before each send, verify the destination, host project and visibility.
+  Ask again on a move, a changed limit, a new provider or material kind,
+  a damaged answer or any uncertainty. Send nothing until confirmed.
+- A narrower offer can reuse a saved answer. Only an independent approach
+  choice covers approach inputs. Keep allocated capacity separate from
+  the user's limits.
 
 ### Slice 28: Merge policies in the plan
 

@@ -94,9 +94,35 @@ The optional context JSON supplies five nonempty text fields:
 `authority`, `coordinator`, `repositoryRules`, `priorSliceRules`, and
 `limits`. Give the exact PR URL as `pullRequest` when resuming an existing
 PR, or set `branchOnly` to true when resuming a branch without a PR. Set
-`drafts` to false for a repository that opts out of drafts. The
-coordinator verifies these facts, reads the rendered prompt, and dispatches
-the work separately.
+`drafts` to false for a repository that opts out of drafts.
+
+Keep the context and prompt outside the repository. Set `review` to
+`"none"` for no review, or provide the [approved build scope](../skills/upshot-build/references/slice-prompt.md#parts-in-order)
+as in this example.
+
+```json
+{
+  "review": {
+    "source": { "thread": "build-123", "message": "reply-456" },
+    "primaryCheckout": "/work/sample",
+    "pushDestination": "https://forge.example/team/sample.git",
+    "project": "forge.example/team/sample/123",
+    "visibility": "private",
+    "providers": ["north", "east"],
+    "material": ["plan", "diff", "findings"],
+    "limits": "included only",
+    "capacity": "one recheck"
+  }
+}
+```
+
+Use `"remembered"` as the source for a saved build answer. Omit credentials,
+queries and fragments from the destination. Keep `review.limits` exactly as
+the user approved them. Put any allocated review capacity in the optional
+`review.capacity` field. A missing choice or scope detail leaves a named gap.
+The coordinator verifies the facts, reads the prompt and dispatches the
+work separately. Neither the context nor a complete prompt grants consent.
+The sender follows [Before each send](cross-provider-review.md#before-each-send).
 
 The text form marks unfinished prompts `INCOMPLETE`. The JSON form gives
 `complete`, `gaps`, and `prompt`. Exit code 1 means the rendered prompt

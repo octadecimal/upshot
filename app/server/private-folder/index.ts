@@ -28,8 +28,16 @@ export interface PrivateFolder {
 export function openPrivateFolder(home: string, options: { create: true }): PrivateFolder;
 export function openPrivateFolder(home: string, options: { create: boolean }): PrivateFolder | null;
 export function openPrivateFolder(home: string, { create }: { create: boolean }): PrivateFolder | null {
+  return openFolder(home, PARTS, create);
+}
+
+export function openReviewFolder(home: string, create: boolean): PrivateFolder | null {
+  return openFolder(home, [".upshot-reviews"], create);
+}
+
+function openFolder(home: string, parts: string[], create: boolean): PrivateFolder | null {
   let path = fs.realpathSync.native(home);
-  for (const part of PARTS) {
+  for (const part of parts) {
     path = join(path, part);
     if (!privateDirectory(path, create)) return null;
   }

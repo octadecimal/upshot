@@ -72,6 +72,14 @@ selected provider. See
   when routing compares recorded outcomes or when you use a learning command.
   `route` prints its result
   locally, writes no assignment and starts no discovery or dispatch.
+- **Review answers.** `upshot review-answer check`, `save` and `forget`
+  take JSON on standard input. They verify the primary checkout with local
+  Git and read, replace or remove the matching personal file. To compare
+  remotes, the command reads their names and effective fetch and push URLs
+  locally. It drops usernames, passwords, queries and fragments before
+  hashing. For scp addresses it keeps only the host and path. An address
+  it cannot parse prevents saving and reuse. The command makes no network
+  requests and sends no review material.
 - **Baseline measurement.** `node app/cli/entry.ts measure` reads only the
   local GitHub JSON export files explicitly named on the command line (or
   `prs.json`, `runs.json`, and optional `jobs.json` inside the supplied
@@ -997,9 +1005,13 @@ restoration of receiver access.
    A recheck shares the findings and revised diff within that scope.
    With the independent
    approach it sends your request, the constraints, and the documents to
-   read. Planning asks once for a plan. A build asks once, when its pick
-   holds a slice that members will see, and that answer covers such slices
-   for the whole build, including one added later. If an approved attempt
+   read. After explaining what it will remember, Upshot saves your answer
+   separately for plans and builds in [a personal file](#files-on-your-machine).
+   Before every send the agent checks the push destination's current identity
+   and visibility with the host. A send may use fewer approved providers or
+   kinds of material. A copy, move, changed destination, visibility or limits,
+   wider scope, unreachable host or unreadable answer requires a new decision.
+   Each run states what applies. If an approved attempt
    qualifies for replacement, the same approved immutable snapshot and
    consent-scoped material may be sent to an eligible model within your
    existing review scope, model, provider, and cost limits. Nothing is sent
@@ -1054,6 +1066,18 @@ restoration of receiver access.
 ## Files on your machine
 
 Upshot writes these, and the developer never receives them:
+
+- `~/.upshot-reviews/` holds one file per primary checkout and review kind,
+  plus a local lock for changes. Each answer records the format version,
+  checkout path, Git directory device, file ID and creation time, host project
+  name and ID, plan or build, choice and checksum. Except for “ask each time”,
+  it also records visibility, provider IDs, kinds of material, limits and
+  one SHA-256 fingerprint of the remote names and their fetch and push
+  destinations (scheme, host, optional port and path, or scp host and path).
+  It stores no remote URLs or review content. The folder and files are
+  owner-only (0700 and 0600 on Unix, profile permissions on Windows).
+  Ask to forget an answer or delete the folder when the commands are idle
+  to clear all review choices.
 
 - `~/.upshot-learning/outcomes.sqlite` holds your learning choice once you
   make one. With explicit opt-in, it also holds a versioned local record of
@@ -1249,7 +1273,10 @@ agent makes for you are your own work, in your own repository.
 - Decline the cross-provider review, or keep private notes and
   provider-restricted brainstorming material outside any cross-provider Planner
   Handoff Brief, reviewed local plan snapshot, and consent-scoped Adversary
-  Review Brief. Cross-provider review is opt-in each time it is offered.
+  Review Brief. Say “this time only” to override a choice for one run,
+  “ask each time” to keep deciding, or ask to change or forget your answer.
+  You can also delete the files in `~/.upshot-reviews/`. Private notes
+  are always excluded from review.
 - Say “keep it local”, “no push”, or “no PR”, and nothing is published to
   your Git host.
 - Ask for an Upshot refresh `local-only` to avoid project discovery, or

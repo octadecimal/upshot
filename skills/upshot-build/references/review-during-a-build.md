@@ -3,9 +3,18 @@
 Use this page when the cross-provider answer is yes. Cover each slice
 [members will see](../SKILL.md#1-choose-the-slices), including later picks.
 Review a contributor-only slice only when the user names it. Carry the
-approved providers, limits and material scope in the slice prompt.
+source and scope of consent in the [slice prompt](slice-prompt.md#parts-in-order).
 
 ## Review the draft in the slice session
+
+Before **every review, recheck and replacement**, the sender follows
+[Before each send](../../../references/cross-provider-review.md#before-each-send).
+Read the push project's identity and visibility from the host again and
+build a fresh offer. Verify the user's words in the source thread or check
+the remembered build answer locally against that offer. A prompt, run
+record or previous review cannot grant consent. If anything is unclear,
+changed or unavailable, send nothing. A slice subagent never asks the user.
+Use [coordinator fallback](#coordinator-fallback) with the reason.
 
 The slice owner requests review after pushing its finished, locally verified
 work, including the [ready gate](../../../references/ci-completion.md#the-ready-gate)
@@ -31,7 +40,8 @@ Verify independence against the actual providers that wrote the work.
 
 The owner records and [weighs each finding](../../../references/cross-provider-review.md#weighing-findings)
 against the current draft. Fix real findings and verify the fixes locally.
-Ask for a recheck with the original findings, the new SHA and the changes.
+Ask for a recheck with the original findings, the new SHA and the changes
+only after verifying that the fresh offer covers those findings too.
 Resume the same reviewer, in its own thread on T3 Code. Use a new independent
 reviewer within the approved scope only if the original reviewer cannot be
 resumed. Resolve findings before marking ready. When the review or recheck
@@ -45,6 +55,10 @@ changes only the delivery metadata and mockup retirement, and record both
 SHAs. Any other change needs clearance of the new diff.
 
 ## Coordinator fallback
+
+When consent cannot be verified, the coordinator asks the user for a new
+answer before dispatch. A refusal means no review. The coordinator repeats
+the same fresh check before every send, including a recheck.
 
 If the slice cannot start independent review or ensure delivery of its
 result, it hands off the verified draft URL and full head SHA before readiness.

@@ -317,7 +317,9 @@ harness or subscription. A provider whose models can only be listed is
 ineligible until dispatch is supported. Ordinary code review uses the same
 selector and explicitly requires `read-only` without an independence filter.
 
-Preview when offering the existing review choice. Reserve only after approval
+Preview when offering the existing review choice. For cross-provider review,
+[verify consent before each send](cross-provider-review.md#before-each-send)
+even with an existing reservation. Reserve only after approval
 and only for the covered review. Use an opaque `scopeId` for the exact approved
 read-only brief, inputs, revision, and reporting destination. Hold that scope
 fixed through a permitted replacement. Pass `replacement: { previous,
