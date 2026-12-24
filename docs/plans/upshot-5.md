@@ -730,49 +730,42 @@ and no second provider.
 
 ### Slice 24: Stored routing rules and deadlines
 
-- **Status:** in progress
+- **Status:** merged in #405
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Stored routing preferences support expiring role rules, quota floors, opt-in
+quota pace and credit deadlines. Files with valid existing fields keep their
+behavior. Update every installation before using the new fields.
 
-**Outcome** A temporary exception is one record that expires by itself, and allowance about
-to be lost is used first.
+Rules:
 
-**Changes for members** The preferences file accepts several rules, each for a role.
-
-- A list of rules beside today's single `override`. Each has a role, an ordered preference,
-  a reason and, for an exception, an expiry. A rule only ranks. Pins, allowlists and limits
-  stay outside it and keep their meaning.
-- The order is fixed: the session's words, then the project's file, then the personal one,
-  as today. Within one file a live `override` comes first, then the first live rule for the
-  role, then the plain preference.
-- A floor for a quota pool: below a given share, keep it for the roles named. Between routes
-  that fit equally well, prefer the one with more unused allowance for the time left before
-  its reset. Only the `utilize` strategy weighs resets today.
-- An optional expiry for credits, which ranks routes already approved for that task and
-  never approves spending. Older copies reject the new fields, so update every copy first.
-
-**Verify** Tests cover two live rules, a rule beside a live `override`, rules in two files,
-the exact expiry, a missing reading, which has no effect, a passed reset, credits without
-approval, which stay held, and today's files unchanged.
+- Read session, project and personal preferences in that order. Within a file,
+  use a live override’s preference, then the first live matching rule, then the
+  plain preference. An expiry ends the rule at that instant.
+- Pins, allowlists, limits and task credit approval keep their existing gates.
+  A credit deadline ranks only a route that already has approval for the task.
+- Apply quota floors to new work drawing on included capacity when a verified
+  share is below the floor. Use verified remaining share as an upper bound
+  when a reservation hides availability.
+- Compare credit deadlines and quota pace immediately after profile quality
+  in each strategy’s existing order. Quota pace needs verified fits and resets.
 
 ### Slice 25: `route <role>`
 
-- **Status:** in progress
+- **Status:** merged in #405
 - **Depends on:** Slice 24
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+`route <role>` explains the selector’s order and holds from supplied evidence.
+The routing policy page covers worker tiers, independent review and quota floors.
 
-**Outcome** One command says which model to use for a role and why.
+Rules:
 
-- The ordered routes, the rule of Slice 24 or the evidence that decided, and what is held.
-  It takes the host's live routes as input, and sends and launches nothing.
-- The simplest policy on one page: three worker tiers, a reviewer from another provider, and
-  a floor for each pool. A personal instruction file can then say "ask the command".
-
-**Verify** Its answer matches the selector for each role. Without live routes it gives the
-stored order and says that availability is unknown.
+- Use the selector for live evidence, including blocked routes and their reasons.
+  An assignment hold leaves the ordered route list empty.
+- Without a live catalog, show stored preferences with availability marked unknown.
+- Keep the command read-only. Require the author’s provider for live review input
+  and leave credit approval to the normal assignment workflow.
 
 ### Slice 26: Fewer routing pages
 
