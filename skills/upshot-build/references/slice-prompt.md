@@ -57,12 +57,12 @@ installation.
    path. For an owner at a worker tier, say that it delegates only a review the
    prompt names or a planner for a material replan, and reads a routing page
    only to do that. Name the sections it reads:
-   - always, in `references/ci-completion.md`, everything from
-     `#observe-the-current-revision` through `#completion-evidence`, and
-     `#slice-delivery-in-a-repository-with-plans`;
+   - always, in `references/ci-completion.md`, `#delivery-authority`,
+     everything from `#observe-the-current-revision` through
+     `#completion-evidence`, and `#slice-delivery-in-a-repository-with-plans`;
    - `#runnable-testing-preparation` when the slice has a preview;
    - `#merging-through-a-merge-queue` when it was handed a merge there;
-   - the rest of either file only when its work reaches that case.
+   - the rest of that file only when its work reaches that case.
 5. **Out of scope.** The other slices in this run by reference, shared
    sections of the plan, and anything the plan sets aside.
 6. **The repository's rules.** From `AGENTS.md`: the commands, with any pinned

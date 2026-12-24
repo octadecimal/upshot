@@ -550,7 +550,7 @@ node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runI
 ```
 
 When a slice PR opens, changes, resumes or closes, reconcile its
-[Dashboard pull request association](../../references/routing-fields.md#publish-slice-pull-requests).
+[Dashboard pull request association](../../docs/work-dashboard.md#publish-slice-pull-requests).
 Give the slice owner the same build run UUID and registered project ID.
 
 **In this session, one after another.** Only here—when isolated worktree

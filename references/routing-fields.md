@@ -144,7 +144,9 @@ every copy of Upshot that reads a file before adding one.
 Put the order for each role in `rules`, with a reason and an expiry for each
 temporary exception; a rule's `role` may name a role and tier joined by a dot.
 Set a quota floor on a pool to reserve it for the named roles: it holds new work
-drawing on included capacity while a current reading is below the floor.
+drawing on included capacity while a current reading is below the floor. Missing, stale, expired and
+estimated readings trigger no floor, and both files' floors apply together. The
+project's `quotaPace` takes precedence over the personal one.
 `quotaPace` and `creditDeadlines` only break ties after profile quality. Within
 a file the live `override` preference comes first, then the first live rule for
 the role, then the plain `prefer`.
@@ -237,7 +239,8 @@ maxConcurrent, expiresAt, mode, learningHome? }`:
   epoch milliseconds, from the expected overlap and evidence horizon.
   Include external reservations and jobs once, apart from these records.
 - A decision has `id`, `status`, `routeId`, `reason` and the selector
-  `decision`, plus `concurrency` and `impact` by pool and window.
+  `decision`, plus `concurrency` and `impact` by pool and window. An unmeasured
+  window carries unknown demand.
 
 A ledger record holds the task and attempt ids, route, model provider and id,
 state, `childHandle`, `actualModelId`, expiry, `poolIds` and `reservations`
@@ -332,7 +335,7 @@ confirms this exact child is running: check the dispatch handle, actual parent,
 registered project, run attempt and execution machine against the private
 binding (T3 also needs the environment and `--t3-attempt`). A native child's
 digest hashes host, parent handle, child handle and run attempt as a framed
-tuple. Keep raw handles local. Accepted, pending, timeout or wait states prove
+tuple. Use the same digest on every verified heartbeat. Keep raw handles local. Accepted, pending, timeout or wait states prove
 nothing; publish a terminal state without the flag, and omit it without fresh
 running evidence. The proof expires after one minute and needs no extra polling.
 
@@ -352,7 +355,8 @@ Send `queued` at selection or retry (a verified start ends it), `dependency`,
 (then `queued` if still awaiting dispatch), `cancelled` on cancellation and
 `reset` on returning it to its previous status. Date changes in epoch
 milliseconds and repeat the date on retry. A status proves no worker start,
-reserves no capacity and renews no worker report.
+reserves no capacity and renews no worker report. Publish assignments
+separately.
 
 Assignments use the single-line flag mode (mutually exclusive with the `FILE`
 mode of the
@@ -377,24 +381,6 @@ handles, raw thread and run ids, route payloads, account and subscription identi
 prompts, private notes and thread content private. If publication fails, keep
 the ledger and retry with the original evidence time. Publication changes no
 authority or reservation.
-
-### Publish slice pull requests
-
-Build and Deliver use the same run UUID. When a slice PR opens, changes or
-resumes, verify its open state, base repository, number, branch and all leading
-slice references against the build assignment and the host, then publish once
-for the whole PR with the plugin on the source PC (quote the argument with `#`):
-
-```sh
-node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --slice <plan>/<id>,<plan>/<other> --pull-request 'OWNER/REPO#NUMBER'
-```
-
-Use one ref for one slice. Reconcile superseded bindings first. On closure,
-replacement, cancellation or conflict, repeat the last verified command with
-`--withdraw`. If identity or assignment is unknown, leave checks unknown, and
-never derive a number from titles, waits or milestones. Publication trouble is
-advisory: continue the
-[current revision check](ci-completion.md#observe-the-current-revision).
 
 ## Explain a route
 

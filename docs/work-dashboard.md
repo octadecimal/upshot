@@ -377,6 +377,24 @@ activity hook sessions (`kind: "session"`, `source: "claude-hook"`,
   `"partial"`, while `"stale"` and `"unavailable"` remain unchanged) and
   `project.activeCount.coverage` stays `"incomplete"`.
 
+### Publish slice pull requests
+
+Build and Deliver use the same run UUID. When a slice PR opens, changes or
+resumes, verify its open state, base repository, number, branch and all leading
+slice references against the build assignment and the host, then publish once
+for the whole PR with the plugin on the source PC (quote the argument with `#`):
+
+```sh
+node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --slice <plan>/<id>,<plan>/<other> --pull-request 'OWNER/REPO#NUMBER'
+```
+
+Use one ref for one slice. Reconcile superseded bindings first. On closure,
+replacement, cancellation or conflict, repeat the last verified command with
+`--withdraw`. If identity or assignment is unknown, leave checks unknown, and
+never derive a number from titles, waits or milestones. Publication trouble is
+advisory: continue the
+[current revision check](../references/ci-completion.md#observe-the-current-revision).
+
 ## Opt-in Claude Code activity hook
 
 Installing Upshot keeps ad-hoc session activity hook tracking off by default.

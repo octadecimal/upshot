@@ -36,7 +36,7 @@ an explicit model identifier is a hard model requirement.
 Each branch has one Git owner, normally the coordinator. In a repository with
 `docs/plans.md`, the owner of a slice's branch is whoever runs the slice: its
 own thread or session, or a subagent a build launched in its own worktree. That
-owner commits, pushes and owns the pull request. The build coordinator that
+owner coordinates its slice, commits, pushes and owns the pull request. The build coordinator that
 launched it does not commit to that branch. A slice owner that no build
 launched at a worker tier routes its edits to workers. An edit-only worker
 never commits.
@@ -47,7 +47,8 @@ and for work that is not a slice, only the main session owns Git.
 
 Minimize the cost of reaching a verified result, including context, retries and
 review. Choose capability by ambiguity, consequence of error and strength of
-the acceptance checks.
+the acceptance checks. The table is a starting point under the live allowlist
+and capability and cost information, not a price table.
 
 | Work | Starting role and tier | Effort |
 | --- | --- | --- |
@@ -145,6 +146,7 @@ decisions, open questions, tasks and acceptance checks. A planner dispatched to
 design or write a plan does the work itself and does not delegate.
 
 If the current model's identity is unknown, do not claim it is the planner.
+Prefer an explicitly selected planner child when available.
 When no eligible planner or permitted fallback is available, say so and ask for
 a fallback or a model switch, and label no other model as the planner.
 
@@ -172,7 +174,8 @@ deep review gets the policy or architecture text). Its answer returns to the
 ordinary planner, which keeps the plan. Ordinary review checks fixes to its
 findings. It counts as cross-provider review only when its provider is
 independent of the authors. Use the effort the provider file gives, raised only
-when the user asks or a result left the question unresolved. Each further deep
+when the user asks or a result left the question unresolved, with the reason
+recorded. Each further deep
 dispatch needs its own reason. With no `planner.deep` route, use `planner` and
 disclose it.
 
@@ -189,14 +192,15 @@ and provider instance.
 Keep the [evidence for each candidate](routing-fields.md#candidate-evidence).
 
 Compare by route: the same model through two harnesses can differ in
-permissions, billing and outcomes. A queued or starting result is pending until
+permissions, billing and outcomes. A listing shows only that the host returned
+an id or alias. A queued or starting result is pending until
 the host confirms the child began. A rejection applies only at its observed
 scope. An ambiguous failure leaves the cause unknown. A candidate is eligible
 only when the host supports the dispatch, the requirements are confirmed and it
 fits the user's limits. A disabled provider stays ineligible. An unprofiled
 model may take bounded work with confirmed capabilities. Keep an explicit pin
 binding: when it cannot run within the limits, report the missing evidence or
-rejection and leave the task unassigned, explaining any permitted substitute.
+rejection and leave the task unassigned, explaining any permitted substitute and recording what ran.
 Discovery authorizes no trial dispatch and no spending.
 
 ## T3 Code model discovery
@@ -259,7 +263,8 @@ that provider file's question once and select again. When one is held as
 `credits-need-approval`, [ask before spending credits](#ask-before-spending-credits).
 Never substitute a route the selector did not return, and a hold is never a
 reason to fall back. An attempt without a demand estimate or identified pool
-takes one of the run's slots. A request held because its fit beside a running
+takes one of the run's slots, and a window known to be exhausted still holds
+later launches. A request held because its fit beside a running
 reservation cannot be verified waits until that attempt settles.
 
 ### Follow-ups to the same worker

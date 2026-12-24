@@ -18,12 +18,14 @@ Sizes are the same on Windows and Linux: line endings are normalized to LF and
 then counted as CRLF, in UTF-8.
 
 An entry is a whole page (`path`), one section with its subsections
-(`path#anchor`), or a run of sections (`path#first..last`). A tuple holds the
-alternatives of one choice, such as the provider file of the running harness,
-and counts the largest of them.
+(`path#anchor`), or a run of sections (`path#first..last`). A closing `^` stops
+before the first subsection of the last section named: `path^` is a page's
+opening. A tuple holds the alternatives of one choice, such as the provider file
+of the running harness, and the largest combination counts.
 """
 from __future__ import annotations
 
+import itertools
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,8 +53,22 @@ PROVIDERS: Entry = (
     ("references/providers/codex.md",),
 )
 
+# What a session reads of its checkpoint: what it holds and the guidance in use.
+CHECKPOINT: tuple[str, ...] = (
+    "references/delivery-checkpoint.md^",
+    "references/delivery-checkpoint.md#identify-the-guidance-in-use",
+)
+# What an ordinary routed run needs of the stored fields.
+ROUTING_FIELDS: tuple[str, ...] = (
+    "references/routing-fields.md#candidate-evidence..decisions",
+    "references/routing-fields.md#capacity-records",
+    "references/routing-fields.md#loading-preferences",
+    "references/routing-fields.md#curated-profiles..assignment-requests",
+    "references/routing-fields.md#learning-store",
+)
+
 ROLES: dict[str, Role] = {
-    "build coordinator": Role(limit=276_999, reads=(
+    "build coordinator": Role(limit=306_973, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "skills/upshot-build/SKILL.md",
@@ -64,26 +80,40 @@ ROLES: dict[str, Role] = {
         "references/ci-completion.md",
         "references/threads.md",
         "references/model-routing.md",
-        "references/routing-fields.md#selector-inputs..decisions",
-        "references/routing-fields.md#assignment-requests",
+        *ROUTING_FIELDS,
         PROVIDERS,
         "references/build-command.md",
         "references/delivery-checkpoint.md#record-and-finish-worktree-cleanup",
+        "docs/worktree-cleanup.md",
         "references/delivery-checkpoint.md#the-queue-file",
+        "references/delivery-checkpoint.md#the-summary-record",
+        *CHECKPOINT,
         "references/dashboard-inbox.md",
+        "references/continuation.md",
+        "skills/upshot-build/references/review-during-a-build.md#how-much-review",
+        "docs/work-dashboard.md#publish-slice-pull-requests",
     )),
-    "slice owner": Role(limit=68_210, reads=(
+    "slice owner": Role(limit=92_240, reads=(
         "skills/upshot-start/SKILL.md",
         "skills/upshot-deliver/SKILL.md",
+        "references/ci-completion.md#delivery-authority",
         "references/ci-completion.md#observe-the-current-revision..completion-evidence",
         "references/ci-completion.md#slice-delivery-in-a-repository-with-plans",
         "references/delivery-checkpoint.md#record-and-finish-worktree-cleanup",
+        "docs/worktree-cleanup.md",
+        *CHECKPOINT,
+        "references/continuation.md",
+        "docs/work-dashboard.md#publish-slice-pull-requests",
+        "skills/upshot-verify/SKILL.md#evidence-by-claim",
     )),
-    "coordinator": Role(limit=100_441, reads=(
+    "coordinator": Role(limit=125_358, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "references/ci-completion.md",
         "references/model-routing.md",
+        *ROUTING_FIELDS,
+        *CHECKPOINT,
+        "references/continuation.md",
         PROVIDERS,
     )),
 }
@@ -108,16 +138,24 @@ def anchor_of(title: str) -> str:
 
 
 def entry_lines(root: Path, entry: str) -> tuple[str, list[str], set[int]]:
-    """A page's path, its lines, and the numbers of the lines an entry names."""
-    path, _, anchors = entry.partition("#")
-    rows = markdown_lines((root / path).read_text(encoding="utf-8"))
-    lines = [line for _, line, _, _ in rows]
-    if lines and lines[-1] == "":
-        lines.pop()
-    if not anchors:
+    """A page's path, its lines with their endings, and the line numbers an entry names."""
+    opening = entry.endswith("^")
+    path, _, anchors = entry.removesuffix("^").partition("#")
+    text = (root / path).read_text(encoding="utf-8")
+    rows = markdown_lines(text)
+    lines = [line + "\n" for _, line, _, _ in rows]
+    if text.endswith("\n"):
+        if lines[-1] == "\n":
+            lines.pop()
+    elif lines:
+        lines[-1] = lines[-1][:-1]
+    if not anchors and not opening:
         return path, lines, set(range(1, len(lines) + 1))
     first, _, last = anchors.partition("..")
     headings = [(number, found[0], anchor_of(found[1])) for number, _, _, found in rows if found]
+    if not anchors:
+        first_section = next((n for n, level, _ in headings if level > 1), len(lines) + 1)
+        return path, lines, set(range(1, first_section))
 
     def section(anchor: str) -> tuple[int, int]:
         for index, (number, level, found) in enumerate(headings):
@@ -127,8 +165,10 @@ def entry_lines(root: Path, entry: str) -> tuple[str, list[str], set[int]]:
         raise ValueError(f"{path} has no section #{anchor}")
 
     start = section(first)[0]
-    end = section(last or first)[1]
-    if end <= start:
+    last_start, end = section(last or first)
+    if opening:
+        end = next((n for n, _, _ in headings if n > last_start), len(lines) + 1)
+    if end <= start or last_start < start:
         raise ValueError(f"{entry} names its sections out of order")
     return path, lines, set(range(start, end))
 
@@ -140,17 +180,23 @@ def pages_size(root: Path, entries: tuple[str, ...], read: dict[str, set[int]]) 
         path, lines, numbers = entry_lines(root, entry)
         new = numbers - read.setdefault(path, set())
         read[path] |= new
-        size += sum(crlf_bytes(lines[n - 1] + "\n") for n in new)
+        size += sum(crlf_bytes(lines[n - 1]) for n in new)
     return size
 
 
 def role_size(root: Path, role: Role) -> int:
     """The bytes a role reads at the start. A line listed twice counts once."""
-    read: dict[str, set[int]] = {}
-    size = pages_size(root, tuple(e for e in role.reads if isinstance(e, str)), read)
-    for choice in (e for e in role.reads if isinstance(e, tuple)):
-        size += max(pages_size(root, option, {p: set(n) for p, n in read.items()}) for option in choice)
-    return size
+    always = tuple(e for e in role.reads if isinstance(e, str))
+    choices = [e for e in role.reads if isinstance(e, tuple)]
+    return max(
+        pages_size(root, always + tuple(e for option in picked for e in option), {})
+        for picked in itertools.product(*choices)
+    )
+
+
+def skill_pages(root: Path) -> dict[str, Path]:
+    """Every skill on disk and its page."""
+    return {page.parent.name: page for page in sorted(root.glob("skills/*/SKILL.md"))}
 
 
 def budget_problem(name: str, size: int, limit: int) -> str | None:

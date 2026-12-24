@@ -158,15 +158,15 @@ and any "Changes for members" callout next. Push at task boundaries after the re
 checks. The [slice delivery section](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
 gives the description's order and the push rule.
 
-For a slice, [publish its pull request association](../../references/routing-fields.md#publish-slice-pull-requests)
+For a slice, [publish its pull request association](../../docs/work-dashboard.md#publish-slice-pull-requests)
 on open, change or resume, and withdraw it on closure or loss of evidence.
 Reuse the build's run UUID for all its updates.
 
 ## 3. Own the CI loop
 
 **With plans.** For a build-launched slice, complete the
-[ready gate](../../references/ci-completion.md#the-ready-gate) and follow the
-[slice prompt's handoff](../upshot-build/references/slice-prompt.md#parts-in-order).
+[ready gate](../../references/ci-completion.md#the-ready-gate) and give the
+handoff your launch prompt asks for.
 Report the cleared head at readiness, then observe its CI or resume on the
 coordinator's CI failure notification when your host cannot receive PR events.
 
