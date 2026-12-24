@@ -8,15 +8,14 @@ description: Use when the user asks to build planned slices, asks which slices a
 The **build coordinator** takes the slices authorized for this build to merged
 pull requests: it records authority, launches each slice, keeps the merge order,
 checks and merges each pull request, and reports. It runs in its own top-level
-thread when the harness supports thread launch. It never writes a slice's code
-itself, except in the
-[sequential fallback](references/sequential-fallback.md) of
+thread when the harness supports thread launch, and writes no slice code, except
+in the [sequential fallback](references/sequential-fallback.md) of
 [step 5](#5-launch-each-slice).
 
 **With plans only.** This skill applies only when the repository has
 `docs/plans.md`, the
 planning index. Check for the file first. Without it, no step below runs: say in one line
-that the repository keeps no plans and that
+that it keeps no plans and
 [upshot-plan](../upshot-plan/SKILL.md) can start them, and stop. Do not
 create the file, do not read other Markdown as plans even when it looks like
 this format, and do not open a status pull request. Before step 1 confirm the
@@ -28,10 +27,10 @@ a plan.
 [When the plan workflow applies](../../references/plan-format.md#when-the-plan-workflow-applies)
 says what follows the answer.
 
-**Check which thread this is.** Settle this before recording a pick, opening a
-status pull request or launching a slice. Judge from the session's first
-messages, its title and its recorded checkpoint, not from a compaction summary
-that calls it the coordinator. Take the first row that applies:
+**Check which thread this is.** Settle this before recording a pick, opening a status pull
+request or launching a slice. Judge from the session's first messages, its title
+and its recorded checkpoint, not from a compaction summary that calls it the
+coordinator. Take the first row that applies:
 
 | This session | Do this |
 | --- | --- |
@@ -41,16 +40,17 @@ that calls it the coordinator. Take the first row that applies:
 | Did other work first, such as a brainstorm, writing or merging the plan, or a fix | Stop this skill here and [hand off to a build](../upshot-plan/planning-with-plans.md#6-hand-off-to-a-build), which also covers a host without `thread.launch`. With no plan pull request from this session, hand off the pick as an explicit slice pick |
 
 Approval to build, to merge on green or to work autonomously says what may be
-built, not which thread builds it, and already covers the launch, so do not ask
+built, not which thread builds it, and already covers the launch: do not ask
 again. This session's earlier "I will build it" does not choose the thread. A
-question about which slices are ready needs no handoff until a pick follows.
+question about which slices are ready needs no handoff until a pick
+follows.
 
 **Check the installed guidance.** Once the index is confirmed, run the
 [guidance preflight](../../references/guidance-preflight.md) before recording a
-pick or launching work: for named slices, a menu pick, a handoff, added slices
-and a resumed coordinator. Skip it for a bare inquiry and run it when a pick
-follows. Only a failed refresh that leaves the installation confirmed stale
-holds new recording and launches. Slices already running continue.
+pick or launching work, including menu picks, handoffs, added slices and
+resumes. Skip it for a bare inquiry and run it when a pick follows. Only a failed
+refresh that leaves the installation confirmed stale holds new recording and
+launches; running slices continue.
 
 ## What to read
 
@@ -61,41 +61,38 @@ the pages each step names. In prompts and messages, name Upshot files as
 **The repository's own rules come from its `AGENTS.md`**, read at run time: the
 pinned `plans` command, fast checks, slice tests, merge command, branch
 protection, shared files and any opt-out. Quote them into prompts. Run
-repo-scoped `plans` commands through the pinned command and machine-local
-`dashboard` commands through the active installed plugin's `tools/upshot.mjs`.
-When `AGENTS.md` names no `plans` command, find the one scripts or CI use, or
-ask. Read the default branch from the remote and never carry rules across
-repositories.
+repo-scoped `plans` commands through the pinned command (else the one scripts or
+CI use, or ask) and `dashboard` commands through the installed plugin's
+`tools/upshot.mjs`. Read the default branch from the remote and never carry rules
+across repositories.
 
 **Ask the user through the harness's question tool** when the live tool schema
-has one, and in plain text otherwise: one multi-choice question with the
-recommended choice first and what each choice leads to. Reports, checklists and
-menus are not questions: send them as text first, then ask. The first slice pick
-is an exception: the [pick menu](references/pick-menu.md) says how to ask it.
+has one, else in plain text: one multi-choice question, the recommended choice
+first, with what each choice leads to. Send reports, checklists and menus as text
+first. The first slice pick is an exception:
+[pick menu](references/pick-menu.md) says how to ask it.
 
-Title this session as [threads](../../references/threads.md#titles) says, with
-the [host's thread tools](../../references/threads.md#host-thread-tools). Its
-status and Finish pull requests use the coordinator's branch: the one its
-launcher or host made for its worktree, otherwise `build-<plan>`, or
-`build-batch` when the pick spans plans. No name it creates or passes carries a
-prefix. Before setup in the coordinator's linked worktree, follow
+[Title this session](../../references/threads.md#titles). Its status and Finish
+pull requests use the branch its launcher or host made for its worktree,
+otherwise `build-<plan>`, or `build-batch` across plans; no name it creates or
+passes carries a prefix. Before setup in its linked worktree, follow
 [worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
-If you talk directly with the member, use
-[the inbox](../../references/dashboard-inbox.md): run `upshot inbox ask` before
-asking in chat,
-[record the action](../../references/dashboard-inbox.md#record-an-action-request)
-when asking them to decide, test or approve a revision, run `upshot inbox take`
-when you continue, and reconcile
-[open chat decisions](../../references/dashboard-inbox.md#reconcile-chat-decisions)
-after an answer, on resume and before a handoff, cancellation or finish.
-`upshot inbox ask` with no `--input` prints the command forms and input fields;
-read [command forms](../../references/dashboard-inbox.md#command-forms) when a
-command is refused.
+If you talk directly with the member, keep
+[the inbox](../../references/dashboard-inbox.md): `upshot inbox ask` before asking
+in chat,
+[the action](../../references/dashboard-inbox.md#record-an-action-request) for a
+decision, test or approval,
+[pickup](../../references/dashboard-inbox.md#pick-up-at-checkpoints) when you
+continue and
+[reconciliation](../../references/dashboard-inbox.md#reconcile-chat-decisions).
+`upshot inbox ask` with no `--input` prints the command forms; read
+[command forms](../../references/dashboard-inbox.md#command-forms) when a command
+is refused.
 
 ## 1. Choose the slices
 
-Take slice picks and merge policy in chat. Post a chat-only inbox marker.
-Fetch the default branch and work from it, with `AGENTS.md` and
+Take slice picks and merge policy in chat, and post a chat-only inbox marker.
+Work from the freshly fetched default branch, with `AGENTS.md` and
 `docs/plans.md`. Then take the case that applies:
 
 | Case | Do this |
@@ -103,39 +100,34 @@ Fetch the default branch and work from it, with `AGENTS.md` and
 | A planning thread's message hands off a merged plan or a pick | Read [handoffs](references/handoffs.md): the message is not the authority |
 | A pick arrives while the build is running | Read [adding slices to a running build](references/adding-slices.md) |
 | No slices named, or the user asks which are ready | Read [pick menu](references/pick-menu.md), show it and stop for the answer |
-| Slices named | Run `build plan` on them and apply the rules below |
+| Slices named | Run `build plan` on them |
 
 [`build plan`](../../references/build-command.md#plan-a-pick) (`node
 <plugin-root>/tools/upshot.mjs build plan <plan/id>... --record FILE`, the record
-naming verified members `inProgress` and known `touches`) excludes gated, merged,
-`not kept`, superseded and cyclic slices, unresolved dependencies, unpicked
-prerequisites, unconfirmed history, another build's running slices and whatever
-depends on them. Read its
-[path patterns](../../references/build-command.md#path-patterns) before you write
-`touches`. Refuse each excluded slice by reference with its reason. Say a slice
-whose prerequisite is not picked can be picked together with it, or once it has
-merged. Never clear a gate, not even in a status pull request: the user clears it
-in a reviewed pull request. Resume an in-progress slice only when the user names
-it and you have verified, as step 3 does, that it has no other owner; then list
-it under `inProgress`. Build the slices that remain, and
-stop only when none do.
+naming verified members `inProgress` and known `touches`, after its
+[path patterns](../../references/build-command.md#path-patterns)) excludes what
+cannot be built and gives each reason. Refuse each excluded slice by reference
+with its reason, and say a slice whose prerequisite is not picked can be picked
+with it, or after it merges. Never clear a gate, not even in a status pull
+request: the user clears it in a reviewed pull request. Resume an in-progress
+slice only when the user names it and you have verified, as step 3 does, that it
+has no other owner; then list it under `inProgress`. Build the slices that
+remain, and stop only when none do.
 
 **Before acting on any pick**, repeat the references you understood with each
 slice's merge policy: "Building `search/2` (after testing) and `billing/4` (on
 green)." A slice with no `Merge` item is `after testing`.
 
-**Proposed assignments.** Use
-[the wave preview](../../references/model-routing.md#preview-and-reserve) to show
-each slice's proposed route and reason, concurrency and expected capacity impact,
-unknowns included, reflecting dependencies and file overlap. With a named or
-handed-off pick, give the report with your acknowledgement and carry on.
+**Proposed assignments.** Show
+[the wave preview](../../references/model-routing.md#preview-and-reserve). With a
+named or handed-off pick, give it with your acknowledgement and carry on.
 
 **Who will see each slice.** Sort and record every picked slice. Members see it
 when they can see or use its result: a screen, command, output, message, a
 document they read, or a function they call when the project is a library,
-whether or not it has a "Changes for members" callout. Contributors only means
-code, tests, tooling or contributors' docs that no member sees. When you cannot
-tell, members see it.
+with or without a "Changes for members" callout. Contributors only means code,
+tests, tooling or contributors' docs that no member sees. When you cannot tell,
+members see it.
 
 **The cross-provider question**, only when the pick holds a slice members will
 see or one with a
@@ -150,10 +142,9 @@ and exact scope with the pick. On yes, read
 [reviews during a build](references/review-during-a-build.md) now. With any other
 answer, no review runs.
 
-**The learning question.** Run `learning inspect` as
-[the learning question](../../references/model-routing.md#the-learning-question)
-says, ask with the pick's other questions when `not-chosen`, and record each
-slice's outcome when its task settles.
+**The learning question.** Ask
+[it](../../references/model-routing.md#the-learning-question) with the pick's
+other questions, and record each slice's outcome when its task settles.
 
 ## 2. Record authority and merge the status pull request
 
@@ -165,37 +156,35 @@ Keep the run's record in the session, and current:
 | Merge policy | The policy and its [source](../../references/ci-completion.md#the-merge-policy). Green CI never implies `on green` |
 | Not authorized | Deployment, a release and other repositories, unless the user said otherwise |
 | Run state | How it runs, owner id, branch, pull request, head, merge owner, [cleared head SHA](references/monitor-slices.md#recheck-immediately-before-every-merge) and place in the merge order |
-| Assignment | Route, reasons, reservation and host attempt, as [track the attempt](../../references/model-routing.md#track-the-attempt) describes |
-| Review | On yes: task, state and findings, as [the record](references/review-during-a-build.md#the-record-and-the-counts) lists |
+| Assignment | Route, reasons, reservation and host attempt ([track the attempt](../../references/model-routing.md#track-the-attempt)) |
+| Review | On yes: task, state and findings ([the record](references/review-during-a-build.md#the-record-and-the-counts)) |
 
 For the run record the cross-provider answer, each thread to notify, the
-guidance preflight's release and result, and accepted plan slugs and labels in
+preflight's release and result, and accepted plan slugs and labels in
 first-accepted order ([titles](../../references/threads.md#titles)). Run `node
 <plugin-root>/tools/upshot.mjs dashboard resolve` once: record `projectId` and
 one `runId` UUID when `registered`, skip quietly when unregistered, and note
 ambiguity and skip publishing when `ambiguous`. For a registered project, read
 [publishing observations](../../references/routing-fields.md#publish-dashboard-observations)
-now: report `queued` for each scheduled slice once the pick is recorded and
-before any reservation, then `dependency` if blocked, and keep the run and dates
-on resume. A new owner reports the state it takes over.
+now and report each scheduled slice as it says once the pick is recorded, before
+any reservation. A new owner reports the state it takes over.
 
 **A thread to notify** waits to hear the run finished, asked in the handoff,
-later or through the user. Record its title and id. It asks only for the
+later or through the user. Record its title and id. It gets only the
 [step 7](#7-finish-report-and-settle) report, is not a pick, authorizes nothing
 and changes no order.
 
-After a compaction or resume, rebuild the state from live evidence: `plans
-status`, pull requests and the thread list, never memory. Run the
-[guidance preflight](../../references/guidance-preflight.md) again before the next
-launch with the recorded release. Recover the answers, findings,
-threads, plan labels and slice groups from this session's messages and build
-record before looking for existing work. Once a pick is accepted, update the
-title.
+After a compaction or resume, rebuild the state from live evidence (`plans
+status`, pull requests, the thread list), never memory, run the
+[guidance preflight](../../references/guidance-preflight.md) again
+with the recorded release before the next launch, and recover answers, findings,
+threads, plan labels and slice groups from this session's messages and record
+before looking for existing work. Once a pick is accepted, update the title.
 
 **A merged plan needs no status pull request.** Write the
 [queue file](../../references/delivery-checkpoint.md#the-queue-file) for every
-newly scheduled slice that passed step 1's checks, later waves included. A slice
-the user put outside a limit goes back to `proposed`.
+newly scheduled slice that passed step 1, later waves included. A slice the user
+put outside a limit goes back to `proposed`.
 
 **The status pull request** records a pick of `proposed` slices, never an
 excluded or held one. On the coordinator's branch from the fresh default branch,
@@ -206,22 +195,22 @@ Change nothing else and run `plans check`. This is the first
 [merge exception](../../references/ci-completion.md#merge-exceptions): confirm
 the whole diff fits, then merge with the repository's command once every required
 check passes on its head, without asking. It never edits a slice already `in
-progress`: its owner records a changed policy, from the user's words, date and
-place, as [the merge policy](../../references/ci-completion.md#the-merge-policy)
-says. Skip it when nothing needs marking. Launch nothing until it has merged and
-the default branch is fetched again.
+progress`, whose owner records a changed policy
+([the merge policy](../../references/ci-completion.md#the-merge-policy)). Skip it
+when nothing needs marking. Launch nothing until it has merged and the default
+branch is fetched again.
 
 ## 3. Find existing work
 
 Before launching a slice, resolve recorded group membership to its shared owner
 and branch, even before a PR exists. Look for: threads with old or new slice
-titles (also known thread ids and branch or PR leads after a rename); open, closed
-or merged pull requests whose leading `Slice: <ref>` lines include it or whose
-branch is one of these; local or remote branches ending `<plan>-<id>` or holding
-the plan and id, with or without a prefix; and worktrees on them (`git worktree
-list`). Titles and branch names are leads, not identifiers: verify an owner from
-its thread record, the exact reference and linked work. Hold the slice while a
-possible owner is unresolved.
+titles (also known thread ids and branch or PR leads); open, closed or merged
+pull requests whose leading `Slice: <ref>` lines include it or whose branch is
+one of these; local or remote branches ending `<plan>-<id>` or holding the plan
+and id, with or without a prefix; and worktrees on them (`git worktree list`).
+Titles and branch names are leads: verify an owner from its thread record, the
+exact reference and linked work. Hold the slice while a possible owner is
+unresolved.
 
 Never start a duplicate. A branch has
 [one Git owner](../../references/ci-completion.md#one-git-owner):
@@ -242,9 +231,8 @@ lists, generated files and migrations. Where `AGENTS.md` allows shared slice
 pull requests, read [shared slice pull requests](references/shared-slices.md)
 before grouping.
 
-1. **Foundations first:** code or data others build on merges first. A slice
-   another picked slice depends on merges before it, and the dependent is not
-   launched until then.
+1. **Foundations first.** A slice another picked slice depends on merges before
+   it, and the dependent is not launched until then.
 2. **Then the smallest or least shared**, so each rebase stays small.
 3. **Hold back heavy overlap:** when two slices rewrite the same code rather
    than both add to it, start the later one, or that part, after the earlier
@@ -255,13 +243,12 @@ before grouping.
    fails on what that slice fixes.
 
 Show the order with reasons and tell each slice its place: what it waits for,
-what files it shares and what to reuse. The order governs merges and testing for
-its slices: an `on green` slice still waits behind an earlier one that needs the
-user's testing. Record its wait and bring it to the user when its turn comes. A
-slice that shares nothing waits for none. The user may change the order.
+what files it shares and what to reuse. The order governs merges and testing: an
+`on green` slice still waits behind an earlier one that needs the user's testing,
+so record its wait and bring it to the user when its turn comes. The user may
+change the order.
 [Rebase only when needed](../../references/ci-completion.md#rebase-only-when-needed):
-the slice's owner rebases, never the coordinator, only for a host-reported
-conflict or code it needs.
+the slice's owner rebases, never the coordinator.
 
 ## 5. Launch each slice
 
@@ -283,10 +270,9 @@ and list it under `inProgress` in the next record.
 
 ## 6. Monitor, check, and merge
 
-Follow [monitor, check, and merge](references/monitor-slices.md) once a slice
-runs. Publish waits for a registered project as
-[observations](../../references/routing-fields.md#publish-dashboard-observations)
-says.
+Once a slice runs, follow [monitor, check, and merge](references/monitor-slices.md),
+and for a registered project publish waits as
+[observations](../../references/routing-fields.md#publish-dashboard-observations).
 
 ### Recheck immediately before every merge
 

@@ -84,7 +84,7 @@ ROUTING_FIELDS: tuple[str, ...] = (
 )
 
 ROLES: dict[str, Role] = {
-    "build coordinator": Role(limit=180_434, reads=(
+    "build coordinator": Role(limit=149_290, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "skills/upshot-build/SKILL.md",
@@ -93,10 +93,10 @@ ROLES: dict[str, Role] = {
         "skills/upshot-build/references/slice-prompt.md",
         "skills/upshot-build/references/monitor-slices.md",
         "skills/upshot-build/references/finish-build.md",
-        "skills/upshot-build/references/review-during-a-build.md#how-much-review",
+        "skills/upshot-build/references/review-during-a-build.md#how-much-review^",
         "references/guidance-preflight.md#what-it-may-change..1-resolve-the-release-once",
         "references/guidance-preflight.md#2-compare-the-effective-installation^",
-        "references/plan-format.md#slice-states..merge",
+        "references/plan-format.md#slice-states..merge^",
         "references/ci-completion.md#delivery-authority",
         "references/ci-completion.md#observe-the-current-revision^",
         "references/ci-completion.md#which-run-counts",
@@ -105,7 +105,7 @@ ROLES: dict[str, Role] = {
         "references/ci-completion.md#the-ready-gate",
         "references/ci-completion.md#the-summary-of-a-merged-slice..merging-a-slice",
         "references/ci-completion.md#progress-without-repetition",
-        "references/threads.md#titles",
+        "references/threads.md#titles^",
         "references/threads.md#skills-in-a-handoff",
         "references/threads.md#settling",
         "references/model-routing.md^",
@@ -135,7 +135,7 @@ ROLES: dict[str, Role] = {
         "references/dashboard-inbox.md#quota-for-routing",
         "docs/work-dashboard.md#publish-slice-pull-requests",
     )),
-    "slice owner": Role(limit=87_346, reads=(
+    "slice owner": Role(limit=77_850, reads=(
         "skills/upshot-start/SKILL.md",
         "skills/upshot-deliver/SKILL.md",
         "references/ci-completion.md#delivery-authority",
@@ -149,7 +149,7 @@ ROLES: dict[str, Role] = {
         "docs/work-dashboard.md#publish-slice-pull-requests",
         "skills/upshot-verify/SKILL.md#evidence-by-claim",
     )),
-    "coordinator": Role(limit=124_681, reads=(
+    "coordinator": Role(limit=113_405, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "references/ci-completion.md",

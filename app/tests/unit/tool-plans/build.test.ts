@@ -463,3 +463,16 @@ void test("checks a thread title and the handed-over words like other context te
     assert.equal(refused.status, 2, JSON.stringify(context));
   }
 });
+
+void test("leaves a predecessor that has merged out of the prompt's merge order", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, line("Touches", "`src/a.ts`")) + slice(2, line("Touches", "`src/a.ts`"))) });
+  writeFileSync(join(repo.dir, "order.json"), repo.run("plan", "main", "--json").stdout);
+  assert.match(repo.run("prompt", "main/2", "--order", "order.json").stdout, /- main\/1 before main\/2 \(shared paths\)/);
+  writeFileSync(join(repo.dir, "docs/plans/main.md"),
+    plan(slice(1, line("Touches", "`src/a.ts`"), "merged in #3") + slice(2, line("Touches", "`src/a.ts`"))));
+  git(repo.dir, "add", "-A");
+  git(repo.dir, "commit", "-qm", "feat: deliver (#3)\n\nSlice: main/1");
+  const { stdout } = repo.run("prompt", "main/2", "--order", "order.json");
+  assert.match(stdout, /No incoming predecessors/);
+  assert.doesNotMatch(stdout, /main\/1 before main\/2/);
+});

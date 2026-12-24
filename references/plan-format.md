@@ -236,27 +236,28 @@ Finish pull request or the slice's own pull request writes it, as
 [the summary of a merged slice](ci-completion.md#the-summary-of-a-merged-slice)
 says. Read slice states from a freshly fetched default branch.
 
-The queries take `in progress` from a branch of `origin`, as last fetched,
-named `<plan>-<id>`, also behind a prefix. They show it with its last commit
-date. A branch grants nothing: a `proposed` slice stays `proposed`. They cannot
-see pull requests, so a skill also treats an open pull request for the slice as
-work in progress.
+The queries take `in progress` from a fetched `origin` branch `<plan>-<id>`,
+prefixed or not. A branch grants nothing: a `proposed` slice stays `proposed`.
+They cannot see pull requests, so a skill also treats an open pull request for the
+slice as work in progress.
 
 ### Merge
 
 `Merge` is the slice's merge policy:
 
-- `on green`: the pull request merges once its required checks pass on its
-  current head.
-- `after testing`: the pull request waits for the user's testing and explicit
-  approval.
+- `on green`: the pull request merges once its required checks pass on its current
+  head.
+- `after testing`: it waits for the user's testing and explicit approval.
 
-No other value passes `check`. Without a `Merge` item, merging waits for the
-user's testing. The field lets one plan mix policies, and it keeps the policy
-in the repository rather than in a conversation.
+No other value passes `check`, and without a `Merge` item merging waits for the
+user's testing. What the user says with the plan's approval or later
+[wins](ci-completion.md#the-merge-policy). A session writing a plan follows
+[what a plan proposes](#what-a-plan-proposes).
 
-A plan proposes the item for each slice it adds or changes, and merging the
-plan confirms it:
+#### What a plan proposes
+
+A plan proposes the item for each slice it adds or changes, and merging the plan
+confirms it:
 
 - `on green`, except in the two cases below.
 - `after testing` for the last slice members see in each area of the plan. An
@@ -265,9 +266,7 @@ plan confirms it:
 - `after testing` for every slice with a [`Risk`](#risk-and-touches). An absent
   `Risk` means unknown, so the planner judges the slice and says so.
 
-What the user says with the approval or later
-[wins](ci-completion.md#the-merge-policy). An item in an older plan keeps its
-meaning.
+An item in an older plan keeps its meaning.
 
 ### Depends on
 

@@ -5,100 +5,91 @@ The fields the routing helpers and the dashboard take. How and when to route is
 
 ## Candidate evidence
 
-| Evidence | What to record |
-| --- | --- |
-| Route | The provider file's `host`, the harness and dispatch path, the provider instance, the exact model id or accepted alias, and the subscription or account route when reported, otherwise unknown. |
-| Discovery | The live source, its scope, and whether it was complete, filtered or truncated. Only a complete result covering the route shows a model is absent. |
-| Capabilities | Child and cross-provider dispatch, tools, permissions, isolation, effort, history modes, continuation and restrictions. |
-| Profile | The [curated profile](#curated-profiles) that `attachProfile` adds. It ranks routes and never establishes a capability. A capability comes from the live schema, configuration or observed behavior on that route. |
-| Attempt | Listed, pending, started (with child handle and actual model when reported) or rejected (with the specific reason). |
+Record for each route: the provider file's `host`, harness, dispatch path,
+provider instance, exact model id or alias, and account route (else unknown); the
+discovery source and whether it was complete, filtered or truncated (only a
+complete result shows a model is absent); capabilities, each from the live schema,
+configuration or observed behavior on that route, never from a
+[curated profile](#curated-profiles); and the attempt (listed, pending, started
+with child handle and actual model, or rejected with the reason).
 
 ## Selector inputs
 
-`selectAssignment(input)` in `tools/routing/selector.mjs` takes one record
-built from each provider's live evidence. A recommendation is not a dispatch.
+`selectAssignment(input)` in `tools/routing/selector.mjs` takes one record built
+from each provider's live evidence. A recommendation is not a dispatch.
 
-- **Task**: `authorized`, `role`, `taskClass`, `difficulty`,
-  `requiredCapabilities` (array), optional `bounded` and `foreground`,
-  `active: { routeId, childHandle }` once its red/green cycle has started,
-  `independentOf` (excluded model providers), and
+- **Task**: `authorized`, `role`, `taskClass`, `difficulty` (classified as for the
+  [learning store](#learning-store)), `requiredCapabilities` (array), optional
+  `bounded`, `foreground`, `independentOf` (excluded model providers),
+  `active: { routeId, childHandle }` once its red/green cycle has started, and
   `creditApproval: { routeId }` only on the task the member approved
-  ([credits](model-routing.md#ask-before-spending-credits)). Use the
-  classification the [learning store](#learning-store) uses.
+  ([credits](model-routing.md#ask-before-spending-credits)).
 - **Candidates**: a unique opaque `routeId`, `host`, the harness,
-  `providerInstance`, `modelId`, optional `subscriptionId`, `modelRevision`
-  when known, `modelProvider` (the model's verified provider, for
-  independence), separate ids for different dispatch paths and subscriptions.
-  Keep the dispatch handle and discovery source with the caller's record, and
-  an evidenced `handoffMs` estimate.
-- **Discovery** on a candidate: `listed`, `enabled`, `dispatchSupported`, each
-  true only on live evidence for that route; `attempt` `pending`, `started` or
-  `rejected` only at the observed scope. A `capabilities` map holds each
-  requirement confirmed, such as `edit`, `read-only`, `isolation:worktree` or
-  `effort:medium`; missing means unreliable. A `profile: { quality, default }`
-  comes from [curated profiles](#curated-profiles). A task must be `bounded` to
-  use an unprofiled route.
+  `providerInstance`, `modelId`, optional `subscriptionId`, `modelRevision` when
+  known, `modelProvider` (verified, for independence), and an evidenced
+  `handoffMs` estimate. Different dispatch paths and subscriptions get separate
+  ids. The caller keeps the dispatch handle and discovery source.
+- **Discovery** on a candidate: `listed`, `enabled`, `dispatchSupported`, each true
+  only on live evidence for that route, and `attempt` `pending`, `started` or
+  `rejected` at the observed scope. A `capabilities` map holds each confirmed
+  requirement, such as `edit`, `read-only`, `isolation:worktree` or
+  `effort:medium`; missing means unreliable. `profile: { quality, default }` comes
+  from [curated profiles](#curated-profiles), and only a `bounded` task uses an
+  unprofiled route.
 - **Cost**: `{ kind: 'included' }` for a verified included route, or
-  `{ kind: 'metered', upper?, currency? }`, with `includedExhausted: true` when
-  an included window is used up and credits would pay. `limits.allowMetered`
-  must be true for metered routes, and `limits.maxCost: { amount, currency }`
-  needs a verified matching upper estimate. An unknown billing class holds the
-  assignment if no other route is eligible.
+  `{ kind: 'metered', upper?, currency? }`, with `includedExhausted: true` when an
+  included window is used up and credits would pay. Metered routes need
+  `limits.allowMetered`, and `limits.maxCost: { amount, currency }` needs a
+  verified matching upper estimate. An unknown billing class holds the assignment
+  if no other route is eligible.
 - **Capacity**: the [capacity records](#capacity-records) with `now` and active
   reservations; candidates give `poolIds` and `estimates` for every applicable
-  window, and `capacity.concurrentJobs` for other overlapping work.
+  window, and `capacity.concurrentJobs` other overlapping work.
   `limits.requireCapacity: true` also excludes unknown or uncertain fit. A
   reservation with an amount needs verified fit for a route with a demand
-  estimate. Include all approved hard limits, leave an unknown balance,
-  estimate or price unknown, and report it without assuming a refill.
+  estimate. Include all approved hard limits, leave an unknown balance, estimate
+  or price unknown and report it, and assume no refill.
 - **Preferences**: `{ task?, project?, personal? }`, each with optional `pin`,
-  `allow` (list), `prefer` (ordered list), `strategy` and `override` (the same
-  fields plus `expiresAt`). Filters match route fields exactly. Pins and
-  allowlists are hard and all apply together; `prefer` is soft, task first, then
-  project, then personal. Supply session instructions in the task scope and the
-  stored ones from [loading preferences](#loading-preferences). Strategies are
-  `balanced` (default), `quality`, `conserve`, `utilize` and `manual` (holds
-  unless a pin leaves exactly one eligible route).
-- **Learning**: compares exact revisions of eligible candidates on task class,
-  role and difficulty, when the member opted in. `learningHome` is an optional
+  `allow`, `prefer` (ordered), `strategy` and `override` (the same plus
+  `expiresAt`). Filters match route fields exactly. Pins and allowlists are hard
+  and all apply; `prefer` is soft, task, then project, then personal. Session
+  instructions go in the task scope, stored ones come from
+  [loading preferences](#loading-preferences). Strategies are `balanced`
+  (default), `quality`, `conserve`, `utilize` and `manual` (holds unless a pin
+  leaves one eligible route).
+- **Learning**: applies when the member opted in. `learningHome` is an optional
   trusted absolute home for isolated execution.
 
 ## Decisions
 
-A result has `status` (`assigned`, `continued`, `held` or `deferred`),
-`routeId`, `childHandle`, `decisive.code`, `alternatives` (each route's
-exclusion or ranking reason with its capacity and demand evidence),
-`eligibleRouteIds` in order, and `history` when compared. An existing child
-keeps ownership, and the result holds when its route or continuation cannot be
-verified. A missing pinned route is unresolved: check the catalog's scope before
-saying the model is unavailable.
-
-Nothing is scheduled by default: see [deferring until a reset](#deferring-until-a-reset).
+A result's `status` is `assigned`, `continued`, `held` or `deferred`, with
+`routeId`, `childHandle`, `decisive.code`, `alternatives` and
+`eligibleRouteIds`. An existing child keeps ownership. A missing pinned route is
+unresolved: check the catalog's scope before saying the model is unavailable.
+Nothing is scheduled by default: see
+[deferring until a reset](#deferring-until-a-reset).
 
 ## Capacity records
 
-`tools/routing/capacity.mjs` calculates in memory from records the caller
-supplies, with opaque pool and reservation ids, times in UTC epoch
-milliseconds, `now` and a positive `maxAgeMs`.
+`tools/routing/capacity.mjs` calculates in memory from the caller's records, with
+opaque pool and reservation ids, times in UTC epoch milliseconds, `now` and a
+positive `maxAgeMs`.
 
-- `pools`: `{ id, windows, parentPoolId?, sharedPoolId? }`. Windows are
-  distinct limits (`short`, `weekly`, `model`); `sharedPoolId` aliases a pool,
-  and each parent is an extra limit. A pool missing or with no window is
-  unknown.
+- `pools`: `{ id, windows, parentPoolId?, sharedPoolId? }`. Windows are distinct
+  limits (`short`, `weekly`, `model`); `sharedPoolId` aliases a pool, and each
+  parent is an extra limit. A pool missing or with no window is unknown.
 - `observations`: `{ poolId, window, source, observedAt, resetAt?, expiresAt?,
-  remaining?, unit? }`, with `source` `telemetry`, `estimate`, `user` (a dated
+  remaining?, unit? }`, `source` being `telemetry`, `estimate`, `user` (a dated
   report) or `rejection` (an explicit exhaustion report). A reset expires old
   evidence, so send a new observation afterwards.
-- `reservations`: `{ id, poolId, window, amount, unit, expiresAt }`, each
-  active overlapping one once.
-- `usage`: optional `{ poolId, window, unit, amount, startedAt, endedAt,
-  source }`. No burn rate is inferred without it.
+- `reservations`: `{ id, poolId, window, amount, unit, expiresAt }`, each active
+  overlapping one once.
+- `usage`: optional `{ poolId, window, unit, amount, startedAt, endedAt, source }`.
+  No burn rate is inferred without it.
 
-Amounts are finite nonnegative numbers, and `null` means unknown.
-`estimateBuild` takes the same plus `jobs`, each with `poolIds` and optional
-`estimates` `{ poolId, window, min, max, unit }`, and reports each window's and
-the build's fit: `shortfall`, `unknown`, `uncertain` or `fits`. Deferring
-runnable work stays the caller's decision within the user's limits.
+Amounts are finite nonnegative numbers, and `null` means unknown. A route's
+`estimates` are `{ poolId, window, min, max, unit }`. Deferring runnable work
+stays the caller's decision within the user's limits.
 
 ## Stored preferences
 
@@ -219,25 +210,25 @@ the provider file.
 `routeAssignments` takes `{ requests, candidates, capacity, assignments,
 maxConcurrent, expiresAt, mode, learningHome? }`:
 
-- `requests`: `{ id, attemptId, task, preferences?, limits?, candidates? }`,
-  with a stable task id and a unique attempt id. `task.authorized: true` only
-  for authorized work, and the exact required capabilities, including checkout
-  isolation or thread continuation. A request may narrow the candidates to
-  routes that fit its launch form. Pass together only tasks whose prerequisites
-  can run together; later waves use the dependency and overlap rules.
-- `assignments`: earlier records in attempt order. `maxConcurrent`: the
-  confirmed slot budget, counting active and pending assignments. `expiresAt`:
-  epoch milliseconds, from the expected overlap and evidence horizon.
-  Include external reservations and jobs once, apart from these records.
-- A decision has `id`, `status`, `routeId`, `reason` and the selector
-  `decision`, plus `concurrency` and `impact` by pool and window. An unmeasured
-  window carries unknown demand.
+- `requests`: `{ id, attemptId, task, preferences?, limits?, candidates? }`, with a
+  stable task id and unique attempt id. `task.authorized: true` only for
+  authorized work, with the exact required capabilities, such as checkout
+  isolation or thread continuation. A request may narrow the candidates to routes
+  that fit its launch form. Pass together only tasks whose prerequisites can run
+  together; later waves use the dependency and overlap rules.
+- `assignments`: earlier records in attempt order. `maxConcurrent`: the confirmed
+  slot budget, counting active and pending assignments. `expiresAt`: epoch
+  milliseconds, from the expected overlap and evidence horizon. Include external
+  reservations and jobs once, apart from these records.
+- A decision has `id`, `status`, `routeId`, `reason` and the selector `decision`,
+  plus `concurrency` and `impact` by pool and window; an unmeasured window carries
+  unknown demand.
 
 A ledger record holds the task and attempt ids, route, model provider and id,
-state, `childHandle`, `actualModelId`, expiry, `poolIds` and `reservations`
-(the upper estimate per window, or `amount: null` when unverified). Reconcile
-it with `reconcileAssignment(record, { attemptId, state, childHandle?,
-actualModelId?, confirmed?, failure?, substantiveOutput? })`.
+state, `childHandle`, `actualModelId`, expiry, `poolIds` and `reservations` (the
+upper estimate per window, or `amount: null` when unverified). Reconcile it with
+`reconcileAssignment(record, { attemptId, state, childHandle?, actualModelId?,
+confirmed?, failure?, substantiveOutput? })`.
 
 ## Review requests
 
@@ -268,28 +259,26 @@ Keep these records private and report the host's actual model.
 ## Learning store
 
 `openLearningStore` in `tools/routing/learning.mjs` keeps outcomes on this
-machine only, when the setting is `on`; [PRIVACY.md](../PRIVACY.md) says what
-it holds. From the plugin root:
+machine only, when the setting is `on`; [PRIVACY.md](../PRIVACY.md) says what it
+holds. From the plugin root:
 `node tools/upshot.mjs learning inspect | on | off | reset | forget <project-id>`.
-`off` keeps saved outcomes and stops using them. `reset` deletes all, `forget`
-one project's. A member can correct a saved outcome with the store's `correct`.
+`off` keeps saved outcomes and stops using them; `reset` deletes all, `forget`
+one project's; the store's `correct` fixes one.
 
-`modelRevision({ modelProvider, modelId })` gives
-`<provider>:<model ID>` from the verified provider and the dispatched catalog
-id, or `null` (leave it absent). The host's reported model is `actualModelId`;
-it matches when equal or differing only by a trailing effort suffix.
+`modelRevision({ modelProvider, modelId })` gives `<provider>:<model ID>` from
+the verified provider and dispatched catalog id, or `null` (leave it absent). The
+host's reported model is `actualModelId`; it matches when equal or differing only
+by a trailing effort suffix.
 
-Record once per task, when it settles: **accepted** or **rejected** after
-review, or **cancelled**. A retried failure is not an outcome. Call
+Record once per task, when it settles **accepted** or **rejected** after review,
+or **cancelled**; a retried failure is not an outcome. Call
 `settle({ projectId, taskId, role, taskClass, difficulty, result, rework,
-elapsedMs, usage, assignments })` with the whole ledger. `projectId` and
-`taskId` are opaque, never a path or title; `rework` counts review rounds sent
-back; `elapsedMs` and `usage` are optional measured values. It returns
-`recorded`, `duplicate`, `disabled` or `skipped` with a reason
-(`no-attempt`, `model-revision-unknown`, `executed-model-unknown`,
-`executed-model-differs`). It throws while an attempt is still reserved,
-pending or started. A failure never changes the task's result or
-delivery; report a skip in the run record, not to the member.
+elapsedMs, usage, assignments })` with the whole ledger. `projectId` and `taskId`
+are opaque, never a path or title; `rework` counts review rounds sent back;
+`elapsedMs` and `usage` are optional measured values. It returns a status, with a
+reason when skipped, and throws while an attempt is unsettled. A failure never
+changes the task's result or delivery; report a skip in the run record, not to the
+member.
 
 ## Publish dashboard observations
 

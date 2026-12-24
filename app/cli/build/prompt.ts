@@ -125,14 +125,6 @@ export function renderPrompt(
     gaps.push(label);
     return `[Fill in ${label}]`;
   };
-  if (context.handedMerge !== undefined) {
-    // A predecessor that merged since the order was saved no longer holds the merge.
-    const ahead = order.mergeOrder.find(({ before, after }) =>
-      selected.has(after) && !selected.has(before) && byRef.get(before)?.evidence.state !== "merged");
-    if (ahead !== undefined) {
-      throw new Error(`${ahead.before} is ahead of ${ahead.after} in the merge order (${ahead.reason}), so that merge cannot be handed over.`);
-    }
-  }
   const branch = first.ref.replace("/", "-");
   const assignment = context.pullRequest !== undefined ? `Resume branch ${branch} and pull request ${context.pullRequest}.`
     : context.branchOnly ? `Resume branch ${branch}.`
@@ -193,7 +185,14 @@ export function renderPrompt(
     );
   }
   const others = order.slices.filter(({ disposition, ref }) => disposition !== "excluded" && !selected.has(ref)).map(({ ref }) => ref);
-  const orderLines = order.mergeOrder.filter(({ before, after }) => selected.has(after) && !selected.has(before))
+  // A predecessor that merged since the order was saved no longer comes before anything.
+  const unmerged = order.mergeOrder.filter(({ before }) => byRef.get(before)?.evidence.state !== "merged");
+  const incoming = unmerged.filter(({ before, after }) => selected.has(after) && !selected.has(before));
+  const ahead = incoming[0];
+  if (context.handedMerge !== undefined && ahead !== undefined) {
+    throw new Error(`${ahead.before} is ahead of ${ahead.after} in the merge order (${ahead.reason}), so that merge cannot be handed over.`);
+  }
+  const orderLines = incoming
     .map(({ before, after, reason }) => `- ${before} before ${after} (${reason}).`);
   const overlaps = order.overlaps.filter(({ first, second }) => selected.has(first) !== selected.has(second)).flatMap((pair) => {
     if (pair.status === "unknown") return [`- ${pair.first} and ${pair.second}: overlap unknown.`];

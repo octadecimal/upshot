@@ -125,18 +125,16 @@ path where required and verify the child's checkout before it edits.
 | Field | `delegate_task` translation |
 | --- | --- |
 | `task` | `title` |
-| `role` and `tier` | Select `target.providerInstanceId` and `target.model` from the live catalog. Set the matching supported `role` when applicable, such as `implementation` or `review`. |
-| `effort` | The selected model's reported option key and value in `target.options`. |
-| `history` and `message` | `task` carries the self-contained brief and only the allowed context. A delegate starts with that brief. |
-| `write_scope` | State the scope in `task`. Check the live runtime and permission options if the scope must be enforced. |
-| Checkout isolation | Use `isolation: "worktree"` for a separate checkout and confirm that its base contains the work the child needs. |
+| `role`, `tier` | `target.providerInstanceId` and `target.model` from the live catalog, and the matching supported `role`, such as `implementation` or `review` |
+| `effort` | The model's reported option key and value in `target.options` |
+| `history`, `message` | `task` carries the self-contained brief and only allowed context |
+| `write_scope` | In `task`; check runtime and permission options if it must be enforced |
+| Checkout isolation | `isolation: "worktree"`; confirm its base contains the work the child needs |
 
-Translate fields using the current schema. Retain the task id and any
-child thread id reported by the host, and verify the returned status.
-Follow the host's continuation instructions for that task. Use
-`t3_thread_send` only for an addressable child that the host permits you
-to continue that way. If no same-child continuation is supported, report
-the limitation.
+Retain the task and child thread ids and verify the returned status. Follow the
+host's continuation instructions; use `t3_thread_send` only for a child the host
+permits you to continue that way, and report when same-child continuation is
+unsupported.
 
 ## Thread tools
 

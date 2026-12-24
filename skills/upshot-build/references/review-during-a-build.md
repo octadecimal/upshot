@@ -18,7 +18,8 @@ A slice has a risk when its
 the coordinator sees one the plan does not name. An absent `Risk` means
 unknown: judge the slice from its text and the files it changes, and record
 the level with its reason. The coordinator can raise a level at any time, on
-what it or the slice's owner reports, and never lowers one.
+what it or the slice's owner reports, and never lowers one. When a picked slice
+has a risk, or one is found, follow [a slice with a risk](#a-slice-with-a-risk).
 
 ### A slice with a risk
 

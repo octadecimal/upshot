@@ -70,7 +70,7 @@ class ReadingBudgetTests(unittest.TestCase):
             path = os.path.relpath(folder / target, PLUGIN_ROOT).replace(os.sep, "/")
             for name in re.split("; | through ", names) if target.startswith("..") else []:
                 if name in ("the opening", "all of it"):
-                    named.add((path, "", False))
+                    named.add((path, "", name == "the opening"))
                     continue
                 title = re.sub(opening, "", name)
                 named.add((path, reading_budgets.anchor_of(title), title != name))
@@ -85,7 +85,7 @@ class ReadingBudgetTests(unittest.TestCase):
                     path, _, anchors = entry.removesuffix("^").partition("#")
                     *first, last = anchors.split("..")
                     counted.update((path, anchor, False) for anchor in first)
-                    counted.add((path, last, bool(last) and entry.endswith("^")))
+                    counted.add((path, last, entry.endswith("^")))
         self.assertEqual(sorted(named), sorted(counted))
 
     def test_each_limited_file_is_within_its_limit(self) -> None:
