@@ -89,8 +89,8 @@ only after verifying that the fresh offer covers those findings too.
 Resume the same reviewer, in its own thread on T3 Code. Use a new independent
 reviewer within the approved scope only if the original reviewer cannot be
 resumed. Resolve findings before marking ready. When every review its level
-needs has cleared the current draft, mark it ready once and report the cleared SHA and
-review evidence, while the full ready CI runs.
+needs has cleared the current draft, mark it ready once and report the
+cleared SHA and review evidence, while the full ready CI runs.
 
 On a repository that opts out of drafts, review the finished candidate diff
 and its full SHA before opening the PR. Verify that the bookkeeping push
@@ -111,7 +111,8 @@ verifies the draft and routes the approved review on that head once, using
 the same rubric and deadline. It sends the disposition, including any real
 fixes, to the same owner. Resume it where supported, or assign one replacement
 to the same branch and PR after confirming that the previous owner has ended.
-Even a clean or unavailable review gets a disposition so the draft can move.
+Even a clean or unavailable review gets a disposition, so the owner knows
+whether the draft can move.
 Any fixes and recheck run on the draft. This fallback also works in a
 sequential slice, where the coordinator already owns the branch.
 

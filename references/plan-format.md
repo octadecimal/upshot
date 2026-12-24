@@ -345,10 +345,10 @@ whatever it lists; broken plans exit 1. `--json` gives `slices`, each with its
 `reason` (`unchanged` or `no summary`), and `unchecked`.
 
 Where the index declares [areas](#areas), `plans check` also prints `warning:`
-lines, which never change its exit code. It warns when a declared [area](#areas) has more than two plans with open
-slices (`proposed`, `authorized` or `in progress`), and when every slice of a
-plan is merged, not kept or superseded and the plan is neither `complete` nor
-`superseded`. Close or supersede the slices nobody will build, or set the
+lines, which never change its exit code. It warns when an area has more than
+two plans with open slices (`proposed`, `authorized` or `in progress`), and
+when every slice of a plan is merged, not kept or superseded and the plan is
+neither `complete` nor `superseded`. Close or supersede the slices nobody will build, or set the
 plan's state, in a reviewed pull request.
 
 ### Declared fields
