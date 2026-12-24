@@ -695,20 +695,21 @@ decisions.
 
 ### Slice 21: Record what a replacement must keep
 
-- **Status:** in progress
+- **Status:** merged in #404
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Added planning and review guidance for replacements of things members use.
+A scenario walkthrough covers later discoveries, incomplete drafts, and additive work.
 
-**Outcome** A plan that replaces something members use proves that nothing was lost.
+Rules:
 
-Such a plan starts with a slice that records current behavior: journeys and captures for a
-screen, output for a command. The slice that switches over depends on it, and lists each
-difference as kept, changed on purpose, or dropped by the owner. The plan-review rubric
-checks this.
-
-**Verify** A planning trial for replacing a screen writes both slices, and a review of a
-plan without them reports it. A trial that adds a new screen needs neither.
+- List known behavior and owner decisions in the draft. Start with a slice that records
+  current behavior and make the switch-over depend on its finished record.
+- Classify each recorded behavior as kept, changed on purpose, or dropped by the owner,
+  including behaviors discovered after drafting. Get the owner's decision before dropping
+  any behavior and verify the outcomes against the record.
+- Plan review checks the baseline, dependency, and switch-over duties for replacements of
+  things members use.
 
 ### Slice 22: `Risk`, `Touches` and slice size
 
