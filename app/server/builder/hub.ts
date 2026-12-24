@@ -1,7 +1,8 @@
 import { type HubSection, hubPlanSchema, hubSectionSchema } from "../../shared/hub.ts";
 import { sliceSchema } from "../../shared/project.ts";
 import { buildSliceSnapshot, loadVerifiedHubPlans, readPlanFirstSeen, readPlanHistory, type SnapshotMemory } from "../library/index.ts";
-import { sliceFields } from "../plan-tools/index.ts";
+import { parsePlans, sliceFields } from "../plan-tools/index.ts";
+import { resolveReplacements } from "./hub-replacements.ts";
 
 export interface HubBuildInput {
   id: string;
@@ -40,6 +41,8 @@ export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): Hub
     const history = readPlanHistory(root, source.commitOid, { fields: declaredFields });
     const snapshot = buildSliceSnapshot(source.loaded, { project: name, history });
 
+    const replacements = resolveReplacements(parsePlans(source.loaded.plans, { fields: declaredFields }));
+
     return hubSectionSchema.parse({
       id,
       name,
@@ -47,6 +50,7 @@ export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): Hub
       branch: source.branch,
       commit: source.commitOid,
       noPlans: false,
+      ...(replacements.length === 0 ? {} : { replacements }),
       history: firstSeen.status,
       plans: snapshot.plans.map((plan) => hubPlanSchema.parse({
         name: plan.name,

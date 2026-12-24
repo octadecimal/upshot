@@ -6,6 +6,7 @@ import type { Slice } from "../../shared/project.ts";
 import { linkTo, useParameters } from "../frame/index.ts";
 import { dependencyGraph, gitHubLink } from "../plans/index.tsx";
 import { Notice } from "../ui/index.ts";
+import { ReplacementDetails, SliceReplacement } from "./replacement.tsx";
 import { dependencyWords, planWaves, waitsElsewhere } from "./waves.ts";
 
 /** Marks the history entry that opened a plan, so that closing it goes back instead of adding an entry. */
@@ -67,6 +68,7 @@ export function PlanWaves({ hub, plan }: { hub: AvailableHub; plan: HubPlan }) {
           {graph.cycles.map((cycle) => cycle.length === 1 ? `${cycle.join("")} waits on itself` : `${cycle.join(", ")} wait on each other`).join("; ")}.
         </Notice>
       )}
+      <ReplacementDetails hub={hub} plan={plan} />
       {waves.length === 0 ? (
         <p className="text-compact text-sub">{unreadable === 0 ? "This plan has no slices." : "No slice of this plan could be read."}</p>
       ) : (
@@ -78,7 +80,7 @@ export function PlanWaves({ hub, plan }: { hub: AvailableHub; plan: HubPlan }) {
               <div key={label} className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3">
                 <h4 className="label pt-1.5 text-sub">{label}</h4>
                 <ul aria-label={label} className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
-                  {wave.map((slice) => <SliceCell key={slice.ref} hub={hub.id} own={own} slice={slice} targets={targets} />)}
+                  {wave.map((slice) => <SliceCell key={slice.ref} section={hub} own={own} slice={slice} targets={targets} />)}
                 </ul>
               </div>
             );
@@ -95,13 +97,14 @@ export function PlanWaves({ hub, plan }: { hub: AvailableHub; plan: HubPlan }) {
 }
 
 interface SliceCellProps {
-  hub: string;
+  section: AvailableHub;
   slice: Slice;
   own: ReadonlySet<string>;
   targets: ReadonlyMap<string, Slice>;
 }
 
-function SliceCell({ hub, slice, own, targets }: SliceCellProps) {
+function SliceCell({ section, slice, own, targets }: SliceCellProps) {
+  const hub = section.id;
   const waits = waitsElsewhere(slice, own);
   const linkOf = (one: Slice) => linkTo("/plan", { project: hub, plan: one.plan, slice: one.ref });
   return (
@@ -111,6 +114,7 @@ function SliceCell({ hub, slice, own, targets }: SliceCellProps) {
         <span className="line-clamp-2"><b className="mr-0.5 font-mono font-medium text-sky">{slice.id}</b>{" "}{slice.title}</span>
       </Link>
       <span className="text-2xs text-sub">{slice.state}</span>
+      <SliceReplacement hub={section} slice={slice} />
       <span className="flex flex-wrap gap-x-1.5 font-mono text-2xs text-sub">
         {slice.prs.length === 0 ? <span className="font-sans">No pull request named</span> : slice.prs.map(({ number, url }, index) => {
           const address = gitHubLink(url);

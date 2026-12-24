@@ -14,6 +14,7 @@ import { computeHubDependencyReach, type PlanDependencyReach } from "./dependenc
 import { countHubPlanSlices, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, unavailableHubMessage } from "./model.ts";
 import { PlanReach } from "./plan-reach.tsx";
 import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
+import { ReplacementMarks } from "./replacement.tsx";
 import { stillOpenPlans } from "./still-open-model.ts";
 import { StillOpenChoice } from "./still-open.tsx";
 
@@ -312,6 +313,8 @@ function PlanRow({ hub, plan, counts, reach, selected, anotherIsOpen, worktrees 
             <span>No slices</span>
           )}
         </span>
+
+        <ReplacementMarks hub={hub} plan={plan} />
 
         {reach === undefined ? null : <PlanReach projectId={projectId} reach={reach} />}
 

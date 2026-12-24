@@ -12,7 +12,8 @@ interface ExtraField { pattern?: RegExp }
 export interface PlanOptions { fields?: Record<string, ExtraField> }
 type SliceState = "proposed" | "authorized" | "in progress" | "merged" | "not kept" | "superseded";
 type MergePolicy = "on green" | "after testing";
-interface StateInfo { state: SliceState; authorizedOn: string | null; prs: number[] }
+/** `replacedBy` is the text after `superseded by`, only on a superseded slice. */
+interface StateInfo { state: SliceState; authorizedOn: string | null; prs: number[]; replacedBy?: string }
 interface SliceFields { dependsOn: string[]; gates: string | null; fields: Record<string, string[]>; merge: MergePolicy | null }
 type SliceStatus = ({ ok: true } & StateInfo & SliceFields) | { ok: false; reason: string };
 interface SlicePosition { id: string; line: number; dependsOn: string[] }
@@ -113,7 +114,7 @@ function sliceId(heading: string) {
   return id !== undefined && SLICE_ID.test(id) ? id : undefined;
 }
 
-function splitList(value: string) {
+export function splitList(value: string) {
   const links: string[] = [];
   const masked = value.replace(LINK, (link) => {
     links.push(link);
@@ -155,8 +156,9 @@ function parseSliceStatus(block: string[], options?: PlanOptions): SliceStatus {
   if (STATE.test(status.value)) {
     info = stateOf(status.value);
   } else if (status.value.startsWith("superseded by ")) {
-    if (status.value.slice("superseded by ".length).trim() === "") return { ok: false, reason: "superseded by names nothing" };
-    info = { state: "superseded", authorizedOn: null, prs: [] };
+    const replacedBy = status.value.slice("superseded by ".length).trim();
+    if (replacedBy === "") return { ok: false, reason: "superseded by names nothing" };
+    info = { state: "superseded", authorizedOn: null, prs: [], replacedBy };
   } else if (status.value.startsWith("merged")) {
     return { ok: false, reason: "a merged slice must name its PR, as merged in #N, with no trailing period" };
   } else {
@@ -351,6 +353,7 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
         gates: parsed.gates,
         fields: parsed.fields,
         merge: parsed.merge,
+        ...parsed.replacedBy ? { replacedBy: parsed.replacedBy } : {},
       });
     } else {
       slices.push({ id, line: start + 1, dependsOn: [] });

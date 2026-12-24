@@ -283,39 +283,18 @@ Rules:
 
 ### Slice 5: Show what was replaced or dropped
 
-- **Status:** in progress
+- **Status:** merged in #410
 - **Depends on:** Slice 2
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
+Added replacement statements to the Hub: the parser keeps the text after `superseded by`, the server resolves it from the Hub's commit (`app/server/builder/hub-replacements.ts`, the optional `replacements` list in `app/shared/hub.ts`), and the page marks plan rows, open plans and superseded slices (`app/client/hub/replacement-model.ts`, `replacement.tsx`).
 
-**Outcome** A person sees which plans were explicitly replaced or never built, and where the
-work went (Decisions 8 and 10).
+Rules:
 
-It needs the row of Slice 2. The slice covers:
-
-- The target of a slice's `superseded by`, which the parser drops today. The plan format
-  allows a slice or a whole plan here, while `Depends on` resolves only slices. So a link with
-  an anchor, or a reference such as `search/2`, must match a slice, and a link to a plan file
-  without an anchor means that plan. A wrong anchor is not read as the whole plan.
-- "Replacement unclear", with the text as written, for a target that is missing, plain text,
-  outside the project's plans or part of a loop.
-- For a plan: "Replaced" when its state is `superseded`, with the plans that its slices name.
-  "Nothing built" when the plan has at least one slice, every slice was read, and each is
-  `not kept` or `superseded`. "2 of 7 slices replaced" when only some are. The first two can
-  apply together. Otherwise the details say "No replacement recorded".
-- "No slices" for a plan that has none, and "Some slices could not be read" where that is so.
-  Neither counts as evidence that nothing was built.
-- No reading of prose. A `superseded` plan whose slices name nothing links to its own text,
-  until Slice 7 gives it a line.
-- Replaced plans stay in place and are quieter, not hidden.
-
-**Verify** Tests cover every row of the table under [Outdated plans](#outdated-plans) that
-exists today; a target that is a slice, a whole plan, a wrong anchor, a missing file, another
-site or plain text; a chain; and a loop through both slices and plans. They cover a plan with
-no slices, with one malformed slice among dropped ones, and with only malformed slices. An old
-plan without evidence never reads as current or outdated. In this repository,
-`timeline-redesign` shows `dashboard-4` as its replacement.
+- A target resolves from a link with an anchor that names a slice, a link to a plan file without an anchor (the whole plan), `<plan>/<id>`, or `Slice <id>` of the same plan; several targets must all resolve, or none is used.
+- A missing, ambiguous, outside or plain-text target, or one that is part of a loop, shows **Replacement unclear** with the text as written. In the loop check a plan leads on, to the targets and their plans, only when it is `superseded` or nothing was built from it, and a target in another plan that loops is unclear too.
+- **Replaced** follows the plan's `superseded` state, **Nothing built** needs at least one slice, all read and each `not kept` or `superseded`, and **N of M slices replaced** counts only replacements that resolve.
+- **No replacement recorded** appears in the open plan when no mark applies; nothing is read from prose, and `unreadable` or missing slices are never evidence.
 
 ### Slice 6: Show what relies on a plan
 

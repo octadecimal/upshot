@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { planSchema, sliceSchema, taskSchema } from "./project.ts";
-import { countSchema, hashSchema, timeSchema } from "./values.ts";
+import { countSchema, hashSchema, planNameSchema, sliceRefSchema, timeSchema } from "./values.ts";
 
 /** One default-branch plan in the Hub section, with its first appearance and unreadable slice count. */
 export const hubPlanSchema = z.object({
@@ -50,6 +50,13 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
     slices: z.array(sliceSchema),
     problems: z.array(z.string()),
     activity: hubActivitySchema.optional(),
+    // Each superseded slice, with its text as written and what that names. No target means unclear.
+    // The schemas are inline to keep the built server library small.
+    replacements: z.array(z.object({
+      slice: sliceRefSchema,
+      text: z.string(),
+      targets: z.array(z.object({ plan: planNameSchema, slice: sliceRefSchema.nullable() })),
+    })).optional(),
   }),
   z.object({
     ...identity,
@@ -59,3 +66,5 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
 ]);
 export type HubSection = z.infer<typeof hubSectionSchema>;
 export type AvailableHub = Extract<HubSection, { status: "available" }>;
+export type HubReplacement = NonNullable<AvailableHub["replacements"]>[number];
+export type HubReplacementTarget = HubReplacement["targets"][number];

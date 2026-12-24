@@ -119,7 +119,7 @@ const WORKTREE_ONLY_PLAN: DemoPlan = {
 function extraSlice(plan: string, id: string, title: string, state: Slice["state"]): Slice {
   return {
     id,
-    ref: `${plan}/${id}`,
+    ref: `${plan.replace(/\.md$/, "")}/${id}`,
     title,
     state,
     authorizedOn: null,
@@ -212,6 +212,7 @@ export function harborDemo(reader: DemoReader, now = HUB_NOW): {
     }),
     extraSlice("legacy-sync.md", "4", "Old delta protocol", "superseded"),
     extraSlice("legacy-sync.md", "5", "Legacy socket fallback", "not kept"),
+    extraSlice("legacy-sync.md", "6", "Offline merge rules", "superseded"),
     extraSlice("early-notes.md", "1", "Initial sketch", "merged"),
     extraSlice("early-notes.md", "2", "Follow-up notes", "proposed"),
   ];
@@ -227,6 +228,10 @@ export function harborDemo(reader: DemoReader, now = HUB_NOW): {
     plans: hubPlans,
     slices: hubSlices,
     problems: [],
+    replacements: [
+      { slice: "legacy-sync/4", text: "[Prefetcher](broken-slice.md#slice-2)", targets: [{ plan: "broken-slice.md", slice: "broken-slice/2" }] },
+      { slice: "legacy-sync/6", text: "the later merge design", targets: [] },
+    ],
     activity: harborActivity(now),
   };
 
