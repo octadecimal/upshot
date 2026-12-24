@@ -617,6 +617,10 @@ A slice's merge policy has one answer, found in this order:
 The pull request's own branch is never evidence of the policy, and green CI
 never implies `on green`.
 
+Merging a plan confirms the policies its `Merge` items
+[propose](plan-format.md#merge). Words the user gave with that approval count as
+later than the items. A missing item always means `after testing`.
+
 Record a change the user makes. The slice's pull request quotes the user's
 words with their date in its description, and the item changes where
 [the summary](#the-summary-of-a-merged-slice) is written: in the slice's next

@@ -113,13 +113,13 @@ MERGE_EXCEPTION_MENTION = re.compile(r"merge exception", re.IGNORECASE)
 MERGE_EXCEPTION_LINK = re.compile(r"ci-completion\.md#merge-exceptions\)")
 # What each of the three entries must say, in order, in its one home.
 MERGE_EXCEPTION_ENTRIES = (
-    re.compile(r"status pull request\*\* that only marks the slices"),
+    re.compile(r"status pull request\*\* that only records the user's pick"),
     re.compile(r"slice pull request whose \[merge policy\]\(#the-merge-policy\) is\s+`on green`"),
     re.compile(r"Finish pull request\*\* that only promotes rules"),
 )
 # Wording that lists an exception. Outside the home it is a restatement.
 MERGE_EXCEPTION_RESTATED = re.compile(
-    r"only\s+marks\s+the\s+slices|only\s+promotes\s+rules|records\s+the\s+user's\s+approval"
+    r"only\s+marks\s+the\s+slices|only\s+records\s+the\s+user's\s+pick|only\s+promotes\s+rules|records\s+the\s+user's\s+approval"
     r"|(?:pull request|PR)\s+whose\s+[^.\n]*`?on green`?",
     re.IGNORECASE,
 )
@@ -1427,6 +1427,7 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue(any(problem.startswith(MERGE_EXCEPTIONS_HOME) for problem in problems), problems)
         copies = (
             "A status pull request that only marks the slices the user picked merges on green.",
+            "A status pull request that only records the user's pick merges on green.",
             "A slice pull request whose merge policy is `on green` merges once checks pass.",
             "A slice PR whose `- **Merge:**` item says `on green` merges once its checks pass.",
             "That policy records the user's approval.",

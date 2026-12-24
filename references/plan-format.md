@@ -218,7 +218,7 @@ The `Status` value is one of these, with nothing after it, not even a period:
 | --- | --- |
 | `proposed` | Written down, not approved. Not permission to implement |
 | `authorized on <Mon D, YYYY>` | The user approved building it, such as `authorized on Dec 2, 2026`. Not started |
-| `in progress` | Picked for a build and being built. Picking a slice for a build authorizes it |
+| `in progress` | Being built. The queries also show it for an `authorized on` slice whose branch is pushed |
 | `merged in #N` | The pull request that delivered it, such as `merged in #41`. Several are written `#41 and #43` or `#41, #43, and #47` |
 | `not kept` | Dropped. The section says why in a line or two |
 | `superseded by <link>` | Replaced by the linked slice or plan. Any non-empty text passes `check`, but a link is expected |
@@ -227,16 +227,24 @@ The date uses a three-letter English month: `Jan`, `Feb`, `Mar`, `Apr`,
 `May`, `Jun`, `Jul`, `Aug`, `Sep`, `Oct`, `Nov`, or `Dec`.
 
 Implementation is authorized only for a slice whose state is `authorized on
-<date>` or `in progress`.
+<date>` or `in progress`. A
+[plan pull request writes the first](ci-completion.md#what-a-merged-plan-authorizes),
+which becomes true when it merges.
 
-A slice's own pull request sets `merged in #N` with its own number. The line
-becomes true when that pull request merges, so nothing is edited after the
-merge. Until then it is true only on the pull request's branch: read slice
-states from a freshly fetched default branch.
+`merged in #N` names the pull request that delivered the slice. A build's
+Finish pull request or the slice's own pull request writes it, as
+[the summary of a merged slice](ci-completion.md#the-summary-of-a-merged-slice)
+says. Read slice states from a freshly fetched default branch.
+
+The queries take `in progress` from a branch of `origin`, as last fetched,
+named `<plan>-<id>`, also behind a prefix. They show it with its last commit
+date. A branch grants nothing: a `proposed` slice stays `proposed`. They cannot
+see pull requests, so a skill also treats an open pull request for the slice as
+work in progress.
 
 ### Merge
 
-`Merge` records the merge policy the user gave when authorizing the slice:
+`Merge` is the slice's merge policy:
 
 - `on green`: the pull request merges once its required checks pass on its
   current head.
@@ -246,6 +254,20 @@ states from a freshly fetched default branch.
 No other value passes `check`. Without a `Merge` item, merging waits for the
 user's testing. The field lets one plan mix policies, and it keeps the policy
 in the repository rather than in a conversation.
+
+A plan proposes the item for each slice it adds or changes, and merging the
+plan confirms it:
+
+- `on green`, except in the two cases below.
+- `after testing` for the last slice members see in each area of the plan. An
+  area here is one part of what members use that the plan changes, such as a
+  screen or a command, not the index's [areas](#areas).
+- `after testing` for every slice with a [`Risk`](#risk-and-touches). An absent
+  `Risk` means unknown, so the planner judges the slice and says so.
+
+What the user says with the approval or later
+[wins](ci-completion.md#the-merge-policy). An item in an older plan keeps its
+meaning.
 
 ### Depends on
 
@@ -329,14 +351,18 @@ A slice `in progress` is already started, so `ready` does not list it.
 ### Delivery history
 
 `plans status` and `plans ready` use the locally available default-branch
-history. A commit claims delivery for a slice authorized before the commit
+history, and the pushed branches of `origin`. A commit claims delivery for a slice authorized before the commit
 reached the default branch. Put `Slice: <plan>/<id>` in a message paragraph
 made up entirely of `Name: value` lines, outside code fences. A
 `Slice-part: <plan>/<id>` line records a partial delivery and preserves the
 state in the plan. The query reports a Git-only full claim as `merged, unconfirmed`.
 After a full delivery, a later revert of any part of that delivery holds the slice.
 Before relying on it, confirm on the host that the commit came from a merged
-pull request for that slice's branch and record the pull request number.
+pull request for that slice's branch. Then pass
+`--merged <plan>/<id>@<full merge commit>` to `plans status`, `plans ready` or
+`build plan`, once for each such slice. The query counts it as `merged` only
+when that commit is the delivery history shows last and nothing reverted it.
+Any other value is an error.
 
 A final state in the plan takes precedence until a later Git revert of the
 delivery. A `reverted` slice and its dependents wait for the plan to record
@@ -484,19 +510,16 @@ rule, or named by a host, can carry one.
 
 ## The summary a slice writes
 
-A slice's pull request edits the sections for the slices it delivers and
-any other plan edits the merged plan explicitly scopes to those slices.
-In the push that marks the pull
-request ready for review, it replaces each included section's
-text below the field list with:
+When a slice ships, the text below its field list is replaced with:
 
 - one to three sentences on what shipped, and
 - the lead-in `Rules:` and a list of the rules later work relies on.
 
 The heading and the field list stay, so links into the slice still work. The
-`Status` item says `merged in #N`. The full specification, implementation
-plan, and reasoning live in the pull request's description and in Git
-history. A later push that changes what shipped updates the summary.
+`Status` item says `merged in #N`. The implementation plan and reasoning live
+in the pull request's description, and the specification in Git history.
+[The summary of a merged slice](ci-completion.md#the-summary-of-a-merged-slice)
+says who writes it into the plan, and when.
 
 ```markdown
 ### Slice 1: Title index
@@ -520,7 +543,7 @@ decision the user confirmed while the slice was built, is flagged in the pull
 request's description under a heading named "Promote". It lists each such
 rule, or says "None". The summary still holds the rule.
 
-The slice's pull request does not edit the plan's Decisions section, because
+A slice's pull request does not edit the plan's Decisions section, because
 other slices share it. After a build's slices merge, one pull request moves
 the flagged rules into the plan's Decisions section, or into the
 repository's engineering docs when they apply beyond the plan.
@@ -530,8 +553,8 @@ repository's engineering docs when they apply beyond the plan.
 A mockup the user approved is saved as
 `docs/plans/mockups/<plan>/<slice-id>.html`, such as
 `docs/plans/mockups/search/2.html`. The slice links it from a `Mockup:` line,
-with a path relative to the plan: `mockups/search/2.html`. The push that
-writes the slice's summary drops the link and deletes the file. Git history
+with a path relative to the plan: `mockups/search/2.html`. Whoever writes the
+slice's summary into the plan drops the link and deletes the file. Git history
 keeps it.
 
 ## The planning index
@@ -584,8 +607,7 @@ group its rows under headings.
 
 Plans stay one file each. Two habits keep them small:
 
-- **Summarize.** Each slice summarizes itself when its pull request is marked
-  ready.
+- **Summarize.** Each merged slice's text becomes its summary.
 - **Split by scope.** A plan with many active slices is really several plans.
   Put new work of a different scope in a new plan with its own index row,
   rather than growing an existing one. A plan still over about 600 lines
