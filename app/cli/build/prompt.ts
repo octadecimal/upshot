@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { checkPlanDocs, parsePlans, planTitle, sliceFields, statusSlices, type DefaultPlanHistory, type PlanDocument } from "../../server/plan-tools/index.ts";
+import { checkPlanDocs, confirmedMerges, parsePlans, planTitle, sliceFields, statusSlices, type DefaultPlanHistory, type PlanDocument } from "../../server/plan-tools/index.ts";
 import { buildMaterial, reviewDestination, reviewScope } from "../../server/review-scope/index.ts";
 
 import type { BuildOrder } from "./order-schema.ts";
@@ -67,7 +67,8 @@ export function renderPrompt(
   const options = { fields: sliceFields(index).fields };
   if (checkPlanDocs(index, documents, options).problems.length > 0) throw new Error(staleOrder);
   const plans = parsePlans(documents, options);
-  const rows = statusSlices(plans, undefined, { dependencyTargets: true, history }) ?? [];
+  const confirmed = confirmedMerges(Object.entries(order.confirmed ?? {}).map(([ref, commit]) => `${ref}@${commit}`));
+  const rows = statusSlices(plans, undefined, { dependencyTargets: true, history, confirmed }) ?? [];
   const byRef = new Map(rows.map((row) => [row.slice.ref, row]));
   // A pending prerequisite can become blocked without changing the selected slice's saved dependency fields.
   const required = new Set(order.slices.filter(({ disposition }) => disposition !== "excluded").map(({ ref }) => ref));
@@ -91,7 +92,7 @@ export function renderPrompt(
     return row.path !== `docs/plans/${document.name}` || slice.id !== row.id || slice.anchor !== row.anchor ||
       slice.heading !== row.heading || slice.gates !== null || evidence.state !== row.state ||
       !["proposed", "authorized", "in progress"].includes(slice.state) ||
-      (slice.state === "in progress") !== (row.disposition === "running") ||
+      (evidence.state === "in progress") !== (row.disposition === "running") ||
       (slice.merge ?? "after testing") !== row.merge || dependsOn.length !== row.dependsOn.length ||
       dependsOn.some((dep, i) => {
         const saved = row.dependsOn[i];
@@ -113,7 +114,7 @@ export function renderPrompt(
     : context.branchOnly ? `Resume branch ${branch}.`
     : chosen.some(({ disposition }) => disposition === "running")
       ? `Resume branch ${branch}. ${supplied("existing pull request or confirmed branch-only resume", undefined)}`
-      : `Use the isolated worktree. If needed, create branch ${branch} from the freshly fetched default branch.`;
+      : `Use the isolated worktree on branch ${branch}. When origin already has it as the coordinator's claim, start from it. Otherwise create it from the freshly fetched default branch.`;
   const levels = new Map(Object.entries(context.levels ?? {}));
   const other = [...levels.keys()].find((ref) => !selected.has(ref));
   if (other !== undefined) throw new Error(`The context gives a review level for ${other}, which is not in this prompt.`);

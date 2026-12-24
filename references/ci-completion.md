@@ -38,9 +38,9 @@ no-push and no-PR limits still apply. In a repository with plans, an explicit
 user request to `auto-merge on green` for a plan pull request is governed by
 [plan pull request merge and watch](#plan-pull-request-merge-and-watch). The
 other exceptions are the three [merge exceptions](#merge-exceptions), which
-exist only in a repository with plans; a verified plan pull request merge with
-no `plan only` or `merge only` limit supplies the recorded whole-plan pick
-covered by the status pull request exception there. Missing remote access,
+exist only in a repository with plans. What a verified plan pull request merge
+authorizes there is in
+[what a merged plan authorizes](#what-a-merged-plan-authorizes). Missing remote access,
 credentials, or usable CI is a concrete blocker to green-PR delivery, not a
 successful local handoff.
 
@@ -364,9 +364,10 @@ preview requirements to every slice. Run shared checks once against the
 integrated revision and report the evidence for each slice.
 
 Start the PR description with a contiguous `Slice: <ref>` line for each
-member, in plan order. In the ready push, summarize each named slice with
-the same PR number, keep each slice's recorded merge policy, and retire
-each included mockup. Apply the plan edit limits in [the ready gate](#the-ready-gate).
+member, in plan order. Put each member's summary where
+[the summary of a merged slice](#the-summary-of-a-merged-slice) says, with the
+same PR number for all, and keep each slice's recorded merge policy. Apply the
+plan edit limits in [the ready gate](#the-ready-gate).
 
 Apply the [merge policy](#the-merge-policy) to each member at every merge
 recheck. Merge on green only when every member qualifies. If any member
@@ -378,18 +379,92 @@ approval for the combined current revision before merging.
 Read the slice from a freshly fetched default branch. Implementation is
 authorized only when its `Status` is `authorized on <date>` or `in progress`. A
 `proposed` slice is not permission to implement, whatever its `Merge` item
-says: stop and ask.
+says: stop and ask. An `authorized on` line also starts nothing by itself:
+[check what the user allowed](#what-a-merged-plan-authorizes) first.
 
 - A slice that is `authorized on <date>` starts only when the repository's
   `plans ready` command lists it. A slice with a `Gates` item, or with a
   dependency that has not merged, is authorized but not ready: do not start it.
-  Say what it waits on, and leave the gate for the user to clear.
-- A slice that is `in progress` was already picked and started. Resume it:
-  find its branch and pull request before creating anything.
+  Say what it waits on, and leave the gate for the user to clear. A dependency
+  whose [summary waits for Finish](#the-summary-of-a-merged-slice) counts as
+  merged as that section says.
+- A slice that is `in progress`, in the plan or because its branch is pushed or
+  its pull request is open, was already started. Resume it: find its branch and
+  pull request before creating anything. A branch that holds only
+  [your coordinator's claim](#claim-a-slice) is yours to start on.
 
 Work on the slice's branch, as [branch names](plan-format.md#branch-names)
 says: the branch this session's worktree is already on when its launcher or
-the host gave it one, otherwise a new branch named exactly `<plan>-<id>`.
+the host gave it one, otherwise the branch named exactly `<plan>-<id>`, from
+the remote when a claim already made it there.
+
+### What a merged plan authorizes
+
+Merging a plan pull request from planning authorizes the slices it adds or
+materially changes, within the limits the user gave: `plan only`, `merge only`,
+or a list of slices. It takes no status pull request. Planning writes
+`authorized on <date>` for exactly those slices, and every other slice stays
+`proposed`.
+
+- **A limit after the last push.** Before the approval, planning pushes the
+  narrower `Status` lines and asks about that head. With the approval or later,
+  or with a merge made on the host, the session that holds the limit sends a
+  [status pull request](#merge-exceptions) that sets each slice outside it back
+  to `proposed`.
+- **Nothing starts from the file alone.** A limit can exist only in the
+  conversation. So a build starts an `authorized on` slice only on the user's
+  own pick in its thread, or on a verified handoff: the merge commit is on the
+  fetched default branch, and the planning conversation has been read for
+  limits and merge policies. When that conversation is missing or cannot be
+  read, ask the user. Nothing else answers for them.
+- **Record it.** Write the merge commit, the exact slices and their policies to
+  the [queue file](delivery-checkpoint.md#the-queue-file).
+
+A follow-ups pull request is not a plan pull request from planning: its slices
+stay `proposed`.
+
+### Claim a slice
+
+Before a coordinator launches a slice that has no branch or pull request, it
+claims the slice by creating its branch on the remote. A claim holds across
+machines.
+
+1. Fetch with full history: `git fetch --prune origin`, or
+   `git fetch --prune --unshallow origin` in a shallow clone.
+2. On the fetched default branch, `plans status <plan>/<id>` shows, from
+   confirmed history, the slice as `authorized on <date>` or as this thread's
+   own pick, with no pushed branch under any prefix. Use the installed
+   plugin's command when the pinned one reports no history. The host shows no
+   open or merged pull request for it, by the leading `Slice:` lines or the
+   head branch. Merged branches are deleted, so a free name proves nothing.
+   When either check cannot be made, hold the slice.
+3. Push the default branch's commit to the new name, with its full SHA:
+
+```sh
+git push --porcelain --force-with-lease=refs/heads/<plan>-<id>: origin <commit>:refs/heads/<plan>-<id>
+```
+
+Only a result line that starts with `*` and ends with `[new branch]` is a
+claim. A line starting `=` means the branch already held that commit, although
+Git reports success: it is someone else's claim. Any other result is no claim
+either. The empty value after the colon allows only creation, so the push never
+moves or overwrites a branch. Record the claimed commit, and never launch a
+slice you did not claim or already own.
+
+For a [shared pull request](#shared-slice-pull-requests), claim every member's
+branch name, and hold the group when one fails. Delete the unused names after
+the merge. When the run drops a slice before its branch holds work, release the
+claim, which deletes the branch only while it still holds the claimed commit:
+
+```sh
+git push --porcelain --force-with-lease=refs/heads/<plan>-<id>:<claimed-commit> origin :refs/heads/<plan>-<id>
+```
+
+A branch with no pull request and no owner that the record or a thread can name
+holds its slice until the user says whose it is. That includes this build's own
+claim after its record is lost. Under local-only, no-push or no-PR limits,
+or without a remote, make no claim and say that nothing holds the slice on
+other machines.
 
 ### One Git owner
 
@@ -429,9 +504,11 @@ order is:
    local checks. For a build, resolve the applicable
    [review of the finished diff](../skills/upshot-build/references/review-during-a-build.md#review-the-draft-in-the-slice-session)
    on that exact SHA before opening the PR. Then open it as ready.
-2. Make one bookkeeping push with the summary and `merged in #N`, any
-   mockup removal, and "Promote" in the description. Verify that only this
-   delivery bookkeeping changed between the reviewed and pushed SHAs.
+2. Add "Promote" to the description, and put
+   [the summary](#the-summary-of-a-merged-slice) where that section says. When
+   it goes in the plan, make one bookkeeping push with it, `merged in #N` and
+   any mockup removal, and verify that only this delivery bookkeeping changed
+   between the reviewed and pushed SHAs.
 3. Report the cleared head at readiness in a build. Verify current-head CI
    before handing off for testing or merging.
 
@@ -465,31 +542,59 @@ run the repository's full local checks: lint, type checks, unit tests, the
 build, and the slow tests that cover the change. CI stays the source of truth
 for the full slow suites.
 
-The candidate pushed to the draft before the ready transition carries all of this:
+Before the ready transition:
 
-- **The summary.** The slice's own section, edited as
-  [the plan format](plan-format.md#the-summary-a-slice-writes) describes:
-  `Status` set to `merged in #N` with this pull request's number, the heading
-  and field list kept, and the text replaced by the summary and its `Rules:`
-  list. Copy the specification into the pull request's description first.
-  Keep plan edits within the delivered sections and any edits the merged
-  plan explicitly names for those slices. Apply each named edit only to the
-  file and scope it names. Change this slice's `Merge` item only to record the
-  user's own words, as [the merge policy](#the-merge-policy) describes.
-- **The mockup.** When the slice has one, drop every link to it from the
-  section and delete the file `docs/plans/mockups/<plan>/<slice-id>.html`. Git
-  history keeps it.
+- **The summary.** Write it where
+  [the summary of a merged slice](#the-summary-of-a-merged-slice) says, in the
+  form [the plan format](plan-format.md#the-summary-a-slice-writes) gives.
+- **Plan edits.** Keep them within the delivered sections and any edits the
+  merged plan explicitly names for those slices. Apply each named edit only to
+  the file and scope it names.
 - **A rebase**, only when [one is needed](#rebase-only-when-needed).
 
 Update "Promote" in the description, run the repository's `plans check`
-command, and push to the draft. For a build, apply the
+command, and push to the draft what the draft does not yet hold. For a build, apply the
 [draft review procedure](../skills/upshot-build/references/review-during-a-build.md)
 to this head before marking it ready. On a shared PR resolve the review
 disposition of every covered member first. If the candidate changes, verify
 the new head and resolve the review on that head before proceeding.
 Then mark the PR ready once (`gh pr ready <number>`) and observe current-head
-CI. A later push that changes what shipped updates the summary in that push.
+CI. A later push that changes what shipped updates the summary with it.
 Follow the merge hold procedure when a late finding requires it.
+
+### The summary of a merged slice
+
+Which rule applies depends on the repository's pinned `plans` command. A rule
+in `AGENTS.md` wins.
+
+| When | Where the summary goes |
+| --- | --- |
+| A build runs the slice, and the pinned command accepts [`--merged`](plan-format.md#delivery-history) | It stays in the pull request's description. The slice leaves its plan section and mockup alone, and the build's Finish pull request writes them once |
+| Otherwise, including an older pin, a delivery outside a build, or when you cannot tell | The slice edits its own section before the ready transition: `Status` `merged in #N` with this pull request's number, the heading and field list kept, the text replaced by the summary and `Rules:`, and its mockup link and file removed. Copy the specification into the description first |
+
+The rest of this section is the first rule.
+
+- **The description** holds a "Summary" heading with the summary and its
+  `Rules:` list, beside "Promote". A changed merge policy is quoted there too.
+  Marking the slice ready then needs no extra commit.
+- **At the merge recheck**, whoever runs it checks that text against the diff,
+  has the owner correct what does not match, and saves it with the cleared
+  commit in the
+  [summary record](delivery-checkpoint.md#the-summary-record). A description
+  edited after the merge changes nothing.
+- **The merge message** keeps each `Slice: <ref>` line in a paragraph of its
+  own, because history is now the only record of the delivery until Finish.
+  Pass it with the merge command when the merge method would drop it. After the
+  merge, `plans status <ref>` shows `merged, unconfirmed`. When it does not,
+  send the Finish pull request for that slice at once.
+- **A dependent slice** may start once the host confirms the merge and
+  `plans ready --merged <ref>@<merge commit>` lists it. `build plan` takes the
+  same option. Quote the saved `Rules:` in its prompt.
+- **Finish writes only saved text**: into the slice's section, with
+  `merged in #N` as confirmed on the host, a recorded `Merge` change, and the
+  mockup removed. A build that stopped leaves this to the next build's Finish.
+  A merged slice with no saved record goes, with its "Promote" rules, in a
+  separate pull request that waits for the user's approval.
 
 ### Rebase only when needed
 
@@ -514,11 +619,15 @@ A slice's merge policy has one answer, found in this order:
 The pull request's own branch is never evidence of the policy, and green CI
 never implies `on green`.
 
-Record a change the user makes. The slice's own pull request sets its `Merge`
-item to the new policy in its next push, and its description quotes the user's
-words with their date. The record reaches the default branch when that pull
-request merges. Before then, a merge may rely on the user's words only when
-the agent that merges has read those words itself.
+Merging a plan confirms the policies its `Merge` items
+[propose](plan-format.md#merge). Words the user gave with that approval count as
+later than the items. A missing item always means `after testing`.
+
+Record a change the user makes. The slice's pull request quotes the user's
+words with their date in its description, and the item changes where
+[the summary](#the-summary-of-a-merged-slice) is written: in the slice's next
+push, or by Finish. Until the default branch holds it, a merge may rely on the
+user's words only when the agent that merges has read those words itself.
 
 Another agent's relay alone never changes a policy. A message that says the
 user changed it carries that decision and does not make it: check it where
@@ -535,9 +644,11 @@ repository with plans, three kinds of pull request instead merge once every
 required check has passed on the current head, because each records an approval
 the user already gave:
 
-1. **A status pull request** that only marks the slices the user picked for a
-   build `in progress`, with each slice's `Merge` policy. The pick is its
-   approval, whatever policies the slices carry.
+1. **A status pull request** that only records the user's pick of `proposed`
+   slices, as `authorized on <date>` with each slice's `Merge` policy, or only
+   sets slices outside a limit they gave back to `proposed`. Their words are
+   its approval, whatever policies the slices carry. A repository whose
+   `AGENTS.md` says a pick is recorded as `in progress` keeps that.
 2. **A slice pull request whose [merge policy](#the-merge-policy) is
    `on green`.** That policy records the user's approval. Apply the
    [slice merge recheck](#merging-a-slice) even when every member qualifies.
@@ -546,8 +657,13 @@ the user already gave:
    waits for the user despite it.
    A slice whose policy is `after testing`, or that has none, waits for the user.
 3. **A build's Finish pull request** that only promotes rules flagged under
-   "Promote" in merged slice pull requests, updates plan status, and resets
-   slices that were not built. It records what already merged.
+   "Promote" in merged slice pull requests, taken from the
+   [saved record](#the-summary-of-a-merged-slice) where the summary waits for
+   Finish, updates plan status, resets slices
+   that were not built, and writes each merged slice's
+   [saved summary](#the-summary-of-a-merged-slice), its `merged in #N`, its
+   saved `Merge` change and its mockup's removal. It records what already
+   merged.
 
 These limits hold for all three:
 

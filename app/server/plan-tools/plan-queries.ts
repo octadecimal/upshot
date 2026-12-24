@@ -1,7 +1,7 @@
 // Read-only queries over docs/plans: every slice's status, and which authorized slices are ready to start.
 import { parseArgs } from "node:util";
 import { checkPlanDocs, namedRef, namedSlice, parsePlans, slicesWithoutSummary, type PlanDocument, type PlanInfo, type PlanOptions, type PlanSlice } from "./plan-status.ts";
-import type { DefaultPlanHistory, SliceDelivery } from "./plan-history.ts";
+import type { DefaultPlanHistory, SliceBranch, SliceDelivery } from "./plan-history.ts";
 import { checkTouches, touchesText } from "./plan-touches.ts";
 
 export interface ResolvedDependency { text: string; resolved: boolean; target?: string | null }
@@ -10,6 +10,7 @@ interface SliceEvidence {
   source: "file" | "git" | "unconfirmed";
   deliveries: SliceDelivery[];
   revertedBy: string | null;
+  branch?: SliceBranch;
   firstChangedAt: string | null;
   lastChangedAt: string | null;
   unconfirmedReason?: string;
@@ -30,8 +31,8 @@ const STALE_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 export const USAGE = [
   "Usage:",
   "  upshot plans check",
-  "  upshot plans status [plan | plan/id] [--json]",
-  "  upshot plans ready [--all] [--json]",
+  "  upshot plans status [plan | plan/id] [--merged <plan/id>@<commit>]... [--json]",
+  "  upshot plans ready [--all] [--merged <plan/id>@<commit>]... [--json]",
   "  upshot plans stale [--json]",
   "  upshot plans touches <plan/id>... [--base <ref>] [--json]",
 ].join("\n");
@@ -53,28 +54,67 @@ function dependencyTarget(item: string, plan: PlanInfo, plans: readonly PlanInfo
   return owner?.slices.find((slice) => slice.anchor === anchor);
 }
 
-function evidenceFor(plan: PlanInfo, slice: PlanSlice, history: DefaultPlanHistory | null | undefined): SliceEvidence {
+/** Deliveries the caller confirmed on the host: each slice reference with the full merge commit. */
+export type ConfirmedMerges = ReadonlyMap<string, string>;
+const CONFIRMED = /^([a-z0-9][a-z0-9-]*\/(?:\d+[a-z]?|[A-Z][a-z]?))@([0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** Reads `<plan>/<id>@<full commit>` values. Anything else, or two commits for one slice, is an error. */
+export function confirmedMerges(values: readonly string[]): ConfirmedMerges {
+  const found = new Map<string, string>();
+  for (const value of values) {
+    const [, ref, commit] = CONFIRMED.exec(value) ?? [];
+    if (ref === undefined || commit === undefined) throw new Error(`--merged takes <plan>/<id>@<full commit SHA>, not ${value || "nothing"}.`);
+    if ((found.get(ref) ?? commit) !== commit) throw new Error(`--merged names two commits for ${ref}.`);
+    found.set(ref, commit);
+  }
+  return found;
+}
+
+function standingDelivery(deliveries: readonly SliceDelivery[]) {
+  const last = deliveries.findLast(({ partial }) => !partial);
+  return last?.revertedBy === null ? last : undefined;
+}
+
+function evidenceFor(
+  plan: PlanInfo, slice: PlanSlice, history: DefaultPlanHistory | null | undefined, confirmed: string | undefined,
+): SliceEvidence {
   const historyEvidence = history?.slice(slice);
   const issue = history?.issue(plan.name) ?? null;
   const dates = history?.dates.get(plan.name);
   const deliveries = historyEvidence?.deliveries ?? [];
   const revertedBy = issue === null ? historyEvidence?.revert ?? null : null;
   const wasDelivered = historyEvidence?.delivered === true && OPEN_STATES.includes(slice.state);
-  const state = issue !== null ? slice.state : revertedBy !== null ? "reverted" : wasDelivered ? "merged, unconfirmed" : slice.state;
+  const open = issue === null && revertedBy === null && !wasDelivered;
+  const branch = open && (slice.state === "authorized" || slice.state === "in progress") ? history?.branch(slice) ?? null : null;
+  // The caller's word counts only for the last full delivery, while it stands, whatever the plan says.
+  const named = confirmed !== undefined && issue === null && revertedBy === null &&
+    historyEvidence?.delivered === true && standingDelivery(deliveries)?.commit === confirmed;
+  const unrecorded = wasDelivered ? named ? "merged" : "merged, unconfirmed" : null;
+  const state = issue !== null ? slice.state : revertedBy !== null ? "reverted" : unrecorded ?? (branch === null ? slice.state : "in progress");
+  if (confirmed !== undefined && !(named && state === "merged")) {
+    throw new Error(`--merged ${slice.ref}@${confirmed}: ${issue ?? (history ? "default branch history shows no delivery by that commit that still stands" : "default branch history unavailable")}.`);
+  }
   return {
     state,
     source: state !== slice.state ? "git" : issue !== null || history === null ? "unconfirmed" : "file",
     deliveries,
     revertedBy,
+    ...(branch === null ? {} : { branch }),
     firstChangedAt: dates?.firstChangedAt ?? null,
     lastChangedAt: dates?.lastChangedAt ?? null,
     ...(issue === null ? {} : { unconfirmedReason: issue }),
   };
 }
 
-function rows(plans: readonly PlanInfo[], dependencyTargets = false, history?: DefaultPlanHistory | null): QueryRow[] {
-  const slices = plans.flatMap((plan) => plan.slices.map((slice) => ({ plan, slice, evidence: evidenceFor(plan, slice, history) })));
+function rows(
+  plans: readonly PlanInfo[], dependencyTargets = false, history?: DefaultPlanHistory | null, confirmed: ConfirmedMerges = new Map(),
+): QueryRow[] {
+  const slices = plans.flatMap((plan) => plan.slices.map((slice) => ({
+    plan, slice, evidence: evidenceFor(plan, slice, history, confirmed.get(slice.ref)),
+  })));
   const evidenceByRef = new Map(slices.map(({ slice, evidence }) => [slice.ref, evidence]));
+  const unknown = [...confirmed.keys()].find((ref) => !evidenceByRef.has(ref));
+  if (unknown !== undefined) throw new Error(`Unknown slice: ${unknown}.`);
   return slices.map(({ plan, slice, evidence }) => {
     const dependsOn = slice.dependsOn.map((text) => {
       const target = dependencyTarget(text, plan, plans);
@@ -99,25 +139,25 @@ function rows(plans: readonly PlanInfo[], dependencyTargets = false, history?: D
 
 /** Every slice, in file order, only one plan's (by file name, with or without .md), or only the slice with a given ref. Undefined for an unknown plan or ref. */
 export function statusSlices(
-  plans: readonly PlanInfo[], plan?: string, { dependencyTargets = false, history }: {
-    dependencyTargets?: boolean; history?: DefaultPlanHistory | null;
+  plans: readonly PlanInfo[], plan?: string, { dependencyTargets = false, history, confirmed }: {
+    dependencyTargets?: boolean; history?: DefaultPlanHistory | null; confirmed?: ConfirmedMerges;
   } = {},
 ) {
-  if (plan === undefined) return rows(plans, dependencyTargets, history);
+  if (plan === undefined) return rows(plans, dependencyTargets, history, confirmed);
   if (plan.includes("/")) {
-    const found = rows(plans, dependencyTargets, history).filter((row) => row.slice.ref === plan);
+    const found = rows(plans, dependencyTargets, history, confirmed).filter((row) => row.slice.ref === plan);
     return found.length === 0 ? undefined : found;
   }
   const name = plan.endsWith(".md") ? plan : `${plan}.md`;
   // Dependencies resolve against every plan, so filter the rows rather than the plans.
   return plans.some((candidate) => candidate.name === name)
-    ? rows(plans, dependencyTargets, history).filter((row) => row.plan === name)
+    ? rows(plans, dependencyTargets, history, confirmed).filter((row) => row.plan === name)
     : undefined;
 }
 
 /** Ready slices, or with `all`, every authorized slice with the reasons it is not ready. */
-export function readySlices(plans: readonly PlanInfo[], all: boolean, history?: DefaultPlanHistory | null) {
-  return rows(plans, false, history).filter((row) => row.evidence.state === "authorized" && (all || row.ready));
+export function readySlices(plans: readonly PlanInfo[], all: boolean, history?: DefaultPlanHistory | null, confirmed?: ConfirmedMerges) {
+  return rows(plans, false, history, confirmed).filter((row) => row.evidence.state === "authorized" && (all || row.ready));
 }
 
 /**
@@ -165,8 +205,12 @@ function stateText({ slice, evidence }: QueryRow) {
   switch (evidence.state) {
     case "authorized":
       return `authorized on ${slice.authorizedOn ?? ""}`;
-    case "merged":
-      return `merged in #${slice.prs.join(", #")}`;
+    case "merged": {
+      // A delivery that only history records names its pull request there, when it can.
+      const pr = standingDelivery(evidence.deliveries)?.pr;
+      const prs = slice.prs.length > 0 ? slice.prs : typeof pr === "number" ? [pr] : [];
+      return prs.length > 0 ? `merged in #${prs.join(", #")}` : "merged";
+    }
     case "proposed":
     case "in progress":
     case "not kept":
@@ -184,6 +228,7 @@ function textLine(row: QueryRow) {
     slice.ref,
     stateText(row) + (row.evidence.source === "unconfirmed" ? ", unconfirmed" : ""),
     ...(row.evidence.unconfirmedReason === undefined ? [] : [row.evidence.unconfirmedReason]),
+    ...(row.evidence.branch === undefined ? [] : [`branch: ${row.evidence.branch.name}, last commit ${row.evidence.branch.lastCommitAt.slice(0, 10)}`]),
     ...(slice.merge === null ? [] : [`merge: ${slice.merge}`]),
     ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
     ...(slice.risk === undefined ? [] : [`risk: ${slice.risk.join(", ")}`]),
@@ -245,13 +290,21 @@ export function runQuery(
   args: readonly string[], indexText: string, plans: readonly PlanDocument[], options?: PlanOptions,
   readHistory?: () => DefaultPlanHistory | null,
 ) {
-  const flags = args.filter((arg) => arg.startsWith("--"));
-  const words = args.filter((arg) => !arg.startsWith("--"));
+  const merged: string[] = [];
+  const rest: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? "";
+    if (arg === "--merged") merged.push(args[++index] ?? "");
+    else if (arg.startsWith("--merged=")) merged.push(arg.slice("--merged=".length));
+    else rest.push(arg);
+  }
+  const flags = rest.filter((arg) => arg.startsWith("--"));
+  const words = rest.filter((arg) => !arg.startsWith("--"));
   const [command, plan, ...extra] = words;
   if (command !== "status" && command !== "ready" && command !== "stale") return usage(command === undefined ? "Missing command." : `Unknown command: ${command}.`);
   const allowed = command === "ready" ? ["--json", "--all"] : ["--json"];
   const unknown = flags.find((flag) => !allowed.includes(flag));
-  if (unknown !== undefined) return usage(`Unknown option for ${command}: ${unknown}.`);
+  if (unknown !== undefined || (command === "stale" && merged.length > 0)) return usage(`Unknown option for ${command}: ${unknown ?? "--merged"}.`);
   if (extra.length > 0 || (command !== "status" && plan !== undefined)) return usage("Too many arguments.");
 
   if (checkPlanDocs(indexText, plans, options).problems.length > 0) {
@@ -264,9 +317,15 @@ export function runQuery(
     const report = staleSlices(infos, plans, history ?? null);
     return { code: 0, stdout: json ? JSON.stringify(report, null, 2) : staleText(report), stderr: "" };
   }
-  const found = command === "status"
-    ? statusSlices(infos, plan, history === undefined ? {} : { history })
-    : readySlices(infos, flags.includes("--all"), history);
+  let found: QueryRow[] | undefined;
+  try {
+    const confirmed = confirmedMerges(merged);
+    found = command === "status"
+      ? statusSlices(infos, plan, { confirmed, ...(history === undefined ? {} : { history }) })
+      : readySlices(infos, flags.includes("--all"), history, confirmed);
+  } catch (error) {
+    return usage(error instanceof Error ? error.message : String(error));
+  }
   if (found === undefined) return usage(`Unknown ${plan?.includes("/") === true ? "slice" : "plan"}: ${plan ?? ""}.`);
   const stdout = json
     ? JSON.stringify(

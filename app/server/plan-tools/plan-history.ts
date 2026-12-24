@@ -34,11 +34,18 @@ interface Delivery extends SliceDelivery { position: number; revert: Revert | un
 interface Commit { oid: string; parents: string[]; date: string; message: string; order: number }
 interface PathChange { path: string; before: string; blob: string | null; renamed: boolean }
 interface PlanVersion { id: number; name: string; blob: string; commit: string; dates: PlanChangeDates }
+/** A branch of `origin`, as last fetched. */
+export interface SliceBranch {
+  name: string;
+  lastCommitAt: string;
+}
 export interface DefaultPlanHistory {
   tip: string;
   dates: ReadonlyMap<string, PlanChangeDates>;
   issue(name: string): string | null;
   slice(slice: PlanSlice): { deliveries: SliceDelivery[]; delivered: boolean; revert: string | null };
+  /** The pushed `<plan>-<id>` branch, also behind a prefix. It shows that work has started, never that it is open to start. */
+  branch(slice: PlanSlice): SliceBranch | null;
 }
 
 function defaultBranch(read: ReadGit) {
@@ -86,6 +93,26 @@ export function resolveDeliveryDefaultBranch(root: string, options: GitOptions =
   } catch {
     return null;
   }
+}
+
+const branchFields = z.tuple([
+  z.string().min(1),
+  z.iso.datetime({ offset: true }).transform((date) => new Date(date).toISOString()),
+  z.string(),
+]);
+
+function remoteBranches(read: ReadGit): SliceBranch[] {
+  const prefix = "refs/remotes/origin/";
+  const refs = read(["for-each-ref", "--format=%(refname)%00%(committerdate:iso-strict)%00%(symref)", prefix]);
+  return refs.split(/\r?\n/).filter((line) => line !== "").flatMap((line) => {
+    const [ref, lastCommitAt, symbolic] = branchFields.parse(line.split("\0"));
+    return symbolic === "" ? [{ name: ref.slice(prefix.length), lastCommitAt }] : [];
+  });
+}
+
+function sliceBranch(branches: readonly SliceBranch[], slice: PlanSlice) {
+  const own = slice.ref.replace("/", "-");
+  return branches.find(({ name }) => name === own) ?? branches.find(({ name }) => name.endsWith("/" + own)) ?? null;
 }
 
 function planName(path: string) {
@@ -518,10 +545,13 @@ export function readDefaultPlanHistory(root: string, sourceCommit?: string): Def
     const source = sourceCommit ?? read(["rev-parse", "--verify", "HEAD^{commit}"]).trim();
     if (!OID.test(source)) return null;
     const ancestors = source === tip ? null : sharedAncestors(read, source, tip, parents);
+    // Branches move without the default branch, so they are read on every call.
+    const branches = remoteBranches(read);
     return {
       tip,
       dates,
       slice,
+      branch: (of) => sliceBranch(branches, of),
       issue(name) {
         const version = plans.get(name);
         if (version === undefined) return "plan is absent from the default branch";

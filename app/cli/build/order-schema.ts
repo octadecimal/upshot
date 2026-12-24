@@ -14,6 +14,8 @@ export type BuildRecord = z.infer<typeof buildRecordSchema>;
 const paths = z.array(z.tuple([pathPatternSchema, pathPatternSchema])).min(1);
 export const buildOrderSchema = z.strictObject({
   version: z.literal(1),
+  // Merges confirmed on the host that the plan does not record yet, so that a prompt rechecks the same ones.
+  confirmed: z.record(ref, z.string()).optional(),
   slices: z.array(z.strictObject({
     ref,
     id: z.string(),

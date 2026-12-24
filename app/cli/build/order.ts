@@ -1,4 +1,4 @@
-import { statusSlices, type DefaultPlanHistory, type PlanInfo } from "../../server/plan-tools/index.ts";
+import { statusSlices, type ConfirmedMerges, type DefaultPlanHistory, type PlanInfo } from "../../server/plan-tools/index.ts";
 import { patternsOverlap } from "../../shared/path-patterns.ts";
 
 import type { BuildOrder, BuildRecord } from "./order-schema.ts";
@@ -65,8 +65,12 @@ function pairOverlap(first: Row, second: Row): BuildOrder["overlaps"][number] {
   return paths.length > 0 ? { ...pair, status: "shared", paths } : { ...pair, status: "none" };
 }
 
-export function planBuild(plans: readonly PlanInfo[], selectors: readonly string[], record: BuildRecord, history: DefaultPlanHistory | null): BuildOrder {
-  const allRows = statusSlices(plans, undefined, { dependencyTargets: true, history }) ?? [];
+export function planBuild(
+  plans: readonly PlanInfo[], selectors: readonly string[], record: BuildRecord, history: DefaultPlanHistory | null,
+  confirmed: ConfirmedMerges = new Map(),
+): BuildOrder {
+  const query = { dependencyTargets: true, history, confirmed };
+  const allRows = statusSlices(plans, undefined, query) ?? [];
   const byRef = new Map(allRows.map((row) => [row.slice.ref, row]));
   const own = new Set(record.inProgress.filter((ref) => {
     const row = byRef.get(ref);
@@ -74,7 +78,7 @@ export function planBuild(plans: readonly PlanInfo[], selectors: readonly string
   }));
   const picked = new Set<string>();
   for (const selector of selectors) {
-    const rows = statusSlices(plans, selector, { dependencyTargets: true, history });
+    const rows = statusSlices(plans, selector, query);
     if (rows === undefined) throw new Error(`Unknown plan or slice: ${selector}.`);
     for (const row of rows) picked.add(row.slice.ref);
   }
@@ -152,5 +156,8 @@ export function planBuild(plans: readonly PlanInfo[], selectors: readonly string
     }
   }
   const { waves } = topologicalWaves(order, mergeOrder);
-  return { version: 1, slices, dependencyWaves, waves, overlaps, mergeOrder };
+  return {
+    version: 1, ...(confirmed.size > 0 ? { confirmed: Object.fromEntries(confirmed) } : {}),
+    slices, dependencyWaves, waves, overlaps, mergeOrder,
+  };
 }

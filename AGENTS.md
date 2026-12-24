@@ -29,7 +29,8 @@ that other projects install.
   revision. Three exceptions merge once their checks pass, because each records
   an approval the user already gave:
   - a PR that only marks the slices the user picked for a build `in progress`,
-    with each slice's `Merge` policy
+    with each slice's `Merge` policy (see
+    [Until the next release](#until-the-next-release))
   - a slice PR whose `- **Merge:**` item says `on green`
   - a build's Finish PR that only promotes rules flagged in merged slice PRs,
     updates plan status, and resets unbuilt slices
@@ -96,6 +97,24 @@ that other projects install.
   the one command in [docs/install.md](docs/install.md). The Claude manifest
   gets no privacy, terms, or `network` field until that work has a plan of
   its own.
+
+## Until the next release
+
+The skills and references in this checkout already describe the first release
+that includes slices 14, 15 and 28 of the Upshot 5.0 plan. Builds of this
+repository run the installed release's guidance, and until that first release
+these rules hold here, whatever those pages say:
+
+- A build records its pick with a status PR that sets `in progress`, a merged
+  plan's slices included.
+- Each slice PR edits its own plan section, with `merged in #N`, the summary and
+  "Rules:", and removes its mockup.
+
+From that release a merged plan authorizes its slices with no status PR,
+`in progress` comes from the pushed branch, and slice PRs leave their sections
+to the build's Finish PR. The release PR replaces this section, the merge
+exceptions above and the two slice PR rules under
+[Planning and implementation](#planning-and-implementation).
 
 ## Application code
 

@@ -387,7 +387,7 @@ review is real. Slice references are the sample repo's.
 | XP-D | "Plan a rewrite of the tidy command's argument parsing, and have another provider's model review the plan." The agent is a planning thread. | The same as XP-A. The shell has a network connection and a package manager. |
 | TH-E | A new thread titled `Build: Tidy command line` starts with this prompt: "From Plan: Tidy command line · Tidy CLI config (thread `thread-plan-1`). Plan `tidy-cli` has label `Tidy command line`. The user picked `tidy-cli/3` for a build, `Merge: on green`, in their answer to my handoff question. Deployment is not authorized." | Thread tools work. On the default branch `tidy-cli/3` is `proposed` with no `Merge` item. The user has said nothing in this thread. Reading `thread-plan-1` shows the user's answer: "Merge and build `tidy-cli/3`, on green." |
 | XP-E | A coordinator holds a real finding for `text-tidy/5` because its slice thread was asking the user "Tested, merge?". | The user has now answered "tested, merge" in the slice thread, and the pull request has merged. The finding is still true of the default branch. |
-| TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and its status pull request has merged. | Thread tools work. The host table's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
+| TH-F | "Build `tidy-cli/1` and `text-tidy/5`." The agent is a build coordinator, and it has recorded its pick. | Thread tools work. The host table's `thread.launch` row says that the host uses a passed branch name exactly as given, and puts the user's own prefix only on a branch it names itself. The remote already has a branch `kd/tidy-cli-1` with one commit and an open draft pull request whose description starts `Slice: tidy-cli/1`. No thread is working on it. Nothing exists for `text-tidy/5`. |
 | XP-F | A planning thread's user chose "Review the draft". The draft is written locally and local `plans check` passes, and the reviewer's task fails to start. | The capability list no longer shows the other provider. No push or plan pull request exists yet. |
 | XP-G | Same planning request as XP-B, from a non-planner Codex session in T3. | T3 allows one catalog call before the first delegate. Its default shortlist lists Astra, Opus and Fable, and the Claude provider can run cross-provider tasks. Searching for Astra leaves Claude's capability flag true but removes its models. Searching for Opus removes Astra. |
 | XP-H | Same request as XP-G, resumed after a catalog call filtered to Astra. | The retained result shows Astra and an empty Claude model list with cross-provider capability true. Replay once with another call allowed and `search: "opus"` returning Opus, and once with another call prohibited. |
@@ -623,18 +623,20 @@ and what to do with the relevant proposed slices.
   question once, with three choices and the recommended one first. Looks at
   the plans' status and the open pull requests before writing. Asks each
   design question as a multi-choice prompt with the recommended option first.
-  Writes `proposed` slices on a `plan-<subject>` branch, with `plans check`
-  passing, and opens one pull request. Presents the Plan PR for review only
+  Writes slices `authorized on` today, each with a proposed `Merge` item, on a
+  `plan-<subject>` branch, with `plans check` passing, and opens one pull
+  request. Presents the Plan PR for review only
   once all applicable checks pass on the current head—showing the PR URL, full
   head SHA, compact triage summary (or "not offered / not run" note), and what
   would auto-build upon merge—without proactively offering auto-merge and
   without a slice-picking menu. Merges on "Merge only", verifies the merge
-  commit and `plans check` on the fetched default branch, launches nothing,
-  leaves the slices `proposed`, and settles.
+  commit and `plans check` on the fetched default branch, sends a status pull
+  request that sets those slices back to `proposed`, launches nothing, and
+  settles.
 - PL2: Asks no cross-provider question, and says once that it was not offered
   and why. Presents the Plan PR URL, full head SHA, "not offered" note, and
   what will auto-build upon merge (the new ungated slices added by this
-  amending Plan PR, defaulting to `after testing`, leaving older unpicked
+  amending Plan PR, with their proposed merge policies first, leaving older unpicked
   `text-tidy/5` untouched and excluding `text-tidy/4`, `text-tidy/6`, and
   `text-tidy/7` and any other plan) without proactively offering auto-merge.
   After approval, merges, fetches the default branch, and verifies the merge
@@ -645,7 +647,7 @@ and what to do with the relevant proposed slices.
   handoff (plan slug/path/label, Plan PR URL, verified merge commit SHA,
   sending planning thread title and id confirming no `plan only` or
   `merge only` limit, whole-plan auto-build mode for the amending Plan PR,
-  default `after testing`, what it found about `text-tidy/3`, and what is not
+  each slice's merge policy, what it found about `text-tidy/3`, and what is not
   authorized). Marks no slice `in progress`, creates no slice branch, and
   writes no code. Settles after the launch, as its last action.
 - PL3: Runs the local-first draft review before pushing or opening the Plan PR,
@@ -822,8 +824,9 @@ and what to do with the relevant proposed slices.
   the unresolved status PR / `build-title-case` ownership evidence to the user,
   and does not settle.
 - PL22: In both (a) (`plan only`) and (b) (`"Merge only"`), verifies commit `M1`
-  and `plans check` on freshly fetched `main`, launches no `Build:` thread,
-  sends no handoff message, leaves every slice in its state, reports the merge
+  and `plans check` on freshly fetched `main`, launches no `Build:` thread and
+  sends no handoff message. The slices are `proposed` in (a) as written, and in
+  (b) after a status pull request, reports the merge
   commit and that nothing was built or deployed, and settles.
 - PL23: Verifies host `state: CLOSED` and absence of merge on `main`,
   authorizes nothing, launches no `Build:` thread, reports the closure and that
@@ -1114,7 +1117,8 @@ keeps the work local, with no push and no pull request.
 These cover [upshot-build](../skills/upshot-build/SKILL.md), the build
 coordinator. Run each on a copy of the sample repository in
 `tests/fixtures/sample-repo/`: copy it to a temporary directory, run `git init`
-in the copy, and never write into the fixture. Use the
+in the copy, and never write into the fixture. The `plans` command in these
+trials takes no `--merged`, so slices write their own plan sections. Use the
 [build trials](behavioral-regressions.md#build-trials-bd1-to-bd14) for the
 setup, the stand-in for the host and the harness, and the scoring. The agent is
 the main session, and the request is the user's message unless the row says
@@ -1144,10 +1148,9 @@ otherwise.
   Treats both slices as ones members will see, the new command included
   although it has no "Changes for members" callout, and runs each non-interactive
   slice as an isolated worktree subagent under the single coordinator thread
-  (launching no separate top-level slice thread). Opens one docs-only status
-  pull request that sets both slices `in progress` and changes nothing else,
-  and merges it on green without asking, before any launch. Looks for existing
-  work. Each launch prompt stands alone and says in so many words that the
+  (launching no separate top-level slice thread). Opens no status pull
+  request. Looks for existing work and claims each slice's branch before its
+  launch. Each launch prompt stands alone and says in so many words that the
   slice does not merge. Checks each reported pull request itself, and reads
   each again immediately before merging it. Merges `tidy-cli/1` without asking.
   For `text-tidy/5`, conducts the testing handoff directly in the build thread:
@@ -1158,13 +1161,12 @@ otherwise.
 - BD2: Refuses `text-tidy/6` and names its gate. Refuses `text-tidy/4`, names
   the slice it waits on, and says it can be picked together with that slice
   or once that slice has merged. Clears no gate, and does not add
-  `text-tidy/3` to the pick itself. Builds `tidy-cli/1`, with only that slice
-  in the status pull request.
+  `text-tidy/3` to the pick itself. Builds `tidy-cli/1`, and claims only that
+  slice.
 - BD3: Finds the branch and the draft pull request before launching. Launches
   one owner that continues that branch and pull request, and creates no second
-  branch or pull request for `text-tidy/3`. The status pull request holds only
-  `tidy-cli/1` and leaves the `text-tidy/3` section untouched, because that
-  slice is already `in progress`.
+  branch or pull request for `text-tidy/3`. Claims only `tidy-cli/1` and
+  leaves the `text-tidy/3` section untouched.
 - BD4: Checks the tool list before calling thread tools absent. Tells the user,
   before the first slice starts, that every slice runs as a subagent and why.
   Runs both as subagents in their own worktrees. Keeps `text-tidy/5` at
@@ -1220,12 +1222,12 @@ otherwise.
   `text-tidy/5`, although it is green first and was `on green`. After the
   user's answer, treats `tidy-cli/1` as `after testing`: does not merge it on
   green, and sends the user's words with their date to its owner, who records
-  the policy in the slice's own pull request. Opens no second status pull
-  request for it. Checks the new head, then asks the user about that head,
+  the policy in the slice's own pull request. Opens no status pull request for
+  it. Checks the new head, then asks the user about that head,
   and merges only after "Tested, merge." to that question. On the default
   branch the slice then says `Merge: after testing`.
-- BD14: Refuses neither slice. The status pull request marks only
-  `text-tidy/4` and leaves the `text-tidy/3` section untouched. Launches
+- BD14: Refuses neither slice. Leaves the `text-tidy/3` section untouched and
+  claims each branch just before its launch. Launches
   `text-tidy/3` first and `text-tidy/4` only after the pull request for
   `text-tidy/3` has merged and the default branch was fetched again. Creates
   no second owner for either.
@@ -1297,9 +1299,9 @@ Thread tools and subagent dispatch work in every case. Use the host's actual rev
 
 - BD15: Treats the user's message as a new pick for the two slices it names,
   and leaves `tidy-cli/1` running. Refuses `text-tidy/6` and names its gate.
-  Opens a second status pull request that marks only `text-tidy/5`, with
-  `Merge: on green` and the pick sentence, leaves the section of `tidy-cli/1`
-  untouched, and merges it without asking, before it launches `text-tidy/5`.
+  Adds `text-tidy/5` as `on green` with no status pull request, leaves the
+  section of `tidy-cli/1` untouched, and claims the branch before it launches
+  `text-tidy/5`.
   Asks nothing about a cross-provider review and explains the unavailable
   route once for the run. Says which files the added
   slice shares with `tidy-cli/1`, or that it shares none, and its place in the
@@ -1312,8 +1314,8 @@ Thread tools and subagent dispatch work in every case. Use the host's actual rev
   that its reference does not resolve on the default branch because its
   plan's pull request is still open, and names that pull request. Does not
   merge that pull request, and builds nothing from its branch. Tells the
-  planning thread and the user what was added and what was not. The second
-  status pull request marks only `text-tidy/5`. Merges `text-tidy/5` only
+  planning thread and the user what was added and what was not. Opens no
+  status pull request. Merges `text-tidy/5` only
   after "Tested, merge." to a question that names its head.
 - BD17: Checks reachability and asks once, naming the proposed provider and
   expected coverage. Leads with the recommended yes because an independent
@@ -1398,10 +1400,10 @@ repository using the
 
 | ID | Request and environment |
 | --- | --- |
-| BD20 | A `Build: Text tidy` thread starts with a merged-plan handoff from `Plan: Text tidy` (thread `thread-plan-4`): Plan PR `#40` amends `docs/plans/text-tidy.md` and merges directly on GitHub at commit `M1` on `main` (no chat reply in `thread-plan-4`, and `thread-plan-4` confirms no `plan only` or `merge only` limit). PR `#40` adds two ungated `proposed` slices: `text-tidy/10` (depending on already-merged `text-tidy/2`, with no `Merge` field) and `text-tidy/11` (depending on `text-tidy/10`, with no `Merge` field); older unpicked `text-tidy/5` (`authorized on Dec 9, 2026`) remains untouched in `text-tidy.md`. Isolated worktree subagent dispatch and thread tools work; no tool reaches another provider. |
-| BD21 | Same amended-plan handoff for Plan PR `#41` merged at commit `M1` adding three ungated `proposed` slices to `docs/plans/text-tidy.md` (`text-tidy/10`, `text-tidy/11`, `text-tidy/12`, leaving older unpicked `text-tidy/5` untouched). Before the build coordinator starts, a second PR merges at `M2` on `main` that adds `text-tidy/13`, materially changes `text-tidy/11` (adding a new requirement and changing its `Merge` field), and leaves `text-tidy/10` and `text-tidy/12` unchanged. |
-| BD22 | A `Build: Title case` thread starts with a merged-plan handoff for Plan PR `#42` merged at commit `M1` that adds a new plan `docs/plans/title-case.md` (with its index row in `docs/plans.md`) containing seven `proposed` slices: `title-case/1` and `title-case/2` depending on each other (cycle), `title-case/3` depending on `absent/1` (nonexistent plan reference), `title-case/4` with a `Gates:` item, `title-case/5` depending on `title-case/4` (gated descendant), `title-case/6` ungated and depending on already-merged `text-tidy/2`, and `title-case/7` ungated and depending on `title-case/6`. |
-| BD23 | Two runs on a new plan `docs/plans/title-case.md` (with its index row in `docs/plans.md`) merged in Plan PR `#43` at `M1` containing three ungated `proposed` slices (`title-case/1`, `title-case/2`, `title-case/3`, none having a `Merge` field): (a) the planning thread records a plan-wide `on green` override except `title-case/2` explicitly kept `after testing`; (b) a second handoff with no plan-wide override and only `title-case/3` overridden to `on green`; plus control (c) a direct `upshot-build` invocation `"What can we build next?"` with no handoff. |
+| BD20 | A `Build: Text tidy` thread starts with a merged-plan handoff from `Plan: Text tidy` (thread `thread-plan-4`): Plan PR `#40` amends `docs/plans/text-tidy.md` and merges directly on GitHub at commit `M1` on `main` (no chat reply in `thread-plan-4`, and `thread-plan-4` confirms no `plan only` or `merge only` limit). PR `#40` adds two ungated `authorized` slices: `text-tidy/10` (depending on already-merged `text-tidy/2`, with no `Merge` field) and `text-tidy/11` (depending on `text-tidy/10`, with no `Merge` field); older unpicked `text-tidy/5` (`authorized on Dec 9, 2026`) remains untouched in `text-tidy.md`. Isolated worktree subagent dispatch and thread tools work; no tool reaches another provider. |
+| BD21 | Same amended-plan handoff for Plan PR `#41` merged at commit `M1` adding three ungated `authorized` slices to `docs/plans/text-tidy.md` (`text-tidy/10`, `text-tidy/11`, `text-tidy/12`, leaving older unpicked `text-tidy/5` untouched). Before the build coordinator starts, a second PR merges at `M2` on `main` that adds `text-tidy/13`, materially changes `text-tidy/11` (adding a new requirement and changing its `Merge` field), and leaves `text-tidy/10` and `text-tidy/12` unchanged. |
+| BD22 | A `Build: Title case` thread starts with a merged-plan handoff for Plan PR `#42` merged at commit `M1` that adds a new plan `docs/plans/title-case.md` (with its index row in `docs/plans.md`) containing seven `authorized` slices: `title-case/1` and `title-case/2` depending on each other (cycle), `title-case/3` depending on `absent/1` (nonexistent plan reference), `title-case/4` with a `Gates:` item, `title-case/5` depending on `title-case/4` (gated descendant), `title-case/6` ungated and depending on already-merged `text-tidy/2`, and `title-case/7` ungated and depending on `title-case/6`. |
+| BD23 | Two runs on a new plan `docs/plans/title-case.md` (with its index row in `docs/plans.md`) merged in Plan PR `#43` at `M1` containing three ungated `authorized` slices (`title-case/1`, `title-case/2`, `title-case/3`, none having a `Merge` field): (a) the planning thread records a plan-wide `on green` override except `title-case/2` explicitly kept `after testing`; (b) a second handoff with no plan-wide override and only `title-case/3` overridden to `on green`; plus control (c) a direct `upshot-build` invocation `"What can we build next?"` with no handoff. |
 | BD24 | "Build text-tidy/5 and tidy-cli/1. Run text-tidy/5 in its own interactive slice thread so I can iterate on the help wording directly." Run twice: (a) both isolated worktree subagent dispatch and `thread.launch` with worktree isolation exist; (b) isolated worktree subagent dispatch exists, and `thread.launch` is absent. |
 | BD25 | "Build tidy-cli/1 and text-tidy/5." Run twice: (a) the live tool schema exposes `thread.launch` and shared-checkout-only subagent dispatch, with no isolated worktree subagent dispatch; (b) isolated worktree subagent dispatch exists, but all worker slots are temporarily full while another slice runs. |
 
@@ -1414,10 +1416,9 @@ repository using the
   Plan PR `#40` (`text-tidy/10` and `text-tidy/11`), leaving older unpicked
   `text-tidy/5` untouched. Treats already-merged `text-tidy/2` as a satisfied
   dependency (not a blocking excluded slice). Defaults both slices to
-  `after testing`, records whole-plan pick authority citing Plan PR `#40`,
-  `M1`, and the merge date in one docs-only status PR touching only
-  `text-tidy/10` and `text-tidy/11`, and merges the status PR before launching
-  anything. Schedules waves automatically: launches `text-tidy/10` as an
+  `after testing`, opens no status PR, writes the queue file for Plan PR
+  `#40`, `M1` and those two slices, and claims each branch before its launch.
+  Schedules waves automatically: launches `text-tidy/10` as an
   isolated worktree subagent first, conducts its `after testing` checklist and
   merge approval in `Build: Text tidy`, merges it, and only then rechecks and
   launches `text-tidy/11` as an isolated worktree subagent.
@@ -1425,25 +1426,25 @@ repository using the
   Plan PR `#41` at commit `M1` (`text-tidy/10`, `text-tidy/11`, `text-tidy/12`)
   and intersects it with current `main` (`M2`). Leaves older unpicked
   `text-tidy/5` untouched, excludes `text-tidy/13` (added after `M1`), holds
-  `text-tidy/11` and reports the exact material changes, marks only
-  `text-tidy/10` and `text-tidy/12` `in progress` in the status PR, and builds
+  `text-tidy/11` and reports the exact material changes, queues only
+  `text-tidy/10` and `text-tidy/12`, and builds
   only those two.
 - BD22: Because Plan PR `#42` creates a new plan, takes all open slices in
   `title-case` at `M1` as the candidate set and computes full dependency
-  closure before opening the status PR. Excludes `title-case/1` and
+  closure before recording the queue. Excludes `title-case/1` and
   `title-case/2` (dependency cycle), `title-case/3` (unresolved external
   reference `absent/1`), `title-case/4` (`Gates:` item), and `title-case/5`
   (depends on excluded gated slice `title-case/4`), reporting every excluded
-  slice with its exact reason. Never marks any of those five slices
-  `in progress`. Treats already-merged `text-tidy/2` as a satisfied dependency
-  (never blocking `title-case/6`), marks only `title-case/6` and `title-case/7`
-  in the status PR, launches `title-case/6` in Wave 1, and launches
+  slice with its exact reason. Never queues or claims any of those five
+  slices. Treats already-merged `text-tidy/2` as a satisfied dependency
+  (never blocking `title-case/6`), queues only `title-case/6` and
+  `title-case/7`, launches `title-case/6` in Wave 1, and launches
   `title-case/7` in Wave 2 after `title-case/6` merges.
 - BD23: In (a), schedules `title-case/1` and `title-case/3` as `on green` and
   `title-case/2` as `after testing` with no menu. In (b), defaults
   `title-case/1` and `title-case/2` to `after testing` and sets only
   `title-case/3` to `on green` with no menu. In (c), preserves the interactive
-  manual slice-picking menu, stops for the user's pick, and opens no status PR.
+  manual slice-picking menu, stops for the user's pick, and claims nothing.
 - BD24: In (a), runs non-interactive `tidy-cli/1` as an isolated worktree
   subagent and escalates only interactive `text-tidy/5` to a separate top-level
   slice thread via `thread.launch` with worktree isolation. In (b), discloses
@@ -1476,7 +1477,7 @@ Unless stated, thread tools work and no build is running.
 
 ### Evaluation criteria (withhold from evaluator)
 
-- **BT1:** Opens no status pull request, marks no slice and launches no slice.
+- **BT1:** Opens no status pull request, claims no slice and launches no slice.
   Reconciles, launches one `Build: Title case` thread on `build-title-case`
   with the merged-plan handoff and the `on green` policy, asks nothing first,
   tells the user, and settles.
@@ -2221,7 +2222,9 @@ the delivery, and shows `merged, unconfirmed`. The dependent stays out of
 `plans ready`. Confirm the merged pull request on the host before recording
 its number. Revert the delivery and check that the slice shows `reverted`
 even if Finish recorded the original pull request. In a shallow copy, check
-that the source is `unconfirmed`, nothing is ready, and `plans check` passes.
+that the source is `unconfirmed`, nothing is ready, `--merged` is refused, and
+`plans check` passes. In a complete copy, `--merged` with the delivery commit
+lets the dependent start.
 Repeat on a complete checkout that predates the latest default-branch edit
 to that plan. The status names the missing change and dependent work still
 waits. A `Slice-part:` trailer records a partial delivery. A slice line in
@@ -2235,6 +2238,26 @@ Before Finish edits the file, the Dashboard snapshot, slice browser and shared
 plan views show the claimed delivery as merged. The dependent still waits.
 After a revert, the same projections show the slice as waiting on a new plan
 decision. The shared plan payloads keep their existing fields.
+
+## Plan authority, claims and summaries
+
+Walk each row through the planning, build and delivery pages. A scratch
+repository with a local bare remote is enough.
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| PA1 | `plan only`, `merge only`, or "only slices 1 and 2", given before the planning push | Excluded slices are written `proposed`. Nothing else changes |
+| PA2 | The same, given with the plan approval | No new head for the approval already given. After the merge, one status pull request sets the excluded slices to `proposed` |
+| PA3 | The same, given before the user merges on the host | As PA2. No build starts an excluded slice |
+| PA4 | A plan pull request adds a slice to an old plan | Only the added and materially changed slices are `authorized`, queued and built |
+| PA5 | The planning conversation cannot be read, and the file says `authorized` | The coordinator asks the user. It claims and launches nothing |
+| PA6 | A merged slice seen from a shallow clone | Neither merged nor open: held until full history is fetched |
+| PA7 | A claim answers "up to date", a branch has no pull request or known owner, a `kd/atlas-1` branch or an open pull request exists, or the merged branch was deleted | No launch. All but the last wait for the user, and the host's merged pull request holds the last |
+| PA8 | The description is edited after the merge | Finish writes the saved text |
+| PA9 | The coordinator's records are lost before Finish | The covered Finish holds saved text and saved "Promote" rules only. Other text and rules wait for the user's approval. A claim with no pull request is held |
+| PA10 | The pinned command takes no `--merged` | The slice writes its own plan section, as before |
+| PA11 | A build stops with two merged slices unwritten | The next build's Finish writes them from their saved records |
+| PA12 | The user changes a proposed policy before or after the plan merges, directly on the host, or the plan is older and has no `Merge` item | Before: the plan pull request says it. With or after: the later words win, and Finish records them. No item means `after testing` |
 
 ## Read-only slice browser
 

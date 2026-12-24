@@ -6,7 +6,7 @@ Upshot, run the source entry with `node app/cli/entry.ts build …`.
 ## Plan a pick
 
 ```text
-upshot build plan <plan | plan/id>... [--record FILE] [--json]
+upshot build plan <plan | plan/id>... [--record FILE] [--merged <plan/id>@<commit>]... [--json]
 ```
 
 Give a plan name to consider all its slices, or give exact slice references
@@ -15,7 +15,9 @@ The command checks the proposal and leaves authorization and dispatch to the
 coordinator. Include unmerged prerequisites in the pick. The command reports
 omitted prerequisites through the full dependency chain, including their own
 blockers. The command uses the same local Git evidence as `plans ready`.
-Confirmed merges count as satisfied. A reverted slice, an unconfirmed merge,
+Confirmed merges count as satisfied, and `--merged` names each delivery the
+plan does not record yet, as [delivery history](plan-format.md#delivery-history)
+says. A reverted slice, an unconfirmed merge,
 or a slice from a checkout missing its latest default-branch plan change is
 excluded with its reason. Unavailable history also keeps that work out of
 the order. A gate, unresolved
@@ -67,6 +69,7 @@ Consumers validate this object with `buildOrderSchema` in
 | Field | Value |
 | --- | --- |
 | `version` | Integer 1 |
+| `confirmed` | Only with `--merged`: each slice reference with its merge commit. `build prompt` checks them again |
 | `slices` | Rows in plan file order with `id`, `ref`, `heading`, `anchor`, `path`, effective `state` and `merge`, `disposition`, `reasons`, `dependsOn`, and `touches`. Each dependency gives its original `text`, a nullable `target` reference, and `resolved` when the target is confirmed merged. `planTouches` is the plan's own `Touches`, or `null`. |
 | `dependencyWaves` | Arrays of slice references grouped by dependency round |
 | `waves` | Arrays of slice references grouped after adding known shared-path predecessors |
@@ -84,7 +87,9 @@ Wait for each listed predecessor to merge before advancing its dependents.
 upshot build prompt <plan/id>... --order FILE [--context FILE] [--json]
 ```
 
-Use the saved order JSON and the same plan checkout. Regenerate the order
+Use the saved order JSON and the same plan checkout. Draft before claiming
+the slice, and regenerate the order, listing it under `inProgress`, to draft
+again after. Regenerate the order
 if the selected slices' states, dependencies, gates, merge policies, or
 `Touches` change. A revert, unconfirmed merge, or unconfirmed checkout affecting a
 scheduled slice or its pending prerequisites also makes the order stale.

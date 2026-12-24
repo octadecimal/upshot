@@ -7,6 +7,7 @@ import { it, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { buildDashboardSnapshot, buildSliceSnapshot, loadVerifiedHubPlans, readSummaryPlanTexts } from "../../../server/library/index.ts";
+import { runBuildCommand } from "../../../cli/build/index.ts";
 import { run } from "../../../server/plan-tools/index.ts";
 import { present } from "../present.ts";
 
@@ -447,3 +448,120 @@ for (const remote of [false, true]) {
     assert.equal(buildSliceSnapshot(hub.loaded).slices.find(({ id }) => id === "1")?.state, "merged");
   });
 }
+
+it("shows a pushed slice branch as in progress, with its last commit date", (t) => {
+  const f = fixture(t);
+  f.publish();
+  assert.equal(f.status("1").state, "authorized");
+  f.git("switch", "-c", "work");
+  f.commit("Start", "2026-12-12T10:00:00Z");
+  const push = (name: string) => f.git("update-ref", "refs/remotes/origin/" + name, "HEAD");
+  push("atlas-1");
+  push("kd/atlas-5");
+  push("atlas-3");
+  f.git("switch", "trunk");
+  const branch = (id: string) => present(f.status(id)).state;
+  assert.equal(branch("1"), "in progress");
+  assert.equal(branch("5"), "in progress");
+  assert.equal(branch("3"), "proposed", "a branch grants no authority");
+  assert.equal(branch("2"), "authorized");
+  assert.deepEqual(f.query("ready").map(({ ref }) => ref), []);
+  const text = run(["plans", "status", "atlas/1"], f.root);
+  assert.match(text.stdout, /in progress {2}branch: atlas-1, last commit 2026-12-12/);
+});
+
+it("treats a merge as recorded only for the delivery the caller names", (t) => {
+  const f = fixture(t);
+  f.file("search.txt", "search");
+  const delivery = f.commit("Add search (#41)\n\nSlice: atlas/1");
+  f.publish();
+  assert.equal(f.status("1").state, "merged, unconfirmed");
+  const merged = ["--merged", "atlas/1@" + delivery];
+  const confirmed = present(f.query("status", "atlas/1", ...merged)[0]);
+  assert.deepEqual([confirmed.state, confirmed.source], ["merged", "git"]);
+  assert.deepEqual(f.query("ready", ...merged).map(({ ref }) => ref), ["atlas/2", "atlas/5"]);
+  const text = run(["plans", "status", "atlas/1", ...merged], f.root);
+  assert.match(text.stdout, /atlas\/1 {2}merged in #41/);
+  const rejected = (...args: string[]) => run(["plans", "ready", "--all", ...args], f.root);
+  for (const value of ["atlas/1", "atlas/1@" + delivery.slice(0, 12), "atlas/9@" + delivery,
+    "atlas/1@" + "0".repeat(40), "atlas/5@" + delivery]) {
+    assert.equal(rejected("--merged", value).code, 2, value);
+  }
+  assert.equal(rejected("--merged").code, 2);
+  assert.equal(rejected(...merged, "--merged", "atlas/1@" + "0".repeat(40)).code, 2);
+  assert.equal(run(["plans", "stale", ...merged], f.root).code, 2);
+  f.git("revert", "--no-edit", delivery);
+  f.publish();
+  assert.equal(rejected(...merged).code, 2);
+});
+
+it("never calls a slice merged or open from a shallow clone", (t) => {
+  const f = fixture(t);
+  f.file("search.txt", "search");
+  const delivery = f.commit("Add search (#41)\n\nSlice: atlas/1");
+  f.commit("Later work");
+  const shallow = realpathSync.native(mkdtempSync(join(tmpdir(), "upshot-shallow-")));
+  t.after(() => rmSync(shallow, { recursive: true, force: true }));
+  execFileSync("git", ["clone", "-q", "--depth=1", pathToFileURL(f.root).href, shallow], { stdio: "ignore" });
+  const output = run(["plans", "ready", "--all", "--json"], shallow);
+  assert.equal(output.code, 0, output.stderr);
+  const found = rows.parse(JSON.parse(output.stdout));
+  assert.ok(found.length > 0 && found.every((row) => row.source === "unconfirmed" && row.ready === false));
+  const confirmed = run(["plans", "ready", "--merged", "atlas/1@" + delivery], shallow);
+  assert.equal(confirmed.code, 2);
+  assert.match(confirmed.stderr, /history unavailable/);
+});
+
+it("checks a named merge even when the plan already records it", (t) => {
+  const f = fixture(t);
+  f.file("search.txt", "search");
+  const delivery = f.commit("Add search (#41)\n\nSlice: atlas/1");
+  f.plan("merged in #41");
+  f.commit("Record search");
+  f.publish();
+  const merged = (commit: string) => run(["plans", "ready", "--merged", "atlas/1@" + commit], f.root);
+  assert.equal(merged(delivery).code, 0, merged(delivery).stderr);
+  assert.equal(merged("0".repeat(40)).code, 2, "a made-up commit");
+  const shallow = realpathSync.native(mkdtempSync(join(tmpdir(), "upshot-shallow-")));
+  t.after(() => rmSync(shallow, { recursive: true, force: true }));
+  execFileSync("git", ["clone", "-q", "--depth=1", pathToFileURL(f.root).href, shallow], { stdio: "ignore" });
+  assert.equal(run(["plans", "ready", "--merged", "atlas/1@" + delivery], shallow).code, 2, "a shallow clone");
+  f.git("switch", "-q", "--detach", delivery);
+  assert.equal(merged(delivery).code, 2, "a stale checkout");
+});
+
+it("refuses a merge named for an unknown slice in every query", (t) => {
+  const f = fixture(t);
+  f.publish();
+  const value = "nonexistent/9@" + "0".repeat(40);
+  for (const result of [
+    run(["plans", "status", "--merged", value], f.root),
+    run(["plans", "ready", "--merged=" + value], f.root),
+    runBuildCommand(["plan", "atlas/1", "--merged", value], f.root),
+    runBuildCommand(["plan", "atlas/1", "--merged=" + value], f.root),
+  ]) {
+    assert.equal(result.code, 2, result.stdout);
+    assert.match(result.stderr, /Unknown slice: nonexistent\/9/);
+  }
+  const order = runBuildCommand(["plan", "atlas/5", "--json"], f.root);
+  assert.equal(order.code, 0, order.stderr);
+  const saved = z.looseObject({}).parse(JSON.parse(order.stdout));
+  writeFileSync(join(f.root, "order.json"), JSON.stringify({ ...saved, confirmed: { "nonexistent/9": "0".repeat(40) } }));
+  const prompt = runBuildCommand(["prompt", "atlas/5", "--order", "order.json"], f.root);
+  assert.equal(prompt.code, 2, prompt.stdout);
+  assert.match(prompt.stderr, /Unknown slice: nonexistent\/9/);
+});
+
+it("names only the pull request of the delivery that stands", (t) => {
+  const f = fixture(t);
+  f.file("part.txt", "part");
+  f.commit("Start search (#40)\n\nSlice-part: atlas/1");
+  f.file("search.txt", "search");
+  const delivery = f.commit("Add search\n\nSlice: atlas/1");
+  f.file("docs.txt", "docs");
+  f.commit("Document search (#42)\n\nSlice-part: atlas/1");
+  f.publish();
+  const text = run(["plans", "status", "atlas/1", "--merged=atlas/1@" + delivery], f.root);
+  assert.equal(text.code, 0, text.stderr);
+  assert.match(text.stdout, /atlas\/1 {2}merged(?! in)/);
+});
