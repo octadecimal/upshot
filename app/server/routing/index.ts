@@ -4,6 +4,7 @@ export { allowanceCost, ANTIGRAVITY_GROUPS, antigravityGroupFor, antigravityQues
 export { runLearning } from "./learning-cli.ts";
 export { EFFORT_SUFFIXES, modelRevision, openLearningStore, sameDispatchedModel } from "./learning.ts";
 export { loadRoutingPreferences, mergeRoutingPreferences, parseRoutingPreferences, personalPreferencesPath, projectPreferencesPath, PROJECT_PREFERENCES_FILE, readRoutingPreferences } from "./preferences.ts";
+export { effectiveRoutePreference, ROUTING_SCOPES } from "./preferences.ts";
 export type { RouteLimits, SelectorPreferences } from "./preferences.ts";
 export { attachProfile, modelFamily, MODEL_PROVIDERS, profileFor, PROFILE_KEYS, PROFILES } from "./profiles.ts";
 export { openOwnershipLedger, ownershipManifestSchema, ownershipRecordSchema, ownershipReleaseDigest } from "./recovery.ts";

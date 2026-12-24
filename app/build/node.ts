@@ -78,11 +78,13 @@ const OUTPUT = { format: "esm", minify: false, comments: false, entryFileNames: 
 const compactServerChunks: Plugin = {
   name: "upshot-compact-server-chunks",
   renderChunk(code, { fileName }) {
-    if (!["builder.mjs", "listener.mjs", "machines.mjs"].includes(fileName)) return;
+    if (!["builder.mjs", "listener.mjs", "machines.mjs", "library.mjs"].includes(fileName)) return;
     const result = minifySync(fileName, code, {
       module: true,
       compress: false,
-      mangle: fileName === "machines.mjs" ? { keepNames: true } : false,
+      mangle: fileName === "machines.mjs" || fileName === "library.mjs" ? { keepNames: true } : false,
+      // Preserve escaped quotes inside the library's embedded slice-browser source.
+      codegen: { removeWhitespace: fileName !== "library.mjs" },
     });
     if (result.errors.length > 0) this.error(`Could not compact ${fileName}: ${JSON.stringify(result.errors)}`);
     return result.code;

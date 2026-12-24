@@ -42,6 +42,22 @@ test("keys that the page does not know stay in the file, also inside the limits 
   });
 });
 
+test("saving an ordinary setting preserves stored routing policy fields", async () => {
+  const place = await openSettingsHome();
+  const file = fileOf(place);
+  const policy = {
+    rules: [{ role: "worker.routine", prefer: [{ modelProvider: "openai" }], reason: "Default build order" }],
+    quotaFloors: [{ poolId: "weekly", minRemainingPercent: 10, roles: ["reviewer"] }],
+    quotaPace: true,
+    creditDeadlines: [{ poolId: "weekly", expiresAt: "2099-01-01T00:00:00Z" }],
+  };
+  file.write({ version: 1, ...policy });
+  const { revision, problem } = await get(place);
+  assert.equal(problem, null);
+  assert.equal((await put(place, { ...EMPTY, strategy: "balanced" }, revision)).problem, null);
+  assert.deepEqual(JSON.parse(file.read()), { version: 1, ...policy, strategy: "balanced" });
+});
+
 test("a file with an unknown key is never saved over, and the page hears which key it is", async () => {
   const place = await openSettingsHome();
   const file = fileOf(place);
