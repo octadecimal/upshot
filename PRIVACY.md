@@ -347,7 +347,9 @@ selected provider. See
   patterns. It prints the proposed
   build order, exclusions and overlap to standard output. Prompt generation
   reads the saved order, the current plan and Git evidence, and optional
-  coordinator context. It prints a draft prompt with any gaps. Both commands
+  coordinator context, which can hold a slice thread's title and the user's
+  words and date when they hand a slice its own merge. It prints a draft prompt
+  with any gaps. Both commands
   run read-only local Git commands, write no files, and make no network requests.
   `plans touches` also reads the names of files that differ from the default
   branch or a named commit, committed or not, including untracked ones, and
