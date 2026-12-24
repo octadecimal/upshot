@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync as readFile } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -15,7 +15,7 @@ const usage = [
 ].join("\n");
 
 function readJson(root: string, path: string): unknown {
-  return JSON.parse(readFileSync(resolve(root, path), "utf8"));
+  return JSON.parse(readFile(resolve(root, path), "utf8"));
 }
 
 function tableCell(value: string): string {

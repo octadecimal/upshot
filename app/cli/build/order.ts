@@ -75,13 +75,16 @@ export function planBuild(plans: readonly PlanInfo[], selectors: readonly string
     if (rows === undefined) throw new Error(`Unknown plan or slice: ${selector}.`);
     for (const row of rows) picked.add(row.slice.ref);
   }
-  for (const ref of picked) {
+  const considered = new Set(picked);
+  for (const ref of considered) {
     for (const dep of byRef.get(ref)?.dependsOn ?? []) {
-      if (typeof dep.target === "string" && own.has(dep.target)) picked.add(dep.target);
+      if (dep.resolved || typeof dep.target !== "string") continue;
+      considered.add(dep.target);
+      if (own.has(dep.target)) picked.add(dep.target);
     }
   }
   const slices: Row[] = allRows.flatMap(({ plan, slice, dependsOn }) => {
-    if (!picked.has(slice.ref)) return [];
+    if (!considered.has(slice.ref)) return [];
     const touches = record.touches[slice.ref];
     const row: Row = {
       ref: slice.ref, id: slice.id, heading: slice.heading, anchor: slice.anchor, path: `docs/plans/${plan}`,
@@ -91,6 +94,7 @@ export function planBuild(plans: readonly PlanInfo[], selectors: readonly string
       dependsOn: dependsOn.map(({ text, target, resolved }) => ({ text, target: target ?? null, resolved })),
     };
     row.reasons = reasonsFor(row, picked, own, slice.gates);
+    if (!picked.has(row.ref)) row.reasons.unshift("prerequisite not picked");
     return [row];
   });
   const dependencyEdges = slices.flatMap((row) => pendingDependencies(row)

@@ -12,9 +12,11 @@ upshot build plan <plan | plan/id>... [--record FILE] [--json]
 Give a plan name to consider all its slices, or give exact slice references
 from one or more plans. Open proposed slices may appear in a prospective order.
 The command checks the proposal and leaves authorization and dispatch to the
-coordinator. Include unmerged prerequisites in the pick. Merged dependencies
-count as satisfied. A gate, unresolved dependency, cycle, or excluded
-prerequisite leaves its dependent slices out of the order.
+coordinator. Include unmerged prerequisites in the pick. The command reports
+omitted prerequisites through the full dependency chain, including their own
+blockers. Merged dependencies count as satisfied. A gate, unresolved
+dependency, cycle, or excluded prerequisite leaves its dependent slices out
+of the order.
 
 The optional coordinator record is a JSON object. Both fields default to empty.
 

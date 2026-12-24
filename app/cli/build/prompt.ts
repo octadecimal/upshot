@@ -36,8 +36,8 @@ export function renderPrompt(
   }
   const first = chosen[0];
   if (first === undefined) throw new Error("Choose at least one slice for the prompt.");
-  const owner = first.ref.split("/")[0];
-  if (chosen.some(({ ref }) => ref.split("/")[0] !== owner)) throw new Error("A shared pull request requires one plan.");
+  const owner = first.ref.slice(0, first.ref.indexOf("/"));
+  if (chosen.some(({ ref }) => !ref.startsWith(`${owner}/`))) throw new Error("A shared pull request requires one plan.");
   if (chosen.length > 1 && chosen.some(({ dependsOn }) => dependsOn.some(({ resolved }) => !resolved))) {
     throw new Error("A shared pull request requires every dependency of every member to have merged.");
   }
@@ -45,8 +45,9 @@ export function renderPrompt(
   const plan = document === undefined ? undefined : parsePlans([document], { fields: sliceFields(index).fields })[0];
   if (plan === undefined || chosen.some((row) =>
     row.path !== `docs/plans/${plan.name}` || !plan.slices.some((slice) =>
-      slice.ref === row.ref && slice.id === row.id && slice.anchor === row.anchor && slice.heading === row.heading))) {
-    throw new Error("The order's slice locations do not match the local plan. Regenerate the order from the current plan.");
+      slice.ref === row.ref && slice.id === row.id && slice.anchor === row.anchor && slice.heading === row.heading &&
+      slice.gates === null && (slice.merge ?? "after testing") === row.merge))) {
+    throw new Error("The local plan no longer matches the order's eligible slices. Regenerate the order from the current plan.");
   }
 
   const gaps: string[] = [];

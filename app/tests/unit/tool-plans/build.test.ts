@@ -7,6 +7,8 @@ import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
+import { matchesPathPattern, patternsOverlap } from "../../../shared/path-patterns.ts";
+
 const entry = new URL("../../../cli/entry.ts", import.meta.url);
 const plan = (body: string) => `# Example\n\n**Status:** active\n\n${body}\n`;
 const slice = (id: number, fields = "", status = "proposed") =>
@@ -56,7 +58,14 @@ void test("plans a pick, reports exact blockers and keeps independent work", (t)
   assert.match(reasons["main/7"] ?? "", /other\/1/);
   assert.match(reasons["main/8"] ?? "", /main\/3/);
   assert.match(reasons["other/1"] ?? "", /another build/);
-  assert.match(repo.run("plan", "main/2").stdout, /not picked/);
+  const unpicked = repo.run("plan", "main/2", "--json");
+  assert.equal(unpicked.status, 0, unpicked.stderr);
+  const incomplete = orderRows.parse(JSON.parse(unpicked.stdout));
+  assert.deepEqual(incomplete.waves, []);
+  assert.deepEqual(incomplete.slices.map(({ ref, reasons }) => [ref, reasons]), [
+    ["main/1", ["prerequisite not picked"]],
+    ["main/2", ["dependency not picked: main/1"]],
+  ]);
 });
 
 void test("agrees with the documented dependency rounds on a copy with prospective states", (t) => {
@@ -98,6 +107,15 @@ void test("uses known path intersections for merge order and resumes only record
   assert.equal(repo.run("plan", "main", "--record", "record.json").status, 2);
 });
 
+void test("path patterns compare literals and glob intersections without consulting the worktree", () => {
+  assert.ok(patternsOverlap("ui/**/test-*.ts", "ui/*/test-nav.*"));
+  assert.ok(patternsOverlap("ui/**/test-*.ts", "ui/test-nav.ts"));
+  assert.ok(!patternsOverlap("ui/*/test-*.ts", "ui/test-nav.ts"));
+  assert.ok(!patternsOverlap("ui/**/test-*.ts", "ui/**/test-*.tsx"));
+  assert.ok(!matchesPathPattern("ui/test-*nav.ts", "ui/test-*.ts"));
+  assert.ok(!matchesPathPattern("ui/*.ts", "UI/example.ts"));
+});
+
 void test("renders prompts for a new slice, a resumed branch and a shared pull request", (t) => {
   const repo = fixture(t, { main: plan(slice(1, line("Merge", "on green")) + slice(2)) });
   const order = readFileSync(new URL("./fixtures/build-order.json", import.meta.url), "utf8");
@@ -130,6 +148,8 @@ void test("renders prompts for a new slice, a resumed branch and a shared pull r
   assert.match(shared.stdout, /main\/2.*after testing/);
   assert.doesNotMatch(shared.stdout, /before main\/2 \(shared paths\)/);
   assert.equal(repo.run("prompt", "main/99", "--order", "order.json").status, 2);
+  writeFileSync(join(repo.dir, "docs", "plans", "main.md"), plan(slice(1) + slice(2)));
+  assert.match(repo.run("prompt", "main/1", "--order", "order.json").stderr, /Regenerate the order/);
   writeFileSync(join(repo.dir, "order.json"), '{"version":2}');
   assert.equal(repo.run("prompt", "main/1", "--order", "order.json").status, 2);
 });
