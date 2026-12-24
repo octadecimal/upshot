@@ -31,9 +31,7 @@ Scope / acceptance: <outcome and remaining conditions>
 Request coverage: <original requested outcomes, later explicit exclusions,
                    verification evidence and any remaining omissions>
 Mode / authority: <user instruction, delivery target, local-only/no-run limits>
-Slice / merge policy: <not applicable with no docs/plans.md or no slice; else the
-                       reference <plan>/<id>, its policy, where and when that was
-                       read, and who merges>
+Slice / merge policy: <not applicable, or as "With plans" below says>
 Pending decision: <none, or exact question, artifact/revision, options,
                    existing authority, and action each answer unlocks>
 Dashboard inbox: <session key file path, open question IDs and revisions, pickup IDs>
@@ -65,11 +63,8 @@ Unnecessary stops observed: <not assessed, none observed, or stalled action, pri
 When a stack applies, fill the runtime fields as
 [task preview lifetime and cleanup](#task-preview-lifetime-and-cleanup) says.
 
-**With plans.** Fill the `Slice / merge policy` line only when the
-repository has `docs/plans.md` and the work is a slice of a plan. Without
-`docs/plans.md`, or for work that is not a slice, write `not applicable` there
-or leave the line out: nothing changes in the rest of this checkpoint. For a
-slice, record:
+**With plans.** For a slice, the `Slice / merge policy` line records what
+follows. Without `docs/plans.md`, or for other work, write `not applicable`.
 
 - the reference, `<plan>/<id>`, as the
   [plan format](plan-format.md#references) writes it, and the slice's branch
