@@ -370,28 +370,27 @@ one of them unregistered, and a review beside two running slices.
 
 ### Slice 8: `hub status`
 
-- **Status:** in progress
+- **Status:** merged in #421
 - **Depends on:** Slice 5 and Slice 12
 - **Merge:** on green
 
-Picked for a build by the user on Dec 24, 2026, after hearing that it would be merged on green:
-"Yes it can include hub status, just not worried about the ui this run" (user, Dec 24, 2026).
-It changes no Dashboard, Hub or Companion screen.
+Added `hub status`, the plan map, as text and JSON and without the Dashboard
+server. It shows each plan once, by area, in the order the plans follow each
+other, with its goal, dates, state and open slices, and names the branch it
+read and how far behind that is.
 
-**Outcome** One command shows every plan by area: what it is for, what it follows, its dates
-and its state. Who works on what, and what needs you, come with Slice 6.
+Slice 6 adds what needs its session ledger: each plan's sessions, one list of
+what waits for the owner, from the ledger and the inbox, and one count of
+running slices. A record not seen for an hour is shown as unknown. Slice 6
+also adds the tests for a stale session and two builds.
 
-- By the areas of Slice 5, each plan in the order they follow each other, with the dates and
-  state of Slice 12, open slices and a one-line goal. This is the plan map.
-- Where Slice 6's ledger exists, also each plan's sessions, one list of what waits for the
-  owner, from the ledger and the inbox, and one count of running slices. A record not seen
-  for an hour is shown as unknown. Slice 6 adds this part. Until then the command shows
-  plans only, and says so.
-- Text and JSON, without needing the Dashboard server. It names the branch it read and how
-  far that is behind.
+Rules:
 
-**Verify** Tests cover no areas and no ledger. Plans appear once. Slice 6 adds the tests for
-a stale session and two builds.
+- What the command cannot tell it calls unknown, never zero or none.
+- It shows plans only, and says so, until Slice 6 adds sessions.
+- Every plan stays on the map, also one that is broken or cannot be read.
+- A plan outside a `Follows` loop comes after the one it follows in its area.
+- It only reads. Text output from plan files carries no control characters.
 
 ### Slice 9: The build queue
 
