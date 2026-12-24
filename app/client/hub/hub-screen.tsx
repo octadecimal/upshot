@@ -14,7 +14,7 @@ import { areaOf, type HubArea, readHubColor, writeHubColor } from "./area-model.
 import { AreaName, ColorByChoice, PlanAncestry } from "./area.tsx";
 import { computeHubDependencyReach, type PlanDependencyReach } from "./dependency-reach.ts";
 import { countHubPlanSlices, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, unavailableHubMessage } from "./model.ts";
-import { PlanReach } from "./plan-reach.tsx";
+import { PlanAffects, PlanReach } from "./plan-reach.tsx";
 import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
 import { ReplacementMarks } from "./replacement.tsx";
 import { stillOpenPlans } from "./still-open-model.ts";
@@ -330,7 +330,10 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
 
         <ReplacementMarks hub={hub} plan={plan} />
 
-        {reach === undefined ? null : <PlanReach projectId={projectId} reach={reach} />}
+        <div className="flex basis-full flex-wrap items-baseline gap-x-4">
+          {reach === undefined ? null : <PlanReach projectId={projectId} reach={reach} />}
+          <PlanAffects affects={plan.affects} />
+        </div>
 
         {worktrees.length > 0 ? (
           <span className="flex flex-wrap items-center gap-1.5 basis-full pl-0 text-xs text-dim">

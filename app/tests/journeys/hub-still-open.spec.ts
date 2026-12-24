@@ -104,7 +104,7 @@ test("Still open hides recent activity, keeps the type filter for later, and kee
   const said = await page.locator('[data-plan="platform-migration.md"] summary').innerText();
   await choice.click();
   await expect(reach).toHaveText(said);
-  const open = page.getByRole("link", { name: /^Platform migration/ });
+  const open = page.locator('[data-plan="platform-migration.md"]').getByRole("link", { name: /^Platform migration/ });
   await open.click();
   await expect(open).toHaveAttribute("aria-expanded", "true");
   await expect(page).toHaveURL(`/hub?project=${harbor}&plan=platform-migration.md&still=open`);

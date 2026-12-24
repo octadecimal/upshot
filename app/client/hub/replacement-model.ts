@@ -1,4 +1,4 @@
-import type { HubPlan, HubReplacement } from "../../shared/hub.ts";
+import type { HubPlan, HubReplacement, HubReplacementTarget } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
 
 export interface HubMove {
@@ -24,6 +24,13 @@ export interface HubOutcome {
   within: HubMove[];
   unclear: { slice: Slice; text: string }[];
   noSlices: boolean;
+  /** What the plan's `Replaced by` line names. It wins over what the slices say. */
+  header: HubReplacementTarget[];
+  /** The line as written, when it names nothing that resolves. */
+  headerUnclear: string | null;
+  retired: string | null;
+  /** Plans that the slices name and the header's line does not. */
+  unnamed: string[];
   unreadable: number;
   noneRecorded: boolean;
 }
@@ -35,7 +42,7 @@ const CLOSED = new Set<Slice["state"]>(["not kept", "superseded"]);
  * either way: with none of the marks, only "No replacement recorded" is said.
  */
 export function describeReplacement(
-  plan: Pick<HubPlan, "name" | "state" | "unreadableSlices">,
+  plan: Pick<HubPlan, "name" | "state" | "unreadableSlices" | "replacedBy" | "retired">,
   slices: readonly Slice[],
   replacements: readonly HubReplacement[],
 ): HubOutcome {
@@ -63,7 +70,15 @@ export function describeReplacement(
   const replaced = plan.state === "superseded";
   const nothingBuilt = own.length > 0 && plan.unreadableSlices === 0 && own.every((slice) => CLOSED.has(slice.state));
   const part = replacedSlices > 0 && replacedSlices < all ? `${String(replacedSlices)} of ${String(all)} slices replaced` : null;
+  const header = plan.replacedBy?.targets ?? [];
+  const headerUnclear = plan.replacedBy && header.length === 0 ? plan.replacedBy.text : null;
+  const retired = plan.retired ?? null;
+  const named = new Set(header.map((target) => target.plan));
   return {
+    header,
+    headerUnclear,
+    retired,
+    unnamed: header.length === 0 ? [] : [...successors.keys()].filter((name) => !named.has(name)),
     replaced,
     nothingBuilt,
     part,
@@ -73,6 +88,6 @@ export function describeReplacement(
     unclear,
     noSlices: all === 0,
     unreadable: plan.unreadableSlices,
-    noneRecorded: !replaced && !nothingBuilt && replacedSlices === 0 && unclear.length === 0,
+    noneRecorded: !replaced && !nothingBuilt && replacedSlices === 0 && unclear.length === 0 && !plan.replacedBy && retired === null,
   };
 }

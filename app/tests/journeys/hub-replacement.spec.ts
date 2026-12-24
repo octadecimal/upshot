@@ -52,11 +52,19 @@ test("the Hub shows what was replaced, never built and unclear, and where the wo
   await expect(marks("legacy-sync.md")).toContainText("Replacement unclear");
   // A plan without a statement carries no mark on its row.
   await expect(marks("initial-release.md")).toHaveCount(0);
+  // The header's own line is shown first, and the plan that only a slice names beside it.
+  await expect(marks("legacy-sync.md")).toContainText(/by Platform migration.*slices also name Incremental cache warming/);
+  await expect(marks("contradiction.md")).toContainText("Retired");
+  await expect(marks("contradiction.md")).toContainText("The export was removed when telemetry was dropped.");
+  await expect(row("platform-migration.md")).toContainText("Affects Workspaces, Storage");
+  await expect(row("initial-release.md")).toContainText("Affected areas not recorded");
   await testInfo.attach("hub-replacement-rows", { body: await page.screenshot(), contentType: "image/png" });
 
   await row("legacy-sync.md").getByRole("link", { name: "Legacy polling sync" }).click();
   const details = row("legacy-sync.md").getByRole("region", { name: "Replacement" });
   await expect(details).toContainText("Replaced · 1 of 6 slices replaced");
+  await expect(details).toContainText("This plan names Platform migration");
+  await expect(details).toContainText("Its slices also name Incremental cache warming");
   await expect(details).toContainText("Replacement unclear for slice 6, written as");
   await expect(details).toContainText("the later merge design");
   await expect(details.getByRole("link", { name: /Background prefetcher/ })).toHaveAttribute("href", /slice=broken-slice(\/|%2F)2/);

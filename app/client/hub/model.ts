@@ -142,3 +142,12 @@ export function unavailableHubMessage(reason: HubUnavailableReason): string {
       return "The worker did not answer in time.";
   }
 }
+
+/** The areas a plan's own header declares, as one line. */
+export function hubAffectsWords(affects: HubPlan["affects"]): string {
+  if (affects === undefined) return "Affected areas not recorded";
+  return [
+    affects.areas.length > 0 ? `Affects ${affects.areas.join(", ")}` : null,
+    affects.unknown.length > 0 ? `Not a declared area: ${affects.unknown.join(", ")}` : null,
+  ].filter((part) => part !== null).join(" · ");
+}

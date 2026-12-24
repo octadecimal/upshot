@@ -763,3 +763,29 @@ test("openDataCore publishes hub section beside project section and keeps projec
   assert.equal(core.sections.list("pc").some((s) => s.name === `hub:${id}`), true);
   assert.equal(core.sections.list("phone").some((s) => s.name === `hub:${id}`), false);
 });
+
+test("Hub carries each plan's header statements from the commit, and only the valid ones", () => {
+  const root = initRepo();
+  const areas = indexFor("old.md", "new.md", "gone.md").replace("| Document", "## Areas\n\n- Search\n\n## Search\n\n| Document");
+  const header = (state: string, ...lines: string[]) => planDoc("Plan", state).replace(`**Status:** ${state}\n`, `**Status:** ${state}\n${lines.join("\n")}\n`);
+  writeFiles(root, {
+    "docs/plans.md": areas,
+    "docs/plans/old.md": header("superseded", "**Area:** Search", "**Replaced by:** [New](new.md#slice-1-first)", "**Affects:** Search, Serach"),
+    "docs/plans/new.md": header("active", "**Area:** Search", "**Retired:** Not on a complete plan."),
+    "docs/plans/gone.md": header("complete", "**Area:** Search", "**Retired:** Its page was removed."),
+  });
+  commitAt(root, "plans", "2026-12-01T00:00:00Z");
+
+  const section = buildHubSection({ id: ID, name: "Fixture", root });
+  assert.ok(section.status === "available");
+  const statements = Object.fromEntries(section.plans.map(({ name, replacedBy, retired, affects }) => [name, { replacedBy, retired, affects }]));
+  assert.deepEqual(statements, {
+    "old.md": {
+      replacedBy: { text: "[New](new.md#slice-1-first)", targets: [{ plan: "new.md", slice: "new/1" }] },
+      retired: undefined,
+      affects: { areas: ["Search"], unknown: ["Serach"] },
+    },
+    "new.md": { replacedBy: undefined, retired: undefined, affects: undefined },
+    "gone.md": { replacedBy: undefined, retired: "Its page was removed.", affects: undefined },
+  });
+});
