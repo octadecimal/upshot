@@ -540,6 +540,26 @@ without them says what is missing and never shows a guess.
 **Verify** Tests cover an older source and receiver, a withdrawn permission, expiry and two
 sources that disagree.
 
+### Slice 21: Small accuracy fixes found in review
+
+- **Status:** proposed
+- **Depends on:** Slice 6, Slice 7, and Slice 9
+
+**Outcome** Three rare cases in the Hub read correctly. Each was found by review of a merged
+slice and left unfixed.
+
+- A slice of an active plan that wrongly names its own plan as its replacement makes other
+  plans' valid links into that plan read "Replacement unclear". Found in the review of
+  [#410](https://github.com/octadecimal/upshot/pull/410).
+- The details under "Relied on by" list slices of a replaced plan without saying that the plan
+  was replaced, beside a count that leaves them out. Found in the review of
+  [#397](https://github.com/octadecimal/upshot/pull/397).
+- **Still open** counts a plan whose readable slices are all done, but which has a slice that
+  could not be read, as "still open" without saying the count is not certain. Found in the
+  review of [#400](https://github.com/octadecimal/upshot/pull/400).
+
+**Verify** A test covers each case, and replacements between active plans still resolve.
+
 ## Considered and set aside
 
 - **Replacing the Dashboard with the Hub.** Decision 7 keeps both.
