@@ -34,7 +34,7 @@ function hubActivity(stored: Stored | undefined, { plans, slices }: Commit, fold
       const latest = own.at(-1);
       if (latest === undefined) return [];
       const named = records.findLast((record) => record.sliceRef !== undefined || record.planKey !== undefined);
-      const start = earliestStart(own) ?? earliestStart(covered);
+      const start = earliestStart(records);
       const role = latest.kind === "session" ? "Session" : latest.kind === "plan" ? "Planning" : latest.kind === "review" ? "Review" : "Implementation";
       const title = own.findLast((record) => record.title?.trim())?.title;
       return [{

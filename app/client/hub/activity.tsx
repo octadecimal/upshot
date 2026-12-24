@@ -71,7 +71,7 @@ export function HubActivityLimits({ activity }: { activity: HubActivity }) {
   return (
     <>
       {activity.partial ? (
-        <Notice icon="warning" level={2} title="Some activity could not be read">
+        <Notice icon="warning" title="Some activity could not be read">
           At least one session record on this PC could not be read.
         </Notice>
       ) : null}

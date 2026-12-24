@@ -8,9 +8,13 @@ import { test } from "node:test";
 import { hubTimeline } from "../../client/hub/activity-model.ts";
 import { readProject } from "../../server/builder/index.ts";
 import { openRegistry, publishObservation } from "../../server/library/index.ts";
-import type { HubActivityItem, HubPlan } from "../../shared/hub.ts";
-import { newHome } from "./fixtures.ts";
+import { PcSessions, type Session } from "../../server/sessions/index.ts";
+import { type HubActivityItem, type HubPlan, hubSectionSchema } from "../../shared/hub.ts";
+import type { StreamEvent } from "../../shared/sections.ts";
+import { startDemoServer } from "./demo-server.ts";
+import { build, newHome, stopAtEnd } from "./fixtures.ts";
 import { repository } from "./git-fixture.ts";
+import { openStream } from "./stream-fixture.ts";
 
 const HOUR = 60 * 60_000;
 const session = (name: string) => createHash("sha256").update(name).digest("hex");
@@ -78,7 +82,7 @@ test("the attempts of one session are one item at the earliest start, and a sess
     task("seen-twice", { kind: "session", source: "t3", attemptId: "turn-3", sessionKey: session("a"), startedAt: now - 2 * HOUR }),
     task("built", { title: "Built the slice", sliceRef: "sync/1", sessionKey: session("b") }),
     task("builder", { ...hook, title: "Its session", sessionKey: session("b") }),
-    task("fixed", { title: "A fix", sessionKey: session("c") }),
+    task("fixed", { title: "A fix", sessionKey: session("c"), startedAt: now - HOUR }),
     task("fixer", { ...hook, title: "The same work", sessionKey: session("c"), startedAt: now - 5 * HOUR }),
   ]);
 
@@ -87,6 +91,15 @@ test("the attempts of one session are one item at the earliest start, and a sess
     ["A fix", "Implementation", new Date(now - 5 * HOUR).toISOString()],
     ["Explore caching", "Session", new Date(now - 3 * HOUR).toISOString()],
   ]);
+});
+
+test("a slice of a plan that could not all be read is not called missing", () => {
+  const { root, report, activity } = fixture();
+  writeFileSync(join(root, "docs", "plans", "sync.md"), "# Sync\n\n**Status:** active\n\n## Slices\n\n### Slice 1: First\n\n- **Status:** proposed\n\n**Outcome** Ship it.\n\n### Slice 2: Second\n\nNo field list.\n");
+  execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-q", "-a", "-m", "break a slice"], { cwd: root, windowsHide: true });
+  report([task("unread", { title: "Unread slice", sliceRef: "sync/2" }), task("gone", { title: "Missing plan", sliceRef: "search/1" })]);
+
+  assert.deepEqual(titles(activity().items), ["Missing plan"]);
 });
 
 test("a title keeps no path of this computer", () => {
@@ -138,4 +151,47 @@ test("the timeline mixes both types, newest first, and can keep one of them", ()
   assert.deepEqual(view(null), { days: [["new"], ["same-day", "a.md"]], undated: ["undated", "z.md"] });
   assert.deepEqual(view("plan"), { days: [["a.md"]], undated: ["z.md"] });
   assert.deepEqual(view("activity"), { days: [["new"], ["same-day"]], undated: ["undated"] });
+});
+
+class PhoneSessions extends PcSessions {
+  override find(token: string): ReturnType<PcSessions["find"]> {
+    const session = super.find(token);
+    return typeof session === "string" ? session : { ...session, audience: "phone" } satisfies Session;
+  }
+}
+
+test("a live change of activity reaches no phone stream, and no project section changes with it", async () => {
+  const id = "b1".repeat(32);
+  const pc = await startDemoServer({ home: join(newHome(), "pc"), folder: build });
+  stopAtEnd(pc);
+  const phoneSessions = new PhoneSessions();
+  const phone = await startDemoServer({ home: join(newHome(), "phone"), folder: build, sessions: phoneSessions });
+  stopAtEnd(phone);
+
+  const hub = (items: HubActivityItem[]) => hubSectionSchema.parse({
+    id, name: "Atlas", status: "available", branch: "main", commit: "a".repeat(40), noPlans: false, history: "available",
+    plans: [], slices: [], problems: [], activity: { partial: false, items },
+  });
+  const unlinked: HubActivityItem = { id: "loose", title: "Loose work", role: "Session", startedAt: null, notFound: null };
+  const streams = await Promise.all([pc, phone].map(async (server) => {
+    server.data.sections.set({ name: `hub:${id}`, data: hub([]) });
+    const token = server.sessions.trade(server.sessions.createTicket());
+    assert.ok(token !== null);
+    const stream = await openStream(server.address, token);
+    await stream.until((event) => event.event === "ready");
+    return stream;
+  }));
+  const opened = streams.map((stream) => stream.events.length);
+
+  for (const server of [pc, phone]) {
+    server.data.sections.set({ name: `hub:${id}`, data: hub([unlinked]) });
+    server.data.sections.set({ name: "overview", data: { projects: [], activeCount: { coverage: "complete", verified: 77 } } });
+  }
+  const marker = (event: StreamEvent) => event.event === "section" && event.section.name === "overview" && event.section.data.activeCount.verified === 77;
+  await Promise.all(streams.map((stream) => stream.until(marker)));
+
+  const [toPc, toPhone] = streams.map((stream, index) => stream.events.slice(opened[index]).flatMap((event) => event.event === "section" ? [event.section.name] : []));
+  assert.deepEqual(toPc, [`hub:${id}`, "overview"]);
+  assert.deepEqual(toPhone, ["overview"]);
+  for (const stream of streams) stream.leave();
 });

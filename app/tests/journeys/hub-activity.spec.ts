@@ -1,6 +1,8 @@
+import assert from "node:assert/strict";
 import { expect, mergeTests } from "@playwright/test";
 
 import { idOf } from "../../demo/project.ts";
+import { isHubSection } from "../../shared/sections.ts";
 import { opened } from "./built-server.ts";
 import { expectSound, test as checked } from "./checks.ts";
 import { serveBrowser, test as served } from "./demo-site.ts";
@@ -16,6 +18,16 @@ const test = mergeTests(served, checked).extend({
 test.use({ launchOptions: serveBrowser, scenario: "combined" });
 
 const harbor = idOf(0xa4);
+
+test("an unreadable record is said above the timeline", async ({ page, demo }, { project }) => {
+  test.skip(project.name !== "desktop", "The Hub opens on desktop widths.");
+  await page.goto(`/hub?project=${harbor}`);
+  const hub = demo.data.sections.get(`hub:${harbor}`);
+  assert.ok(hub && isHubSection(hub) && hub.data.status === "available" && hub.data.activity);
+  demo.data.sections.set({ name: `hub:${harbor}`, data: { ...hub.data, activity: { ...hub.data.activity, partial: true } } });
+  await expect(page.getByRole("heading", { level: 3, name: "Some activity could not be read" })).toBeVisible();
+  await expectSound(page, "hub with activity that could not all be read");
+});
 
 test("recent activity shares the timeline, and the filter in the address shows one type", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The Hub opens on desktop widths.");
