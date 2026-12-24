@@ -59,7 +59,14 @@ that other projects install.
 - Implementation is authorized only for slices whose `- **Status:**` item says
   `authorized on <date>` or `in progress`. A proposal is not permission to
   implement.
-- A slice PR edits only its own slice section. It sets `- **Status:**` to
+- In the plans, a slice PR edits its own section and any plan edits the
+  merged plan explicitly names for that slice, limited to the named scope.
+  A build may group related slices of one plan into a
+  [shared slice PR](references/ci-completion.md#shared-slice-pull-requests)
+  when they are verified and reverted together. That PR edits each named
+  slice's section. Split a group well past about 1,000 changed lines at a
+  slice boundary.
+- A slice PR sets `- **Status:**` to
   `merged in #N` with its own PR number and, in the push that marks it ready,
   replaces the slice's text with a short summary and a "Rules:" list.
 - Name planning branches `plan-<subject>`, slice branches `<plan>-<id>`,
