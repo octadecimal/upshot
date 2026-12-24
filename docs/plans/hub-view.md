@@ -311,8 +311,11 @@ Rules:
 
 ### Slice 7: Plans state replacement and reach
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 5, Slice 6, and upshot-5/5
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-23.
 
 **Outcome** A plan can name its successor, say that it was retired and list the areas it
 affects. The check validates each statement and the Hub shows it (Decision 10).
@@ -338,8 +341,11 @@ scenario covers a plan that replaces another.
 
 ### Slice 8: Color by area
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2 and upshot-5/5
+- **Merge:** on green
+
+Picked for a build by the user on 2026-12-23.
 
 **Outcome** A person can switch the timeline's color from type to area, and see which plan
 another one follows (Decision 6).
