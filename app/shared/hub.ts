@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { planSchema, sliceSchema, taskSchema } from "./project.ts";
-import { countSchema, hashSchema, timeSchema } from "./values.ts";
+import { countSchema, hashSchema, planNameSchema, sliceRefSchema, timeSchema } from "./values.ts";
 
 /** One default-branch plan in the Hub section, with its first appearance and unreadable slice count. */
 export const hubPlanSchema = z.object({
@@ -35,6 +35,14 @@ export const hubActivitySchema = z.object({
 });
 export type HubActivity = z.infer<typeof hubActivitySchema>;
 
+/** A plan or one of its slices that a superseded slice names. `slice` is null when it names the whole plan. */
+export const hubReplacementTargetSchema = z.object({ plan: planNameSchema, slice: sliceRefSchema.nullable() });
+export type HubReplacementTarget = z.infer<typeof hubReplacementTargetSchema>;
+
+/** One superseded slice, with what it says as written. No target means the replacement is unclear. */
+export const hubReplacementSchema = z.object({ slice: sliceRefSchema, text: z.string(), targets: z.array(hubReplacementTargetSchema) });
+export type HubReplacement = z.infer<typeof hubReplacementSchema>;
+
 const identity = { id: hashSchema, name: z.string() };
 
 /** One PC-only Hub snapshot for a project, read from a single verified default-branch commit. */
@@ -50,6 +58,7 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
     slices: z.array(sliceSchema),
     problems: z.array(z.string()),
     activity: hubActivitySchema.optional(),
+    replacements: z.array(hubReplacementSchema).optional(),
   }),
   z.object({
     ...identity,
