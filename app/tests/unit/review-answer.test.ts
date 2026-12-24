@@ -51,6 +51,22 @@ test("review choices persist separately for builds and plans, including refusal 
   assert.equal(await answer("check", { ...plan, material: ["draft"] }), "review");
 });
 
+test("a second plan recognizes each answer before checking independent approach inputs", async () => {
+  const { plan, answer } = fixture();
+  const draft = { ...plan, material: ["draft", "index", "brief"] };
+  for (const choice of ["review", "approach", "skip", "ask-each-time"]) {
+    await answer("save", { ...plan, answer: choice });
+    assert.equal(await answer("check", draft), choice);
+    const withApproach = await answer("check", plan);
+    assert.equal(withApproach, choice === "review" ? "ask" : choice);
+    if (choice === "skip") {
+      assert.equal(await answer("check", { ...draft, providers: ["north"] }), "skip");
+      assert.equal(await answer("check", { ...draft, providers: ["west"] }), "ask");
+      assert.equal(await answer("check", { ...draft, material: [...draft.material, "evidence"] }), "ask");
+    }
+  }
+});
+
 test("strip credentials only from the remote authority, leaving the path intact", () => {
   const address = "ssh://forge.example:2222/team/archive://docs@v1";
   assert.equal(reviewDestination(address), address);

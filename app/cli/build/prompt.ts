@@ -15,6 +15,7 @@ const review = z.strictObject({
   providers: z.array(reviewScope.shape.providers.element).max(32),
   material: z.array(buildMaterial),
   limits: reviewScope.shape.limits,
+  capacity: z.string().trim().min(1).max(1024).regex(/^[^\p{Cc}]+$/u),
 }).partial();
 export const promptContextSchema = z.strictObject({
   authority: text,
@@ -125,6 +126,7 @@ export function renderPrompt(
       `Providers — ${supplied("review providers", decision.providers?.join(", "))}`,
       `Material — ${supplied("review material", decision.material?.join(", "))}`,
       `Review limits — ${supplied("review limits", decision.limits)}`,
+      ...(decision.capacity === undefined ? [] : [`Review capacity — ${decision.capacity}`]),
       'Follow "Before each send" in references/cross-provider-review.md. If you cannot confirm consent, send nothing and use coordinator fallback.',
     );
     if (gaps.length === before) steps.push(

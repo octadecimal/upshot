@@ -110,14 +110,16 @@ as in this example.
     "visibility": "private",
     "providers": ["north", "east"],
     "material": ["plan", "diff", "findings"],
-    "limits": "included only"
+    "limits": "included only",
+    "capacity": "one recheck"
   }
 }
 ```
 
 Use `"remembered"` as the source for a saved build answer. Omit credentials,
-queries and fragments from the destination. Include allocated capacity in
-the review limits. A missing choice or scope detail leaves a named gap.
+queries and fragments from the destination. Keep `review.limits` exactly as
+the user approved them. Put any allocated review capacity in the optional
+`review.capacity` field. A missing choice or scope detail leaves a named gap.
 The coordinator verifies the facts, reads the prompt and dispatches the
 work separately. Neither the context nor a complete prompt grants consent.
 The sender follows [Before each send](cross-provider-review.md#before-each-send).

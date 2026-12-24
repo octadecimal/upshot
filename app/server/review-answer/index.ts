@@ -95,12 +95,12 @@ export function reviewAnswer(home: string, action: "check" | "save" | "forget", 
     }
     // Even a parseable edit (a flipped decision, duplicate key or truncated limit) must ask again.
     if (!stored) return "ask";
-    if (record({ ...offer, answer: "skip" }) === stored) return "skip";
     const parsed = savedSets.safeParse(JSON.parse(stored));
     if (!parsed.success) return "ask";
     const saved = parsed.data;
     if (!providers.every(id => saved.providers.includes(id)) || !material.every(item => saved.material.includes(item))) return "ask";
     const original = { ...offer, providers: saved.providers.sort(), material: saved.material.sort() };
+    if (record({ ...original, answer: "skip" }) === stored) return "skip";
     if (!material.includes("approach") && record({ ...original, answer: "review" }) === stored) return "review";
     if (kind === "plan" && saved.material.includes("approach") && record({ ...original, answer: "approach" }) === stored) return "approach";
     return "ask";

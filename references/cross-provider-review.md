@@ -81,17 +81,17 @@ notes. A slice routes any question through the coordinator.
    `internal` or `private`, exact model provider IDs and all limits (including
    pins, cost, scope and replacement restrictions, or `none`). List material
    **kinds only**. Include `findings` for build rechecks and `artifact` for
-   build artifacts when offered. For `plan` use
+   build artifacts when offered. At the start of a plan, check first with
    `draft`, `index`, `brief` and, when offered, `evidence` for feasibility
-   summaries and `approach` for the request, constraints and named documents.
-   Only choosing the independent approach permits those additional inputs.
+   summaries. Leave out `approach` on this first check. If the result is
+   `approach` and the independent approach is offered, check again with
+   `approach` included. Only a confirmed `approach` permits sending the
+   request, constraints and named documents.
    Never include secrets, notes, URLs with credentials or review content.
    For an unrepresentable scope, ask and use the answer only this run.
-3. A saved `review` or `approach` (plans only) covers any nonempty subset
-   of the approved providers and material kinds. Only `approach` covers
-   approach inputs. Check ordinary draft reviews without those inputs,
-   even if the original question offered them. A saved `skip` matches the
-   exact offer. For `ask`, `ask-each-time`, an error, an
+3. A saved `review`, `skip` or `approach` (plans only) applies to any
+   nonempty subset of the saved providers and material kinds. A `skip`
+   means send nothing. For `ask`, `ask-each-time`, an error, an
    unavailable command or any other result, ask the applicable question
    below before sharing anything unless the user's current reply settles it.
    This includes a move, a change in remote destinations, visibility or
@@ -102,7 +102,8 @@ notes. A slice routes any question through the coordinator.
    has not chosen `ask-each-time`, explain that the answer will be
    remembered locally for this project and kind of review unless the user
    says "this time only" or "ask each time". Save a clear answer to that
-   offer with `upshot review-answer save`, piping the same object plus
+   offer with `upshot review-answer save`, including `approach` in the
+   material when the question offered it. Pipe the full offer plus
    `answer` set to `review`, `approach`, `skip` or `ask-each-time`. Each save
    replaces just that checkout's answer for this kind. With `ask-each-time`
    keep every later choice temporary even when providers, material or limits

@@ -232,7 +232,14 @@ void test("prompt names missing review details and omits review steps when conse
   for (const output of [missing, partial, skipped]) {
     assert.doesNotMatch(output.stdout, /review-during|review the|review evidence|recheck|review delivery/i);
   }
-  assert.equal(render({ ...review, source: "remembered" }).status, 0);
+  const remembered = { ...review, source: "remembered" };
+  const unallocated = render(remembered);
+  assert.equal(unallocated.status, 0, unallocated.stderr);
+  assert.doesNotMatch(unallocated.stdout, /Review capacity/);
+  const allocated = render({ ...remembered, capacity: "one recheck" });
+  assert.equal(allocated.status, 0, allocated.stderr);
+  assert.match(allocated.stdout, /^Review limits — included only$/m);
+  assert.match(allocated.stdout, /^Review capacity — one recheck$/m);
   const unsafe = render({ ...review, pushDestination: "https://fake:secret@forge.example/team/sample" });
   assert.equal(unsafe.status, 2);
   assert.doesNotMatch(unsafe.stdout + unsafe.stderr, /secret/);
