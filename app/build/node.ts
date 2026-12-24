@@ -83,6 +83,8 @@ const compactServerChunks: Plugin = {
       module: true,
       compress: false,
       mangle: fileName === "machines.mjs" || fileName === "library.mjs" ? { keepNames: true } : false,
+      // Preserve escaped quotes inside the library's embedded slice-browser source.
+      codegen: { removeWhitespace: fileName !== "library.mjs" },
     });
     if (result.errors.length > 0) this.error(`Could not compact ${fileName}: ${JSON.stringify(result.errors)}`);
     return result.code;
