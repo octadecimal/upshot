@@ -15,7 +15,12 @@
     "dependsOn": [],
     "gates": null,
     "fields": {},
-    "merge": "on green"
+    "merge": "on green",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "text-tidy.md",
@@ -39,7 +44,12 @@
     ],
     "gates": null,
     "fields": {},
-    "merge": "after testing"
+    "merge": "after testing",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "text-tidy.md",
@@ -60,7 +70,12 @@
     ],
     "gates": null,
     "fields": {},
-    "merge": "on green"
+    "merge": "on green",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "text-tidy.md",
@@ -81,7 +96,12 @@
     ],
     "gates": null,
     "fields": {},
-    "merge": "on green"
+    "merge": "on green",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "text-tidy.md",
@@ -102,7 +122,12 @@
     ],
     "gates": null,
     "fields": {},
-    "merge": "after testing"
+    "merge": "after testing",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "text-tidy.md",
@@ -118,7 +143,12 @@
     "dependsOn": [],
     "gates": "The maintainer has not chosen between `Intl.Collator` and a collation library.",
     "fields": {},
-    "merge": "on green"
+    "merge": "on green",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "text-tidy.md",
@@ -139,7 +169,12 @@
     ],
     "gates": null,
     "fields": {},
-    "merge": null
+    "merge": null,
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "text-tidy.md",
@@ -155,7 +190,12 @@
     "dependsOn": [],
     "gates": null,
     "fields": {},
-    "merge": null
+    "merge": null,
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "text-tidy.md",
@@ -171,7 +211,12 @@
     "dependsOn": [],
     "gates": null,
     "fields": {},
-    "merge": null
+    "merge": null,
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "tidy-cli.md",
@@ -192,7 +237,12 @@
     ],
     "gates": null,
     "fields": {},
-    "merge": "on green"
+    "merge": "on green",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "tidy-cli.md",
@@ -217,7 +267,12 @@
     ],
     "gates": null,
     "fields": {},
-    "merge": "after testing"
+    "merge": "after testing",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   },
   {
     "plan": "tidy-cli.md",
@@ -242,6 +297,11 @@
     ],
     "gates": null,
     "fields": {},
-    "merge": null
+    "merge": null,
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z"
   }
 ]

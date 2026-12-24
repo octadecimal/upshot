@@ -267,6 +267,27 @@ has passed.
 `ready --all` also lists the authorized slices that wait, with the reasons.
 A slice `in progress` is already started, so `ready` does not list it.
 
+### Delivery history
+
+`plans status` and `plans ready` use the locally available default-branch
+history. A `Slice: <plan>/<id>` or `Slice-part: <plan>/<id>` line in a commit
+message claims a delivery for a slice authorized before the commit reached
+the default branch. The query reports a Git-only claim as `merged, unconfirmed`.
+Before relying on it, confirm on the host that the commit came from a merged
+pull request for that slice's branch and record the pull request number.
+
+A final state in the plan takes precedence until a later Git revert of the
+delivery. A `reverted` slice and its dependents wait for the plan to record
+what follows. A shallow clone or other unavailable history leaves the file's
+state visible as unconfirmed and prevents new starts. `plans check` needs only
+the files.
+
+In query JSON, `source` is `file`, `git` or `unconfirmed`. `deliveries` gives
+the default-branch commit for each claim, its pull request number or
+`"unknown"`, its committer time, and any revert commit. `firstChangedAt` and
+`lastChangedAt` are the committer times of changes to the plan's path on the
+default branch, or `null` when unavailable.
+
 ### Declared fields
 
 A repository can add its own slice fields by declaring them in its planning

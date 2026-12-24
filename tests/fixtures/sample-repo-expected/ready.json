@@ -19,6 +19,11 @@
     "gates": null,
     "fields": {},
     "merge": "after testing",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z",
     "ready": true,
     "reasons": []
   },
@@ -42,6 +47,11 @@
     "gates": null,
     "fields": {},
     "merge": "on green",
+    "source": "file",
+    "deliveries": [],
+    "revertedBy": null,
+    "firstChangedAt": "2026-12-14T00:00:00.000Z",
+    "lastChangedAt": "2026-12-14T00:00:00.000Z",
     "ready": true,
     "reasons": []
   }

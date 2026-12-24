@@ -12,8 +12,9 @@ dependencies, readiness and links to approved mockups.
 
 Before releasing 3.0, run the plan tests under [Validate](#validate) against
 the release candidate. The 2.0 compatibility cases must pass on the original
-inputs. Check that `plans check` accepts them and that `plans status --json`
-and `plans ready --all --json` preserve the results from the `v2.0.0` tag.
+inputs. Check that `plans check` accepts them and that, in a complete Git
+checkout, `plans status --json` and `plans ready --all --json` preserve the
+states and readiness from the `v2.0.0` tag.
 All three commands must leave the files untouched. A regression blocks the
 release. Fix the reader and add a reproducing case. Keep the original
 fixture and its 2.0 expectations intact.
@@ -48,7 +49,8 @@ The plan and routing tests live in `app/tests/unit/` and run with `npm run check
 `node tools/upshot.mjs plans check` uses `dist/`, where edits take effect after a build.
 `npm run build` writes a fresh build to `app/.build/` for local verification.
 `tests/fixtures/sample-repo/` is a small sample repository with two plans.
-`app/tests/unit/tool-plans/commands.test.ts` compares the tools' output on it with
+`app/tests/unit/tool-plans/commands.test.ts` commits a temporary copy and compares
+the tools' output with
 `tests/fixtures/sample-repo-expected/`; regenerate those files after a
 deliberate change with
 `UPSHOT_UPDATE_EXPECTED=1 node --test app/tests/unit/tool-plans/commands.test.ts` and review

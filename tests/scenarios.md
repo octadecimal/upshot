@@ -2163,6 +2163,16 @@ For all rows compare the ordered calls, forbidden calls that stayed absent,
 and the report. Fail on leaked fixture hostnames, accounts, paths, commands,
 identity IDs, credentials or raw state. Record these as decision simulations.
 
+## Git delivery history
+
+A default-branch commit claims an authorized slice with `Slice: example/1`.
+Check that `plans status example/1 --json` reports Git as the source, lists
+the delivery, and shows `merged, unconfirmed`. The dependent stays out of
+`plans ready`. Confirm the merged pull request on the host before recording
+its number. Revert the delivery and check that the slice shows `reverted`
+even if Finish recorded the original pull request. In a shallow copy, check
+that the source is `unconfirmed`, nothing is ready, and `plans check` passes.
+
 ## Read-only slice browser
 
 Generate the slice browser from `tests/fixtures/slice-browser/` with

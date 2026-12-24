@@ -331,6 +331,12 @@ selected provider. See
   reads the saved order and optional coordinator context and prints a draft
   prompt with any gaps. The commands start no programs, write no files,
   and make no network requests.
+- **Plan status and readiness queries** also read local default-branch commit
+  messages, parent IDs, committer times, and planned file changes to identify
+  deliveries, reverts and first and last change dates. They read committed
+  plan text to determine whether a slice was authorized at delivery time.
+  Queries write no files and make no network requests. `plans check` only
+  reads the planning index and plan files.
 - **The capacity calculator** reads allowance observations, reservation
   records, and estimate ranges supplied by its caller. It calculates in
   memory. It reads no account, writes no records, and sends nothing.
