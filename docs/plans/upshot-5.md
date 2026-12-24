@@ -294,37 +294,27 @@ Rules:
 
 ### Slice 5: Plan registry and intake
 
-- **Status:** in progress
+- **Status:** merged in #403
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Added the plan registry and migrated the index and plan headers. Planning
+uses the area registry to route new work before drafting.
 
-**Outcome** Every plan says where it belongs, and new work joins the plan it belongs to.
+Rules:
 
-**Changes for members** Plan shows the area's open plans and slices, then asks once whether
-the work is a new plan, an addition to a plan, or a slice in an open one.
-
-- Two optional lines below a plan's status, `**Area:** <name>` and `**Follows:** <link>`.
-  The index lists its areas in `## Areas`, by priority, and groups its rows under them.
-- `plans check` compares them only where areas are declared. Older commands ignore them.
-- The question comes before any text is written, also when Brainstorm hands over. One or two
-  follow-up slices default to an addition. It also asks which of the area's `proposed`
-  slices to absorb, supersede or keep.
-- A slice's pull request may edit only its own section today. This slice first changes that
-  rule in `AGENTS.md` and [CI completion](../../references/ci-completion.md), to allow an
-  edit to another plan that a merged plan names. Then it adds the lines to every plan here.
-  The owner corrects this list there. An arrow means "is followed by".
-
-| Area | Plans |
-| --- | --- |
-| Plan workflow | `waypoint-2` → `adoption-guide` → `upshot-init`; `waypoint-2` → `thread-titles` → `thread-title-stages`; `waypoint-2` → `build-slice-table`; `waypoint-2` → `planning-and-review` → `automated-plan-build` → `worktree-cleanup`; `automated-plan-build` → `upshot-5` |
-| Routing | `waypoint-2` → `upshot-routing` → `routing-evidence` → `host-aware-routing` → `routing-defaults` |
-| Install and release | `waypoint-2` → `upshot-update` → `upshot-release` → `plugin-freshness` → `antigravity-plugin-reliability`; `upshot-routing` → `readme-3` |
-| Dashboard | `upshot-routing` → `work-dashboard-repair` → `dashboard-redesign` → `dashboard-freshness` → `ad-hoc-activity` → `dashboard-hooks-reliability` → `timeline-v2` → `timeline-redesign` → `dashboard-4` → `timeline-queue` → `activity-freshness` → `t3-worktree-coverage` → `one-dashboard` → `dashboard-restore` |
-| Several machines | `activity-freshness` → `cross-machine-activity` → `receiver-dashboard-companion` → `receiver-reliability` |
-
-**Verify** Tests cover an index with and without areas, a plan under the wrong heading and a
-loop of predecessors. The 4.5 command still passes here. Scenarios cover each answer.
+- An index declares areas in priority order under `## Areas` and groups
+  each plan row under its area heading. Every registered plan gives its
+  matching Area immediately after Status.
+- Follows is optional. It links an existing plan in any area and must not
+  form a cycle. Indexes without declared areas keep the legacy checks.
+- Intake shows open plans and slices and asks once where to put the work
+  and which proposed slices to absorb, supersede, or keep. One or two
+  follow-up slices default to an addition.
+- A merged plan can name other plan edits for a slice, limited to the
+  named scope.
+- A build may share a PR across related slices of one plan when they are
+  verified and reverted together. Split groups well past about 1,000
+  changed lines at a slice boundary.
 
 ### Slice 6: Session ledger
 
