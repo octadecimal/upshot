@@ -20,15 +20,24 @@ harness. Give the exact reviewer model and provider when known.
 Before asking either question below, preview the read-only review route under
 the current requirements and limits. Offer it when a live route confirms an
 independent model provider, required capabilities and dispatch support. For
-planning, check reachability of an independent frontier provider (`planner`
-role, independent of the plan author's provider, preferring eligible quality-2
-frontier routes before any approved provider-scoped quality-1 replacement). For
 Build, check eligible reviews for the picked slices that need one and use
 the [build choices](#during-a-build) to show the expected coverage. Use the
 [T3 catalog guidance](model-routing.md#t3-code-model-discovery) when it applies
 to an incomplete list. Preview sends no brief and grants no launch authority.
 
-**When reachability is unavailable or unconfirmed:**
+When reachability is unavailable or unconfirmed, or a route is lost later, follow
+[when no other provider can be reached](#when-no-other-provider-can-be-reached).
+Planning also follows [reachability for planning](#reachability-for-planning).
+
+### Reachability for planning
+
+For planning, check reachability of an independent frontier provider (`planner`
+role, independent of the plan author's provider, preferring eligible quality-2
+frontier routes before any approved provider-scoped quality-1 replacement).
+
+### When no other provider can be reached
+
+**At the offer, when reachability is unavailable or unconfirmed:**
 
 - Do not ask the question. Carry on as if the answer were "none".
 - Say so once, in one line, with what you checked, for example "Cross-provider
@@ -89,12 +98,8 @@ notes. A slice routes any question through the coordinator.
    `internal` or `private`, exact model provider IDs and all limits (including
    pins, cost, scope and replacement restrictions, or `none`). List material
    **kinds only**. Include `findings` for build rechecks and `artifact` for
-   build artifacts when offered. At the start of a plan, check first with
-   `draft`, `index`, `brief` and, when offered, `evidence` for feasibility
-   summaries. Leave out `approach` on this first check. If the result is
-   `approach` and the independent approach is offered, check again with
-   `approach` included. Only a confirmed `approach` permits sending the
-   request, constraints and named documents.
+   build artifacts when offered. At the start of a plan, follow
+   [a plan's first check](#a-plans-first-check).
    Never include secrets, notes, URLs with credentials or review content.
    For an unrepresentable scope, ask and use the answer only this run.
 3. A saved `review`, `skip` or `approach` (plans only) applies to any
@@ -121,6 +126,14 @@ notes. A slice routes any question through the coordinator.
    On withdrawal stop using the answer immediately and pipe just `root` and
    `kind` to `upshot review-answer forget`. Report a failed change or removal
    and warn that the old file may remain in `~/.upshot-reviews/`.
+
+### A plan's first check
+
+At the start of a plan, check first with `draft`, `index`, `brief` and, when
+offered, `evidence` for feasibility summaries. Leave out `approach` on this
+first check. If the result is `approach` and the independent approach is
+offered, check again with `approach` included. Only a confirmed `approach`
+permits sending the request, constraints and named documents.
 
 ### Before each send
 

@@ -14,11 +14,13 @@ the source and scope of consent in the
 | Two | It has a risk, whoever sees it | That review and its rechecks, then a fresh second reviewer. Its worker is at the [difficult tier](../../../references/model-routing.md#required-implementation-routing) |
 
 A slice has a risk when its
-[`Risk`](../../../references/plan-format.md#risk-and-touches) names one, or
-the coordinator sees one the plan does not name. An absent `Risk` means
+[`Risk`](../../../references/plan-format.md#risk-and-touches) names one of security,
+data, migration, concurrency or shared protocol, or the coordinator sees one the
+plan does not name. An absent `Risk` means
 unknown: judge the slice from its text and the files it changes, and record
 the level with its reason. The coordinator can raise a level at any time, on
-what it or the slice's owner reports, and never lowers one.
+what it or the slice's owner reports, and never lowers one. When a picked slice
+has a risk, or one is found, follow [a slice with a risk](#a-slice-with-a-risk).
 
 ### A slice with a risk
 
@@ -101,7 +103,7 @@ cleared SHA and review evidence, while the full ready CI runs.
 
 On a repository that opts out of drafts, review the finished candidate diff
 and its full SHA before opening the PR. Verify that the bookkeeping push
-required by the [opt-out procedure](../../../references/ci-completion.md#draft-pull-request-at-the-first-commit)
+required by the [opt-out procedure](../../../references/ci-completion.md#without-draft-pull-requests)
 changes only the delivery metadata and mockup retirement, and record both
 SHAs. Any other change needs clearance of the new diff.
 
@@ -140,7 +142,7 @@ Use the draft when available. For a draft opt-out, the coordinator reviews
 the verified commit and immutable diff before the PR opens. At handoff it
 compares that SHA with the live bookkeeping SHA itself and carries the
 disposition forward only for the changes listed in the
-[opt-out procedure](../../../references/ci-completion.md#draft-pull-request-at-the-first-commit).
+[opt-out procedure](../../../references/ci-completion.md#without-draft-pull-requests).
 If a PR is already ready and lacks verifiable clearance, hold merge until
 review is resolved or, for a slice without a risk, the optional gate releases
 under the deadline procedure. A verified failure or timeout is a disposition

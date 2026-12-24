@@ -1,6 +1,7 @@
 """What each role reads at the start stays within the limits in `reading_budgets`."""
 from __future__ import annotations
 
+import os
 import re
 import tempfile
 import unittest
@@ -58,6 +59,44 @@ class ReadingBudgetTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 size("a.md#two..one^")
 
+    def test_the_build_reading_list_and_the_budget_name_the_same_sections(self) -> None:
+        # Each line links one page and names its sections by their headings.
+        folder = PLUGIN_ROOT / "skills/upshot-build/references"
+        listed = (folder / "reading.md").read_text(encoding="utf-8")
+        # A section counted only up to its first subsection says so, and when the rest applies.
+        opening = r" \(opening only, with the rest [^();]+\)$"
+        named: set[tuple[str, str, bool]] = set()
+        for target, names in re.findall(r"^- \[[^\]]+\]\(([^)]+)\): (.+)\.$", listed, re.M):
+            path = os.path.relpath(folder / target, PLUGIN_ROOT).replace(os.sep, "/")
+            for name in re.split("; | through ", names):
+                if name in ("the opening", "all of it"):
+                    named.add((path, "", name == "the opening"))
+                    continue
+                title = re.sub(opening, "", name)
+                named.add((path, reading_budgets.anchor_of(title), title != name))
+        # A provider page's headings name its host, so those sections are links of their own.
+        for target in re.findall(r"\]\((\.\.[^)#]+/providers/[^)]+#[^)]+)\)", listed):
+            path, _, anchor = target.partition("#")
+            named.add((os.path.relpath(folder / path, PLUGIN_ROOT).replace(os.sep, "/"), anchor, False))
+        counted: set[tuple[str, str, bool]] = set()
+        for read in reading_budgets.ROLES["build coordinator"].reads:
+            for entry in [read] if isinstance(read, str) else [each for option in read for each in option]:
+                # The list itself is the one page the list does not name.
+                if entry.startswith(("references/", "docs/", "skills/upshot-build/references/")) and not entry.endswith("/reading.md"):
+                    path, _, anchors = entry.removesuffix("^").partition("#")
+                    *first, last = anchors.split("..")
+                    counted.update((path, anchor, False) for anchor in first)
+                    counted.add((path, last, entry.endswith("^")))
+        self.assertEqual(sorted(named), sorted(counted))
+
+    def test_each_limited_file_is_within_its_limit(self) -> None:
+        for path, limit in reading_budgets.FILE_LIMITS.items():
+            with self.subTest(path=path):
+                text = (PLUGIN_ROOT / path).read_text(encoding="utf-8")
+                self.assertIsNone(reading_budgets.file_problem(path, text))
+                over = "a" * (limit + 1)
+                self.assertIn("over its limit", reading_budgets.file_problem(path, over) or "")
+
     def test_a_role_fails_one_byte_over_its_limit(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -98,7 +137,7 @@ class ReadingBudgetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reading_budgets.body_problem("x", "no frontmatter")
 
-    def test_the_slice_prompt_names_the_sections_the_slice_owner_budget_counts(self) -> None:
+    def test_the_built_slice_prompt_names_the_sections_the_slice_owner_budget_counts(self) -> None:
         counted: set[str] = set()
         for entry in reading_budgets.ROLES["slice owner"].reads:
             if isinstance(entry, str) and entry.startswith("references/ci-completion.md#"):
@@ -107,9 +146,6 @@ class ReadingBudgetTests(unittest.TestCase):
         line = next(line for line in prompt.splitlines() if "Read references/" in line)
         self.assertEqual(set(re.findall(r"#([\w-]+)", line)), counted)
         self.assertNotIn("model-routing", line)
-        page = (PLUGIN_ROOT / "skills" / "upshot-build" / "references" / "slice-prompt.md").read_text(encoding="utf-8")
-        named = page.split("Name the sections it reads:", 1)[1].split("`#runnable", 1)[0]
-        self.assertEqual(set(re.findall(r"#([\w-]+)", named)), counted)
 
 
 if __name__ == "__main__":

@@ -7,81 +7,72 @@ differ. Other hosts require their equivalent authoritative checks.
 
 ## Delivery authority
 
-Once the user requests implementation—including natural requests such as "fix,"
-"add," "build," or "change"—or approves a concrete implementation plan, the
-standing delivery target is a green PR: the coordinator commits the intended
-changes, pushes, opens or updates the PR, and owns the repair-and-wait loop until
-expected checks pass for its current head. A normal "yes" or "go ahead" in response
-to that plan supplies this implementation approval; do not ask separately whether
-to implement locally, push, or open the PR.
-
-A design-review checkpoint within that authorized implementation does not reset
-authority. Once the user approves it, continue the next task immediately; an
-acknowledgement describing future implementation is not execution. State changes
-in commentary and use tools to advance the work before ending the turn.
+Once the user requests implementation, in words such as "fix," "add," "build"
+or "change", or approves a concrete implementation plan, the standing delivery
+target is a green PR: the coordinator commits the intended changes, pushes,
+opens or updates the PR, and owns the repair-and-wait loop until expected checks
+pass for its current head. A normal "yes" or "go ahead" to that plan is this
+approval: do not ask separately to implement, push, or open the PR. So is
+approval at a design-review checkpoint within authorized work: continue the next
+task at once.
 
 Plan-only, brainstorm-only, local-only, no-push, and no-PR instructions override
-that default. Preserve an earlier explicit override unless the user later changes
-it. Approval of a design direction, mockup, or preview alone chooses the design; it
-does not authorize production implementation. Automatic skill discovery is also
-not implementation authority, and authority for one task or repository does not
+that default, until the user changes them. Approval of a design direction,
+mockup, or preview alone does not authorize production implementation, nor does
+automatic skill discovery, and authority for one task or repository does not
 extend to another.
 
 Merge and deployment remain separate. Merge requires hands-on testing and explicit
-approval of the exact revision. An explicit combined
-[`upshot-update`](../skills/upshot-update/SKILL.md) invocation also grants
-narrow authority for its eligible pin-only merge, subject to caller rules,
-testing or approval when the user or caller requires it, later holds, and
-separate deployment authority. Its whole diff must be eligible; use the
-project's method without bypassing protection. Authority covers one merge;
-no-push and no-PR limits still apply. In a repository with plans, an explicit
-user request to `auto-merge on green` for a plan pull request is governed by
-[plan pull request merge and watch](#plan-pull-request-merge-and-watch). The
-other exceptions are the three [merge exceptions](#merge-exceptions), which
-exist only in a repository with plans. What a verified plan pull request merge
-authorizes there is in
-[what a merged plan authorizes](#what-a-merged-plan-authorizes). Missing remote access,
-credentials, or usable CI is a concrete blocker to green-PR delivery, not a
-successful local handoff.
+approval of the exact revision. The exceptions are:
+
+- an explicit combined [`upshot-update`](../skills/upshot-update/SKILL.md)
+  invocation, narrow authority for one eligible pin-only merge, subject to caller
+  rules, testing or approval when the user or caller requires it, later holds,
+  and separate deployment authority. Its whole diff must be eligible, by the
+  project's method without bypassing protection, and no-push and no-PR limits
+  still apply;
+- in a repository with plans, an explicit user request to `auto-merge on green`
+  a plan pull request
+  ([plan pull request merge and watch](#plan-pull-request-merge-and-watch)), and
+  the three [merge exceptions](#merge-exceptions).
+
+[What a merged plan authorizes](#what-a-merged-plan-authorizes) says what a
+verified plan merge allows. Missing remote access, credentials, or usable CI is a
+concrete blocker to green-PR delivery, not a successful local handoff.
 
 ## Observe the current revision
 
-1. Read the PR head SHA, base, state, draft state, mergeability, and check rollup:
+1. Read the PR's state:
    `gh pr view <number> --json url,state,isDraft,headRefOid,headRefName,baseRefName,mergeable,statusCheckRollup`.
    After pushing, require the coordinator's intended local `git rev-parse HEAD` to
    equal `headRefOid`. If they differ, reconcile branch ownership and push the
    intended revision before treating any PR or CI result as delivery evidence.
 2. Determine expected checks from checked-in workflows and applicable repository
-   rules. Check required checks when the host exposes them:
-   `gh pr checks <number> --required`. Also inspect the full check list; required
-   checks alone can miss relevant failing verification.
-3. Inspect run details and failed logs with `gh run view <run-id>` and
-   `gh run view <run-id> --log-failed`. Confirm the run belongs to the current PR
-   revision. Account for PR merge refs and merge-queue checks; do not compare a
-   merge-ref SHA naively to the source head SHA. When one head has several
-   runs, [which run counts](#which-run-counts) decides between them.
-4. Wait on supported check notifications or bounded watches, using the progress
-   guidance below. Re-read the PR head after completion. A new push, base update,
-   or changed merge candidate invalidates prior applicable evidence.
+   rules. Check `gh pr checks <number> --required` when the host exposes it, and
+   the full check list too: it can show relevant failures.
+3. Inspect runs with `gh run view <run-id>`, and `--log-failed`. Confirm each
+   belongs to the current PR revision, allowing for PR merge refs and merge-queue
+   checks: never compare a merge-ref SHA naively to the head SHA. With several
+   runs on one head, [which run counts](#which-run-counts) decides.
+4. Wait on supported check notifications or bounded watches. Re-read the PR head
+   afterwards. A new push, base update, or changed merge candidate invalidates
+   earlier evidence.
 
-Queued, in-progress, timed-out, missing, and failed checks are not passes. A
-cancelled run is not a pass either; it counts for nothing only when a newer run
-replaced it, as [which run counts](#which-run-counts) says. A neutral required
-check requires investigation. A skipped required check counts as passed only as
-[skipped required checks](#skipped-required-checks) allows. An optional
-conditional check may be legitimately inapplicable; verify and state why. An
-empty check list does not prove green CI. If the repository has no CI, state that
-explicitly and resolve the requested CI requirement rather than inventing
-success. If permissions hide rules or checks, disclose the evidence limit and
-resolve it before claiming all required checks passed.
+Queued, in-progress, timed-out, missing, and failed checks are not passes. Nor is
+a cancelled run, which counts for nothing only when a newer run replaced it. A
+neutral required check requires investigation. A skipped required check counts as
+passed only as [skipped required checks](#skipped-required-checks) allows. Verify
+and state why an optional conditional check is inapplicable. An empty check list
+does not prove green CI. If the repository has no CI, state that and resolve the
+requested CI requirement instead of inventing success. If permissions hide rules
+or checks, disclose that and resolve it before claiming all required checks
+passed.
 
 ### Which run counts
 
-One head can carry several runs of the workflow behind a required check: a
-rerun, a run for another event, or two runs that one push started together.
-The host's check list can then show the same check twice, once failed and once
-passed. List every run for the head, by its full SHA, with a limit large
-enough to show them all, because the default shows only 20:
+One head can carry several runs of the workflow behind a required check, and the
+host's check list can show it both failed and passed. List every run for the full
+head SHA, past the default limit of 20:
 
 ```text
 gh run list --commit <full-sha> --limit 100 --json databaseId,workflowName,event,attempt,status,conclusion,createdAt
@@ -89,20 +80,18 @@ gh run list --commit <full-sha> --limit 100 --json databaseId,workflowName,event
 
 - The run that counts for a check is the newest run, at its latest attempt, of
   the workflow and event that produce that check on this head. Newest means
-  the latest `createdAt`, and the higher `databaseId` when two runs share a
-  time. The order of the list is not evidence.
-- While that run is queued or in progress, the check has not passed, even when
-  an older run passed. Wait for it.
-- If that run failed, the check failed, even when an older run passed.
+  the latest `createdAt`, then the higher `databaseId`, never list order.
+- While it is queued or in progress the check has not passed, and when it failed
+  the check failed, even when an older run passed.
 - A run that the workflow's `concurrency` group cancelled counts for nothing
   only when a run of the same workflow and event, created at the same time or
-  later, replaced it and finished. Such a run is neither a pass nor a failure:
-  do not report it as a failure or send it back as a fix.
-- An older run never stands in for a newer cancelled one, and a run for
-  another event never stands in for this one. A run on a draft that passed
-  does not cover a `ready_for_review` run whose jobs were cancelled.
-- If nothing replaced a cancelled run, the check has not passed. Make one
-  bounded rerun, as [repair with evidence](#repair-with-evidence) says.
+  later, replaced it and finished. Do not report it as a failure or send it back
+  as a fix.
+- An older run never stands in for a newer cancelled one, nor a run for another
+  event for this one: a passed draft run does not cover a cancelled
+  `ready_for_review` run.
+- If nothing replaced a cancelled run, make one bounded rerun, as
+  [repair with evidence](#repair-with-evidence) says.
 
 A host notice such as "Checks failed" is a reason to read the runs, not a
 verdict.
@@ -137,17 +126,12 @@ failing check and investigate it, and do not ask the user to waive it.
 
 ## Progress without repetition
 
-Give an initial update when the PR opens and CI starts, including the useful work
-continuing in parallel. Then report meaningful changes: a new failure and diagnosis,
-a repair pushed, the stack becoming healthy, a changed revision, a blocker, or the
-completed testing handoff. Do not narrate every poll, repeat the check list, or ask
-the user to intervene merely because checks are still pending.
-
-Use supported notifications or bounded watches rather than tight polling. Follow
-the host's required update cadence and maximum wait duration; these rules do not
-authorize silence beyond that cadence. When a heartbeat is required without a
-state change, keep it brief and factual. Do not invent progress to fill the gap.
-Quiet reporting never means abandoning the CI loop or hiding failures.
+Update when the PR opens and CI starts, with the work continuing in parallel,
+then only on meaningful changes: a failure and its diagnosis, a pushed repair, a
+healthy stack, a new revision, a blocker, or the testing handoff. Do not narrate
+polls or ask the user to act because checks are pending. Use notifications or
+bounded watches, and follow the host's required update cadence and maximum wait.
+Never abandon the CI loop, hide failures or invent progress.
 
 ## Repair with evidence
 
@@ -179,12 +163,12 @@ external outage or ask the user to choose a CI bypass.
 
 ## Completion evidence
 
-At handoff, record the current head SHA, relevant passing run/check URLs, legitimate
-inapplicable checks, and local verification. Required reviews or merge-queue checks
-that become available only during merge remain explicit merge gates; they are not
-falsely reported as already satisfied. If the PR is a draft and authorized work is
-ready, mark it ready unless the user requested it remain a draft. For a
-slice, first apply the [ready gate](#the-ready-gate). Reconfirm live state before merging under the applicable delivery authority.
+At handoff, record the current head SHA, passing run/check URLs, legitimate
+inapplicable checks, and local verification. Reviews or merge-queue checks
+available only during merge remain explicit merge gates, never reported as
+satisfied. Mark a draft ready when the authorized work is ready, unless the user
+asked for a draft. For a slice, first apply the [ready gate](#the-ready-gate).
+Reconfirm live state before merging.
 
 ## Merging through a merge queue
 
@@ -383,61 +367,55 @@ says: stop and ask. An `authorized on` line also starts nothing by itself:
 [check what the user allowed](#what-a-merged-plan-authorizes) first.
 
 - A slice that is `authorized on <date>` starts only when the repository's
-  `plans ready` command lists it. A slice with a `Gates` item, or with a
-  dependency that has not merged, is authorized but not ready: do not start it.
-  Say what it waits on, and leave the gate for the user to clear. A dependency
-  whose [summary waits for Finish](#the-summary-of-a-merged-slice) counts as
-  merged as that section says.
-- A slice that is `in progress`, in the plan or because its branch is pushed or
-  its pull request is open, was already started. Resume it: find its branch and
-  pull request before creating anything. A branch that holds only
+  `plans ready` command lists it. A `Gates` item or an unmerged dependency means
+  authorized but not ready: do not start it, say what it waits on, and leave the
+  gate for the user to clear. A dependency whose
+  [summary waits for Finish](#the-summary-of-a-merged-slice) counts as merged as
+  that section says.
+- A slice that is `in progress`, in the plan or by a pushed branch or open pull
+  request, was already started: resume it, finding both before creating
+  anything. A branch that holds only
   [your coordinator's claim](#claim-a-slice) is yours to start on.
 
-Work on the slice's branch, as [branch names](plan-format.md#branch-names)
-says: the branch this session's worktree is already on when its launcher or
-the host gave it one, otherwise the branch named exactly `<plan>-<id>`, from
-the remote when a claim already made it there.
+Work on the slice's branch ([branch names](plan-format.md#branch-names)): the one
+this session's worktree already has from its launcher or host, otherwise exactly
+`<plan>-<id>`, from the remote when a claim made it there.
 
 ### What a merged plan authorizes
 
 Merging a plan pull request from planning authorizes the slices it adds or
-materially changes, within the limits the user gave: `plan only`, `merge only`,
-or a list of slices. It takes no status pull request. Planning writes
-`authorized on <date>` for exactly those slices, and every other slice stays
-`proposed`.
+materially changes, within the user's limits (`plan only`, `merge only`, or a
+list of slices), with no status pull request. Planning writes `authorized on
+<date>` for exactly those; every other slice stays `proposed`. A follow-ups pull
+request is not one: its slices stay `proposed`.
 
 - **A limit after the last push.** Before the approval, planning pushes the
-  narrower `Status` lines and asks about that head. With the approval or later,
+  narrower `Status` lines and asks about that head. With or after the approval,
   or with a merge made on the host, the session that holds the limit sends a
   [status pull request](#merge-exceptions) that sets each slice outside it back
   to `proposed`.
-- **Nothing starts from the file alone.** A limit can exist only in the
-  conversation. So a build starts an `authorized on` slice only on the user's
-  own pick in its thread, or on a verified handoff: the merge commit is on the
-  fetched default branch, and the planning conversation has been read for
-  limits and merge policies. When that conversation is missing or cannot be
-  read, ask the user. Nothing else answers for them.
+- **Nothing starts from the file alone**, since a limit can exist only in
+  conversation. A build starts an `authorized on` slice only on the user's own
+  pick in its thread, or on a verified handoff: the merge commit is on the
+  fetched default branch and the planning conversation has been read for limits
+  and merge policies. When that is missing or cannot be read, ask the user.
+  Nothing else answers for them.
 - **Record it.** Write the merge commit, the exact slices and their policies to
   the [queue file](delivery-checkpoint.md#the-queue-file).
 
-A follow-ups pull request is not a plan pull request from planning: its slices
-stay `proposed`.
-
 ### Claim a slice
 
-Before a coordinator launches a slice that has no branch or pull request, it
-claims the slice by creating its branch on the remote. A claim holds across
-machines.
+Before launching a slice that has no branch or pull request, the coordinator
+claims it by creating its branch on the remote, which holds across machines.
 
-1. Fetch with full history: `git fetch --prune origin`, or
-   `git fetch --prune --unshallow origin` in a shallow clone.
+1. Fetch with full history: `git fetch --prune origin`, with `--unshallow` in a
+   shallow clone.
 2. On the fetched default branch, `plans status <plan>/<id>` shows, from
-   confirmed history, the slice as `authorized on <date>` or as this thread's
-   own pick, with no pushed branch under any prefix. Use the installed
-   plugin's command when the pinned one reports no history. The host shows no
-   open or merged pull request for it, by the leading `Slice:` lines or the
-   head branch. Merged branches are deleted, so a free name proves nothing.
-   When either check cannot be made, hold the slice.
+   confirmed history, `authorized on <date>` or this thread's own pick, with no
+   pushed branch under any prefix (use the installed plugin's command when the
+   pinned one reports no history), and the host shows no open or merged pull
+   request for it by leading `Slice:` lines or head branch. A free name alone
+   proves nothing. When either check cannot be made, hold the slice.
 3. Push the default branch's commit to the new name, with its full SHA:
 
 ```sh
@@ -445,42 +423,31 @@ git push --porcelain --force-with-lease=refs/heads/<plan>-<id>: origin <commit>:
 ```
 
 Only a result line that starts with `*` and ends with `[new branch]` is a
-claim. A line starting `=` means the branch already held that commit, although
-Git reports success: it is someone else's claim. Any other result is no claim
-either. The empty value after the colon allows only creation, so the push never
-moves or overwrites a branch. Record the claimed commit, and never launch a
-slice you did not claim or already own.
+claim. A line starting `=` means someone else already claimed it, although Git
+reports success, and any other result is no claim. The empty value after the
+colon allows only creation, so the push never moves or overwrites a branch.
+Record the claimed commit, and never launch a slice you did not claim or own.
 
-For a [shared pull request](#shared-slice-pull-requests), claim every member's
-branch name, and hold the group when one fails. Delete the unused names after
-the merge. When the run drops a slice before its branch holds work, release the
-claim, which deletes the branch only while it still holds the claimed commit:
+For a shared pull request, or a slice dropped before its branch holds work, read
+[shared claims and releasing a claim](#shared-claims-and-releasing-a-claim).
 
-```sh
-git push --porcelain --force-with-lease=refs/heads/<plan>-<id>:<claimed-commit> origin :refs/heads/<plan>-<id>
-```
-
-A branch with no pull request and no owner that the record or a thread can name
-holds its slice until the user says whose it is. That includes this build's own
-claim after its record is lost. Under local-only, no-push or no-PR limits,
-or without a remote, make no claim and say that nothing holds the slice on
-other machines.
+A branch with no pull request and no owner that the record or a thread names,
+including this build's own claim after its record is lost, holds its slice until
+the user says whose it is. Under local-only, no-push or no-PR limits, or without
+a remote, make no claim and say that nothing holds the slice elsewhere.
 
 ### One Git owner
 
-Each branch has one Git owner: whoever runs the slice. That is the thread or
-session delivering it, or a subagent that a build launched in its own worktree.
-The owner commits, pushes, opens and updates the pull request, and owns its CI
-loop. Where the sections above say "the coordinator", read this owner. Nobody
-else commits to the branch or pushes it. Edit-only workers under the owner
-still never stage, commit, or push.
+Each branch has one Git owner: the thread, session or build-launched worktree
+subagent delivering the slice. The owner commits, pushes, opens and updates the
+pull request, and owns its CI loop; above, "the coordinator" means this owner.
+Nobody else commits to or pushes the branch, and its edit-only workers never
+stage, commit, or push.
 
-Owning the branch is not the same as merging it. When a build launched the
-slice, the build coordinator checks the diff, verifies CI evidence and
-merges it, so that it can keep its merge order. The slice merges its own pull
-request only when no build launched it, or when the launch message hands it
-the merge in so many words. A launch message that says nothing about the merge
-leaves it with the coordinator.
+Owning is not merging. For a build-launched slice, the build coordinator checks
+the diff, verifies CI and merges, keeping its merge order. The slice merges its
+own pull request only when no build launched it, or the launch message hands it
+the merge in so many words.
 
 ### Draft pull request at the first commit
 
@@ -497,75 +464,47 @@ number is known. Its description holds, in this order:
 4. A "Promote" heading, as the plan format describes. It says "None" until
    there is a rule to list.
 
-A repository opts out of draft pull requests in its `AGENTS.md`. Then the
-order is:
-
-1. Finish and verify the work and pass the [ready gate](#the-ready-gate)'s
-   local checks. For a build, resolve the applicable
-   [review of the finished diff](../skills/upshot-build/references/review-during-a-build.md#review-the-draft-in-the-slice-session)
-   on that exact SHA before opening the PR. Then open it as ready.
-2. Add "Promote" to the description, and put
-   [the summary](#the-summary-of-a-merged-slice) where that section says. When
-   it goes in the plan, make one bookkeeping push with it, `merged in #N` and
-   any mockup removal, and verify that only this delivery bookkeeping changed
-   between the reviewed and pushed SHAs.
-3. Report the cleared head at readiness in a build. Verify current-head CI
-   before handing off for testing or merging.
-
-The rest of this section still applies.
+A repository that opts out of draft pull requests in its `AGENTS.md` follows
+[without draft pull requests](#without-draft-pull-requests).
 
 ### Pushes at task boundaries
 
-Push to a draft only at task boundaries, after the fast checks pass: lint, type
+Push to a draft only at task boundaries, after the
+[fast checks](#fast-checks-on-a-draft) pass: lint, type
 checks, and the touched unit tests, or whatever the repository calls fast.
 Never push on every save. A CI failure on a draft is information for the
 slice's next task. Fix it there. Do not report it as a blocker or ask the user
 about it; only a failure on a pull request marked ready is escalated.
 
-### Fast checks on a draft
-
-Recommend configuring pull-request CI so drafts run only fast checks (lint,
-types, and unit tests) while slow suites wait until the pull request is marked
-ready (`ready_for_review`), with a concurrency group that cancels a replaced
-pull-request run. On a draft, give the final gate jobs separate non-required
-names (such as `draft (ubuntu-latest)`) instead of skipping or passing them
-under the required check names: a draft and its ready run share one commit, so
-a skip or fast pass under a required name could let the pull request merge
-before the full ready run ends. Finish review, fixes, and the affected local
-journeys on the draft, then mark the pull request ready once.
-
 ### The ready gate
 
-The gate is on marking the pull request ready, not on every push. Before
-marking it ready, and before any push to a pull request already marked ready,
-run the repository's full local checks: lint, type checks, unit tests, the
-build, and the slow tests that cover the change. CI stays the source of truth
-for the full slow suites.
+The gate is on marking the pull request ready, not on every push. Before marking
+it ready, and before any push to a ready pull request, run the repository's full
+local checks: lint, type checks, unit tests, the build, and the slow tests that
+cover the change. CI stays the source of truth for the full slow suites.
 
 Before the ready transition:
 
 - **The summary.** Write it where
-  [the summary of a merged slice](#the-summary-of-a-merged-slice) says, in the
-  form [the plan format](plan-format.md#the-summary-a-slice-writes) gives.
-- **Plan edits.** Keep them within the delivered sections and any edits the
-  merged plan explicitly names for those slices. Apply each named edit only to
-  the file and scope it names.
+  [the summary of a merged slice](#the-summary-of-a-merged-slice) says, in
+  [the plan format](plan-format.md#the-summary-a-slice-writes)'s form.
+- **Plan edits.** Keep them within the delivered sections and the edits the
+  merged plan explicitly names for those slices, each only to its named file and
+  scope.
 - **A rebase**, only when [one is needed](#rebase-only-when-needed).
 
-Update "Promote" in the description, run the repository's `plans check`
-command, and push to the draft what the draft does not yet hold. For a build, apply the
+Update "Promote" in the description, run `plans check`, and push what the draft
+lacks. For a build, apply the
 [draft review procedure](../skills/upshot-build/references/review-during-a-build.md)
-to this head before marking it ready. On a shared PR resolve the review
-disposition of every covered member first. If the candidate changes, verify
-the new head and resolve the review on that head before proceeding.
-Then mark the PR ready once (`gh pr ready <number>`) and observe current-head
-CI. A later push that changes what shipped updates the summary with it.
-Follow the merge hold procedure when a late finding requires it.
+to this head first, resolving every covered member's review on a shared PR, and
+again on a changed head. Then mark the PR ready once (`gh pr ready <number>`)
+and observe current-head CI. A later push that changes what shipped updates the
+summary. A late finding follows the merge hold procedure.
 
 ### The summary of a merged slice
 
-Which rule applies depends on the repository's pinned `plans` command. A rule
-in `AGENTS.md` wins.
+The repository's pinned `plans` command decides the rule, and a rule in
+`AGENTS.md` wins.
 
 | When | Where the summary goes |
 | --- | --- |
@@ -575,162 +514,134 @@ in `AGENTS.md` wins.
 The rest of this section is the first rule.
 
 - **The description** holds a "Summary" heading with the summary and its
-  `Rules:` list, beside "Promote". A changed merge policy is quoted there too.
-  Marking the slice ready then needs no extra commit.
+  `Rules:` list, beside "Promote", and quotes a changed merge policy.
 - **At the merge recheck**, whoever runs it checks that text against the diff,
-  has the owner correct what does not match, and saves it with the cleared
-  commit in the
-  [summary record](delivery-checkpoint.md#the-summary-record). A description
-  edited after the merge changes nothing.
+  has the owner correct what differs, and saves it with the cleared commit in the
+  [summary record](delivery-checkpoint.md#the-summary-record). A later edit
+  changes nothing.
 - **The merge message** keeps each `Slice: <ref>` line in a paragraph of its
-  own, because history is now the only record of the delivery until Finish.
-  Pass it with the merge command when the merge method would drop it. After the
-  merge, `plans status <ref>` shows `merged, unconfirmed`. When it does not,
-  send the Finish pull request for that slice at once.
+  own, because history is the only record until Finish: pass it with the merge
+  command when the method would drop it. After the merge `plans status <ref>`
+  shows `merged, unconfirmed`; when it does not, send the Finish pull request for
+  that slice at once.
 - **A dependent slice** may start once the host confirms the merge and
-  `plans ready --merged <ref>@<merge commit>` lists it. `build plan` takes the
-  same option. Quote the saved `Rules:` in its prompt.
-- **Finish writes only saved text**: into the slice's section, with
-  `merged in #N` as confirmed on the host, a recorded `Merge` change, and the
-  mockup removed. A build that stopped leaves this to the next build's Finish.
-  A merged slice with no saved record goes, with its "Promote" rules, in a
-  separate pull request that waits for the user's approval.
+  `plans ready --merged <ref>@<merge commit>` lists it (`build plan` takes the
+  same option). Quote the saved `Rules:` in its prompt.
+- **Finish writes only saved text** into the slice's section, with `merged in #N`
+  as the host confirms, a recorded `Merge` change, and the mockup removed. A
+  stopped build leaves this to the next build's Finish. A merged slice with no
+  saved record goes, with its "Promote" rules, in a separate pull request that
+  waits for the user's approval.
 
 ### Rebase only when needed
 
-Every rebase reruns CI. Do not rebase or update the branch only because the
-base moved. Rebase only when the host reports a conflict with the base, or when
-the slice needs code that merged ahead of it. Do it once, in the push that
-marks the pull request ready when that is still ahead, keep both sides'
-behavior, and rerun the affected local checks. Push the rebased branch with
-`--force-with-lease`, which is allowed only because the branch has one Git
-owner.
+Every rebase reruns CI, so do not rebase or update the branch because the base
+moved. Rebase only when the host reports a conflict or the slice needs code that
+merged ahead of it, once, in the push that marks the PR ready when that is still
+ahead. Keep both sides' behavior, rerun the affected local checks, and push with
+`--force-with-lease`, allowed only because the branch has one Git owner.
 
 ### The merge policy
 
 A slice's merge policy has one answer, found in this order:
 
-1. **The user's own direct words**, when they are later than the plan's
-   `Merge` item and name this slice or its build. They win in either
-   direction: `on green` can become `after testing`, and the reverse.
+1. **The user's own direct words**, later than the plan's `Merge` item and
+   naming this slice or its build, in either direction.
 2. **The slice's `Merge` item on the freshly fetched default branch.**
 3. **Neither:** `after testing`.
 
-The pull request's own branch is never evidence of the policy, and green CI
-never implies `on green`.
+The pull request's own branch is never evidence of the policy, and green CI never
+implies `on green`. Merging a plan confirms the policies its `Merge` items
+[propose](plan-format.md#merge); words given with that approval count as later,
+and a missing item always means `after testing`.
 
-Merging a plan confirms the policies its `Merge` items
-[propose](plan-format.md#merge). Words the user gave with that approval count as
-later than the items. A missing item always means `after testing`.
-
-Record a change the user makes. The slice's pull request quotes the user's
-words with their date in its description, and the item changes where
-[the summary](#the-summary-of-a-merged-slice) is written: in the slice's next
-push, or by Finish. Until the default branch holds it, a merge may rely on the
-user's words only when the agent that merges has read those words itself.
-
-Another agent's relay alone never changes a policy. A message that says the
-user changed it carries that decision and does not make it: check it where
-[messages between threads](threads.md#messages-between-threads) says a
-decision can be recorded, and read the user's words there yourself. Until
-then, hold any merge, and do not loosen the policy on the relay.
+Record a change the user makes: the pull request quotes their words with the date,
+and the item changes where [the summary](#the-summary-of-a-merged-slice) is
+written. Until the default branch holds it, only an agent that has read those
+words itself may merge on them. A relay alone never changes a policy: check it
+where [messages between threads](threads.md#messages-between-threads) says, read
+the user's words there, and until then hold any merge and loosen nothing.
 
 ### Merge exceptions
 
-Merge normally needs the user's testing and explicit approval of the revision;
-[delivery authority](#delivery-authority) also covers the narrowly eligible
-explicit combined pin update. In a
-repository with plans, three kinds of pull request instead merge once every
-required check has passed on the current head, because each records an approval
-the user already gave:
+Merge normally needs the user's testing and explicit approval of the revision
+([delivery authority](#delivery-authority)). In a repository with plans, three
+kinds of pull request instead merge once every required check has passed on the
+current head, because each records an approval the user already gave:
 
 1. **A status pull request** that only records the user's pick of `proposed`
    slices, as `authorized on <date>` with each slice's `Merge` policy, or only
-   sets slices outside a limit they gave back to `proposed`. Their words are
-   its approval, whatever policies the slices carry. A repository whose
-   `AGENTS.md` says a pick is recorded as `in progress` keeps that.
+   sets slices outside a limit they gave back to `proposed`, whatever policies
+   the slices carry. A repository whose `AGENTS.md` says a pick is recorded as
+   `in progress` keeps that.
 2. **A slice pull request whose [merge policy](#the-merge-policy) is
-   `on green`.** That policy records the user's approval. Apply the
-   [slice merge recheck](#merging-a-slice) even when every member qualifies.
-   A slice whose
-   [required review did not run](../skills/upshot-build/references/review-during-a-build.md#a-slice-with-a-risk)
-   waits for the user despite it.
-   A slice whose policy is `after testing`, or that has none, waits for the user.
+   `on green`**, after the [slice merge recheck](#merging-a-slice) even when
+   every member qualifies. It still waits for the user when a
+   [required review did not run](../skills/upshot-build/references/review-during-a-build.md#a-slice-with-a-risk).
+   `after testing`, or no policy, waits for the user.
 3. **A build's Finish pull request** that only promotes rules flagged under
-   "Promote" in merged slice pull requests, taken from the
+   "Promote" in merged slice pull requests (from the
    [saved record](#the-summary-of-a-merged-slice) where the summary waits for
-   Finish, updates plan status, resets slices
-   that were not built, and writes each merged slice's
-   [saved summary](#the-summary-of-a-merged-slice), its `merged in #N`, its
-   saved `Merge` change and its mockup's removal. It records what already
-   merged.
+   Finish), updates plan status, resets unbuilt slices, and writes each merged
+   slice's [saved summary](#the-summary-of-a-merged-slice), `merged in #N`, saved
+   `Merge` change and mockup removal.
 
-These limits hold for all three:
+For all three:
 
-- The whole diff must fit the exception. A pull request that holds anything
-  beyond what its exception describes needs approval like any other.
-- An exception removes only the wait for approval. Every required check still
-  passes on the current head, the merge uses the repository's own method, and
-  protection is never bypassed.
-- An exception covers that one merge. Deployment, a release, and other
-  repositories need their own authorization.
-- A later instruction from the user to hold the merge wins, and so do explicit
-  local-only, no-push, and no-PR limits.
-- "Changes for members" does not hold an `on green` merge. The callout stays at
-  the top of the description, and the merge report repeats it.
+- The whole diff must fit the exception; anything more needs approval.
+- It removes only the wait for approval: required checks still pass on the
+  current head, the merge uses the repository's method, and protection is never
+  bypassed.
+- It covers that one merge. Deployment, a release, and other repositories need
+  their own authorization.
+- A later instruction to hold the merge wins, as do local-only, no-push, and
+  no-PR limits.
+- "Changes for members" does not hold an `on green` merge. Keep the callout at the
+  top of the description and repeat it in the merge report.
 
-When an exception applies, do not ask the user whether to merge.
-[Whoever merges](#one-git-owner) does it, confirms that the host reports the
-pull request merged, and reports its URL, the merge commit, and any "Changes
-for members". A build-launched slice reports the cleared full SHA at
-readiness while CI runs, then watches CI and owns repairs. The coordinator
-merges unless the launch prompt explicitly handed the slice the merge.
+When an exception applies, do not ask whether to merge.
+[Whoever merges](#one-git-owner) does it, confirms the host reports it merged,
+and reports its URL, the merge commit, and any "Changes for members". A
+build-launched slice reports the cleared full SHA at readiness while CI runs,
+then watches CI and owns repairs.
 
-The testing handoff for an `after testing` slice still requires a ready PR
-with green current-head CI and the checklist. Merge only after the user
-tests and approves that revision. Delivery outside a build continues to
+An `after testing` handoff still needs a ready PR with green current-head CI and
+the checklist. Merge only after the user tests and approves that revision. Delivery outside a build continues to
 green CI before handoff.
 
 ### Merging a slice
 
 The [merge owner](#one-git-owner) runs the
 [Build recheck](../skills/upshot-build/references/monitor-slices.md#recheck-immediately-before-every-merge)
-before each submission. Use [current revision evidence](#observe-the-current-revision)
-for **every applicable check** on the cleared head. Require the full ready
-run under [which run counts](#which-run-counts) and account for
-[skips](#skipped-required-checks). A draft pass on the same SHA cannot
-replace it. A failure or unreplaced cancellation blocks the merge.
+before each submission, with [current revision evidence](#observe-the-current-revision)
+for **every applicable check** on the cleared head: the full ready run under
+[which run counts](#which-run-counts), and
+[skips](#skipped-required-checks) accounted for. A draft pass on the same SHA
+cannot replace it. A failure or unreplaced cancellation blocks the merge.
 
-For a [merge queue](#merging-through-a-merge-queue), follow the queue
-procedure. The following safeguards apply to **direct merges**:
+A [merge queue](#merging-through-a-merge-queue) has its own procedure. For
+**direct merges**:
 
 - The host must enforce the full cleared head SHA. Never enable native
-  auto-merge or bypass protection. Confirm auto-merge is off. If it is
-  already armed, stop and alert the user immediately.
-- Keep the repository's merge method and compatible options. Drop `--auto`
-  and add the head condition. For example, change
-  `gh pr merge <number> --squash --auto` to
-  `gh pr merge <number> --squash --match-head-commit <sha>`. In T3 Code
-  set `expectedHeadSha` to the cleared SHA and `auto` to `false` on
+  auto-merge or bypass protection. Confirm auto-merge is off; if it is already
+  armed, stop and alert the user immediately.
+- Keep the repository's merge method and compatible options, drop `--auto` and
+  add the head condition, as in
+  `gh pr merge <number> --squash --match-head-commit <sha>`. In T3 Code set
+  `expectedHeadSha` to the cleared SHA and `auto` to `false` on
   `pull_request_merge`.
-- If repository policy forbids a safe direct merge or the host cannot
-  enforce the SHA, stop, explain the limitation to the user and leave the
-  merge to them. Otherwise submit once. On mismatch, stop and check the
-  new revision from the beginning. Never substitute the latest head in a retry.
+- If policy forbids a safe direct merge or the host cannot enforce the SHA, stop,
+  explain, and leave the merge to the user. Otherwise submit once. On mismatch,
+  stop and check the new revision from the beginning, never substituting the
+  latest head in a retry.
 
-**Holds on direct merges.** Any session hearing a hold, pause or withdrawal
-of permission stops its own submission and immediately alerts the merge
-owner. Where supported and permitted, return each affected ready PR to
-draft (`gh pr ready <number> --undo` or `pull_request_update` with
-`ready: false`). Read back the PR. Report the hold as unconfirmed until
-the host confirms the open draft, including when conversion is unavailable.
-Keep the local hold either way. If a merge was in flight, reconcile which
-operation took effect and report it. Resolve the hold before restoring
-ready status, then require fresh full ready CI and a new recheck.
+Any session hearing a hold, pause or withdrawal of permission stops its own
+submission, alerts the merge owner at once and follows
+[a hold on a direct merge](#a-hold-on-a-direct-merge).
 
-After an uncertain submission, establish the outcome on the host before
-any retry. While it is unknown, stop. Confirm the merged PR and verify its
-merge commit on the freshly fetched default branch before advancing.
+After an uncertain submission, establish the outcome on the host before any
+retry, and stop while it is unknown. Confirm the merged PR and its merge commit on
+the freshly fetched default branch before advancing.
 
 ### Plan pull request merge and watch
 
@@ -809,3 +720,62 @@ four rules:
    - **Closed without merge:** When the plan pull request closes without
      merging (`state: CLOSED`, with no merge commit on the default branch),
      authorize nothing, launch no build, report the closure, and settle.
+
+## Particular cases in slice delivery
+
+Read a section here when its case arises.
+
+### Shared claims and releasing a claim
+
+For a [shared pull request](#shared-slice-pull-requests), claim every member's
+branch name, hold the group when one fails, and delete unused names after the
+merge. When a slice is dropped before its branch holds work, release the claim,
+which deletes the branch only while it holds the claimed commit:
+
+```sh
+git push --porcelain --force-with-lease=refs/heads/<plan>-<id>:<claimed-commit> origin :refs/heads/<plan>-<id>
+```
+
+### Without draft pull requests
+
+A repository opts out of draft pull requests in its `AGENTS.md`. Then the
+order is:
+
+1. Finish and verify the work and pass the [ready gate](#the-ready-gate)'s
+   local checks. For a build, resolve the applicable
+   [review of the finished diff](../skills/upshot-build/references/review-during-a-build.md#review-the-draft-in-the-slice-session)
+   on that exact SHA before opening the PR. Then open it as ready.
+2. Add "Promote" to the description, and put
+   [the summary](#the-summary-of-a-merged-slice) where that section says. When
+   it goes in the plan, make one bookkeeping push with it, `merged in #N` and
+   any mockup removal, and verify that only this delivery bookkeeping changed
+   between the reviewed and pushed SHAs.
+3. Report the cleared head at readiness in a build. Verify current-head CI
+   before handing off for testing or merging.
+
+The rest of [the draft rules](#draft-pull-request-at-the-first-commit) still
+applies.
+
+### Fast checks on a draft
+
+Recommend configuring pull-request CI so drafts run only fast checks (lint,
+types, and unit tests) while slow suites wait until the pull request is marked
+ready (`ready_for_review`), with a concurrency group that cancels a replaced
+pull-request run. On a draft, give the final gate jobs separate non-required
+names (such as `draft (ubuntu-latest)`) instead of skipping or passing them
+under the required check names: a draft and its ready run share one commit, so
+a skip or fast pass under a required name could let the pull request merge
+before the full ready run ends. Finish review, fixes, and the affected local
+journeys on the draft, then mark the pull request ready once.
+
+### A hold on a direct merge
+
+Any session hearing a hold, pause or withdrawal
+of permission stops its own submission and immediately alerts the merge
+owner. Where supported and permitted, return each affected ready PR to
+draft (`gh pr ready <number> --undo` or `pull_request_update` with
+`ready: false`). Read back the PR. Report the hold as unconfirmed until
+the host confirms the open draft, including when conversion is unavailable.
+Keep the local hold either way. If a merge was in flight, reconcile which
+operation took effect and report it. Resolve the hold before restoring
+ready status, then require fresh full ready CI and a new recheck.

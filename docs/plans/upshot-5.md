@@ -612,25 +612,24 @@ Rules:
 
 ### Slice 20: A shorter Build skill
 
-- **Status:** in progress
+- **Status:** merged in #419
 - **Depends on:** Slice 16, Slice 17, and Slice 19
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+The build skill is within 20,000 bytes, asking what can be built shows one
+table in the reply, and a build coordinator's required reading is 155,485
+bytes, down from 306,973. The target of 150,000 bytes was not fully met, by
+5,485 bytes: on Dec 24, 2026 the owner was told it is a planning target and not
+a technical limit, and answered "Let's take note of it, I'm not worried about
+any non-technical limits at the moment". A build in a registered project reads
+11,423 bytes more.
 
-**Outcome** The build skill loads whole in every host and keeps only what needs judgment.
+Rules:
 
-**Changes for members** Asking what can be built shows one table that stays visible, and any
-combination can be typed as the answer.
-
-- `skills/upshot-build/SKILL.md` at 20,000 bytes or less. It drops what the commands of
-  Slices 16 and 17 now do and moves steps into pages read when needed. A coordinator's
-  required reading is 150 KB or less, as Slice 19 measures it.
-- The table in the reply itself, under Decisions 1 and 2 of
-  [Build slice table](build-slice-table.md#decisions).
-
-**Verify** The budget test passes with no exception. The build scenarios give the same
-decisions.
+- A reading limit only comes down without the user's review.
+- Every page that an ordinary build is told to read is counted.
+- A section leaves the reading list only with a condition stated at the step
+  where it arises.
 
 ### Slice 21: Record what a replacement must keep
 

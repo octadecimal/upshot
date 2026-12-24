@@ -1,95 +1,78 @@
 # Delivery checkpoint
 
-Keep one short Markdown checkpoint at
-`<git-common-dir>/upshot/<task-id>.md` for work spanning turns or tasks.
-Reuse the existing checkpoint; link an execution ledger rather than copying it.
-This is local continuity evidence, not a committed deliverable or new approval.
-Omit secrets, credentials, and authentication query strings. For the
-[dashboard inbox](dashboard-inbox.md#reconcile-chat-decisions), keep only the
-key file path, item IDs and question revisions for the owning session on the
-same machine.
+Keep one short Markdown checkpoint at `<git-common-dir>/upshot/<task-id>.md` for
+work spanning turns or tasks, reusing an existing one and linking an execution
+ledger. It is local continuity evidence, not a deliverable or approval. Omit
+secrets, credentials, and authentication query strings; for the
+[dashboard inbox](dashboard-inbox.md#reconcile-chat-decisions), keep only the key
+file path, item IDs and question revisions, for the owning session on the same
+machine. Design discussions that must survive a handoff also use the
+[design checkpoint](design-checkpoint.md).
 
-For design discussions that need to survive a reset or handoff, use the
-[design checkpoint](design-checkpoint.md) to record decisions, link study
-revisions and prepare a brief from this same task record.
-
-Update it after a material transition: accepted plan, worker handoff, PR creation,
-CI repair/push, stack startup/refresh, blocker, or user testing handoff. Preserve
-the source of authorization and distinguish observed facts from pending work.
-Use the relevant fields below; mark runtime fields inapplicable for docs, libraries,
-or explicit no-run work rather than inventing a stack.
+Update it after each material transition, such as a plan, handoff, PR, push,
+stack change, blocker or testing handoff. Preserve the source of authorization and separate observed facts from
+pending work. Mark inapplicable fields; invent no stack.
 
 ```markdown
 # <task>
-Workflow provenance: <guidance version, skill path/source, evidence captured when read;
+Workflow provenance: <guidance version, skill path/source, when read;
                       loaded version unknown if unavailable; installed version separately>
-Guidance check: <not applicable; else the run's release tag and commit, result
-                 (current, newer, refreshed, held, or unknown with its reason),
-                 verified root, and files reread>
+Guidance check: <not applicable; else release tag and commit, result
+                 (current, newer, refreshed, held, or unknown with reason),
+                 verified root, files reread>
 Provider / coordinator model: <provider, coordinator model, planner model that ran>
 Scope / acceptance: <outcome and remaining conditions>
-Request coverage: <original requested outcomes, later explicit exclusions,
-                   verification evidence and any remaining omissions>
+Request coverage: <requested outcomes, later exclusions, evidence, omissions>
 Mode / authority: <user instruction, delivery target, local-only/no-run limits>
-Slice / merge policy: <not applicable with no docs/plans.md or no slice; else the
-                       reference <plan>/<id>, its policy, where and when that was
-                       read, and who merges>
-Pending decision: <none, or exact question, artifact/revision, options,
-                   existing authority, and action each answer unlocks>
+Slice / merge policy: <not applicable, or as "With plans" below says>
+Pending decision: <none, or question, artifact/revision, options, authority,
+                   action each answer unlocks>
 Dashboard inbox: <session key file path, open question IDs and revisions, pickup IDs>
-Resolved decision: <answer and user-message source, revision, next authorized action>
+Resolved decision: <answer and message source, revision, next authorized action>
 Workspace: <repository, worktree, branch, base>
 Worktree cleanup: <capabilities, candidate and run IDs, owner/attempt and host,
-                   confirmed pushed head, release evidence, result and retry owner>
-Workers / ledger: <task, agent, actual model/effort, status, evidence pointer>
-Assignment ownership: <local ledger token, attempt, owner and last reconciled revision>
-Revision: <local HEAD, dirty changes if any, PR URL and observed head>
-Verification: <checks, results, revision/content tested, evidence links>
-CI: <expected checks, current statuses and run links, last observation>
+                   pushed head, release evidence, result and retry owner>
+Workers / ledger: <task, agent, model/effort, status, evidence>
+Assignment ownership: <ledger token, attempt, owner, last reconciled revision>
+Revision: <local HEAD, dirty changes, PR URL and observed head>
+Verification: <checks, results, revision tested, links>
+CI: <expected checks, statuses and run links, last observation>
 Runtime: <applicable | not applicable with reason | blocked>
-  URL / services: <safe complete URL, required backend addresses>
+  URL / services: <safe complete URL, backend addresses>
   Ownership: <task/attempt, lifetime owner, witnessed launch directory, session,
-              per-service and child PID, start time, executable and absolute
-              in-tree entry point or image; task-owned or unknown>
-  Data: <fake/local fixture or approved source, exact data path, ownership>
-  Served revision: <revision/build identity and how observed; dirty state>
-  Health: <UI/backend results and observation time>
-  Lifetime / cleanup: <verified stop route, share and unshare method, consumers,
-                       stopped or kept services, blockers and retry owner>
-User testing: <2-4 actions and expected results; tested/approved revision if any>
-Next action / blocker: <concrete next step and unresolved evidence>
-Unnecessary stops observed: <not assessed, none observed, or stalled action, prior authority,
-                            user nudge/evidence, cause if known, resumed outcome>
+              per-service
+              and child PID, start time, executable, absolute in-tree entry point or
+              image; task-owned or unknown>
+  Data: <fixture or approved source, data path, ownership>
+  Served revision: <identity and how observed; dirty state>
+  Health: <UI/backend results and time>
+  Lifetime / cleanup: <stop route, share and unshare method, consumers, stopped or
+                       kept services, blockers and retry owner>
+User testing: <2-4 actions and expected results; tested/approved revision>
+Next action / blocker: <next step and unresolved evidence>
+Unnecessary stops observed: <not assessed, none, or the stop and its evidence>
 ```
 
-Use [task preview lifetime and cleanup](#task-preview-lifetime-and-cleanup) to
-fill the runtime fields. Record the relevant identity details and omit raw
-command lines and secrets. If ownership, data source, lifetime, or served revision is unproven,
-write `unknown` with the next verification step. A checkout's HEAD alone does not
-prove an already-running process or built asset serves it. Use repository-supported
-build/version evidence, or a witnessed build/start from that worktree and content
-revision plus an application health check. Record which evidence was available.
+When a stack applies, fill the runtime fields as
+[task preview lifetime and cleanup](#task-preview-lifetime-and-cleanup) says.
 
-**With plans.** Fill the `Slice / merge policy` line only when the
-repository has `docs/plans.md` and the work is a slice of a plan. Without
-`docs/plans.md`, or for work that is not a slice, write `not applicable` there
-or leave the line out: nothing changes in the rest of this checkpoint. For a
-slice, record:
+**With plans.** For a slice, the `Slice / merge policy` line records what
+follows. Without `docs/plans.md`, or for other work, write `not applicable`:
+nothing changes.
 
 - the reference, `<plan>/<id>`, as the
   [plan format](plan-format.md#references) writes it, and the slice's branch
   and pull request under `Workspace` and `Revision`;
 - the policy, `on green` or `after testing`, and its source as
   [the merge policy](ci-completion.md#the-merge-policy) ranks them: the user's
-  own words with their date and where they were given, or the slice's `Merge`
-  item with the default branch's commit it was read on, or neither;
-- who merges: this session, or the build coordinator by its title and id.
+  words with date and place, the `Merge` item with the default branch commit it
+  was read on, or neither;
+- who merges: this session, or the build coordinator by title and id.
 
-Record one such entry for each picked slice as coordinator, or for each
-assigned slice as the owner of a shared PR. The line is a note of what was read, not authority. On resume, find
-the slice's `Status` and its policy again on a freshly fetched default branch
-before relying on either, and correct the line. A recorded `on green` never
-merges a pull request by itself.
+One entry for each picked slice as coordinator, or each assigned slice of a
+shared PR. The line is a note, not authority: on resume, find the slice's
+`Status` and policy again on a freshly fetched default branch and correct it. A
+recorded `on green` never merges a pull request by itself.
 
 ## Build records beside the checkpoints
 
@@ -116,8 +99,8 @@ Coordinator: <title and id>
 
 It holds only the slices this merge authorizes within the limit. A verified
 handoff or the user's answer still comes first: when the file is missing or
-cannot be read, read the planning conversation again, and when that is missing
-or cannot be read, ask the user.
+unreadable, read the planning conversation again, and when that is too, ask the
+user.
 
 ### The summary record
 
@@ -149,26 +132,20 @@ A record whose checked head is not the head that merged is no record.
 
 ## Identify the guidance in use
 
-When first reading workflow guidance, record the version and source tied to that
-actual skill path or host-provided loaded-skill metadata. For a versioned plugin
-cache path, use its package manifest as corroboration. For a development checkout,
-record the source path and revision/dirty state; its manifest alone does not prove
-the installed plugin was loaded. If loaded-version evidence is unavailable, record
-`unknown` rather than copying the newest installed version.
+When first reading workflow guidance, record the version and source of that actual
+skill path or host-provided skill metadata (a cache path's package manifest
+corroborates; a development checkout records source path, revision and dirty
+state, which does not prove the installed plugin loaded). Record `unknown`
+rather than the newest installed version when evidence is unavailable.
 
-A recorded path says what was read then. It is not where a resumed session
-reads from: find the skill again in the active installation, as
-[skills in a handoff](threads.md#skills-in-a-handoff) says.
-
-An install result or fresh discovery request proves what is available for a new
-thread, not what an existing thread already loaded. Preserve the original entry
-across reinstalls and resume. If guidance is explicitly reread from a new version,
-record that source and which guidance changed without claiming the whole thread
-reloaded. The [guidance preflight](guidance-preflight.md) rereads the relevant
-skills and references together, and fills the `Guidance check` line. Resumes
-reuse the release recorded there. Note mismatches when investigating a
-regression; use a new thread to validate a new installation. Missing provenance alone does not block authorized
-work or require a new approval.
+A recorded path is not where a resumed session reads from: find the skill again in
+the active installation
+([skills in a handoff](threads.md#skills-in-a-handoff)). An install result proves
+what a new thread gets, not what this one loaded: keep the original entry across
+reinstalls and resume, and add a reread with its source and files, without
+claiming a whole reload. The [guidance preflight](guidance-preflight.md) rereads
+and fills `Guidance check`; resumes reuse its release. Use a new thread to
+validate a new installation. Missing provenance alone blocks nothing.
 
 ## Resume from evidence
 
@@ -206,6 +183,13 @@ is not permission to delete a worktree, kill an unknown process, spend provider
 quota, or call the work ready.
 
 ## Task preview lifetime and cleanup
+
+Fill the checkpoint's runtime fields from these rules. Record the relevant identity details and omit raw
+command lines and secrets. If ownership, data source, lifetime, or served revision is unproven,
+write `unknown` with the next verification step. A checkout's HEAD alone does not
+prove an already-running process or built asset serves it. Use repository-supported
+build/version evidence, or a witnessed build/start from that worktree and content
+revision plus an application health check. Record which evidence was available.
 
 ### Before launch and at handoff
 
@@ -289,59 +273,42 @@ which services were kept, what blocks removal and who can safely retry.
 
 ### Record and finish worktree cleanup
 
-Before setup, query `worktrees capabilities` using the active Upshot command.
-Follow the [local command contract](../docs/worktree-cleanup.md) for version
-and operation support, inputs and recovery. With record and apply available,
-inspect the tree from another checkout and run `worktrees record begin` before
-installing or compiling. Record the run and candidate in the checkpoint outside
-the tree. Designate only fresh disposable roots under the owner's exclusive
-control. Keep existing outputs outside the record. Seal after the last
-writer exits. Before a repair or rebuild writes to sealed roots, have the
-owner reopen them, then seal again after writers exit.
+Before setup, query `worktrees capabilities` with the active Upshot command and
+follow the [command contract](../docs/worktree-cleanup.md): with record and apply
+available, inspect the tree from another checkout and run
+`worktrees record begin` before installing or compiling, recording run and
+candidate in the checkpoint outside the tree. Disposable roots are fresh and under
+the owner's exclusive control. Seal and reopen as the contract says.
 
-A ready handoff with consumers or possible repairs keeps release pending.
-Name the reachable owner responsible for the tree and record the consumers.
-Only the original record owner can release the sealed tree, with the
-host-qualified PR and exact last confirmed pushed head, before relinquishing
-control or exiting. Release ends writes to that tree and the run cannot be
-reopened. For a later fix, use a fresh checkout with one Git owner and a
-new run. Keep the prior tree pending a match between its release and the
-merged PR. If the owner exits before release, preserve the tree and report
-the missing release. A successor may apply to an eligible released run
-after ownership recovery but cannot supply the original owner's release.
+A ready handoff with consumers or possible repairs keeps release pending: name the
+reachable owner and the consumers. Only the original record owner releases the
+tree, before relinquishing control or exiting; the run cannot be reopened, so a
+later fix uses a fresh checkout with one Git owner and a new run. If the owner
+exits before release, preserve the tree and report it. A successor may apply an
+eligible released run after ownership recovery on the same machine but cannot release for the owner.
 
-After a confirmed merge, or on resume or an explicit sweep, reconcile the
-checkpoint with the live PR host, freshly fetched base, originating harness,
-Git, disk and process evidence. Check original authority and the exact pushed
-and merged head. Idle requires the owner's release and confirmed exit of
-writers and release of consumers, with no review, test, question, transfer
-or PR still using the tree. Without thread tools use the original harness's
-completion evidence or direct observation by the sole local owner.
-Silence, age, a missing tool, a finished inbox item or a free lock gives
-no ownership or release evidence. For a successor use the command contract's
-ownership recovery before attempting removal from the same machine.
+After a confirmed merge, on resume or on an explicit sweep, reconcile the
+checkpoint with the live PR host, fetched base, originating harness, Git, disk and
+process evidence, and check original authority and the exact pushed and merged
+head. Idle requires the owner's release, confirmed exit of writers and release of
+consumers, and no review, test, question, transfer or PR still using the tree.
+Without thread tools use the harness's completion evidence or the sole local
+owner's direct observation. Silence, age, a missing tool, a finished inbox item or
+a free lock is no ownership or release evidence.
 
-Follow [preview release](#release-the-preview) and [file removal checks](#gate-file-removal).
-From another verified checkout, use fresh observations to inspect and apply
-only to the owner's eligible recorded candidate with matching merged PR
-evidence. If there is no matching PR, preserve the tree and report the
-missing evidence. If only a shell holds the tree,
-check the contract's output-only eligibility from the primary checkout.
-Verify filesystem absence and Git registration separately. Leave branch
-disposition to the Git owner. On interruption repeat live checks and use
-the recorded recovery procedure. Keep unverified remnants for manual
-inspection, backup and separately authorized disposal.
+For a task with a preview, follow [preview release](#release-the-preview). Follow
+[file removal checks](#gate-file-removal), then apply from another verified
+checkout only the owner's eligible recorded candidate with matching merged PR
+evidence; without a matching PR, preserve the tree and report it. Verify
+filesystem absence and Git registration separately, and leave the branch to the
+Git owner. Keep unverified remnants for manual inspection and separately
+authorized disposal.
 
-If the installed command lacks record or apply, report the unsupported
-operations and use the preview lifecycle. For an independently verified,
-fully released Git-managed checkout, use ordinary `git worktree remove`
-from another checkout only after verifying exact path, branch, integration
-and absence of staged, unstaged, untracked and ignored contents. Defer removal of generated
-outputs and remnant recovery. Never use recursive deletion, force or prune
-to clear a blocker. A ready PR, dropped slice or finished edit worker grants
-no removal authority. Preserve unmerged files and refs except under separate
-discard authority. Honor local-only, keep, no-run and discard instructions.
-
-Record and report shares and services stopped or retained, outputs and trees
-removed, registration and branch disposition, and outstanding paths, blockers
-and retry owners before settlement.
+If the installed command lacks record or apply, follow
+[recovery](../docs/worktree-cleanup.md#recovery). Never use recursive deletion,
+force or prune to clear a blocker. A ready PR, dropped slice or finished edit
+worker grants no removal authority. Preserve unmerged files and refs except under
+separate discard authority, and honor local-only, keep, no-run and discard
+instructions. Before settlement, record and report shares and services stopped or
+retained, outputs and trees removed, registration and branch disposition, and
+outstanding paths, blockers and retry owners.

@@ -1,85 +1,66 @@
 # Continue until the authorized stopping point
 
 Before a coordinator's final response, check: **Is there authorized, unblocked
-work remaining toward this task's agreed outcome?** If yes, perform it. Use
-commentary for an acknowledgement or progress update and continue with the next
-tool action. A plan, completed preview, worker report, local pass, or pending CI
-is not by itself the end of an implementation task.
+work remaining toward this task's agreed outcome?** If yes, perform it. A plan,
+completed preview, worker report, local pass, or pending CI is not the end of an
+implementation task.
 
 End the turn when the requested outcome is complete, a genuine human decision or
-testing checkpoint is reached, the user asks to stop, or no authorized action can
-advance the task because of a concrete blocker. Explain the decision or blocker
-and what it prevents. Follow host limits and higher-priority instructions; this
-rule grants no new authority and does not permit unlimited retries or busy polling.
-If a tool/context limit forces a handoff, preserve the checkpoint and say exactly
-what remains rather than claiming completion.
+testing checkpoint is reached, the user asks to stop, or a concrete blocker
+stops every authorized action; explain the decision or blocker and what it
+prevents. Follow host limits and higher-priority instructions: this grants no
+new authority and no unlimited retries or busy polling. Full worker slots mean
+reuse or wait, not a new approval. At a pause, say what the user must do and
+which action their answer unlocks. At a forced handoff, preserve the checkpoint
+and say exactly what remains. A status update is not an approval request.
 
-For an intentional pause, identify its purpose plainly: design review, missing
-information, hands-on testing, or merge approval. Say what the user needs to do
-and which action their answer unlocks. A status update is not an approval request.
-
-Before calling the outcome complete, compare it with the original user request
-and later explicit scope decisions, not just the execution plan or worker tasks.
-Verify each requested outcome, honor explicit exclusions, and continue any omitted
-authorized work. A requirement disappearing from a plan is not a scope reduction.
+Before calling the outcome complete, compare it with the original request and
+later explicit scope decisions, not just the execution plan or worker tasks.
+Honor explicit exclusions and continue any omitted authorized work; a
+requirement disappearing from a plan is not a scope reduction.
 
 ## Resolve approvals in context
 
 Before requesting a decision, record the pending question, artifact/revision,
-options when relevant, existing authorization, and the next action each answer
-unlocks in the [delivery checkpoint](delivery-checkpoint.md). Say clearly what the
-user is reviewing and what happens after approval.
+options, existing authorization, and the action each answer unlocks in the
+[delivery checkpoint](delivery-checkpoint.md), and say what the user is reviewing
+and what happens after approval. Read "ok", "looks good" or "option B" against
+that question; when it resolves it, record the answer and source, clear the
+pending decision, and execute the next authorized task in the same turn, without
+asking for another acknowledgement.
 
-Interpret "ok", "looks good", or "option B" against that specific pending
-question. When the answer resolves it, record the answer and source, clear the
-pending decision, and execute the next authorized task in the same turn. Do not
-ask for another acknowledgement or end with "next we should implement".
-
-After compaction, reconcile that question and revision with the latest user reply
-and live state. If several decisions are pending, the artifact changed materially,
-or the reply cannot be mapped unambiguously, clarify only the unresolved decision
-and continue independent work. Never invent an approval from a stale checkpoint.
-Choosing a visual option does not override design-only or plan-only instructions.
-Merge still requires hands-on testing and explicit approval of the current
-revision under [completion rules](ci-completion.md).
+After compaction, reconcile the question and revision with the latest reply and
+live state. If several are pending, the artifact changed materially, or the reply
+cannot be mapped unambiguously, clarify only that decision and continue
+independent work. Never invent an approval from a stale checkpoint. A visual
+choice does not override design-only or plan-only instructions, or
+[delivery authority](ci-completion.md#delivery-authority).
 
 ## Keep worker handoffs internal
 
-When a worker returns, the coordinator reads its report, inspects the actual diff
-and verification evidence, then accepts it or sends a focused repair back to that
-worker. Continue dependent tasks, integration, and delivery without waiting for
-the user to acknowledge the worker's completion. A dispatched worker may end when
-its bounded assignment is done; the coordinator's completion check covers the
-whole authorized task. Never convert a worker's claim into verified success.
-
-Waiting for workers is ongoing work: use supported notifications/bounded waits,
-do useful independent work, and follow the [progress guidance](ci-completion.md#progress-without-repetition).
-Full worker slots call for reuse or waiting, not a new user approval gate.
+When a worker returns, inspect its diff and verification evidence, then accept it
+or send a focused repair back to that worker, and continue without waiting for
+the user to acknowledge it. A dispatched worker may end when its assignment is
+done; the coordinator's completion check covers the whole authorized task. A
+worker's claim is not verified success. Waiting for workers is ongoing work: use
+notifications or bounded waits, do independent work, and follow the
+[progress guidance](ci-completion.md#progress-without-repetition).
 
 ## Ask only questions that change the outcome
 
-Use repository conventions and reasonable defaults for reversible implementation
-details such as test names or equivalent internal structure. Ask when the answer
-materially affects scope, acceptance criteria, a meaningful design choice, safety,
-external commitments, or missing authority and cannot be established from current
-evidence. A required human design review remains a valid pause.
-
-Ask the concrete question, give a recommendation when justified, and identify the
-dependent work. Use asynchronous input when supported and continue independent
-authorized work while it is pending. Silence or elapsed time is not approval;
-never proceed with the dependent action until a required answer arrives. Existing
-authorization persists across phase changes and does not need routine renewal.
+Use repository conventions and reasonable defaults for reversible details. Ask
+when the answer materially affects scope, acceptance, a meaningful design choice,
+safety, external commitments, or missing authority, and evidence cannot settle
+it; a required human design review remains a valid pause. Give a recommendation
+when justified, name the dependent work, and continue independent work. Silence
+is not approval: never proceed with the dependent action without a required
+answer. Existing authorization persists across phases.
 
 ## Learn from real tasks
 
-During the next few user-assigned tasks, record observed unnecessary stops in the
-local checkpoint: the stalled action, prior authority, user nudge, cause if known,
-and outcome after resuming. Count only nudges that were needed despite existing
-authority and no blocker; required reviews, new instructions, and status questions
-are not failures. Use actual message/tool evidence and mark uncertain causes.
-
-Review those observations before adding more workflow rules. Turn a demonstrated
-miss into a focused regression case and rerun the relevant control. Keep these
-notes local, omit secrets, and use existing checkpoints rather than adding
-telemetry or launching unrelated tasks to collect measurements. No observed
-failure means no new rule is needed.
+During the next few user-assigned tasks, record in the local checkpoint each
+stop a user had to nudge past despite existing authority. Keep notes local and
+secret-free. Count only a nudge needed despite existing authority and no
+blocker: a required review, new instruction or status question is none. Add no
+telemetry and start no unrelated task to collect them. Add a workflow rule only
+for a demonstrated miss, with its regression case.

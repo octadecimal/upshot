@@ -258,7 +258,7 @@ holds the rules. This section says where each one meets the work.
   checks pass, is a push. In the same step, update the description's
   implementation plan: mark the task done and add its evidence. Where the
   repository's `AGENTS.md` opts out of draft pull requests, follow
-  [the order given for that case](../../references/ci-completion.md#draft-pull-request-at-the-first-commit)
+  [the order given for that case](../../references/ci-completion.md#without-draft-pull-requests)
   instead: commit at task boundaries, keep the implementation plan and its
   progress in the private task file, and write them into the description
   when the pull request opens, after the work is verified. Either way, write

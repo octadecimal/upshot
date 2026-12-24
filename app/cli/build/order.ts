@@ -72,10 +72,12 @@ export function planBuild(
   const query = { dependencyTargets: true, history, confirmed };
   const allRows = statusSlices(plans, undefined, query) ?? [];
   const byRef = new Map(allRows.map((row) => [row.slice.ref, row]));
-  const own = new Set(record.inProgress.filter((ref) => {
+  // An earlier pick of this run: already running, or still authorized or queued.
+  const earlier = new Set(record.inProgress.filter((ref) => {
     const row = byRef.get(ref);
-    return row?.evidence.state === "in progress" && row.historyBlocker === null;
+    return row !== undefined && ["proposed", "authorized", "in progress"].includes(row.evidence.state) && row.historyBlocker === null;
   }));
+  const own = new Set([...earlier].filter((ref) => byRef.get(ref)?.evidence.state === "in progress"));
   const picked = new Set<string>();
   for (const selector of selectors) {
     const rows = statusSlices(plans, selector, query);
@@ -88,7 +90,7 @@ export function planBuild(
     for (const dep of byRef.get(ref)?.dependsOn ?? []) {
       if (dep.resolved || typeof dep.target !== "string") continue;
       considered.add(dep.target);
-      if (own.has(dep.target)) picked.add(dep.target);
+      if (earlier.has(dep.target)) picked.add(dep.target);
     }
   }
   const slices: Row[] = allRows.flatMap(({ plan, slice, dependsOn, evidence, historyBlocker }) => {

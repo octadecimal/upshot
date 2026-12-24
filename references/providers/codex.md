@@ -3,7 +3,7 @@
 How the provider-neutral [model routing](../model-routing.md) policy maps onto
 Codex. The live tool schema and available-model list remain authoritative.
 
-## Refresh an installed plugin
+## Find the effective installation
 
 From a neutral directory inspect `codex plugin list --json` and the provider's
 marketplace list. Independently establish a trusted user-owned marketplace
@@ -15,6 +15,9 @@ home using supported provider records. In read-only mode, use supported
 recorded cache discovery; if the artifact cannot be located, report its
 verification unknown without running add.
 
+## Refresh an installed plugin
+
+[Find the effective installation](#find-the-effective-installation) first.
 For an existing verified installation, `codex plugin add
 upshot@<registered-marketplace> --json` refreshes it and returns the actual
 `installedPath`. Independently validate that path and hash the complete
@@ -96,40 +99,7 @@ Start with [the dashboard quota reading](../dashboard-inbox.md#quota-for-routing
 Use its pools and costs as printed. Follow the steps below when it gives no
 usable evidence for this route.
 
-A Codex route's capacity and billing class come from one App Server reading
-per routing run, collected and applied as
-[capacity and cost evidence](../model-routing.md#capacity-and-cost-evidence)
-describes, whatever harness the coordinator runs in. The catalog reports
-neither. If the dashboard gives no usable reading for this route, use the
-[App Server collection](#app-server-collection) below. When the local `codex` command is unavailable or the account
-cannot be verified, leave Codex capacity and cost unknown.
-
-Routing keeps one more field from the same response. Inspect each bucket's
-`credits` in memory and write only `creditsSpendable` beside that bucket's
-`limitId`:
-
-- `true` when `credits.hasCredits` or `credits.unlimited` is `true`.
-- `false` when both are `false`.
-- Otherwise leave the field out.
-
-The balance and every other credit field stay out of the file.
-
-Pass the file's object and the clock to `codexRoutingEvidence(input, now)` in
-`tools/routing/codex-evidence.mjs`. It returns the dashboard's `pools`,
-`observations` and `maxAgeMs`, with the same pool IDs, and `costs` keyed by
-pool ID:
-
-| Reading for the pool | Cost |
-| --- | --- |
-| Remaining allowance in every window | `{ kind: 'included' }` |
-| An exhausted window, credits spendable | `{ kind: 'metered', includedExhausted: true }`, so the selector reports `credits-need-approval` until the member [approves the spend](../model-routing.md#ask-before-spending-credits) for a task |
-| An exhausted window, no spendable credits | `{ kind: 'included' }`, with the exhausted observation, so the selector reports `capacity-shortfall` and the reset time |
-| No reading, a stale reading, a missing window balance, or an exhausted window without `creditsSpendable` | `null`: cost unknown |
-
-Give each Codex route on the subscription that was read the `poolIds` of
-the `codex` bucket and that pool's cost. Add another bucket's pool only when
-live evidence ties the route's model to that bucket. A route on another
-subscription keeps unknown capacity and cost.
+When it gives none, follow [the fallback reading](#fallback-reading).
 
 ## Dispatch header
 
@@ -155,18 +125,16 @@ path where required and verify the child's checkout before it edits.
 | Field | `delegate_task` translation |
 | --- | --- |
 | `task` | `title` |
-| `role` and `tier` | Select `target.providerInstanceId` and `target.model` from the live catalog. Set the matching supported `role` when applicable, such as `implementation` or `review`. |
-| `effort` | The selected model's reported option key and value in `target.options`. |
-| `history` and `message` | `task` carries the self-contained brief and only the allowed context. A delegate starts with that brief. |
-| `write_scope` | State the scope in `task`. Check the live runtime and permission options if the scope must be enforced. |
-| Checkout isolation | Use `isolation: "worktree"` for a separate checkout and confirm that its base contains the work the child needs. |
+| `role`, `tier` | `target.providerInstanceId` and `target.model` from the live catalog, and the matching supported `role`, such as `implementation` or `review` |
+| `effort` | The model's reported option key and value in `target.options` |
+| `history`, `message` | `task` carries the self-contained brief and only allowed context |
+| `write_scope` | In `task`; check runtime and permission options if it must be enforced |
+| Checkout isolation | `isolation: "worktree"`; confirm its base contains the work the child needs |
 
-Translate fields using the current schema. Retain the task id and any
-child thread id reported by the host, and verify the returned status.
-Follow the host's continuation instructions for that task. Use
-`t3_thread_send` only for an addressable child that the host permits you
-to continue that way. If no same-child continuation is supported, report
-the limitation.
+Retain the task and child thread ids and verify the returned status. Follow the
+host's continuation instructions; use `t3_thread_send` only for a child the host
+permits you to continue that way, and report when same-child continuation is
+unsupported.
 
 ## Thread tools
 
@@ -214,6 +182,43 @@ A subagent on a Codex model is not the other provider.
 
 Reuse an existing worker for fixes with `followup_task`. The other lifecycle
 tools are described in the [Codex tool guidance](../../skills/upshot-start/references/codex-tools.md).
+
+## Fallback reading
+
+A Codex route's capacity and billing class come from one App Server reading
+per routing run, collected and applied as
+[capacity and cost evidence](../model-routing.md#capacity-and-cost-evidence)
+describes, whatever harness the coordinator runs in. The catalog reports
+neither. If the dashboard gives no usable reading for this route, use the
+[App Server collection](#app-server-collection) below. When the local `codex` command is unavailable or the account
+cannot be verified, leave Codex capacity and cost unknown.
+
+Routing keeps one more field from the same response. Inspect each bucket's
+`credits` in memory and write only `creditsSpendable` beside that bucket's
+`limitId`:
+
+- `true` when `credits.hasCredits` or `credits.unlimited` is `true`.
+- `false` when both are `false`.
+- Otherwise leave the field out.
+
+The balance and every other credit field stay out of the file.
+
+Pass the file's object and the clock to `codexRoutingEvidence(input, now)` in
+`tools/routing/codex-evidence.mjs`. It returns the dashboard's `pools`,
+`observations` and `maxAgeMs`, with the same pool IDs, and `costs` keyed by
+pool ID:
+
+| Reading for the pool | Cost |
+| --- | --- |
+| Remaining allowance in every window | `{ kind: 'included' }` |
+| An exhausted window, credits spendable | `{ kind: 'metered', includedExhausted: true }`, so the selector reports `credits-need-approval` until the member [approves the spend](../model-routing.md#ask-before-spending-credits) for a task |
+| An exhausted window, no spendable credits | `{ kind: 'included' }`, with the exhausted observation, so the selector reports `capacity-shortfall` and the reset time |
+| No reading, a stale reading, a missing window balance, or an exhausted window without `creditsSpendable` | `null`: cost unknown |
+
+Give each Codex route on the subscription that was read the `poolIds` of
+the `codex` bucket and that pool's cost. Add another bucket's pool only when
+live evidence ties the route's model to that bucket. A route on another
+subscription keeps unknown capacity and cost.
 
 ## Skill invocation
 

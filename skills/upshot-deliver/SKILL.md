@@ -158,7 +158,7 @@ and any "Changes for members" callout next. Push at task boundaries after the re
 checks. The [slice delivery section](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
 gives the description's order and the push rule.
 
-For a slice, [publish its pull request association](../../docs/work-dashboard.md#publish-slice-pull-requests)
+For a slice in a registered project, [publish its pull request association](../../docs/work-dashboard.md#publish-slice-pull-requests)
 on open, change or resume, and withdraw it on closure or loss of evidence.
 Reuse the build's run UUID for all its updates.
 

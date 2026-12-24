@@ -1,16 +1,10 @@
 # Local worktree cleanup
 
-Check `upshot worktrees capabilities` in the active installation. This
-contract requires version 1, `record` in operations, and `apply: true`.
-Upshot 4.1.0 ships these operations in the bundled command.
-Keep paths, evidence, and command output private. All Git checks are offline.
-
-From another checkout in the repository, run `upshot worktrees sweep`.
-The optional `--repo` selects that checkout by absolute path. The default
-sweep reads registered trees and looks for recorded directory identities
-under their original parents. Add `--parent` for a repository-specific
-remnant search. Estimates can be incomplete. IDs identify local paths
-and grant no authority.
+`upshot worktrees capabilities` must report version 1, `record` in operations and
+`apply: true` (bundled since Upshot 4.1.0). Keep paths, evidence and output
+private; all Git checks are offline. From another checkout, run
+`upshot worktrees sweep` (`--repo` for that checkout, `--parent` for a remnant
+search). IDs name local paths and grant no authority.
 
 ## Record one run
 
@@ -37,40 +31,40 @@ values from the sweep, assignment and authority check.
 }
 ```
 
-Use Unix milliseconds for `observedAt`. Observations expire in five
-minutes. Keep exclusive control through completion. Confirm the original
-instructions still allow the exact action. Never designate operator data,
-shared caches or existing paths. The command creates up to 16 new top-level
-directories with simple letter, digit, underscore or hyphen names. An empty
-list covers work without generated output. Keep the returned `run` UUID.
+For a routed owner, use [ownership recovery](../references/ownership-recovery.md):
+`route` holds the assignment's `attempt` and latest ledger `token`, with revision
+and grant reconciled before each operation, and the active owner after a ledger
+resume. An unrouted owner uses `route: null`. For PID-based recovery include
+`process` with `pid` and exact start-time string `started` from the start.
 
-For subsequent observations omit `disposable`, include `run`, change
-`action` to the verb and supply current HEAD and time. The remaining
-common fields still apply. Unknown fields fail validation.
+`observedAt` is Unix milliseconds and expires in five minutes. Keep exclusive
+control through completion, and confirm the original instructions still allow the
+action. Never designate operator data, shared caches or existing paths: the
+command creates up to 16 new top-level directories (letters, digits, `_`, `-`),
+an empty list covering work without generated output. Keep the returned `run`
+UUID.
 
-- Run `worktrees record seal` with `writersExited: true` after verifying
-  all writers stopped. The result counts distinct files hashed and bytes
-  read. An interrupted capture requires manual inspection.
-- Before another build, use `worktrees record reopen` with the same
-  assurance. It checks the preceding seal. Write only within the same
-  roots, then seal again.
-- Before handing the tree back, run `worktrees record release` with
-  `writersExited: true`, `pr` (the host-qualified PR identifier), and
-  `pushedHead` (the exact last confirmed push). Retain the run ID, original
-  candidate ID, path and release evidence outside the tree.
+Later observations omit `disposable`, include `run`, set `action` to the verb and
+supply current HEAD and time with the other common fields; unknown fields fail.
+
+- `worktrees record seal` with `writersExited: true`, after verifying all writers
+  stopped. An interrupted capture needs manual inspection.
+- `worktrees record reopen`, with the same assurance, before another build; write
+  only within the same roots, then seal again.
+- `worktrees record release` before handing the tree back, with
+  `writersExited: true`, `pr` (host-qualified) and `pushedHead` (the last
+  confirmed push). Keep run ID, candidate ID, path and release evidence outside
+  the tree.
 
 ## Apply once
 
-Verify the merged PR on its actual host, fetch its base, and release all
-consumers. Confirm no pending work, review, question, transfer, service
-or process needs the checkout. Check ownership and process identities
-again at every affected path. The command checks the local facts. The
-caller is responsible for truthful live observations, including original
-authority, host status and process exit.
-
-Run `upshot worktrees sweep --apply ID` for one current candidate. Use
-the common fields, `run`, `action` set to `apply`, the recorded `pr`
-and `pushedHead`, and these additional fields.
+Verify the merged PR on its host, fetch its base and release all consumers, with
+no pending work, review, question, transfer, service or process needing the
+checkout; check ownership and process identities again at each path. The command
+checks local facts; the caller answers for truthful live observations, including
+authority, host status and process exit. Run
+`upshot worktrees sweep --apply ID` for one candidate with the common fields,
+`run`, `action` `apply`, the recorded `pr` and `pushedHead`, and:
 
 ```json
 {
@@ -86,26 +80,10 @@ and `pushedHead`, and these additional fields.
 }
 ```
 
-For a renamed remnant, append its current path to `checked` and use its
-current ID on the command line. Keep the original `id` and `tree` in
-the JSON. A remnant may contain only sealed disposable entries. Never
-prune stale registrations or force removal to make it eligible.
-
-If only an interactive shell retains the checkout, a separate session
-in the primary checkout can use `--outputs-only` on behalf of the same
-owner. Set `action` to `outputs`, omit `treeReleased` and supply
-`shellOnly: true` and `directSinceCreation: true` after checking continuous
-direct control of the roots and exit of all their users. This leaves the
-registration and branch in place. Full apply always leaves the branch.
+For a renamed remnant, a tree that only a shell still holds, a successor or a
+nonzero exit, read [recovery](#recovery).
 
 ## Recovery
-
-For a routed owner, use [ownership recovery](../references/ownership-recovery.md)
-and supply `route` with the assignment's `attempt` and latest ledger
-`token`. Reconcile the recorded revision and grant before each operation.
-Use the active owner after a ledger resume. For an unrouted owner use
-`route: null`. To support PID-based recovery, include `process` with
-positive integer `pid` and exact start-time string `started` from the start.
 
 A successor supplies a fresh owner and attempt on full apply. Add
 `previous` containing the outgoing `owner`, `attempt`, `route`, any
@@ -127,3 +105,22 @@ review. Use local filesystems with stable identities, atomic rename and
 SQLite locks. Keep the Git common directory private. The local signing
 key detects record corruption but cannot defend against someone controlling
 that directory or a writer racing the filesystem checks.
+
+For a renamed remnant, append its current path to `checked` and use its
+current ID on the command line. Keep the original `id` and `tree` in
+the JSON. A remnant may contain only sealed disposable entries. Never
+prune stale registrations or force removal to make it eligible.
+
+If only an interactive shell retains the checkout, a separate session
+in the primary checkout can use `--outputs-only` on behalf of the same
+owner. Set `action` to `outputs`, omit `treeReleased` and supply
+`shellOnly: true` and `directSinceCreation: true` after checking continuous
+direct control of the roots and exit of all their users. This leaves the
+registration and branch in place. Full apply always leaves the branch.
+
+If the installed command lacks record or apply, report the unsupported
+operations and use the preview lifecycle. For an independently verified,
+fully released Git-managed checkout, use ordinary `git worktree remove`
+from another checkout only after verifying exact path, branch, integration
+and absence of staged, unstaged, untracked and ignored contents. Defer removal of generated
+outputs and remnant recovery.

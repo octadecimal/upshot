@@ -32,42 +32,64 @@ the schema now.
 
 ## Host thread tools
 
-On T3 Code the capabilities map to these tools. Thread tools exist only when
-the session runs in a host that provides them and the live tool schema lists
-them.
+On T3 Code the capabilities map to these tools. They exist only when a host
+provides them and the live tool schema lists them.
 
 | Key | Tool |
 | --- | --- |
-| `thread.rename` | `t3_thread_update` with `action: "rename"` and `title`. Leave `threadId` out to rename the current thread |
-| `thread.launch` | `t3_thread_launch` with explicit `title`, `message`, `generateTitle: false` for build, slice, and planning launches when the live schema supports it, and a `workspaceStrategy` of `type: "worktree"`, `baseRef` set to the remote default branch, `startFromOrigin: true`, and `branch` set to the exact branch name. Always pass `modelSelection` with the model and effort, because a thread otherwise inherits the launcher's. A build coordinator or a planning thread gets the `planner` model at `medium`, and a slice thread gets the tier routing gives that slice, unless the user chose otherwise. The host uses a passed `branch` exactly as given. It adds the user's branch prefix only to a branch it names itself, when `branch` is left out |
+| `thread.rename` | `t3_thread_update` with `action: "rename"` and `title`; no `threadId` for the current thread |
+| `thread.launch` | `t3_thread_launch` with `title`, `message`, `generateTitle: false` for build, slice and planning launches when the schema supports it, and `workspaceStrategy` `type: "worktree"`, `baseRef` the remote default branch, `startFromOrigin: true`, `branch` the exact name. Always pass `modelSelection` with model and effort, else the launcher's is inherited. A build coordinator or planning thread gets the `planner` model at `medium`, a slice thread the tier routing gives that slice, unless the user chose otherwise. A passed `branch` is used as given; the user's prefix is added only to a branch the host names |
 | `thread.send` | `t3_thread_send` with `threadId` and `message` |
-| `thread.read` | `t3_thread_read` with `threadId`. Read its last messages to see whether it is asking the user something |
-| `thread.list` | `t3_thread_list`. Its `currentThreadId` is this thread's own id |
+| `thread.read` | `t3_thread_read` with `threadId`; check whether it is asking the user something |
+| `thread.list` | `t3_thread_list`; `currentThreadId` is this thread's id |
 | `thread.settle` | `t3_thread_organize` with `action: "settle"` |
 
 **Check each one before relying on it.** When the harness defers tools, look up
-the mapped tool by its exact name first (for example a tool search for
-`select:t3_thread_update`, or the harness's equivalent), then run one keyword
-search ("thread", "rename", or "title") before treating a capability as
-absent. Then call it the way that harness calls a deferred tool: directly once
-it is loaded, or through the harness's deferred-call tool when the search
-returns only a schema. A miss on a guessed name, such as `t3_thread_rename`,
-never proves a capability absent. The tool called, directly or through that
-wrapper, is always one this table names, and no tool is invented.
+the mapped tool by its exact name first (such as `select:t3_thread_update`), then
+run one keyword search ("thread", "rename", or "title") before treating it as
+absent, and call it as the harness calls a deferred tool. A miss on a guessed
+name never proves absence. Only the tools this table names are called.
 
-Capabilities fail separately: without `thread.rename`, skip the rename and
-carry on; without `thread.launch`, use the
-[fallback](#fallback-when-thread-tools-are-absent). Never invent a tool, a
-parameter, or a result.
+Capabilities fail separately: without `thread.rename`, skip the rename; without
+`thread.launch`, use the
+[fallback](#fallback-when-thread-tools-are-absent). Never invent a tool,
+parameter or result.
 
 ## Titles
 
-A plan label is its H1 in plain text. Choose a concise H1 for a new plan;
-for an existing plan keep its heading as written. If empty, use the plan slug.
-Compare indexed plans' display headings: when they match, qualify each label
-with its slug in parentheses. Carry the exact plan and slice references and
-labels in handoffs, including pasted handoffs, additions, and delayed launches.
-For a legacy handoff without a label, read the plan heading and derive it here.
+A plan label is its H1 in plain text; keep an existing heading as written, and use
+the plan slug when empty. When two indexed plans display the same heading,
+qualify each label with its slug in parentheses. Carry exact plan and slice
+references and labels in handoffs, pasted and delayed ones included; for a legacy
+handoff without a label, derive it from the plan heading.
+
+| Thread | Title | When |
+| --- | --- | --- |
+| Build coordinator, no known plan | `Build: choosing slices` | Until the first pick is accepted |
+| Build coordinator, one known plan | `Build: <plan label>` | At the start; update after each accepted pick |
+| Build coordinator, multiple plans | `Batch: <labels>` | Once a pick is accepted and recorded |
+| Slice | `Slice <id>: <slice name>` | At every launch, including a resumed branch or pull request |
+
+Record each accepted plan slug and label in first-accepted order in the session
+messages, taking the user's reference order within a pick, or menu order; on
+resume derive the title from the whole run, completed and held slices included.
+Refused additions, repeat picks and policy changes add no label. Join labels with
+comma and space, quoting a label with a comma in curly double quotes; past three
+plans show the first three and `, +N`. Several slices of one plan stay `Build:`.
+
+Use the exact slice ID and name from the heading
+([heading grammar](plan-format.md#heading-and-id)), `Slice <id>` for a nameless
+one. When looking for an existing owner also consider the earlier titles
+`Slice: <plan label> · <slice name>` and `<plan title> · <slice heading>`, and
+verify by the full reference.
+
+Rename only your own thread, when the title differs and `thread.rename` exists.
+A dispatched worker, contributor or planner child never renames. A manual title
+regeneration is an operator action. A session that brainstorms or plans takes
+its title from [brainstorm and planning
+titles](#brainstorm-and-planning-titles).
+
+### Brainstorm and planning titles
 
 | Thread | Title | When |
 | --- | --- | --- |
@@ -75,26 +97,6 @@ For a legacy handoff without a label, read the plan heading and derive it here.
 | Planning | `Plan: <subject>` | When formal planning starts, that is, when Plan is entered for a plan or the Planner Handoff Brief is produced |
 | Planning a new plan | `Plan: <plan label>` | Align before handoff and before settlement |
 | Planning an addition | `Plan: <plan label> · <short subject>` | Once the existing plan is known; omit the subject if it repeats the label |
-| Build coordinator, no known plan | `Build: choosing slices` | Until the first pick is accepted |
-| Build coordinator, one known plan | `Build: <plan label>` | At the start; update after each accepted pick |
-| Build coordinator, multiple plans | `Batch: <labels>` | Once a pick is accepted and recorded |
-| Slice | `Slice <id>: <slice name>` | At every launch, including a resumed branch or pull request |
-
-Record each accepted plan slug and its label in first-accepted order in the
-run's session messages. Within a pick, use the order of references named by
-the user, or menu order for a menu selection. Read that record on resume and
-derive the title from the whole run, including completed or later-held slices. Refused additions,
-repeat picks, and merge-policy changes add no label. Join the labels with comma
-and space, enclosing any label containing a comma in curly double quotes. For
-more than three plans show the first three followed by `, +N`, where N is the
-number omitted. Multiple slices of one plan still use `Build:`.
-
-Use the exact slice ID and name from the heading, preserving meaningful words
-and numbers. For a nameless heading, use `Slice <id>`. Follow the heading
-grammar in [the plan format](plan-format.md#heading-and-id), including numbered
-headings. When looking for an existing owner, also consider the earlier titles
-`Slice: <plan label> · <slice name>` and `<plan title> · <slice heading>`.
-Use the full slice reference to verify ownership.
 
 **Stages.**
 
@@ -110,12 +112,8 @@ Use the full slice reference to verify ownership.
   thread that
   [hands planning to a new thread](#handing-brainstorming-to-a-planning-thread)
   keeps it too.
-- No rename for a focused feasibility answer, inside a build or slice thread,
-  or by a dispatched worker, contributor, or planner child.
-
-Rename only your own thread, when the expected title differs and
-`thread.rename` exists. Skip it when unavailable. A manual title regeneration
-is an operator action.
+- Give a new plan a concise H1.
+- No rename for a focused feasibility answer, or inside a build or slice thread.
 
 ## Launching a thread
 
@@ -223,19 +221,15 @@ the planning thread only under [one voice](#one-voice).
 
 ### Skills in a handoff
 
-A prompt, a message, or copyable text can reach another machine, provider, or
-marketplace, or arrive after an upgrade has removed the sender's copy of the
-plugin. So it names what to use, and the receiver finds its own copy. This
-holds for a launch, a follow-up, a resumed or forwarded message, a brief, and
-text the user pastes.
+A prompt, message or copyable text can cross machines, providers or upgrades, so
+it names what to use and the receiver finds its own copy. This holds for launches,
+follow-ups, resumed or forwarded messages, briefs and pasted text.
 
 **The sender:**
 
-- Names a skill neutrally, such as `upshot-build`, with no provider's prefix.
-- Names an Upshot file by its path from the plugin root, with its anchor when
-  it has one, such as `references/threads.md#titles`. The links in these pages
-  are relative to the page that holds them: write the name in their place, and
-  never expand one into a path on this machine.
+- Names a skill neutrally, such as `upshot-build`, without a provider prefix.
+- Names an Upshot file by its path from the plugin root, with any anchor, such as
+  `references/threads.md#titles`, never a path on this machine.
 - Carries this text with the first skill or file it names:
 
   ```text
@@ -247,30 +241,27 @@ text the user pastes.
   the action that needs it.
   ```
 
-- Reads the finished text before it goes out, quoted and forwarded parts
-  included. A path into any Upshot installation, this one or an earlier
-  sender's on any machine, becomes the skill or file name. Everything else
-  stays exact: repository and plan paths, branches, worktrees, pull
-  request URLs, commit SHAs, scope, authority, ownership, and the
-  repository's pinned command, which never follows the installed version.
+- Reads the finished text before sending, quoted parts included: a path into any
+  Upshot installation, this one or an earlier sender's on any machine, becomes the
+  skill or file name. Everything else stays exact:
+  repository and plan paths, branches, worktrees, PR URLs, SHAs, scope,
+  authority, ownership, and the pinned command.
 
-**The receiver** does the same for any handoff, with or without that text:
+**The receiver**, with or without that text:
 
-1. Invokes each named skill as its own provider does, and finds its active
-   plugin root, as its provider file says:
+1. Invokes each named skill as its own provider does, and finds its active plugin
+   root:
    [codex.md](providers/codex.md#find-the-active-plugin-root),
    [claude-code.md](providers/claude-code.md#find-the-active-plugin-root), or
    [antigravity.md](providers/antigravity.md#find-the-active-plugin-root).
-2. Takes only the skill or file name from an older handoff that gives a path
-   into a plugin cache. It does not open that path, even when it exists here.
-3. Reports a skill or file that does not resolve, by name, to whoever sent the
-   handoff, or to the user when no thread did. It holds only the action that
-   needs it and carries on with the rest. It never stands in the sender's
-   copy, another version's folder, or its own memory of the text.
+2. Takes only the name from an older handoff's plugin cache path, and never opens
+   that path.
+3. Reports an unresolved skill or file by name to the sender, or the user, holds
+   only that action, and never substitutes the sender's copy, another version or
+   memory.
 
-Finding a skill changes nothing about the work: the handoff's scope,
-authority, and evidence are checked as
-[messages between threads](#messages-between-threads) says.
+Finding a skill changes nothing about the handoff's scope, authority and evidence,
+checked as [messages between threads](#messages-between-threads) says.
 
 ## Messages between threads
 
@@ -365,26 +356,22 @@ instructions that disagree.
 
 ## Settling
 
-Settling marks a thread finished so that it leaves the user's inbox. It deletes
-nothing, and the thread can still be read. A thread settles itself, as its last
-action, once it owes nothing more:
+Settling takes a finished thread out of the user's inbox and deletes nothing. A
+thread settles itself, as its last action, once it owes nothing more:
 
 | Thread | Settles after |
 | --- | --- |
-| Planning | The plan pull request has merged and its post-merge step is done (the `Build:` coordinator is launched or reused, an already-settled coordinator for that merge is reported, eligible slices are handed to a running build, copyable fallback text is given, or `plan only` / `merge only` suppressed any build), or the pull request closed without merging |
-| Build coordinator | The [build's settlement checks](../skills/upshot-build/references/finish-build.md#finish-report-and-settle-a-build) are satisfied, including late review delivery |
-| Slice | Its pull request has merged and it has told its coordinator |
-| Brainstorm | The Plan thread it launched is confirmed, or a reused one has received the brief, and the user is told |
+| Planning | The plan PR merged and its post-merge step is done (the `Build:` coordinator launched or reused, a settled one reported, slices handed to a running build, fallback text given, or `plan only` / `merge only` suppressed the build), or the PR closed unmerged |
+| Build coordinator | The [build's settlement checks](../skills/upshot-build/references/finish-build.md#finish-report-and-settle-a-build) are satisfied, late review delivery included |
+| Slice | Its PR merged and it told its coordinator |
+| Brainstorm | The Plan thread it launched is confirmed, or a reused one has the brief, and the user is told |
 
-Before settling a delivery, reconcile and report cleanup or deferrals under
-the [shared cleanup procedure](delivery-checkpoint.md#record-and-finish-worktree-cleanup).
-Settlement supplies no evidence that a tree is idle or released.
-
-Do not settle a thread that is asking the user something, waiting for the
-user's testing or approval, waiting for another thread's message, or holding an
-open pull request it owns. Do not settle another thread that is in any of those
-states. Without `thread.settle`, skip it and say in the final report that the
-thread is finished.
+First reconcile and report cleanup or deferrals under the
+[shared cleanup procedure](delivery-checkpoint.md#record-and-finish-worktree-cleanup);
+settlement is no evidence a tree is idle. Never settle a thread, yours or another,
+that is asking the user something, waiting for testing, approval or another
+thread's message, or holding an open PR it owns. Without `thread.settle`, say the
+thread is finished in the final report.
 
 ## Fallback when thread tools are absent
 

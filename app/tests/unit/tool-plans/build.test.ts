@@ -387,3 +387,92 @@ void test("reports one dependency edge per pair", (t) => {
   const { mergeOrder } = orderRows.parse(JSON.parse(result.stdout));
   assert.deepEqual(mergeOrder, [{ before: "main/1", after: "main/2", reason: "dependency" }]);
 });
+
+void test("counts an earlier pick of this run that has not started as picked, in the wave before", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, "", "authorized on Jan 1, 2026") + slice(2, line("Depends on", "Slice 1"))) });
+  writeFileSync(join(repo.dir, "record.json"), '{"inProgress":["main/1"]}');
+  const result = repo.run("plan", "main/2", "--record", "record.json", "--json");
+  assert.equal(result.status, 0, result.stderr);
+  const { dependencyWaves, slices } = orderRows.parse(JSON.parse(result.stdout));
+  assert.deepEqual(dependencyWaves, [["main/1"], ["main/2"]]);
+  assert.deepEqual(slices.map(({ reasons }) => reasons), [[], []]);
+});
+
+void test("sends the owner of a resumed slice with no branch to the claim or a new branch", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, "", "in progress")) });
+  writeFileSync(join(repo.dir, "record.json"), '{"inProgress":["main/1"]}');
+  writeFileSync(join(repo.dir, "order.json"), repo.run("plan", "main/1", "--record", "record.json", "--json").stdout);
+  const { stdout } = repo.run("prompt", "main/1", "--order", "order.json");
+  assert.match(stdout, /When origin already has it.*Otherwise create it from the freshly fetched default branch/);
+  assert.doesNotMatch(stdout, /Resume branch|branch-only resume/);
+});
+
+void test("prints one sentence for who merges and one for who talks to the user", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, line("Merge", "on green")) + slice(2)) });
+  writeFileSync(join(repo.dir, "order.json"), readFileSync(new URL("./fixtures/build-order.json", import.meta.url)));
+  const prompt = (context: object, ...refs: string[]) => {
+    writeFileSync(join(repo.dir, "context.json"), JSON.stringify(context));
+    return repo.run("prompt", ...refs, "--order", "order.json", "--context", "context.json");
+  };
+  const byDefault = prompt({}, "main/1").stdout;
+  assert.match(byDefault, /The coordinator checks the diff and merges/);
+  assert.match(byDefault, /A worktree subagent never asks the user directly/);
+  assert.doesNotMatch(byDefault, /hands you the merge|slice thread titled/);
+
+  const thread = { title: "Example: main/1" };
+  const handedMerge = { date: "Jan 1", words: "merge it yourself" };
+  const handed = prompt({ thread, handedMerge }, "main/1").stdout;
+  assert.match(handed, /hands you the merge.*on Jan 1: "merge it yourself".*Its policy is `on green`/);
+  assert.match(handed, /slice thread titled "Example: main\/1".*ask them nothing about merging/);
+  assert.doesNotMatch(handed, /The coordinator checks the diff and merges|A worktree subagent|The coordinator talks to the user/);
+  assert.match(prompt({ thread, handedMerge }, "main/1", "main/2").stdout, /Its policy is `after testing`/);
+
+  const refused = prompt({ handedMerge }, "main/1");
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /needs a slice thread/);
+});
+
+void test("refuses to hand over a merge while an unmerged slice is ahead in the merge order", (t) => {
+  const repo = fixture(t, { main: plan(
+    slice(1, line("Touches", "`src/a.ts`")) + slice(2, line("Depends on", "Slice 1")) + slice(3, line("Touches", "`src/a.ts`")),
+  ) });
+  writeFileSync(join(repo.dir, "order.json"), repo.run("plan", "main", "--json").stdout);
+  writeFileSync(join(repo.dir, "context.json"),
+    JSON.stringify({ thread: { title: "Example" }, handedMerge: { date: "Jan 1", words: "merge it yourself" } }));
+  const prompt = (ref: string) => repo.run("prompt", ref, "--order", "order.json", "--context", "context.json");
+  assert.match(prompt("main/1").stdout, /hands you the merge/);
+  for (const [ref, reason] of [["main/2", "dependency"], ["main/3", "shared paths"]] as const) {
+    const refused = prompt(ref);
+    assert.equal(refused.status, 2, refused.stdout);
+    assert.match(refused.stderr, new RegExp(`main/1 is ahead of ${ref} in the merge order \\(${reason}\\)`));
+  }
+});
+
+void test("checks a thread title and the handed-over words like other context text", (t) => {
+  const repo = fixture(t, { main: plan(slice(1)) });
+  writeFileSync(join(repo.dir, "order.json"), repo.run("plan", "main", "--json").stdout);
+  const thread = { title: "Example" };
+  const handedMerge = { date: "Jan 1", words: "merge it" };
+  for (const context of [
+    { thread: { title: "a\nb" } }, { thread: { title: "x".repeat(1025) } },
+    { thread, handedMerge: { ...handedMerge, date: "Jan\t1" } },
+    { thread, handedMerge: { ...handedMerge, words: "x".repeat(1025) } },
+  ]) {
+    writeFileSync(join(repo.dir, "context.json"), JSON.stringify(context));
+    const refused = repo.run("prompt", "main/1", "--order", "order.json", "--context", "context.json");
+    assert.equal(refused.status, 2, JSON.stringify(context));
+  }
+});
+
+void test("leaves a predecessor that has merged out of the prompt's merge order", (t) => {
+  const repo = fixture(t, { main: plan(slice(1, line("Touches", "`src/a.ts`")) + slice(2, line("Touches", "`src/a.ts`"))) });
+  writeFileSync(join(repo.dir, "order.json"), repo.run("plan", "main", "--json").stdout);
+  assert.match(repo.run("prompt", "main/2", "--order", "order.json").stdout, /- main\/1 before main\/2 \(shared paths\)/);
+  writeFileSync(join(repo.dir, "docs/plans/main.md"),
+    plan(slice(1, line("Touches", "`src/a.ts`"), "merged in #3") + slice(2, line("Touches", "`src/a.ts`"))));
+  git(repo.dir, "add", "-A");
+  git(repo.dir, "commit", "-qm", "feat: deliver (#3)\n\nSlice: main/1");
+  const { stdout } = repo.run("prompt", "main/2", "--order", "order.json");
+  assert.match(stdout, /No incoming predecessors/);
+  assert.doesNotMatch(stdout, /main\/1 before main\/2/);
+});

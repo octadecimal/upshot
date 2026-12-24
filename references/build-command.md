@@ -9,24 +9,18 @@ Upshot, run the source entry with `node app/cli/entry.ts build …`.
 upshot build plan <plan | plan/id>... [--record FILE] [--merged <plan/id>@<commit>]... [--json]
 ```
 
-Give a plan name to consider all its slices, or give exact slice references
-from one or more plans. Open proposed slices may appear in a prospective order.
-The command checks the proposal and leaves authorization and dispatch to the
-coordinator. Include unmerged prerequisites in the pick. The command reports
-omitted prerequisites through the full dependency chain, including their own
-blockers. The command uses the same local Git evidence as `plans ready`.
-Confirmed merges count as satisfied, and `--merged` names each delivery the
-plan does not record yet, as [delivery history](plan-format.md#delivery-history)
-says. A reverted slice, an unconfirmed merge,
-or a slice from a checkout missing its latest default-branch plan change is
-excluded with its reason. Unavailable history also keeps that work out of
-the order. A gate, unresolved
-dependency, cycle, or excluded prerequisite leaves its dependent slices out
-of the order.
+A plan name considers all its slices; exact references may span plans, open
+proposed slices included. The command checks the proposal and leaves
+authorization and dispatch to the coordinator. Include unmerged prerequisites in
+the pick: it reports omitted ones through the whole chain. It uses the same local
+Git evidence as `plans ready`, with `--merged` naming each delivery the plan does
+not record ([delivery history](plan-format.md#delivery-history)). A gate,
+unresolved dependency, cycle, reverted or unconfirmed merge, unavailable history,
+stale checkout or excluded prerequisite excludes a slice and its dependents, with
+the reason.
 
-A slice's [`Touches`](plan-format.md#risk-and-touches) gives its paths. The
-optional coordinator record is a JSON object. Both fields default to empty,
-and paths it names for a slice replace the plan's.
+The optional coordinator record is JSON, and its paths for a slice replace the
+plan's [`Touches`](plan-format.md#risk-and-touches):
 
 ```json
 {
@@ -38,28 +32,19 @@ and paths it names for a slice replace the plan's.
 }
 ```
 
-List only verified members of this build under `inProgress`. An in-progress
-prerequisite from that list can be included from an earlier pick. Its row shows
-that it is already running and dependents still wait for it to merge.
-Prerequisites reached only through excluded slices stay out of the waves.
+List only verified members of this build under `inProgress`: a prerequisite there
+counts as picked, running or still queued, and dependents wait for it to merge.
 
 ### Path patterns
 
-Patterns describe repository-relative Git paths. Use `/` on every platform.
-Matching ignores case to account for case-insensitive checkouts. A literal
-path or a path ending in `/` covers that path and everything below it.
-`*` matches zero or more characters inside one segment, and a whole segment
-`**` matches zero or more segments. Use
-`src/**/*.ts` for TypeScript files directly in `src` or below it. Absolute
-paths, empty segments, `.`, `..`, backslashes, controls, drive prefixes,
-and shell glob syntax such as `?`, `[]`, `{}` and `!` are rejected.
-Patterns are limited to 4,096 characters and segments to 255.
+Patterns are repository-relative Git paths with `/`, matched ignoring case. A
+literal path or one ending in `/` covers it and everything below; `*` matches
+within a segment and a whole segment `**` any number of segments. Absolute paths,
+empty segments, `.`, `..`, backslashes, controls, drive prefixes and `?`, `[]`,
+`{}`, `!` are rejected; patterns are at most 4,096 characters, segments 255.
 
-Two patterns overlap when both can describe the same path, including paths
-that do not exist yet. Missing or empty pattern lists make overlap unknown.
-For known shared paths the suggested order follows dependencies first, puts
-running slices first within each dependency round, then uses plan file order.
-Review unknown pairs before using their waves to assign work.
+Missing or empty lists make overlap unknown: review unknown pairs before
+assigning their waves.
 
 ### Order JSON, version 1
 
@@ -87,36 +72,29 @@ Wait for each listed predecessor to merge before advancing its dependents.
 upshot build prompt <plan/id>... --order FILE [--context FILE] [--json]
 ```
 
-Use the saved order JSON and the same plan checkout. Draft before claiming
-the slice, and regenerate the order, listing it under `inProgress`, to draft
-again after. Regenerate the order
-if the selected slices' states, dependencies, gates, merge policies, or
-`Touches` change. A revert, unconfirmed merge, or unconfirmed checkout affecting a
-scheduled slice or its pending prerequisites also makes the order stale.
-The command names the blocker and exits without drafting a prompt. For one shared PR give
-each member's reference. The command uses the first member in plan order for
-the branch name and requires each member's dependencies to be merged.
+Use the saved order JSON and the same checkout. Draft before claiming the slice,
+and regenerate the order, listing it under `inProgress`, to draft again after the
+claim. Regenerate it also when states, dependencies, gates, policies or `Touches`
+change. A shared PR takes each member's reference.
 
-The optional context JSON supplies five nonempty text fields:
-`authority`, `coordinator`, `repositoryRules`, `priorSliceRules`, and
-`limits`. Give the exact PR URL as `pullRequest` when resuming an existing
-PR, or set `branchOnly` to true when resuming a branch without a PR. Set
-`drafts` to false for a repository that opts out of drafts.
+The context JSON has five nonempty text fields, `authority`, `coordinator`,
+`repositoryRules`, `priorSliceRules` and `limits`, plus `pullRequest` (URL) or
+`branchOnly: true` for a resume, `drafts: false` for an opt-out,
+`thread: {"title": "..."}` for a slice thread and
+`handedMerge: {"date": "...", "words": "..."}` with `thread`. `handedMerge` is
+invalid input while the order's `mergeOrder`, by dependency or shared paths, has
+an unmerged slice outside the prompt ahead of one in it. The title, date and
+words are single lines of at most 1,024 characters.
 
-Give each selected slice's
+`levels` gives each slice's
 [review level](../skills/upshot-build/references/review-during-a-build.md#how-much-review)
-and its reason in `levels`, keyed by reference:
-`{"levels":{"atlas/1":{"level":"two","reason":"moves stored data"}}}`. The
-level is `none`, `one` or `two`. A contributor-only slice that the user names
-for review is `one`. When every selected slice is `none`, the prompt says to
-send nothing and asks for no review scope. A missing level is a gap unless `review` is
-`"none"`. A slice whose plan names a `Risk` takes only `two`; a lower level
-is invalid input. The coordinator can give `two` to a slice whose plan names
-no risk.
+and reason: `{"levels":{"atlas/1":{"level":"two","reason":"moves stored data"}}}`,
+`none`, `one` or `two` (a contributor-only slice the user names for review is
+`one`; a slice with a `Risk` takes only `two`, and a lower level is invalid). A
+missing level is a gap unless `review` is `"none"`; all `none` sends nothing.
 
-Keep the context and prompt outside the repository. Set `review` to
-`"none"` for no review, or provide the [approved build scope](../skills/upshot-build/references/slice-prompt.md#parts-in-order)
-as in this example.
+Keep context and prompt outside the repository. `review` is `"none"` or the
+[approved build scope](../skills/upshot-build/references/slice-prompt.md#parts-in-order):
 
 ```json
 {
@@ -134,14 +112,8 @@ as in this example.
 }
 ```
 
-Use `"remembered"` as the source for a saved build answer. Omit credentials,
-queries and fragments from the destination. Keep `review.limits` exactly as
-the user approved them. Put any allocated review capacity in the optional
-`review.capacity` field. A missing choice or scope detail leaves a named gap.
-The coordinator verifies the facts, reads the prompt and dispatches the
-work separately. Neither the context nor a complete prompt grants consent.
-The sender follows [Before each send](cross-provider-review.md#before-each-send).
-
-The text form marks unfinished prompts `INCOMPLETE`. The JSON form gives
-`complete`, `gaps`, and `prompt`. Exit code 1 means the rendered prompt
-still has gaps, and code 2 means the supplied input is invalid.
+`source` is `"remembered"` for a saved answer. Omit credentials, queries and
+fragments from the destination, keep `limits` as the user approved them, and
+`capacity` is optional. Neither the context nor a complete prompt grants consent:
+verify the facts, read the prompt, and follow
+[Before each send](cross-provider-review.md#before-each-send).
