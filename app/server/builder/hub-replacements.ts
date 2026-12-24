@@ -17,10 +17,11 @@ export function resolveReplacements(plans: readonly PlanInfo[]): HubReplacement[
     }),
   );
   const looping = loopingNodes(found, plans);
-  return found.map(({ slice, text, targets }) => ({
+  return found.map(({ slice, plan, text, targets }) => ({
     slice,
     text,
-    targets: targets.some((target) => looping.has(target.slice ?? target.plan)) ? [] : targets,
+    // A target is no answer when it loops, or when it sends the work to another plan that does.
+    targets: targets.some((target) => looping.has(target.slice ?? target.plan) || (target.plan !== plan && looping.has(target.plan))) ? [] : targets,
   }));
 }
 
@@ -54,8 +55,8 @@ function hasMovedOn({ state, slices, unreadableSlices }: PlanInfo): boolean {
 
 /**
  * The slices and plans that lead back to themselves. A slice leads to its targets, and a plan leads on,
- * to where its slices went, only when it is superseded or nothing was built from it. A slice that names
- * its own plan loops.
+ * to where its slices went and to the other plans that hold them, only when it is superseded or nothing
+ * was built from it. A slice that names its own plan loops.
  */
 function loopingNodes(found: readonly { slice: string; plan: string; targets: readonly HubReplacementTarget[] }[], plans: readonly PlanInfo[]) {
   const movedOn = new Set(plans.filter(hasMovedOn).map((plan) => plan.name));
@@ -69,7 +70,10 @@ function loopingNodes(found: readonly { slice: string; plan: string; targets: re
     for (const target of targets) {
       const node = target.slice ?? target.plan;
       lead(slice, node);
-      if (movedOn.has(plan)) lead(plan, node);
+      if (movedOn.has(plan)) {
+        lead(plan, node);
+        if (target.slice !== null && target.plan !== plan) lead(plan, target.plan);
+      }
       if (target.slice === null && target.plan === plan) lead(plan, slice);
     }
   }

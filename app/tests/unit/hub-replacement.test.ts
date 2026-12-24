@@ -73,6 +73,34 @@ test("a loop through slices and plans is unclear, and so is a target inside one"
   for (const ref of ["a/1", "b/1", "c/1", "d/1", "e/1", "e/2", "e/3", "f/1", "g/1"]) assert.deepEqual(project.targets(ref), [], ref);
 });
 
+test("plans that hand their work to each other through slices are unclear", () => {
+  const whole = read([
+    doc("a", [to("[b](b.md)"), "not kept"], "superseded"),
+    doc("b", [to("a/2")], "superseded"),
+  ]);
+  const slices = read([
+    doc("a", [to("b/2"), "not kept"]),
+    doc("b", [to("a/2"), "not kept"]),
+  ]);
+  for (const project of [whole, slices]) {
+    for (const ref of ["a/1", "b/1"]) assert.deepEqual(project.targets(ref), [], ref);
+    for (const name of ["a", "b"]) assert.deepEqual(project.outcome(name).successors, [], name);
+  }
+  // Two active plans may swap parts of their work.
+  const swap = read([doc("a", [to("b/2"), "proposed"]), doc("b", [to("a/2"), "proposed"])]);
+  assert.deepEqual(swap.targets("a/1"), ["b/2"]);
+  assert.deepEqual(swap.targets("b/1"), ["a/2"]);
+});
+
+test("a plan that another follows is not replaced by it", () => {
+  const next = doc("new", ["proposed"]);
+  const project = read([doc("old", ["merged in #1"], "complete"), { ...next, text: next.text.replace("**Status:** active", "**Status:** active\n**Follows:** [old](old.md)") }]);
+  const outcome = project.outcome("old");
+  assert.equal(outcome.replaced, false);
+  assert.equal(outcome.noneRecorded, true);
+  assert.deepEqual(outcome.successors, []);
+});
+
 test("a chain that ends is not a loop, and replacing part of each other's plan is not one either", () => {
   const project = read([
     doc("a", [to("[b](b.md)"), "proposed"]),

@@ -19,7 +19,7 @@ const LINKED = "underline-offset-2 hover:underline";
 /** A plan row's marks for being replaced or never built, with the plans that its slices name. */
 export function ReplacementMarks({ hub, plan }: PlanProps) {
   const outcome = outcomeOf({ hub, plan });
-  const { replaced, nothingBuilt, part, successors, within, unclear } = outcome;
+  const { replaced, nothingBuilt, part, successors, unclear } = outcome;
   if (!replaced && !nothingBuilt && part === null && unclear.length === 0) return null;
   return (
     <div className="flex basis-full flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-sub" data-replacement={plan.name}>
@@ -28,7 +28,7 @@ export function ReplacementMarks({ hub, plan }: PlanProps) {
       {part === null ? null : <span className={CHIP}>{part}</span>}
       {unclear.length === 0 ? null : <span className={CHIP}>Replacement unclear</span>}
       {successors.length === 0 ? (
-        replaced && within.length === 0 ? <PlanTextLink hub={hub.id} plan={plan.name} words="See its text" /> : null
+        replaced ? <PlanTextLink hub={hub.id} plan={plan.name} words="See its text" /> : null
       ) : (
         <span>
           {replaced ? "by " : "moved to "}
@@ -67,7 +67,7 @@ export function ReplacementDetails({ hub, plan }: PlanProps) {
           Replacement unclear for slice <span className="font-mono">{slice.id}</span>, written as <q className="font-mono text-xs">{text}</q>
         </p>
       ))}
-      {outcome.replaced && outcome.successors.length === 0 && outcome.within.length === 0 ? (
+      {outcome.replaced && outcome.successors.length === 0 ? (
         <p><PlanTextLink hub={hub.id} plan={plan.name} words="Its own text may say what replaced it" /></p>
       ) : null}
     </section>

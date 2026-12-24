@@ -12,17 +12,12 @@ interface ExtraField { pattern?: RegExp }
 export interface PlanOptions { fields?: Record<string, ExtraField> }
 type SliceState = "proposed" | "authorized" | "in progress" | "merged" | "not kept" | "superseded";
 type MergePolicy = "on green" | "after testing";
-interface StateInfo { state: SliceState; authorizedOn: string | null; prs: number[] }
+/** `replacedBy` is the text after `superseded by`, only on a superseded slice. */
+interface StateInfo { state: SliceState; authorizedOn: string | null; prs: number[]; replacedBy?: string }
 interface SliceFields { dependsOn: string[]; gates: string | null; fields: Record<string, string[]>; merge: MergePolicy | null }
-type SliceStatus = ({ ok: true; replacedBy?: string } & StateInfo & SliceFields) | { ok: false; reason: string };
+type SliceStatus = ({ ok: true } & StateInfo & SliceFields) | { ok: false; reason: string };
 interface SlicePosition { id: string; line: number; dependsOn: string[] }
-export type PlanSlice = SlicePosition & StateInfo & SliceFields & {
-  ref: string;
-  heading: string;
-  anchor: string;
-  /** The text after `superseded by`, only on a superseded slice. */
-  replacedBy?: string;
-};
+export type PlanSlice = SlicePosition & StateInfo & SliceFields & { ref: string; heading: string; anchor: string };
 interface PlanRegistryFields { area?: string; follows?: string }
 export interface PlanInfo extends PlanRegistryFields { name: string; state: string | null; slices: PlanSlice[]; unreadableSlices: number }
 type DeclaredField = { name: string; field: ExtraField; reason?: string } | { name?: never; reason: string };
@@ -158,13 +153,12 @@ function parseSliceStatus(block: string[], options?: PlanOptions): SliceStatus {
   const status = items[0];
   if (status?.name !== "Status") return { ok: false, reason: "Status must be the first item" };
   let info: StateInfo;
-  let replacedBy: string | undefined;
   if (STATE.test(status.value)) {
     info = stateOf(status.value);
   } else if (status.value.startsWith("superseded by ")) {
-    replacedBy = status.value.slice("superseded by ".length).trim();
+    const replacedBy = status.value.slice("superseded by ".length).trim();
     if (replacedBy === "") return { ok: false, reason: "superseded by names nothing" };
-    info = { state: "superseded", authorizedOn: null, prs: [] };
+    info = { state: "superseded", authorizedOn: null, prs: [], replacedBy };
   } else if (status.value.startsWith("merged")) {
     return { ok: false, reason: "a merged slice must name its PR, as merged in #N, with no trailing period" };
   } else {
@@ -193,7 +187,7 @@ function parseSliceStatus(block: string[], options?: PlanOptions): SliceStatus {
       setKey(fields, name, items);
     }
   }
-  return { ok: true, ...info, dependsOn, gates, fields, merge, ...(replacedBy === undefined ? {} : { replacedBy }) };
+  return { ok: true, ...info, dependsOn, gates, fields, merge };
 }
 
 function dependencyProblems(path: string, slice: SlicePosition, ids: ReadonlySet<string>, planNames: ReadonlySet<string>) {
@@ -359,7 +353,7 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
         gates: parsed.gates,
         fields: parsed.fields,
         merge: parsed.merge,
-        ...(parsed.replacedBy === undefined ? {} : { replacedBy: parsed.replacedBy }),
+        ...parsed.replacedBy ? { replacedBy: parsed.replacedBy } : {},
       });
     } else {
       slices.push({ id, line: start + 1, dependsOn: [] });
