@@ -292,7 +292,7 @@ Added replacement statements to the Hub: the parser keeps the text after `supers
 Rules:
 
 - A target resolves from a link with an anchor that names a slice, a link to a plan file without an anchor (the whole plan), `<plan>/<id>`, or `Slice <id>` of the same plan; several targets must all resolve, or none is used.
-- A missing, ambiguous, outside or plain-text target, or one that is part of a loop, shows **Replacement unclear** with the text as written. In the loop check a plan leads on only when it is `superseded` or nothing was built from it.
+- A missing, ambiguous, outside or plain-text target, or one that is part of a loop, shows **Replacement unclear** with the text as written. In the loop check a plan leads on, to the targets and their plans, only when it is `superseded` or nothing was built from it, and a target in another plan that loops is unclear too.
 - **Replaced** follows the plan's `superseded` state, **Nothing built** needs at least one slice, all read and each `not kept` or `superseded`, and **N of M slices replaced** counts only replacements that resolve.
 - **No replacement recorded** appears in the open plan when no mark applies; nothing is read from prose, and `unreadable` or missing slices are never evidence.
 
