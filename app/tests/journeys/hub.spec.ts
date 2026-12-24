@@ -80,6 +80,19 @@ test.describe("Hub fixture cases in default combined demo", () => {
     await page.getByRole("link", { name: "hub-modular-draft" }).click();
     await expect(page).toHaveURL(new RegExp(`/plan\\?project=${harbor}&plan=platform-migration\\.md&worktree=`));
 
+    // Dependency reach details show direct cross-plan counts, links, and plain-text exclusion.
+    await page.goto(`/hub?project=${harbor}`);
+    const initialRow = page.locator("[data-plan='initial-release.md']");
+    await expect(initialRow).toContainText("Relied on by at least 2 slices in at least 2 plans, at least 2 still open");
+    await initialRow.locator("summary").click();
+    await expect(initialRow).toContainText("Dependencies in plain text are not counted.");
+    await initialRow.getByRole("link", { name: "Telemetry export pipeline" }).click();
+    await expect(page).toHaveURL(`/plan?project=${harbor}&plan=contradiction.md`);
+    await page.goBack();
+    await initialRow.locator("summary").click();
+    await initialRow.getByRole("link", { name: /^6\s+\(in progress\)$/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/slice\\?project=${harbor}&slice=platform-migration%2F6`));
+
     // Check accessibility and horizontal fit at 728, 1280, and 1920 px in both color schemes, and attach captures.
     await page.goto(`/hub?project=${harbor}`);
     for (const width of [728, 1280, 1920]) {

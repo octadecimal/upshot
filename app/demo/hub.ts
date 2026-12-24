@@ -194,7 +194,21 @@ export function harborDemo(reader: DemoReader, now = HUB_NOW): {
   ];
 
   const hubSlices: Slice[] = [
-    ...section.slices,
+    ...section.slices.map((slice) => {
+      if (slice.ref === "platform-migration/6") {
+        return {
+          ...slice,
+          dependsOn: [...slice.dependsOn, { text: "initial-release/4", resolved: true, target: "initial-release/4" }],
+        };
+      }
+      if (slice.ref === "contradiction/2") {
+        return {
+          ...slice,
+          dependsOn: [...slice.dependsOn, { text: "initial-release/4", resolved: true, target: "initial-release/4" }],
+        };
+      }
+      return slice;
+    }),
     extraSlice("legacy-sync.md", "4", "Old delta protocol", "superseded"),
     extraSlice("legacy-sync.md", "5", "Legacy socket fallback", "not kept"),
     extraSlice("early-notes.md", "1", "Initial sketch", "merged"),

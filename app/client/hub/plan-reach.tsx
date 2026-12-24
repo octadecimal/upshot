@@ -1,0 +1,53 @@
+import { Link } from "react-router";
+
+import { linkTo } from "../frame/index.ts";
+import type { PlanDependencyReach } from "./dependency-reach.ts";
+
+interface PlanReachProps {
+  projectId: string;
+  reach: PlanDependencyReach;
+}
+
+/** Displays direct cross-plan dependency reach for a Hub plan row, with expandable links and coverage exclusions. */
+export function PlanReach({ projectId, reach }: PlanReachProps) {
+  return (
+    <details className="basis-full pt-0.5 text-xs text-sub">
+      <summary className="cursor-pointer select-none text-xs text-sub hover:text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky rounded">
+        {reach.summary}
+      </summary>
+      <div className="mt-1.5 flex flex-col gap-1.5 border-l border-edge pl-3">
+        {reach.byPlan.length > 0 ? (
+          <ul className="flex flex-col gap-1">
+            {reach.byPlan.map((group) => (
+              <li key={group.plan} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <Link
+                  className="font-medium text-ink underline-offset-2 hover:underline"
+                  state={{ defaultOnly: true }}
+                  to={linkTo("/plan", { project: projectId, plan: group.plan })}
+                >
+                  {group.planTitle}
+                </Link>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {group.slices.map((slice) => (
+                    <Link
+                      key={slice.ref}
+                      className="inline-flex items-center gap-1 rounded border border-edge px-1.5 py-px font-mono text-2xs text-sub hover:border-edge-strong hover:text-ink"
+                      to={linkTo("/slice", { project: projectId, slice: slice.ref })}
+                    >
+                      <span>{slice.id}</span>
+                      <span className="font-sans text-dim">({slice.state})</span>
+                    </Link>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="text-2xs text-dim">
+          Dependencies in plain text are not counted.
+          {reach.partialCoverage ? " Some slices could not be read, so these counts may be incomplete." : null}
+        </p>
+      </div>
+    </details>
+  );
+}
