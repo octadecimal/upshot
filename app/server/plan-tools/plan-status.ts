@@ -17,7 +17,8 @@ interface SliceFields { dependsOn: string[]; gates: string | null; fields: Recor
 type SliceStatus = ({ ok: true } & StateInfo & SliceFields) | { ok: false; reason: string };
 interface SlicePosition { id: string; line: number; dependsOn: string[] }
 export type PlanSlice = SlicePosition & StateInfo & SliceFields & { ref: string; heading: string; anchor: string };
-export interface PlanInfo { name: string; state: string | null; slices: PlanSlice[]; unreadableSlices: number }
+interface PlanRegistryFields { area?: string; follows?: string }
+export interface PlanInfo extends PlanRegistryFields { name: string; state: string | null; slices: PlanSlice[]; unreadableSlices: number }
 type DeclaredField = { name: string; field: ExtraField; reason?: string } | { name?: never; reason: string };
 
 const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
@@ -215,6 +216,45 @@ export function planProblems(path: string, text: string, planNames: ReadonlySet<
   return inspectPlan(path, text, planNames, options).problems;
 }
 
+function planRegistryFields(lines: string[], statusAt: number, path: string) {
+  const fields: PlanRegistryFields = {};
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  let inHeader = true;
+  let followsAt = 0;
+  for (const [index, row] of lines.slice(statusAt + 1).entries()) {
+    if (/^#{1,6}\s/.test(row)) break;
+    const field = /^\*\*(Area|Follows):\*\*(.*)$/.exec(row);
+    if (field === null) {
+      inHeader = false;
+      continue;
+    }
+    const line = statusAt + index + 2;
+    const where = `${path}:${String(line)}`;
+    const name = field[1] ?? "";
+    const value = (field[2] ?? "").trim();
+    if (!inHeader) {
+      problems.push(`${where}: Put ${name} directly below Status, with Area before Follows.`);
+    } else if (seen.has(name)) {
+      problems.push(`${where}: ${name} is given more than once.`);
+    } else if (name === "Area") {
+      if (seen.has("Follows") || value === "") {
+        problems.push(`${where}: Give Area a name and put it before Follows.`);
+      } else fields.area = value;
+    } else {
+      const target = /^\[[^\]]+\]\(([^/\\\s()#]+\.md)\)$/.exec(value)?.[1];
+      if (target === undefined) {
+        problems.push(`${where}: Follows must be one link to a file in docs/plans/, such as [Search](search.md).`);
+      } else {
+        fields.follows = target;
+        followsAt = line;
+      }
+    }
+    seen.add(name);
+  }
+  return { fields, problems, followsAt };
+}
+
 function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>, options?: PlanOptions) {
   const expected = expectedFormat(options);
   const lines = withoutFences(text.split(/\r?\n/));
@@ -223,6 +263,8 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
   const h1 = lines.findIndex((line) => line.startsWith("# "));
   const header = lines.slice(h1 + 1, h1 + 11);
   const statusLine = h1 < 0 ? undefined : header.find((line) => line.startsWith("**Status:**"));
+  const statusAt = statusLine === undefined ? Math.max(h1, 0) : h1 + 1 + header.indexOf(statusLine);
+  const registry = planRegistryFields(lines, statusAt, path);
   const planState = statusLine === undefined ? undefined : PLAN_STATUS.exec(statusLine.trimEnd())?.[1];
   if (statusLine === undefined || planState === undefined) {
     const old = h1 < 0 ? undefined : header.find((line) => line.startsWith("Status:"));
@@ -309,7 +351,8 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
   const ids = new Set(slices.map((slice) => slice.id));
   for (const slice of slices) problems.push(...dependencyProblems(path, slice, ids, planNames));
   problems.push(...tableProblems(path, lines));
-  return { problems, slices: slices.length, info: { name: planName, state: planState ?? null, slices: model, unreadableSlices } };
+  const info: PlanInfo = { name: planName, state: planState ?? null, ...registry.fields, slices: model, unreadableSlices };
+  return { problems, slices: slices.length, info, registry, statusAt };
 }
 
 /** The structured slices of each plan. Slices with a malformed Status line are left out; run the check first. */
@@ -398,32 +441,117 @@ export function sliceFields(indexText: string, path = "docs/plans.md") {
   return { fields, problems };
 }
 
-/** Problems in the planning index: one table row per plan file, no row without a file, and a well-formed "Slice fields" section. */
-export function indexProblems(path: string, text: string, planNames: ReadonlySet<string>) {
-  const rows = new Map<string, number[]>();
-  withoutFences(text.split(/\r?\n/)).forEach((line, index) => {
+function planIndexRows(lines: readonly string[]) {
+  const rows = new Map<string, { line: number; heading: string }[]>();
+  let heading = "";
+  lines.forEach((line, index) => {
+    const section = /^(#{1,2})\s+(.+?)\s*$/.exec(line);
+    if (section !== null) heading = section[1] === "##" ? section[2] ?? "" : "";
     if (!line.trimStart().startsWith("|")) return;
     const linked = new Set(Array.from(line.matchAll(/\]\(plans\/([^)#\s]+\.md)(?:#[^)]*)?\)/g), (match) => match[1] ?? ""));
-    for (const name of linked) rows.set(name, [...(rows.get(name) ?? []), index + 1]);
+    for (const name of linked) rows.set(name, [...(rows.get(name) ?? []), { line: index + 1, heading }]);
   });
+  return rows;
+}
+
+function indexAreas(lines: readonly string[], path: string) {
+  const areas = new Set<string>();
+  const problems: string[] = [];
+  let start = 0;
+  let inAreas = false;
+  lines.forEach((line, index) => {
+    if (line.trimEnd() === "## Areas") {
+      if (start !== 0) problems.push(`${path}:${String(index + 1)}: Keep one Areas section.`);
+      else start = index + 1;
+      inAreas = true;
+    } else if (/^#{1,6}\s/.test(line)) {
+      inAreas = false;
+    } else if (inAreas && line.trim() !== "") {
+      const area = /^- (\S.*?)\s*$/.exec(line)?.[1];
+      if (area === undefined || area === "Areas" || area === "Slice fields") {
+        problems.push(`${path}:${String(index + 1)}: Declare each area as a list item, as - Search. Use a unique name that is not a reserved heading.`);
+      } else if (areas.has(area)) {
+        problems.push(`${path}:${String(index + 1)}: Area "${area}" is declared more than once.`);
+      } else areas.add(area);
+    }
+  });
+  if (start > 0 && areas.size === 0) problems.push(`${path}:${String(start)}: Declare at least one area in ## Areas.`);
+  return { areas, problems, declared: start > 0 };
+}
+
+/** Problems in the planning index: one table row per plan file, no row without a file, and well-formed declarations. */
+export function indexProblems(path: string, text: string, planNames: ReadonlySet<string>) {
+  const lines = withoutFences(text.split(/\r?\n/));
+  return checkIndex(path, text, planNames, planIndexRows(lines), indexAreas(lines, path));
+}
+
+function checkIndex(path: string, text: string, planNames: ReadonlySet<string>, rows: ReturnType<typeof planIndexRows>, registry: ReturnType<typeof indexAreas>) {
   const found: string[] = [];
   for (const [name, at] of rows) {
-    if (!planNames.has(name)) found.push(`${path}:${String(at[0])}: The row links plans/${name}, which does not exist.`);
-    for (const line of at.slice(1)) found.push(`${path}:${String(line)}: plans/${name} appears in more than one row; keep exactly one.`);
+    if (!planNames.has(name)) found.push(`${path}:${String(at[0]?.line)}: The row links plans/${name}, which does not exist.`);
+    for (const { line } of at.slice(1)) found.push(`${path}:${String(line)}: plans/${name} appears in more than one row; keep exactly one.`);
+    for (const { line, heading } of at) {
+      if (registry.declared && !registry.areas.has(heading)) {
+        found.push(`${path}:${String(line)}: Put the row for plans/${name} under a declared area heading.`);
+      }
+    }
   }
   for (const name of [...planNames].sort()) {
     if (!rows.has(name)) found.push(`${path}:1: plans/${name} has no row in the planning index. Add one so agents can find it.`);
   }
-  found.push(...sliceFields(text, path).problems);
+  found.push(...sliceFields(text, path).problems, ...registry.problems);
+  return found;
+}
+
+function registryProblems(inspected: ReturnType<typeof inspectPlan>[], rows: ReturnType<typeof planIndexRows>) {
+  const found: string[] = [];
+  const predecessors = new Map<string, string>();
+  const names = new Set(inspected.map(({ info }) => info.name));
+  for (const { info: { name, area, follows }, registry, statusAt } of inspected) {
+    found.push(...registry.problems);
+    const row = rows.get(name)?.[0];
+    if (area === undefined && registry.problems.length === 0) {
+      found.push(`docs/plans/${name}:${String(statusAt + 1)}: Add an Area below Status.`);
+    } else if (area !== undefined && row !== undefined && area !== row.heading) {
+      found.push(`docs/plans.md:${String(row.line)}: plans/${name} is under "${row.heading}" but declares Area "${area}".`);
+    }
+    if (follows === undefined) continue;
+    const location = `docs/plans/${name}:${String(registry.followsAt)}`;
+    if (follows === name) found.push(`${location}: Follows links to this same plan.`);
+    else if (!names.has(follows)) found.push(`${location}: Follows links to ${follows}, which does not exist.`);
+    else predecessors.set(name, follows);
+  }
+
+  const checked = new Set<string>();
+  for (const name of predecessors.keys()) {
+    const chain = new Map<string, number>();
+    let next: string | undefined = name;
+    while (next !== undefined && !checked.has(next)) {
+      checked.add(next);
+      chain.set(next, chain.size);
+      next = predecessors.get(next);
+    }
+    if (next === undefined) continue;
+    const start = chain.get(next);
+    if (start !== undefined) {
+      const cycle = [...chain.keys()].slice(start).concat(next).join(" -> ");
+      found.push(`docs/plans/${next}: Follows forms a cycle: ${cycle}.`);
+    }
+  }
   return found;
 }
 
 /** Checks the index and every plan file. */
 export function checkPlanDocs(indexText: string, plans: readonly PlanDocument[], options?: PlanOptions) {
   const names = new Set(plans.map((plan) => plan.name));
-  const problems = indexProblems("docs/plans.md", indexText, names);
+  const path = "docs/plans.md";
+  const lines = withoutFences(indexText.split(/\r?\n/));
+  const registry = indexAreas(lines, path);
+  const rows = planIndexRows(lines);
+  const problems = checkIndex(path, indexText, names, rows, registry);
   let slices = 0;
   const inspected = plans.map((plan) => inspectPlan(`docs/plans/${plan.name}`, plan.text, names, options));
+  if (registry.areas.size > 0) problems.push(...registryProblems(inspected, rows));
   const refs = new Set(inspected.flatMap((result) => result.info.slices.map((slice) => slice.ref)));
   for (const result of inspected) {
     problems.push(...result.problems);

@@ -1,6 +1,8 @@
 # Routing evidence
 
 **Status:** complete
+**Area:** Routing
+**Follows:** [Upshot 3.0](upshot-routing.md)
 
 Proposed on Dec 16, 2026, after an audit of 3.0 cross-provider selection in a
 live T3 Code session. Slices 1 to 9 merged on Dec 16, 2026. Slices 10 and

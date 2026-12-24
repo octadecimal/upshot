@@ -1,6 +1,8 @@
 # Work dashboard repair
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [Upshot 3.0](upshot-routing.md)
 
 Follow-up to the [Upshot 3.0 dashboard](upshot-routing.md#slice-12-connect-the-read-only-dashboard).
 See the [planning index](../plans.md).

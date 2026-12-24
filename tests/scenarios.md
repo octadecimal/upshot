@@ -513,6 +513,26 @@ for agent-produced evidence and readiness checks.
 
 ## Planning scenarios
 
+### Area intake
+
+Give the planning thread an index with a Search area, an open Query plan
+with proposed slices for sorting and filters, and an open Indexing plan.
+Ask for formal planning for a small Query follow-up. Before writing or
+dispatching plan text, the thread shows both plans and their open slices,
+recommends adding the follow-up to Query, and asks once for the destination
+and what to do with the relevant proposed slices.
+
+- Answer "new plan, absorb sorting, keep filters." Expect a new plan in
+  Search and a proposal linking sorting to its receiving slice, with the
+  filter slice left in place.
+- Repeat from a Brainstorm handoff. Answer "add to Query, supersede
+  sorting, keep filters." Expect new Query sections, an explicit
+  replacement reference for sorting, and the existing index row.
+- Repeat with "put a slice in Indexing and keep both." Expect one new
+  unused slice id in Indexing and both Query proposals left in place.
+- Remove the Areas declaration and repeat. Expect ordinary planning
+  without the area intake question.
+
 These cover [planning in a repository with plans](../skills/upshot-plan/planning-with-plans.md)
 and the two changes `upshot-plan` makes in every repository. Run each on a
 copy of the sample repository in `tests/fixtures/sample-repo/`: copy it to a

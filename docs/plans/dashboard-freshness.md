@@ -1,6 +1,8 @@
 # Dashboard freshness and build observations
 
 **Status:** active
+**Area:** Dashboard
+**Follows:** [Dashboard redesign](dashboard-redesign.md)
 
 Proposed on Dec 17, 2026 after diagnosing why the work dashboard showed only one plan and one assignment during parallel worktree builds. Slices 1 and 3 merged on Dec 17, 2026; Slice 2 remains proposed and unblocked.
 

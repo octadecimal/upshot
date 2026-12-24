@@ -1,6 +1,7 @@
 # Waypoint 2.0
 
 **Status:** complete
+**Area:** Plan workflow
 
 Proposed on Dec 13, 2026, from the design record in
 [issue #6](https://github.com/octadecimal/waypoint/issues/6) and the pilot in

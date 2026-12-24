@@ -1,6 +1,8 @@
 # Worktree cleanup
 
 **Status:** active
+**Area:** Plan workflow
+**Follows:** [Automated plan and build workflow](automated-plan-build.md)
 
 Proposed on Dec 19, 2026 after a Windows cleanup exposed how much disk space
 finished work can retain. The original five slices merged by Dec 20, 2026.

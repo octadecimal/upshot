@@ -1,6 +1,8 @@
 # Hub view
 
 **Status:** proposed
+**Area:** Dashboard
+**Follows:** [Restore Dashboard and enrich Companion](dashboard-restore.md)
 
 Proposed on Dec 23, 2026 from a design study of one page for each project. No slice is
 authorized. This is the Dashboard screen that [Upshot 5.0](upshot-5.md#considered-and-set-aside)

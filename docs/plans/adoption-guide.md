@@ -1,6 +1,8 @@
 # Adoption guide
 
 **Status:** complete
+**Area:** Plan workflow
+**Follows:** [Waypoint 2.0](waypoint-2.md)
 
 Proposed on Dec 14, 2026, from issues
 [#50](https://github.com/octadecimal/upshot/issues/50) and

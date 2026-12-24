@@ -1,6 +1,8 @@
 # Upshot 3.0 README
 
 **Status:** complete
+**Area:** Install and release
+**Follows:** [Upshot 3.0](upshot-routing.md)
 
 Proposed Dec 15, 2026 after approval of README study 09. The user picked
 Slice 1 for implementation after this plan merges. Build records the pick.

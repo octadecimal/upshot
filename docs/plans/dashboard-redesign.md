@@ -1,6 +1,8 @@
 # Dashboard redesign
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [Work dashboard repair](work-dashboard-repair.md)
 
 Confirmed on Dec 16, 2026 from Study 02 (Command Center design). Slices 1
 through 6 are authorized with `on green` merge policy. No standalone mockup

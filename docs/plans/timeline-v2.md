@@ -1,6 +1,8 @@
 # Timeline v2
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [Silent activity hooks and dashboard publishing reliability](dashboard-hooks-reliability.md)
 
 Proposed on Dec 18, 2026 to upgrade the Command Center's Timeline tab with unmistakable merged plan/slice coloring, collapsible `Plan -> Slice -> Session/Task` hierarchy, multi-segment slice phase bars, and interactive timeline power features backed by plan/slice lifecycle timestamps. No slices are authorized yet.
 

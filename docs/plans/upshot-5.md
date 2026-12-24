@@ -1,6 +1,8 @@
 # Upshot 5.0
 
 **Status:** proposed
+**Area:** Plan workflow
+**Follows:** [Automated plan and build workflow](automated-plan-build.md)
 
 Proposed on Dec 22, 2026 from a measured critique of how Upshot plans and builds its own
 work. No slice is authorized. Merging this plan approves what it proposes, including the

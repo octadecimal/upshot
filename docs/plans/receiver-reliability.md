@@ -1,6 +1,8 @@
 # Receiver reliability
 
 **Status:** complete
+**Area:** Several machines
+**Follows:** [Receiver dashboard and companion](receiver-dashboard-companion.md)
 
 Authorized Dec 22, 2026 for autonomous delivery and merge on green.
 [Planning index](../plans.md)

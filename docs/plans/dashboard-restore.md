@@ -1,6 +1,8 @@
 # Restore Dashboard and enrich Companion
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [One Dashboard with the Retriever module](one-dashboard.md)
 
 Requested Dec 22, 2026. All nine slices were picked in [#358](https://github.com/octadecimal/upshot/pull/358) and have merged.
 

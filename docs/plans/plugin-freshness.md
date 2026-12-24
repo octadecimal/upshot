@@ -1,6 +1,8 @@
 # Plugin freshness
 
 **Status:** complete
+**Area:** Install and release
+**Follows:** [Upshot Release Skill](upshot-release.md)
 
 Completed on Dec 18, 2026. All three slices merged (`#213`, `#212`, `#211`).
 

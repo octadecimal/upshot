@@ -1,6 +1,8 @@
 # Automated plan and build workflow
 
 **Status:** complete
+**Area:** Plan workflow
+**Follows:** [Planning dependencies and review fallback](planning-and-review.md)
 
 Completed on Dec 17, 2026: all four slices merged (`#182`, `#183`, `#192`, `#181`), baking the brainstorm-to-frontier-plan handoff, local-first cross-provider adversary review, planner-owned triage, Plan PR watch and safety valve, automated whole-plan build scheduling, worktree subagent slice defaults, and Gemini 4 Neon `planner` routing into Upshot.
 

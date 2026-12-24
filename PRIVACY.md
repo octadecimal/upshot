@@ -1,7 +1,8 @@
 # Privacy policy
 
-Last changed: December 23, 2026 (UTC), to cover the PC-only Hub plan snapshot
-section and bounded first-parent path-history date read, slice merges and draft
+Last changed: December 24, 2026 (UTC), to document plan registry checks. The
+December 23 update covered the PC-only Hub plan snapshot section and bounded
+first-parent path-history date read, slice merges and draft
 conversions, the offline baseline measurement command and the fixed endpoint
 for GitHub check reads. The December 22 update covered Companion catch-up, optional
 Companion alerts and shared Dashboard plan reads,
@@ -65,9 +66,10 @@ selected provider. See
 
 - **Plan and routing tools.** The installed commands load the built tools
   locally. Plan checks read the planning index and Markdown files in the
-  current repository. Routing uses local preferences and the evidence its
-  caller supplies. The learning store opens when routing compares recorded
-  outcomes or when you use a learning command.
+  current repository, including area headings and predecessor links between
+  plan files. Plan checks resolve those links locally. Routing uses local
+  preferences and the evidence its caller supplies. The learning store opens
+  when routing compares recorded outcomes or when you use a learning command.
 - **Baseline measurement.** `node app/cli/entry.ts measure` reads only the
   local GitHub JSON export files explicitly named on the command line (or
   `prs.json`, `runs.json`, and optional `jobs.json` inside the supplied
