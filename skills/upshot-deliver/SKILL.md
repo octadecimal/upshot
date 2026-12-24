@@ -160,6 +160,12 @@ Reuse the build's run UUID for all its updates.
 
 ## 3. Own the CI loop
 
+**With plans.** For a build-launched slice, complete the
+[ready gate](../../references/ci-completion.md#the-ready-gate) and follow the
+[slice prompt's handoff](../upshot-build/references/slice-prompt.md#parts-in-order).
+Report the cleared head at readiness, then observe its CI or resume on the
+coordinator's CI failure notification when your host cannot receive PR events.
+
 Read [CI evidence and repair](../../references/ci-completion.md). Discover expected
 checks from workflows, repository rules, and project guidance. Observe checks for
 the current PR revision. While they run, follow the runnable testing preparation in
@@ -219,12 +225,10 @@ provide a file/behavior walkthrough instead of a URL.
 When testing is required, stop at this human testing boundary. Keep progress updates separate from requests
 for intervention: ordinary CI failures belong to the agent until fixed or blocked.
 
-**With plans.** Before this handoff, pass the ready gate and make the push that
-marks the PR ready, as the [slice delivery section](../../references/ci-completion.md#slice-delivery-in-a-repository-with-plans)
-lists: the full local checks, the slice's summary with `merged in #N`, its
-mockup link dropped and the mockup file deleted, "Promote" in the description,
-and the repository's `plans check`. Then mark the PR ready and get its current
-head green. What happens next depends on the slice's
+**With plans.** Follow the
+[ready gate](../../references/ci-completion.md#the-ready-gate), then verify
+that the ready PR's current head passed CI. A build-launched slice follows
+step 3 for its ready handoff. What happens next depends on the slice's
 [merge policy](../../references/ci-completion.md#the-merge-policy), which
 that section alone defines:
 
@@ -254,8 +258,8 @@ check passed on the current head.
 For every slice, [whoever merges](../../references/ci-completion.md#one-git-owner)
 follows [merging a slice](../../references/ci-completion.md#merging-a-slice),
 including every applicable check in the full ready run on the cleared head.
-When a build launched the slice, report the green, ready PR to the build
-coordinator and stop unless the launch message explicitly handed you the merge.
+When a build launched the slice, use the ready handoff in step 3. The
+coordinator verifies CI and merges unless the launch message handed you the merge.
 
 **With plans.** Whatever the policy, the report of a slice's merge gives the
 PR, the merge commit, and the slice's "Changes for members" when it has any. An

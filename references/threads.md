@@ -343,9 +343,9 @@ branch shows, and tell the user when the difference blocks the next step.
 Each thread hears one voice about its work, so it never gets two sets of
 instructions that disagree.
 
-- A slice thread hears its coordinator and the user. Reviewers and other slices
-  report to the coordinator, which weighs what they say and sends the slice one
-  message.
+- A slice thread takes work direction from its coordinator and the user.
+  Its own requested reviewer returns read-only evidence to it. Other slices
+  and coordinator-requested reviewers report to the coordinator.
 - **Never send into a thread that is asking the user something.** Its next
   input must be the user's answer, and a message that arrives first can be read
   as that answer or can race it. Before sending, read the thread: if its last
@@ -433,22 +433,12 @@ What changes across worktree subagents and fallbacks, and what does not:
   worktree subagent and sequential slice. It brings each preview, test
   checklist, and question to the user itself in `Build: <plan>`, and routes
   the answer or fixes back to the slice owner.
-- **Subagent notification and follow-up paths.** Subagents receive no pull
-  request events, so the coordinator watches each pull request once its number
-  is known and checks every report against the host:
-  - *Messaging-capable subagent host:* the worktree subagent notifies the
-    coordinator with its draft pull request URL and head SHA as soon as the
-    draft opens, enabling immediate pull request watching and parallel opted-in
-    cross-provider review. Follow-up fixes and review findings go to that same
-    subagent via continuation/follow-up where supported.
-  - *Completion-only subagent host:* the worktree subagent delivers through a
-    ready, green pull request (retaining one Git owner and repairing draft CI
-    failures itself) and gives its pull request URL and full head SHA in its
-    final report. The coordinator verifies the pull request on the host,
-    watches any pending checks or follow-up pushes, starts any opted-in review
-    that has not yet run (without waiting on an unanswered review or polling),
-    and sends fixes via continuation or a single replacement worktree subagent
-    resuming the same branch and pull request once the prior run has ended.
+- **Subagent notification and follow-up paths.** Use the
+  [slice prompt](../skills/upshot-build/references/slice-prompt.md#parts-in-order)
+  for the ready handoff and the completion-only draft fallback. When the
+  owner cannot receive PR events, the coordinator relays CI failures once it
+  knows the PR. Resume the owner via continuation or one replacement after
+  its confirmed exit, on the same branch and PR.
 - **A notification with no thread to receive it goes to the user**, in the
   session, as the run's report. A step that would launch another thread either
   continues in the same session or tells the user what to start.

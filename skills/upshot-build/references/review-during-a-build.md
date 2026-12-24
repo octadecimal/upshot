@@ -1,114 +1,91 @@
 # Reviews during a build
 
-What the build coordinator does when the run's cross-provider answer is yes.
-With any other answer, nothing here runs.
+Use this page when the cross-provider answer is yes. Cover each slice
+[members will see](../SKILL.md#1-choose-the-slices), including later picks.
+Review a contributor-only slice only when the user names it. Carry the
+approved providers, limits and material scope in the slice prompt.
 
-[Cross-provider review](../../../references/cross-provider-review.md) holds
-the rules: how a review runs, the reviewer's brief, what a reviewer may
-report, how to weigh a finding, and the counts. This page says when the
-coordinator does each thing.
+## Review the draft in the slice session
 
-**A review that has not answered holds nothing.** No launch, merge, question
-to the user, or report waits for it. What can hold a merge is a real finding
-already in hand: it is a fix the slice owes, like any other the coordinator
-sends back.
+The slice owner requests review after pushing its finished, locally verified
+work, including the [ready gate](../../../references/ci-completion.md#the-ready-gate)
+contents, to the draft. Opening a draft alone starts no review. Verify the PR
+and full head SHA on the host first. The owner uses the run's approved
+[review scope](../../../references/routed-assignments.md#review-scope) and
+confirmed review capacity. The coordinator keeps the shared assignment
+record and can set aside review capacity in the launch prompt. The slice
+uses the selector within that allocation with fresh host and quota evidence.
+If it needs unallocated capacity, use the coordinator fallback.
 
-## Which slices
+Use [the reviewer's brief](../../../references/cross-provider-review.md#the-reviewers-brief).
+Give the slice reference, plan path, PR URL and full SHA. Point to the original
+slice specification on the default branch or in the PR body. The reviewer
+reads that revision, edits nothing, and reports back to the requesting session
+only. Verify independence against the actual providers that wrote the work.
 
-Every slice in the run that
-[members will see](../SKILL.md#1-choose-the-slices), including a slice added
-later. A slice only contributors see gets a review only when the user asked
-for one by reference.
+The owner records and [weighs each finding](../../../references/cross-provider-review.md#weighing-findings)
+against the current draft. Fix real findings and verify the fixes locally.
+Ask for a recheck with the original findings, the new SHA and the changes.
+Resume the same reviewer, in its own thread on T3 Code. Use a new independent
+reviewer within the approved scope only if the original reviewer cannot be
+resumed. Resolve findings before marking ready. When the review or recheck
+clears the current draft, mark it ready once and report the cleared SHA and
+review evidence, while the full ready CI runs.
 
-## Starting a review
+On a repository that opts out of drafts, review the finished candidate diff
+and its full SHA before opening the PR. Verify that the bookkeeping push
+required by the [opt-out procedure](../../../references/ci-completion.md#draft-pull-request-at-the-first-commit)
+changes only the delivery metadata and mockup retirement, and record both
+SHAs. Any other change needs clearance of the new diff.
 
-Start one review for each of those slices, at the first of these:
+## Coordinator fallback
 
-- **Messaging-capable subagent host or escalated slice thread:** the slice
-  notifies the coordinator that its draft pull request opened (giving the draft
-  PR URL and head SHA);
-- you observe its pull request on the host;
-- **Completion-only subagent host** (or when draft pull requests are opted out,
-  or nothing was observed earlier): the subagent's final report provides the
-  ready pull request URL and head SHA and you verify the PR on the host.
+If the slice session cannot start or receive independent review, it hands
+off the verified draft URL and full head SHA instead of marking ready.
+A completion-only owner returns it as the run result. The coordinator
+verifies the draft and routes the approved review on that head once, using
+the same rubric and deadline. It sends the disposition, including any real
+fixes, to the same owner. Resume it where supported, or assign one replacement
+to the same branch and PR after confirming that the previous owner has ended.
+Even a clean or unavailable review gets a disposition so the draft can move.
+Any fixes and recheck run on the draft. This fallback also works in a
+sequential slice, where the coordinator already owns the branch.
 
-In every case—including a review started at the ready report on a
-completion-only host—a review that has not answered holds nothing and never
-triggers polling.
+A slice report carries the review task or thread locator, actual reviewer
+provider and model, reviewed SHA, disposition, and the findings and their
+outcomes. For a review that did not run, include the reason and any task handle,
+including the verified start and deadline for a timeout.
+The coordinator reads the independent report and host evidence of its actual
+provider and revision. A self-report or clearance for a superseded SHA is
+insufficient. Route one independent review if clearance cannot be confirmed.
+Use the draft when available. For a draft opt-out, the fallback handoff
+can use the verified commit and immutable diff before the PR opens. If the
+PR is already ready, hold merge until
+that review is resolved or the optional gate expires. An authenticated
+failure or timeout follows the deadline procedure without another attempt.
 
-Reserve it through [Build and review assignments](../../../references/routed-assignments.md#review-scope)
-using the run's review approval. Check independence against the verified
-providers of the work it will review, including the actual worker model
-provider. Account for the running assignments' slots and reservations.
-Dispatch the selected route through the supported host tool. Build its brief as
-[the reviewer's brief](../../../references/cross-provider-review.md#the-reviewers-brief)
-lists, with these filled in:
-
-- the slice's reference, the plan's path, and the pull request's URL;
-- where the slice's original text is: its section on the default branch,
-  which holds that text until the pull request merges;
-- that the task is read-only and reports only to this session.
-
-Send no opinion of the work, and nothing the slice told you about it. Apply the [replacement procedure](../../../references/cross-provider-review.md#replacement-after-a-rejection) when a launch fails. Record
-the task's id, the model id that ran, and the head it was given. When
-publishing for a registered project under
-[dashboard observations](../../../references/routed-assignments.md#publish-dashboard-observations),
-always invoke the active installed plugin's `tools/upshot.mjs` (never the
-repository's pinned `plans` command) with `--kind review` on reservation/start
-(passing `--worktree <path>` only when running inside a linked worktree,
-single-quoting `--title` to avoid shell expansion of backticks/`$`, and using
-a new `attemptId` under the same review task `id` on a qualifying replacement):
-
-```sh
-node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <reviewTaskId> --attempt <attemptId> --kind review --state <reserved|started> --slice <plan>/<id> --title '<title>' --model <model> --harness <harness>
-```
-
-Then go on with the build. Do not poll the task: its report arrives when it ends.
-
-**One review per slice.** A permitted replacement is another attempt at the
-same review, not a second review. Start a second review only when the first answered that
-the draft held no finished work to read. Start that one when the pull request
-is marked ready.
-
-When no approved independent route can start a review, record it as "not run"
-with the reason, as
-[the reachability check](../../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached)
-says, and go on.
+The coordinator records verified outcomes and publishes them under the
+build's one run ID through
+[dashboard observations](../../../references/routed-assignments.md#publish-dashboard-observations).
+Use `--kind review` and the same task ID across a review and its recheck,
+with separate attempt IDs. Publish only states the host evidence supports.
+The slice owns its review evidence and the coordinator owns the shared record.
 
 ## When a report arrives
 
-Publish `completed`, `failed`, or `cancelled` under
-[dashboard observations](../../../references/routed-assignments.md#publish-dashboard-observations)
-for the review's current `attemptId` via the active installed plugin's
-`tools/upshot.mjs` when its report arrives or its task terminates (omitted
-metadata carries forward automatically):
-
-```sh
-node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id <reviewTaskId> --attempt <attemptId> --kind review --state <completed|failed|cancelled>
-```
-
-1. **Classify the arrival first.** A terminal first-turn, model-specific
-   availability or quota rejection without substantive output follows the
-   [replacement procedure](../../../references/cross-provider-review.md#replacement-after-a-rejection),
-   even when the task already returned an ID. Record each attempt and its
-   model separately, then record the model that actually runs the review.
-   Do not treat the failed attempt as a finding or an additional review.
-   Apply the run record, pending-startup, and already-running attempt rules
-   there before dispatching anything else.
-2. **Record every finding** before weighing any, so the count is of what the
-   reviewer reported.
-3. **Weigh each one** as
-   [weighing findings](../../../references/cross-provider-review.md#weighing-findings)
-   says, against the pull request's current head, which may be later than the
-   head the reviewer read. Give each a verdict: real; not real, with the
-   reason in a few words; or a question for the user.
-4. **Read the slice's merge state now**, on the host, and act on that state.
-   What decides the path is whether the slice has merged when the finding can
-   be delivered, not when the report arrived.
+The requester records every finding and weighs it against the current head.
+Only a verified, in-scope problem is real. Record other findings with the
+reason, or send an unresolved product or risk decision through the coordinator.
+If the slice session has ended or already handed off the PR, route the result
+to the coordinator. The coordinator reads the PR's live state before acting.
+It applies the [merge hold](../../../references/ci-completion.md#merging-a-slice)
+first for a real finding in hand on a ready PR, even if review evidence is
+missing or CI is green.
 
 ### The slice has not merged
 
-Send the real findings to the slice owner in one message (via subagent
+When the coordinator receives real findings, send them to the slice owner
+in one message (via subagent
 continuation/follow-up where supported, a single replacement worktree subagent
 resuming the same branch and pull request once the prior subagent run has
 confirmed completion, or `thread.send` for an escalated slice thread), each as
@@ -119,7 +96,7 @@ read the merge state again before you deliver it. When resuming or relaunching
 a child for that slice in a registered dashboard project, publish a new
 `attemptId` under the same task `id`.
 
-Then the slice owes a fix:
+The slice owes a fix however the finding arrived:
 
 - **Do not merge the head that lacks it.** Wait for the slice's next report
   and check it as [step 6](../SKILL.md#6-monitor-check-and-merge) says,
@@ -159,16 +136,27 @@ nothing builds a follow-up until the user picks it.
 
 ## A review that does not answer
 
-- **At a merge, a question, or the report:** go on without it. Never wait.
-- **In the report:** list it as "late" while its task is still running, and as
-  "not run" with the reason when it failed, timed out, or could not start.
-  Neither is a count of zero.
-- **After the report:** a review that is still running keeps this session
-  open. End the turn and wait for its report. Do not settle until every
-  review you started has answered or ended, or the user says to stop waiting.
-  When a late report arrives, weigh it and take the "has merged" path above.
-  Then send the user one short addition to the report: the new counts and the
-  follow-ups pull request.
+Start the 30-minute deadline when the verified head is submitted for review,
+including fallback routing. A requested recheck has its own 30 minutes.
+Use a host completion-or-timeout wait or a one-time deadline wake. If the
+slice cannot arrange either, use the coordinator fallback before dispatch.
+If the coordinator also lacks that capability, record the review as
+"not run" and release the review gate. Never poll. Other slices proceed.
+
+If a review cannot start, fails, or exceeds its deadline, record "not run"
+with the reason and make no further attempt for that review. The optional
+review gate releases on the current head once all real findings in hand
+are fixed and verified. Keep any required-review, human, or other merge
+hold. In the coordinator fallback, send the owner the disposition even
+when review failed. In either path, a late finding follows
+[the findings procedure](#when-a-report-arrives).
+
+Record any review still running as late, alongside the timeout if one
+occurred. The build can report progress and merge eligible slices but
+settles only after those review tasks answer or terminate, or the user
+stops the wait. Route late delivery to the coordinator when the slice
+session ends. If the build report already went out, send the updated counts
+and any follow-up. A timeout or failure does not count as zero findings.
 
 ## The record and the counts
 

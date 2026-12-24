@@ -193,36 +193,12 @@ When no such route remains, record the review as "not run" with the reason
 and continue without asking again. Keep the original consent scope through
 later picks and replacements.
 
-**How a review runs:**
-
-- It starts when the slice's draft pull request opens or when it is marked
-  ready, as a selected independent task that runs beside the slice.
-- **It is read-only.** The reviewer edits no file, makes no commit or push, and
-  posts nothing on the pull request. It reads the plan, the repository's own
-  instructions, and the diff.
-- **It reports to the coordinator**, never to the slice thread or the user, so
-  the slice hears [one voice](threads.md#one-voice).
-- **It never blocks.** No slice waits for a review. `Merge: on green` is not
-  held, the user's testing is not held, and a merge order does not change. A
-  review that fails, times out, or has not answered is recorded as "not run"
-  or "late", and the build goes on. What can hold a merge is a real finding
-  already in hand: it is a fix the slice owes, like any other the coordinator
-  sends back.
-
-**What the coordinator does with a finding** depends on whether the slice has
-merged when the finding can be delivered, not on when it arrived:
-
-- **Not yet merged:** weigh it. Send each real finding to the slice as a fix
-  to make, in one message from the coordinator. If the slice thread is asking
-  the user something, hold the message as the one-voice rule says. A fix that
-  changes behavior the user already tested needs new testing and approval of
-  the new revision.
-- **A held finding:** before you deliver it, check the slice's merge state
-  again. The user may have approved and the slice may have merged while you
-  held it. If it has merged, treat the finding as below.
-- **Already merged:** check that the finding is still true of the default
-  branch. If it is, it becomes a proposed follow-up slice in the plan. It is
-  `proposed`, so nothing builds it until the user picks it.
+Build reviews follow
+[reviews during a build](../skills/upshot-build/references/review-during-a-build.md).
+The slice requests a read-only review on its verified draft, within the
+run's approval. Its reviewer edits no file, makes no commit or push and
+posts nothing on the PR. That page owns timing, fallback, findings and
+late delivery.
 
 ## The reviewer's brief
 
@@ -233,10 +209,9 @@ it needs into the brief, or name them as
 
 **For a slice-diff review (during a build):** give it:
 
-1. The slice reference, the plan's path, and the pull request or the diff.
-2. Where the slice's original text is. The push that marks a pull request
-   ready replaces that text with a summary, so name it exactly: the slice's
-   section on the default branch, or at the commit before the summary push.
+1. The slice reference, the plan's path, the full SHA and the PR or diff.
+2. Where the original slice text is. Name its section on the default
+   branch, the last commit with the specification, or its copy in the PR.
 3. That the task is read-only, and that it reports only to you.
 4. Before it reads the diff or the pull request's body: "From the slice's
    original text alone, what would you build, and what would you test?"
@@ -349,7 +324,8 @@ Impact: <the failure, conflict, or verification gap it would cause>
 
 ## Weighing findings
 
-For slice-diff reviews during a build, the coordinator weighs every finding as
+For slice-diff reviews during a build, the session that receives the review
+weighs every finding as
 [upshot-review](../skills/upshot-review/SKILL.md#acting-on-a-review) describes. A
 reviewer's report is evidence to check, not a verdict. A finding is **real**
 when all three hold:

@@ -962,7 +962,10 @@ restoration of receiver access.
    outside your consent. The brief may include material feasibility
    recommendations, supporting evidence and open choices within your review
    consent. Your harness sends the snapshot and brief to the selected
-   independent model for plan review, or a slice's plan and diff during a build.
+   independent model for plan review, or a slice's plan and verified draft
+   diff during a build. The slice's session requests the review. When its
+   host cannot, the coordinator requests it within the same approval.
+   A recheck shares the findings and revised diff within that scope.
    With the independent
    approach it sends your request, the constraints, and the documents to
    read. Planning asks once for a plan. A build asks once, when its pick

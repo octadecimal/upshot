@@ -183,8 +183,8 @@ At handoff, record the current head SHA, relevant passing run/check URLs, legiti
 inapplicable checks, and local verification. Required reviews or merge-queue checks
 that become available only during merge remain explicit merge gates; they are not
 falsely reported as already satisfied. If the PR is a draft and authorized work is
-ready, mark it ready unless the user requested it remain a draft. Reconfirm live
-state before merging under the applicable delivery authority.
+ready, mark it ready unless the user requested it remain a draft. For a
+slice, first apply the [ready gate](#the-ready-gate). Reconfirm live state before merging under the applicable delivery authority.
 
 ## Merging through a merge queue
 
@@ -401,7 +401,7 @@ else commits to the branch or pushes it. Edit-only workers under the owner
 still never stage, commit, or push.
 
 Owning the branch is not the same as merging it. When a build launched the
-slice, the build coordinator checks the diff, watches the pull request, and
+slice, the build coordinator checks the diff, verifies CI evidence and
 merges it, so that it can keep its merge order. The slice merges its own pull
 request only when no build launched it, or when the launch message hands it
 the merge in so many words. A launch message that says nothing about the merge
@@ -462,7 +462,7 @@ run the repository's full local checks: lint, type checks, unit tests, the
 build, and the slow tests that cover the change. CI stays the source of truth
 for the full slow suites.
 
-The push that marks the pull request ready carries all of this:
+The candidate pushed to the draft before the ready transition carries all of this:
 
 - **The summary.** The slice's own section, edited as
   [the plan format](plan-format.md#the-summary-a-slice-writes) describes:
@@ -479,9 +479,14 @@ The push that marks the pull request ready carries all of this:
 - **A rebase**, only when [one is needed](#rebase-only-when-needed).
 
 Update "Promote" in the description, run the repository's `plans check`
-command, push, and mark the pull request ready (`gh pr ready <number>`). Then
-observe the current head as described above. A later push that changes what
-shipped updates the summary in the same push.
+command, and push to the draft. For a build, apply the
+[draft review procedure](../skills/upshot-build/references/review-during-a-build.md)
+to this head before marking it ready. On a shared PR resolve the review
+disposition of every covered member first. If the candidate changes, verify
+the new head and resolve the review on that head before proceeding.
+Then mark the PR ready once (`gh pr ready <number>`) and observe current-head
+CI. A later push that changes what shipped updates the summary in that push.
+Follow the merge hold procedure when a late finding requires it.
 
 ### Rebase only when needed
 
