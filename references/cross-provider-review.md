@@ -36,6 +36,8 @@ to an incomplete list. Preview sends no brief and grants no launch authority.
   If a filtered or shortened list leaves the check unresolved and
   the host limits further lookup, report that reachability was unconfirmed.
   Do not raise it again in that run.
+- In a build, [name the picked slices with a risk that get no review](#during-a-build),
+  and tell the user once about a risk found later in such a run.
 - Do not install a tool, add credentials, change billing or model settings, or
   shell out to another product to make it reachable.
 - Do not run a model from your own provider in its place and call that
@@ -78,7 +80,11 @@ notes. A slice routes any question through the coordinator.
 2. Pipe one JSON object on standard input to `upshot review-answer check`.
    Use the live offer, including every proposed replacement provider. For
    example, a build might offer
-   `{"root":"/work/sample","project":"forge.example/team/sample/123","visibility":"public","kind":"build","providers":["north"],"material":["plan","instructions","pull-request","diff","findings"],"limits":"included only"}`.
+   `{"root":"/work/sample","project":"forge.example/team/sample/123","visibility":"public","kind":"build","providers":["north"],"material":["plan","instructions","pull-request","diff","findings"],"limits":"included only","coverage":"by-risk"}`.
+   A build offer always has `"coverage":"by-risk"`, meaning the reviews that
+   [each slice's level](../skills/upshot-build/references/review-during-a-build.md#how-much-review)
+   needs, and a plan offer has none. A build approval saved without it
+   answers `ask`. A saved refusal still applies.
    Use the absolute local root, `host/owner/repository/id`, `public`,
    `internal` or `private`, exact model provider IDs and all limits (including
    pins, cost, scope and replacement restrictions, or `none`). List material
@@ -125,7 +131,9 @@ providers, material and limits. Never replay the old offer. Check current
 instructions and compare the fresh scope with the user's actual reply for
 this run, or run `review-answer check` on the fresh offer and require the
 same remembered approval. On any mismatch, doubt or unreachable host, send
-nothing and ask again. A slice uses [coordinator fallback](../skills/upshot-build/references/review-during-a-build.md#coordinator-fallback)
+nothing and ask again. In a build a refusal here does not release the hold of
+a [slice with a risk](../skills/upshot-build/references/review-during-a-build.md#a-slice-with-a-risk).
+A slice uses [coordinator fallback](../skills/upshot-build/references/review-during-a-build.md#coordinator-fallback)
 instead of asking directly. Never include private notes, credentials or raw
 transcripts, even in an artifact or diff. Keep the consent record local and
 out of the reviewer's brief.

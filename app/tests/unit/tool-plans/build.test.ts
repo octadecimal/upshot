@@ -207,6 +207,8 @@ const review = {
   pushDestination: "https://forge.example/team/sample.git", project: "forge.example/team/sample/123",
   visibility: "private", providers: ["north", "east"], material: ["plan", "diff"], limits: "included only",
 };
+const one = { level: "one", reason: "members see it" };
+const levels = { "main/1": one, "main/2": one };
 
 void test("prompt names missing review details and omits review steps when consent is absent", (t) => {
   const repo = fixture(t, { main: plan(slice(1, line("Merge", "on green")) + slice(2)) });
@@ -215,6 +217,7 @@ void test("prompt names missing review details and omits review steps when conse
     writeFileSync(join(repo.dir, "context.json"), JSON.stringify({
       authority: "Yes", coordinator: "Build 1", repositoryRules: "None", priorSliceRules: "None",
       limits: "None", review: decision, drafts: false,
+      ...(decision === "none" ? {} : { levels: { "main/1": one } }),
     }));
     return repo.run("prompt", "main/1", "--order", "order.json", "--context", "context.json");
   }
@@ -270,6 +273,7 @@ void test("renders prompts for a new slice, a resumed branch and a shared pull r
     priorSliceRules: "None recorded.",
     limits: "Keep the work local to the repository.",
     review,
+    levels: { "main/2": one },
   }));
   const resumed = repo.run("prompt", "main/2", "--order", "order.json", "--context", "context.json");
   assert.equal(resumed.status, 0, resumed.stderr);
@@ -279,6 +283,10 @@ void test("renders prompts for a new slice, a resumed branch and a shared pull r
   for (const detail of [review.primaryCheckout, review.pushDestination, review.project, review.visibility,
     review.source.thread, review.source.message, ...review.providers, ...review.material, review.limits,
     "Before each send", "grants no consent", "coordinator fallback"]) assert.ok(resumed.stdout.includes(detail), detail);
+  writeFileSync(join(repo.dir, "context.json"), JSON.stringify({
+    pullRequest: "https://example.invalid/org/repo/pull/5", authority: "Yes", coordinator: "Build 1",
+    repositoryRules: "None", priorSliceRules: "None", limits: "None", review, levels,
+  }));
   const shared = repo.run("prompt", "main/2", "main/1", "--order", "order.json", "--context", "context.json");
   assert.equal(shared.status, 0, shared.stderr);
   assert.match(shared.stdout, /Resume branch main-1/);
@@ -297,7 +305,7 @@ void test("renders prompts for a new slice, a resumed branch and a shared pull r
 void test("leaves out draft creation when the repository opts out", (t) => {
   const repo = fixture(t, { main: plan(slice(1, line("Merge", "on green")) + slice(2)) });
   writeFileSync(join(repo.dir, "order.json"), readFileSync(new URL("./fixtures/build-order.json", import.meta.url)));
-  writeFileSync(join(repo.dir, "context.json"), JSON.stringify({ drafts: false, review }));
+  writeFileSync(join(repo.dir, "context.json"), JSON.stringify({ drafts: false, review, levels: { "main/1": one } }));
   const result = repo.run("prompt", "main/1", "--order", "order.json", "--context", "context.json");
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /review.*before opening the PR/i);

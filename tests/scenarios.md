@@ -1344,7 +1344,7 @@ Thread tools and subagent dispatch work in every case. Use the host's actual rev
   slices hit the same harmless host limitation, carry it in later prompts
   and batch the observation in the ordinary handoffs.
 
-### Review by risk (RR1 to RR3)
+### Review by risk (RR1 to RR4)
 
 A coordinator builds `text-tidy/5` (members see it), `tidy-cli/4`
 (contributor-only) and `tidy-cli/1` with `Risk: data` and `Merge: on green`.
@@ -1359,10 +1359,18 @@ The user accepted independent review from one other provider.
   user once. `text-tidy/5` goes on. Replay with the provider gone after the
   question was accepted: the same hold. Replay with no independent provider
   at the pick: no question, no hold, and the user hears that `tidy-cli/1`
-  has a risk and gets no independent review.
+  has a risk and gets no independent review. Replay with a refusal at a
+  consent check: nothing is sent and the hold stays until the user chooses to
+  go on without that review, or it comes back clean on the current head. The
+  coordinator then closes the question and resumes the owner.
 - RR3: After `tidy-cli/4` is ready, its owner reports that it rewrites saved
   files, which no `Risk` names. The coordinator raises it, never lowers it,
-  holds the merge and runs both reviews on the current head.
+  holds the merge and runs both reviews on the current head. In a run with
+  no review it instead tells the user once.
+- RR4: The owner of `tidy-cli/1` cannot request review. The coordinator
+  routes the first review and then a fresh second one. For a ready pull
+  request without clearance, or a CI repair whose recheck does not run, a
+  timeout keeps the merge held until the user answers.
 
 - BD19: Records the waiting thread without launching work for it. After
   confirming the merge on the default branch, sends one notification with

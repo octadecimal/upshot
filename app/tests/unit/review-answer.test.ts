@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -19,13 +20,14 @@ function fixture() {
     providers: ["north", "east"], material: ["plan", "diff", "instructions", "pull-request"], limits: "included only",
   };
   const plan = { ...build, kind: "plan", material: ["draft", "index", "brief", "approach"] };
+  const offered = { ...build, coverage: "by-risk" };
   const command = (action: string, data: unknown) => run(["review-answer", action], { home, folder: cliFolder, input: JSON.stringify(data) });
   async function answer(action: string, data: unknown) {
     const result = await command(action, data);
     assert.equal(result.code, 0, result.stderr);
     return result.stdout;
   }
-  return { home, root, folder, build, plan, command, answer };
+  return { home, root, folder, build: offered, plan, command, answer };
 }
 
 test("review choices persist separately for builds and plans, including refusal and withdrawal", async () => {
@@ -219,4 +221,48 @@ test("a linked answer folder or home inside a repository cannot put answers in a
   assert.notEqual((await run(["review-answer", "save"], { home, input })).code, 0);
   assert.deepEqual(readdirSync(home), []);
   assert.deepEqual(readdirSync(root).sort(), [".git", "docs", "nested"]);
+});
+
+/** Rewrites the one saved build answer as it was written before build offers named their coverage. */
+function forgetCoverage(folder: string) {
+  const name = readdirSync(folder).find(entry => entry.endsWith(".build.json"));
+  assert.ok(name);
+  const path = join(folder, name);
+  const choice: unknown = JSON.parse(readFileSync(path, "utf8"));
+  assert.ok(choice !== null && typeof choice === "object");
+  const old = Object.fromEntries(Object.entries(choice).filter(([key]) => key !== "checksum" && key !== "coverage"));
+  const checksum = createHash("sha256").update(JSON.stringify(old)).digest("hex");
+  writeFileSync(path, JSON.stringify({ ...old, checksum }) + "\n");
+}
+
+test("a build answer saved before offers named coverage cannot authorize the wider review", async () => {
+  const { build, folder, answer, command } = fixture();
+  await answer("save", { ...build, answer: "review" });
+  forgetCoverage(folder);
+  assert.equal(await answer("check", build), "ask");
+  await answer("save", { ...build, answer: "review" });
+  assert.equal(await answer("check", build), "review");
+
+  await answer("save", { ...build, answer: "skip" });
+  forgetCoverage(folder);
+  assert.equal(await answer("check", build), "skip");
+
+  await answer("save", { ...build, answer: "ask-each-time" });
+  assert.equal(await answer("check", build), "ask-each-time");
+
+  const uncovered = Object.fromEntries(Object.entries(build).filter(([key]) => key !== "coverage"));
+  await answer("forget", { root: build.root, kind: "build" });
+  await answer("save", { ...build, answer: "review" });
+  for (const offer of [uncovered, { ...build, coverage: "member-visible" }]) {
+    assert.equal(await answer("check", offer), "ask");
+    assert.notEqual((await command("save", { ...offer, answer: "review" })).code, 0);
+  }
+});
+
+test("a saved plan answer still applies, and a plan offer names no coverage", async () => {
+  const { plan, answer, command } = fixture();
+  await answer("save", { ...plan, answer: "review" });
+  assert.equal(await answer("check", { ...plan, material: ["draft"] }), "review");
+  assert.equal(await answer("check", { ...plan, coverage: "by-risk" }), "ask");
+  assert.notEqual((await command("save", { ...plan, coverage: "by-risk", answer: "review" })).code, 0);
 });

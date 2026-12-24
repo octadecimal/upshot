@@ -17,6 +17,10 @@ const review = z.strictObject({
   limits: reviewScope.shape.limits,
   capacity: z.string().trim().min(1).max(1024).regex(/^[^\p{Cc}]+$/u),
 }).partial();
+const reviewLevel = z.strictObject({
+  level: z.enum(["none", "one", "two"]),
+  reason: z.string().trim().min(1).max(1024).regex(/^[^\p{Cc}]+$/u),
+});
 export const promptContextSchema = z.strictObject({
   authority: text,
   coordinator: text,
@@ -27,6 +31,7 @@ export const promptContextSchema = z.strictObject({
   branchOnly: z.literal(true).optional(),
   drafts: z.boolean().optional(),
   review: z.union([z.literal("none"), review]).optional(),
+  levels: z.record(z.string(), reviewLevel).optional(),
 }).refine(({ pullRequest, branchOnly }) => pullRequest === undefined || branchOnly === undefined,
   "Choose a pull request or a branch-only resume.");
 
@@ -109,20 +114,31 @@ export function renderPrompt(
     : chosen.some(({ disposition }) => disposition === "running")
       ? `Resume branch ${branch}. ${supplied("existing pull request or confirmed branch-only resume", undefined)}`
       : `Use the isolated worktree. If needed, create branch ${branch} from the freshly fetched default branch.`;
-  const risky = chosen.flatMap(({ ref }) => {
+  const levels = new Map(Object.entries(context.levels ?? {}));
+  const other = [...levels.keys()].find((ref) => !selected.has(ref));
+  if (other !== undefined) throw new Error(`The context gives a review level for ${other}, which is not in this prompt.`);
+  for (const { ref } of chosen) {
     const risk = byRef.get(ref)?.slice.risk;
-    return risk === undefined ? [] : [{ ref, risk: risk.join(", ") }];
-  });
+    const given = levels.get(ref);
+    if (risk !== undefined && given !== undefined && given.level !== "two") {
+      throw new Error(`${ref} has a risk (${risk.join(", ")}), so its review level is two, not ${given.level}.`);
+    }
+  }
   const planLabel = planTitle(document.text) ?? document.name;
   const draft = context.pullRequest !== undefined ? "Continue the existing pull request."
     : context.drafts === false ? "Follow the draft opt-out procedure in references/ci-completion.md."
     : "If the repository uses drafts, open a draft at the first meaningful commit.";
   const decision = context.review;
   const steps: string[] = [];
+  const beforeLevels = gaps.length;
+  for (const { ref } of chosen) {
+    const given = levels.get(ref);
+    if (given !== undefined) steps.push(`${ref} review level — ${given.level}, because ${given.reason}`);
+    else if (decision !== "none") steps.push(supplied(`review level and reason for ${ref}`, undefined));
+  }
   if (decision === undefined) steps.push(supplied("review decision", undefined));
   else if (decision === "none") steps.push("No review. Send nothing to a reviewer.");
   else {
-    const before = gaps.length;
     const source = decision.source === "remembered" ? "remembered build answer"
       : decision.source === undefined ? supplied("consent source", undefined)
       : `thread ${supplied("source thread", decision.source.thread)}, message ${supplied("source message", decision.source.message)}`;
@@ -138,17 +154,16 @@ export function renderPrompt(
       ...(decision.capacity === undefined ? [] : [`Review capacity — ${decision.capacity}`]),
       'Follow "Before each send" in references/cross-provider-review.md. If you cannot confirm consent, send nothing and use coordinator fallback.',
     );
-    if (gaps.length === before) steps.push(
+    if (gaps.length === beforeLevels) steps.push(
       "Follow review-during-a-build.md in the upshot-build references. Arrange independent review of the locally verified draft head or, for an opt-out, review the finished candidate diff and full SHA before opening the PR.",
       "Set up late review delivery to the coordinator. If you cannot request review or ensure delivery, use coordinator fallback with the verified head and draft URL when available.",
       "Fix and recheck the reviewed head. Include review evidence in the handoff.",
       ...(context.drafts === false ? [] : ["After review clears the head, mark the draft ready once where drafts are used."]),
+      ...chosen.filter(({ ref }) => levels.get(ref)?.level === "two").map(({ ref }) =>
+        `${ref} needs both reviews in review-during-a-build.md, and it waits for the owner if a required one does not run.`),
     );
   }
-  if (decision !== undefined && decision !== "none") {
-    steps.push(...risky.map(({ ref, risk }) => `${ref} has a risk (${risk}). It needs both reviews in review-during-a-build.md, and it waits for the owner if a required one does not run.`));
-  }
-  const other = order.slices.filter(({ disposition, ref }) => disposition !== "excluded" && !selected.has(ref)).map(({ ref }) => ref);
+  const others = order.slices.filter(({ disposition, ref }) => disposition !== "excluded" && !selected.has(ref)).map(({ ref }) => ref);
   const orderLines = order.mergeOrder.filter(({ before, after }) => selected.has(after) && !selected.has(before))
     .map(({ before, after, reason }) => `- ${before} before ${after} (${reason}).`);
   const overlaps = order.overlaps.filter(({ first, second }) => selected.has(first) !== selected.has(second)).flatMap((pair) => {
@@ -170,7 +185,7 @@ export function renderPrompt(
     `Earlier dependencies' summaries and Rules: — ${supplied("prior slice rules", context.priorSliceRules)}`,
     `Known limits — ${supplied("known limits", context.limits)}`,
     "Shared plan sections, other slices, other repositories, deployment and release require separate authority.",
-    ...(other.length === 0 ? [] : [`Other work in this build — ${other.join(", ")}.`]),
+    ...(others.length === 0 ? [] : [`Other work in this build — ${others.join(", ")}.`]),
     "",
     "Merge order and paths",
     ...(orderLines.length === 0 ? ["- No incoming predecessors in this order."] : orderLines),

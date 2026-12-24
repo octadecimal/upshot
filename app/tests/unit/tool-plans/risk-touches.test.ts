@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -89,6 +89,29 @@ void test("warns about both sides of a rename and never fails for it", (t) => {
   assert.match(run(["plans", "touches", "atlas/3"], root).stdout, /Not checked: atlas\/3 has no Touches/);
 });
 
+void test("touches follows the user's line ending and ignore settings", (t) => {
+  const root = fixture(t, plan(slice(1, field("Touches", "src/**"))));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "upshot-home-")));
+  const before = { HOME: process.env["HOME"], XDG_CONFIG_HOME: process.env["XDG_CONFIG_HOME"] };
+  t.after(() => {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) Reflect.deleteProperty(process.env, name);
+      else process.env[name] = value;
+    }
+    rmSync(home, { recursive: true, force: true });
+  });
+  writeFileSync(join(home, "ignored"), "*.scratch\n");
+  writeFileSync(join(home, ".gitconfig"), `[core]\n\tautocrlf = true\n\texcludesFile = ${join(home, "ignored").replaceAll("\\", "/")}\n`);
+  process.env["HOME"] = home;
+  process.env["XDG_CONFIG_HOME"] = home;
+  // What a checkout with autocrlf leaves: LF blobs, CRLF files and index stat data that no longer matches.
+  writeFileSync(join(root, "lib", "old.ts"), "export const value = 1;\r\n");
+  utimesSync(join(root, "lib", "old.ts"), new Date(0), new Date(0));
+  writeFileSync(join(root, "notes.scratch"), "private");
+  const result = touches(root, "atlas/1");
+  assert.deepEqual([result.changed, result.outside], [0, []]);
+});
+
 void test("touches rejects what it cannot read", (t) => {
   const root = fixture(t, plan(slice(1, field("Touches", "lib/"))));
   for (const args of [[], ["atlas/9"], ["atlas"], ["atlas/1", "--base"], ["atlas/1", "--base", "missing"], ["atlas/1", "--all"]]) {
@@ -112,14 +135,55 @@ void test("build plan reads Touches from the plan, and the coordinator's record 
   assert.deepEqual(recorded.slices.map(({ touches: paths }) => paths), [["app/**"], ["docs/"], ["tests/"]]);
   assert.deepEqual(recorded.overlaps.map(({ status: s }) => s), ["none", "none", "none"]);
   writeFileSync(join(root, "order.json"), planned.stdout);
-  const prompted = (review: unknown) => {
-    writeFileSync(join(root, "context.json"), JSON.stringify({ review }));
-    return build("prompt", "atlas/1", "--order", "order.json", "--context", "context.json").stdout;
-  };
-  assert.match(prompted({ providers: ["north"] }), /atlas\/1 has a risk \(data\)\..*waits for the owner/);
-  assert.doesNotMatch(prompted("none"), /has a risk/);
   commit(root, { "docs/plans/atlas.md": body.replace("app/main.ts", "other/") });
   const stale = build("prompt", "atlas/1", "--order", "order.json");
   assert.equal(stale.status, 2);
   assert.match(stale.stderr, /stale/i);
+});
+
+void test("build prompt carries each slice's review level and drives the second review from it", (t) => {
+  const root = fixture(t, plan(slice(1, field("Risk", "data")), slice(2)));
+  git(root, "switch", "-q", "main");
+  const build = (...args: string[]) => spawnSync(process.execPath, [entry, "build", ...args], { cwd: root, encoding: "utf8" });
+  writeFileSync(join(root, "order.json"), build("plan", "atlas", "--json").stdout);
+  const prompted = (ref: string, review: unknown, levels?: unknown) => {
+    writeFileSync(join(root, "context.json"), JSON.stringify({ review, levels }));
+    return build("prompt", ref, "--order", "order.json", "--context", "context.json");
+  };
+  const review = {
+    source: "remembered", primaryCheckout: "/work/sample", pushDestination: "https://forge.example/team/sample.git",
+    project: "forge.example/team/sample/123", visibility: "private", providers: ["north"], material: ["plan", "diff"],
+    limits: "included only",
+  };
+  const both = /needs both reviews.*waits for the owner/;
+
+  const two = prompted("atlas/1", review, { "atlas/1": { level: "two", reason: "it moves stored data" } }).stdout;
+  assert.match(two, /atlas\/1 review level — two, because it moves stored data/);
+  assert.match(two, both);
+  const raised = prompted("atlas/2", review, { "atlas/2": { level: "two", reason: "the owner saw a race" } }).stdout;
+  assert.match(raised, both);
+  const one = prompted("atlas/2", review, { "atlas/2": { level: "one", reason: "members see it" } }).stdout;
+  assert.match(one, /atlas\/2 review level — one/);
+  assert.doesNotMatch(one, both);
+
+  const missing = prompted("atlas/1", review);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /Fill in review level and reason for atlas\/1/);
+  assert.doesNotMatch(missing.stdout, both);
+  const incomplete = prompted("atlas/1", { providers: ["north"] }, { "atlas/1": { level: "two", reason: "data" } });
+  assert.doesNotMatch(incomplete.stdout, both);
+  const skipped = prompted("atlas/1", "none");
+  assert.doesNotMatch(skipped.stdout, /review level|needs both/);
+
+  for (const level of ["one", "none"]) {
+    for (const decision of [review, "none"]) {
+      const lowered = prompted("atlas/1", decision, { "atlas/1": { level, reason: "small" } });
+      assert.equal(lowered.status, 2);
+      assert.match(lowered.stderr, /atlas\/1 has a risk \(data\), so its review level is two/);
+    }
+  }
+  for (const levels of [
+    { "atlas/1": { level: "two" } }, { "atlas/1": { level: "three", reason: "data" } },
+    { "atlas/2": { level: "one", reason: "members see it" } },
+  ]) assert.equal(prompted("atlas/1", review, levels).status, 2, JSON.stringify(levels));
 });

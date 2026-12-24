@@ -8,12 +8,35 @@ import type { PlanInfo } from "./plan-status.ts";
 
 const oid = z.string().trim().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 
+// Only these settings cross from the user's and system's Git config: none of them runs a program.
+const CHECKOUT_SETTINGS = [
+  ["core.autocrlf", "bool-or-str", /^(?:true|false|input)$/],
+  ["core.eol", undefined, /^(?:lf|crlf|native)$/],
+  ["core.excludesFile", "path", /^[^\p{Cc}]+$/u],
+] as const;
+
+/** `-c` options for the settings that say which files a checkout counts as changed. */
+function checkoutSettings(root: string) {
+  return CHECKOUT_SETTINGS.flatMap(([name, type, allowed]) => {
+    let value: string;
+    try {
+      value = runGitText(root, ["config", ...(type === undefined ? [] : [`--type=${type}`]), "--get", name]).replace(/\r?\n$/, "");
+    } catch (error) {
+      // Exit status 1 means the setting is not set.
+      if (error instanceof Error && "status" in error && error.status === 1) return [];
+      throw error;
+    }
+    return allowed.test(value) ? ["-c", `${name}=${value}`] : [];
+  });
+}
+
 /**
  * The files that differ from where this checkout left `base`, committed or not, with both paths of
  * a rename. `base` defaults to the local default branch.
  */
 function changedPaths(root: string, base: string | undefined) {
-  const read = (...args: string[]) => runGitText(root, ["--no-replace-objects", ...args], [], { repositoryOnly: true });
+  const config = checkoutSettings(root);
+  const read = (...args: string[]) => runGitText(root, ["--no-replace-objects", ...args], config, { repositoryOnly: true });
   if (read("rev-parse", "--show-prefix").trim() !== "") throw new Error("Run this from the repository root.");
   const tip = base === undefined
     ? resolveDeliveryDefaultBranch(root)?.tip

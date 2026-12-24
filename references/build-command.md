@@ -98,6 +98,15 @@ The optional context JSON supplies five nonempty text fields:
 PR, or set `branchOnly` to true when resuming a branch without a PR. Set
 `drafts` to false for a repository that opts out of drafts.
 
+Give each selected slice's
+[review level](../skills/upshot-build/references/review-during-a-build.md#how-much-review)
+and its reason in `levels`, keyed by reference:
+`{"levels":{"atlas/1":{"level":"two","reason":"moves stored data"}}}`. The
+level is `none`, `one` or `two`. A missing level is a gap unless `review` is
+`"none"`. A slice whose plan names a `Risk` takes only `two`; a lower level
+is invalid input. The coordinator can give `two` to a slice whose plan names
+no risk.
+
 Keep the context and prompt outside the repository. Set `review` to
 `"none"` for no review, or provide the [approved build scope](../skills/upshot-build/references/slice-prompt.md#parts-in-order)
 as in this example.

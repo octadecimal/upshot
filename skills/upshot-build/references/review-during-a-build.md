@@ -32,15 +32,22 @@ Both reviews are required, and so is the recheck of any fix.
   and the current head, without the first review's findings. It rechecks its
   own fixes.
 - A required review or recheck did not run when, after any eligible
-  replacement, none could start, it failed, or its 30 minutes passed. Record
+  replacement, none could start, it failed, or its 30 minutes passed, or when
+  the user refused at a
+  [consent check](../../../references/cross-provider-review.md#before-each-send),
+  so nothing was sent. Record
   "not run". **The slice then waits for the owner, whatever its merge
   policy:** keep the pull request a draft, or open none on a repository that
   opts out of drafts, and report it to the coordinator. The coordinator asks
   the user once, as one multi-choice question: go on without that review, try
-  it again, or keep holding. Only their answer or a late report on the
-  current head releases it, and a refusal at a
-  [consent check](../../../references/cross-provider-review.md#before-each-send)
-  is such an answer. Other slices proceed, and its dependents wait.
+  it again, or keep holding. A consent request may share that question when
+  "go on without that review" stays its own choice. A refusal to send is not
+  that choice. Only that answer, or the missing review coming back clean on
+  the current head, releases the hold. On a draft the coordinator then closes
+  the pending question and
+  [resumes the slice owner](#coordinator-fallback), or assigns one
+  replacement after confirming that the owner ended, to mark it ready. Other
+  slices proceed, and its dependents wait.
 - A risk found late raises the level at once. On a ready, open pull request,
   apply the [merge hold](../../../references/ci-completion.md#merging-a-slice)
   and run the missing review on the current head under the same rules. After
@@ -101,14 +108,19 @@ SHAs. Any other change needs clearance of the new diff.
 ## Coordinator fallback
 
 When consent cannot be verified, the coordinator asks the user for a new
-answer before dispatch. A refusal means no review. The coordinator repeats
+answer before dispatch. A refusal means nothing is sent: the review did not
+run, and a [slice with a risk](#a-slice-with-a-risk) still waits for the
+owner. The coordinator repeats
 the same fresh check before every send, including a recheck.
 
 If the slice cannot start independent review or ensure delivery of its
 result, it hands off the verified draft URL and full head SHA before readiness.
 A completion-only owner returns it as the run result. The coordinator
-verifies the draft and routes the approved review on that head once, using
-the same rubric and deadline. It sends the disposition, including any real
+verifies the draft and routes each review its
+[level](#how-much-review) still needs on that head, once each and in order:
+the first review with its rechecks, then for a slice with a risk the fresh
+second reviewer, using the same rubric and deadline. A required review that
+is unavailable [holds that draft](#a-slice-with-a-risk). It sends the disposition, including any real
 fixes, to the same owner. Resume it where supported, or assign one replacement
 to the same branch and PR after confirming that the previous owner has ended.
 Even a clean or unavailable review gets a disposition, so the owner knows
@@ -122,16 +134,18 @@ outcomes. For a review that did not run, include the reason and any task handle,
 including the verified start and deadline for a timeout.
 The coordinator reads the independent report and host evidence of its actual
 provider and revision. A self-report or clearance for a superseded SHA is
-insufficient. Route one independent review if clearance cannot be confirmed.
+insufficient. Where clearance cannot be confirmed, route each required review
+that is missing.
 Use the draft when available. For a draft opt-out, the coordinator reviews
 the verified commit and immutable diff before the PR opens. At handoff it
 compares that SHA with the live bookkeeping SHA itself and carries the
 disposition forward only for the changes listed in the
 [opt-out procedure](../../../references/ci-completion.md#draft-pull-request-at-the-first-commit).
 If a PR is already ready and lacks verifiable clearance, hold merge until
-review is resolved or the optional gate releases under the deadline procedure.
-A verified failure or timeout is a disposition under that procedure and
-does not trigger a new review.
+review is resolved or, for a slice without a risk, the optional gate releases
+under the deadline procedure. A verified failure or timeout is a disposition
+under that procedure and does not trigger a new review. It releases only a
+slice without a risk: a ready pull request with one stays held for the owner.
 
 The coordinator records verified outcomes and publishes them under the
 build's one run ID through
