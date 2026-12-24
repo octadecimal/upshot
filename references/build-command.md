@@ -102,7 +102,9 @@ Give each selected slice's
 [review level](../skills/upshot-build/references/review-during-a-build.md#how-much-review)
 and its reason in `levels`, keyed by reference:
 `{"levels":{"atlas/1":{"level":"two","reason":"moves stored data"}}}`. The
-level is `none`, `one` or `two`. A missing level is a gap unless `review` is
+level is `none`, `one` or `two`. A contributor-only slice that the user names
+for review is `one`. When every selected slice is `none`, the prompt says to
+send nothing and asks for no review scope. A missing level is a gap unless `review` is
 `"none"`. A slice whose plan names a `Risk` takes only `two`; a lower level
 is invalid input. The coordinator can give `two` to a slice whose plan names
 no risk.

@@ -9,8 +9,8 @@ the source and scope of consent in the
 
 | Level | Slice | Review |
 | --- | --- | --- |
-| None | Only contributors see it, and it has no risk | No review, unless the user names it |
-| One | [Members see it](../SKILL.md#1-choose-the-slices), and it has no risk | One review, with rechecks by the same reviewer |
+| None | Only contributors see it, and it has no risk | No review. A slice the user names for review is level One |
+| One | [Members see it](../SKILL.md#1-choose-the-slices), or the user names it, and it has no risk | One review, with rechecks by the same reviewer |
 | Two | It has a risk, whoever sees it | That review and its rechecks, then a fresh second reviewer. Its worker is at the [difficult tier](../../../references/model-routing.md#required-implementation-routing) |
 
 A slice has a risk when its

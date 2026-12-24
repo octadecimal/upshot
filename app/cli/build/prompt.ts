@@ -136,9 +136,14 @@ export function renderPrompt(
     if (given !== undefined) steps.push(`${ref} review level — ${given.level}, because ${given.reason}`);
     else if (decision !== "none") steps.push(supplied(`review level and reason for ${ref}`, undefined));
   }
-  if (decision === undefined) steps.push(supplied("review decision", undefined));
-  else if (decision === "none") steps.push("No review. Send nothing to a reviewer.");
+  const unreviewed = chosen.filter(({ ref }) => levels.get(ref)?.level === "none").map(({ ref }) => ref);
+  if (decision === "none" || unreviewed.length === chosen.length) steps.push("No review. Send nothing to a reviewer.");
+  else if (decision === undefined) steps.push(supplied("review decision", undefined));
   else {
+    if (unreviewed.length > 0) {
+      const covered = chosen.filter(({ ref }) => !unreviewed.includes(ref)).map(({ ref }) => ref);
+      steps.push(`The review steps cover ${covered.join(", ")}. ${unreviewed.join(", ")} ${unreviewed.length === 1 ? "is at level none and gets" : "are at level none and get"} no review of ${unreviewed.length === 1 ? "its" : "their"} own.`);
+    }
     const source = decision.source === "remembered" ? "remembered build answer"
       : decision.source === undefined ? supplied("consent source", undefined)
       : `thread ${supplied("source thread", decision.source.thread)}, message ${supplied("source message", decision.source.message)}`;

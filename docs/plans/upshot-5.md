@@ -420,24 +420,20 @@ both finish with no hub session. Scenarios cover a failed launch and a crashed l
 
 ### Slice 10: Retire stalled work
 
-- **Status:** in progress
+- **Status:** merged in #414
 - **Depends on:** Slice 5 and Slice 12
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Added `plans stale`, which lists long-unchanged proposed slices and merged slices with no
+summary, and two `plans check` warnings for crowded areas and unclosed plans. Marked the
+older slices in [the table above](#slices-still-open-in-other-plans) superseded, apart
+from those it leaves, and completed `t3-worktree-coverage` and `upshot-release`.
 
-**Outcome** Slices that nobody will build are found instead of forgotten.
+Rules:
 
-- `plans stale` lists `proposed` slices in plans unchanged for 14 days, by the dates of
-  Slice 12, and merged slices whose summary was never written.
-- `plans check` warns, and still passes, about an area of Slice 5 where more than two plans
-  have open slices, and about a finished plan that is not `complete`.
-- Under the rule that Slice 5 adds, this slice alone changes the older plans: it marks the
-  slices in [the table above](#slices-still-open-in-other-plans) superseded, and completes
-  `t3-worktree-coverage` and `upshot-release`, which are finished.
-
-**Verify** Tests cover each side of 14 days, unknown history, which lists nothing, and the
-exit code.
+- Warnings never change an exit code, and an index without declared areas gets none.
+- Unknown or unconfirmed history lists nothing and names the plan as not checked.
+- A superseded plan is neither listed as stale nor warned about.
 
 ### Slice 11: The hub role
 
@@ -669,49 +665,41 @@ Rules:
 
 ### Slice 22: `Risk`, `Touches` and slice size
 
-- **Status:** in progress
+- **Status:** merged in #414
 - **Depends on:** Slice 16
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Slices can name `Risk` and `Touches`. `plans touches` warns about changed files outside
+`Touches`, and `build plan` uses `Touches` where the coordinator's record names no paths.
+The [plan format](../../references/plan-format.md#risk-and-touches) defines both.
 
-**Outcome** A plan can say which slices are risky and which files each will change.
+Rules:
 
-- `Risk` names security, data, migration, concurrency or shared protocol. `Touches` lists
-  path patterns as Slice 16 defines them, and a command warns, but never fails, when a slice
-  changes other files.
-- In a project that already declares either name, its declaration wins. The built-in field
-  is then reported as absent, and no command acts on the project's value. An absent `Risk`
-  means unknown, so the coordinator judges it. Older pinned commands reject a new field, so
-  the pin moves first.
-- Guidance: about 800 changed lines and one boundary per slice. 3 of 14 slices under 400
-  lines had a failed run, against 21 of 40 from 1,000 to 2,500. Each slice also has a fixed
-  cost, which this release lowers.
-
-**Verify** Tests cover both fields, a project that declared `Risk` with other values, an
-unknown risk and a renamed file.
+- A project's own `Risk` or `Touches` replaces the built-in field, and no command acts on it.
+- An absent field means unknown, never "no risk" or "no overlap".
+- `plans touches` never fails for what it finds. From the user's and system's Git config it
+  reads only `core.autocrlf`, `core.eol` and `core.excludesFile`.
 
 ### Slice 23: Review by risk
 
-- **Status:** in progress
+- **Status:** merged in #414
 - **Depends on:** Slice 18 and Slice 22
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+A build that accepted independent review now
+[reviews each slice by its level](../../skills/upshot-build/references/review-during-a-build.md#how-much-review):
+none, one, or two for a slice with a risk. The launch prompt carries each level and reason.
 
-**Outcome** The strongest review goes where a mistake would cost most. In a run whose owner
-accepted independent review, Slice 18's review follows Slice 22's `Risk`:
+Rules:
 
-- none for a slice that only contributors see and that has no `Risk`;
-- one for a routine slice that members see, with rechecks by the same reviewer;
-- for a slice with a `Risk`, also a fresh second reviewer after the fixes, and the difficult
-  worker tier. Both reviews are required: if one did not run, the slice waits for the
-  owner's decision, whatever its merge policy.
-
-A coordinator that sees an unnamed risk can raise the level, never lower it.
-
-**Verify** Scenarios cover each level, a risk found late, a required review that timed out,
-and no second provider.
+- A required review or recheck that did not run holds the slice for the owner, whatever its
+  merge policy.
+- A refusal to send never releases a hold. Only the choice to go on without that review, or
+  the missing review coming back clean on the current head, does.
+- A build answer records the coverage it was given for. An older build approval asks again;
+  a saved refusal still applies.
+- A level can be raised, never lowered. A prompt whose slices are all at level none sends
+  nothing.
 
 ### Slice 24: Stored routing rules and deadlines
 

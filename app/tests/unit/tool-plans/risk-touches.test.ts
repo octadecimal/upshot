@@ -142,13 +142,13 @@ void test("build plan reads Touches from the plan, and the coordinator's record 
 });
 
 void test("build prompt carries each slice's review level and drives the second review from it", (t) => {
-  const root = fixture(t, plan(slice(1, field("Risk", "data")), slice(2)));
+  const root = fixture(t, plan(slice(1, field("Risk", "data")), slice(2), slice(3)));
   git(root, "switch", "-q", "main");
   const build = (...args: string[]) => spawnSync(process.execPath, [entry, "build", ...args], { cwd: root, encoding: "utf8" });
   writeFileSync(join(root, "order.json"), build("plan", "atlas", "--json").stdout);
-  const prompted = (ref: string, review: unknown, levels?: unknown) => {
+  const prompted = (refs: string, review: unknown, levels?: unknown) => {
     writeFileSync(join(root, "context.json"), JSON.stringify({ review, levels }));
-    return build("prompt", ref, "--order", "order.json", "--context", "context.json");
+    return build("prompt", ...refs.split(" "), "--order", "order.json", "--context", "context.json");
   };
   const review = {
     source: "remembered", primaryCheckout: "/work/sample", pushDestination: "https://forge.example/team/sample.git",
@@ -174,6 +174,19 @@ void test("build prompt carries each slice's review level and drives the second 
   assert.doesNotMatch(incomplete.stdout, both);
   const skipped = prompted("atlas/1", "none");
   assert.doesNotMatch(skipped.stdout, /review level|needs both/);
+
+  const unreviewed = { level: "none", reason: "only contributors see it" };
+  const dispatch = /review-during|independent review|Before each send|Recheck|review evidence|review delivery|Providers|Fill in review/i;
+  for (const decision of [review, { providers: ["north"] }, undefined]) {
+    const output = prompted("atlas/2 atlas/3", decision, { "atlas/2": unreviewed, "atlas/3": unreviewed }).stdout;
+    assert.match(output, /No review\. Send nothing to a reviewer\./);
+    assert.doesNotMatch(output, dispatch);
+  }
+  const mixed = prompted("atlas/1 atlas/2", review, { "atlas/1": { level: "two", reason: "data" }, "atlas/2": unreviewed }).stdout;
+  assert.match(mixed, /review steps cover atlas\/1\. atlas\/2 is at level none and gets no review of its own\./);
+  assert.match(mixed, both);
+  assert.match(mixed, /Before each send/);
+  assert.doesNotMatch(two, /review steps cover/);
 
   for (const level of ["one", "none"]) {
     for (const decision of [review, "none"]) {
