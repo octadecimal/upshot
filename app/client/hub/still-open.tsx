@@ -1,0 +1,41 @@
+import { Link } from "react-router";
+
+import { linkTo } from "../frame/index.ts";
+import type { HubType } from "./activity-model.ts";
+import { hiddenWords } from "./still-open-model.ts";
+
+interface StillOpenProps {
+  projectId: string;
+  selectedPlan: string | null;
+  /** The type filter, which the choice keeps for when it is turned off again. */
+  type: HubType | null;
+  isOn: boolean;
+  openCount: number;
+  hiddenPlans: number;
+  hiddenActivity: number;
+}
+
+/** The Hub's "Still open" choice, held in the address, and what it hides while it is on. */
+export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hiddenPlans, hiddenActivity }: StillOpenProps) {
+  const address = (still: "open" | null) => linkTo("/hub", { project: projectId, plan: selectedPlan, type, still });
+  return (
+    <div className="flex flex-col gap-3">
+      <nav aria-label="Narrow the Hub" className="flex flex-wrap text-compact">
+        <Link
+          aria-current={isOn ? "true" : undefined}
+          className="inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink"
+          to={address(isOn ? null : "open")}
+        >
+          <b className="font-medium text-ink tabular-nums">{openCount}</b>{" "}
+          {openCount === 1 ? "plan still open" : "plans still open"}
+        </Link>
+      </nav>
+      {isOn ? (
+        <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub">
+          <span>{hiddenWords(hiddenPlans, hiddenActivity)}</span>
+          <Link className="underline decoration-edge-strong underline-offset-4 hover:text-ink" to={linkTo("/hub", { project: projectId, plan: selectedPlan })}>Show everything</Link>
+        </p>
+      ) : null}
+    </div>
+  );
+}

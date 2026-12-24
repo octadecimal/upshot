@@ -13,25 +13,26 @@ const OPENED_HERE = { openedHubPlan: true };
 
 /**
  * The link that opens or closes a plan in place. The address holds the open plan, so Back closes it.
- * Moving from one open plan to another replaces the entry, so that one Back press closes either.
+ * Moving from one open plan to another replaces the entry, so that one Back press closes either. An address can
+ * name a plan that the timeline does not show, which does not count as open: `anotherIsOpen` says which it is.
  */
-export function usePlanToggle(projectId: string, plan: string, isOpen: boolean) {
+export function usePlanToggle(projectId: string, plan: string, isOpen: boolean, anotherIsOpen: boolean) {
   const location = useLocation();
   const { key } = location;
   const state: unknown = location.state;
-  const { plan: openPlan, type } = useParameters();
+  const { type, still } = useParameters();
   const navigate = useNavigate();
   const closing = useRef(false);
   useEffect(() => { closing.current = false; }, [key]);
   const shared = { preventScrollReset: true, "aria-expanded": isOpen };
   if (!isOpen) {
-    const another = openPlan !== null;
-    return { ...shared, to: linkTo("/hub", { project: projectId, plan, type }), replace: another, state: another ? state : OPENED_HERE };
+    const to = linkTo("/hub", { project: projectId, plan, type, still });
+    return { ...shared, to, replace: anotherIsOpen, state: anotherIsOpen ? state : OPENED_HERE };
   }
   const openedHere = typeof state === "object" && state !== null && "openedHubPlan" in state;
   return {
     ...shared,
-    to: linkTo("/hub", { project: projectId, type }),
+    to: linkTo("/hub", { project: projectId, type, still }),
     replace: true,
     state: null,
     onClick: (event: MouseEvent) => {

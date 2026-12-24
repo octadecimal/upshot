@@ -38,7 +38,7 @@ test.describe("Hub fixture cases in default combined demo", () => {
 
     // Header shows branch and commit as last fetched, excluding replaced plan open slices from the total.
     await expect(page.getByRole("heading", { level: 2, name: "Harbor" })).toBeVisible();
-    await expect(page.getByText(/7 plans · at least 11 still open · main @ [0-9a-f]{7} · as last fetched/)).toBeVisible();
+    await expect(page.getByText(/7 plans · at least 11 slices still open · main @ [0-9a-f]{7} · as last fetched/)).toBeVisible();
 
     // All seven fixture cases render honestly, with visible Plan type label.
     await expect(page.getByText("2 left open in a replaced plan")).toBeVisible();

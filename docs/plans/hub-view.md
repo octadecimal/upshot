@@ -377,28 +377,17 @@ cue.
 
 ### Slice 9: Show only what is still open
 
-- **Status:** in progress
+- **Status:** merged in #400
 - **Depends on:** Slice 2
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
+Added a **Still open** choice to the Hub (`app/client/hub/still-open.tsx`, `still-open-model.ts`), held in the address as `still=open` and off at first, with a line that says what it hides. The existing `show` parameter, the plan pickers, Graph, List and Board are unchanged.
 
-**Outcome** A person narrows the Hub to the plans that still have work open.
+Rules:
 
-It needs the rows and counts of Slice 2. The slice covers:
-
-- A **Still open** choice in the Hub, off at first and held in the address, by the
-  [Hub's own definition](#what-still-open-means). It keeps the order and the undated group.
-- A plan with only merged, `not kept` or `superseded` slices is left out, as is a replaced plan
-  with slices left open. A line says how many plans are hidden, so nothing disappears unseen. A
-  plan whose slices could not all be read stays, because its count is not certain.
-- Activity from Slice 4 has no such count and is hidden while the choice is on. Whichever of
-  the two slices merges second tests them together.
-- The plan pickers, Graph, List and Board do not change, on the PC or the receiver.
-
-**Verify** Tests cover each slice state, a plan with only dropped slices, one without slices, a
-replaced plan with slices left open, an unreadable slice, and nothing left to show. The existing
-picker and Graph tests pass unchanged.
+- **Still open** keeps a plan with a `proposed`, `authorized` or `in progress` slice, or with a slice that could not be read, in the timeline's order with its undated group. A replaced (`superseded`) plan is always hidden, as are plans with no slices.
+- While the choice is on, recent activity, its limits and the type filter are hidden whatever `type` names. The address keeps `type` for when the choice is turned off, and **Show everything** clears both.
+- Opening or closing a plan's waves keeps the choice. The header totals and dependency reach still count every plan.
 
 ### Slice 10: Keyboard shortcuts
 

@@ -14,10 +14,12 @@ import { computeHubDependencyReach, type PlanDependencyReach } from "./dependenc
 import { countHubPlanSlices, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, unavailableHubMessage } from "./model.ts";
 import { PlanReach } from "./plan-reach.tsx";
 import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
+import { stillOpenPlans } from "./still-open-model.ts";
+import { StillOpenChoice } from "./still-open.tsx";
 
 /** Read-only Hub timeline for a single registered project on the PC. */
 export function HubScreen() {
-  const { project: projectId, plan: selectedPlan, type } = useParameters();
+  const { project: projectId, plan: selectedPlan, type, still } = useParameters();
   const isPhone = useIsPhone();
   const overview = useOverview();
   const projectSection = useProject(projectId);
@@ -120,6 +122,7 @@ export function HubScreen() {
         now={now}
         selectedPlan={selectedPlan}
         stale={hubSection.stale}
+        stillOpen={still === "open"}
         timeZone={timeZone}
         type={type}
         worktreeVersions={worktreeVersions}
@@ -135,20 +138,27 @@ interface HubTimelineProps {
   now: number;
   timeZone: string | undefined;
   selectedPlan: string | null;
+  stillOpen: boolean;
   type: HubType | null;
   worktreeVersions: readonly PlanVersion[];
 }
 
-function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, type, worktreeVersions }: HubTimelineProps) {
+function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, type, worktreeVersions }: HubTimelineProps) {
   const trouble = isConnectionTrouble(connection);
   const activity = hub.activity?.items ?? [];
-  const { days, undated } = hubTimeline(hub.plans, activity, type, timeZone, now);
   const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
+  const openPlans = stillOpenPlans(hub.plans, countsByPlan);
+  // Activity has no slices to count, so "Still open" shows plans alone, whatever type the address names.
+  const narrowed = stillOpen && hub.plans.length > 0;
+  const { days, undated } = hubTimeline(
+    narrowed ? openPlans : hub.plans, narrowed ? [] : activity, narrowed ? null : type, timeZone, now);
+  const openShown = [...days.flatMap((day) => day.items), ...undated]
+    .some((entry) => entry.kind === "plan" && entry.plan.name === selectedPlan);
   const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
   const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
   const planCount = hub.plans.length;
   const openSummary = projectOpen.open > 0 || projectOpen.atLeast
-    ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} still open`
+    ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} ${projectOpen.open === 1 ? "slice" : "slices"} still open`
     : planCount > 0 ? "none still open" : null;
   const rowOf = (entry: HubEntry) => entry.kind === "activity" ? <HubActivityRow key={entry.key} item={entry.item} /> : (
     <PlanRow
@@ -158,6 +168,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, type
       plan={entry.plan}
       reach={reachByPlan.get(entry.plan.name)}
       selected={selectedPlan === entry.plan.name}
+      anotherIsOpen={openShown && selectedPlan !== entry.plan.name}
       worktrees={worktreeVersions.filter((version) => version.plan === entry.plan.name)}
     />
   );
@@ -187,12 +198,27 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, type
         </Notice>
       )}
 
-      {activity.length === 0 && type === null ? null : (
+      {hub.plans.length === 0 ? null : (
+        <StillOpenChoice
+          hiddenActivity={activity.length}
+          hiddenPlans={planCount - openPlans.length}
+          isOn={narrowed}
+          openCount={openPlans.length}
+          projectId={hub.id}
+          selectedPlan={selectedPlan}
+          type={type}
+        />
+      )}
+      {narrowed || (activity.length === 0 && type === null) ? null : (
         <HubTypeFilter activityCount={activity.length} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} type={type} />
       )}
-      {hub.activity === undefined || type === "plan" ? null : <HubActivityLimits activity={hub.activity} />}
+      {narrowed || hub.activity === undefined || type === "plan" ? null : <HubActivityLimits activity={hub.activity} />}
 
-      {planCount === 0 && (type === "plan" || (type === null && activity.length === 0)) ? (
+      {narrowed && openPlans.length === 0 ? (
+        <EmptyState icon="check" title="Nothing still open">
+          No plan on <span className="font-mono">{hub.branch}</span> has a slice left to build.
+        </EmptyState>
+      ) : planCount === 0 && (type === "plan" || (type === null && activity.length === 0)) ? (
         <EmptyState icon="document" title="This project has no plans">
           No plans were found on <span className="font-mono">{hub.branch}</span> as last fetched.
         </EmptyState>
@@ -235,12 +261,13 @@ interface PlanRowProps {
   counts: HubSliceCounts;
   reach?: PlanDependencyReach | undefined;
   selected: boolean;
+  anotherIsOpen: boolean;
   worktrees: readonly PlanVersion[];
 }
 
-function PlanRow({ hub, plan, counts, reach, selected, worktrees }: PlanRowProps) {
+function PlanRow({ hub, plan, counts, reach, selected, anotherIsOpen, worktrees }: PlanRowProps) {
   const projectId = hub.id;
-  const toggle = usePlanToggle(projectId, plan.name, selected);
+  const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
   const rowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
