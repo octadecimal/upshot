@@ -89,12 +89,14 @@ export function planBuild(plans: readonly PlanInfo[], selectors: readonly string
   }
   const slices: Row[] = allRows.flatMap(({ plan, slice, dependsOn, evidence, historyBlocker }) => {
     if (!considered.has(slice.ref)) return [];
-    const touches = record.touches[slice.ref];
+    // The coordinator's record wins over the plan where it names paths.
+    const recorded = record.touches[slice.ref];
+    const touches = recorded?.length ? recorded : slice.touches;
     const row: Row = {
       ref: slice.ref, id: slice.id, heading: slice.heading, anchor: slice.anchor, path: `docs/plans/${plan}`,
       state: evidence.state, merge: slice.merge ?? "after testing",
       disposition: own.has(slice.ref) ? "running" : "scheduled",
-      reasons: [], touches: touches?.length ? [...new Set(touches)] : null,
+      reasons: [], touches: touches?.length ? [...new Set(touches)] : null, planTouches: slice.touches ?? null,
       dependsOn: dependsOn.map(({ text, target, resolved }) => ({ text, target: target ?? null, resolved })),
     };
     row.reasons = reasonsFor(row, picked, own, slice.gates);

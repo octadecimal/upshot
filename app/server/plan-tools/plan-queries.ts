@@ -1,6 +1,8 @@
 // Read-only queries over docs/plans: every slice's status, and which authorized slices are ready to start.
+import { parseArgs } from "node:util";
 import { checkPlanDocs, namedRef, namedSlice, parsePlans, slicesWithoutSummary, type PlanDocument, type PlanInfo, type PlanOptions, type PlanSlice } from "./plan-status.ts";
 import type { DefaultPlanHistory, SliceDelivery } from "./plan-history.ts";
+import { checkTouches, touchesText } from "./plan-touches.ts";
 
 export interface ResolvedDependency { text: string; resolved: boolean; target?: string | null }
 interface SliceEvidence {
@@ -31,6 +33,7 @@ export const USAGE = [
   "  upshot plans status [plan | plan/id] [--json]",
   "  upshot plans ready [--all] [--json]",
   "  upshot plans stale [--json]",
+  "  upshot plans touches <plan/id>... [--base <ref>] [--json]",
 ].join("\n");
 
 function dependencyTarget(item: string, plan: PlanInfo, plans: readonly PlanInfo[]) {
@@ -183,6 +186,7 @@ function textLine(row: QueryRow) {
     ...(row.evidence.unconfirmedReason === undefined ? [] : [row.evidence.unconfirmedReason]),
     ...(slice.merge === null ? [] : [`merge: ${slice.merge}`]),
     ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
+    ...(slice.risk === undefined ? [] : [`risk: ${slice.risk.join(", ")}`]),
     ...(waits.length === 0 ? [] : [`waits on: ${waits.join(", ")}`]),
   ].join("  ");
 }
@@ -204,12 +208,37 @@ function jsonRow(row: QueryRow, withReadiness: boolean, withHistory: boolean) {
     gates: slice.gates,
     fields: slice.fields,
     merge: slice.merge,
+    ...(slice.risk === undefined ? {} : { risk: slice.risk }),
+    ...(slice.touches === undefined ? {} : { touches: slice.touches }),
     ...(withHistory ? row.evidence : {}),
     ...(withReadiness ? { ready: row.ready, reasons: row.reasons } : {}),
   };
 }
 
 export const usage = (message: string) => ({ code: 2, stdout: "", stderr: `${message}\n${USAGE}` });
+
+function touchesQuery(args: readonly string[], plans: readonly PlanInfo[], root: string) {
+  const { values, positionals } = parseArgs({
+    args: [...args], allowPositionals: true, options: { json: { type: "boolean" }, base: { type: "string" } },
+  });
+  if (positionals.length === 0) return usage("Name at least one slice.");
+  const report = checkTouches(root, plans, positionals, values.base);
+  return { code: 0, stdout: values.json ? JSON.stringify(report, null, 2) : touchesText(report), stderr: "" };
+}
+
+/** Runs `touches` over plans that pass the check. What it cannot read is exit code 2, never a clean answer. */
+export function runTouches(
+  args: readonly string[], indexText: string, plans: readonly PlanDocument[], options: PlanOptions, root: string,
+) {
+  if (checkPlanDocs(indexText, plans, options).problems.length > 0) return unchecked();
+  try {
+    return touchesQuery(args, parsePlans(plans, options), root);
+  } catch (error) {
+    return usage(error instanceof Error ? error.message : String(error));
+  }
+}
+
+const unchecked = () => ({ code: 1, stdout: "", stderr: "The plans do not pass the status check. Run upshot plans check first." });
 
 /** Runs a `status`, `ready` or `stale` query over the plan files and returns what to print. `options` are the extra slice fields. */
 export function runQuery(
@@ -226,7 +255,7 @@ export function runQuery(
   if (extra.length > 0 || (command !== "status" && plan !== undefined)) return usage("Too many arguments.");
 
   if (checkPlanDocs(indexText, plans, options).problems.length > 0) {
-    return { code: 1, stdout: "", stderr: "The plans do not pass the status check. Run upshot plans check first." };
+    return unchecked();
   }
   const infos = parsePlans(plans, options);
   const history = readHistory?.();

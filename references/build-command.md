@@ -22,7 +22,9 @@ the order. A gate, unresolved
 dependency, cycle, or excluded prerequisite leaves its dependent slices out
 of the order.
 
-The optional coordinator record is a JSON object. Both fields default to empty.
+A slice's [`Touches`](plan-format.md#risk-and-touches) gives its paths. The
+optional coordinator record is a JSON object. Both fields default to empty,
+and paths it names for a slice replace the plan's.
 
 ```json
 {
@@ -65,7 +67,7 @@ Consumers validate this object with `buildOrderSchema` in
 | Field | Value |
 | --- | --- |
 | `version` | Integer 1 |
-| `slices` | Rows in plan file order with `id`, `ref`, `heading`, `anchor`, `path`, effective `state` and `merge`, `disposition`, `reasons`, `dependsOn`, and `touches`. Each dependency gives its original `text`, a nullable `target` reference, and `resolved` when the target is confirmed merged. |
+| `slices` | Rows in plan file order with `id`, `ref`, `heading`, `anchor`, `path`, effective `state` and `merge`, `disposition`, `reasons`, `dependsOn`, and `touches`. Each dependency gives its original `text`, a nullable `target` reference, and `resolved` when the target is confirmed merged. `planTouches` is the plan's own `Touches`, or `null`. |
 | `dependencyWaves` | Arrays of slice references grouped by dependency round |
 | `waves` | Arrays of slice references grouped after adding known shared-path predecessors |
 | `overlaps` | A row per scheduled or running pair with `first` and `second` references and `status` of `shared`, `none` or `unknown`. Shared pairs give `paths` as pairs of intersecting input patterns in the same order. |
@@ -83,8 +85,8 @@ upshot build prompt <plan/id>... --order FILE [--context FILE] [--json]
 ```
 
 Use the saved order JSON and the same plan checkout. Regenerate the order
-if the selected slices' states, dependencies, gates, or merge policies
-change. A revert, unconfirmed merge, or unconfirmed checkout affecting a
+if the selected slices' states, dependencies, gates, merge policies, or
+`Touches` change. A revert, unconfirmed merge, or unconfirmed checkout affecting a
 scheduled slice or its pending prerequisites also makes the order stale.
 The command names the blocker and exits without drafting a prompt. For one shared PR give
 each member's reference. The command uses the first member in plan order for

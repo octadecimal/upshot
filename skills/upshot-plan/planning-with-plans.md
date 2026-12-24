@@ -273,6 +273,11 @@ node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runI
 - **Slices.** Each is one pull request's work, with an outcome, a "Changes
   for members" paragraph when members will notice it, what it depends on, and
   how to verify it.
+- **Size, risk and paths.** Aim for about 800 changed lines and one boundary
+  per slice. Each slice also has a fixed cost, so do not split below what can
+  be verified alone. Where the repository's pinned command reads them, name a
+  slice's [`Risk` and `Touches`](../../references/plan-format.md#risk-and-touches).
+  Leave either out when you do not know it.
 - **Replacements.** When a plan replaces something members use, start with a
   slice that records current behavior, such as screen journeys and captures or
   command output. List the behaviors and owner decisions known when drafting.

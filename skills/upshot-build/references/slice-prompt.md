@@ -89,6 +89,8 @@ installation.
    relay its late result. Name how the host resumes the owner for a
    disposition or CI failure.
    Include known limits so later slices can avoid repeating the same failure.
+   For slices with `Touches`, ask the owner to run `plans touches` with their
+   references before this handoff and to report each warning.
 10. **Who talks to the user.** The coordinator brings the work to the user in
     `Build: <plan>`. A worktree subagent never asks the user directly; an
     escalated slice thread answers the user when they write to it, and asks

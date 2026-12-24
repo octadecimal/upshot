@@ -107,7 +107,7 @@ void describe("plan format", () => {
     it("has a template with only the built-in slice fields", () => {
       const [plan] = blocks("## Template");
       const names = Array.from(present(plan).matchAll(/^- \*\*([^*:]+):\*\*/gm), (match) => match[1]);
-      assert.deepEqual(names, ["Status", "Merge", "Depends on", "Gates"]);
+      assert.deepEqual(names, ["Status", "Merge", "Depends on", "Gates", "Risk", "Touches"]);
     });
 
     it("has a Slice fields example whose declared field passes check", () => {
@@ -254,7 +254,7 @@ void describe("plans cli", () => {
     it("passes on this repository's plans", () => {
       const result = upshot(root, "plans", "check");
       assert.equal(result.code, 0, result.stderr);
-      assert.match(result.stdout, /^Plan check passed: \d+ plans?, \d+ slices?\.\n$/);
+      assert.match(result.stdout, /^Plan check passed: \d+ plans?, \d+ slices?\.\n(?:warning: .*\n)*$/);
     });
 
     it("exits 0 and counts plans and slices", () => {

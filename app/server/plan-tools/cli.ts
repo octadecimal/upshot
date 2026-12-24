@@ -1,13 +1,13 @@
 // The `upshot plans` command: reads docs/plans.md and docs/plans/*.md under a repository root and
-// runs `check`, `status`, `ready`, or `stale`. Exit codes: 0 success, 1 the plans have problems, 2 usage or
+// runs `check`, `status`, `ready`, `stale`, or `touches`. Exit codes: 0 success, 1 the plans have problems, 2 usage or
 // an unreadable plans folder. Extra slice fields come from the "Slice fields" section of docs/plans.md.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkPlanDocs, sliceFields, type PlanOptions } from "./plan-status.ts";
-import { runQuery, usage } from "./plan-queries.ts";
+import { runQuery, runTouches, usage } from "./plan-queries.ts";
 import { readDefaultPlanHistory } from "./plan-history.ts";
 
-const COMMANDS = ["check", "status", "ready", "stale"];
+const COMMANDS = ["check", "status", "ready", "stale", "touches"];
 
 export function loadPlans(root: string) {
   const dir = join(root, "docs", "plans");
@@ -36,6 +36,7 @@ export function run(args: readonly string[], root = process.cwd(), options?: Pla
   const loaded = loadPlans(root);
   if (loaded.error !== undefined) return { code: 2, stdout: "", stderr: loaded.error };
   const checker = options ?? { fields: sliceFields(loaded.indexText).fields };
+  if (command === "touches") return runTouches(rest, loaded.indexText, loaded.plans, checker, root);
   if (command !== "check") return runQuery([command, ...rest], loaded.indexText, loaded.plans, checker, () => readDefaultPlanHistory(root));
 
   const result = checkPlanDocs(loaded.indexText, loaded.plans, checker);

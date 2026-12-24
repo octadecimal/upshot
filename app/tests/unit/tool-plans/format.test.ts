@@ -253,7 +253,7 @@ void describe("plan status", () => {
       const found = problems(section("Slice 1: One", "Status: proposed", "Parity: M12, H5"));
       assert.equal(found.length, 1);
       assert.ok(present(found[0]).includes("Parity is not a field"));
-      assert.ok(present(found[0]).includes("fields are Status, Merge, Depends on, and Gates"));
+      assert.ok(present(found[0]).includes("fields are Status, Merge, Depends on, Gates, Risk, and Touches"));
       assert.ok(present(found[0]).includes(FORMAT));
       assert.ok(!present(found[0]).includes("Parity:**"));
     });
@@ -281,7 +281,7 @@ void describe("plan status", () => {
     it("lists configured fields in the expected format and the field error", () => {
       const found = problems(section("Slice 1: One", "Status: proposed", "Owner: me"), { fields: area });
       assert.equal(found.length, 1);
-      assert.ok(present(found[0]).includes("fields are Status, Merge, Depends on, Gates, and Area"));
+      assert.ok(present(found[0]).includes("fields are Status, Merge, Depends on, Gates, Risk, Touches, and Area"));
       assert.ok(present(found[0]).includes("and - **Area:** … items"));
     });
   });
@@ -447,7 +447,7 @@ void describe("plan status", () => {
       const result = checkPlanDocs("# Index\n\n| Document | Read when |\n| --- | --- |\n| [x](plans/x.md) | r |\n", [
         { name: "x.md", text: plan("## Slice 1: One\n\n- **Status:** proposed\n") },
       ]);
-      assert.deepEqual(result, { problems: [], plans: 1, slices: 1 });
+      assert.deepEqual(result, { problems: [], warnings: [], plans: 1, slices: 1 });
       assert.equal(checkPlanDocs("# Index\n", [{ name: "x.md", text: "# P\n" }]).problems.length, 2);
     });
   });
@@ -667,7 +667,7 @@ void describe("plan config", () => {
       for (const name of NAMES) {
         const found = checkPlanDocs(HEAD, [plan(name, "T1")], { fields: sliceFields(HEAD).fields }).problems;
         assert.equal(found.length, 1, name);
-        assert.ok(present(found[0]).includes(`${name} is not a field; fields are Status, Merge, Depends on, and Gates`), found[0]);
+        assert.ok(present(found[0]).includes(`${name} is not a field; fields are Status, Merge, Depends on, Gates, Risk, and Touches`), found[0]);
       }
     });
 

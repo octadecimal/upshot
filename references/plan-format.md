@@ -171,8 +171,9 @@ is `- **<Name>:** <value>` on its own line:
 ```
 
 - `Status` comes first and is required. The other fields are optional and
-  may come in any order: `Merge`, `Depends on`, `Gates`, and any field that
-  the planning index declares.
+  may come in any order: `Merge`, `Depends on`, `Gates`,
+  [`Risk` and `Touches`](#risk-and-touches), and any field that the planning
+  index declares.
 - Each field appears at most once, and no value is empty.
 - A long value may wrap onto indented continuation lines.
 - Any other line in the list fails `check`, including a list item that is not
@@ -261,6 +262,37 @@ authorization. Its value is free text. While a slice has a `Gates` item, it
 is never ready. Remove the item, in a reviewed pull request, once the gate
 has passed.
 
+### Risk and Touches
+
+Two optional fields say where a slice can go wrong and which files it changes:
+
+```markdown
+- **Risk:** security, migration
+- **Touches:** `src/search/**`, `tests/search.test.ts`
+```
+
+- `Risk` lists one or more of `security`, `data`, `migration`, `concurrency`
+  and `shared protocol`. A build
+  [reviews a slice by it](../skills/upshot-build/references/review-during-a-build.md#how-much-review).
+  An absent `Risk` means unknown, never "no risk": the build coordinator
+  judges the slice.
+- `Touches` lists [path patterns](build-command.md#path-patterns). Put each in
+  a code span, so Markdown does not read `**` as bold. An absent `Touches`
+  means unknown, never "no overlap". [`build plan`](build-command.md) orders
+  slices by it unless the coordinator's record names paths for the slice.
+
+`upshot plans touches <plan>/<id>... [--base <ref>]` prints a `warning:` for
+each changed file outside the `Touches` of the named slices, committed or not,
+with both paths of a rename. `base` is the local default branch unless given,
+and each slice's own plan file and mockups are always expected. It exits 0
+whatever it finds. When a named slice has no `Touches`, it says nothing was
+checked. `--json` gives `checked`, `missing`, `changed` and `outside`.
+
+A repository that already [declares](#declared-fields) a field named `Risk`
+or `Touches` keeps its own meaning. The built-in field is then absent, and no
+command acts on the project's value. A command older than these fields fails
+a plan that uses one, so move the repository's pinned command first.
+
 ### Ready
 
 `upshot plans ready` lists the slices that can start now: state
@@ -312,8 +344,8 @@ nothing and is named as not checked. The command changes nothing and exits 0
 whatever it lists; broken plans exit 1. `--json` gives `slices`, each with its
 `reason` (`unchanged` or `no summary`), and `unchecked`.
 
-`plans check` also prints `warning:` lines, which never change its exit code.
-It warns when a declared [area](#areas) has more than two plans with open
+Where the index declares [areas](#areas), `plans check` also prints `warning:`
+lines, which never change its exit code. It warns when a declared [area](#areas) has more than two plans with open
 slices (`proposed`, `authorized` or `in progress`), and when every slice of a
 plan is merged, not kept or superseded and the plan is neither `complete` nor
 `superseded`. Close or supersede the slices nobody will build, or set the
@@ -562,9 +594,9 @@ escaping, and it is one code span with nothing after it. A pattern that holds
 a backtick goes in a code span with two backticks on each side and a space
 inside each, which Markdown drops. Any text that compiles is a pattern. A
 field name
-cannot be empty, start or end with a space, contain `*` or `:`, or repeat a
-built-in field (`Status`, `Merge`, `Depends on`, `Gates`), and each name is
-declared once.
+cannot be empty, start or end with a space, contain `*` or `:`, or repeat
+`Status`, `Merge`, `Depends on` or `Gates`, and each name is declared once.
+Declaring `Risk` or `Touches` [replaces the built-in field](#risk-and-touches).
 
 The section may sit anywhere in the index, once, and ends at the next
 heading. Prose around the list is allowed, but every list item in the section
@@ -628,6 +660,8 @@ section for each slice, numbering from 1.
 - **Merge:** <on green | after testing>
 - **Depends on:** <Slice ids in this plan, references to other plans, or a condition>
 - **Gates:** <What must happen before work starts, such as a mockup review>
+- **Risk:** <security | data | migration | concurrency | shared protocol>
+- **Touches:** `src/<plan>/**`
 
 Mockup: [<Short name>](mockups/<plan>/1.html)
 

@@ -99,6 +99,7 @@ upshot plans check            # validate every plan and the index
 upshot plans status [--json]  # every slice with its state
 upshot plans ready [--all]    # the slices that can start now; --all adds the authorized ones that wait
 upshot plans stale [--json]   # forgotten proposals and merged slices with no summary
+upshot plans touches <plan/id>  # changed files outside the slice's Touches
 ```
 
 `plans status` on the [sample repository](../tests/fixtures/sample-repo/) prints
@@ -206,8 +207,9 @@ the command and its requirements.
 ### Slice fields
 
 The index is also where a repository declares slice fields of its own. A
-slice's built-in fields are `Status`, `Merge`, `Depends on`, and `Gates`. A
-repository whose slices need another declares it in `docs/plans.md`, in a
+slice's built-in fields are `Status`, `Merge`, `Depends on`, `Gates`, and the
+optional [`Risk` and `Touches`](../references/plan-format.md#risk-and-touches).
+A repository whose slices need another declares it in `docs/plans.md`, in a
 "Slice fields" section: one list item per field, with an optional pattern in a
 code span.
 

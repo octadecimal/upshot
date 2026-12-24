@@ -36,6 +36,7 @@ const preparation = [
   "Use upshot-start and upshot-deliver. You are the branch's only Git owner. Edit and test the assigned slices yourself.",
   "Read references/model-routing.md#required-implementation-routing and references/ci-completion.md from #observe-the-current-revision through #completion-evidence, plus #slice-delivery-in-a-repository-with-plans.",
   "Follow references/delivery-checkpoint.md#record-and-finish-worktree-cleanup before setup.",
+  "For slices with Touches, run the repository's plans touches command before the handoff and report each warning.",
 ];
 
 const handoff = [
@@ -69,6 +70,10 @@ export function renderPrompt(
     const current = byRef.get(ref);
     if (current === undefined) continue;
     if (current.historyBlocker !== null) throw new Error(`${staleOrder} ${ref}: ${current.historyBlocker}.`);
+    const saved = order.slices.find((row) => row.ref === ref);
+    if (saved !== undefined && JSON.stringify(current.slice.touches ?? null) !== JSON.stringify(saved.planTouches)) {
+      throw new Error(`${staleOrder} ${ref}: its Touches changed.`);
+    }
     for (const dep of current.dependsOn) {
       if (!dep.resolved && typeof dep.target === "string") required.add(dep.target);
     }
