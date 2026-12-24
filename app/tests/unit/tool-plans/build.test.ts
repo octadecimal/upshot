@@ -431,3 +431,35 @@ void test("prints one sentence for who merges and one for who talks to the user"
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /needs a slice thread/);
 });
+
+void test("refuses to hand over a merge while an unmerged slice is ahead in the merge order", (t) => {
+  const repo = fixture(t, { main: plan(
+    slice(1, line("Touches", "`src/a.ts`")) + slice(2, line("Depends on", "Slice 1")) + slice(3, line("Touches", "`src/a.ts`")),
+  ) });
+  writeFileSync(join(repo.dir, "order.json"), repo.run("plan", "main", "--json").stdout);
+  writeFileSync(join(repo.dir, "context.json"),
+    JSON.stringify({ thread: { title: "Example" }, handedMerge: { date: "Jan 1", words: "merge it yourself" } }));
+  const prompt = (ref: string) => repo.run("prompt", ref, "--order", "order.json", "--context", "context.json");
+  assert.match(prompt("main/1").stdout, /hands you the merge/);
+  for (const [ref, reason] of [["main/2", "dependency"], ["main/3", "shared paths"]] as const) {
+    const refused = prompt(ref);
+    assert.equal(refused.status, 2, refused.stdout);
+    assert.match(refused.stderr, new RegExp(`main/1 is ahead of ${ref} in the merge order \\(${reason}\\)`));
+  }
+});
+
+void test("checks a thread title and the handed-over words like other context text", (t) => {
+  const repo = fixture(t, { main: plan(slice(1)) });
+  writeFileSync(join(repo.dir, "order.json"), repo.run("plan", "main", "--json").stdout);
+  const thread = { title: "Example" };
+  const handedMerge = { date: "Jan 1", words: "merge it" };
+  for (const context of [
+    { thread: { title: "a\nb" } }, { thread: { title: "x".repeat(1025) } },
+    { thread, handedMerge: { ...handedMerge, date: "Jan\t1" } },
+    { thread, handedMerge: { ...handedMerge, words: "x".repeat(1025) } },
+  ]) {
+    writeFileSync(join(repo.dir, "context.json"), JSON.stringify(context));
+    const refused = repo.run("prompt", "main/1", "--order", "order.json", "--context", "context.json");
+    assert.equal(refused.status, 2, JSON.stringify(context));
+  }
+});

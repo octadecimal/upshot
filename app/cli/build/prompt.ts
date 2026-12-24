@@ -6,6 +6,7 @@ import { buildMaterial, reviewDestination, reviewScope } from "../../server/revi
 import type { BuildOrder } from "./order-schema.ts";
 
 const text = z.string().trim().min(1).optional();
+const line = z.string().trim().min(1).max(1024).regex(/^[^\p{Cc}]+$/u);
 const review = z.strictObject({
   source: z.union([z.literal("remembered"), z.strictObject({ thread: text, message: text })]),
   primaryCheckout: reviewScope.shape.root,
@@ -15,12 +16,9 @@ const review = z.strictObject({
   providers: z.array(reviewScope.shape.providers.element).max(32),
   material: z.array(buildMaterial),
   limits: reviewScope.shape.limits,
-  capacity: z.string().trim().min(1).max(1024).regex(/^[^\p{Cc}]+$/u),
+  capacity: line,
 }).partial();
-const reviewLevel = z.strictObject({
-  level: z.enum(["none", "one", "two"]),
-  reason: z.string().trim().min(1).max(1024).regex(/^[^\p{Cc}]+$/u),
-});
+const reviewLevel = z.strictObject({ level: z.enum(["none", "one", "two"]), reason: line });
 export const promptContextSchema = z.strictObject({
   authority: text,
   coordinator: text,
@@ -31,9 +29,9 @@ export const promptContextSchema = z.strictObject({
   branchOnly: z.literal(true).optional(),
   drafts: z.boolean().optional(),
   // Set for a slice that runs in its own thread instead of as a worktree subagent.
-  thread: z.strictObject({ title: z.string().trim().min(1) }).optional(),
+  thread: z.strictObject({ title: line }).optional(),
   // Set only when the user asked, in their own words, for this slice to merge itself.
-  handedMerge: z.strictObject({ date: z.string().trim().min(1), words: z.string().trim().min(1) }).optional(),
+  handedMerge: z.strictObject({ date: line, words: line }).optional(),
   review: z.union([z.literal("none"), review]).optional(),
   levels: z.record(z.string(), reviewLevel).optional(),
 }).refine(({ pullRequest, branchOnly }) => pullRequest === undefined || branchOnly === undefined,
@@ -127,6 +125,14 @@ export function renderPrompt(
     gaps.push(label);
     return `[Fill in ${label}]`;
   };
+  if (context.handedMerge !== undefined) {
+    // A predecessor that merged since the order was saved no longer holds the merge.
+    const ahead = order.mergeOrder.find(({ before, after }) =>
+      selected.has(after) && !selected.has(before) && byRef.get(before)?.evidence.state !== "merged");
+    if (ahead !== undefined) {
+      throw new Error(`${ahead.before} is ahead of ${ahead.after} in the merge order (${ahead.reason}), so that merge cannot be handed over.`);
+    }
+  }
   const branch = first.ref.replace("/", "-");
   const assignment = context.pullRequest !== undefined ? `Resume branch ${branch} and pull request ${context.pullRequest}.`
     : context.branchOnly ? `Resume branch ${branch}.`

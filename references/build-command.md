@@ -106,7 +106,10 @@ neither, the owner starts from the branch on origin, or creates it. Set
 `drafts` to false for a repository that opts out of drafts. Set `thread` to
 `{"title": "..."}` for a slice thread, and `handedMerge` to
 `{"date": "...", "words": "..."}`, with `thread`, when the user asked for the
-slice to merge itself.
+slice to merge itself. It is invalid input while the order's `mergeOrder`, by
+dependency or shared paths, has an unmerged slice outside the prompt ahead of
+one in it. The title, date and words are single lines of at most 1,024
+characters.
 
 Give each selected slice's
 [review level](../skills/upshot-build/references/review-during-a-build.md#how-much-review)

@@ -48,7 +48,7 @@ parts are never left out:
 - **Who merges.** The coordinator, by default: the slice reports at readiness and
   owns CI repairs. Hand a merge to a slice only when the user asked, in their own
   words, for that slice to merge itself, no unmerged slice is ahead of it in the
-  merge order, and it runs as a thread that can read this one. Then set
+  merge order (by dependency, shared paths or an order you added), and it runs as a thread that can read this one. Then set
   `handedMerge` and `thread` in the context.
 - **Who brings the work to the user.** The coordinator, in merge order, in
   `Build: <plan>`. The slice sends its preview and checklist to the coordinator
