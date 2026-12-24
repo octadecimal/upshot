@@ -9,7 +9,8 @@ import { readDefaultPlanHistory } from "./plan-history.ts";
 
 const COMMANDS = ["check", "status", "ready", "stale", "touches"];
 
-export function loadPlans(root: string) {
+/** Without `unreadable`, a plan file that cannot be read throws. With it, the file's name is added there instead. */
+export function loadPlans(root: string, unreadable?: string[]) {
   const dir = join(root, "docs", "plans");
   const index = join(root, "docs", "plans.md");
   if (!existsSync(dir) || !existsSync(index)) {
@@ -18,7 +19,16 @@ export function loadPlans(root: string) {
   const names = readdirSync(dir)
     .filter((name) => name.endsWith(".md"))
     .sort();
-  return { indexText: readFileSync(index, "utf8"), plans: names.map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") })) };
+  const read = (name: string) => {
+    try {
+      return [{ name, text: readFileSync(join(dir, name), "utf8") }];
+    } catch (error) {
+      if (unreadable === undefined) throw error;
+      unreadable.push(name);
+      return [];
+    }
+  };
+  return { indexText: readFileSync(index, "utf8"), plans: names.flatMap(read) };
 }
 
 /**

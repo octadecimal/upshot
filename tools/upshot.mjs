@@ -25,6 +25,11 @@ async function run(args) {
     return typeof runBuildCommand === "function" ? runBuildCommand(args.slice(1))
       : { stdout: "", stderr: "This build does not include upshot build. In a source checkout, use node app/cli/entry.ts build.", code: 2 };
   }
+  if (command === "hub") {
+    const { runHubCommand } = await import("../dist/command.mjs");
+    return typeof runHubCommand === "function" ? runHubCommand(args.slice(1))
+      : { stdout: "", stderr: "This build does not include upshot hub. In a source checkout, use node app/cli/entry.ts hub.", code: 2 };
+  }
   if (isBuilt(args)) return (await import("../dist/command.mjs")).run(args);
   if (command === "learning") return (await import("./routing/learning-cli.mjs")).runLearning(args.slice(1));
   if (command === "dashboard") {

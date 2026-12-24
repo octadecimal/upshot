@@ -109,6 +109,23 @@ export function planTitle(text: string): string | undefined {
   return undefined;
 }
 
+/** The `**Goal**` paragraph above the first section, on one line and with links as their text. */
+export function planGoal(text: string): string | undefined {
+  const lines = withoutFences(text.split(/\r?\n/));
+  const section = lines.findIndex((line) => line.startsWith("## "));
+  const header = section < 0 ? lines : lines.slice(0, section);
+  const start = header.findIndex((line) => /^\*\*Goal:?\*\*/.test(line));
+  if (start < 0) return undefined;
+  const rest = header.slice(start);
+  const end = rest.findIndex((line) => line.trim() === "" || line.startsWith("#"));
+  const goal = rest.slice(0, end < 0 ? rest.length : end).join(" ")
+    .replace(/^\*\*Goal:?\*\*:?/, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  return goal === "" ? undefined : goal;
+}
+
 /** Sets `name` on `object` as an ordinary key. Plain assignment would not for `__proto__`, which changes the prototype instead. */
 function setKey<T>(object: Record<string, T>, name: string, value: T) {
   Object.defineProperty(object, name, { value, enumerable: true, writable: true, configurable: true });

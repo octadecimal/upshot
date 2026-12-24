@@ -356,6 +356,11 @@ selected provider. See
   `core.eol` and `core.excludesFile`, and reads the ignore file that last one
   names. `plans stale` reads plan files and
   the history below. Both only print.
+- **`hub status`** reads the planning index and plan files and the same local
+  history as the queries below, and also reads the checked-out branch name, the
+  commit at `HEAD`, whether there is a remote and whether the clone is shallow,
+  and counts the commits of the fetched default branch that the checkout
+  lacks. It only prints, writes no files and makes no network requests.
 - **Plan status and readiness queries** also read local default-branch commit
   messages, parent IDs, committer times, and planned file changes to identify
   deliveries, reverts and first and last change dates. They read committed

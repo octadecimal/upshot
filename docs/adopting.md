@@ -103,6 +103,7 @@ upshot plans status [--json]  # every slice with its state
 upshot plans ready [--all]    # the slices that can start now; --all adds the authorized ones that wait
 upshot plans stale [--json]   # forgotten proposals and merged slices with no summary
 upshot plans touches <plan/id>  # changed files outside the slice's Touches
+upshot hub status [--json]    # every plan by area, with its goal, dates and open slices
 ```
 
 `plans status` on the [sample repository](../tests/fixtures/sample-repo/) prints
@@ -113,6 +114,14 @@ text-tidy/4  authorized on Dec 8, 2026  merge: on green  waits on: Slice 3
 text-tidy/5  authorized on Dec 9, 2026  merge: after testing
 tidy-cli/1  authorized on Dec 11, 2026  merge: on green
 ```
+
+`hub status` prints each plan once, grouped by the index's areas, with every
+plan before the ones that follow it. It reads the plan files of your checkout,
+takes states and dates from [delivery history](../references/plan-format.md#delivery-history),
+and names your branch and how far it is behind the default branch as last
+fetched. What it cannot tell, it calls unknown. It shows plans only, not
+sessions or running work. It reports plan problems without failing, and exits 2
+on a usage error or without plans.
 
 It exits 0 on success, 1 when the plans have problems (each reported as
 `path:line`), and 2 on a usage error. The tools are plain JavaScript modules
