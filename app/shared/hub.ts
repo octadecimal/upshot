@@ -35,14 +35,6 @@ export const hubActivitySchema = z.object({
 });
 export type HubActivity = z.infer<typeof hubActivitySchema>;
 
-/** A plan or one of its slices that a superseded slice names. `slice` is null when it names the whole plan. */
-export const hubReplacementTargetSchema = z.object({ plan: planNameSchema, slice: sliceRefSchema.nullable() });
-export type HubReplacementTarget = z.infer<typeof hubReplacementTargetSchema>;
-
-/** One superseded slice, with what it says as written. No target means the replacement is unclear. */
-export const hubReplacementSchema = z.object({ slice: sliceRefSchema, text: z.string(), targets: z.array(hubReplacementTargetSchema) });
-export type HubReplacement = z.infer<typeof hubReplacementSchema>;
-
 const identity = { id: hashSchema, name: z.string() };
 
 /** One PC-only Hub snapshot for a project, read from a single verified default-branch commit. */
@@ -58,7 +50,13 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
     slices: z.array(sliceSchema),
     problems: z.array(z.string()),
     activity: hubActivitySchema.optional(),
-    replacements: z.array(hubReplacementSchema).optional(),
+    // Each superseded slice, with its text as written and what that names. No target means unclear.
+    // The schemas are inline to keep the built server library small.
+    replacements: z.array(z.object({
+      slice: sliceRefSchema,
+      text: z.string(),
+      targets: z.array(z.object({ plan: planNameSchema, slice: sliceRefSchema.nullable() })),
+    })).optional(),
   }),
   z.object({
     ...identity,
@@ -68,3 +66,5 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
 ]);
 export type HubSection = z.infer<typeof hubSectionSchema>;
 export type AvailableHub = Extract<HubSection, { status: "available" }>;
+export type HubReplacement = NonNullable<AvailableHub["replacements"]>[number];
+export type HubReplacementTarget = HubReplacement["targets"][number];
