@@ -1,7 +1,8 @@
 # Privacy policy
 
 Last changed: December 24, 2026 (UTC), to document the replacement statements,
-plan registry checks and the recent activity in the PC-only Hub section. The December 23 update covered that
+plan areas and lineage, plan registry checks and the recent activity in the
+PC-only Hub section, and its color choice. The December 23 update covered that
 section's plan snapshot and bounded first-parent path-history date read, slice merges and draft
 conversions, the offline baseline measurement command and the fixed endpoint
 for GitHub check reads. The December 22 update covered Companion catch-up, optional
@@ -543,7 +544,11 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   with filters and textconv disabled, reading blobs only when a commit has a
   possible non-exact rename, to derive each plan's `firstSeenAt` date. For each
   superseded slice the section also holds the plan text after `superseded by` and
-  the plan or slice of that commit that it names. No link in it is opened. The Hub
+  the plan or slice of that commit that it names. No link in it is opened. The
+  section also holds the areas the commit's planning index declares, and each
+  plan's stated area and the file name of the plan it follows. When a person
+  chooses color by area on the Hub, the browser remembers that choice and nothing
+  about the project. The Hub
   section is streamed only to PC sessions, is never written to browser storage,
   and is never included in feeds sent to paired phones or private receivers. The
   section also lists recent activity from the reported tasks and observed

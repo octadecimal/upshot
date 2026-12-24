@@ -493,6 +493,11 @@ function indexAreas(lines: readonly string[], path: string) {
   return { areas, problems, declared: start > 0 };
 }
 
+/** The areas the index declares, in its priority order. */
+export function declaredAreas(indexText: string) {
+  return [...indexAreas(withoutFences(indexText.split(/\r?\n/)), "").areas];
+}
+
 /** Problems in the planning index: one table row per plan file, no row without a file, and well-formed declarations. */
 export function indexProblems(path: string, text: string, planNames: ReadonlySet<string>) {
   const lines = withoutFences(text.split(/\r?\n/));
