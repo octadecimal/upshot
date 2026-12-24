@@ -96,40 +96,7 @@ Start with [the dashboard quota reading](../dashboard-inbox.md#quota-for-routing
 Use its pools and costs as printed. Follow the steps below when it gives no
 usable evidence for this route.
 
-A Codex route's capacity and billing class come from one App Server reading
-per routing run, collected and applied as
-[capacity and cost evidence](../model-routing.md#capacity-and-cost-evidence)
-describes, whatever harness the coordinator runs in. The catalog reports
-neither. If the dashboard gives no usable reading for this route, use the
-[App Server collection](#app-server-collection) below. When the local `codex` command is unavailable or the account
-cannot be verified, leave Codex capacity and cost unknown.
-
-Routing keeps one more field from the same response. Inspect each bucket's
-`credits` in memory and write only `creditsSpendable` beside that bucket's
-`limitId`:
-
-- `true` when `credits.hasCredits` or `credits.unlimited` is `true`.
-- `false` when both are `false`.
-- Otherwise leave the field out.
-
-The balance and every other credit field stay out of the file.
-
-Pass the file's object and the clock to `codexRoutingEvidence(input, now)` in
-`tools/routing/codex-evidence.mjs`. It returns the dashboard's `pools`,
-`observations` and `maxAgeMs`, with the same pool IDs, and `costs` keyed by
-pool ID:
-
-| Reading for the pool | Cost |
-| --- | --- |
-| Remaining allowance in every window | `{ kind: 'included' }` |
-| An exhausted window, credits spendable | `{ kind: 'metered', includedExhausted: true }`, so the selector reports `credits-need-approval` until the member [approves the spend](../model-routing.md#ask-before-spending-credits) for a task |
-| An exhausted window, no spendable credits | `{ kind: 'included' }`, with the exhausted observation, so the selector reports `capacity-shortfall` and the reset time |
-| No reading, a stale reading, a missing window balance, or an exhausted window without `creditsSpendable` | `null`: cost unknown |
-
-Give each Codex route on the subscription that was read the `poolIds` of
-the `codex` bucket and that pool's cost. Add another bucket's pool only when
-live evidence ties the route's model to that bucket. A route on another
-subscription keeps unknown capacity and cost.
+When it gives none, follow [the fallback reading](#fallback-reading).
 
 ## Dispatch header
 
@@ -214,6 +181,43 @@ A subagent on a Codex model is not the other provider.
 
 Reuse an existing worker for fixes with `followup_task`. The other lifecycle
 tools are described in the [Codex tool guidance](../../skills/upshot-start/references/codex-tools.md).
+
+## Fallback reading
+
+A Codex route's capacity and billing class come from one App Server reading
+per routing run, collected and applied as
+[capacity and cost evidence](../model-routing.md#capacity-and-cost-evidence)
+describes, whatever harness the coordinator runs in. The catalog reports
+neither. If the dashboard gives no usable reading for this route, use the
+[App Server collection](#app-server-collection) below. When the local `codex` command is unavailable or the account
+cannot be verified, leave Codex capacity and cost unknown.
+
+Routing keeps one more field from the same response. Inspect each bucket's
+`credits` in memory and write only `creditsSpendable` beside that bucket's
+`limitId`:
+
+- `true` when `credits.hasCredits` or `credits.unlimited` is `true`.
+- `false` when both are `false`.
+- Otherwise leave the field out.
+
+The balance and every other credit field stay out of the file.
+
+Pass the file's object and the clock to `codexRoutingEvidence(input, now)` in
+`tools/routing/codex-evidence.mjs`. It returns the dashboard's `pools`,
+`observations` and `maxAgeMs`, with the same pool IDs, and `costs` keyed by
+pool ID:
+
+| Reading for the pool | Cost |
+| --- | --- |
+| Remaining allowance in every window | `{ kind: 'included' }` |
+| An exhausted window, credits spendable | `{ kind: 'metered', includedExhausted: true }`, so the selector reports `credits-need-approval` until the member [approves the spend](../model-routing.md#ask-before-spending-credits) for a task |
+| An exhausted window, no spendable credits | `{ kind: 'included' }`, with the exhausted observation, so the selector reports `capacity-shortfall` and the reset time |
+| No reading, a stale reading, a missing window balance, or an exhausted window without `creditsSpendable` | `null`: cost unknown |
+
+Give each Codex route on the subscription that was read the `poolIds` of
+the `codex` bucket and that pool's cost. Add another bucket's pool only when
+live evidence ties the route's model to that bucket. A route on another
+subscription keeps unknown capacity and cost.
 
 ## Skill invocation
 

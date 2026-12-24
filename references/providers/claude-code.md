@@ -76,19 +76,7 @@ visual design, and plan and whole-branch reviews. Fable uses much more of the
 subscription allowance, so it serves only `planner.deep`, under the conditions
 in [deep planning](../model-routing.md#deep-planning), and never a worker tier.
 
-Dispatch `fable` at `medium` effort. Use `high` only when the user asks for it
-or a `medium` result left the question unresolved, and record the reason. When
-`opus` takes a deep question instead, use `high`. An explicit model or effort
-pin still binds the selection.
-
-`fable` is available when it is present in the live `model` enum and a dispatch
-with it succeeds. Once a `fable` dispatch fails as unavailable (for example, an
-HTTP 429 that requires usage credits), use `opus` for deep planning for the rest
-of the session and record it; do not retry `fable` on each dispatch. When the
-user named Fable for the question, that is a pin: report the failure and ask
-before using `opus`. If a
-`fable` planner fails mid-session on a follow-up, start an `opus` planner, pass
-it the prior planner's recorded decisions, and record the switch.
+A dispatch of `planner.deep` follows [deep planning here](#deep-planning-here).
 
 Only a coordinator on Opus runs on the planner model. One on Fable does not:
 where a skill lets a planner-model coordinator plan, replan, review or author a
@@ -118,6 +106,76 @@ A Claude route's capacity and billing class come from one reading per routing
 run, collected and applied as
 [capacity and cost evidence](../model-routing.md#capacity-and-cost-evidence)
 describes. The catalog reports neither.
+
+When it gives none, follow [the fallback reading](#fallback-reading).
+
+## Dispatch header
+
+| Field | `Agent` tool translation |
+| --- | --- |
+| `task` | `description` |
+| `role` | With `tier`, selects `model` from the role mapping |
+| `tier` | With `role`, selects `model` from the role mapping. For `planner.deep`, dispatch the model that key selects |
+| `effort` | `effort`, a level from the live schema |
+| `history` | `none` → a fresh agent with `subagent_type: "general-purpose"`; never `fork` when overriding the model. There is no partial-history mode: use `none` and put the needed recent context in `prompt` |
+| `write_scope` | Stated in `prompt`; `read-only` means the agent edits nothing |
+| `message` | `prompt` |
+| Checkout isolation | `isolation: "worktree"` when exposed. Confirm the base contains the required code and that the child is in that checkout. |
+
+Always set `subagent_type: "general-purpose"`, `model`, and `effort` explicitly.
+A `fork` inherits the parent's context and model and ignores a `model` override,
+so it never serves a routed dispatch.
+
+Issue independent parallel dispatches as multiple `Agent` calls in one message.
+Agents run in the background by default; set `run_in_background: false` only when
+the next step depends on the result and nothing else can usefully run meanwhile.
+
+## Thread tools
+
+The thread tools are the host's, so [the host table](../threads.md#host-thread-tools)
+maps each capability to its tool and gives the discovery rule. They may be
+deferred tools: load one through tool search, by its exact name first, before
+calling it absent. Without `thread.launch`, the subagent fallback is the
+`Agent` tool with `isolation: "worktree"`.
+
+## Other provider
+
+The following is the Codex route profile for
+[cross-provider review](../cross-provider-review.md). Compare it with all
+other eligible independent routes through the shared selector.
+
+| Key | Value |
+| --- | --- |
+| `other.provider` | OpenAI, through Codex |
+| `other.model` | Its planner: the newest Astra in the live list. Use the id the live list gives, and record the id that ran |
+| `other.check` | The [T3 catalog](../model-routing.md#t3-code-model-discovery) lists the model under a provider with `canRunCrossProviderChildTask: true` |
+| `other.reach` | `delegate_task` with a `target` that names that provider and model, `role: "review"`, and the read-only rule stated in `task` |
+
+An `Agent` subagent on a Claude model is not the other provider.
+
+## Follow-ups
+
+Record the dispatched agent's id and actual model when reported. Reuse that
+worker for fixes with `SendMessage` to the recorded id when the live tool
+supports it. A new `Agent` call starts a fresh agent.
+
+## Deep planning here
+
+Dispatch `fable` at `medium` effort. Use `high` only when the user asks for it
+or a `medium` result left the question unresolved, and record the reason. When
+`opus` takes a deep question instead, use `high`. An explicit model or effort
+pin still binds the selection.
+
+`fable` is available when it is present in the live `model` enum and a dispatch
+with it succeeds. Once a `fable` dispatch fails as unavailable (for example, an
+HTTP 429 that requires usage credits), use `opus` for deep planning for the rest
+of the session and record it; do not retry `fable` on each dispatch. When the
+user named Fable for the question, that is a pin: report the failure and ask
+before using `opus`. If a
+`fable` planner fails mid-session on a follow-up, start an `opus` planner, pass
+it the prior planner's recorded decisions, and record the switch.
+
+## Fallback reading
 
 For the fallback, Claude Code documents one reading of the subscription allowance: the
 `rate_limits` object it passes to a
@@ -172,56 +230,6 @@ pool ID:
 Give the pool and its cost to each Claude route that the route evidence ties
 to the subscription that was read, native or through T3. A route on an API
 key, a gateway or another subscription keeps unknown capacity and cost.
-
-## Dispatch header
-
-| Field | `Agent` tool translation |
-| --- | --- |
-| `task` | `description` |
-| `role` | With `tier`, selects `model` from the role mapping |
-| `tier` | With `role`, selects `model` from the role mapping. For `planner.deep`, dispatch the model that key selects |
-| `effort` | `effort`, a level from the live schema |
-| `history` | `none` → a fresh agent with `subagent_type: "general-purpose"`; never `fork` when overriding the model. There is no partial-history mode: use `none` and put the needed recent context in `prompt` |
-| `write_scope` | Stated in `prompt`; `read-only` means the agent edits nothing |
-| `message` | `prompt` |
-| Checkout isolation | `isolation: "worktree"` when exposed. Confirm the base contains the required code and that the child is in that checkout. |
-
-Always set `subagent_type: "general-purpose"`, `model`, and `effort` explicitly.
-A `fork` inherits the parent's context and model and ignores a `model` override,
-so it never serves a routed dispatch.
-
-Issue independent parallel dispatches as multiple `Agent` calls in one message.
-Agents run in the background by default; set `run_in_background: false` only when
-the next step depends on the result and nothing else can usefully run meanwhile.
-
-## Thread tools
-
-The thread tools are the host's, so [the host table](../threads.md#host-thread-tools)
-maps each capability to its tool and gives the discovery rule. They may be
-deferred tools: load one through tool search, by its exact name first, before
-calling it absent. Without `thread.launch`, the subagent fallback is the
-`Agent` tool with `isolation: "worktree"`.
-
-## Other provider
-
-The following is the Codex route profile for
-[cross-provider review](../cross-provider-review.md). Compare it with all
-other eligible independent routes through the shared selector.
-
-| Key | Value |
-| --- | --- |
-| `other.provider` | OpenAI, through Codex |
-| `other.model` | Its planner: the newest Astra in the live list. Use the id the live list gives, and record the id that ran |
-| `other.check` | The [T3 catalog](../model-routing.md#t3-code-model-discovery) lists the model under a provider with `canRunCrossProviderChildTask: true` |
-| `other.reach` | `delegate_task` with a `target` that names that provider and model, `role: "review"`, and the read-only rule stated in `task` |
-
-An `Agent` subagent on a Claude model is not the other provider.
-
-## Follow-ups
-
-Record the dispatched agent's id and actual model when reported. Reuse that
-worker for fixes with `SendMessage` to the recorded id when the live tool
-supports it. A new `Agent` call starts a fresh agent.
 
 ## Skill invocation
 

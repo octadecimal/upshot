@@ -130,3 +130,10 @@ owner. Set `action` to `outputs`, omit `treeReleased` and supply
 `shellOnly: true` and `directSinceCreation: true` after checking continuous
 direct control of the roots and exit of all their users. This leaves the
 registration and branch in place. Full apply always leaves the branch.
+
+If the installed command lacks record or apply, report the unsupported
+operations and use the preview lifecycle. For an independently verified,
+fully released Git-managed checkout, use ordinary `git worktree remove`
+from another checkout only after verifying exact path, branch, integration
+and absence of staged, unstaged, untracked and ignored contents. Defer removal of generated
+outputs and remnant recovery.

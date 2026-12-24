@@ -57,18 +57,8 @@ account. Dashboard pickup records this event itself. Run
 `acknowledge --event resumed` only after explicitly continuing the
 affected attempt. Supply `--key`, `--id` and `--revision` for these events.
 
-For an explicit move to another machine, the source owner can run
-`handoff --key FILE --id QUESTION --revision NUMBER --to RELATIONSHIP`
-with the destination's approved question-sharing relationship for that
-receiver project. The destination's `machines status` shows its relationship.
-Pass the returned `handoff` privately into the new owner's `ask` with the
-same request, wording and reply destination. The old question stays open
-while the receiver checks both sources. It closes after the receiver confirms
-adoption. Until then, use `--cancel` in place of `--to` or retry with the
-correct relationship. Reconcile replies after adoption or cancellation so
-the answer is taken by one owner.
-After a cancellation, withdraw the old provisional question at the
-destination before using a newly issued offer for the same request.
+To move a question to another machine, follow
+[moving a question](#moving-a-question-to-another-machine).
 
 ## Reconcile chat decisions
 
@@ -217,6 +207,21 @@ The inbox verbs return JSON on stdout. Read `result` and the exit status.
   session here, or it is lost. Ask again without --key to start a new session.
   The person can dismiss what the old one asked.” Start a new session only
   if a dashboard question still needs asking.
+
+## Moving a question to another machine
+
+For an explicit move to another machine, the source owner can run
+`handoff --key FILE --id QUESTION --revision NUMBER --to RELATIONSHIP`
+with the destination's approved question-sharing relationship for that
+receiver project. The destination's `machines status` shows its relationship.
+Pass the returned `handoff` privately into the new owner's `ask` with the
+same request, wording and reply destination. The old question stays open
+while the receiver checks both sources. It closes after the receiver confirms
+adoption. Until then, use `--cancel` in place of `--to` or retry with the
+correct relationship. Reconcile replies after adoption or cancellation so
+the answer is taken by one owner.
+After a cancellation, withdraw the old provisional question at the
+destination before using a newly issued offer for the same request.
 
 ## Quota for routing
 

@@ -62,13 +62,8 @@ Unnecessary stops observed: <not assessed, none observed, or stalled action, pri
                             user nudge/evidence, cause if known, resumed outcome>
 ```
 
-Use [task preview lifetime and cleanup](#task-preview-lifetime-and-cleanup) to
-fill the runtime fields. Record the relevant identity details and omit raw
-command lines and secrets. If ownership, data source, lifetime, or served revision is unproven,
-write `unknown` with the next verification step. A checkout's HEAD alone does not
-prove an already-running process or built asset serves it. Use repository-supported
-build/version evidence, or a witnessed build/start from that worktree and content
-revision plus an application health check. Record which evidence was available.
+When a stack applies, fill the runtime fields as
+[task preview lifetime and cleanup](#task-preview-lifetime-and-cleanup) says.
 
 **With plans.** Fill the `Slice / merge policy` line only when the
 repository has `docs/plans.md` and the work is a slice of a plan. Without
@@ -207,6 +202,13 @@ quota, or call the work ready.
 
 ## Task preview lifetime and cleanup
 
+Fill the checkpoint's runtime fields from these rules. Record the relevant identity details and omit raw
+command lines and secrets. If ownership, data source, lifetime, or served revision is unproven,
+write `unknown` with the next verification step. A checkout's HEAD alone does not
+prove an already-running process or built asset serves it. Use repository-supported
+build/version evidence, or a witnessed build/start from that worktree and content
+revision plus an application health check. Record which evidence was available.
+
 ### Before launch and at handoff
 
 Name the owner who can keep the documented project stack available through
@@ -332,12 +334,8 @@ disposition to the Git owner. On interruption repeat live checks and use
 the recorded recovery procedure. Keep unverified remnants for manual
 inspection, backup and separately authorized disposal.
 
-If the installed command lacks record or apply, report the unsupported
-operations and use the preview lifecycle. For an independently verified,
-fully released Git-managed checkout, use ordinary `git worktree remove`
-from another checkout only after verifying exact path, branch, integration
-and absence of staged, unstaged, untracked and ignored contents. Defer removal of generated
-outputs and remnant recovery. Never use recursive deletion, force or prune
+If the installed command lacks record or apply, follow
+[recovery](../docs/worktree-cleanup.md#recovery). Never use recursive deletion, force or prune
 to clear a blocker. A ready PR, dropped slice or finished edit worker grants
 no removal authority. Preserve unmerged files and refs except under separate
 discard authority. Honor local-only, keep, no-run and discard instructions.
