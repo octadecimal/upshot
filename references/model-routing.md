@@ -324,7 +324,9 @@ routine tier. A whole slice starts at routine, and narrow work stays narrow. Cho
 difficult tier only with a recorded reason specific to that task: concurrency,
 memory safety, a migration, a security boundary, an unclear diagnosis, or a
 failed routine attempt that had a sufficient brief. The risk must be one the
-planned checks could miss. Size, importance and an instruction to choose
+planned checks could miss. In a build with independent review, a slice with a
+[risk](../skills/upshot-build/references/review-during-a-build.md#how-much-review)
+qualifies as it is. Size, importance and an instruction to choose
 "appropriate" models are not reasons. Classify each slice separately, and start
 a slice that qualifies at the difficult tier instead of failing up to it.
 

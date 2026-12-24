@@ -4,7 +4,9 @@ Upshot can ask an independent model provider to help with a plan or review
 slices during a build. The help is opt-in and offered at two set points.
 A slice waits up to 30 minutes for its own review as
 [Build review](../skills/upshot-build/references/review-during-a-build.md#a-review-that-does-not-answer)
-describes. Other slices proceed independently.
+describes. A slice with a [risk](../skills/upshot-build/references/review-during-a-build.md#how-much-review)
+has a second reviewer and waits for the owner when a required review did not
+run. Other slices proceed independently.
 
 Use the [assignment selector](routed-assignments.md#review-scope) to produce
 an ordered eligible set from all live dispatch routes. Provider guides supply
@@ -21,7 +23,7 @@ independent model provider, required capabilities and dispatch support. For
 planning, check reachability of an independent frontier provider (`planner`
 role, independent of the plan author's provider, preferring eligible quality-2
 frontier routes before any approved provider-scoped quality-1 replacement). For
-Build, check eligible reviews for the picked member-visible slices and use
+Build, check eligible reviews for the picked slices that need one and use
 the [build choices](#during-a-build) to show the expected coverage. Use the
 [T3 catalog guidance](model-routing.md#t3-code-model-discovery) when it applies
 to an incomplete list. Preview sends no brief and grants no launch authority.
@@ -180,7 +182,8 @@ after substantive review output are not evidence for a replacement. If the
 replacement is ineligible, absent, unconfirmed, or its launch fails, report
 the actual blocker and do not loop or retry another model. Follow the existing
 unavailable procedure above: planning asks whether to continue without the
-chosen review; a build records the review as not run and continues. The same
+chosen review; a build records the review as not run and continues, except
+for a slice with a risk, which waits for the owner. The same
 applies when the preferred failure does not qualify for replacement.
 
 ## At planning start: three choices
@@ -244,12 +247,15 @@ active no-commit, local-only, no-push, or no-PR limit applies.
 ## During a build
 
 **One answer within scope.** At the first pick with a slice members
-will see, including a planning handoff or an added pick, use the
+will see or one with a [risk](../skills/upshot-build/references/review-during-a-build.md#how-much-review),
+including a planning handoff, an added pick or a risk found later, use the
 [reachability check](#check-that-the-other-provider-can-be-reached). When
-it confirms an independent route for at least one slice members will see,
-name the proposed reviewer providers and expected coverage for each
-member-visible slice, including those without a route. Exclude contributor-only
-slices unless the user requests review by slice reference. Apply
+it confirms an independent route for at least one of them, name the proposed
+reviewer providers, and each such slice's level and expected coverage,
+including those without a route. Say that a slice with a risk gets a second
+reviewer and waits for the user if a required review does not run. Exclude
+other contributor-only slices unless the user requests review by slice
+reference. Apply
 [Remember the answer](#remember-the-answer). When asking, offer these
 choices in order:
 
@@ -267,16 +273,19 @@ make clear that a yes is temporary too.
 Require an affirmative answer before sending review material. The first
 position is a recommendation, and silence grants no consent. Save the
 answer, its source, primary checkout and exact scope in the run record.
-Revalidate them across added picks and resumes. A contributor-only pick
-defers the default offer. A skipped offer due to unavailable reachability
-closes it for the run.
+Revalidate them across added picks and resumes. A contributor-only pick with
+no risk defers the default offer. A skipped offer due to unavailable
+reachability closes it for the run. When no review will run, because the
+user said no or none was offered, name the picked slices that have a risk
+and get none.
 
 Apply [Before each send](#before-each-send) and recheck independence against
 the actual author providers. A yes covers only the named providers within
 the approved limits.
 Use another named provider only if it is covered and still independent.
 If no independent route is available, record the review as "not run" with
-the reason. A route outside consent needs a fresh answer before use.
+the reason. A route outside consent needs a fresh answer before use. A slice
+with a risk still waits for the owner's decision.
 
 Build reviews follow
 [reviews during a build](../skills/upshot-build/references/review-during-a-build.md).

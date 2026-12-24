@@ -87,7 +87,10 @@ separate threads. See [threads](../references/threads.md).
 **An optional second opinion.** When the session can reach the other provider,
 you can opt into review separately for plans and builds. Upshot remembers
 your choices on this computer for this project and the scope you approved.
-Say “this time only”, “ask each time” or change your answer at any time. See
+Say “this time only”, “ask each time” or change your answer at any time. A
+build also offers review for a slice with a
+[`Risk`](../references/plan-format.md#risk-and-touches). Once you accept, such
+a slice waits for you when a required review did not run. See
 [cross-provider review](../references/cross-provider-review.md).
 
 ## The plan tools

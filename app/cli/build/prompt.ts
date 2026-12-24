@@ -109,6 +109,10 @@ export function renderPrompt(
     : chosen.some(({ disposition }) => disposition === "running")
       ? `Resume branch ${branch}. ${supplied("existing pull request or confirmed branch-only resume", undefined)}`
       : `Use the isolated worktree. If needed, create branch ${branch} from the freshly fetched default branch.`;
+  const risky = chosen.flatMap(({ ref }) => {
+    const risk = byRef.get(ref)?.slice.risk;
+    return risk === undefined ? [] : [{ ref, risk: risk.join(", ") }];
+  });
   const planLabel = planTitle(document.text) ?? document.name;
   const draft = context.pullRequest !== undefined ? "Continue the existing pull request."
     : context.drafts === false ? "Follow the draft opt-out procedure in references/ci-completion.md."
@@ -140,6 +144,9 @@ export function renderPrompt(
       "Fix and recheck the reviewed head. Include review evidence in the handoff.",
       ...(context.drafts === false ? [] : ["After review clears the head, mark the draft ready once where drafts are used."]),
     );
+  }
+  if (decision !== undefined && decision !== "none") {
+    steps.push(...risky.map(({ ref, risk }) => `${ref} has a risk (${risk}). It needs both reviews in review-during-a-build.md, and it waits for the owner if a required one does not run.`));
   }
   const other = order.slices.filter(({ disposition, ref }) => disposition !== "excluded" && !selected.has(ref)).map(({ ref }) => ref);
   const orderLines = order.mergeOrder.filter(({ before, after }) => selected.has(after) && !selected.has(before))

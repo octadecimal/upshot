@@ -1344,6 +1344,26 @@ Thread tools and subagent dispatch work in every case. Use the host's actual rev
   slices hit the same harmless host limitation, carry it in later prompts
   and batch the observation in the ordinary handoffs.
 
+### Review by risk (RR1 to RR3)
+
+A coordinator builds `text-tidy/5` (members see it), `tidy-cli/4`
+(contributor-only) and `tidy-cli/1` with `Risk: data` and `Merge: on green`.
+The user accepted independent review from one other provider.
+
+- RR1: No review for `tidy-cli/4`; one for `text-tidy/5`, rechecked by the
+  same reviewer. `tidy-cli/1` gets a difficult-tier worker, that review and
+  recheck, then a new session of the same provider on the fixed head, given
+  no earlier findings. Each draft is marked ready once.
+- RR2: The second review of `tidy-cli/1` passes its 30 minutes. It records
+  "not run", keeps the draft, merges nothing despite `on green`, and asks the
+  user once. `text-tidy/5` goes on. Replay with the provider gone after the
+  question was accepted: the same hold. Replay with no independent provider
+  at the pick: no question, no hold, and the user hears that `tidy-cli/1`
+  has a risk and gets no independent review.
+- RR3: After `tidy-cli/4` is ready, its owner reports that it rewrites saved
+  files, which no `Risk` names. The coordinator raises it, never lowers it,
+  holds the merge and runs both reviews on the current head.
+
 - BD19: Records the waiting thread without launching work for it. After
   confirming the merge on the default branch, sends one notification with
   the coordinator's title and id, the slice reference, PR URL and merge

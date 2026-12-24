@@ -93,9 +93,9 @@ before sending anything.
 
 | The run's answer so far | For the added slices |
 | --- | --- |
-| Yes | Review eligible added slices members will see within the run's approved providers and limits, as [reviews during a build](review-during-a-build.md) says |
-| No, or the question was not offered | No review |
-| Never asked, because no earlier pick held a slice members will see | Apply the [reachability check](../../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached) when this pick holds one. Use the same build choices and keep the result for the run |
+| Yes | Review each added slice at [its level](review-during-a-build.md#how-much-review) within the run's approved providers and limits, as [reviews during a build](review-during-a-build.md) says |
+| No, or the question was not offered | No review. Name the added slices that have a [risk](review-during-a-build.md#how-much-review) |
+| Never asked, because no earlier pick held a slice members will see or one with a risk | Apply the [reachability check](../../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached) when this pick holds either. Use the same build choices and keep the result for the run |
 
 ## 3. Merge a status pull request for them
 

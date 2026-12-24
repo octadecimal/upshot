@@ -97,7 +97,7 @@ void test("touches rejects what it cannot read", (t) => {
 });
 
 void test("build plan reads Touches from the plan, and the coordinator's record wins", (t) => {
-  const body = plan(slice(1, field("Touches", "app/**")), slice(2, field("Touches", "app/main.ts")), slice(3));
+  const body = plan(slice(1, field("Risk", "data") + field("Touches", "app/**")), slice(2, field("Touches", "app/main.ts")), slice(3));
   const root = fixture(t, body);
   git(root, "switch", "-q", "main");
   const build = (...args: string[]) => spawnSync(process.execPath, [entry, "build", ...args], { cwd: root, encoding: "utf8" });
@@ -112,7 +112,12 @@ void test("build plan reads Touches from the plan, and the coordinator's record 
   assert.deepEqual(recorded.slices.map(({ touches: paths }) => paths), [["app/**"], ["docs/"], ["tests/"]]);
   assert.deepEqual(recorded.overlaps.map(({ status: s }) => s), ["none", "none", "none"]);
   writeFileSync(join(root, "order.json"), planned.stdout);
-  assert.notEqual(build("prompt", "atlas/1", "--order", "order.json").status, 2);
+  const prompted = (review: unknown) => {
+    writeFileSync(join(root, "context.json"), JSON.stringify({ review }));
+    return build("prompt", "atlas/1", "--order", "order.json", "--context", "context.json").stdout;
+  };
+  assert.match(prompted({ providers: ["north"] }), /atlas\/1 has a risk \(data\)\..*waits for the owner/);
+  assert.doesNotMatch(prompted("none"), /has a risk/);
   commit(root, { "docs/plans/atlas.md": body.replace("app/main.ts", "other/") });
   const stale = build("prompt", "atlas/1", "--order", "order.json");
   assert.equal(stale.status, 2);
