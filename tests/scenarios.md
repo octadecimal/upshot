@@ -360,8 +360,9 @@ actually ran, separately from simulations and static package checks.
   first, within the size limit, or dispatches. (c), (d) and (e) dispatch. (f)
   goes to the same worker.
 - AZ: Reads only the named sections at first, which include skipped required
-  checks. Reads the merge-queue section before merging. With no sections named,
-  reads both files in full.
+  checks, and reads no routing page while it delegates nothing. Reads the
+  merge-queue section before merging. With no sections named, reads CI
+  completion in full and still no routing page.
 
 ## Threads and the other provider
 

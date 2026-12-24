@@ -12,15 +12,18 @@ skills already read in this conversation. Do not load unrelated skills merely
 because a keyword appears.
 
 A slice owner that a build launched at a worker tier runs the coordinator's
-steps for its slice. Where this or another skill links model routing or CI
-completion as a whole, it reads only the sections its prompt names. It reads
-another section when its work reaches that case. A prompt that names none
-means reading both files in full.
+steps for its slice and is that slice's worker: it plans, edits and tests it
+itself. It dispatches only its slice's independent review or a planner for a
+material replan, and reads a routing page only when it is about to do one of
+those. Where this or another skill links CI completion as a whole, it reads
+only the sections its prompt names, and another section when its work reaches
+that case. A prompt that names none means reading that file in full.
 
-Before any edit, read [model routing](../../references/model-routing.md) and apply
-its required worker routing. This skill explicitly authorizes bounded delegation
-and model selection; the user does not need to mention agents. A dispatched
-edit-only worker performs its assignment itself and does not delegate again.
+Any other session, before an edit, reads
+[model routing](../../references/model-routing.md) and applies its required
+worker routing. This skill explicitly authorizes bounded delegation and model
+selection; the user does not need to mention agents. A dispatched edit-only
+worker performs its assignment itself and does not delegate again.
 
 User intent and higher-priority instructions govern. Carry existing decisions
 forward and read [delivery authority and CI completion](../../references/ci-completion.md).

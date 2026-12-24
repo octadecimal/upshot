@@ -18,7 +18,9 @@ mode and authorization boundary; return material scope changes to the user.
 This skill authorizes bounded delegation with model selection; read
 [model routing](../../references/model-routing.md) before any repair edit, and
 choose each repair worker as [route one assignment](../../references/model-routing.md#route-one-assignment)
-describes.
+describes. A slice owner that a build launched at a worker tier repairs its own
+slice and reads no routing page to do it, as
+[upshot-start](../upshot-start/SKILL.md) says.
 
 The coordinator is the only integration owner. Follow project instructions for
 worktrees, commits, verification, merge method, and runtime safety. Derive repository

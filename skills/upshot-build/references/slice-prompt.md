@@ -54,9 +54,10 @@ installation.
    it itself. For an adopted feasibility recommendation, point to the decision,
    the baseline evidence and the applicable acceptance checks. Tell the owner to
    apply `upshot-deliver`'s Validated design defaults section before changing that
-   path. For an owner at a worker tier, name the sections it reads:
-   - always `references/model-routing.md#required-implementation-routing`, and in
-     `references/ci-completion.md` everything from
+   path. For an owner at a worker tier, say that it delegates only a review the
+   prompt names or a planner for a material replan, and reads a routing page
+   only to do that. Name the sections it reads:
+   - always, in `references/ci-completion.md`, everything from
      `#observe-the-current-revision` through `#completion-evidence`, and
      `#slice-delivery-in-a-repository-with-plans`;
    - `#runnable-testing-preparation` when the slice has a preview;

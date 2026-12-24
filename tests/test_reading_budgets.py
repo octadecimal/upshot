@@ -1,0 +1,81 @@
+"""What each role reads at the start stays within the limits in `reading_budgets`."""
+from __future__ import annotations
+
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+import reading_budgets
+from test_package import EXPECTED_SKILLS, PLUGIN_ROOT
+
+
+class ReadingBudgetTests(unittest.TestCase):
+    def test_each_role_reads_within_its_limit(self) -> None:
+        for name, role in reading_budgets.ROLES.items():
+            with self.subTest(role=name):
+                size = reading_budgets.role_size(PLUGIN_ROOT, role)
+                self.assertIsNone(reading_budgets.budget_problem(name, size, role.limit))
+
+    def test_each_skill_body_is_within_its_limit(self) -> None:
+        for skill in sorted(EXPECTED_SKILLS):
+            with self.subTest(skill=skill):
+                text = (PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+                self.assertIsNone(reading_budgets.body_problem(skill, text))
+
+    def test_a_role_fails_one_byte_over_its_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "page.md").write_bytes(b"# Page\n\n## One\n\ntext\n\n### Sub\n\nmore\n\n## Two\n\nlast\n")
+            whole = reading_budgets.role_size(root, reading_budgets.Role(0, ("page.md",)))
+            self.assertEqual(whole, len((root / "page.md").read_bytes().replace(b"\n", b"\r\n")))
+            self.assertIsNone(reading_budgets.budget_problem("a", whole, whole))
+            self.assertIn("over its limit", reading_budgets.budget_problem("a", whole, whole - 1) or "")
+
+    def test_an_entry_names_a_section_a_run_of_sections_or_the_largest_choice(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "a.md").write_bytes(b"## One\n1\n### Sub\n2\n## Two\n3\n")
+            (root / "b.md").write_bytes(b"12345678901234567890\n")
+            def size(*reads: reading_budgets.Entry) -> int:
+                return reading_budgets.role_size(root, reading_budgets.Role(0, reads))
+            one = len("## One\r\n1\r\n### Sub\r\n2\r\n")
+            self.assertEqual(size("a.md#one"), one)
+            self.assertEqual(size("a.md#sub"), len("### Sub\r\n2\r\n"))
+            self.assertEqual(size("a.md#one..two"), size("a.md"))
+            self.assertEqual(size("a.md#one", "a.md#sub"), one)
+            self.assertEqual(size((("a.md#two",), ("b.md",))), 22)
+            for wrong in ("a.md#three", "a.md#two..one"):
+                with self.subTest(entry=wrong), self.assertRaises(ValueError):
+                    size(wrong)
+
+    def test_a_size_is_the_same_with_either_line_ending(self) -> None:
+        self.assertEqual(reading_budgets.crlf_bytes("a\nb\n"), reading_budgets.crlf_bytes("a\r\nb\r\n"))
+        self.assertEqual(reading_budgets.crlf_bytes("a\nb\n"), 6)
+
+    def test_the_body_limit_counts_bytes_with_windows_line_endings(self) -> None:
+        def body(text: str) -> str | None:
+            return reading_budgets.body_problem("x", "---\nname: x\n---\n" + text)
+        self.assertIsNone(body("a" * 24_000))
+        self.assertIn("24001 bytes", body("a" * 24_001) or "")
+        self.assertIn("24100 bytes", body("a" * 23_700 + "\n" * 200) or "")
+        self.assertIn("over its limit", body("\u00e9" * 12_001) or "")
+        with self.assertRaises(ValueError):
+            reading_budgets.body_problem("x", "no frontmatter")
+
+    def test_the_slice_prompt_names_the_sections_the_slice_owner_budget_counts(self) -> None:
+        counted: set[str] = set()
+        for entry in reading_budgets.ROLES["slice owner"].reads:
+            if isinstance(entry, str) and entry.startswith("references/ci-completion.md#"):
+                counted.update(entry.partition("#")[2].split(".."))
+        prompt = (PLUGIN_ROOT / "app" / "cli" / "build" / "prompt.ts").read_text(encoding="utf-8")
+        line = next(line for line in prompt.splitlines() if "Read references/" in line)
+        self.assertEqual(set(re.findall(r"#([\w-]+)", line)), counted)
+        self.assertNotIn("model-routing", line)
+        page = (PLUGIN_ROOT / "skills" / "upshot-build" / "references" / "slice-prompt.md").read_text(encoding="utf-8")
+        named = page.split("Name the sections it reads:", 1)[1].split("`#runnable", 1)[0]
+        self.assertEqual(set(re.findall(r"#([\w-]+)", named)), counted)
+
+
+if __name__ == "__main__":
+    unittest.main()
