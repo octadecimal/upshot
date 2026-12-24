@@ -236,48 +236,18 @@ Rules:
 
 ### Slice 2: Open a project's Hub
 
-- **Status:** in progress
+- **Status:** merged in #396
 - **Depends on:** Slice 1
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
+Added the PC-only `/hub?project=<id>` route and **Hub** tab (`app/client/hub/`, `app/client/frame/links.ts`, `app/client/shell/`), `useHub` store selector (`app/client/data/`), and synthetic `hub` demo fixture (`app/demo/hub.ts`, `app/demo/index.ts`) while leaving the landing page, Timeline, existing Dashboard views, receiver routes, and paired-device views unchanged.
 
-Mockup: [Hub study, revision 9](mockups/hub-view/2.html)
+Rules:
 
-**Outcome** A person opens the Hub of one registered project on the PC and sees all its plans
-in one timeline, newest first (Decisions 1, 4, 6, 7 and 9).
-
-**Changes for members** The PC's Dashboard gets a **Hub** tab. Everything else stays where it
-is.
-
-It needs Slice 1's section to show and place a plan. The slice covers:
-
-- The address, tab and project choice under [Where it lives](#where-it-lives). An unknown or
-  removed project gives the existing message, never another project's data.
-- One row for each default-branch plan: type, title, first appearance, state, how many slices
-  merged and how many are [still open](#what-still-open-means). A version in another worktree
-  opens in Plan.
-- Order by `firstSeenAt`, then name. A live update changes a row in place and never moves it,
-  unless its first appearance itself changed. Undated plans follow the rule
-  [above](#where-an-item-sits).
-- Links to the plan, always with the project in the address. A plan that this checkout does not
-  have opens the existing message that it is not here. The page has no control that changes
-  anything and sends no request of its own.
-- The branch and commit that were read, "as last fetched". Notices say when the section is
-  stale, the connection is lost, plans are unavailable, or the project has none. The page
-  never calls data fresh by its own judgment.
-- A receiver page and its demo show no tab, and `/hub` there is an unknown address. A paired
-  device shows no tab either, whatever its width. There, and in a PC window at phone width,
-  the address says that the Hub opens on the PC in a wider window, and links to Plans.
-- An invented project in the demo with a long plan, a finished, a replaced and an undated
-  plan, one with no slices, one with an unreadable slice and one that contradicts itself.
-
-**Verify** Unit tests cover order, ties, undated plans, every state in the table and an update
-that moves nothing. Journeys cover the tab, a link to one project, a switch of project, a
-removed project, each notice and Back, by keyboard and in both themes. Separate receiver and
-paired-device journeys prove that neither a tab nor a typed address opens the Hub. The landing
-page and Timeline journeys pass unchanged. The pull request shows the page and the mockup at
-728 px, and the page at 1280 and 1920 px.
+- `/hub` and the **Hub** tab are excluded from `RECEIVER_PARENTS`, `RECEIVER_SCREENS`, paired devices (`PAGE.isPhoneListener`), and narrow PC windows (`useIsPhone`), showing "The Hub opens on the PC in a wider window." with a link to Plans on paired or narrow PC sessions and "There is nothing at this address" on the receiver.
+- Plans are read exclusively from Slice 1's `hub:<id>` section, ordered newest-first by `firstSeenAt` then `name`, with undated plans placed in a **Start date unknown** group ordered by `name`; live updates that leave `firstSeenAt` unchanged keep row order fixed.
+- Open counts follow the Hub definition (`proposed`, `authorized`, `in progress` as `still open`, `at least` when `unreadableSlices > 0`), showing `left open in a replaced plan` for `superseded` plans and excluding those slices from the project open total.
+- The page is strictly read-only, displays the verified `branch` and `commit` (`as last fetched`), links every plan (and any worktree version) to `/plan` with `project=<id>`, highlights `plan=<name>` in the URL, and surfaces explicit notices for stale reads, lost connection, incomplete history, unavailable plans, and empty projects.
 
 ### Slice 3: Expand a plan into waves
 
