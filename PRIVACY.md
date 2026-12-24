@@ -218,8 +218,8 @@ selected provider. See
   LRU cache keyed by canonical root and commit OID), reading only commit OIDs,
   committer ISO timestamps, and regular plan blobs. The separate delivery
   query described below also reads commit messages for slice claims and
-  reverts. Neither history pass emits commit messages or reads author
-  names or emails. For each registered Git repository, the snapshot
+  reverts. Neither history pass emits commit messages or requests Git
+  author metadata. For each registered Git repository, the snapshot
   also inventories up to 32 linked Git worktrees via local read-only Git
   commands (`git worktree list --porcelain -z`, `git rev-parse`, `git config`,
   `git status`, and `git rev-list` with the same offline flags, `-c diff.external=`,

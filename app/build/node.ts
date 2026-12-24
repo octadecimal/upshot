@@ -91,11 +91,15 @@ const compactServerChunks: Plugin = {
   },
 };
 
-const dashboardCommandLink: Plugin = {
-  name: "upshot-dashboard-command-link",
+const commandLinks: Plugin = {
+  name: "upshot-command-links",
   resolveId(source, importer) {
-    if (source === "./index.ts" && importer?.replaceAll("\\", "/").endsWith("/cli/entry.ts") === true) {
+    const from = importer?.replaceAll("\\", "/");
+    if (source === "./index.ts" && from?.endsWith("/cli/entry.ts") === true) {
       return { id: "./cli.mjs", external: true };
+    }
+    if (source === "../programs/index.ts" && from?.endsWith("/server/plan-tools/plan-history.ts") === true) {
+      return { id: "./programs-api.mjs", external: true };
     }
     return null;
   },
@@ -109,6 +113,7 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
     input: {
       cli: "cli/index.ts",
       open: "cli/open.ts",
+      "programs-api": "server/programs/index.ts",
       server: "server/index.ts",
       serve: "server/serve.ts",
       worker: "server/worker.ts",
@@ -137,7 +142,7 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
   await build({
     ...FOR_NODE,
     input: { command: "cli/entry.ts" },
-    plugins: [builtIns, dashboardCommandLink, ...plugins],
+    plugins: [builtIns, commandLinks, ...plugins],
     output: {
       dir: out, ...OUTPUT, codeSplitting: false,
       // Keep the standalone command inside the package's per-file limit.
