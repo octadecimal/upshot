@@ -92,6 +92,8 @@ test("the color choice is type until area is chosen, and survives a browser that
   assert.equal(readHubColor(storage), "type");
   writeHubColor("area", storage);
   assert.equal(readHubColor(storage), "area");
+  // Sign-out removes what starts with "upshot.", so the choice must.
+  assert.ok([...values.keys()].every((key) => key.startsWith("upshot.")));
   writeHubColor("type", storage);
   assert.equal(readHubColor(storage), "type");
 

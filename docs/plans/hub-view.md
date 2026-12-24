@@ -349,7 +349,7 @@ Added a **Color by: Type | Area** choice to the Hub and each open plan's ancestr
 
 Rules:
 
-- The choice starts at type, is kept in the browser (`upshot:hub-color`) and is offered only when the commit's index declares areas; without it color stands for type, whatever the browser remembers.
+- The choice starts at type, is kept in the browser (`upshot.hub-color`, removed at sign-out) and is offered only when the commit's index declares areas; without it color stands for type, whatever the browser remembers.
 - In area mode each plan row shows its area's name beside the color, and a plan with no declared area says **No area** in a neutral color. Colors follow the index's order and repeat after six (`--color-area-1` to `6`); recent activity stays neutral.
 - **Follows** and **Followed by** appear in the open plan, whether or not areas are declared. They are ancestry only and never mark a plan replaced; a predecessor the commit lacks is named as such.
 

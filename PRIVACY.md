@@ -547,7 +547,7 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   the plan or slice of that commit that it names. No link in it is opened. The
   section also holds the areas the commit's planning index declares, and each
   plan's stated area and the file name of the plan it follows. When a person
-  chooses color by area on the Hub, the browser remembers that choice and nothing
+  chooses color by area on the Hub, the browser remembers that choice until sign-out and nothing
   about the project. The Hub
   section is streamed only to PC sessions, is never written to browser storage,
   and is never included in feeds sent to paired phones or private receivers. The

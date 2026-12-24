@@ -36,7 +36,7 @@ export function lineageOf(plan: HubPlan, plans: readonly HubPlan[]): HubLineage 
   };
 }
 
-const KEY = "upshot:hub-color";
+const KEY = "upshot.hub-color";
 
 /** The choice kept in this browser. It is by type until a person chooses areas, and when storage is refused. */
 export function readHubColor(storage: Pick<Storage, "getItem">): HubColor {

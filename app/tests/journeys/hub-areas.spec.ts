@@ -62,7 +62,7 @@ test("a project without areas has no color choice, whatever the browser remember
   const hub = { ...section.data };
   delete hub.areas;
   demo.data.sections.set({ name: `hub:${harbor}`, data: hub });
-  await page.evaluate(() => { localStorage.setItem("upshot:hub-color", "area"); });
+  await page.evaluate(() => { localStorage.setItem("upshot.hub-color", "area"); });
   await page.goto(HUB);
   await expect(page.locator('[data-plan="platform-migration.md"]')).toBeVisible();
   await expect(page.getByRole("group", { name: "Color by" })).toHaveCount(0);
