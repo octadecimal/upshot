@@ -101,7 +101,7 @@ cleared SHA and review evidence, while the full ready CI runs.
 
 On a repository that opts out of drafts, review the finished candidate diff
 and its full SHA before opening the PR. Verify that the bookkeeping push
-required by the [opt-out procedure](../../../references/ci-completion.md#draft-pull-request-at-the-first-commit)
+required by the [opt-out procedure](../../../references/ci-completion.md#without-draft-pull-requests)
 changes only the delivery metadata and mockup retirement, and record both
 SHAs. Any other change needs clearance of the new diff.
 
@@ -140,7 +140,7 @@ Use the draft when available. For a draft opt-out, the coordinator reviews
 the verified commit and immutable diff before the PR opens. At handoff it
 compares that SHA with the live bookkeeping SHA itself and carries the
 disposition forward only for the changes listed in the
-[opt-out procedure](../../../references/ci-completion.md#draft-pull-request-at-the-first-commit).
+[opt-out procedure](../../../references/ci-completion.md#without-draft-pull-requests).
 If a PR is already ready and lacks verifiable clearance, hold merge until
 review is resolved or, for a slice without a risk, the optional gate releases
 under the deadline procedure. A verified failure or timeout is a disposition

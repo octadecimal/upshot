@@ -320,7 +320,7 @@ slot.
   before calling the host. One coordinator serializes selection and record
   updates, even when the host takes launches in parallel. Dispatch at once what
   is runnable and authorized. A hold is reconsidered on fresh evidence. Reset
-  scheduling is a separate [opt-in](routing-fields.md#decisions).
+  scheduling is a separate [opt-in](routing-fields.md#deferring-until-a-reset).
 
 ### Track the attempt
 

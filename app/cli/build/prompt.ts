@@ -144,7 +144,7 @@ export function renderPrompt(
   }
   const planLabel = planTitle(document.text) ?? document.name;
   const draft = context.pullRequest !== undefined ? "Continue the existing pull request."
-    : context.drafts === false ? "Follow the draft opt-out procedure in references/ci-completion.md."
+    : context.drafts === false ? "Follow the draft opt-out procedure in references/ci-completion.md#without-draft-pull-requests."
     : "If the repository uses drafts, open a draft at the first meaningful commit.";
   const decision = context.review;
   const steps: string[] = [];

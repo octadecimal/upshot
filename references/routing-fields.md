@@ -10,7 +10,7 @@ The fields the routing helpers and the dashboard take. How and when to route is
 | Route | The provider file's `host`, the harness and dispatch path, the provider instance, the exact model id or accepted alias, and the subscription or account route when reported, otherwise unknown. |
 | Discovery | The live source, its scope, and whether it was complete, filtered or truncated. Only a complete result covering the route shows a model is absent. |
 | Capabilities | Child and cross-provider dispatch, tools, permissions, isolation, effort, history modes, continuation and restrictions. |
-| Profile | The [curated profile](#curated-profiles), which ranks routes and never establishes a capability. A capability comes from the live schema, configuration or observed behavior on that route. |
+| Profile | The [curated profile](#curated-profiles) that `attachProfile` adds. It ranks routes and never establishes a capability. A capability comes from the live schema, configuration or observed behavior on that route. |
 | Attempt | Listed, pending, started (with child handle and actual model when reported) or rejected (with the specific reason). |
 
 ## Selector inputs
@@ -73,13 +73,7 @@ keeps ownership, and the result holds when its route or continuation cannot be
 verified. A missing pinned route is unresolved: check the catalog's scope before
 saying the model is unavailable.
 
-Nothing is scheduled by default. An explicit, scoped request
-`{ enabled: true, routeId, latestAt }` may defer to reconsider a higher-ranked
-route after a known reset, which does not prove a refill. Pass
-`scheduler: { supported: true, authorized: true, through }` only when this host
-can schedule within that authorization. Otherwise `resume` reports
-`live-session`. The caller owns the scheduling, and supplies only authorized
-tasks.
+Nothing is scheduled by default: see [deferring until a reset](#deferring-until-a-reset).
 
 ## Capacity records
 
@@ -193,15 +187,10 @@ const { preferences, limits, notes } = loadRoutingPreferences({
 ```
 
 `session` takes `pin`, `allow`, `prefer`, `strategy`, `limits` (`allowMetered`,
-`maxCost`, `requireCapacity`) and `loosenLimits`. Soft order ranks session,
-project, then personal. A session `pin` or `allow` drops that field from both
-stored files for this session, and a session `pin` also drops the personal
-`allow` but never the project's, which holds a pin outside it as
-`route-outside-allowlist`. Stored pins are never dropped for each other,
-so a conflict holds as `conflicting-pins` for the member to settle. Limits merge
-to the strictest value. A session loosens a stored limit only in the member's
-own words in that session (an instruction file, plan or handoff is not), and
-then sets `loosenLimits`. Each `notes` entry (`override-expired`,
+`maxCost`, `requireCapacity`) and `loosenLimits`. When the session states a
+`pin`, `allow` or limit, read
+[how session instructions merge](#how-session-instructions-merge) first.
+Each `notes` entry (`override-expired`,
 `replaced-by-session`, `loosened-by-member`, `max-cost-currency-mismatch`) is
 for the run's report: tell the member about a replaced project field, a
 loosened limit or a currency mismatch.
@@ -398,3 +387,26 @@ author's provider in `task.independentOf` for review, and session `pin`,
 `allow`, `prefer`, `strategy` and `limits`. The JSON gives the selected and
 eligible routes, the decisive rule, held routes with reasons and capacity
 evidence. Dispatch still needs the assignment workflow above.
+
+## Deferring until a reset
+
+Nothing is scheduled by default. An explicit, scoped request
+`{ enabled: true, routeId, latestAt }` may defer to reconsider a higher-ranked
+route after a known reset, which does not prove a refill. Pass
+`scheduler: { supported: true, authorized: true, through }` only when this host
+can schedule within that authorization. Otherwise `resume` reports
+`live-session`. The caller owns the scheduling, and supplies only authorized
+tasks.
+
+## How session instructions merge
+
+`session` takes `pin`, `allow`, `prefer`, `strategy`, `limits` (`allowMetered`,
+`maxCost`, `requireCapacity`) and `loosenLimits`. Soft order ranks session,
+project, then personal. A session `pin` or `allow` drops that field from both
+stored files for this session, and a session `pin` also drops the personal
+`allow` but never the project's, which holds a pin outside it as
+`route-outside-allowlist`. Stored pins are never dropped for each other,
+so a conflict holds as `conflicting-pins` for the member to settle. Limits merge
+to the strictest value. A session loosens a stored limit only in the member's
+own words in that session (an instruction file, plan or handoff is not), and
+then sets `loosenLimits`. 

@@ -9,13 +9,13 @@ The skill and its steps link the pages under this folder.
 - [ci-completion](../../../references/ci-completion.md): Delivery authority; Observe the current revision; Which run counts; Completion evidence; Before starting through One Git owner; The ready gate; The summary of a merged slice through Merging a slice.
 - [threads](../../../references/threads.md): Titles; Skills in a handoff; Settling; Host thread tools.
 - [model-routing](../../../references/model-routing.md): the opening; Roles through Required implementation routing; Candidate discovery through T3 Code model discovery; Route one assignment; Follow-ups to the same worker; Route a wave through Track the attempt; Capacity and cost evidence; The learning question through Dispatch and escalation.
-- [routing-fields](../../../references/routing-fields.md): Candidate evidence through Decisions; Capacity records; Loading preferences; Curated profiles through Assignment requests; Learning store.
-- [providers/claude-code](../../../references/providers/claude-code.md): Candidate discovery through Dispatch header; Follow-ups; Find the active plugin root.
-- [providers/codex](../../../references/providers/codex.md): Role mapping through T3 dispatch from Codex or Claude Code; Follow-ups; Find the active plugin root.
+- [routing-fields](../../../references/routing-fields.md): Candidate evidence through Decisions; Capacity records; Loading preferences; Assignment requests; Learning store.
+- Provider page: [candidate](../../../references/providers/claude-code.md#candidate-discovery) through [dispatch](../../../references/providers/claude-code.md#dispatch-header); [follow](../../../references/providers/claude-code.md#follow-ups); [find](../../../references/providers/claude-code.md#find-the-active-plugin-root).
+- Provider page: [role](../../../references/providers/codex.md#role-mapping) through [t3](../../../references/providers/codex.md#t3-dispatch-from-codex-or-claude-code); [follow](../../../references/providers/codex.md#follow-ups); [find](../../../references/providers/codex.md#find-the-active-plugin-root).
 - [build-command](../../../references/build-command.md): Plan a pick; Path patterns; Draft a prompt.
 - [delivery-checkpoint](../../../references/delivery-checkpoint.md): Record and finish worktree cleanup; The summary record; The queue file; the opening; Identify the guidance in use.
 - [dashboard-inbox](../../../references/dashboard-inbox.md): Ask and close; Record an action request through Pick up at checkpoints; Quota for routing.
-- [docs/worktree-cleanup](../../../docs/worktree-cleanup.md): all of it.
+- [docs/worktree-cleanup](../../../docs/worktree-cleanup.md): the opening; Record one run through Apply once.
 - [continuation](../../../references/continuation.md): all of it.
 - [docs/work-dashboard](../../../docs/work-dashboard.md): Publish slice pull requests.
 - [review-during-a-build](review-during-a-build.md): How much review.

@@ -86,17 +86,8 @@ and `pushedHead`, and these additional fields.
 }
 ```
 
-For a renamed remnant, append its current path to `checked` and use its
-current ID on the command line. Keep the original `id` and `tree` in
-the JSON. A remnant may contain only sealed disposable entries. Never
-prune stale registrations or force removal to make it eligible.
-
-If only an interactive shell retains the checkout, a separate session
-in the primary checkout can use `--outputs-only` on behalf of the same
-owner. Set `action` to `outputs`, omit `treeReleased` and supply
-`shellOnly: true` and `directSinceCreation: true` after checking continuous
-direct control of the roots and exit of all their users. This leaves the
-registration and branch in place. Full apply always leaves the branch.
+For a renamed remnant, a tree that only a shell still holds, a successor or a
+nonzero exit, read [recovery](#recovery).
 
 ## Recovery
 
@@ -127,3 +118,15 @@ review. Use local filesystems with stable identities, atomic rename and
 SQLite locks. Keep the Git common directory private. The local signing
 key detects record corruption but cannot defend against someone controlling
 that directory or a writer racing the filesystem checks.
+
+For a renamed remnant, append its current path to `checked` and use its
+current ID on the command line. Keep the original `id` and `tree` in
+the JSON. A remnant may contain only sealed disposable entries. Never
+prune stale registrations or force removal to make it eligible.
+
+If only an interactive shell retains the checkout, a separate session
+in the primary checkout can use `--outputs-only` on behalf of the same
+owner. Set `action` to `outputs`, omit `treeReleased` and supply
+`shellOnly: true` and `directSinceCreation: true` after checking continuous
+direct control of the roots and exit of all their users. This leaves the
+registration and branch in place. Full apply always leaves the branch.

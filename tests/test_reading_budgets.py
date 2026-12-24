@@ -68,6 +68,10 @@ class ReadingBudgetTests(unittest.TestCase):
             path = os.path.relpath(folder / target, PLUGIN_ROOT).replace(os.sep, "/")
             for name in re.split("; | through ", names) if target.startswith("..") else []:
                 named.add((path, "" if name in ("the opening", "all of it") else reading_budgets.anchor_of(name)))
+        # A provider page's headings name its host, so those sections are links of their own.
+        for target in re.findall(r"\]\((\.\.[^)#]+/providers/[^)]+#[^)]+)\)", listed):
+            path, _, anchor = target.partition("#")
+            named.add((os.path.relpath(folder / path, PLUGIN_ROOT).replace(os.sep, "/"), anchor))
         counted: set[tuple[str, str]] = set()
         for read in reading_budgets.ROLES["build coordinator"].reads:
             for entry in [read] if isinstance(read, str) else [each for option in read for each in option]:

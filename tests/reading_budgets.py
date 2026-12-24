@@ -74,12 +74,12 @@ ROUTING_FIELDS: tuple[str, ...] = (
     "references/routing-fields.md#candidate-evidence..decisions",
     "references/routing-fields.md#capacity-records",
     "references/routing-fields.md#loading-preferences",
-    "references/routing-fields.md#curated-profiles..assignment-requests",
+    "references/routing-fields.md#assignment-requests",
     "references/routing-fields.md#learning-store",
 )
 
 ROLES: dict[str, Role] = {
-    "build coordinator": Role(limit=187_703, reads=(
+    "build coordinator": Role(limit=180_649, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "skills/upshot-build/SKILL.md",
@@ -122,26 +122,28 @@ ROLES: dict[str, Role] = {
         "references/guidance-preflight.md#4-reread-what-this-session-loaded",
         "references/threads.md#host-thread-tools",
         "references/delivery-checkpoint.md#the-queue-file",
-        "docs/worktree-cleanup.md",
+        "docs/worktree-cleanup.md^",
+        "docs/worktree-cleanup.md#record-one-run..apply-once",
         *CHECKPOINT,
         "references/continuation.md",
         "references/dashboard-inbox.md#quota-for-routing",
         "docs/work-dashboard.md#publish-slice-pull-requests",
     )),
-    "slice owner": Role(limit=92_240, reads=(
+    "slice owner": Role(limit=87_924, reads=(
         "skills/upshot-start/SKILL.md",
         "skills/upshot-deliver/SKILL.md",
         "references/ci-completion.md#delivery-authority",
         "references/ci-completion.md#observe-the-current-revision..completion-evidence",
         "references/ci-completion.md#slice-delivery-in-a-repository-with-plans",
         "references/delivery-checkpoint.md#record-and-finish-worktree-cleanup",
-        "docs/worktree-cleanup.md",
+        "docs/worktree-cleanup.md^",
+        "docs/worktree-cleanup.md#record-one-run..apply-once",
         *CHECKPOINT,
         "references/continuation.md",
         "docs/work-dashboard.md#publish-slice-pull-requests",
         "skills/upshot-verify/SKILL.md#evidence-by-claim",
     )),
-    "coordinator": Role(limit=126_041, reads=(
+    "coordinator": Role(limit=125_019, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "references/ci-completion.md",

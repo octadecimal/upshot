@@ -497,22 +497,8 @@ number is known. Its description holds, in this order:
 4. A "Promote" heading, as the plan format describes. It says "None" until
    there is a rule to list.
 
-A repository opts out of draft pull requests in its `AGENTS.md`. Then the
-order is:
-
-1. Finish and verify the work and pass the [ready gate](#the-ready-gate)'s
-   local checks. For a build, resolve the applicable
-   [review of the finished diff](../skills/upshot-build/references/review-during-a-build.md#review-the-draft-in-the-slice-session)
-   on that exact SHA before opening the PR. Then open it as ready.
-2. Add "Promote" to the description, and put
-   [the summary](#the-summary-of-a-merged-slice) where that section says. When
-   it goes in the plan, make one bookkeeping push with it, `merged in #N` and
-   any mockup removal, and verify that only this delivery bookkeeping changed
-   between the reviewed and pushed SHAs.
-3. Report the cleared head at readiness in a build. Verify current-head CI
-   before handing off for testing or merging.
-
-The rest of this section still applies.
+A repository that opts out of draft pull requests in its `AGENTS.md` follows
+[without draft pull requests](#without-draft-pull-requests).
 
 ### Pushes at task boundaries
 
@@ -521,18 +507,6 @@ checks, and the touched unit tests, or whatever the repository calls fast.
 Never push on every save. A CI failure on a draft is information for the
 slice's next task. Fix it there. Do not report it as a blocker or ask the user
 about it; only a failure on a pull request marked ready is escalated.
-
-### Fast checks on a draft
-
-Recommend configuring pull-request CI so drafts run only fast checks (lint,
-types, and unit tests) while slow suites wait until the pull request is marked
-ready (`ready_for_review`), with a concurrency group that cancels a replaced
-pull-request run. On a draft, give the final gate jobs separate non-required
-names (such as `draft (ubuntu-latest)`) instead of skipping or passing them
-under the required check names: a draft and its ready run share one commit, so
-a skip or fast pass under a required name could let the pull request merge
-before the full ready run ends. Finish review, fixes, and the affected local
-journeys on the draft, then mark the pull request ready once.
 
 ### The ready gate
 
@@ -718,15 +692,9 @@ procedure. The following safeguards apply to **direct merges**:
   merge to them. Otherwise submit once. On mismatch, stop and check the
   new revision from the beginning. Never substitute the latest head in a retry.
 
-**Holds on direct merges.** Any session hearing a hold, pause or withdrawal
-of permission stops its own submission and immediately alerts the merge
-owner. Where supported and permitted, return each affected ready PR to
-draft (`gh pr ready <number> --undo` or `pull_request_update` with
-`ready: false`). Read back the PR. Report the hold as unconfirmed until
-the host confirms the open draft, including when conversion is unavailable.
-Keep the local hold either way. If a merge was in flight, reconcile which
-operation took effect and report it. Resolve the hold before restoring
-ready status, then require fresh full ready CI and a new recheck.
+Any session hearing a hold, pause or withdrawal of permission stops its own
+submission, alerts the merge owner at once and follows
+[a hold on a direct merge](#a-hold-on-a-direct-merge).
 
 After an uncertain submission, establish the outcome on the host before
 any retry. While it is unknown, stop. Confirm the merged PR and verify its
@@ -809,3 +777,51 @@ four rules:
    - **Closed without merge:** When the plan pull request closes without
      merging (`state: CLOSED`, with no merge commit on the default branch),
      authorize nothing, launch no build, report the closure, and settle.
+
+## Particular cases in slice delivery
+
+Read a section here when its case arises.
+
+### Without draft pull requests
+
+A repository opts out of draft pull requests in its `AGENTS.md`. Then the
+order is:
+
+1. Finish and verify the work and pass the [ready gate](#the-ready-gate)'s
+   local checks. For a build, resolve the applicable
+   [review of the finished diff](../skills/upshot-build/references/review-during-a-build.md#review-the-draft-in-the-slice-session)
+   on that exact SHA before opening the PR. Then open it as ready.
+2. Add "Promote" to the description, and put
+   [the summary](#the-summary-of-a-merged-slice) where that section says. When
+   it goes in the plan, make one bookkeeping push with it, `merged in #N` and
+   any mockup removal, and verify that only this delivery bookkeeping changed
+   between the reviewed and pushed SHAs.
+3. Report the cleared head at readiness in a build. Verify current-head CI
+   before handing off for testing or merging.
+
+The rest of [the draft rules](#draft-pull-request-at-the-first-commit) still
+applies.
+
+### Fast checks on a draft
+
+Recommend configuring pull-request CI so drafts run only fast checks (lint,
+types, and unit tests) while slow suites wait until the pull request is marked
+ready (`ready_for_review`), with a concurrency group that cancels a replaced
+pull-request run. On a draft, give the final gate jobs separate non-required
+names (such as `draft (ubuntu-latest)`) instead of skipping or passing them
+under the required check names: a draft and its ready run share one commit, so
+a skip or fast pass under a required name could let the pull request merge
+before the full ready run ends. Finish review, fixes, and the affected local
+journeys on the draft, then mark the pull request ready once.
+
+### A hold on a direct merge
+
+Any session hearing a hold, pause or withdrawal
+of permission stops its own submission and immediately alerts the merge
+owner. Where supported and permitted, return each affected ready PR to
+draft (`gh pr ready <number> --undo` or `pull_request_update` with
+`ready: false`). Read back the PR. Report the hold as unconfirmed until
+the host confirms the open draft, including when conversion is unavailable.
+Keep the local hold either way. If a merge was in flight, reconcile which
+operation took effect and report it. Resolve the hold before restoring
+ready status, then require fresh full ready CI and a new recheck.
