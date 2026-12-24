@@ -366,7 +366,7 @@ integrated revision and report the evidence for each slice.
 Start the PR description with a contiguous `Slice: <ref>` line for each
 member, in plan order. In the ready push, summarize each named slice with
 the same PR number, keep each slice's recorded merge policy, and retire
-each included mockup. Keep the rest of the plan unchanged.
+each included mockup. Apply the plan edit limits in [the ready gate](#the-ready-gate).
 
 Apply the [merge policy](#the-merge-policy) to each member at every merge
 recheck. Merge on green only when every member qualifies. If any member
@@ -469,8 +469,9 @@ The push that marks the pull request ready carries all of this:
   `Status` set to `merged in #N` with this pull request's number, the heading
   and field list kept, and the text replaced by the summary and its `Rules:`
   list. Copy the specification into the pull request's description first.
-  Change nothing else in the plan: no other slice, no shared section, and not
-  the plan's own status. Change this slice's `Merge` item only to record the
+  Keep plan edits within the delivered sections and any edits the merged
+  plan explicitly names for those slices. Apply each named edit only to the
+  file and scope it names. Change this slice's `Merge` item only to record the
   user's own words, as [the merge policy](#the-merge-policy) describes.
 - **The mockup.** When the slice has one, drop every link to it from the
   section and delete the file `docs/plans/mockups/<plan>/<slice-id>.html`. Git

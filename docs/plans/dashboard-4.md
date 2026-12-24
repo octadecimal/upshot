@@ -1,6 +1,8 @@
 # Upshot 4.0 dashboard
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [Timeline and shell redesign](timeline-redesign.md)
 
 Proposed on Dec 19, 2026 from the 4.0 design discussion and design study
 `u4-mobile`, revision 1. It replaces

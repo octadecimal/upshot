@@ -1,6 +1,8 @@
 # Build slice table
 
 **Status:** proposed
+**Area:** Plan workflow
+**Follows:** [Waypoint 2.0](waypoint-2.md)
 
 Proposed on Dec 13, 2026 after a Build menu disappeared when activity
 collapsed. No slice is authorized.

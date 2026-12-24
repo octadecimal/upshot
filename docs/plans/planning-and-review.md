@@ -1,6 +1,8 @@
 # Planning dependencies and review fallback
 
 **Status:** complete
+**Area:** Plan workflow
+**Follows:** [Waypoint 2.0](waypoint-2.md)
 
 This plan covers issues #75 and #76. Both slices can start independently once
 picked and recorded by a build. Each owns its plan section and the planning

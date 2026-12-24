@@ -1,6 +1,8 @@
 # Thread titles
 
 **Status:** complete
+**Area:** Plan workflow
+**Follows:** [Waypoint 2.0](waypoint-2.md)
 
 Proposed on Dec 13, 2026, from the user's request for shorter, related
 planning, build, and slice titles. No slice is authorized.

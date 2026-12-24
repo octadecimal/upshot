@@ -1,6 +1,8 @@
 # Silent activity hooks and dashboard publishing reliability
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [Ad-hoc activity visibility in the work dashboard](ad-hoc-activity.md)
 
 Proposed on Dec 19, 2026. No slices are authorized yet.
 

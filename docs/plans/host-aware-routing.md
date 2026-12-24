@@ -1,6 +1,8 @@
 # Host-aware routing
 
 **Status:** active
+**Area:** Routing
+**Follows:** [Routing evidence](routing-evidence.md)
 
 Proposed on Dec 16, 2026. Slices 1 and 2 merged on Dec 16, 2026. Slices 3 to
 5 remain proposed.

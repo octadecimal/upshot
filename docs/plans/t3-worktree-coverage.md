@@ -1,6 +1,8 @@
 # T3 activity beyond the worktree display limit
 
 **Status:** proposed
+**Area:** Dashboard
+**Follows:** [Activity freshness](activity-freshness.md)
 
 Requested Dec 20, 2026. The single slice has no prerequisites.
 

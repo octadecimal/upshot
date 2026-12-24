@@ -1,6 +1,8 @@
 # Cross-machine activity
 
 **Status:** complete
+**Area:** Several machines
+**Follows:** [Activity freshness](activity-freshness.md)
 
 Requested Dec 20, 2026. Merging this plan authorizes no build, host
 changes or deployment.

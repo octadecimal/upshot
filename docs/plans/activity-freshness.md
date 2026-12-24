@@ -1,6 +1,8 @@
 # Activity freshness
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [Timeline queue](timeline-queue.md)
 
 Requested Dec 20, 2026. Both slices can start independently once authorized.
 

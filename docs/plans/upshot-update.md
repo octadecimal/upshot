@@ -1,6 +1,8 @@
 # Upshot update
 
 **Status:** complete
+**Area:** Install and release
+**Follows:** [Waypoint 2.0](waypoint-2.md)
 
 First proposed on Dec 13, 2026 at the user's request.
 

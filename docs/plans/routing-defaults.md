@@ -1,6 +1,8 @@
 # Routing defaults
 
 **Status:** active
+**Area:** Routing
+**Follows:** [Host-aware routing](host-aware-routing.md)
 
 Proposed on Dec 19, 2026 after a review of the defaults Upshot ships.
 Slice 3 merged in #275. Slices 1 and 2 remain proposed and deferred.

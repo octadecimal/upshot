@@ -1,6 +1,8 @@
 # One Dashboard with the Retriever module
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [T3 activity beyond the worktree display limit](t3-worktree-coverage.md)
 
 Requested Dec 21, 2026. All eight slices are merged. Release and rollout
 require separate approval.

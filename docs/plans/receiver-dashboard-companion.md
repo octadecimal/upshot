@@ -1,6 +1,8 @@
 # Receiver dashboard and companion
 
 **Status:** complete
+**Area:** Several machines
+**Follows:** [Cross-machine activity](cross-machine-activity.md)
 
 Requested Dec 20, 2026, after reviewing receiver workspace R2. All 12 build
 slices have merged. Live host, shortcut and device checks remain in

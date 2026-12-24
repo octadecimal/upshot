@@ -1,6 +1,8 @@
 # Antigravity plugin reliability
 
 **Status:** proposed
+**Area:** Install and release
+**Follows:** [Plugin freshness](plugin-freshness.md)
 
 Proposed on Dec 19, 2026. No slices are authorized yet.
 

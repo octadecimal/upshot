@@ -101,7 +101,27 @@ A plan's status describes the whole plan and changes rarely. Slice status
 lives only in each slice's field list. A plan holds no table with a `Status`
 column; `check` fails one.
 
-The check reads only the status line and the slices. These sections are the
+When the index declares [areas](#areas), every plan needs an
+`**Area:** <name>` line immediately after Status. Use the name of the area
+that holds the plan's index row. The check fails if a plan omits Area.
+When the plan follows an existing plan, add Follows on the next line. Link
+a file directly in `docs/plans/` by its file name.
+A predecessor can belong to another area. Leave Follows out for a plan
+that starts a chain. Keep a blank line after these fields.
+
+Without declared areas, both fields are optional and the check ignores
+them. In a registry Follows is optional, and the check verifies that the
+row and Area agree, each Follows names an existing plan, and the links
+form no cycle. A Follows link expresses lineage and creates no slice
+dependency.
+
+```markdown
+**Status:** active
+**Area:** Search
+**Follows:** [Earlier search plan](search.md)
+```
+
+The check reads the header and the slices. These sections are the
 usual shape, in this order, and the [template](#template) has them all:
 
 - An opening paragraph: where the plan came from and what is authorized.
@@ -354,8 +374,9 @@ rule, or named by a host, can carry one.
 
 ## The summary a slice writes
 
-A slice's pull request edits only the sections for the slices it delivers,
-from each heading to the next heading. In the push that marks the pull
+A slice's pull request edits the sections for the slices it delivers and
+any other plan edits the merged plan explicitly scopes to those slices.
+In the push that marks the pull
 request ready for review, it replaces each included section's
 text below the field list with:
 
@@ -407,8 +428,8 @@ keeps it.
 
 `docs/plans.md` is the one entry point. Agents read it first, then only the
 plans the task needs. It only routes: it carries no status, and changes only
-when a plan is added, renamed, or removed, when to read it changes, or when a
-[slice field](#slice-fields) is declared.
+when a plan is added, renamed, or removed, when its area or reading guidance
+changes, or when an area or [slice field](#slice-fields) is declared.
 
 ```markdown
 # Planning index
@@ -422,10 +443,32 @@ dependencies. This index only routes: it carries no status.
 ```
 
 Every plan file has exactly one table row that links it as
-`plans/<plan>.md`, and every such link names a file that exists. Rows may be
-grouped under headings, one table per area. A link in the "Read when" column
-to a plan already linked in another row counts as a second row and fails
-`check`.
+`plans/<plan>.md`, and every such link names a file that exists. A link in
+the "Read when" column to a plan already linked in another row counts as a
+second row and fails `check`.
+
+### Areas
+
+An index can declare an ordered registry under a heading written exactly
+`## Areas`. List the area names as `- <name>` in priority order, then
+place each area's rows under a level-two heading with that name. Use a
+unique name. The headings `Areas` and `Slice fields` are reserved.
+
+```markdown
+## Areas
+
+- Search
+
+## Search
+
+| Document | Read when |
+| --- | --- |
+| [Search](plans/search.md) | Working on finding pages by title or text |
+```
+
+Keep the plan in its area's table when it closes. Update the heading and
+the plan's Area together if it moves. An index without Areas may still
+group its rows under headings.
 
 ## Keeping plans small
 
@@ -508,6 +551,8 @@ section for each slice, numbering from 1.
 # <Plan title>
 
 **Status:** proposed
+**Area:** <Declared area>
+**Follows:** [<Previous plan title>](<previous-plan>.md)
 
 <One or two sentences: where the plan came from and which slices are authorized. No per-slice detail.>
 

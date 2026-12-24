@@ -86,7 +86,30 @@ If using a linked checkout, follow the
 before installing or compiling.
 
 1. Rename the thread, as the skill says.
-2. **Ask the cross-provider question.** At the brainstorm-to-plan transition,
+2. **Route the work before drafting.** Read the repository's `AGENTS.md`
+   and fetch the default branch to read its planning index, when it exists.
+   If the index links no plan as `plans/<plan>.md` or `plans check` reports
+   a problem in the index, follow the
+   [index confirmation rule](../../references/plan-format.md#when-the-plan-workflow-applies).
+   If the user says no, leave the file untouched and stop any adoption.
+   For an ordinary planning request, that answer returns to the workflow
+   for a repository without plans.
+
+   When the index declares [areas](../../references/plan-format.md#areas),
+   read the area that best fits the subject. Use `plans status` against the
+   fetched revision and reconcile open pull requests as in
+   [work in flight](#2-before-writing-work-in-flight).
+   Show the area's open plans and their open slices with references and
+   states. Ask once whether to start a new plan, add a follow-up to an
+   existing plan, or put a slice in a plan already open for that scope.
+   Recommend an addition for one or two follow-up slices. In the same
+   question, ask which relevant `proposed` slices to absorb, supersede, or
+   keep. An explicit choice already made by the user answers that part.
+   Resolve any remaining choice before writing plan text or dispatching a
+   draft, including after a Brainstorm handoff. Carry agreed dispositions
+   into the plan proposal. Keep any proposed slice the user leaves in place
+   and respect ownership of work in flight.
+3. **Ask the cross-provider question.** At the brainstorm-to-plan transition,
    run
    [the reachability check](../../references/cross-provider-review.md#check-that-the-other-provider-can-be-reached)
    for an independent frontier provider (`planner` role, independent of the
@@ -110,29 +133,19 @@ before installing or compiling.
    leaves no consented independent provider; see section 3). A planning thread
    launched from a brainstorm asks it here, and the brainstorm thread that
    hands off does not.
-3. Record the answer in the
+4. Record the answers in the
    [delivery checkpoint](../../references/delivery-checkpoint.md). When the
    user chose the independent approach, run it now, before you form or write
    an approach of your own to send.
-4. **Resolve dashboard registration once.** Run
+5. **Resolve dashboard registration once.** Run
    `node <plugin-root>/tools/upshot.mjs dashboard resolve` from the active
    installed plugin: when `registered` is `true`, record `projectId` and
    generate one `runId` UUID in the private delivery checkpoint so planner
    authoring and opted-in plan reviews publish under that run. Skip quietly
    when unregistered or ambiguous.
 
-Then read the repository's `AGENTS.md` and, when it exists, the planning
-index `docs/plans.md` and only the plans this subject touches. For first
-adoption, the index and plans do not yet exist; create them with the first
-plan after the opt-in, using the shared setup contract.
-
-**When the index may not be one.** If `docs/plans.md` links no plan as
-`plans/<plan>.md`, or `plans check` reports a problem in the index itself,
-do what [the plan format](../../references/plan-format.md#when-the-plan-workflow-applies)
-says before writing anything: show the user the file or the problem, and ask
-whether it is the planning index. If the answer is no, leave the file
-untouched. For setup, stop adoption. For an ordinary planning request,
-continue under the skill as written.
+Read only the plans this subject touches. For first adoption, create the
+index with the first plan after opt-in, using the shared setup contract.
 
 ## 2. Before writing: work in flight
 
@@ -176,6 +189,12 @@ Tell the user in one or two lines what is in flight and how the plan works
 around it.
 
 ## 3. Writing the plan
+
+Use the agreed destination from intake. For a new plan in a registry, add
+its header and place its index row under the agreed area. For an addition
+or a slice in an open plan, add sections with unused ids to the named plan.
+Name any agreed absorption or supersession with the old and new slice
+references and preserve the agreed scope in the receiving slice.
 
 Use the [mockup format](../../references/plan-format.md#mockups) for current
 approved evidence. Group several approved studies in the owning slice's one

@@ -1,6 +1,8 @@
 # Upshot 3.0
 
 **Status:** complete
+**Area:** Routing
+**Follows:** [Waypoint 2.0](waypoint-2.md)
 
 Proposed Dec 15, 2026 for [issue #89](https://github.com/octadecimal/upshot/issues/89),
 provider-agnostic routing and dashboard studies 01–05. The user picked all

@@ -3,6 +3,71 @@ import { describe, it } from "node:test";
 import { checkPlanDocs, indexProblems, planProblems, parsePlans, sliceFields, type PlanOptions } from "../../../server/plan-tools/index.ts";
 import { default as assert } from "node:assert/strict";
 
+void describe("plan registry", () => {
+  const row = (name: string) => `| [Plan](plans/${name}.md) | Work |\n`;
+  const plan = (name: string, header = "") => ({
+    name: `${name}.md`,
+    text: `# Plan\n\n**Status:** active\n${header}\n`,
+  });
+  const registry = `# Index\n\n## Areas\n\n- Search\n- Accounts\n\n## Search\n${row("a")}\n## Accounts\n${row("b")}`;
+  const a = plan("a", "**Area:** Search");
+  const b = plan("b", "**Area:** Accounts\n**Follows:** [Search](a.md)");
+
+  it("accepts a legacy index and leaves registry fields optional", () => {
+    assert.deepEqual(checkPlanDocs(row("a") + row("b"), [plan("a"), plan("b", "**Follows:** other text")]).problems, []);
+  });
+
+  it("accepts predecessors across areas and exposes metadata to plan readers", () => {
+    assert.deepEqual(checkPlanDocs(registry, [a, b]).problems, []);
+    const info = present(parsePlans([b])[0]);
+    assert.equal(info.area, "Accounts");
+    assert.equal(info.follows, "a.md");
+  });
+
+  it("reports a row under the wrong or missing area heading", () => {
+    const wrong = checkPlanDocs(registry, [plan("a", "**Area:** Accounts"), b]).problems;
+    matches(wrong, /docs\/plans\.md:\d+:.*a\.md.*Search.*Accounts/);
+    const missing = checkPlanDocs(registry.replace("## Search", "## Unlisted"), [a, b]).problems;
+    matches(missing, /docs\/plans\.md:\d+:.*a\.md.*declared area/);
+  });
+
+  it("reports missing, duplicate and misplaced area metadata", () => {
+    matches(checkPlanDocs(registry, [plan("a"), b]).problems, /a\.md:.*Area/);
+    matches(checkPlanDocs(registry, [plan("a", "**Area:** Search\n**Area:** Search"), b]).problems, /a\.md:.*Area.*more than once/);
+    matches(checkPlanDocs(registry, [plan("a", "\n**Area:** Search"), b]).problems, /a\.md:.*Area/);
+  });
+
+  it("reports bad predecessor links and cycles across areas", () => {
+    const cycle = plan("a", "**Area:** Search\n**Follows:** [Accounts](b.md)");
+    matches(checkPlanDocs(registry, [cycle, b]).problems, /a\.md.*b\.md.*a\.md/);
+    for (const value of ["[Missing](missing.md)", "[Outside](../b.md)", "[Self](a.md)"]) {
+      matches(checkPlanDocs(registry, [plan("a", `**Area:** Search\n**Follows:** ${value}`), b]).problems, /a\.md:\d+:.*Follows/);
+    }
+  });
+
+  it("reports registry fields above Status or under a later heading", () => {
+    for (const [name, value] of [["Area", "Search"], ["Follows", "[Accounts](b.md)"]] as const) {
+      const field = `**${name}:** ${value}`;
+      for (const [line, text] of [
+        [3, a.text.replace("**Status:**", `${field}\n**Status:**`)],
+        [7, a.text + `## Why\n\n${field}\n`],
+      ] as const) {
+        const problems = checkPlanDocs(registry, [{ ...a, text }, b]).problems;
+        matches(problems, new RegExp(`a\\.md:${String(line)}: Put ${name} directly below Status`));
+      }
+    }
+  });
+
+  it("ignores registry examples in fenced code", () => {
+    const text = a.text + "## Why\n\n~~~markdown\n**Area:** Accounts\n**Follows:** [Accounts](b.md)\n~~~\n";
+    assert.deepEqual(checkPlanDocs(registry, [{ ...a, text }, b]).problems, []);
+  });
+
+  function matches(problems: string[], pattern: RegExp) {
+    assert.match(problems.join("\n"), pattern);
+  }
+});
+
 void describe("plan status", () => {
   const path = "docs/plans/x.md";
   const names = new Set(["x.md", "other.md"]);

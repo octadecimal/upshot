@@ -1,6 +1,8 @@
 # Thread title stages
 
 **Status:** complete
+**Area:** Plan workflow
+**Follows:** [Thread titles](thread-titles.md)
 
 Proposed on Dec 19, 2026. Both slices merged on Dec 19, 2026.
 

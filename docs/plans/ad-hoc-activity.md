@@ -1,6 +1,8 @@
 # Ad-hoc activity visibility in the work dashboard
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [Dashboard freshness and build observations](dashboard-freshness.md)
 
 Completed on Dec 18, 2026. All five slices merged (`#200`, `#201`, `#202`, `#203`, `#204`).
 

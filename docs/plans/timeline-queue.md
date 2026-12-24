@@ -1,6 +1,8 @@
 # Timeline queue
 
 **Status:** complete
+**Area:** Dashboard
+**Follows:** [Upshot 4.0 dashboard](dashboard-4.md)
 
 The user requested this change on Dec 20, 2026. One slice owns the reports,
 Timeline and dashboard running counts. It has no prerequisites.

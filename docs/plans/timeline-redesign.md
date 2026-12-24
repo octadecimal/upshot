@@ -1,6 +1,8 @@
 # Timeline and shell redesign
 
 **Status:** superseded
+**Area:** Dashboard
+**Follows:** [Timeline v2](timeline-v2.md)
 
 Replaced on Dec 19, 2026 by [Upshot 4.0 dashboard](dashboard-4.md), before any
 slice was built. The design approved here stays approved, and that plan carries

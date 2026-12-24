@@ -1,6 +1,8 @@
 # Upshot init
 
 **Status:** complete
+**Area:** Plan workflow
+**Follows:** [Adoption guide](adoption-guide.md)
 
 Proposed on Dec 15, 2026 after a repository update exposed a split pin.
 
