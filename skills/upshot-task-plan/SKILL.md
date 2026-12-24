@@ -214,11 +214,9 @@ work. These rules replace the matching ones above:
   [one Git owner](../../references/ci-completion.md#one-git-owner), after
   [the slice may start](../../references/ci-completion.md#before-starting). A
   planning thread never does. A build coordinator does only in the sequential
-  coordinator fallback of
-  [step 5](../upshot-build/SKILL.md#5-launch-each-slice) (when isolated
-  worktree subagent dispatch is absent for non-interactive slices, or
-  `thread.launch` is absent for an interactive slice), where its own session
-  builds the slice as that branch's owner. A slice that is `proposed` gets no tasks: stop and say so.
+  coordinator fallback, when
+  [a slice runs in that session](../upshot-build/references/sequential-fallback.md),
+  where it builds the slice as that branch's owner. A slice that is `proposed` gets no tasks: stop and say so.
 - **Assigned scope.** Expand only the slice this session owns, or each slice
   in the [shared PR group](../../references/ci-completion.md#shared-slice-pull-requests)
   a build assigned to this owner. Name every member in `Spec` and map tasks
