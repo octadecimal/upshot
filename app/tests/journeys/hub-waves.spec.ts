@@ -85,7 +85,7 @@ test("a plan opens in place into waves, with pull requests, and Back closes it",
 
   // A slice of a real plan arrives at its heading in that plan.
   await page.goto(`${HUB}&plan=platform-migration.md`);
-  await page.locator('[data-slice="platform-migration/10"]').getByRole("link", { name: /Legacy adapter removal/ }).click();
+  await page.locator('[data-slice="platform-migration/10"]').getByRole("link", { name: "10 Legacy adapter removal" }).click();
   await expect(page.getByRole("heading", { name: /Legacy adapter removal/ })).toBeInViewport();
   await page.goto(OPEN);
 
@@ -122,6 +122,7 @@ test("a plan opens in place into waves, with pull requests, and Back closes it",
   await expect(page.getByRole("heading", { name: "This grid is incomplete" })).toBeVisible();
   await expect(page.getByText("2 slices of this plan could not be read.")).toBeVisible();
   await expect(page.getByRole("list", { name: "Slices" }).locator("[data-slice]")).toHaveCount(2);
+  await expectSound(page, "hub waves with the unreadable and cycle notices");
   await title.click();
   await expect(page).toHaveURL(HUB);
 });

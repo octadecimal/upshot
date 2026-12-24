@@ -57,12 +57,12 @@ export function PlanWaves({ hub, plan }: { hub: AvailableHub; plan: HubPlan }) {
   return (
     <div className="flex flex-col gap-3 px-2.5 pt-1 pb-3">
       {unreadable === 0 ? null : (
-        <Notice icon="warning" level={2} title="This grid is incomplete">
+        <Notice icon="warning" title="This grid is incomplete">
           {unreadable === 1 ? "1 slice of this plan could not be read." : `${String(unreadable)} slices of this plan could not be read.`}
         </Notice>
       )}
       {graph.cycles.length === 0 ? null : (
-        <Notice icon="warning" level={2} title="Some slices wait on each other">
+        <Notice icon="warning" title="Some slices wait on each other">
           {graph.cycles.map((cycle) => cycle.length === 1 ? `${cycle.join("")} waits on itself` : `${cycle.join(", ")} wait on each other`).join("; ")}.
         </Notice>
       )}
@@ -107,7 +107,7 @@ function SliceCell({ hub, slice, own, targets }: SliceCellProps) {
     <li className={`relative flex min-w-0 flex-col gap-1 rounded-lg border px-2 py-1.5 text-xs wrap-anywhere ${cellTone(slice.state)}`} data-slice={slice.ref}>
       {/* The title's link covers the cell. The links below it are above that cover. */}
       <Link className="after:absolute after:inset-0 after:rounded-lg hover:underline" state={{ defaultOnly: true }} title={slice.title} to={linkOf(slice)}>
-        <span className="line-clamp-2"><b className="mr-1.5 font-mono font-medium text-sky">{slice.id}</b>{slice.title}</span>
+        <span className="line-clamp-2"><b className="mr-0.5 font-mono font-medium text-sky">{slice.id}</b>{" "}{slice.title}</span>
       </Link>
       <span className="text-2xs text-sub">{slice.state}</span>
       <span className="flex flex-wrap gap-x-1.5 font-mono text-2xs text-sub">
