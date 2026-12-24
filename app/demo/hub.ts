@@ -177,9 +177,19 @@ export function harborDemo(reader: DemoReader, now = HUB_NOW): {
     "broken-slice.md": 1,
   };
 
+  // What the plans' headers state. Legacy sync names another plan than one of its slices does.
+  const statements: Record<string, Pick<HubPlan, "replacedBy" | "retired" | "affects">> = {
+    "platform-migration.md": { affects: { areas: ["Workspaces", "Storage"], unknown: [] } },
+    "legacy-sync.md": {
+      replacedBy: { text: "[Platform migration](platform-migration.md)", targets: [{ plan: "platform-migration.md", slice: null }] },
+    },
+    "contradiction.md": { retired: "The export was removed when telemetry was dropped." },
+  };
+
   const hubPlans: HubPlan[] = [
     ...section.plans.map((plan) => ({
       ...plan,
+      ...statements[plan.name],
       state: stateOverride[plan.name] ?? plan.state,
       firstSeenAt: firstSeen[plan.name] ?? null,
       unreadableSlices: unreadableOverride[plan.name] ?? 0,

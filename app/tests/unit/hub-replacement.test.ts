@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { describeReplacement } from "../../client/hub/replacement-model.ts";
-import { resolveReplacements } from "../../server/builder/hub-replacements.ts";
-import { parsePlans, type PlanDocument } from "../../server/plan-tools/index.ts";
+import { checkPlanDocs, parsePlans, planReplacements, type PlanDocument } from "../../server/plan-tools/index.ts";
 import { buildSliceSnapshot } from "../../server/library/index.ts";
+import type { HubPlan } from "../../shared/hub.ts";
 import { planStateSchema } from "../../shared/plan.ts";
 import { sliceSchema } from "../../shared/project.ts";
 
@@ -19,7 +19,7 @@ function doc(name: string, states: readonly string[], state = "active"): PlanDoc
 const MALFORMED = "somehow";
 
 function read(plans: readonly PlanDocument[]) {
-  const replacements = resolveReplacements(parsePlans(plans));
+  const { headers, slices: replacements } = planReplacements(parsePlans(plans));
   const snapshot = buildSliceSnapshot({ indexText: "# Plans\n", plans: [...plans] });
   const slices = snapshot.slices.map((slice) => sliceSchema.parse({ ...slice, url: null }));
   const outcome = (name: string) => {
@@ -28,7 +28,9 @@ function read(plans: readonly PlanDocument[]) {
     return describeReplacement({ ...plan, state: planStateSchema.nullable().parse(plan.state) }, slices, replacements);
   };
   const targets = (ref: string) => replacements.find((one) => one.slice === ref)?.targets.map((target) => target.slice ?? target.plan);
-  return { replacements, outcome, targets };
+  const index = plans.map((plan) => `| [Plan](plans/${plan.name}) | Work |\n`).join("");
+  const problems = checkPlanDocs(index, plans).problems.join("\n");
+  return { headers, problems, replacements, outcome, targets };
 }
 
 const to = (value: string) => `superseded by ${value}`;
@@ -160,4 +162,77 @@ test("this repository's timeline-redesign names dashboard-4 as its replacement",
   assert.equal(outcome.replaced, true);
   assert.deepEqual(outcome.successors.map((one) => one.plan), ["dashboard-4.md"]);
   assert.deepEqual(outcome.unclear, []);
+});
+
+test("a header statement wins over the slices, and a disagreement shows both", () => {
+  const project = read([doc("old", [to("new/1"), to("other/1")], "superseded"), doc("new", ["proposed"]), doc("other", ["proposed"])]);
+  const slices = buildSliceSnapshot({ indexText: "# Plans\n", plans: [doc("old", [to("new/1"), to("other/1")])] }).slices
+    .map((slice) => sliceSchema.parse({ ...slice, url: null }));
+  const plan = { name: "old.md", state: "superseded" as const, unreadableSlices: 0 };
+  const describe = (extra: Partial<HubPlan>) => describeReplacement({ ...plan, ...extra }, slices, project.replacements);
+  const named = (file: string) => ({ replacedBy: { text: `[x](${file})`, targets: [{ plan: file, slice: null }] } });
+
+  const differs = describe(named("new.md"));
+  assert.deepEqual(differs.header.map((target) => target.plan), ["new.md"]);
+  assert.deepEqual(differs.successors.map((one) => one.plan), ["new.md", "other.md"]);
+  assert.deepEqual(differs.unnamed, ["other.md"]);
+  assert.deepEqual(describe({}).unnamed, []);
+
+  const unclear = describe({ replacedBy: { text: "[x](gone.md)", targets: [] } });
+  assert.equal(unclear.headerUnclear, "[x](gone.md)");
+  assert.deepEqual(unclear.header, []);
+
+  const retired = describeReplacement({ name: "gone.md", state: "complete", unreadableSlices: 0, retired: "Removed." }, [], []);
+  assert.equal(retired.retired, "Removed.");
+  assert.equal(retired.noneRecorded, false);
+});
+
+/** A superseded plan whose header names `value`, with slices in the given states. */
+function replaced(name: string, value: string, states: readonly string[] = []): PlanDocument {
+  const plan = doc(name, states, "superseded");
+  return { ...plan, text: plan.text.replace("**Status:** superseded", `**Status:** superseded\n**Replaced by:** ${value}`) };
+}
+
+test("a loop through a header line and a slice line fails the check and is unclear in the Hub", () => {
+  const cases = [
+    [replaced("a", "[B](b.md)"), doc("b", [to("[A](a.md)")], "superseded")],
+    // Nothing was built from the second plan, so it leads on like a superseded one.
+    [replaced("a", "[B](b.md)"), doc("b", [to("[A](a.md)")])],
+    [replaced("a", "[B](b.md)", ["not kept"]), doc("b", [to("a/1")], "superseded")],
+    [replaced("a", "[B](b.md#slice-1-step-1)"), doc("b", [to("[A](a.md)"), "proposed"])],
+  ];
+  for (const plans of cases) {
+    const project = read(plans);
+    assert.match(project.problems, /a\.md:\d+: Replaced by leads back to this plan/);
+    assert.deepEqual(project.headers.map((one) => [one.problem, one.targets]), [["loop", []]]);
+  }
+  // Where the loop runs through both plans, neither side keeps a target.
+  const both = read(cases[0] ?? []);
+  assert.deepEqual(both.targets("b/1"), []);
+});
+
+test("a header line and a slice line that only swap parts of two plans are not a loop", () => {
+  const cases = [
+    // The second plan stays active, and its slice that went back is not the work the header names.
+    [replaced("a", "[B](b.md)"), doc("b", [to("[A](a.md)"), "proposed"])],
+    [replaced("a", "[B](b.md#slice-2-step-2)"), doc("b", [to("[A](a.md)"), "proposed"])],
+    // A replaced plan may move work between its own slices.
+    [replaced("a", "[B](b.md)", [to("Slice 2"), "not kept"]), doc("b", ["proposed"])],
+  ];
+  for (const plans of cases) {
+    const project = read(plans);
+    assert.doesNotMatch(project.problems, /leads back/);
+    assert.equal(project.headers[0]?.problem, undefined);
+    for (const { slice, targets } of project.replacements) assert.notEqual(targets.length, 0, slice);
+  }
+});
+
+test("a header naming a slice that sends its work back to another slice is a loop on both sides", () => {
+  const project = read([
+    replaced("a", "[B/1](b.md#slice-1-step-1)", ["not kept"]),
+    doc("b", [to("a/1"), "proposed"]),
+  ]);
+  assert.match(project.problems, /a\.md:\d+: Replaced by leads back to this plan/);
+  assert.deepEqual(project.headers.map((one) => [one.problem, one.targets]), [["loop", []]]);
+  assert.deepEqual(project.targets("b/1"), []);
 });

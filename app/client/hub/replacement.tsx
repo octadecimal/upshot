@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import type { AvailableHub, HubPlan } from "../../shared/hub.ts";
+import type { AvailableHub, HubPlan, HubReplacementTarget } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
 import { linkTo } from "../frame/index.ts";
 import { describeReplacement, type HubMove, type HubOutcome } from "./replacement-model.ts";
@@ -19,29 +19,46 @@ const LINKED = "underline-offset-2 hover:underline";
 /** A plan row's marks for being replaced or never built, with the plans that its slices name. */
 export function ReplacementMarks({ hub, plan }: PlanProps) {
   const outcome = outcomeOf({ hub, plan });
-  const { replaced, nothingBuilt, part, successors, unclear } = outcome;
-  if (!replaced && !nothingBuilt && part === null && unclear.length === 0) return null;
+  const { replaced, nothingBuilt, part, successors, unclear, header, headerUnclear, retired, unnamed } = outcome;
+  if (!replaced && !nothingBuilt && part === null && unclear.length === 0 && retired === null && headerUnclear === null) return null;
+  const derived = successors.map((one) => one.plan);
   return (
     <div className="flex basis-full flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-sub" data-replacement={plan.name}>
       {replaced ? <span className={CHIP}>Replaced</span> : null}
+      {retired === null ? null : <span className={CHIP}>Retired</span>}
       {nothingBuilt ? <span className={CHIP}>Nothing built</span> : null}
       {part === null ? null : <span className={CHIP}>{part}</span>}
-      {unclear.length === 0 ? null : <span className={CHIP}>Replacement unclear</span>}
-      {successors.length === 0 ? (
-        replaced ? <PlanTextLink hub={hub.id} plan={plan.name} words="See its text" /> : null
-      ) : (
-        <span>
-          {replaced ? "by " : "moved to "}
-          {successors.map((successor, index) => (
-            <span key={successor.plan}>
-              {index === 0 ? null : ", "}
-              <PlanTextLink hub={hub.id} plan={successor.plan} words={titleOf(hub, successor.plan)} />
-            </span>
-          ))}
-        </span>
-      )}
+      {unclear.length === 0 && headerUnclear === null ? null : <span className={CHIP}>Replacement unclear</span>}
+      {retired === null ? null : <span className="wrap-anywhere">{retired}</span>}
+      {header.length > 0 ? (
+        <span>by <TargetLinks hub={hub} targets={header} /></span>
+      ) : derived.length > 0 ? (
+        <span>{replaced ? "by " : "moved to "}<PlanLinks hub={hub} plans={derived} /></span>
+      ) : replaced ? <PlanTextLink hub={hub.id} plan={plan.name} words="See its text" /> : null}
+      {unnamed.length === 0 ? null : <span>slices also name <PlanLinks hub={hub} plans={unnamed} /></span>}
     </div>
   );
+}
+
+function PlanLinks({ hub, plans }: { hub: AvailableHub; plans: readonly string[] }) {
+  return plans.map((name, index) => (
+    <span key={name}>
+      {index === 0 ? null : ", "}
+      <PlanTextLink hub={hub.id} plan={name} words={titleOf(hub, name)} />
+    </span>
+  ));
+}
+
+/** What a statement names: a plan by its title, or a slice by its reference. */
+function TargetLinks({ hub, targets }: { hub: AvailableHub; targets: readonly HubReplacementTarget[] }) {
+  return targets.map((target, index) => (
+    <span key={index}>
+      {index === 0 ? null : ", "}
+      <Link className={`text-ink ${LINKED}`} state={{ defaultOnly: true }} to={linkTo("/plan", { project: hub.id, plan: target.plan, slice: target.slice })}>
+        {target.slice ?? titleOf(hub, target.plan)}
+      </Link>
+    </span>
+  ));
 }
 
 /** The open plan's account of where its work went, or that no replacement is recorded. */
@@ -50,6 +67,12 @@ export function ReplacementDetails({ hub, plan }: PlanProps) {
   return (
     <section aria-label="Replacement" className="flex flex-col gap-1.5 text-compact text-sub">
       <p>{summary(outcome)}</p>
+      {outcome.retired === null ? null : <p className="wrap-anywhere">Retired: {outcome.retired}</p>}
+      {outcome.header.length === 0 ? null : <p>This plan names <TargetLinks hub={hub} targets={outcome.header} /></p>}
+      {outcome.headerUnclear === null ? null : (
+        <p className="wrap-anywhere">Replacement unclear, written as <q className="font-mono text-xs">{outcome.headerUnclear}</q></p>
+      )}
+      {outcome.unnamed.length === 0 ? null : <p>Its slices also name <PlanLinks hub={hub} plans={outcome.unnamed} /></p>}
       {outcome.successors.map((successor) => (
         <div key={successor.plan} className="flex flex-col gap-1 border-l border-edge pl-3">
           <PlanTextLink hub={hub.id} plan={successor.plan} words={titleOf(hub, successor.plan)} />
@@ -67,7 +90,7 @@ export function ReplacementDetails({ hub, plan }: PlanProps) {
           Replacement unclear for slice <span className="font-mono">{slice.id}</span>, written as <q className="font-mono text-xs">{text}</q>
         </p>
       ))}
-      {outcome.replaced && outcome.successors.length === 0 ? (
+      {outcome.replaced && outcome.successors.length === 0 && outcome.header.length === 0 ? (
         <p><PlanTextLink hub={hub.id} plan={plan.name} words="Its own text may say what replaced it" /></p>
       ) : null}
     </section>
@@ -77,6 +100,7 @@ export function ReplacementDetails({ hub, plan }: PlanProps) {
 function summary(outcome: HubOutcome): string {
   const marks = [
     outcome.replaced ? "Replaced" : null,
+    outcome.retired === null ? null : "Retired",
     outcome.nothingBuilt ? "Nothing built" : null,
     outcome.part,
     outcome.noneRecorded ? "No replacement recorded" : null,
@@ -130,14 +154,7 @@ export function SliceReplacement({ hub, slice }: { hub: AvailableHub; slice: Sli
         ) : (
           <>
             Replaced by{" "}
-            {replacement.targets.map((target, index) => (
-              <span key={index}>
-                {index === 0 ? null : ", "}
-                <Link className="underline underline-offset-2" state={{ defaultOnly: true }} to={linkTo("/plan", { project: hub.id, plan: target.plan, slice: target.slice })}>
-                  {target.slice ?? titleOf(hub, target.plan)}
-                </Link>
-              </span>
-            ))}
+            <TargetLinks hub={hub} targets={replacement.targets} />
           </>
         )}
       </span>

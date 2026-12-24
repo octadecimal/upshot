@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { SavedData } from "../../client/data/saved.ts";
-import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, orderHubPlans, unavailableHubMessage } from "../../client/hub/model.ts";
+import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, orderHubPlans, unavailableHubMessage, hubAffectsWords } from "../../client/hub/model.ts";
 import { DEMO_SCENARIOS } from "../../demo/index.ts";
 import { openDemoCore } from "../../server/data/index.ts";
 import type { AvailableHub, HubPlan } from "../../shared/hub.ts";
@@ -184,4 +184,11 @@ test("unavailableHubMessage uses truthful wording for no-default-branch and unre
   const unreadable = unavailableHubMessage("unreadable");
   assert.match(unreadable, /planning index|commit/i);
   assert.ok(!unreadable.startsWith("The default branch commit could not be read"));
+});
+
+test("the affected areas read as one line, with no separator before a lone unknown name", () => {
+  assert.equal(hubAffectsWords(undefined), "Affected areas not recorded");
+  assert.equal(hubAffectsWords({ areas: ["Search", "Accounts"], unknown: [] }), "Affects Search, Accounts");
+  assert.equal(hubAffectsWords({ areas: [], unknown: ["Serach"] }), "Not a declared area: Serach");
+  assert.equal(hubAffectsWords({ areas: ["Search"], unknown: ["Serach"] }), "Affects Search · Not a declared area: Serach");
 });

@@ -100,7 +100,8 @@ before installing or compiling.
    fetched revision and reconcile open pull requests as in
    [work in flight](#2-before-writing-work-in-flight).
    Show the area's open plans and their open slices with references and
-   states. Ask once whether to start a new plan, add a follow-up to an
+   states. Ask the [replacement question](#3-writing-the-plan) with this one.
+   Ask once whether to start a new plan, add a follow-up to an
    existing plan, or put a slice in a plan already open for that scope.
    Recommend an addition for one or two follow-up slices. In the same
    question, ask which relevant `proposed` slices to absorb, supersede, or
@@ -195,6 +196,15 @@ its header and place its index row under the agreed area. For an addition
 or a slice in an open plan, add sections with unused ids to the named plan.
 Name any agreed absorption or supersession with the old and new slice
 references and preserve the agreed scope in the receiving slice.
+
+Ask once whether a new plan replaces an earlier one, unless the user has said;
+join it to the intake question when there is one. If it does, name the edit to
+the older file in the slice that completes the replacement: set its status to
+`superseded` and add a `Replaced by` line that links the new plan. A slice that
+removes a finished plan's result with no successor names a `Retired` line
+instead. Give a new plan an `Affects` line when it reaches areas that the index
+declares. [The plan format](../../references/plan-format.md#a-plan) has all
+three lines.
 
 Use the [mockup format](../../references/plan-format.md#mockups) for current
 approved evidence. Group several approved studies in the owning slice's one

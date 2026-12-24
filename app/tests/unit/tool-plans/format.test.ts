@@ -68,6 +68,87 @@ void describe("plan registry", () => {
   }
 });
 
+void describe("plan statements", () => {
+  const plain = (...names: string[]) => names.map((name) => `| [Plan](plans/${name}.md) | Work |\n`).join("");
+  const registry = `# Index\n\n## Areas\n\n- Search\n- Build and review\n\n## Search\n${plain("a", "b")}`;
+  const plan = (name: string, state: string, header = "", body = "") => ({
+    name: `${name}.md`,
+    text: `# Plan\n\n**Status:** ${state}\n${header}\n${body}`,
+  });
+  const slice = (status: string) => `\n## Slices\n\n### Slice 1: One\n\n- **Status:** ${status}\n`;
+  const b = plan("b", "active", "", slice("proposed"));
+  const found = (a: { name: string; text: string }, other = b, index = plain("a", "b")) => checkPlanDocs(index, [a, other]).problems.join("\n");
+
+  it("accepts a successor plan or slice on a superseded plan, and older plans without the line", () => {
+    assert.equal(found(plan("a", "superseded", "**Replaced by:** [B](b.md) and [its slice](./b.md#slice-1-one)")), "");
+    assert.equal(found(plan("a", "superseded")), "");
+    assert.equal(found(plan("a", "complete")), "");
+  });
+
+  it("accepts Replaced by only on a superseded plan and Retired only on a complete one", () => {
+    for (const state of ["proposed", "active", "complete", "superseded"]) {
+      const replaced = found(plan("a", state, "**Replaced by:** [B](b.md)"));
+      const retired = found(plan("a", state, "**Retired:** The result was removed."));
+      if (state === "superseded") assert.equal(replaced, "");
+      else assert.match(replaced, /a\.md:4: Replaced by belongs only on a superseded plan/);
+      if (state === "complete") assert.equal(retired, "");
+      else assert.match(retired, /a\.md:4: Retired belongs only on a complete plan/);
+    }
+  });
+
+  it("fails a successor that is not another plan or its slice", () => {
+    for (const value of ["[Gone](gone.md)", "[No slice](b.md#slice-9-none)", "[Self](a.md)", "[Own](#slice-1-one)", "the next plan", "[B](b.md), later"]) {
+      assert.match(found(plan("a", "superseded", `**Replaced by:** ${value}`, slice("superseded by [B](b.md)"))), /a\.md:4: Replaced by .*another plan or one of its slices/, value);
+    }
+  });
+
+  it("fails a loop through plans and through a replaced slice", () => {
+    const a = plan("a", "superseded", "**Replaced by:** [B](b.md)");
+    const back = plan("b", "superseded", "**Replaced by:** [A](a.md)");
+    assert.match(found(a, back), /a\.md:4: Replaced by leads back to this plan/);
+    assert.match(found(a, back), /b\.md:4: Replaced by leads back to this plan/);
+    const through = plan("a", "superseded", "**Replaced by:** [B](b.md#slice-1-one)");
+    for (const to of ["[A](a.md)", "a/1"]) {
+      const other = plan("b", "active", "", slice(`superseded by ${to}`));
+      assert.match(found({ ...through, text: through.text + slice("not kept") }, other), /a\.md:4: Replaced by leads back/, to);
+    }
+  });
+
+  it("accepts declared areas, and fails an unknown one or an index without areas", () => {
+    const affects = (value: string) => plan("a", "active", `**Area:** Search\n**Affects:** ${value}`);
+    const other = plan("b", "active", "**Area:** Search");
+    assert.equal(found(affects("Build and review, Search"), other, registry), "");
+    assert.match(found(affects("Serach"), other, registry), /a\.md:5: Affects names "Serach".*## Areas/);
+    assert.match(found(plan("a", "active", "**Affects:** Search")), /a\.md:4: Affects names "Search".*## Areas/);
+  });
+
+  it("fails an empty area name, a link without a label, and Area or Follows after a new line", () => {
+    for (const value of [",", "Search,", ",Search", "Search,,Build and review"]) {
+      const problems = found(plan("a", "active", `**Area:** Search\n**Affects:** ${value}`), plan("b", "active", "**Area:** Search"), registry);
+      assert.match(problems, /a\.md:5: Affects holds an empty name/, value);
+    }
+    assert.equal(parsePlans([plan("a", "active", "**Affects:** ,")])[0]?.affects, undefined);
+    assert.match(found(plan("a", "superseded", "**Replaced by:** [](b.md)")), /a\.md:4: Replaced by must hold only links/);
+    assert.match(found(plan("a", "complete", "**Retired:** Gone.\n**Area:** Search")), /a\.md:5: Put Area before Replaced by, Retired and Affects/);
+    assert.match(found(plan("a", "active", "**Affects:** Search\n**Follows:** [B](b.md)")), /a\.md:5: Put Follows before/);
+  });
+
+  it("reports an empty, repeated or misplaced statement, and leaves prose in a section alone", () => {
+    assert.match(found(plan("a", "complete", "**Retired:**")), /a\.md:4: Give Retired a value/);
+    assert.match(found(plan("a", "complete", "**Retired:** One.\n**Retired:** Two.")), /a\.md:5: Retired is given more than once/);
+    assert.match(found(plan("a", "complete", "\n**Retired:** Removed.")), /a\.md:5: Put Retired directly below/);
+    assert.equal(found(plan("a", "active", "", "## Why\n\n**Affects:** every reader of this prose.\n")), "");
+  });
+
+  it("exposes only the statements that fit the plan's state", () => {
+    const [retired, active] = parsePlans([
+      plan("a", "complete", "**Retired:** Removed.\n**Affects:** Search, Routing\n**Replaced by:** [B](b.md)"),
+      plan("b", "active", "**Retired:** Removed."),
+    ]);
+    assert.deepEqual([retired?.retired, retired?.affects, retired?.replacedBy, active?.retired], ["Removed.", ["Search", "Routing"], undefined, undefined]);
+  });
+});
+
 void describe("plan status", () => {
   const path = "docs/plans/x.md";
   const names = new Set(["x.md", "other.md"]);

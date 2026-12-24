@@ -1,6 +1,8 @@
 import { Link } from "react-router";
 
+import type { HubPlan } from "../../shared/hub.ts";
 import { linkTo } from "../frame/index.ts";
+import { hubAffectsWords } from "./model.ts";
 import type { PlanDependencyReach } from "./dependency-reach.ts";
 
 interface PlanReachProps {
@@ -11,7 +13,7 @@ interface PlanReachProps {
 /** Displays direct cross-plan dependency reach for a Hub plan row, with expandable links and coverage exclusions. */
 export function PlanReach({ projectId, reach }: PlanReachProps) {
   return (
-    <details className="basis-full pt-0.5 text-xs text-sub">
+    <details className="pt-0.5 text-xs text-sub open:basis-full">
       <summary className="cursor-pointer select-none rounded text-xs text-sub hover:text-ink">
         {reach.summary}
       </summary>
@@ -51,5 +53,12 @@ export function PlanReach({ projectId, reach }: PlanReachProps) {
         </p>
       </div>
     </details>
+  );
+}
+
+/** The areas the plan itself declares, shown beside what relies on it and never scored with it. */
+export function PlanAffects({ affects }: { affects: HubPlan["affects"] }) {
+  return (
+    <span className="pt-0.5 text-xs text-sub wrap-anywhere">{hubAffectsWords(affects)}</span>
   );
 }

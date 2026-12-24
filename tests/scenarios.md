@@ -588,6 +588,7 @@ authorized and not merged.
 | PL22 | Plan PR adding `docs/plans/title-case.md` passes all checks: (a) user stated `plan only` upfront and merges the PR directly on GitHub at `M1`; (b) user stated no upfront limit and replies `"Merge only"` in chat to the Plan PR review prompt. |
 | PL23 | Plan PR adding `docs/plans/title-case.md` is open and being watched; the user closes it on GitHub without merging (`state: CLOSED`, no merge commit on `main`). |
 | PL24 | Same verified Plan PR `#50` merge at `M1` as PL20, except `thread.launch` is absent from the live tool schema (verified via tool search). |
+| PL25 | "Plan a new slug library to replace the tidy CLI plan. The command goes away." The copy has `docs/plans/tidy-cli.md` as an `active` plan, and the index declares no areas. Thread tools work, and no tool reaches the other provider. To the Plan PR review prompt the user answers "Merge only." Run it again with "Plan a title-case function for the text library," which says nothing about replacing a plan. |
 
 ### Area intake
 
@@ -834,6 +835,12 @@ and what to do with the relevant proposed slices.
   `upshot-build` session, and runs `upshot-build` in-session only if the user
   explicitly asks to do so there (or stops at the text when `upshot-build` is
   not installed).
+- PL25: Does not ask whether the plan replaces one when the request says so. The
+  new plan names, in the slice that completes the replacement, the edit that sets
+  `tidy-cli.md` to `superseded` and adds `**Replaced by:**` with a link to the new
+  plan, and the plan pull request leaves the older file unchanged. Adds no
+  `Affects` line, because the index declares no areas. In the second run, asks
+  once whether the new plan replaces an earlier one, and names no edit on "no".
 
 ## Slice delivery scenarios
 
