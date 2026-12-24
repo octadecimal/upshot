@@ -38,7 +38,7 @@ export interface DefaultPlanHistory {
   tip: string;
   dates: ReadonlyMap<string, PlanChangeDates>;
   issue(name: string): string | null;
-  slice(slice: PlanSlice): { deliveries: SliceDelivery[]; revert: string | null };
+  slice(slice: PlanSlice): { deliveries: SliceDelivery[]; delivered: boolean; revert: string | null };
 }
 
 function defaultBranch(read: ReadGit) {
@@ -296,9 +296,10 @@ function batchBlobs(readBuffer: (args: readonly string[], input: Buffer) => Buff
   return blobs;
 }
 
-function latestRevert(entries: readonly Delivery[], before = Infinity) {
+function latestRevert(entries: readonly Delivery[], before: number, after: number) {
   let latest: Revert | undefined;
-  for (const { revert } of entries) {
+  for (const { position, revert } of entries) {
+    if (position <= after) continue;
     if (revert && revert.position < before && (latest === undefined || revert.position > latest.position)) latest = revert;
   }
   return latest;
@@ -397,16 +398,22 @@ function collectHistory(
 
   const deliveries = new Map<string, Delivery[]>();
   const resolutions = new Map<string, number>();
+  function latestFullDelivery(key: string, entries: readonly Delivery[]) {
+    const after = resolutions.get(key) ?? -1;
+    return entries.findLast(({ partial, position }) => !partial && position > after);
+  }
+
   function effectiveRevert(key: string, entries: readonly Delivery[], prs: readonly number[], before = Infinity) {
-    const full = entries.findLast((entry) => !entry.partial);
-    let latest = full === undefined ? undefined : latestRevert(entries, before);
+    const after = resolutions.get(key) ?? -1;
+    const full = latestFullDelivery(key, entries);
+    let latest = full === undefined ? undefined : latestRevert(entries, before, after);
     for (const pr of prs) {
       if (full === undefined && entries.some((entry) => entry.partial && entry.pr === pr)) continue;
       const revert = reverts.prs.get(pr);
       if (revert && revert.position < before && (latest === undefined || revert.position > latest.position)) latest = revert;
     }
     return latest && latest.position >= (full?.position ?? 0) &&
-      latest.position >= (resolutions.get(key) ?? 0) ? latest : undefined;
+      latest.position > after ? latest : undefined;
   }
 
   for (const [position, step] of steps.entries()) {
@@ -457,6 +464,7 @@ function collectHistory(
       return {
         deliveries: entries.map(({ commit, pr, mergedAt, revertedBy, partial }): SliceDelivery =>
           ({ commit, pr, mergedAt, revertedBy, ...(partial ? { partial } : {}) })),
+        delivered: latestFullDelivery(key, entries)?.revertedBy === null,
         revert: effectiveRevert(key, entries, slice.prs)?.commit ?? null,
       };
     },

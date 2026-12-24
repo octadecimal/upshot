@@ -54,7 +54,7 @@ function evidenceFor(plan: PlanInfo, slice: PlanSlice, history: DefaultPlanHisto
   const dates = history?.dates.get(plan.name);
   const deliveries = historyEvidence?.deliveries ?? [];
   const revertedBy = issue === null ? historyEvidence?.revert ?? null : null;
-  const wasDelivered = deliveries.findLast(({ partial }) => !partial)?.revertedBy === null && OPEN_STATES.includes(slice.state);
+  const wasDelivered = historyEvidence?.delivered === true && OPEN_STATES.includes(slice.state);
   const state = issue !== null ? slice.state : revertedBy !== null ? "reverted" : wasDelivered ? "merged, unconfirmed" : slice.state;
   return {
     state,

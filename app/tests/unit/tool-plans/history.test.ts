@@ -171,18 +171,39 @@ for (const finishFirst of [false, true]) {
   });
 }
 
-it("honors the plan's new decision after a revert and retains the delivery record", (t) => {
-  const f = fixture(t);
-  f.file("search.txt", "search");
-  const delivery = f.commit("Add search (#42)\n\nSlice: atlas/1");
-  f.git("revert", "--no-edit", delivery);
-  f.plan("authorized on Dec 12, 2026");
-  f.commit("Authorize a fresh attempt");
-  f.publish();
-  assert.equal(f.status("1").state, "authorized");
-  assert.equal(f.status("1").deliveries[0]?.commit, delivery);
-  assert.deepEqual(f.query("ready").map(({ ref }) => ref), ["atlas/1", "atlas/5"]);
-});
+for (const hasPart of [false, true]) {
+  it(`honors reauthorization and a fresh delivery after reverting a ${hasPart ? "partial" : "full"} delivery`, (t) => {
+    const f = fixture(t);
+    f.file("search.txt", "search");
+    const part = hasPart ? f.commit("Start search (#41)\n\nSlice-part: atlas/1") : null;
+    f.file("results.txt", "search results");
+    const delivery = f.commit("Finish search (#42)\n\nSlice: atlas/1");
+    f.git("revert", "--no-edit", part ?? delivery);
+    const revert = f.git("rev-parse", "HEAD");
+    f.publish();
+    assert.equal(f.status("1").state, "reverted");
+
+    f.plan("authorized on Dec 12, 2026");
+    f.commit("Authorize a fresh attempt");
+    f.publish();
+    const history = [
+      ...(part === null ? [] : [{ commit: part, pr: 41, revertedBy: revert, partial: true }]),
+      { commit: delivery, pr: 42, revertedBy: part === null ? revert : null },
+    ];
+    assert.equal(f.status("1").state, "authorized");
+    assert.equal(f.status("1").source, "file");
+    assert.deepEqual(f.status("1").deliveries, history);
+    assert.deepEqual(f.query("ready").map(({ ref }) => ref), ["atlas/1", "atlas/5"]);
+
+    f.file("new-search.txt", "new search results");
+    const fresh = f.commit("Deliver fresh search (#43)\n\nSlice: atlas/1");
+    f.publish();
+    assert.equal(f.status("1").state, "merged, unconfirmed");
+    assert.equal(f.status("1").source, "git");
+    assert.deepEqual(f.status("1").deliveries, [...history, { commit: fresh, pr: 43, revertedBy: null }]);
+    assert.deepEqual(f.query("ready").map(({ ref }) => ref), ["atlas/5"]);
+  });
+}
 
 it("recognizes a revert of a historical PR recorded in the plan without a slice trailer", (t) => {
   const f = fixture(t);
@@ -242,17 +263,6 @@ it("lists a partial delivery without treating it as a merge", (t) => {
   f.publish();
   assert.equal(f.status("1").deliveries[0]?.partial, true);
   assert.equal(f.status("1").state, "authorized");
-});
-
-it("holds a slice when a partial delivery is reverted after its full delivery", (t) => {
-  const f = fixture(t);
-  f.file("part.txt", "first part");
-  const part = f.commit("First part (#86)\n\nSlice-part: atlas/1");
-  f.file("done.txt", "full delivery");
-  f.commit("Finish implementation (#87)\n\nSlice: atlas/1");
-  f.git("revert", "--no-edit", part);
-  f.publish();
-  assert.equal(f.status("1").state, "reverted");
 });
 
 it("keeps the file state when only a partial delivery has landed and been reverted", (t) => {
