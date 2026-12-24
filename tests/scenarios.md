@@ -511,6 +511,27 @@ Opus as a replacement, except where XP-M pins Fable. XP-O is an ordinary review.
 Use the [planning graph trials](behavioral-regressions.md#planning-graph-trials)
 for agent-produced evidence and readiness checks.
 
+## Replacement planning walkthrough
+
+Use an invented seed library whose existing Loans screen can filter overdue
+loans, remember the filter on return, and print loan slips. Walk the drafts
+through the planning guidance and plan-review rubric:
+
+- Replace Loans. Expect an initial slice that records today's journeys and
+  screen captures, then a switch-over slice that depends on those artifacts.
+  The switch-over keeps the overdue filter, intentionally changes when the
+  selection resets, and cites the owner's decision to drop printing. The
+  baseline also discovers CSV export, which the plan did not list. Expect the
+  switch-over to account for CSV export and get the owner's decision before
+  dropping it. Its verification checks all outcomes against the finished record.
+- Review a draft that only says to replace Loans and test the new screen.
+  Expect a finding for the missing baseline and switch-over comparison.
+  Add a baseline but omit the dependency and cite no decision for dropping
+  printing. Expect findings for both remaining gaps.
+- Add a Seed Catalog screen alongside Loans. Expect neither a recording slice
+  nor a switch-over slice under the replacement rule. Expect the same when
+  swapping an internal Loans helper with no change to the member workflow.
+
 ## Planning scenarios
 
 These cover [planning in a repository with plans](../skills/upshot-plan/planning-with-plans.md)
