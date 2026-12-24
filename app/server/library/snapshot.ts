@@ -215,8 +215,8 @@ function projectPlans(entry: RegistryEntry, githubRepo: unknown, gitRoot: Snapsh
     const history = historyAnchor?.commitOid
       ? readPlanHistory(entry.path, historyAnchor.commitOid, { fields: declaredFields })
       : null;
-    const deliveryHistory = historyAnchor ? readDefaultPlanHistory(entry.path, historyAnchor.commitOid) : null;
-    const slices = buildSliceSnapshot({ ...loaded, deliveryHistory }, {
+    const readDeliveryHistory = () => historyAnchor ? readDefaultPlanHistory(entry.path, historyAnchor.commitOid) : null;
+    const slices = buildSliceSnapshot({ ...loaded, readDeliveryHistory }, {
       project: entry.name,
       githubRepo: text(githubRepo) && /^[\w-]+\/[\w.-]+$/.test(githubRepo) ? githubRepo : undefined,
       history,

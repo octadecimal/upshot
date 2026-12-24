@@ -15,7 +15,7 @@ export const isLocalPath = (value: unknown): value is string => typeof value ===
 export interface LoadedPlans {
   indexText: string;
   plans: PlanDocument[];
-  deliveryHistory?: DefaultPlanHistory | null;
+  readDeliveryHistory?: () => DefaultPlanHistory | null;
 }
 
 export interface HistoryAnchor {
@@ -309,7 +309,7 @@ export function readSummaryPlanTexts(root: string): LoadedPlans | null {
   if (!source?.defaultRef.startsWith('refs/remotes/origin/')) return null;
   const remote = readRemoteRefPlans(root, source.defaultOid, true);
   return remote.status === 'ok'
-    ? { ...remote.loaded, deliveryHistory: readDefaultPlanHistory(root, source.defaultOid) }
+    ? { ...remote.loaded, readDeliveryHistory: () => readDefaultPlanHistory(root, source.defaultOid) }
     : null;
 }
 
@@ -589,8 +589,9 @@ export function loadVerifiedHubPlans(
 
   const remote = readRemoteRefPlans(root, commitOid, true, options);
   if (remote.status === 'ok') {
-    const loaded = { ...remote.loaded, deliveryHistory: readDefaultPlanHistory(root, commitOid) };
-    return { status: 'ok', branch, commitOid, loaded };
+    const tip = commitOid;
+    const loaded = { ...remote.loaded, readDeliveryHistory: () => readDefaultPlanHistory(root, tip) };
+    return { status: 'ok', branch, commitOid: tip, loaded };
   }
   if (remote.status === 'missing') return { status: 'empty', branch, commitOid };
   return { status: 'unavailable', reason: 'unreadable' };

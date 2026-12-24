@@ -99,7 +99,7 @@ function describeSlice(lines: readonly string[], line: number) {
 }
 
 /** Build one read-only project snapshot from the same parser and readiness query as the plans commands. */
-export function buildSliceSnapshot({ indexText, plans, deliveryHistory }: LoadedPlans, { project, githubRepo, history }: SliceOptions = {}) {
+export function buildSliceSnapshot({ indexText, plans, readDeliveryHistory }: LoadedPlans, { project, githubRepo, history }: SliceOptions = {}) {
   if (githubRepo !== undefined && !/^[\w-]+\/[\w.-]+$/.test(githubRepo)) {
     throw new Error("Expected --github-repo OWNER/REPO.");
   }
@@ -107,6 +107,7 @@ export function buildSliceSnapshot({ indexText, plans, deliveryHistory }: Loaded
   const sections = new Map(plans.map(({ name, text }) => [name, text.split(/\r?\n/)]));
   const options = { fields: sliceFields(indexText).fields };
   const parsed = parsePlans(plans, options);
+  const deliveryHistory = parsed.some(({ slices }) => slices.length > 0) ? readDeliveryHistory?.() : undefined;
   const slices = (statusSlices(parsed, undefined, {
     dependencyTargets: true, ...(deliveryHistory === undefined ? {} : { history: deliveryHistory }),
   }) ?? []).map((row) => {
@@ -272,7 +273,7 @@ export function runSliceBrowser(args: readonly string[], root = process.cwd()) {
     const loaded = loadPlans(root);
     if ("error" in loaded) throw new Error(loaded.error);
     const snapshot = buildSliceSnapshot(
-      { ...loaded, deliveryHistory: readDefaultPlanHistory(root) },
+      { ...loaded, readDeliveryHistory: () => readDefaultPlanHistory(root) },
       { project: values.project, githubRepo: values["github-repo"] },
     );
     return { code: 0, stdout: renderSliceBrowser(snapshot), stderr: "" };
