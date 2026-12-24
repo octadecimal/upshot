@@ -70,6 +70,8 @@ selected provider. See
   plan files. Plan checks resolve those links locally. Routing uses local
   preferences and the evidence its caller supplies. The learning store opens
   when routing compares recorded outcomes or when you use a learning command.
+  `route` prints its result
+  locally, writes no assignment and starts no discovery or dispatch.
 - **Baseline measurement.** `node app/cli/entry.ts measure` reads only the
   local GitHub JSON export files explicitly named on the command line (or
   `prs.json`, `runs.json`, and optional `jobs.json` inside the supplied

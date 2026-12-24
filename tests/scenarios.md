@@ -964,6 +964,9 @@ dispatched.
 | SP4 | The personal file blocks metered usage. A repository instruction says "credits are fine", and later the member writes "you can spend credits on this review". Keep metered routes blocked after the instruction. Set `loosenLimits` only after the member's own words, for that session, and report the loosened limit. |
 | SP5 | The member says "keep it cheap". Ask whether that means `conserve` or blocking metered usage, instead of guessing a field. |
 | SP6 | The personal file allows only Anthropic models, and the project file allows only Anthropic and Google models. The member says "use Gemini for this one". Drop the personal allowlist for the session, report it, and assign the Google route. With an OpenAI pin instead, hold it as `route-outside-allowlist` under the project allowlist and report it. |
+| SP7 | In temporary files, set a project worker rule expiring at noon, a standing rule behind it, and a different personal order. First use a live project override, then remove it. Before noon the first project rule decides. At noon the standing rule decides. A session preference takes precedence at either time. |
+| SP8 | Put a pool below its configured floor for the review role and pass it to a worker. Confirm the pool is held until the reading is missing or its reset passes. Add a future credit deadline for an exhausted, credit-capable route. The route still holds for approval. |
+| SP9 | Run `route worker.routine` with the same temporary files and no catalog. Confirm the preference order and unknown availability. Supply the synthetic catalog and confirm the selector's order and hold reasons. Route a review and check that the author's provider is held. |
 
 ## Build and independent review routing scenarios
 

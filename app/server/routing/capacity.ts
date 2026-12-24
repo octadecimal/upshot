@@ -1,8 +1,8 @@
-export interface Pool { id: string; windows?: readonly string[] | null; sharedPoolId?: string | null; parentPoolId?: string | null }
+export interface Pool { id: string; windows?: readonly string[] | null | undefined; sharedPoolId?: string | null | undefined; parentPoolId?: string | null | undefined }
 export interface Limit { poolId: string; window: string | null }
 export type Observation = Limit & { observedAt: number; source: string; resetAt?: number | null | undefined; expiresAt?: number | null | undefined; remaining?: number | undefined; unit?: string | undefined };
 type Reservation = Limit & { id: string; expiresAt: number; amount: unknown; unit: unknown };
-type Measurement = Limit & { startedAt: number; endedAt: number; amount: number; unit: string; source?: string };
+type Measurement = Limit & { startedAt: number; endedAt: number; amount: number; unit: string; source?: string | undefined };
 export interface CapacityInput { now: number; maxAgeMs: number; pools: readonly Pool[]; observations?: readonly Observation[]; reservations?: readonly Reservation[]; usage?: readonly Measurement[] }
 type CapacityEvidence = Required<Pick<CapacityInput, "observations" | "reservations" | "usage">> & Pick<CapacityInput, "now" | "maxAgeMs">;
 export type Estimate = Limit & { min: number; max: number; unit: string };

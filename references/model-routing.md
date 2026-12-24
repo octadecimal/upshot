@@ -13,6 +13,8 @@ roles to models for a worker route through Antigravity and describes its
 dispatch. Each provider file's role mapping is the source of the
 [curated profiles](routing-profiles.md).
 
+See the [routing policy](routing-policy.md) for the `route <role>` explanation command.
+
 ## Candidate discovery
 
 Start with the task's role and the tools, permissions, checkout, history,

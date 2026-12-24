@@ -315,6 +315,20 @@ test('a floor holds a pool for named roles only with a current percentage readin
   assert.equal(run(below.map(entry => ({ ...entry, source: 'estimate' }))).routeId, 'anthropic');
 });
 
+test('stored rules cannot change pins, allowlists, or limits', t => {
+  const prefer = [{ modelId: 'google' }];
+  const rule = { role: 'worker', prefer, reason: 'First choice' };
+  for (const field of ['pin', 'allow', 'limits', 'creditApproval']) {
+    rejects({ version: 1, rules: [{ ...rule, [field]: true }] }, 'project', new RegExp(field));
+  }
+  rejects({ version: 1, rules: [{ ...rule, expiresAt: 'tomorrow' }] }, 'project', /rules\.0\.expiresAt/);
+  rejects({ version: 1, rules: [{ ...rule, prefer: [{ subscriptionId: 'private' }] }] }, 'project', /subscriptionId/);
+  const pins = mergeRoutingPreferences({ personal: personal({ rules: [rule], pin: { modelId: 'anthropic' } }), now });
+  const allows = mergeRoutingPreferences({ project: project({ rules: [rule], allow: [{ modelId: 'anthropic' }] }), now });
+  assert.equal(select(t, pins).alternatives[1]?.decision?.code, 'pin-mismatch');
+  assert.equal(select(t, allows).alternatives[1]?.decision?.code, 'route-outside-allowlist');
+});
+
 test('quota pace compares verified fits and a missing reading leaves the legacy order in place', () => {
   const { preferences } = mergeRoutingPreferences({ now, personal: personal({ quotaPace: true }) });
   const base = capacityFor(['anthropic', 'google']);
