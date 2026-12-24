@@ -76,7 +76,9 @@ silence alone are insufficient. Preserve the worktree while waiting.
 **With plans.** Read the slice on a freshly fetched default branch: its
 reference, its `Status`, and its `Merge` item. A slice that is not `authorized
 on <date>` or `in progress` is not authorized, and an authorized slice starts
-only when the repository's `plans ready` command lists it. Also check the three
+only when the repository's `plans ready` command lists it. The line alone
+[starts nothing](../../references/ci-completion.md#what-a-merged-plan-authorizes).
+Also check the three
 [merge exceptions](../../references/ci-completion.md#merge-exceptions), stated
 there and nowhere else. Check their limits there before relying on one.
 

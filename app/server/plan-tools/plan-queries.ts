@@ -70,6 +70,11 @@ export function confirmedMerges(values: readonly string[]): ConfirmedMerges {
   return found;
 }
 
+function standingDelivery(deliveries: readonly SliceDelivery[]) {
+  const last = deliveries.findLast(({ partial }) => !partial);
+  return last?.revertedBy === null ? last : undefined;
+}
+
 function evidenceFor(
   plan: PlanInfo, slice: PlanSlice, history: DefaultPlanHistory | null | undefined, confirmed: string | undefined,
 ): SliceEvidence {
@@ -81,11 +86,12 @@ function evidenceFor(
   const wasDelivered = historyEvidence?.delivered === true && OPEN_STATES.includes(slice.state);
   const open = issue === null && revertedBy === null && !wasDelivered;
   const branch = open && (slice.state === "authorized" || slice.state === "in progress") ? history?.branch(slice) ?? null : null;
-  // The caller's word counts only for the delivery that history shows last.
-  const delivery = deliveries.findLast(({ partial, revertedBy: undone }) => !partial && undone === null);
-  const unrecorded = wasDelivered ? confirmed !== undefined && delivery?.commit === confirmed ? "merged" : "merged, unconfirmed" : null;
+  // The caller's word counts only for the last full delivery, while it stands, whatever the plan says.
+  const named = confirmed !== undefined && issue === null && revertedBy === null &&
+    historyEvidence?.delivered === true && standingDelivery(deliveries)?.commit === confirmed;
+  const unrecorded = wasDelivered ? named ? "merged" : "merged, unconfirmed" : null;
   const state = issue !== null ? slice.state : revertedBy !== null ? "reverted" : unrecorded ?? (branch === null ? slice.state : "in progress");
-  if (confirmed !== undefined && state !== "merged") {
+  if (confirmed !== undefined && !(named && state === "merged")) {
     throw new Error(`--merged ${slice.ref}@${confirmed}: ${issue ?? (history ? "default branch history shows no delivery by that commit that still stands" : "default branch history unavailable")}.`);
   }
   return {
@@ -107,6 +113,8 @@ function rows(
     plan, slice, evidence: evidenceFor(plan, slice, history, confirmed.get(slice.ref)),
   })));
   const evidenceByRef = new Map(slices.map(({ slice, evidence }) => [slice.ref, evidence]));
+  const unknown = [...confirmed.keys()].find((ref) => !evidenceByRef.has(ref));
+  if (unknown !== undefined) throw new Error(`Unknown slice: ${unknown}.`);
   return slices.map(({ plan, slice, evidence }) => {
     const dependsOn = slice.dependsOn.map((text) => {
       const target = dependencyTarget(text, plan, plans);
@@ -199,7 +207,8 @@ function stateText({ slice, evidence }: QueryRow) {
       return `authorized on ${slice.authorizedOn ?? ""}`;
     case "merged": {
       // A delivery that only history records names its pull request there, when it can.
-      const prs = slice.prs.length > 0 ? slice.prs : evidence.deliveries.flatMap(({ pr }) => typeof pr === "number" ? [pr] : []).slice(-1);
+      const pr = standingDelivery(evidence.deliveries)?.pr;
+      const prs = slice.prs.length > 0 ? slice.prs : typeof pr === "number" ? [pr] : [];
       return prs.length > 0 ? `merged in #${prs.join(", #")}` : "merged";
     }
     case "proposed":
@@ -286,6 +295,7 @@ export function runQuery(
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] ?? "";
     if (arg === "--merged") merged.push(args[++index] ?? "");
+    else if (arg.startsWith("--merged=")) merged.push(arg.slice("--merged=".length));
     else rest.push(arg);
   }
   const flags = rest.filter((arg) => arg.startsWith("--"));
@@ -310,9 +320,6 @@ export function runQuery(
   let found: QueryRow[] | undefined;
   try {
     const confirmed = confirmedMerges(merged);
-    const known = new Set(infos.flatMap(({ slices }) => slices.map((slice) => slice.ref)));
-    const unknownRef = [...confirmed.keys()].find((ref) => !known.has(ref));
-    if (unknownRef !== undefined) return usage(`Unknown slice: ${unknownRef}.`);
     found = command === "status"
       ? statusSlices(infos, plan, { confirmed, ...(history === undefined ? {} : { history }) })
       : readySlices(infos, flags.includes("--all"), history, confirmed);

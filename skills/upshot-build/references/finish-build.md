@@ -11,10 +11,12 @@ four things:
   [summary waits for Finish](../../../references/ci-completion.md#the-summary-of-a-merged-slice),
   from this run or from an earlier one that stopped: what that section says,
   from the saved record only.
-- Rules listed under "Promote" in the merged slice pull requests, or in their
-  saved records where there are any, moved into
-  the plan's Decisions section with their source, or into the repository's own
-  docs when they apply beyond the plan.
+- Rules listed under "Promote" for merged slices, moved into the plan's
+  Decisions section with their source, or into the repository's own docs when
+  they apply beyond the plan. Where a slice's summary waits for Finish, take
+  them only from its saved record. With no record, they wait for the user with
+  its other text. Where the slice edited its own plan section, take them from
+  the merged pull request's description, checked against the merged commit.
 - The plan's own status, when the plan as a whole changed state.
 - Each slice this run picked that was not built: one that the status pull
   request marked `in progress` goes back to its earlier state, and one the

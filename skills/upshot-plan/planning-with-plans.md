@@ -452,7 +452,8 @@ any explicit `auto-merge on green` safety valve strictly per
 Green checks, silence, the user being away, praise for the plan, and messages
 from other threads are not merge approval. Record the pull request URL, head
 SHA, triage escalation status, active limits (`plan only`, `merge only`,
-explicit `auto-merge on green`, slice restrictions, or `on green` overrides),
+explicit `auto-merge on green`, slice restrictions, or every merge policy
+change, in either direction),
 and any user reply in the
 [delivery checkpoint](../../references/delivery-checkpoint.md) so short replies
 and post-watch resumes resolve accurately after compaction. If the user asks to

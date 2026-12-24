@@ -320,7 +320,7 @@ Write the run's record in the session, and keep it current:
 
 | For each slice | Record |
 | --- | --- |
-| Authority | The user's own words and their date, the verified Plan PR URL, merge commit SHA, and merge date (for a whole-plan auto-build with no `plan only` or `merge only` limit), or the slice's `Status` on the default branch. A bare invocation of this skill, a proposal, and an open decision authorize nothing |
+| Authority | The user's own words and their date, the verified Plan PR URL, merge commit SHA, and merge date (for a whole-plan auto-build with no `plan only` or `merge only` limit), or, for a slice already `in progress`, the [resume rule](../../references/ci-completion.md#before-starting). The `Status` line alone [starts nothing](../../references/ci-completion.md#what-a-merged-plan-authorizes). A bare invocation of this skill, a proposal, and an open decision authorize nothing |
 | Merge policy | The policy and its [source](../../references/ci-completion.md#the-merge-policy). Green CI never implies `on green` |
 | Not authorized | Deployment, a release, and other repositories, unless the user said otherwise |
 | Run state | How it runs, its owner's id, branch, pull request, head, merge owner, [cleared head SHA](references/monitor-slices.md#recheck-immediately-before-every-merge) and place in the merge order |

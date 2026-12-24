@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync as readText } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { git, repository, temporaryFolder } from "./git-fixture.ts";
 
-const guide = readFileSync(new URL("../../../references/ci-completion.md", import.meta.url), "utf8");
+const guide = readText(new URL("../../../references/ci-completion.md", import.meta.url), "utf8");
 
 /** The one command in the guidance that starts with these words, with the slice and commit filled in. */
 function command(start: string, commit: string): string[] {
@@ -44,6 +44,15 @@ function machines() {
 
 const CLAIM = "git push --porcelain --force-with-lease=refs/heads/<plan>-<id>: ";
 const RELEASE = "git push --porcelain --force-with-lease=refs/heads/<plan>-<id>:<claimed-commit>";
+
+void test("a claim succeeds beside a prefixed branch, so the step before it refuses one", async () => {
+  const { one, two, tip } = machines();
+  git(two, "push", "-q", "origin", "HEAD:refs/heads/kd/atlas-1");
+  git(one, "fetch", "-q", "origin");
+  assert.ok(claimed((await push(one, command(CLAIM, tip))).result), "the claim command cannot see it");
+  const step = /^2\. On the fetched default branch[\s\S]*?^3\. /m.exec(guide.replaceAll("\r\n", "\n"))?.[0] ?? "";
+  assert.match(step.replaceAll(/\s+/g, " "), /`authorized on <date>`.*no pushed branch under any prefix.*open or merged pull request/);
+});
 
 void test("two claims racing from one commit have one winner", async () => {
   for (let round = 0; round < 3; round += 1) {

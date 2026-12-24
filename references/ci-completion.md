@@ -38,9 +38,9 @@ no-push and no-PR limits still apply. In a repository with plans, an explicit
 user request to `auto-merge on green` for a plan pull request is governed by
 [plan pull request merge and watch](#plan-pull-request-merge-and-watch). The
 other exceptions are the three [merge exceptions](#merge-exceptions), which
-exist only in a repository with plans; a verified plan pull request merge with
-no `plan only` or `merge only` limit supplies the recorded whole-plan pick
-covered by the status pull request exception there. Missing remote access,
+exist only in a repository with plans. What a verified plan pull request merge
+authorizes there is in
+[what a merged plan authorizes](#what-a-merged-plan-authorizes). Missing remote access,
 credentials, or usable CI is a concrete blocker to green-PR delivery, not a
 successful local handoff.
 
@@ -364,9 +364,10 @@ preview requirements to every slice. Run shared checks once against the
 integrated revision and report the evidence for each slice.
 
 Start the PR description with a contiguous `Slice: <ref>` line for each
-member, in plan order. In the ready push, summarize each named slice with
-the same PR number, keep each slice's recorded merge policy, and retire
-each included mockup. Apply the plan edit limits in [the ready gate](#the-ready-gate).
+member, in plan order. Put each member's summary where
+[the summary of a merged slice](#the-summary-of-a-merged-slice) says, with the
+same PR number for all, and keep each slice's recorded merge policy. Apply the
+plan edit limits in [the ready gate](#the-ready-gate).
 
 Apply the [merge policy](#the-merge-policy) to each member at every merge
 recheck. Merge on green only when every member qualifies. If any member
@@ -430,12 +431,13 @@ machines.
 
 1. Fetch with full history: `git fetch --prune origin`, or
    `git fetch --prune --unshallow origin` in a shallow clone.
-2. On the fetched default branch, `plans status <plan>/<id>` shows the slice
-   open from confirmed history (from the installed plugin's command when the
-   pinned one reports no history), and the host shows no merged pull request for
-   it, by the leading `Slice:` lines or the head branch. Merged branches are
-   deleted, so a free name proves nothing. When either check cannot be made,
-   hold the slice.
+2. On the fetched default branch, `plans status <plan>/<id>` shows, from
+   confirmed history, the slice as `authorized on <date>` or as this thread's
+   own pick, with no pushed branch under any prefix. Use the installed
+   plugin's command when the pinned one reports no history. The host shows no
+   open or merged pull request for it, by the leading `Slice:` lines or the
+   head branch. Merged branches are deleted, so a free name proves nothing.
+   When either check cannot be made, hold the slice.
 3. Push the default branch's commit to the new name, with its full SHA:
 
 ```sh
@@ -591,8 +593,8 @@ The rest of this section is the first rule.
 - **Finish writes only saved text**: into the slice's section, with
   `merged in #N` as confirmed on the host, a recorded `Merge` change, and the
   mockup removed. A build that stopped leaves this to the next build's Finish.
-  A merged slice with no saved record goes in a separate pull request that
-  waits for the user's approval.
+  A merged slice with no saved record goes, with its "Promote" rules, in a
+  separate pull request that waits for the user's approval.
 
 ### Rebase only when needed
 
@@ -655,7 +657,9 @@ the user already gave:
    waits for the user despite it.
    A slice whose policy is `after testing`, or that has none, waits for the user.
 3. **A build's Finish pull request** that only promotes rules flagged under
-   "Promote" in merged slice pull requests, updates plan status, resets slices
+   "Promote" in merged slice pull requests, taken from the
+   [saved record](#the-summary-of-a-merged-slice) where the summary waits for
+   Finish, updates plan status, resets slices
    that were not built, and writes each merged slice's
    [saved summary](#the-summary-of-a-merged-slice), its `merged in #N`, its
    saved `Merge` change and its mockup's removal. It records what already
