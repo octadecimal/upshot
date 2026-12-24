@@ -7,6 +7,8 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
 import { runHubCommand } from "../../../cli/hub/index.ts";
+import { planMap } from "../../../server/plan-tools/index.ts";
+import { runGitText } from "../../../server/programs/index.ts";
 import { commit, git, temporaryFolder, write } from "../git-fixture.ts";
 
 const slice = z.strictObject({ id: z.string(), ref: z.string(), title: z.string(), state: z.string(), source: z.string() });
@@ -130,6 +132,33 @@ void describe("hub status", () => {
     assert.match(text(root), /follows a\.md, in a loop/);
   });
 
+  void it("puts a plan after the one it follows, also when that one is in a loop", () => {
+    const root = repo({
+      "docs/plans.md": index(["a-after.md", "a-self-after.md", "b.md", "b-self.md", "c.md"]),
+      "docs/plans/a-after.md": planText("After the pair", { follows: "b.md" }),
+      "docs/plans/a-self-after.md": planText("After itself", { follows: "b-self.md" }),
+      "docs/plans/b.md": planText("B", { follows: "c.md" }),
+      "docs/plans/b-self.md": planText("Self", { follows: "b-self.md" }),
+      "docs/plans/c.md": planText("C", { follows: "b.md" }),
+    });
+    const order = all(root).map((one) => one.name);
+    assert.equal(order.length, 5);
+    assert.ok(order.indexOf("a-after.md") > order.indexOf("b.md"), order.join());
+    assert.ok(order.indexOf("a-self-after.md") > order.indexOf("b-self.md"), order.join());
+  });
+
+  void it("strips control characters from text taken from files, and keeps them in JSON", () => {
+    const bad = "\u001B[31mred\u001B[0m \u001B]0;title\u0007bell\u0007 c1\u009B del\u007F";
+    const root = repo({
+      "docs/plans.md": index(["sync.md"], [`Area ${bad}`]),
+      "docs/plans/sync.md": planText(`Title ${bad}`, { area: `Area ${bad}`, goal: `Goal ${bad}`, slices: `### Slice 1: Head ${bad}\n\n- **Status:** proposed\n` }),
+    });
+    const shown = text(root);
+    assert.equal(/\p{Cc}/u.test(shown.replaceAll("\n", "")), false, JSON.stringify(shown));
+    for (const word of ["Area red bell c1 del", "Title red", "goal: Goal red", "Head red"]) assert.ok(shown.includes(word), JSON.stringify(shown));
+    assert.ok(named(root, "sync.md").title.includes("\u001B[31m"));
+  });
+
   void it("never drops a plan it cannot read, and shows unknown state as unknown", () => {
     const root = repo({ "docs/plans.md": index(["bare.md", "broken.md", "odd.md"]), "docs/plans/bare.md": "Just text.\n", "docs/plans/odd.md": planText("Odd", { slices: sliceText("1", "someday") }) });
     mkdirSync(join(root, "docs", "plans", "broken.md"));
@@ -181,8 +210,8 @@ void describe("hub status", () => {
     assert.equal(json(root).source.behind, 2);
     assert.match(text(root), /branch main, 2 commits behind origin\/main as last fetched/);
     git(root, "checkout", "-q", "--detach");
-    assert.equal(json(root).source.branch, null);
-    assert.match(text(root), /detached HEAD at [0-9a-f]{8}/);
+    assert.deepEqual([json(root).source.branch, json(root).source.behind], [null, 2]);
+    assert.match(text(root), /detached HEAD at [0-9a-f]{8}, 2 commits behind origin\/main/);
   });
 
   void it("calls behind unknown without a remote, before a fetch and in a shallow clone", () => {
@@ -200,6 +229,29 @@ void describe("hub status", () => {
     assert.deepEqual([json(shallow).source.behind, json(shallow).source.behindUnknown], [null, "this is a shallow clone"]);
     assert.match(text(shallow), /how far behind is unknown: this is a shallow clone/);
     assert.match(text(shallow), /dates unknown/);
+  });
+
+  void it("calls behind unknown when the default branch history cannot be read", () => {
+    const files = Object.fromEntries(Object.entries(simple()).map(([name, body]) => [`inner/${name}`, body]));
+    const root = join(clone(repo(files)), "inner");
+    const { source } = json(root);
+    assert.deepEqual([source.historyFrom, source.behind, source.behindUnknown], [null, null, "the default branch history cannot be read"]);
+  });
+
+  void it("calls behind unknown, with the true reason, when Git fails", () => {
+    const root = clone(repo(simple()));
+    const failing = (word: string): typeof runGitText => (folder, args, config, options) => {
+      if (args.includes(word) && !args.includes("get-url")) throw new Error("Git failed");
+      return runGitText(folder, args, config, options);
+    };
+    for (const [word, reason] of [
+      ["--is-shallow-repository", "Git could not tell whether this is a shallow clone"],
+      ["remote", "Git could not list the remotes"],
+    ] as const) {
+      const map = planMap(root, failing(word));
+      assert.ok("source" in map);
+      assert.deepEqual([map.source.behind, map.source.behindUnknown], [null, reason]);
+    }
   });
 
   void it("works in a folder that is not a repository", () => {

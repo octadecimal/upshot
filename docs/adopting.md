@@ -115,18 +115,20 @@ text-tidy/5  authorized on Dec 9, 2026  merge: after testing
 tidy-cli/1  authorized on Dec 11, 2026  merge: on green
 ```
 
+The `plans` commands exit 0 on success, 1 when the plans have problems (each
+reported as `path:line`), and 2 on a usage error. The tools are plain
+JavaScript modules with no dependencies.
+[Requirements](../README.md#requirements) has the Node.js version.
+
 `hub status` prints each plan once, grouped by the index's areas, with every
-plan before the ones that follow it. It reads the plan files of your checkout,
-takes states and dates from [delivery history](../references/plan-format.md#delivery-history),
+plan outside a `Follows` loop after the one it follows. It reads the plan files
+of your checkout, takes states and dates from
+[delivery history](../references/plan-format.md#delivery-history),
 and names your branch and how far it is behind the default branch as last
 fetched. What it cannot tell, it calls unknown. It shows plans only, not
-sessions or running work. It reports plan problems without failing, and exits 2
-on a usage error or without plans.
-
-It exits 0 on success, 1 when the plans have problems (each reported as
-`path:line`), and 2 on a usage error. The tools are plain JavaScript modules
-with no dependencies. [Requirements](../README.md#requirements) has the
-Node.js version.
+sessions or running work. Unlike the `plans` commands, it exits 0 when the
+plans have problems, and counts them in its output. It exits 2 on a usage
+error or without plans.
 
 ## Adopt plans in a repository
 

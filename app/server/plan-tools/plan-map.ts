@@ -1,6 +1,7 @@
 // `upshot hub status`: every plan once, by the index's areas, in the order the plans follow each other.
 // It reads the plan files of this checkout, as `plans status` does, and takes states and dates from the
 // same default-branch history. It only reads.
+import { stripVTControlCharacters } from "node:util";
 import { runGitText } from "../programs/index.ts";
 import { loadPlans } from "./cli.ts";
 import { readDefaultPlanHistory, resolveDeliveryDefaultBranch } from "./plan-history.ts";
@@ -50,10 +51,10 @@ export interface PlanMap {
   areas: { area: string | null; declared: boolean; plans: MappedPlan[] }[];
 }
 
-function readSource(root: string, hasHistory: boolean): PlanSource {
+function readSource(root: string, hasHistory: boolean, runGit: typeof runGitText): PlanSource {
   const git = (...args: string[]) => {
     try {
-      return runGitText(root, ["--no-replace-objects", ...args], [], { repositoryOnly: true }).trim();
+      return runGit(root, ["--no-replace-objects", ...args], [], { repositoryOnly: true }).trim();
     } catch {
       return null;
     }
@@ -64,22 +65,30 @@ function readSource(root: string, hasHistory: boolean): PlanSource {
   const source = { branch, commit, historyFrom: hasHistory ? target?.branch ?? null : null };
   const unknown = (behindUnknown: string) => ({ ...source, behind: null, behindUnknown });
   if (commit === null) return unknown("this is not a Git checkout with a commit");
-  if (git("rev-parse", "--is-shallow-repository") !== "false") return unknown("this is a shallow clone");
-  if (git("remote") === "") return unknown("there is no remote");
+  const shallow = git("rev-parse", "--is-shallow-repository");
+  if (shallow !== "false") return unknown(shallow === "true" ? "this is a shallow clone" : "Git could not tell whether this is a shallow clone");
+  const remotes = git("remote");
+  if (remotes === null) return unknown("Git could not list the remotes");
+  if (remotes === "") return unknown("there is no remote");
   if (!target?.branch.startsWith("origin/")) return unknown("origin's default branch was never fetched or is unclear");
+  // Without history the output names no default branch, so a count would be against nothing.
+  if (!hasHistory) return unknown("the default branch history cannot be read");
   const count = git("rev-list", "--count", `HEAD..${target.tip}`);
   return count !== null && /^\d+$/.test(count)
     ? { ...source, behind: Number(count), behindUnknown: null }
     : unknown("Git could not compare the branches");
 }
 
-/** Every name once, each plan before the plans that follow it. A loop starts at its first name in `sorted`. */
+/**
+ * Every name once. A plan outside a loop comes after the one it follows. Plans that lead back to none
+ * start first, then each loop at its first name in `sorted`.
+ */
 function followOrder(sorted: readonly string[], follows: ReadonlyMap<string, string>) {
   const followers = Map.groupBy(sorted.filter((name) => follows.has(name)), (name) => follows.get(name) ?? "");
   const order: string[] = [];
   const seen = new Set<string>();
   const roots = sorted.filter((name) => !sorted.includes(follows.get(name) ?? ""));
-  for (const start of [...roots, ...sorted]) {
+  for (const start of [...roots, ...sorted.filter((name) => inCycle(name, follows))]) {
     const pending = [start];
     while (pending.length > 0) {
       const name = pending.pop();
@@ -101,7 +110,7 @@ function inCycle(name: string, follows: ReadonlyMap<string, string>) {
   return false;
 }
 
-export function planMap(root: string): PlanMap | { error: string } {
+export function planMap(root: string, runGit = runGitText): PlanMap | { error: string } {
   const unreadable: string[] = [];
   const loaded = loadPlans(root, unreadable);
   if (loaded.error !== undefined) return { error: loaded.error };
@@ -158,11 +167,14 @@ export function planMap(root: string): PlanMap | { error: string } {
   return {
     version: 1,
     note: NOTE,
-    source: readSource(root, history !== null),
+    source: readSource(root, history !== null, runGit),
     problems: checkPlanDocs(loaded.indexText, loaded.plans, options).problems.length + unreadable.length,
     areas,
   };
 }
+
+/** A line without the terminal codes and control characters that text from a file could carry. */
+const printable = (line: string) => stripVTControlCharacters(line).replaceAll("\t", " ").replace(/\p{Cc}/gu, "");
 
 const count = (n: number, word: string) => `${String(n)} ${word}${n === 1 ? "" : "s"}`;
 
@@ -172,7 +184,7 @@ function sourceText({ branch, commit, historyFrom, behind, behindUnknown }: Plan
   const lag = behind === null
     ? `how far behind is unknown: ${behindUnknown ?? ""}`
     : `${count(behind, "commit")} behind ${historyFrom ?? "the default branch"} as last fetched`;
-  return `Read: the plan files here, ${from}, ${lag}.\nDates and merges: ${historyFrom ?? "unknown"}.`;
+  return [`Read: the plan files here, ${from}, ${lag}.`, `Dates and merges: ${historyFrom ?? "unknown"}.`];
 }
 
 function short(goal: string) {
@@ -205,7 +217,7 @@ export function planMapText(map: PlanMap) {
   const grouped = map.areas.some((group) => group.area !== null);
   return [
     map.note,
-    sourceText(map.source),
+    ...sourceText(map.source),
     ...(map.problems === 0 ? [] : [`${count(map.problems, "plan problem")}. Run upshot plans check.`]),
     ...map.areas.flatMap((group) => [
       "",
@@ -213,5 +225,5 @@ export function planMapText(map: PlanMap) {
       ...group.plans.flatMap(planText),
     ]),
     ...(map.areas.length === 0 ? ["", "No plans."] : []),
-  ].join("\n");
+  ].map(printable).join("\n");
 }
