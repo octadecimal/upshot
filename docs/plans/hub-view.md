@@ -336,25 +336,16 @@ plan without evidence never reads as current or outdated. In this repository,
 
 ### Slice 6: Show what relies on a plan
 
-- **Status:** in progress
+- **Status:** merged in #397
 - **Depends on:** Slice 2
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
+Added client-derived direct cross-plan dependency reach (`app/client/hub/dependency-reach.ts`, `app/client/hub/plan-reach.tsx`) to each Hub plan row from the existing PC-only `hub:<projectId>` section, showing dependent slice/plan/open counts, expandable links to dependent plans and slices, honest `"at least"` phrasing when any plan has unreadable slices, and an explicit plain-text exclusion note.
 
-**Outcome** A person sees which other plans depend on a plan before changing or retiring it
-(Decisions 8 and 10).
+Rules:
 
-It needs the row of Slice 2. The slice covers:
-
-- "Relied on by 4 slices in 2 plans, 1 still open", with links to them. Only direct
-  dependencies count, so a long chain does not inflate the number.
-- "No other plan depends on this" when every plan was read. When some slices could not be
-  read, the count says "at least". The details say that dependencies in plain text are not
-  counted.
-
-**Verify** Tests cover no dependents, several slices of one plan, closed dependents, a
-dependency inside the plan, an unreadable plan and plain text.
+- Direct cross-plan dependency reach is derived in the client (`computeHubDependencyReach`) from resolved `Depends on` targets in `hub:<projectId>` without extra requests or server changes, normalizing `<plan>/<id>` refs to `<plan>.md`, counting each dependent slice in another plan at most once, and excluding same-plan dependencies, transitive chains, and plain-text items.
+- Rows display `"No other plan depends on this"` only when every plan in the snapshot has `unreadableSlices === 0`; when any plan has unreadable slices, counts use `"at least"` wording and expandable details note both plain-text exclusions and incomplete coverage.
 
 ### Slice 7: Plans state replacement and reach
 
