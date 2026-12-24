@@ -1,0 +1,84 @@
+import { Link } from "react-router";
+
+import type { HubActivity, HubActivityItem } from "../../shared/hub.ts";
+import { linkTo } from "../frame/index.ts";
+import { Notice } from "../ui/index.ts";
+import type { HubType } from "./activity-model.ts";
+
+interface HubTypeFilterProps {
+  projectId: string;
+  selectedPlan: string | null;
+  type: HubType | null;
+  planCount: number;
+  activityCount: number;
+}
+
+/** Shows one type of item at a time. The choice is in the address. */
+export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount }: HubTypeFilterProps) {
+  const choices = [
+    { value: null, label: "All", count: planCount + activityCount },
+    { value: "plan", label: "Plans", count: planCount },
+    { value: "activity", label: "Recent activity", count: activityCount },
+  ] as const;
+  return (
+    <nav aria-label="Filter by type" className="flex flex-wrap gap-1.5">
+      {choices.map((choice) => (
+        <Link
+          key={choice.label}
+          aria-current={choice.value === type ? "true" : undefined}
+          className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 text-xs font-medium text-sub hover:text-ink aria-[current]:border-edge-strong aria-[current]:bg-elev aria-[current]:text-ink"
+          to={linkTo("/hub", { project: projectId, plan: selectedPlan, type: choice.value })}
+        >
+          {choice.value === null ? null : <TypeMark type={choice.value} />}
+          {choice.label}
+          <b className="font-mono font-semibold text-dim">{choice.count}</b>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** The shape of a type, so that color is never the only cue. */
+function TypeMark({ type }: { type: HubType }) {
+  return <i aria-hidden="true" className={type === "plan" ? "block size-2.25 rounded-[2.5px] bg-sky" : "block h-1 w-2.75 rounded-xs bg-dim"} />;
+}
+
+/** One task or session that names no plan or slice of the commit. It suggests none. */
+export function HubActivityRow({ item }: { item: HubActivityItem }) {
+  return (
+    <li className="relative rounded-xl transition-colors hover:bg-hover" data-activity={item.id}>
+      <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
+        <i className="block h-1 w-2.75 rounded-xs bg-dim ring-[3px] ring-bg" />
+      </span>
+      <div className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2">
+        <span className="inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium text-sub">
+          Recent activity
+        </span>
+        <span className="min-w-0 text-sm font-medium break-words text-ink">{item.title}</span>
+        <span className="inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub">
+          {item.role}
+        </span>
+        <span className="ml-auto min-w-0 text-xs break-words text-sub">
+          {item.notFound === null ? "No plan recorded" : <>Plan not found: <span className="font-mono">{item.notFound}</span></>}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+/** What recent activity cannot show. */
+export function HubActivityLimits({ activity }: { activity: HubActivity }) {
+  return (
+    <>
+      {activity.partial ? (
+        <Notice icon="warning" title="Some activity could not be read">
+          At least one session record on this PC could not be read.
+        </Notice>
+      ) : null}
+      <p className="text-xs text-dim">
+        Recent activity comes from the session records that Upshot still holds, so older activity may be missing. Upshot
+        keeps at most 200 finished sessions for each run file, and a session not seen for seven days counts as ended.
+      </p>
+    </>
+  );
+}

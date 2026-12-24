@@ -2,6 +2,7 @@ import { type AvailableHub, type HubPlan } from "../shared/hub.ts";
 import { overviewOf, type Slice } from "../shared/project.ts";
 import type { SectionContent } from "../shared/sections.ts";
 import { type DemoPlan, merged } from "./describe.ts";
+import { harborActivity } from "./hub-activity.ts";
 import type { Demo } from "./index.ts";
 import { demoProject, type DemoReader, idOf } from "./project.ts";
 
@@ -226,6 +227,7 @@ export function harborDemo(reader: DemoReader, now = HUB_NOW): {
     plans: hubPlans,
     slices: hubSlices,
     problems: [],
+    activity: harborActivity(now),
   };
 
   return { now, project: section, hub, documents };

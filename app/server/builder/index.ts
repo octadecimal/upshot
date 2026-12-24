@@ -10,6 +10,7 @@ import type { PlanSet } from "../../shared/project.ts";
 import { SNAPSHOT_DEADLINE_MS, type BuiltProject, type Request, type Sample, type SampleProofs, type Scan } from "../protocol/index.ts";
 import { sampleIsCurrent } from "./activity-report.ts";
 import { buildHubSection } from "./hub.ts";
+import { withHubActivity } from "./hub-activity.ts";
 import { inspectInputs } from "./inputs.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
@@ -161,7 +162,8 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   const projection = { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders };
   const { section, reports, pools } = projectOf(snapshot, projection);
   const root = facts.parts.root;
-  const hub = facts.hub ??= buildHubSection({ id, name, root: path, gitRoot: root });
+  // The plans are read once for each state of Git, and the activity from the records of this answer.
+  const hub = withHubActivity(facts.hub ??= buildHubSection({ id, name, root: path, gitRoot: root }), projects[0], folders);
   const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : undefined;
   const display = new Map(facts.worktrees.map(tree => [tree.id, tree]));
   // Sampled checkouts beyond the display are verified separately and reported by sampleIndexes.

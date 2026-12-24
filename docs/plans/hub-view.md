@@ -268,37 +268,18 @@ Rules:
 
 ### Slice 4: Recent activity
 
-- **Status:** in progress
+- **Status:** merged in #399
 - **Depends on:** Slice 2
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
+Added recent activity from stored sessions and tasks to the Hub section (`app/shared/hub.ts`, `app/server/builder/hub-activity.ts`), a type filter held in the address (`type=plan|activity`, `app/client/frame/links.ts`), activity rows and their limits (`app/client/hub/activity-model.ts`, `activity.tsx`), and invented activity for Harbor's Hub (`app/demo/hub-activity.ts`).
 
-**Outcome** Recent work with no recorded plan appears in the same timeline, and a filter shows
-one type at a time (Decision 4).
+Rules:
 
-It needs the timeline of Slice 2. The slice covers:
-
-- What each stored session or task says about its slice and plan, kept in the Hub section
-  under the rule [above](#work-without-a-recorded-plan):
-
-| The record names | The Hub shows it |
-| --- | --- |
-| A known slice or plan | Not as activity. It belongs to that plan |
-| A slice or plan that the commit does not have | As activity, "Plan not found", with the name. The plan may still be a draft |
-| Neither | As activity, "No plan recorded" |
-
-- Each item at its earliest recorded start, with its role. Without a start it joins the undated
-  group.
-- Honest limits. These are observations, not kept records: Upshot keeps at most 200 finished
-  sessions for each run file, and one not seen for seven days counts as ended. The page says
-  that older activity may be missing. It never calls an item a one-off or an orphan, and it
-  suggests no plan for it.
-- The filter in the address, with a count for each type and a clear way back to all.
-
-**Verify** Tests cover each row of the table, a stored planning task with a plan and no slice,
-a review of a plan, a missing start, two attempts of one session, partial coverage and an item
-that ages out. A phone's stream stays as it was. Nothing is written.
+- `activity` is optional in the available Hub section and is built for every answer from the stored records, apart from the plans, which are read once for each state of Git; it writes nothing, and only the PC's Hub section carries it.
+- A record that names a slice or plan of the commit is not activity, and neither is one that names a slice of a plan with unreadable slices; any other name shows as "Plan not found", and no name shows as "No plan recorded".
+- A session that shares its session or run with a stored task is that task, so either one's link counts; the other sessions are grouped by session, and an item sits at its earliest recorded `startedAt` or in **Start date unknown**.
+- The page calls these records incomplete history, never a one-off or an orphan, and suggests no plan.
 
 ### Slice 5: Show what was replaced or dropped
 

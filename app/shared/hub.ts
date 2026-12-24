@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { planSchema, sliceSchema } from "./project.ts";
+import { planSchema, sliceSchema, taskSchema } from "./project.ts";
 import { countSchema, hashSchema, timeSchema } from "./values.ts";
 
 /** One default-branch plan in the Hub section, with its first appearance and unreadable slice count. */
@@ -17,6 +17,24 @@ export type HubHistoryStatus = z.infer<typeof hubHistoryStatusSchema>;
 export const hubUnavailableReasonSchema = z.enum(["no-default-branch", "unreadable", "invalid-data", "no-answer"]);
 export type HubUnavailableReason = z.infer<typeof hubUnavailableReasonSchema>;
 
+/** Recent work that the Hub's commit has no plan or slice for, from the session records Upshot still holds. */
+export const hubActivityItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  role: taskSchema.shape.role,
+  startedAt: timeSchema.nullable(),
+  /** The plan or slice that the record names and the commit does not have. Null when it names none. */
+  notFound: z.string().nullable(),
+});
+export type HubActivityItem = z.infer<typeof hubActivityItemSchema>;
+
+export const hubActivitySchema = z.object({
+  /** Whether some session records could not be read. Older activity can be missing either way. */
+  partial: z.boolean(),
+  items: z.array(hubActivityItemSchema),
+});
+export type HubActivity = z.infer<typeof hubActivitySchema>;
+
 const identity = { id: hashSchema, name: z.string() };
 
 /** One PC-only Hub snapshot for a project, read from a single verified default-branch commit. */
@@ -31,6 +49,7 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
     plans: z.array(hubPlanSchema),
     slices: z.array(sliceSchema),
     problems: z.array(z.string()),
+    activity: hubActivitySchema.optional(),
   }),
   z.object({
     ...identity,

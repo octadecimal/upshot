@@ -8,14 +8,16 @@ import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
+import { hubEntryWords, type HubEntry, hubTimeline, type HubType } from "./activity-model.ts";
+import { HubActivityLimits, HubActivityRow, HubTypeFilter } from "./activity.tsx";
 import { computeHubDependencyReach, type PlanDependencyReach } from "./dependency-reach.ts";
-import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, orderHubPlans, unavailableHubMessage } from "./model.ts";
+import { countHubPlanSlices, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, unavailableHubMessage } from "./model.ts";
 import { PlanReach } from "./plan-reach.tsx";
 import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
 
 /** Read-only Hub timeline for a single registered project on the PC. */
 export function HubScreen() {
-  const { project: projectId, plan: selectedPlan } = useParameters();
+  const { project: projectId, plan: selectedPlan, type } = useParameters();
   const isPhone = useIsPhone();
   const overview = useOverview();
   const projectSection = useProject(projectId);
@@ -119,6 +121,7 @@ export function HubScreen() {
         selectedPlan={selectedPlan}
         stale={hubSection.stale}
         timeZone={timeZone}
+        type={type}
         worktreeVersions={worktreeVersions}
       />
     </Screen>
@@ -132,13 +135,14 @@ interface HubTimelineProps {
   now: number;
   timeZone: string | undefined;
   selectedPlan: string | null;
+  type: HubType | null;
   worktreeVersions: readonly PlanVersion[];
 }
 
-function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, worktreeVersions }: HubTimelineProps) {
+function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, type, worktreeVersions }: HubTimelineProps) {
   const trouble = isConnectionTrouble(connection);
-  const { dated, undated } = orderHubPlans(hub.plans);
-  const dayGroups = groupHubPlansByDay(dated, timeZone, now);
+  const activity = hub.activity?.items ?? [];
+  const { days, undated } = hubTimeline(hub.plans, activity, type, timeZone, now);
   const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
   const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
   const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
@@ -146,6 +150,17 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, work
   const openSummary = projectOpen.open > 0 || projectOpen.atLeast
     ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} still open`
     : planCount > 0 ? "none still open" : null;
+  const rowOf = (entry: HubEntry) => entry.kind === "activity" ? <HubActivityRow key={entry.key} item={entry.item} /> : (
+    <PlanRow
+      key={entry.key}
+      counts={countsByPlan.get(entry.plan.name) ?? countHubPlanSlices(entry.plan, hub.slices)}
+      hub={hub}
+      plan={entry.plan}
+      reach={reachByPlan.get(entry.plan.name)}
+      selected={selectedPlan === entry.plan.name}
+      worktrees={worktreeVersions.filter((version) => version.plan === entry.plan.name)}
+    />
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-4 py-2">
@@ -172,32 +187,29 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, work
         </Notice>
       )}
 
-      {hub.noPlans || planCount === 0 ? (
+      {activity.length === 0 && type === null ? null : (
+        <HubTypeFilter activityCount={activity.length} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} type={type} />
+      )}
+      {hub.activity === undefined || type === "plan" ? null : <HubActivityLimits activity={hub.activity} />}
+
+      {planCount === 0 && (type === "plan" || (type === null && activity.length === 0)) ? (
         <EmptyState icon="document" title="This project has no plans">
           No plans were found on <span className="font-mono">{hub.branch}</span> as last fetched.
         </EmptyState>
+      ) : days.length === 0 && undated.length === 0 ? (
+        <EmptyState icon="list" title="No recent activity">
+          No record that Upshot still holds is without a plan of this commit.
+        </EmptyState>
       ) : (
         <div className="relative ml-1.5 border-l border-edge pl-6">
-          {dayGroups.map((group) => (
+          {days.map((group) => (
             <section key={group.key} aria-label={group.label} className="mb-6 last:mb-0">
               <div className="relative mb-1.5 flex items-center gap-3 px-2.5">
                 <span aria-hidden="true" className="absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim" />
                 <h3 className="label text-ink">{group.label}</h3>
-                <span className="text-xs text-dim">{group.plans.length} {group.plans.length === 1 ? "plan" : "plans"}</span>
+                <span className="text-xs text-dim">{hubEntryWords(group.items)}</span>
               </div>
-              <ul className="flex flex-col gap-0.5">
-                {group.plans.map((plan) => (
-                  <PlanRow
-                    key={plan.name}
-                    counts={countsByPlan.get(plan.name) ?? countHubPlanSlices(plan, hub.slices)}
-                    hub={hub}
-                    plan={plan}
-                    reach={reachByPlan.get(plan.name)}
-                    selected={selectedPlan === plan.name}
-                    worktrees={worktreeVersions.filter((version) => version.plan === plan.name)}
-                  />
-                ))}
-              </ul>
+              <ul className="flex flex-col gap-0.5">{group.items.map(rowOf)}</ul>
             </section>
           ))}
 
@@ -206,21 +218,9 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, work
               <div className="relative mb-1.5 flex items-center gap-3 px-2.5">
                 <span aria-hidden="true" className="absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim" />
                 <h3 className="label text-sub">Start date unknown</h3>
-                <span className="text-xs text-dim">{undated.length} {undated.length === 1 ? "plan" : "plans"}</span>
+                <span className="text-xs text-dim">{hubEntryWords(undated)}</span>
               </div>
-              <ul className="flex flex-col gap-0.5">
-                {undated.map((plan) => (
-                  <PlanRow
-                    key={plan.name}
-                    counts={countsByPlan.get(plan.name) ?? countHubPlanSlices(plan, hub.slices)}
-                    hub={hub}
-                    plan={plan}
-                    reach={reachByPlan.get(plan.name)}
-                    selected={selectedPlan === plan.name}
-                    worktrees={worktreeVersions.filter((version) => version.plan === plan.name)}
-                  />
-                ))}
-              </ul>
+              <ul className="flex flex-col gap-0.5">{undated.map(rowOf)}</ul>
             </section>
           ) : null}
         </div>
