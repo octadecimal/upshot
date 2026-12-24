@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const name = z.string().min(1);
+const name = z.string().trim().min(1);
 const names = z.array(name);
 const number = z.number();
 const amount = number.nonnegative();

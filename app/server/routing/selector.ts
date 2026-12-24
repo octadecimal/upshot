@@ -187,10 +187,9 @@ function projectedPressure(windows: readonly DemandWindow[]) {
   }));
 }
 
-function percentAvailable(window: DemandWindow) {
+function verifiedPercent(window: DemandWindow, amount: number | null) {
   return (window.source === 'telemetry' || window.source === 'user')
-    && (window.unit === '%' || window.unit === 'percent') && window.available != null && window.available <= 100
-    ? window.available : null;
+    && (window.unit === '%' || window.unit === 'percent') && amount != null && amount <= 100 ? amount : null;
 }
 
 function quotaFloorBlock(policy: ReturnType<typeof routingPolicy>, task: Task, windows: readonly DemandWindow[]) {
@@ -198,8 +197,8 @@ function quotaFloorBlock(policy: ReturnType<typeof routingPolicy>, task: Task, w
     for (const { poolId, roles, minRemainingPercent } of quotaFloors) {
       if (roles.some(role => matchesRoutingRole(role, task))) continue;
       if (windows.some(window => {
-        const available = percentAvailable(window);
-        return window.poolId === poolId && available !== null && available < minRemainingPercent;
+        const upperBound = verifiedPercent(window, window.available ?? window.remaining);
+        return window.poolId === poolId && upperBound !== null && upperBound < minRemainingPercent;
       })) return reason('quota-floor', { scope, poolId });
     }
   }
@@ -211,7 +210,7 @@ function quotaPaceOf(entry: Entry) {
   if (entry.candidate.cost?.kind !== 'included' || !windows.length) return null;
   const rates: number[] = [];
   for (const window of windows) {
-    const available = percentAvailable(window);
+    const available = verifiedPercent(window, window.available);
     if (window.fit !== 'fits' || available === null || window.timeToResetMs === null || window.timeToResetMs <= 0) return null;
     rates.push(available / (window.timeToResetMs / HOUR_MS));
   }
@@ -252,22 +251,22 @@ function ranking(candidate: Candidate, assessment: Assessment, policy: ReturnTyp
   const nextReset = fits && resetTimes.every(time => time != null) ? Math.min(...resetTimes) : Infinity;
   const metered = candidate.cost?.kind === 'metered' ? 1 : 0;
   const handoff = nonnegative(candidate.handoffMs) ? candidate.handoffMs : Infinity;
-  const profile: RankItem = ['curated-profile', -(candidate.profile?.quality ?? 0)];
+  const profile: RankItem[] = [['curated-profile', -(candidate.profile?.quality ?? 0)]];
+  if (deadline !== undefined) profile.push(['credit-deadline', deadline]);
+  if (pace !== undefined) profile.push(['quota-pace', -pace]);
   const capacity: RankItem = ['capacity-pressure', pressure ?? Infinity];
   const cost: RankItem = ['included-allowance', metered];
   const tradeoffs: Record<Strategy, RankItem[]> = {
-    balanced: [profile, capacity, cost],
-    quality: [profile, ['handoff-cost', handoff], capacity, cost],
-    conserve: [cost, capacity, profile],
-    utilize: [['earliest-verified-reset', nextReset], capacity, profile, cost],
+    balanced: [...profile, capacity, cost],
+    quality: [...profile, ['handoff-cost', handoff], capacity, cost],
+    conserve: [cost, capacity, ...profile],
+    utilize: [['earliest-verified-reset', nextReset], capacity, ...profile, cost],
     manual: [],
   };
   return [
     ...policy.scopes.map(({ scope, preference }): RankItem => [preferenceCode(scope, preference.source), preferenceRank(candidate, preference.prefer)]),
     ['comparable-history', typeof history?.preferredModelRevision === 'string'
       && candidate.modelRevision !== history.preferredModelRevision ? 1 : 0],
-    ...(deadline === undefined ? [] : [profile, ['credit-deadline', deadline] as const]),
-    ...(pace === undefined ? [] : [profile, ...(policy.strategy === 'quality' ? [['handoff-cost', handoff] as const] : []), ['quota-pace', -pace] as const]),
     ...tradeoffs[policy.strategy],
     ['provider-default', candidate.profile?.default === true ? 0 : 1],
     ['handoff-cost', handoff],
@@ -332,12 +331,13 @@ export function selectAssignment({
   function result(status: SelectState, decisive: Decision, selection: Entry | null = null, resume: ReturnType<typeof reconsideration> = null) {
     return {
       status, strategy: policy.strategy, decisive, routeId: selection?.candidate.routeId ?? null,
-      childHandle: status === 'continued' ? task.active?.childHandle : null, history, resume, eligibleRouteIds,
+      childHandle: status === 'continued' ? task.active?.childHandle : null, history, resume,
+      eligibleRouteIds: status === 'held' ? [] : eligibleRouteIds,
       alternatives: entries.map(entry => {
         const comparison = selection && entry.rank && entry !== selection ? difference(selection, entry) : null;
         return {
           routeId: entry.candidate.routeId, modelRevision: entry.candidate.modelRevision ?? null,
-          decision: entry.block ?? (comparison ? rankingReason(policy, comparison.code) : null),
+          decision: entry.block ?? (status === 'held' ? decisive : comparison ? rankingReason(policy, comparison.code) : null),
           capacity: entry.assessment?.capacity ?? null, demand: entry.assessment?.windows ?? null,
         };
       }),
@@ -364,7 +364,10 @@ export function selectAssignment({
     if (route.block) continue;
     const approved = creditApproved(route.candidate, task);
     route.assessment = capacityAssessment(route.candidate, capacity, limits, approved);
-    route.block = route.assessment.block ?? (approved || task.active ? null : quotaFloorBlock(policy, task, route.assessment.windows));
+    route.block = route.assessment.block;
+    if (!route.block && !task.active && route.candidate.cost?.kind === 'included') {
+      route.block = quotaFloorBlock(policy, task, route.assessment.windows);
+    }
   }
   const eligible = entries.filter(entry => !entry.block);
   const first = eligible[0];
@@ -377,7 +380,8 @@ export function selectAssignment({
 
   const modelRevisions = [...new Set(eligible.map(entry => entry.candidate.modelRevision)
     .filter(revision => revision != null))];
-  if (modelRevisions.length > 1 && eligible.every(entry => entry.candidate.modelRevision != null)) {
+  if (task.role != null && task.taskClass != null && task.difficulty != null
+    && modelRevisions.length > 1 && eligible.every(entry => entry.candidate.modelRevision != null)) {
     history = openLearningStore(learningHome).compare({ ...task, modelRevisions });
   }
   const paceEnabled = policy.quotaPace && policy.strategy !== 'manual' && eligible.every(route => quotaPaceOf(route) !== null);

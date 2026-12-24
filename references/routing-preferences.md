@@ -59,19 +59,23 @@ Each file is one JSON object:
   a threshold. For example, `[{ "poolId": "shared-weekly", "minRemainingPercent": 10, "roles": ["planner", "reviewer"] }]`.
   Use canonical pool IDs from capacity evidence. Each floor applies to any
   applicable window of its pool whose verified available percentage is below
-  the threshold. Missing, stale, expired and estimated readings do not trigger
-  a floor. The floors in both files apply together to new work drawing on
-  included capacity.
+  the threshold. If an unestimated reservation hides the available share, the
+  verified remaining share is its upper bound. Missing, stale, expired and
+  estimated readings do not trigger a floor. The floors in both files apply
+  together to new work drawing on included capacity.
 - `quotaPace: true` opts in to preferring more available percentage per hour
   left until reset. It compares eligible included routes of equal profile
   quality with verified fits and resets, using each route's lowest rate across
   its applicable windows. If an eligible route lacks the evidence, keep the
   usual ranking. The project value takes precedence over the personal value.
 - `creditDeadlines` lists `{ "poolId": "shared-weekly", "expiresAt": "2026-12-31T23:59:59Z" }`
-  records. A future deadline can move an already approved credit route ahead
-  of equally profiled alternatives, after explicit preferences and comparable
-  history. A deadline never supplies task approval and has no ranking effect
+  records. A future deadline can give an already approved credit route
+  priority. A deadline never supplies task approval and has no ranking effect
   from its expiry instant onward. Existing cost limits still apply.
+
+Credit deadlines and quota pace are tie-breakers immediately after curated
+profile quality, in that order. Each strategy keeps the criteria it already
+weighs ahead of profile quality.
 
 Any other field, at any level, is rejected. Update every copy of Upshot that
 reads a file before adding these fields. Older copies reject them.

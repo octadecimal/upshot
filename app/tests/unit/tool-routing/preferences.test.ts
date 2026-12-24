@@ -329,6 +329,43 @@ test('stored rules cannot change pins, allowlists, or limits', t => {
   assert.equal(select(t, allows).alternatives[1]?.decision?.code, 'route-outside-allowlist');
 });
 
+test('impossible dates are rejected on every expiry field and valid offsets still work', () => {
+  for (const expiresAt of ['2026-02-29T12:05Z', '2026-04-31T10:00:00+01:00', '2026-12-24T24:00:00Z']) {
+    rejects({ version: 1, override: { strategy: 'quality', expiresAt } }, 'personal', /override\.expiresAt/);
+    rejects({ version: 1, rules: [{ role: 'worker', prefer: [], reason: 'Temporary', expiresAt }] }, 'project', /rules\.0\.expiresAt/);
+    rejects({ version: 1, creditDeadlines: [{ poolId: 'weekly', expiresAt }] }, 'personal', /creditDeadlines\.0\.expiresAt/);
+  }
+  assert.equal(personal({ override: { strategy: 'quality', expiresAt: '2028-02-29T12:30+01:00' } }).override?.expiresAt,
+    Date.UTC(2028, 1, 29, 11, 30));
+});
+
+test('a floor uses the observed upper bound if an unestimated reservation hides the available share', () => {
+  const { preferences } = mergeRoutingPreferences({ now, project: project({
+    prefer: [{ modelId: 'anthropic' }], quotaFloors: [{ poolId: 'anthropic', minRemainingPercent: 20, roles: ['reviewer'] }],
+  }) });
+  const candidates = [candidate('anthropic', { estimates: [] }), candidate('google')];
+  const base = capacityFor(['anthropic', 'google']);
+  const observations = base.observations.map(entry => ({ ...entry, remaining: 19 }));
+  const reservations = [{ id: 'unknown', poolId: 'anthropic', window: 'weekly', amount: null, unit: null, expiresAt: now + hour }];
+  const run = (readings: typeof observations) =>
+    selectAssignment({ task, candidates, capacity: { ...base, observations: readings, reservations }, preferences });
+  assert.equal(run(observations).alternatives[0]?.decision?.code, 'quota-floor');
+  assert.equal(run(observations).routeId, 'google');
+  assert.equal(run([]).routeId, 'anthropic');
+  assert.equal(run(observations.map(entry => ({ ...entry, observedAt: now - hour }))).routeId, 'anthropic');
+});
+
+test('the quota floor leaves an authorized metered route available', () => {
+  const { preferences } = mergeRoutingPreferences({ now, project: project({
+    quotaFloors: [{ poolId: 'anthropic', minRemainingPercent: 30, roles: ['reviewer'] }],
+  }) });
+  const capacity = capacityFor(['anthropic']);
+  const metered = candidate('anthropic', { cost: { kind: 'metered', upper: 1, currency: 'USD' } });
+  const run = (allowMetered: boolean) => selectAssignment({ task, candidates: [metered], capacity, preferences, limits: { allowMetered } });
+  assert.equal(run(true).routeId, 'anthropic');
+  assert.equal(run(false).decisive.code, 'metered-cost-not-authorized');
+});
+
 test('quota pace compares verified fits and a missing reading leaves the legacy order in place', () => {
   const { preferences } = mergeRoutingPreferences({ now, personal: personal({ quotaPace: true }) });
   const base = capacityFor(['anthropic', 'google']);
@@ -360,6 +397,27 @@ test('a credit deadline only ranks a route already approved for the task', () =>
   assert.equal(run({ routeId: 'google' }).routeId, 'google');
   assert.equal(run({ routeId: 'google' }, Date.parse(future)).routeId, 'anthropic');
   assert.equal(run({ routeId: 'google' }, now, { maxCost: { amount: 4, currency: 'USD' } }).routeId, 'anthropic');
+});
+
+test('conserve and utilize apply their leading criteria before quota pace and credit deadlines', () => {
+  const base = capacityFor(['anthropic', 'google', 'credits']);
+  const observations = base.observations.map(entry => entry.poolId === 'google'
+    ? { ...entry, remaining: 50, resetAt: now + hour } : entry);
+  const included = [candidate('anthropic', { profile: { quality: 2 } }), candidate('google')];
+  const credit = candidate('credits', { cost: { kind: 'metered', includedExhausted: true } });
+  for (const [strategy, decisive] of [['conserve', 'capacity-pressure'], ['utilize', 'earliest-verified-reset']] as const) {
+    const { preferences: withPace } = mergeRoutingPreferences({ now, personal: personal({ strategy, quotaPace: true }) });
+    const { preferences: withCredit } = mergeRoutingPreferences({ now, personal: personal({ strategy,
+      creditDeadlines: [{ poolId: 'credits', expiresAt: future }],
+    }) });
+    const capacity = { ...base, observations };
+    const paced = selectAssignment({ task, candidates: included, capacity, preferences: withPace });
+    const deadlines = selectAssignment({ task: { ...task, creditApproval: { routeId: 'credits' } },
+      candidates: [...included, credit], capacity, preferences: withCredit });
+    assert.equal(paced.routeId, 'google', strategy);
+    assert.equal(paced.decisive.code, decisive, strategy);
+    assert.deepEqual(deadlines.eligibleRouteIds.slice(0, 2), ['google', 'anthropic'], strategy);
+  }
 });
 
 test('paths and inputs are validated', () => {

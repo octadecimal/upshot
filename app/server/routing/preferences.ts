@@ -37,7 +37,8 @@ const FILTER_FIELDS = { personal: [...SHARED_FIELDS, 'providerInstance', 'subscr
 const SESSION_KEYS = ['pin', 'allow', 'prefer', 'strategy', 'limits', 'loosenLimits'];
 const TOP_KEYS = ['version', 'pin', 'allow', 'prefer', 'strategy', 'limits', 'override', 'rules', 'quotaFloors', 'quotaPace', 'creditDeadlines'];
 const OVERRIDE_KEYS = ['pin', 'allow', 'prefer', 'strategy', 'expiresAt'];
-const EXPIRY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const EXPIRY = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const expiryDateSchema = z.iso.date();
 const nameSchema = z.string().trim().min(1);
 const roleSchema = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/);
 const floorSchema = z.strictObject({ poolId: nameSchema, minRemainingPercent: z.number().min(0).max(100), roles: z.array(roleSchema).min(1) });
@@ -139,7 +140,8 @@ function parseOverride(raw: unknown, check: ReturnType<typeof checker>) {
 }
 
 function parseExpiry(raw: unknown, field: string, check: ReturnType<typeof checker>) {
-  const expiresAt = typeof raw === 'string' && EXPIRY.test(raw) ? Date.parse(raw) : NaN;
+  const expiresAt = typeof raw === 'string' && EXPIRY.test(raw) && expiryDateSchema.safeParse(raw.slice(0, 10)).success
+    ? Date.parse(raw) : NaN;
   if (!Number.isFinite(expiresAt)) check.fail(`${field} must be an ISO 8601 date-time with a zone`);
   return expiresAt;
 }

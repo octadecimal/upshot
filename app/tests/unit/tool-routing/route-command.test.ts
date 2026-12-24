@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { z } from "zod";
 
 import { run } from "../../../cli/entry.ts";
-import { loadRoutingPreferences, projectPreferencesPath, selectAssignment } from "../../../server/routing/index.ts";
+import { loadRoutingPreferences, openLearningStore, projectPreferencesPath, selectAssignment } from "../../../server/routing/index.ts";
 
 function scratch(t: test.TestContext) {
   const home = mkdtempSync(join(tmpdir(), "upshot-route-"));
@@ -16,10 +16,74 @@ function scratch(t: test.TestContext) {
 }
 
 const output = z.object({
-  availability: z.string(), routeId: z.string().nullable(), orderedRoutes: z.array(z.string()),
+  role: z.string(), status: z.string(), availability: z.string(), routeId: z.string().nullable(), orderedRoutes: z.array(z.string()),
   decisive: z.looseObject({ code: z.string() }).nullable(),
   held: z.array(z.object({ routeId: z.string(), decision: z.object({ code: z.string() }) })),
   preferences: z.array(z.object({ scope: z.string(), source: z.string(), prefer: z.array(z.record(z.string(), z.string())) })),
+});
+
+const liveRoutes = ["alpha", "beta"].map(modelId => ({ routeId: modelId, modelId, modelRevision: `${modelId}-1`, modelProvider: modelId,
+  discovery: { enabled: true, listed: true, dispatchSupported: true }, cost: { kind: "included" },
+}));
+
+test("route uses the normal order when the learning class or difficulty is missing", async t => {
+  const home = scratch(t);
+  openLearningStore(home).setEnabled(true);
+  for (const [key, detail] of [["worker.routine", { difficulty: "routine" }], ["planner", { taskClass: "planning" }],
+    ["reviewer", { independentOf: ["author"], difficulty: "routine" }]] as const) {
+    await t.test(key, async () => {
+      const input = JSON.stringify({ candidates: liveRoutes, task: { bounded: true, ...detail } });
+      const answer = await run(["route", key, "--project", home, "--input"], { home, input });
+      assert.equal(answer.code, 0, answer.stderr);
+      assert.equal(output.parse(JSON.parse(answer.stdout)).routeId, "alpha");
+    });
+  }
+});
+
+test("a manual hold lists all routes as held with their reasons", async t => {
+  const home = scratch(t);
+  const candidates = [...liveRoutes, { routeId: "unverified" }];
+  const input = JSON.stringify({ candidates, session: { strategy: "manual" }, task: { bounded: true } });
+  const answer = await run(["route", "worker.routine", "--project", home, "--input"], { home, input });
+  assert.equal(answer.code, 0, answer.stderr);
+  const result = output.parse(JSON.parse(answer.stdout));
+  assert.equal(result.status, "held");
+  assert.deepEqual(result.orderedRoutes, []);
+  assert.deepEqual(result.held, [
+    { routeId: "alpha", decision: { code: "manual-selection-required" } },
+    { routeId: "beta", decision: { code: "manual-selection-required" } },
+    { routeId: "unverified", decision: { code: "dispatch-unverified" } },
+  ]);
+});
+
+test("route rejects blank names and trims surrounding whitespace before checking independence", async t => {
+  const home = scratch(t);
+  const args = ["route", "reviewer", "--project", home, "--input"];
+  for (const data of [
+    { candidates: liveRoutes, task: { independentOf: ["  "] } },
+    { candidates: [{ routeId: "  " }], task: { independentOf: ["alpha"] } },
+  ]) {
+    const blank = await run(args, { home, input: JSON.stringify(data) });
+    assert.equal(blank.code, 2, blank.stdout);
+  }
+  const input = JSON.stringify({ candidates: liveRoutes, task: { bounded: true, independentOf: [" alpha "] } });
+  const answer = await run(args, { home, input });
+  assert.equal(answer.code, 0, answer.stderr);
+  const result = output.parse(JSON.parse(answer.stdout));
+  assert.equal(result.routeId, "beta");
+  assert.equal(result.held[0]?.decision.code, "same-model-provider");
+});
+
+test("a deep planning task reports the planner.deep role it applies", async t => {
+  const home = scratch(t);
+  const prefer = [{ modelId: "beta" }];
+  writeFileSync(projectPreferencesPath(home), JSON.stringify({ version: 1, rules: [{ role: "planner.deep", prefer, reason: "Deep planning" }] }));
+  const input = JSON.stringify({ task: { difficulty: "deep" } });
+  const answer = await run(["route", "planner", "--project", home, "--input"], { home, input });
+  assert.equal(answer.code, 0, answer.stderr);
+  const result = output.parse(JSON.parse(answer.stdout));
+  assert.equal(result.role, "planner.deep");
+  assert.deepEqual(result.preferences, [{ scope: "project", source: "rule", prefer }]);
 });
 
 test("route explains stored order without claiming live availability or writing files", async t => {

@@ -42,6 +42,7 @@ export const routeCommand: Command = async (args, { home, input }) => {
   const { session, candidates, capacity = { now: Date.now(), maxAgeMs: 60_000, pools: [] } } = data;
   const [role, tier] = key.split(".");
   const task = { ...data.task, role, difficulty: tier ?? data.task.difficulty, authorized: true };
+  const appliedRole = key === "planner" && task.difficulty === "deep" ? "planner.deep" : key;
   if (key === "reviewer" && candidates.length && !task.independentOf.length) {
     return failed("Live review routes require task.independentOf with the author’s model provider.", 2);
   }
@@ -62,7 +63,7 @@ export const routeCommand: Command = async (args, { home, input }) => {
       ({ poolId, window, source, observedAt, resetAt, available, unit, fit })) ?? [],
   })) ?? [];
   return succeeded(JSON.stringify({
-    role: key, availability: result ? "supplied" : "unknown", status: result?.status ?? "unknown",
+    role: appliedRole, availability: result ? "supplied" : "unknown", status: result?.status ?? "unknown",
     routeId: result?.routeId ?? null, decisive: result?.decisive ?? null, orderedRoutes: result?.eligibleRouteIds ?? [],
     held, evidence, preferences, notes: loaded.notes,
   }, null, 2));
