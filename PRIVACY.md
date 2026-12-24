@@ -216,8 +216,10 @@ selected provider. See
   `-c log.showSignature=false`, `-c log.showRoot=true`, fail-closed filter
   disabling, UNC rejection, bounded timeouts and blob caps, and an in-memory
   LRU cache keyed by canonical root and commit OID), reading only commit OIDs,
-  committer ISO timestamps, and regular plan blobs while never reading or
-  emitting commit messages, author names, emails, or local paths. For each registered Git repository, the snapshot
+  committer ISO timestamps, and regular plan blobs. The separate delivery
+  query described below also reads commit messages for slice claims and
+  reverts. Neither history pass emits commit messages or reads author
+  names or emails. For each registered Git repository, the snapshot
   also inventories up to 32 linked Git worktrees via local read-only Git
   commands (`git worktree list --porcelain -z`, `git rev-parse`, `git config`,
   `git status`, and `git rev-list` with the same offline flags, `-c diff.external=`,
@@ -335,8 +337,10 @@ selected provider. See
   messages, parent IDs, committer times, and planned file changes to identify
   deliveries, reverts and first and last change dates. They read committed
   plan text to determine whether a slice was authorized at delivery time.
-  Queries write no files and make no network requests. `plans check` only
-  reads the planning index and plan files.
+  Queries write no files and make no network requests. The Dashboard, slice
+  browser and private plan feeds use the same computed slice state. Shared
+  plan feeds send their existing state fields. `plans check` only reads the
+  planning index and plan files.
 - **The capacity calculator** reads allowance observations, reservation
   records, and estimate ranges supplied by its caller. It calculates in
   memory. It reads no account, writes no records, and sends nothing.

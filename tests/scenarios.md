@@ -2173,6 +2173,11 @@ its number. Revert the delivery and check that the slice shows `reverted`
 even if Finish recorded the original pull request. In a shallow copy, check
 that the source is `unconfirmed`, nothing is ready, and `plans check` passes.
 
+Before Finish edits the file, the Dashboard snapshot, slice browser and shared
+plan views show the claimed delivery as merged. The dependent still waits.
+After a revert, the same projections show the slice as waiting on a new plan
+decision. The shared plan payloads keep their existing fields.
+
 ## Read-only slice browser
 
 Generate the slice browser from `tests/fixtures/slice-browser/` with
