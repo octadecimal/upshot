@@ -251,38 +251,18 @@ Rules:
 
 ### Slice 3: Expand a plan into waves
 
-- **Status:** in progress
+- **Status:** merged in #398
 - **Depends on:** Slice 2
 - **Merge:** on green
 
-Picked for a build from merged Plan PR https://github.com/octadecimal/upshot/pull/392 (aa600b1ded316c82487326e4af5d1fd74131420b) on 2026-12-23.
+Added the open plan in the Hub (`app/client/hub/plan-waves.tsx`, `waves.ts`): a grid of its slices in waves with their pull requests, and exported `dependencyGraph` and `gitHubLink` from the Plans area. It reads only the Hub section, so the server, contracts and other views are unchanged.
 
-Mockup: [Hub study, revision 9](mockups/hub-view/3.html)
+Rules:
 
-**Outcome** A plan opens in place to a grid of its slices in waves, with their pull requests
-(Decision 5).
-
-It needs the row that Slice 2 draws. The slice covers:
-
-- [Waves](#waves) from the existing `dependencyGraph`, exported through its area's entry file.
-  The Hub adds no third way to compute depth.
-- Each slice with its id, title and state, linked to the slice in its plan.
-- Every pull request number that the plan records for a slice, in the plan's order. A number is
-  a link only when the section holds a verified GitHub address for it. The live project often
-  has none, and then the number is plain text. The page never builds an address from a guess.
-  A slice without a number says that the plan names no pull request.
-- Prerequisites outside the plan, in plain text or not found stay on the slice as "Also waits
-  for". They never change its wave. A prerequisite that was `superseded` or `not kept` still
-  counts as unmet, as in the plan commands.
-- Slices that wait on each other share a wave with a warning that names them.
-- A notice when a slice of the plan could not be read, because the grid is then incomplete.
-
-**Verify** Tests cover a chain, a diamond, independent slices, a cycle, a dependency on
-itself, free text, another plan's slice, a missing one, a superseded one and a malformed
-slice. They cover no pull request, one and several, each with and without a verified address,
-and an address on another host. The waves match the columns in Graph for the same plan. A plan
-with 33 slices fits at 728 px without scrolling sideways. The pull request shows the page and
-the mockup at 728 px.
+- A plan's title in the Hub opens and closes it in place and holds the choice in `plan=<name>`; opening from the closed Hub adds one history entry, moving to another open plan replaces it, and closing goes back. The link to the whole plan is **Read the plan** inside the open plan, and worktree links stay on the row.
+- Waves are `dependencyGraph`'s columns for the plan, with its slices without a link in the first; slices that wait on each other share a wave with a warning.
+- "Also waits for" lists only unmet prerequisites that the grid does not draw (another plan's slice, plain text or not found), and only on a `proposed`, `authorized` or `in progress` slice.
+- A pull request number is a link only when the section holds an `https://github.com` address for it. The Hub builder passes no repository today, so numbers from the live section are plain text.
 
 ### Slice 4: Recent activity
 
