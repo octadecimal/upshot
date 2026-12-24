@@ -89,7 +89,10 @@ test.describe("Hub fixture cases in default combined demo", () => {
     await initialRow.getByRole("link", { name: "Telemetry export pipeline" }).click();
     await expect(page).toHaveURL(`/plan?project=${harbor}&plan=contradiction.md`);
     await page.goBack();
-    await initialRow.locator("summary").click();
+    const reachDetails = initialRow.locator("details");
+    if ((await reachDetails.getAttribute("open")) === null) {
+      await reachDetails.locator("summary").click();
+    }
     await initialRow.getByRole("link", { name: /^6\s+\(in progress\)$/ }).click();
     await expect(page).toHaveURL(new RegExp(`/slice\\?project=${harbor}&slice=platform-migration%2F6`));
 
