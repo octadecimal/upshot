@@ -1874,3 +1874,17 @@ test('dashboard hooks manages ~/.codex/hooks.json with strict write ordering, sa
   assert.equal(readHooksConfig(store).claudeActivity, true);
   assert.equal(readHooksConfig(store).codexActivity, false);
 });
+
+test('the built dashboard resolves dependencies from a repository\'s own history', (t) => {
+  const { scratch } = setup(t);
+  const root = join(scratch, 'sample-repo');
+  cpSync(new URL('../../../tests/fixtures/sample-repo/', import.meta.url), root, { recursive: true });
+  const identity = ['-c', 'user.name=sample', '-c', 'user.email=sample@example.invalid', '-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=.git/no-hooks'];
+  for (const args of [['init', '-q', '-b', 'main'], ['add', 'docs'], [...identity, 'commit', '-q', '-m', 'Add plans']]) {
+    execFileSync('git', args, { cwd: root, stdio: 'pipe' });
+  }
+  const snapshot = JSON.stringify(buildDashboardSnapshot(
+    [{ id: 'sample-repo', name: 'sample-repo', path: realpathSync.native(root) }], { version: 1, projects: [] }, undefined));
+  assert.match(snapshot, /"resolved":true/);
+  assert.match(snapshot, /"ready":true/);
+});

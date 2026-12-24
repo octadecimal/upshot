@@ -17,15 +17,15 @@ All notable changes to Upshot are documented in this file.
 
 ### Changed
 
-- **A merged plan authorizes its build (#417).** No separate status pull request records it. A build claims a slice by creating its branch on the remote, slice pull requests leave the plan file alone, and the build's Finish pull request writes their summaries.
+- **A merged plan authorizes its build (#417).** No separate status pull request records it. A build claims a slice by creating its branch on the remote, slice pull requests leave the plan file alone, and the build's Finish pull request writes their summaries. A plan also proposes which slices merge on green, and merging the plan accepts that. Check the proposals before you merge a plan.
 - **Review depends on risk (#414).** In a build where you accepted independent review, a contributor-only slice with no named risk gets none, a slice members see gets one and a slice with a risk gets two. A risky slice waits for you when a required review did not run. Plans accept `Risk` and `Touches`; older pinned commands reject them, so update a project's pin first. `plans stale` and `plans touches` are new.
-- **Plan states come from Git (#408).** Status and dates come from the default branch's history and pushed branches, and a reverted delivery is shown as such.
+- **Plan states come from Git (#408).** Status and dates come from the default branch's history, a pushed branch shows a slice as in progress (#417), and a reverted delivery is shown as such.
 - **Review before full CI, and grouped testing (#406).** A slice's review finishes on the draft, and several slices that need testing share one checklist and preview.
-- **Shorter guidance (#418, #419).** A build coordinator reads about half as much. Six routing pages became one.
+- **Shorter guidance (#418, #419).** A build coordinator reads about half as much. Routing guidance is two pages instead of eight.
 
 ### Known limit
 
-- **Planning index below the repository root (#408).** Plan history is read only when `docs/plans.md` is at the repository's root. Elsewhere, including a folder with no Git history, slices show as `unconfirmed` and none is ready to start.
+- **Planning index below the repository root (#408).** Plan history is read only when `docs/plans.md` is at the root of a full Git repository. In a subfolder, a shallow clone or a folder with no Git history, slices show as `unconfirmed` and none is ready to start.
 
 ### Maintenance
 
