@@ -41,7 +41,7 @@ test("Still open narrows the Hub to plans with work left, held in the address @s
   await expect.poll(names).toEqual(everything.filter((name) => !hidden.includes(name ?? "")));
   await expect(page.getByRole("region", { name: "Start date unknown" })).toContainText("Early architecture notes");
   // The header still counts the whole project.
-  await expect(page.getByText(/7 plans · at least 11 still open/)).toBeVisible();
+  await expect(page.getByText(/7 plans · at least 11 slices still open/)).toBeVisible();
 
   for (const width of [728, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
@@ -114,9 +114,20 @@ test("Still open hides recent activity, keeps the type filter for later, and kee
   await expect(page).toHaveURL(`/hub?project=${harbor}&still=open`);
   await expect(plans).toHaveCount(4);
 
+  // A plan that the choice hides does not count as open: Back from a visible one keeps the choice and the Hub.
+  await choice.click();
+  await page.getByRole("link", { name: "Legacy polling sync" }).click();
+  await choice.click();
+  await expect(page).toHaveURL(`/hub?project=${harbor}&plan=legacy-sync.md&still=open`);
+  await open.click();
+  await expect(page).toHaveURL(`/hub?project=${harbor}&plan=platform-migration.md&still=open`);
+  await page.goBack();
+  await expect(page).toHaveURL(`/hub?project=${harbor}&plan=legacy-sync.md&still=open`);
+  await expect(plans).toHaveCount(4);
+
   // Show everything brings back the whole timeline.
   await page.getByRole("link", { name: "Show everything" }).click();
-  await expect(page).toHaveURL(`/hub?project=${harbor}`);
+  await expect(page).toHaveURL(`/hub?project=${harbor}&plan=legacy-sync.md`);
   await expect(plans).toHaveCount(7);
   await expect(activity).toHaveCount(4);
 });

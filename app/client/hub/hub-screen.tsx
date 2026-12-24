@@ -152,11 +152,13 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   const narrowed = stillOpen && hub.plans.length > 0;
   const { days, undated } = hubTimeline(
     narrowed ? openPlans : hub.plans, narrowed ? [] : activity, narrowed ? null : type, timeZone, now);
+  const openShown = [...days.flatMap((day) => day.items), ...undated]
+    .some((entry) => entry.kind === "plan" && entry.plan.name === selectedPlan);
   const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
   const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
   const planCount = hub.plans.length;
   const openSummary = projectOpen.open > 0 || projectOpen.atLeast
-    ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} still open`
+    ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} ${projectOpen.open === 1 ? "slice" : "slices"} still open`
     : planCount > 0 ? "none still open" : null;
   const rowOf = (entry: HubEntry) => entry.kind === "activity" ? <HubActivityRow key={entry.key} item={entry.item} /> : (
     <PlanRow
@@ -166,6 +168,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
       plan={entry.plan}
       reach={reachByPlan.get(entry.plan.name)}
       selected={selectedPlan === entry.plan.name}
+      anotherIsOpen={openShown && selectedPlan !== entry.plan.name}
       worktrees={worktreeVersions.filter((version) => version.plan === entry.plan.name)}
     />
   );
@@ -258,12 +261,13 @@ interface PlanRowProps {
   counts: HubSliceCounts;
   reach?: PlanDependencyReach | undefined;
   selected: boolean;
+  anotherIsOpen: boolean;
   worktrees: readonly PlanVersion[];
 }
 
-function PlanRow({ hub, plan, counts, reach, selected, worktrees }: PlanRowProps) {
+function PlanRow({ hub, plan, counts, reach, selected, anotherIsOpen, worktrees }: PlanRowProps) {
   const projectId = hub.id;
-  const toggle = usePlanToggle(projectId, plan.name, selected);
+  const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
   const rowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
