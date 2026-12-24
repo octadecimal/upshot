@@ -96,7 +96,7 @@ authorizes nothing, and it tells the receiver to do nothing.
 
 **Settle.** Settle this session as [threads](../../../references/threads.md#settling)
 says. Do not settle while a notification is held, while the follow-ups pull
-request waits for the user's answer, or while a review this run started is
-still running:
-[a review that does not answer](review-during-a-build.md#a-review-that-does-not-answer)
-says what to do then.
+request waits for the user's answer, or while a review started by any slice
+or the coordinator is still running. Receive its late result at the
+coordinator via the [review delivery path](review-during-a-build.md#review-the-draft-in-the-slice-session)
+and apply the [deadline and settlement rule](review-during-a-build.md#a-review-that-does-not-answer).

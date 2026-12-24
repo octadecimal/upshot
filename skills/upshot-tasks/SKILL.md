@@ -266,9 +266,10 @@ holds the rules. This section says where each one meets the work.
 - **Finishing.** Invoke `upshot:upshot-deliver` and follow its "With plans"
   paragraphs through the ready gate. Who merges, and whether the user tests
   first, come from the slice delivery rules, not from
-  [Finish and hand over](#finish-and-hand-over). A slice that a build launched
-  stops at its ready, green pull request and reports to the build coordinator,
-  unless the launch message handed it the merge in so many words.
+  [Finish and hand over](#finish-and-hand-over). A build-launched slice
+  reports once at readiness with the cleared full SHA, then watches CI
+  and owns repairs under the
+  [Build handoff](../upshot-build/references/slice-prompt.md#parts-in-order).
 
 ## Common mistakes
 
@@ -284,4 +285,4 @@ holds the rules. This section says where each one meets the work.
 | Resume a plan that has a ledger by running the rest in order | It continues with fresh workers and review, from the ledger. |
 | Continue after a failed acceptance check | Diagnose and restore green before the next task. |
 | Let a worker stage or commit | The coordinator owns Git mutation and CI. |
-| Hand off while current-SHA CI is pending | Continue through `upshot-deliver` until green or concretely blocked. |
+| Stop owning a PR while CI is pending | A build slice reports at readiness and keeps ownership of CI repairs. Other delivery handoffs require green CI or a concrete blocker. |

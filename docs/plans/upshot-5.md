@@ -616,35 +616,21 @@ request.
 
 ### Slice 18: One report for each slice
 
-- **Status:** in progress
+- **Status:** merged in #406
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Slice owners now resolve independent review and fixes on a verified draft,
+report the cleared head at readiness, and own current-head CI repairs.
+Coordinator fallback covers hosts that cannot deliver review results.
 
-**Outcome** Findings go straight to the session that fixes them, and a coordinator wakes
-only for something it can act on.
+Rules:
 
-- The slice's session requests the independent review on its draft, from a provider the
-  owner approved, fixes what is real, marks the pull request ready and then reports once:
-  the cleared commit, with checks still running. It then watches its checks and repairs
-  failures.
-- A recheck goes to the same reviewer, in T3 Code in its own thread, with its findings and
-  the new changes. Where that is impossible a new reviewer gets them.
-- The coordinator confirms on the host that another provider cleared that commit. In order:
-  1. A real finding in hand holds the merge, whenever it came. Apply Slice 4's
-     hold procedure first.
-  2. A clearance that cannot be confirmed is no clearance. The coordinator routes one review
-     itself, as it does now for a session that cannot start one.
-  3. A review that fails, or runs past 30 minutes, is recorded as not run, with no further
-     attempt. It holds nothing, unless Slice 23 requires that review.
-  4. A late finding goes to the coordinator when the slice's session has ended. After the
-     merge it becomes a proposed follow-up, as now. A build waits for its running reviews.
-- A slice messages only when it is cleared, has failed, or needs the owner. The owner hears
-  only of a merge, a need, or the end. A limit found once goes in later prompts.
-
-**Verify** Scenarios cover a false claim of review, a push after clearance, a timeout, and a
-late finding before and after the merge. Three slices that meet one harmless problem cause
-no extra turn.
+- Complete review and any recheck on the draft. Verify clearance against
+  the live head and actual independent provider before merging.
+- Bound the slice's review wait to 30 minutes and send late findings to
+  the coordinator. A real finding holds the merge until resolved.
+- Report once at readiness while CI runs. A repair push replaces that
+  handoff with the new SHA and applicable review evidence.
 
 ### Slice 19: Reading budgets
 
@@ -858,27 +844,20 @@ the host, and an older plan.
 
 ### Slice 29: One test session
 
-- **Status:** in progress
+- **Status:** merged in #406
 - **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. "Merge all on green." (user, Dec 23, 2026)
+Compatible PRs that need hands-on testing now share an unpublished local
+preview and one checklist covering the exact heads in merge order.
 
-**Outcome** The owner tests everything that is ready at once, and nothing untested merges.
+Rules:
 
-**Changes for members** A build brings you one checklist and one preview for several slices.
-
-- A local, unpublished merge of the ready commits, in merge order, for one preview, with a
-  checklist by slice. The question names each pull request, its commit and the combination.
-- An approval covers that combination. If the owner leaves a slice out, its fixes may have
-  hidden a fault in another. So the rest gets a new preview, and the owner confirms it
-  before anything merges.
-- Before each merge the coordinator confirms that the approved commits, merged in that
-  order, still give the files that were tested. A moved base follows the existing rule.
-- Slices that conflict or cannot share a preview are shown one at a time. None waits to fill
-  a session.
-
-**Verify** Scenarios cover approval of only some slices where the excluded one hides a
-defect, a push after testing, a changed base and a conflict.
+- The approval question identifies every PR, slice and full SHA, plus
+  the tested combination. Rebuild and retest when a slice is left out.
+- Before each merge, verify the live heads and reconstruct the tested
+  tree. Follow existing approval rules for unrelated base-only updates.
+- Test individually when PRs cannot share a preview or a slice owns its
+  merge. Start the first eligible session without waiting to fill it.
 
 ### Slice 30: A fallback wake
 

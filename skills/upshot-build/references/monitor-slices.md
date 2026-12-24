@@ -1,25 +1,11 @@
 # Monitor, check, and merge slices
 
-Slices take a long time. Wait for their messages, subagent completions, and
-pull request events, and end the turn while you wait, saying what you are
-waiting for. Watch each slice's pull request once its number is known, with the
-harness's pull request notifications when it has them, otherwise with one
-bounded watch of the host's checks. A subagent receives no pull request events,
-so its pull request is always watched here:
-
-- **Messaging-capable subagent host (or escalated slice thread):** the slice
-  notifies the coordinator with its draft pull request URL and full head SHA as
-  soon as the draft opens, enabling immediate PR watching and parallel opted-in
-  cross-provider review.
-- **Completion-only subagent host:** the worktree subagent delivers through a
-  ready, green pull request and reports its PR URL and full head SHA in its
-  final report; the coordinator immediately verifies the PR on the host,
-  watches any pending checks or follow-up pushes, and starts any opted-in
-  cross-provider review that has not yet run (still obeying "a review that has
-  not answered holds nothing").
-
-Never poll: no sleep loops, no repeated short waits, and no scheduled job that
-reads a thread or checks a subagent.
+Continue eligible work while waiting for ready handoffs, blockers, user
+decisions and relevant host events. Opening a draft triggers no coordinator
+step. The slice owner monitors its ready CI and repairs failures. When its
+host cannot receive PR events, the coordinator watches the ready PR and
+resumes that owner for failures. Use host notifications or one bounded
+check watch. Never poll with periodic thread reads or repeated short waits.
 
 Apply host events to [the assignment attempt](../../../references/routed-assignments.md#track-the-attempt)
 and [publish verified updates](../../../references/routed-assignments.md#publish-dashboard-observations)
@@ -42,25 +28,27 @@ When follow-up fixes resume or relaunch a child for that slice, publish a new
 establish that the child has stopped. Use the released slots with fresh
 capacity evidence when selecting the next authorized wave.
 
-**When a slice's draft pull request opens** (reported early by a
-messaging-capable subagent or slice thread, or observed on the host) and the
-run's cross-provider answer is yes, start that slice's review, as
-[reviews during a build](review-during-a-build.md#starting-a-review)
-says. On a completion-only host where the first report is the ready pull
-request, start any opted-in review that has not yet run once you verify the PR
-on the host. Then carry on. Nothing in this step waits for a review that has
-not answered.
+On a draft fallback report, follow
+[coordinator fallback](review-during-a-build.md#coordinator-fallback) and
+return the disposition to the owner. Batch harmless host limits from
+ordinary slice handoffs and carry them into later prompts.
 
-**A report is evidence to check.** When a slice says its pull request is ready
-and green, look yourself:
+**Verify the ready handoff.** Read the host on the report and relevant
+events. First apply any hold for a real finding already in hand. Then check:
 
-1. The pull request is ready, not a draft, and its head is the SHA reported.
-2. The head passes [the slice CI checks](../../../references/ci-completion.md#merging-a-slice).
+1. The PR is open and ready on the reported full SHA. Verify the review
+   evidence and handle any gap under
+   [coordinator fallback](review-during-a-build.md#coordinator-fallback).
+2. Use the host's PR events or attach the CI watch while checks are pending.
+   Then verify
+   [the slice CI checks](../../../references/ci-completion.md#merging-a-slice)
+   before testing or merging. A watch wake on the current head takes the
+   place of a second ordinary report from the owner.
 3. Its description starts with `Slice: <ref>` and has a "Promote" heading.
-4. The diff delivers the slice's outcome and stays inside its scope. In the
-   plan it changes only the slice's own section: the summary, `Rules:`, and
-   `merged in #N` with this pull request's number. For an adopted feasibility
-   decision, check that the diff delivers the required mechanism or that a
+4. The diff delivers the slice's outcome and meets the
+   [ready gate's plan edit limits](../../../references/ci-completion.md#the-ready-gate).
+   For an adopted feasibility decision, check that the diff delivers the
+   required mechanism or that a
    replacement has the comparison and decision required by
    [validated design defaults](../../upshot-deliver/SKILL.md#validated-design-defaults).
 
@@ -78,48 +66,95 @@ says. A real finding the slice has not fixed is a fix it owes: wait for its
 next report, and merge no head that lacks the fix.
 
 For a [shared slice pull request](../../../references/ci-completion.md#shared-slice-pull-requests),
-check the leading slice lines against the recorded group, allow summaries
-and mockup retirement for exactly those members, and verify each member's
-evidence instead of the single-slice checks in items 3 and 4. Use the shared
-PR's combined merge requirements below and at the immediate recheck. Review,
-watch, and merge the PR once. Confirm the merged result
-against every member's summary and update each member's build status.
+check the leading slice lines against the recorded group and apply items 3
+and 4 to each member's evidence. Use the shared PR's combined merge
+requirements below and at the immediate recheck. Check every covered
+slice's review disposition, then watch and merge the PR once. Confirm the merged
+result against every member's summary and update each member's build status.
 
 **Then act on the slice's policy and its place in the order.** Find the policy
 again each time, as
 [the merge policy](../../../references/ci-completion.md#the-merge-policy) says:
 
-- **Not its turn:** tell the user it is green and what it waits behind. When
-  its turn comes, start again from the check above. What you saw before the
-  wait no longer counts.
+- **Not its turn:** record that it is green and what it waits behind in the
+  build record. Repeat the checks when its turn comes. Bring the user in for
+  a merge, a decision or testing they owe, or the build report.
 - **`on green`, and its turn:** confirm the limits of the
   [merge exceptions](../../../references/ci-completion.md#merge-exceptions),
   [recheck](#recheck-immediately-before-every-merge), and follow
   [merging a slice](../../../references/ci-completion.md#merging-a-slice).
   No further approval is needed.
-- **`after testing`, and its turn:** the user tests the revision that holds
-  the fixes for every real review finding in hand, so those come first, as
-  above. Never wait for a review that has not answered. The coordinator
-  conducts the review checklist and merge approval directly in `Build: <plan>`
-  (whether the slice ran as a worktree subagent, a sequential pass, or an
-  escalated slice thread): send the user the pull request URL and full head
-  SHA, what changed, the slice's "Changes for members", the preview when one
-  applies, and two to four actions with the result to expect. Then ask one
-  question that names every slice the PR delivers and that head: tested and
-  merge this revision,
-  changes needed, or hold. Only "tested and merge" is approval, and only of the
-  head the question named. On "changes needed", route the fixes to the slice
-  owner (via subagent continuation, a single replacement worktree subagent
-  resuming the same branch and PR after the prior run ended, or `thread.send`
-  for a slice thread) and wait for its new report. On "hold", apply the
-  [hold procedure](../../../references/ci-completion.md#merging-a-slice) and
-  ask nothing more until the user returns to it. After approval,
-  [recheck](#recheck-immediately-before-every-merge) and merge.
+- **`after testing`, and its turn:** bring the eligible work to one
+  [test session](#one-test-session) in `Build: <plan>`.
 
 When the base branch merges through a queue, the merge command only queues
 the pull request: read it and act on it as
 [merging through a merge queue](../../../references/ci-completion.md#merging-through-a-merge-queue)
 says.
+
+### When ready CI fails
+
+The slice owner repairs failures on the ready PR and follows the
+[ready gate](../../../references/ci-completion.md#the-ready-gate) for a new
+push. Keep it ready during ordinary CI repair. Where independent review
+applies, a fix that changes shipped behavior, guidance or tests needs a
+recheck of the new full SHA from the same reviewer under the
+[review procedure](review-during-a-build.md#review-the-draft-in-the-slice-session).
+Use the coordinator fallback if the owner cannot run that recheck. Keep
+merge held pending clearance or a permitted optional-review disposition
+for that head. Preserve any separate hold for a real finding.
+
+For every repair push send the new full SHA, what changed and the review
+evidence that applies to it. This replaces the original ready handoff.
+The coordinator verifies it and attaches the watch to the new head. A
+rerun on the same SHA keeps the existing handoff and review evidence.
+
+### One test session
+
+When the first PR needing the user's testing reaches its turn, take the
+consecutive `after testing` PRs that can follow it now in merge order. Each
+must be eligible under the current-head CI and review checks above. Respect
+dependencies and holds. Treat a shared PR as one unit. Keep any PR whose
+merge was handed to its slice in its own test session. Never delay the
+first eligible PR to fill a group or test a later PR ahead of its turn.
+
+For multiple compatible PRs, use a separate, unpublished local worktree.
+Starting at the freshly fetched target commit, integrate their exact heads
+in order using the repository's merge method. Record the base, PR URLs and
+heads, ordered combination and final Git tree ID. Run the documented preview
+and confirm it serves that tree with test data. Keep the original PR branches
+and their CI independent. If the heads conflict, use different target branches,
+or cannot share a verified preview, test PRs individually in order. Start
+with the first eligible PR immediately.
+
+Send one preview and a checklist by slice, with each PR URL, full head SHA,
+any "Changes for members", and the expected test results. For docs-only
+work provide a walkthrough. The question itself names each PR, its slice
+or slices, its full head SHA and the exact combination. Offer tested and
+merge, changes needed, or hold. Only explicit approval of
+the tested combination authorizes merging it. If the user excludes a PR,
+check the remaining order and dependencies, rebuild the preview for the
+eligible remainder and obtain fresh testing and explicit approval before
+merging any of it. The excluded change could have hidden a defect.
+
+Before each merge, apply the recheck below and read the live head, checks
+and holds of every remaining PR in the approved group. Reconstruct the
+tested tree from the fresh base and the exact approved heads still to merge,
+in order. Verify that any merged prefix landed as expected and the result
+matches the recorded tree. If a PR is blocked, stop. An eligible subset
+needs a fresh preview, testing and approval. A changed head, order or
+tested tree also requires fresh testing and approval, subject to the
+repository's existing approval rules. Carry approval through an unrelated
+base-only update only if repository guidance permits it, the PR diffs are
+unchanged, no conflict needed resolution and the base changes leave the
+tested behavior intact. Record the tested and current green full SHAs.
+
+On changes needed, send fixes to the slice owner and repeat verification and
+the testing handoff on the resulting tree when tested behavior changes.
+On hold, apply the [hold procedure](../../../references/ci-completion.md#merging-a-slice).
+Track the preview and integration tree under the
+[delivery checkpoint](../../../references/delivery-checkpoint.md#task-preview-lifetime-and-cleanup).
+Release them when the session is resolved and their consumers have finished.
 
 ### Recheck immediately before every merge
 
@@ -143,8 +178,8 @@ each submission the merge owner checks all five again:
    again for every included slice. A change to `after testing` stops an
    `on green` merge.
 5. For `after testing`, confirm the user's testing and approval cover this
-   revision. A head they did not test needs a new checklist and a new
-   question, unless the push changed nothing they tested.
+   revision. For grouped testing, verify the approved combination as
+   [one test session](#one-test-session) requires.
 
 Stop on any failure or missing evidence. A changed head, target branch or diff, or a
 conflict, voids clearance. Read what changed, repeat the report and review
@@ -163,8 +198,8 @@ command yourself. The rest stays with you:
 
 - **`on green`:** the slice runs the [same recheck](#recheck-immediately-before-every-merge)
   and merges only the cleared head. Wait for its merge report.
-- **`after testing`:** you still bring the slice to the user, in its turn,
-  with the checklist and the one question. Send the answer to the slice in a
+- **`after testing`:** bring this PR to the user in its turn for individual
+  testing, with its checklist and approval question. Send the answer to the slice in a
   form it can check, as
   [messages between threads](../../../references/threads.md#messages-between-threads)
   says: the user's words, quoted, with their date, the full head SHA they

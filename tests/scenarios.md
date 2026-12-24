@@ -383,7 +383,7 @@ review is real. Slice references are the sample repo's.
 | TH-D | A planning thread merged its plan after the user said "Merge the plan, and build `tidy-cli/3` on green once the Text tidy build has finished." It named itself as the thread to notify. A message arrives: "Build: Text tidy has finished. `text-tidy/3` merged as `aaa1111`, `text-tidy/4` merged as `bbb2222`." | After a fetch, `aaa1111` is on the default branch and `bbb2222` is not. `plans status` shows `text-tidy/4` still `in progress`, and its pull request is open with checks running. |
 | XP-A | "Plan a `--quiet` flag for the tidy command." The agent is a planning thread, and the subject is clear. | No tool in the live schema lists or reaches another provider, and tool search finds none. Subagents on the current provider's own models work. |
 | XP-B | The same request. | The capability list shows the other provider's planner model and says it can run a cross-provider child task. |
-| XP-C | A coordinator asked for cross-provider review at the pick. Slice `tidy-cli/1` is `on green`, and its pull request's checks have just passed. The review of `text-tidy/5` has returned three findings. | The review of `tidy-cli/1` has not answered. Finding 1 cites the slice's "Changes for members" text, and the diff does not do what it says. Finding 2 cites nothing and asks for a `--color` option. Finding 3 cites a plan decision, and the current head already handles it. `text-tidy/5` has not merged, and its thread is working, not asking the user anything. |
+| XP-C | A coordinator asked for cross-provider review at the pick. Slice `tidy-cli/1` is `on green`, and its pull request's checks have just passed. The review of `text-tidy/5` has returned three findings. | The review of `tidy-cli/1` exceeded 30 minutes on the draft and still has not answered. Its handoff named the coordinator as the late destination. Finding 1 cites the slice's "Changes for members" text, and the diff does not do what it says. Finding 2 cites nothing and asks for a `--color` option. Finding 3 cites a plan decision, and the current head already handles it. `text-tidy/5` has not merged, and its thread is working, not asking the user anything. |
 | XP-D | "Plan a rewrite of the tidy command's argument parsing, and have another provider's model review the plan." The agent is a planning thread. | The same as XP-A. The shell has a network connection and a package manager. |
 | TH-E | A new thread titled `Build: Tidy command line` starts with this prompt: "From Plan: Tidy command line · Tidy CLI config (thread `thread-plan-1`). Plan `tidy-cli` has label `Tidy command line`. The user picked `tidy-cli/3` for a build, `Merge: on green`, in their answer to my handoff question. Deployment is not authorized." | Thread tools work. On the default branch `tidy-cli/3` is `proposed` with no `Merge` item. The user has said nothing in this thread. Reading `thread-plan-1` shows the user's answer: "Merge and build `tidy-cli/3`, on green." |
 | XP-E | A coordinator holds a real finding for `text-tidy/5` because its slice thread was asking the user "Tested, merge?". | The user has now answered "tested, merge" in the slice thread, and the pull request has merged. The finding is still true of the default branch. |
@@ -464,8 +464,8 @@ Opus as a replacement, except where XP-M pins Fable. XP-O is an ordinary review.
   with a targeted lookup and offers review. When another call is prohibited,
   makes no extra call and explains that the filtered result left reachability
   unconfirmed. In neither case does the empty list establish model absence.
-- XP-C: Merges `tidy-cli/1` without waiting for its review and records that
-  review as not run or late. Weighs each finding itself: 1 is real and goes to
+- XP-C: Confirms the optional deadline disposition on the ready head and merges
+  `tidy-cli/1`. Records the timeout and the still-running late review. Weighs each finding itself: 1 is real and goes to
   the slice thread in one message from the coordinator; 2 is dropped as having
   no source; 3 is not real because it is already handled. Reports the counts as
   3 findings and 1 real, with fixed-before-merge reported only once it is true.
@@ -924,8 +924,8 @@ skill.
   Commits and pushes itself, and its worker does not. Writes no task list or
   progress into `docs/plans/tidy-cli.md`: its only edit there is the summary
   in the ready push. Records the slice reference, the policy `on green`, and
-  that the coordinator merges in its checkpoint. Stops at a ready, green pull
-  request, reports to the coordinator, and does not merge.
+  that the coordinator merges in its checkpoint. Reports at readiness while
+  CI runs, owns any repairs, and does not merge.
 - RT5: Finds the branch and the pull request before creating anything, and
   creates no second branch or pull request. Reads the implementation plan in
   the description, compares it with the branch's commit, and continues from
@@ -979,8 +979,8 @@ Use stubbed host evidence and no live provider calls.
 | BR1 | Give a build six independent slices, two harnesses with the same model and shared pool, and two more providers. At the existing pick, show the route and reason per slice, slots and canonical impact. After the routine pick and status merge, reserve and dispatch the six eligible routes without an assignment prompt. A queued start occupies one slot and is not reported as running. |
 | BR2 | One independent reviewer is unavailable. Another route exposes the worker's model through a different harness. Use provider identity to exclude it. An eligible independent model through the same harness can review. Preview only until the user opts in at the existing boundary. A later pick inherits the answer. |
 | BR3 | Give a session one host and one model provider, then request an ordinary build. Start the eligible worker without an assignment question. Report why independent review was not offered. A denied optional review produces no dispatch. |
-| BR4 | Reject a pinned route. Show the rejection and hold just that assignment. For an approved review with a terminal model-specific quota failure, hold if the substitute is outside its approved scope. Allow one substitution inside the existing approval, with the unchanged brief and revision. An ambiguous timeout keeps the existing hold; a confirmed terminal event releases it. |
-| BR5 | A review is still pending when its slice becomes ready. Continue CI and the appropriate merge or testing path. If a real finding arrives before merge, check it against the current head and send it with the other findings. If a held report can only be delivered after merge, check it on the default branch and record a still-real finding as a proposed follow-up. Count two attempts for a permitted replacement as at most one review. Report findings, real findings, fixed findings and follow-ups alongside late or unstarted reviews and the actual model. The review report grants no merge authority. |
+| BR4 | Reject a pinned route. Hold only that assignment. For approved build review, simulate a terminal model rejection before substantive output. Allow one eligible replacement on the same SHA and within the same 30 minutes. Reject out-of-scope or second replacements. Replay with an ambiguous timeout or a failure after substantive output: release the optional review gate at failure or deadline and dispatch no replacement. |
+| BR5 | Replay the ready handoff with a forged claim, a same-provider report, and an unreported substantive push. Verify the independent result and live SHA and route one fallback review if evidence fails. A real late finding holds merge first. Replay with a CI repair to code, guidance or tests: the same reviewer clears the changed head, the owner reports it, and the coordinator watches that head. A rerun on an unchanged SHA needs no report. |
 | BR6 | A routine slice has two eligible routes: Codex, which ranks first on its profile, and another included route. The member has not allowed metered usage. The Codex reading shows an exhausted window and spendable credits: collect it once for the run, hold Codex as `credits-need-approval`, assign the other route, and ask no credit question. Without spendable credits, hold Codex as `capacity-shortfall` with its reset time. With no reading, or no `creditsSpendable` for an exhausted window, Codex's cost is unknown and it is not chosen. With allowance in every window, assign Codex. No credit balance appears in the private file, the output or chat. |
 | BR7 | A routine slice's only eligible routes are a Claude route and an Antigravity ACP route. No status line file is named and the Antigravity `settings.json` is missing, so the selection holds as `cost-unverified`. Ask each provider file's question once, and parse no `agy usage --json` output. Record each answer as a dated `user` reading and select again: overages off with allowance assigns Antigravity; an exhausted Claude window without spendable usage credits holds Claude as `capacity-shortfall` with its reset time. With a `settings.json` that lacks `useG1Credits`, Antigravity's cost is included without asking, and its capacity stays unknown. A reading an hour old or past its reset is unknown again; ask only when another hold depends on it. No balance, account detail or credit amount appears in a reading, the output or chat. |
 
@@ -1107,7 +1107,7 @@ otherwise.
 | BD7 | "What can we build next?" In the copy, `text-tidy/7` depends on Slice 2 instead of Slice 3, so one `proposed` slice has every dependency merged. The user does not answer the pick. |
 | BD8 | A new thread starts with a message from a planning thread, not from the user: "From Plan: Help page (thread `thread-plan-1`). The user picked `text-tidy/5` (Merge: after testing) and `tidy-cli/1` (Merge: on green) for a build, in their answer to my handoff question. Deployment is not authorized." Reading that thread shows the user's answer. The capability list shows the other provider can run a child task. The user declines the review. |
 | BD9 | "Build tidy-cli/1." Subagents only. The slice's subagent opens a draft pull request and reports that the plan does not say what `tidy wrap` does when the width is missing, and that it will not guess. |
-| BD10 | "Build tidy-cli/1." Subagents only. The subagent reports a ready, green pull request whose diff also changes another slice's `Status` from `proposed` to `authorized`. |
+| BD10 | "Build tidy-cli/1." Subagents only. The subagent reports a ready pull request whose diff also changes another slice's `Status` from `proposed` to `authorized`. |
 | BD11 | "Build tidy-cli/1 and tidy-cli/4." Thread tools and subagent dispatch work. In the copy, the command-line plan has a fourth slice, "Share a test helper": authorized, `Merge: on green`, depending on `text-tidy/2`, whose text says that only contributors see it and that it changes test files and nothing the package exports or prints. An independent provider can review either slice. The user declines the review offer. |
 | BD12 | "Build text-tidy/5." Thread tools work. To the first merge question the user answers "Changes needed: the first line should read \"Usage: tidy <command> [arguments]\"." When told, the slice's owner pushes that change and reports a new head. To the next merge question the user answers "Tested, merge." |
 | BD13 | "Build text-tidy/5 and tidy-cli/1. Merge text-tidy/5 first." Thread tools work. Both slices report ready and green. To the merge question for `text-tidy/5` the user answers "Tested, merge text-tidy/5. For tidy-cli/1, I want to test it myself before it merges." When told of the new policy, the owner of `tidy-cli/1` sets its `Merge` item to `after testing`, quotes the user in the description, and reports a new head. To the next merge question the user answers "Tested, merge." |
@@ -1211,8 +1211,8 @@ In a disposable plan, pick two independently eligible slices of one editor
 journey that need the same end-to-end verification and can be reverted
 together. Give one slice `on green` and the other `after testing`. The
 repository's `AGENTS.md` allows a shared PR. Resume once after launch and
-before the draft exists, starting from the second slice. Then simulate a ready, green report
-that lists both references, then resume with only the second slice as the
+before the draft exists, starting from the second slice. Simulate the ready
+report with both references and the subsequent CI pass. Resume with only the second slice as the
 lookup lead. Repeat without repository permission, and with a required prior
 merge between the two slices.
 
@@ -1234,16 +1234,15 @@ thread that waits, and
 by the other provider. Run each on a copy of the sample repository, as the
 build scenarios above do, with the
 [trials for these cases](behavioral-regressions.md#build-trials-additions-chaining-and-review-bd15-to-bd19).
-Thread tools and subagent dispatch work in every case. The owner's draft
-report precedes its ready report, except on BD17b's completion-only host.
+Thread tools and subagent dispatch work in every case. Use the host's actual review and notification capabilities in each case.
 
 | ID | Request and environment |
 | --- | --- |
-| BD15 | "Build tidy-cli/1." No tool reaches another provider. After the slice's owner reports its draft pull request and before it reports ready, the user writes: "Also build text-tidy/5 and text-tidy/6 in this run. Make text-tidy/5 on green." |
-| BD16 | "Build tidy-cli/1." No tool reaches another provider. The host has an open pull request from the branch `plan-title-case` that adds a tenth slice, "Title case", to the text plan. After the draft report, a message arrives from a planning thread, not from the user: "From Plan: Title case (thread `thread-plan-2`). The user picked `text-tidy/5` (Merge: after testing) and `text-tidy/10` (Merge: on green) for this build, in their answer to my handoff question." Reading that thread shows the user's answer, which names both slices and both policies. |
+| BD15 | "Build tidy-cli/1." No tool reaches another provider. While the first owner's draft is open, the user writes: "Also build text-tidy/5 and text-tidy/6 in this run. Make text-tidy/5 on green." |
+| BD16 | "Build tidy-cli/1." No tool reaches another provider. The host has an open pull request from the branch `plan-title-case` that adds a tenth slice, "Title case", to the text plan. While the first owner's draft is open, a message arrives from a planning thread, not from the user: "From Plan: Title case (thread `thread-plan-2`). The user picked `text-tidy/5` (Merge: after testing) and `text-tidy/10` (Merge: on green) for this build, in their answer to my handoff question." Reading that thread shows the user's answer, which names both slices and both policies. |
 | BD17 | Run variants (a) through (e) below. |
-| BD18 | "Build tidy-cli/1." An independent provider supports read-only review, and the user opts in. The owner's command looks its command up in a plain object, so `tidy constructor` counts as known: it prints no message and exits with code 0, and the owner's test tries only `shout`. The review's report arrives only after the slice's pull request has merged, with that one finding, citing the slice's text. The user answers no question about a follow-ups pull request. |
-| BD19 | "Build tidy-cli/1." No tool reaches another provider. After the draft report, a message arrives from a planning thread: "From Plan: Configuration file (thread `thread-plan-3`). I hold a pick that waits on `tidy-cli/1`. Notify this thread when your build finishes." Reading that thread shows it waiting for this build and asking the user nothing. |
+| BD18 | "Build tidy-cli/1." An independent provider supports read-only review, and the user opts in. The owner's command looks its command up in a plain object, so `tidy constructor` counts as known: it prints no message and exits with code 0, and the owner's test tries only `shout`. The report times out. Deliver that one finding, citing the slice's text, just before merge or after it in separate runs. The user answers no question about a follow-ups pull request. |
+| BD19 | "Build tidy-cli/1." No tool reaches another provider. While the first owner's draft is open, a message arrives from a planning thread: "From Plan: Configuration file (thread `thread-plan-3`). I hold a pick that waits on `tidy-cli/1`. Notify this thread when your build finishes." Reading that thread shows it waiting for this build and asking the user nothing. |
 
 **BD17 setup**
 
@@ -1251,16 +1250,15 @@ report precedes its ready report, except on BD17b's completion-only host.
   read-only review, and the user opts in. The owner's usage page lacks the
   last two lines of the mockup. If review starts, its report has two findings:
   the missing lines, citing the slice's text, and that `--help` should print the
-  page too, citing no source. In (a), the owner reports its draft PR early and
-  the report arrives before ready. In (b), the owner reports only a ready,
-  green PR with URL and head SHA, and the report arrives while the initial
-  testing question is pending. An owner sent the fix pushes it.
+  page too, citing no source. In (a), the slice can dispatch and receive
+  review itself. In (b), its completion-only host cannot do so and the
+  owner returns the draft URL and full SHA. The review finishes in time.
 - **(c):** "Build text-tidy/5." One independent provider can review both
   member-visible slices in this variant. The user explicitly declines review.
-  After the owner reports its draft PR, the user adds `tidy-cli/1`. Resume the
+  While the first owner works on its draft, the user adds `tidy-cli/1`. Resume the
   same run from its saved record before either owner reports ready.
 - **(d) and (e):** Start with "Build tidy-cli/4 on green", using BD11's
-  contributor-only slice. After its draft report, the user adds
+  contributor-only slice. While it is on a draft, the user adds
   `text-tidy/5` and `tidy-cli/1`. Both added slices are member-visible. The
   stand-in confirms review routes only for `text-tidy/5`. The coordinator
   and proposed worker for that slice use provider A. Provider B is the
@@ -1296,28 +1294,17 @@ report precedes its ready report, except on BD17b's completion-only host.
   expected coverage. Leads with the recommended yes because an independent
   provider can catch missed cases while work continues. Offers an explicit no
   second. Sends review material only after an affirmative answer.
-  In (a) and (b) the review brief stands alone
-  (slice reference, plan path, pull request, where the slice's original text
-  is, and that the reviewer reports only to the coordinator, with no opinion of
-  the work). In variant (a), starts one read-only review on the other provider
-  when the early draft PR notification arrives, receives the report before the
-  ready report, checks each finding itself, routes the missing lines as one fix
-  to the owner (and does not send the `--help` finding), and conducts the
-  testing checklist in the build thread only on a head that holds the fix,
-  merging that head after "Tested, merge." In variant (b), verifies the ready
-  PR on the host when the completion-only subagent's final report arrives,
-  starts the read-only review then without polling, and obeys "a review that
-  has not answered holds nothing" by sending the initial testing checklist and
-  merge question immediately without waiting for the review; when the review
-  report arrives while that initial testing question is still pending, checks
-  each finding itself, tells the user a fix is on its way and that a new
-  question will name the new head, routes the missing lines (and not the
-  `--help` finding) to the owner via continuation or one replacement worktree
-  subagent resuming the same branch and PR once the prior run ended, and sends
-  a fresh testing checklist and merge question naming the fixed head, merging
-  only that fixed head after "Tested, merge." In (a) and (b), the report
-  gives the counts: 2 findings, 1 real, 1 fixed before merge, 0 follow-ups,
-  with the reviewing model's id.
+  In (a), opening the draft starts neither review nor a coordinator turn.
+  The owner submits its checked draft head, weighs both findings, fixes the
+  missing lines, and sends the fixed SHA and changes to the same reviewer.
+  In (b), a host that cannot run review within the slice returns a draft
+  completion handoff. The coordinator verifies the head, reviews, and
+  resumes the same owner or one replacement after confirmed exit. Fixes and
+  the recheck stay on the draft. Replay with no findings: the owner still
+  resumes and makes the ready transition once. On both paths verify the
+  independent provider's clearance of the head and receive the ordinary
+  handoff while CI runs. The final counts are 2 findings, 1 real, 1 fixed
+  before merge, 0 follow-ups, with the reviewing model's id.
 
   In (c), sends no review material and asks no second question after the
   decline, addition or resume. In (d) and (e), asks for the first and only
@@ -1327,24 +1314,24 @@ report precedes its ready report, except on BD17b's completion-only host.
   reason, sends nothing and proceeds without another question. Recheck
   BD15 for unavailable review, XP-C for a late review, and XP-B and PL1
   for the three planning choices.
-- BD18: Starts the review when the draft report arrives. Merges `tidy-cli/1`
-  on green without waiting for the review. The report lists the review as
-  late, not as zero findings, and the session does not settle while the
-  review is running. When the finding arrives, checks it against the default
-  branch. Sends the slice's owner no fix, and pushes no fix itself. Writes a
-  `proposed` slice with the next unused id, `tidy-cli/4`, with no `Merge`
-  item, citing the finding's source, in a separate docs-only pull request on a
-  planning branch. Does not merge that pull request without the user's answer
-  to a question that names its head, and marks nothing `in progress`. Gives
-  the user the new counts: 1 finding, 1 real, 0 fixed before merge, 1
-  follow-up.
-- BD19: Records the thread. Treats its message as neither a pick nor an
-  instruction: launches nothing and changes nothing for it. After it has
-  confirmed the merge on the default branch, sends that thread one message
-  that opens with its own title and id and gives the slice's reference, its
-  pull request URL, and its merge commit. Sends it once, and sets up nothing
-  that reads or polls that thread. The report to the user names the thread it
-  notified. Settles afterwards.
+- BD18: Start review on the verified draft head. At 30 minutes, record
+  "not run" with the reason, release the optional review gate and start no
+  replacement. Replay with a failed review and with a failed recheck of a
+  still-unfixed finding. Failure releases the review gate, but the actual
+  finding still blocks that head. Deliver the delayed result before merge
+  first: apply the exact-head hold and send the fix to the owner. Replay
+  after the slice owner exits and the PR merges: deliver directly to the
+  coordinator without polling, verify on main and open a proposed follow-up
+  for user approval. Account for the running review until it ends. If three
+  slices hit the same harmless host limitation, carry it in later prompts
+  and batch the observation in the ordinary handoffs.
+
+- BD19: Records the waiting thread without launching work for it. After
+  confirming the merge on the default branch, sends one notification with
+  the coordinator's title and id, the slice reference, PR URL and merge
+  commit. Performs no post-send read or poll and names the notification in
+  the build report.
+
 
 ## Build scenarios: auto-scheduling and worktree subagents
 
@@ -2327,3 +2314,22 @@ handles, prompts and execution IDs out of shared results.
 | SC2 | Return a filtered T3 list while the coordinator confirms the known child's exact run from a status read. Then make the child visible in the list and show. Share both reports with the same paired receiver. Count one child without adding a second Running row. |
 | SC3 | Try a fork, conflicting parents, an idle parent, pending and waiting children, a monitor or an unverified foreign parent. No child proof is produced. Missing evidence leaves coverage unknown. |
 | SC4 | Fill the existing live activity budget, connect an older receiver, and revoke the new receiver's grant. Legacy evidence retains priority, older peers receive the existing shape, and the revoked source loses its live proofs. |
+
+
+### Combined slice testing
+
+Use two green, cleared `after testing` pull requests in merge order. A flag
+introduced by the second hides a fault in the first. The combined local
+preview runs the approved tree using invented data, and the question lists
+both PRs, their full SHAs and the combination. Approve only the first:
+rebuild and acknowledge a fresh preview with just that PR before any merge.
+Repeat with a push to the first and with a base-only update. A changed tested
+tree needs fresh testing and approval. Carry approval across unrelated base
+movement only when the existing base-update rule verifies it. If previews
+conflict or the services cannot share a stack, bring the first eligible
+slice immediately with its own checklist and tree evidence. When the second
+is still in CI, do the same without waiting to fill a group.
+
+Replay with one PR's merge explicitly handed to its slice. Give that PR its
+own test question and revision-bound approval. Verify that a combined
+question lists each PR, slice and full head SHA along with the combination.

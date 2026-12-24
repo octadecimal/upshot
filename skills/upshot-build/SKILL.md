@@ -297,7 +297,7 @@ and when it cannot, do what that section says: it covers both a pick that
 never mentioned a review and a user who asked for one by name. A handed-off
 pick still gets the question. Record the answer with the pick. When it is
 yes, read [reviews during a build](references/review-during-a-build.md) now:
-it says when each slice's review starts and what you do with its findings.
+it gives the slice-owned draft review and coordinator fallback.
 With any other answer, no review runs.
 
 **The learning question.** Run `learning inspect` as
@@ -463,8 +463,8 @@ Show the order with its reasons, and tell each slice its place: which slices
 it waits for, which files it shares, and what it must reuse. The order governs
 merges and the user's testing, for the slices in it. There, a slice whose
 policy is `on green` still waits behind an earlier slice that needs the user's
-testing, and when a later slice is green first, say that it is waiting; do not
-ask for testing early. A slice that shares nothing with the others is in no
+testing. Record a later green slice's wait in the build record and bring
+it to the user when its turn comes. A slice that shares nothing with the others is in no
 order and waits for none of them. The user may change the order.
 
 [Rebase only when needed](../../references/ci-completion.md#rebase-only-when-needed).
@@ -543,8 +543,8 @@ slice—does the coordinator write slice code. Deliver each slice with
 assigned branch and pull request, and route edits to workers as
 [model routing](../../references/model-routing.md) requires when any worker
 exists. Apply the [validated design defaults](../upshot-deliver/SKILL.md#validated-design-defaults)
-before starting work. Finish or park the assigned PR at a green head awaiting
-the user before starting the next assignment.
+before starting work. Finish or park the assigned PR at review, CI or user testing before
+starting the next eligible assignment.
 
 For a registered project, publish each inline pass with the same one-line
 active-plugin command using one stable opaque task `id` (e.g.
@@ -559,12 +559,12 @@ slices or ending the turn.
 **The prompt.** An isolated worktree subagent and an escalated slice thread get
 the same prompt, and it stands alone. Build it from the plan and `AGENTS.md`
 with [the slice prompt](references/slice-prompt.md), which lists what it
-carries—including whether this host supports mid-run draft PR notification or
-completion-only final reporting. A prompt that resumes a branch is built the
+carries—including how this host hands off a verified draft for fallback
+review or a ready head for CI. A prompt that resumes a branch is built the
 same way, never copied from an earlier one. Two parts are never left out:
 
 - **Who merges.** By default the coordinator merges, and the prompt says so:
-  the slice stops at a green, ready pull request and reports. Hand the merge
+  the slice reports at readiness and owns CI repairs. Hand the merge
   to a slice only when the user asked, in their own words, for that slice to
   merge itself, no unmerged slice is ahead of it in the merge order, and it
   runs as a thread that can read this one. Then the prompt says it in so many

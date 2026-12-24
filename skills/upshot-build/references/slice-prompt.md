@@ -65,27 +65,24 @@ installation.
 7. **Its place in the merge order.** Which slices it waits for, which files it
    shares with which slice, what it must reuse, and that it rebases only for a
    conflict or for code it needs.
-8. **Where it ends, and what it reports.** A pull request that is ready and
-   green on its current head. A slice that was handed the merge still reports
-   here first. The report gives the pull request URL, the full
-   head SHA, the check state, the "Promote" list, any "Changes for members",
-   and a checklist for the user's testing: the preview when one applies, and
-   two to four actions with the result to expect.
-9. **The coordinator.** Its title and id, and the host's notification path:
-   - *Messaging-capable subagent host or escalated slice thread:* message the
-     coordinator as soon as the draft pull request opens (giving the draft PR
-     URL and full head SHA so the coordinator can watch the PR and start any
-     opted-in review in parallel), on a blocker or a decision only the user can
-     make, at the ready and green handoff, and after a merge it made itself.
-   - *Completion-only subagent host:* deliver through a ready, green pull
-     request (retaining one Git owner and repairing draft CI failures itself)
-     and include the pull request URL, full head SHA, check state, "Promote"
-     list, any "Changes for members", and testing checklist in the final
-     report; return early only if blocked on a decision only the user can make.
-   When the run's cross-provider answer is yes, say that a read-only review
-   starts when the draft pull request opens (or when the ready pull request is
-   reported on a completion-only host), and that its findings reach the slice
-   only from the coordinator, as fixes to make.
+8. **The ready handoff.** Give the run's review scope and any allocated
+   review capacity. Follow [reviews during a build](review-during-a-build.md)
+   to review, fix and recheck the verified draft head before marking
+   ready once. Report when cleared for full CI, when blocked or when an
+   owner decision is needed. Give the PR URL, full head SHA, review evidence,
+   current checks, "Promote", any "Changes for members", and a preview when
+   applicable with two to four test actions and expected results. Own
+   [CI repairs](monitor-slices.md#when-ready-ci-fails) and replace the handoff
+   when a repair changes the head.
+9. **The coordinator.** Give its title and id and the host's notification
+   path. Name the coordinator as the late review destination and specify
+   event delivery. If the slice cannot ensure delivery, pass the verified
+   draft for [coordinator fallback](review-during-a-build.md#coordinator-fallback)
+   before dispatch. On completion-only hosts use the run result for that
+   fallback or the ordinary ready handoff when direct review can finish or
+   relay its late result. Name how the host resumes the owner for a
+   disposition or CI failure.
+   Include known limits so later slices can avoid repeating the same failure.
 10. **Who talks to the user.** The coordinator brings the work to the user in
     `Build: <plan>`. A worktree subagent never asks the user directly; an
     escalated slice thread answers the user when they write to it, and asks
@@ -102,9 +99,8 @@ evidence for each slice.
 Use exactly one. The first is the default.
 
 ```text
-You do not merge. Stop at a pull request that is ready and green on its
-current head, report to the coordinator, and wait. The coordinator checks the
-diff and merges, whatever this slice's merge policy says.
+The coordinator checks the diff and merges under this slice's policy.
+Use the ready handoff above and own any CI fixes.
 ```
 
 ```text
@@ -115,13 +111,12 @@ and its live recheck before using the repository's merge command.
 ```
 
 Hand the merge over only as
-[who merges](../SKILL.md#5-launch-each-slice) allows. Both sentences require
-passing required checks on the current head. Fill in what the policy adds:
+[who merges](../SKILL.md#5-launch-each-slice) allows. Both merge paths require passing checks on the current head. Fill in what the policy adds:
 
 - **`on green`:** "Its policy is `on green`. Recheck that policy before
   you merge, and stop if it has changed."
-- **`after testing`:** "Its policy is `after testing`. Stop at a ready, green
-  pull request and report. The coordinator brings it to the user and sends
+- **`after testing`:** "Its policy is `after testing`. Report at readiness. After CI passes,
+  the coordinator tests this PR with the user on its own and sends
   you their answer with the head they approved. Read their words in the
   coordinator's thread yourself, and merge only that head. A later push needs
   a new approval."
