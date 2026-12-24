@@ -4,7 +4,8 @@ import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration, useLocatio
 import { CheckSummaryProvider } from "../checks/index.tsx";
 import { Companion } from "../companion/index.tsx";
 import { setHistoryProject, useOverview, useProgress } from "../data/index.ts";
-import { ConnectionSheet, ConnectionStatus, isCompanionPath, linkTo, PARENTS, type Path, RECEIVER_PARENTS, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
+import { ConnectionSheet, ConnectionStatus, isCompanionPath, isReceiverPath, linkTo, PARENTS, RECEIVER_PARENTS, type ReceiverPath, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
+import { HubScreen } from "../hub/index.tsx";
 import { InsightsScreen } from "../insights/index.tsx";
 import { NeedsYouScreen, QuestionScreen, RepliesScreen } from "../needs-you/index.tsx";
 import { PAGE } from "../page/index.ts";
@@ -22,7 +23,7 @@ import { PlanTabScreen } from "./plan-tab.tsx";
 import { OpenOnPCScreen } from "./receiver.tsx";
 
 /** Every screen, under its address. The type asks for one component for each. */
-const SCREENS: Readonly<Record<keyof typeof PARENTS, ComponentType>> = {
+const SHARED_SCREENS: Readonly<Record<keyof typeof PARENTS & keyof typeof RECEIVER_PARENTS, ComponentType>> = {
   "/needs-you": NeedsYouScreen,
   "/question": QuestionScreen,
   "/replies": RepliesScreen,
@@ -39,8 +40,13 @@ const SCREENS: Readonly<Record<keyof typeof PARENTS, ComponentType>> = {
   "/settings": SettingsScreen,
 };
 
-const RECEIVER_SCREENS: Readonly<Record<Path, ComponentType>> = {
-  ...SCREENS,
+const SCREENS: Readonly<Record<keyof typeof PARENTS, ComponentType>> = {
+  ...SHARED_SCREENS,
+  "/hub": HubScreen,
+};
+
+const RECEIVER_SCREENS: Readonly<Record<ReceiverPath, ComponentType>> = {
+  ...SHARED_SCREENS,
   "/open-on-pc": OpenOnPCScreen,
   "/companion": Companion,
   "/companion/running": Companion,
@@ -72,7 +78,7 @@ function BoundReceiverScreen() {
     setHistoryProject(project);
     return () => setHistoryProject(undefined);
   }, [path, project]);
-  if (path === null) return <UnknownAddress />;
+  if (path === null || !isReceiverPath(path)) return <UnknownAddress />;
   const Component = RECEIVER_SCREENS[path];
   return <Component />;
 }

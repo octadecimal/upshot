@@ -18,7 +18,7 @@ const test = mergeTests(served, checked).extend({
 });
 const LONG_NAME = "Customer identity and access management for every regional storefront";
 const PHONE_TABS = ["Needs you 4", "Running 7", "Plans", "Quota a limit is used up"];
-const VIEWS = ["Plan", "List", "Board", "Graph", "Timeline"];
+const VIEWS = ["Plan", "List", "Board", "Graph", "Timeline", "Hub"];
 
 const atlas = idOf(0xa1);
 const grove = idOf(0xa2);

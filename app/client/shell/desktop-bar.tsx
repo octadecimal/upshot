@@ -17,7 +17,10 @@ import { ReceiverCapacity } from "./receiver-capacity.tsx";
 import { questionBadge } from "./receiver-telemetry.ts";
 import "./desktop-bar.css";
 
-const VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/graph", "Graph"], ["/timeline", "Timeline"]] as const satisfies readonly (readonly [Path, string])[];
+const BASE_VIEWS = [["/plan", "Plan"], ["/list", "List"], ["/board", "Board"], ["/graph", "Graph"], ["/timeline", "Timeline"]] as const satisfies readonly (readonly [Path, string])[];
+const VIEWS: readonly (readonly [Path, string])[] = PAGE.isReceiver || PAGE.isPhoneListener
+  ? BASE_VIEWS
+  : [...BASE_VIEWS, ["/hub", "Hub"]];
 
 /** The one bar of a wide page. A narrower one leaves out words, and then it wraps. The connection's panel has the whole version. */
 export function DesktopBar() {

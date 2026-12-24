@@ -3,7 +3,7 @@ import { type ReactNode, useEffect } from "react";
 import { useIsConnected, useProjects } from "../data/index.ts";
 import { IconButton } from "../ui/index.ts";
 import { ConnectionBanner, ConnectionLink } from "./connection.tsx";
-import { RECEIVER_PARENTS, useGoBack, useIsPhone, usePath } from "./links.ts";
+import { parentOf, useGoBack, useIsPhone, usePath } from "./links.ts";
 
 interface ScreenProps {
   title: string;
@@ -52,7 +52,7 @@ export function Screen({ title, place = null, actions = null, top = null, bottom
 function PhoneTitle({ title, place, actions }: { title: string; place: string | null; actions: ReactNode }) {
   const path = usePath();
   const goBack = useGoBack();
-  if (path !== null && RECEIVER_PARENTS[path] === null) {
+  if (path !== null && parentOf(path) === null) {
     return (
       <header className="flex items-center gap-2.5 px-4 pt-2.5 pb-1.5">
         <h1 className="min-w-0 flex-1 text-[1.75rem]/[1.15] font-bold tracking-tight outline-none max-[372px]:text-2xl" tabIndex={-1}>{title}</h1>

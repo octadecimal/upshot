@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { needsYou } from "../../shared/attention.ts";
 import { bindingWindow } from "../../shared/quota.ts";
 import { questionCountLabel, useInbox, useProjects, useQuota, useReceiverQuestions } from "../data/index.ts";
-import { RECEIVER_PARENTS, type Path, usePath } from "../frame/index.ts";
+import { parentOf, type Path, usePath } from "../frame/index.ts";
 import { Icon, type IconName } from "../ui/index.ts";
 import { PAGE } from "../page/index.ts";
 import { useRunningCount } from "./counts.ts";
@@ -20,7 +20,7 @@ export function PhoneTabs() {
   const needs = PAGE.isReceiver ? shared.count : inbox === null ? 0 : needsYou(inbox.data, projects).count;
   const needsNote = needs === 0 ? null : PAGE.isReceiver ? questionCountLabel(needs, shared.coverage) : String(needs);
   const isUsedUp = quota?.data.pools.some((pool) => bindingWindow(pool)?.remaining === 0) ?? false;
-  if (path === null || RECEIVER_PARENTS[path] !== null) return null;
+  if (path === null || parentOf(path) !== null) return null;
   return (
     <nav aria-label="Main" className="sticky bottom-0 z-10 grid grid-cols-4 border-t border-edge bg-surface pb-[env(safe-area-inset-bottom)]">
       <PhoneTab badge={needs === 0 ? null : <Badge className="bg-amber">{needs}{PAGE.isReceiver && shared.coverage !== "complete" ? " known" : ""}</Badge>} current={path === "/needs-you"} icon="inbox" name="Needs you"

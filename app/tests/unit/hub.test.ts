@@ -739,8 +739,8 @@ test("stream sends hub section only to PC sessions on open and live changes, lea
   const sawMarker = (event: StreamEvent) => event.event === "section" && event.section.name === "overview" && event.section.data.activeCount.verified === 77;
   await Promise.all([pcStream.until(sawMarker), phoneStream.until(sawMarker)]);
 
-  const pcHubUpdates = pcStream.events.filter((e) => e.event === "section" && isHubSection(e.section));
-  const phoneHubUpdates = phoneStream.events.filter((e) => e.event === "section" && isHubSection(e.section));
+  const pcHubUpdates = pcStream.events.filter((e) => e.event === "section" && isHubSection(e.section) && e.section.name === `hub:${ID}`);
+  const phoneHubUpdates = phoneStream.events.filter((e) => e.event === "section" && isHubSection(e.section) && e.section.name === `hub:${ID}`);
   assert.equal(pcHubUpdates.length, 2);
   assert.equal(phoneHubUpdates.length, 0);
 

@@ -21,6 +21,7 @@ export async function unsubscribeAlerts(): Promise<void> {
 const LONGEST_UPDATE = 10_000;
 
 function fact(name: string): string | null {
+  if (typeof document === "undefined") return null;
   const text = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? "";
   return text === "" || text.startsWith("{{") ? null : text;
 }

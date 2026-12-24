@@ -1,0 +1,352 @@
+import { useEffect, useRef } from "react";
+import { Link } from "react-router";
+
+import type { AvailableHub, HubHistoryStatus, HubPlan } from "../../shared/hub.ts";
+import type { PlanVersion } from "../../shared/plan.ts";
+import { type Connection, useConnection, useGeneral, useHub, useNow, useOverview, useProject } from "../data/index.ts";
+import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { PAGE } from "../page/index.ts";
+import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
+import { shownZone } from "../zone/index.ts";
+import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, orderHubPlans, unavailableHubMessage } from "./model.ts";
+
+/** Read-only Hub timeline for a single registered project on the PC. */
+export function HubScreen() {
+  const { project: projectId, plan: selectedPlan } = useParameters();
+  const isPhone = useIsPhone();
+  const overview = useOverview();
+  const projectSection = useProject(projectId);
+  const hubSection = useHub(projectId);
+  const connection = useConnection();
+  const now = useNow();
+  useGeneral();
+  const timeZone = shownZone();
+  const trouble = isConnectionTrouble(connection);
+
+  const listedName = overview?.data.projects.find(({ id }) => id === projectId)?.name ?? null;
+  const placeName = hubSection?.data.name ?? projectSection?.data.name ?? listedName;
+
+  if (PAGE.isPhoneListener || isPhone) {
+    return (
+      <Screen place={placeName} title="Hub">
+        <EmptyState
+          action={<Link className={buttonClass()} to={linkTo("/plans", projectId === null ? {} : { project: projectId })}>Plans</Link>}
+          icon="document"
+          title="Open the Hub on your PC"
+        >
+          The Hub opens on the PC in a wider window.
+        </EmptyState>
+      </Screen>
+    );
+  }
+
+  if (projectId === null) {
+    const projects = overview?.data.projects ?? [];
+    if (projects.length === 0) {
+      return (
+        <Screen title="Hub">
+          <EmptyState icon="document" title="No projects yet">
+            Register a project on this PC to see its Hub.
+          </EmptyState>
+        </Screen>
+      );
+    }
+    return (
+      <Screen title="Hub">
+        <EmptyState
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {projects.map(({ id, name }) => (
+                <Link key={id} className={buttonClass()} to={linkTo("/hub", { project: id })}>{name}</Link>
+              ))}
+            </div>
+          }
+          icon="list"
+          title="Choose a project"
+        >
+          Choose a project to open its Hub.
+        </EmptyState>
+      </Screen>
+    );
+  }
+
+  if (hubSection === null) {
+    if (trouble) {
+      return (
+        <Screen place={placeName} title="Hub">
+          <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-4 py-2">
+            <ConnectionNotice connection={connection} hasSnapshot={false} />
+          </div>
+        </Screen>
+      );
+    }
+    return (
+      <Screen place={placeName} title="Hub">
+        <Loading>Loading this project</Loading>
+      </Screen>
+    );
+  }
+
+  if (hubSection.data.status === "unavailable") {
+    return (
+      <Screen place={placeName} title="Hub">
+        <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-4">
+          <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <h2 className="text-2xl font-semibold tracking-tight text-ink">{hubSection.data.name}</h2>
+          </header>
+          {trouble ? <ConnectionNotice connection={connection} hasSnapshot /> : null}
+          <EmptyState icon="warning" title="Plans unavailable">
+            {unavailableHubMessage(hubSection.data.reason)}
+          </EmptyState>
+        </div>
+      </Screen>
+    );
+  }
+
+  const worktreeVersions = projectSection?.data.state === "available"
+    ? projectSection.data.planVersions.filter((version) => version.source.kind === "worktree")
+    : [];
+
+  return (
+    <Screen place={hubSection.data.name} title="Hub">
+      <HubTimeline
+        connection={connection}
+        hub={hubSection.data}
+        now={now}
+        selectedPlan={selectedPlan}
+        stale={hubSection.stale}
+        timeZone={timeZone}
+        worktreeVersions={worktreeVersions}
+      />
+    </Screen>
+  );
+}
+
+interface HubTimelineProps {
+  hub: AvailableHub;
+  stale: { since: string; reason: "timeout" | "crash" | "error" } | null;
+  connection: Connection;
+  now: number;
+  timeZone: string | undefined;
+  selectedPlan: string | null;
+  worktreeVersions: readonly PlanVersion[];
+}
+
+function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, worktreeVersions }: HubTimelineProps) {
+  const trouble = isConnectionTrouble(connection);
+  const { dated, undated } = orderHubPlans(hub.plans);
+  const dayGroups = groupHubPlansByDay(dated, timeZone, now);
+  const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
+  const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
+  const planCount = hub.plans.length;
+  const openSummary = projectOpen.open > 0 || projectOpen.atLeast
+    ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} still open`
+    : planCount > 0 ? "none still open" : null;
+
+  return (
+    <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-4 py-2">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-2xl font-semibold tracking-tight text-ink">{hub.name}</h2>
+        <p className="text-compact text-sub">
+          {String(planCount)} {planCount === 1 ? "plan" : "plans"}
+          {openSummary === null ? null : <> · {openSummary}</>}
+          {" · "}
+          <span className="font-mono text-xs text-dim">{hub.branch} @ {hub.commit.slice(0, 7)}</span>
+          {" · "}as last fetched
+        </p>
+      </header>
+
+      {trouble ? <ConnectionNotice connection={connection} hasSnapshot /> : null}
+      {stale === null ? null : (
+        <Notice icon="warning" level={2} title="Showing an earlier read">
+          The latest Hub snapshot could not be read ({staleReason(stale.reason)}), so this view is from {clockTime(Date.parse(stale.since), now)}.
+        </Notice>
+      )}
+      {hub.history === "available" ? null : (
+        <Notice icon="clock" level={2} title="Some start dates are unknown">
+          {historyMessage(hub.history)}
+        </Notice>
+      )}
+
+      {hub.noPlans || planCount === 0 ? (
+        <EmptyState icon="document" title="This project has no plans">
+          No plans were found on <span className="font-mono">{hub.branch}</span> as last fetched.
+        </EmptyState>
+      ) : (
+        <div className="relative ml-1.5 border-l border-edge pl-6">
+          {dayGroups.map((group) => (
+            <section key={group.key} aria-label={group.label} className="mb-6 last:mb-0">
+              <div className="relative mb-1.5 flex items-center gap-3 px-2.5">
+                <span aria-hidden="true" className="absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim" />
+                <h3 className="label text-ink">{group.label}</h3>
+                <span className="text-xs text-dim">{group.plans.length} {group.plans.length === 1 ? "plan" : "plans"}</span>
+              </div>
+              <ul className="flex flex-col gap-0.5">
+                {group.plans.map((plan) => (
+                  <PlanRow
+                    key={plan.name}
+                    counts={countsByPlan.get(plan.name) ?? countHubPlanSlices(plan, hub.slices)}
+                    plan={plan}
+                    projectId={hub.id}
+                    selected={selectedPlan === plan.name}
+                    worktrees={worktreeVersions.filter((version) => version.plan === plan.name)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+
+          {undated.length > 0 ? (
+            <section aria-label="Start date unknown" className="mb-2">
+              <div className="relative mb-1.5 flex items-center gap-3 px-2.5">
+                <span aria-hidden="true" className="absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim" />
+                <h3 className="label text-sub">Start date unknown</h3>
+                <span className="text-xs text-dim">{undated.length} {undated.length === 1 ? "plan" : "plans"}</span>
+              </div>
+              <ul className="flex flex-col gap-0.5">
+                {undated.map((plan) => (
+                  <PlanRow
+                    key={plan.name}
+                    counts={countsByPlan.get(plan.name) ?? countHubPlanSlices(plan, hub.slices)}
+                    plan={plan}
+                    projectId={hub.id}
+                    selected={selectedPlan === plan.name}
+                    worktrees={worktreeVersions.filter((version) => version.plan === plan.name)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface PlanRowProps {
+  projectId: string;
+  plan: HubPlan;
+  counts: HubSliceCounts;
+  selected: boolean;
+  worktrees: readonly PlanVersion[];
+}
+
+function PlanRow({ projectId, plan, counts, selected, worktrees }: PlanRowProps) {
+  const rowRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  const openText = hubOpenWords(counts);
+  const isReplaced = counts.isReplaced;
+  const stateLabel = plan.state ?? "state unknown";
+
+  return (
+    <li
+      ref={rowRef}
+      className={`relative rounded-xl transition-colors ${selected ? "bg-sky/10 ring-1 ring-sky/40" : "hover:bg-hover"}`}
+      data-plan={plan.name}
+    >
+      <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
+        <i className={`block size-2.25 rounded-[2.5px] ring-[3px] ring-bg ${isReplaced ? "border-[1.5px] border-dim bg-bg" : "bg-sky"}`} />
+      </span>
+
+      <div className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2">
+        <span className="inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium text-sky">
+          Plan
+        </span>
+        <Link
+          aria-current={selected ? "true" : undefined}
+          className={`min-w-0 text-sm underline-offset-2 hover:underline ${isReplaced ? "font-normal text-sub" : "font-medium text-ink"}`}
+          state={{ defaultOnly: true }}
+          to={linkTo("/plan", { project: projectId, plan: plan.name })}
+        >
+          {plan.title}
+        </Link>
+
+        <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-px text-2xs leading-4 ${stateTone(plan.state)}`}>
+          {stateLabel}
+        </span>
+
+        <span className="ml-auto flex flex-wrap items-baseline gap-x-2 text-xs text-sub">
+          {counts.total > 0 || counts.unreadable > 0 ? (
+            <span>
+              {String(counts.merged)} merged
+              {openText === null ? null : <> · <span className={counts.isContradictory ? "text-amber" : undefined}>{openText}</span></>}
+            </span>
+          ) : (
+            <span>No slices</span>
+          )}
+        </span>
+
+        {worktrees.length > 0 ? (
+          <span className="flex flex-wrap items-center gap-1.5 basis-full pl-0 text-xs text-dim">
+            {worktrees.map((version) => (
+              <Link
+                key={version.source.kind === "worktree" ? version.source.id : version.plan}
+                className="inline-flex items-center gap-1 rounded-md border border-edge px-1.5 py-0.5 font-mono text-2xs text-sub hover:border-edge-strong hover:text-ink"
+                to={linkTo("/plan", {
+                  project: projectId,
+                  plan: plan.name,
+                  worktree: version.source.kind === "worktree" ? version.source.id : null,
+                })}
+              >
+                {version.source.kind === "worktree" ? version.source.branch ?? "another worktree" : "worktree"}
+              </Link>
+            ))}
+          </span>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function stateTone(state: HubPlan["state"]): string {
+  switch (state) {
+    case "active": return "border-mint/60 text-mint";
+    case "complete": return "border-edge-strong text-ink";
+    case "proposed": return "border-amber/60 text-amber";
+    case "superseded": return "border-edge text-dim";
+    case null: return "border-edge text-dim";
+  }
+}
+
+function isConnectionTrouble(connection: Connection): boolean {
+  return connection === "unreachable" || connection === "updated";
+}
+
+function ConnectionNotice({ connection, hasSnapshot }: { connection: Connection; hasSnapshot: boolean }) {
+  if (connection === "updated") {
+    return (
+      <Notice icon="retry" level={2} title="Upshot was updated">
+        Reload this page to open the Hub on the current version.
+      </Notice>
+    );
+  }
+  return (
+    <Notice icon="offline" level={2} title={hasSnapshot ? "Can't reach Upshot" : "Can't reach the PC"}>
+      {hasSnapshot
+        ? "Showing the last Hub snapshot received by this session while reconnecting."
+        : "The Hub cannot load while the server is unreachable. It will load automatically when the connection returns."}
+    </Notice>
+  );
+}
+
+function staleReason(reason: "timeout" | "crash" | "error"): string {
+  switch (reason) {
+    case "timeout": return "timed out";
+    case "crash": return "reader exited";
+    case "error": return "read failed";
+  }
+}
+
+function historyMessage(status: Exclude<HubHistoryStatus, "available">): string {
+  switch (status) {
+    case "shallow":
+      return "This is a shallow clone, so plan first appearances on the default branch could not be read.";
+    case "limit":
+      return "The commit history search reached its limit, so older plans may appear under Start date unknown.";
+    case "unavailable":
+      return "Commit history could not be read, so plan first appearances are unknown.";
+  }
+}

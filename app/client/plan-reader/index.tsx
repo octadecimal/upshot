@@ -30,6 +30,7 @@ export function PlanScreen() {
 
 function LocalPlan() {
   const { project: id, plan: requested, slice, worktree, comment } = useParameters();
+  const location = useLocation();
   const project = useProject(id)?.data;
   const inbox = useInbox();
   const noPlan = <Screen title="Plan"><EmptyState icon="document" title="No plan is open">Choose a project, and then one of its plans.</EmptyState></Screen>;
@@ -42,9 +43,14 @@ function LocalPlan() {
   if (plan === undefined) return noPlan;
   const versions = project.planVersions.filter((version) => version.plan === plan);
   const isKnown = inbox?.data.replies.some((reply) => reply.id === comment && reply.target.kind === "paragraph" && reply.target.projectId === id && reply.target.plan === plan) ?? false;
+  const state: unknown = location.state;
+  const defaultOnly = worktree === null && typeof state === "object" && state !== null && "defaultOnly" in state && state.defaultOnly === true;
   // A comment stays readable after its worktree is gone: it is with the first version that is left.
-  const version = findVersion(versions, plan, worktree) ?? (isKnown ? versions[0] : undefined);
-  if (version === undefined) return <Gone project={project} versions={versions} />;
+  const matched = findVersion(versions, plan, worktree);
+  const version = defaultOnly && matched?.source.kind !== "default"
+    ? undefined
+    : matched ?? (isKnown ? versions[0] : undefined);
+  if (version === undefined) return <Gone project={project} versions={defaultOnly ? [] : versions} />;
   return <Reader key={JSON.stringify([id, plan, worktreeOf(version.source)])} project={project} version={version} versions={versions} />;
 }
 
