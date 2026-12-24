@@ -5,7 +5,8 @@ builds slice by slice. Skills link here instead of restating it. It describes
 what the files look like and what each part means, not how to plan or build.
 
 The plan tools read this format: `upshot plans check` validates it, and
-`upshot plans status` and `upshot plans ready` query it. The source of truth
+`upshot plans status`, `upshot plans ready` and
+[`upshot plans stale`](#stale-slices-and-warnings) query it. The source of truth
 for syntax is `app/server/plan-tools/plan-status.ts`. The
 [installed import](../tools/plans/plan-status.mjs) loads the built parser.
 
@@ -295,6 +296,28 @@ the default-branch commit for each claim, its pull request number or
 include `partial: true`. `firstChangedAt` and `lastChangedAt` are the committer
 times of changes to the regular plan file on the default branch, or `null`
 when unavailable. A Git-detected rename carries the plan's history forward.
+
+### Stale slices and warnings
+
+`upshot plans stale` lists slices that are likely forgotten:
+
+- a `proposed` slice in a plan whose file has not changed on the default
+  branch for 14 days, by the dates of [delivery history](#delivery-history);
+- a merged slice whose section has no `Rules:` list, so
+  [its summary](#the-summary-a-slice-writes) was never written. This includes
+  a delivery that only Git records.
+
+It skips superseded plans. A plan with unknown or unconfirmed history lists
+nothing and is named as not checked. The command changes nothing and exits 0
+whatever it lists; broken plans exit 1. `--json` gives `slices`, each with its
+`reason` (`unchanged` or `no summary`), and `unchecked`.
+
+`plans check` also prints `warning:` lines, which never change its exit code.
+It warns when a declared [area](#areas) has more than two plans with open
+slices (`proposed`, `authorized` or `in progress`), and when every slice of a
+plan is merged, not kept or superseded and the plan is neither `complete` nor
+`superseded`. Close or supersede the slices nobody will build, or set the
+plan's state, in a reviewed pull request.
 
 ### Declared fields
 

@@ -31,7 +31,7 @@ reply omitted the list. With activity collapsed, someone choosing 3 through
 
 ### Slice 1: Keep the full table in the first pick reply
 
-- **Status:** proposed
+- **Status:** superseded by [Upshot 5.0 Slice 20](upshot-5.md#slice-20-a-shorter-build-skill), with the table of [Slice 16](upshot-5.md#slice-16-build-plan)
 
 **Outcome** The first reply that waits for a pick stands on its own
 (Decisions 1 and 2).

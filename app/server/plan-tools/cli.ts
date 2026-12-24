@@ -1,5 +1,5 @@
 // The `upshot plans` command: reads docs/plans.md and docs/plans/*.md under a repository root and
-// runs `check`, `status`, or `ready`. Exit codes: 0 success, 1 the plans have problems, 2 usage or
+// runs `check`, `status`, `ready`, or `stale`. Exit codes: 0 success, 1 the plans have problems, 2 usage or
 // an unreadable plans folder. Extra slice fields come from the "Slice fields" section of docs/plans.md.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { checkPlanDocs, sliceFields, type PlanOptions } from "./plan-status.ts";
 import { runQuery, usage } from "./plan-queries.ts";
 import { readDefaultPlanHistory } from "./plan-history.ts";
 
-const COMMANDS = ["check", "status", "ready"];
+const COMMANDS = ["check", "status", "ready", "stale"];
 
 export function loadPlans(root: string) {
   const dir = join(root, "docs", "plans");
@@ -39,9 +39,11 @@ export function run(args: readonly string[], root = process.cwd(), options?: Pla
   if (command !== "check") return runQuery([command, ...rest], loaded.indexText, loaded.plans, checker, () => readDefaultPlanHistory(root));
 
   const result = checkPlanDocs(loaded.indexText, loaded.plans, checker);
+  const warnings = result.warnings.map((warning) => `warning: ${warning}`);
   if (result.problems.length > 0) {
-    return { code: 1, stdout: "", stderr: `${result.problems.join("\n")}\n${String(result.problems.length)} plan problem(s).` };
+    return { code: 1, stdout: "", stderr: [...result.problems, `${String(result.problems.length)} plan problem(s).`, ...warnings].join("\n") };
   }
   const count = (n: number, word: string) => `${String(n)} ${word}${n === 1 ? "" : "s"}`;
-  return { code: 0, stdout: `Plan check passed: ${count(result.plans, "plan")}, ${count(result.slices, "slice")}.`, stderr: "" };
+  const passed = `Plan check passed: ${count(result.plans, "plan")}, ${count(result.slices, "slice")}.`;
+  return { code: 0, stdout: [passed, ...warnings].join("\n"), stderr: "" };
 }

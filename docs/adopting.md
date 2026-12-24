@@ -98,6 +98,7 @@ One command checks and queries the plans in `docs/plans/`:
 upshot plans check            # validate every plan and the index
 upshot plans status [--json]  # every slice with its state
 upshot plans ready [--all]    # the slices that can start now; --all adds the authorized ones that wait
+upshot plans stale [--json]   # forgotten proposals and merged slices with no summary
 ```
 
 `plans status` on the [sample repository](../tests/fixtures/sample-repo/) prints

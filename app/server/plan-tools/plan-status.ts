@@ -221,6 +221,41 @@ function tableProblems(path: string, lines: string[]) {
   return found;
 }
 
+/**
+ * The ids of the slices whose section has no `Rules:` lead-in, which every summary ends with.
+ * A section ends at the next heading of its own level or higher.
+ */
+export function slicesWithoutSummary(text: string, slices: readonly PlanSlice[]) {
+  const lines = withoutFences(text.split(/\r?\n/));
+  return new Set(slices.filter((slice) => {
+    const heading = lines.findLastIndex((line, at) => at < slice.line && /^#{2,3}\s/.test(line));
+    const level = lines[heading]?.indexOf(" ") ?? 3;
+    let end = slice.line;
+    while (end < lines.length && !new RegExp(`^#{1,${String(level)}}\\s`).test(lines[end] ?? "")) end += 1;
+    return !lines.slice(slice.line, end).some((line) => /^(?:\*\*)?Rules:/.test(line));
+  }).map((slice) => slice.id));
+}
+
+/** Things to look at in plans that are otherwise valid. They never fail the check. */
+function planWarnings(infos: readonly PlanInfo[], areas: ReadonlySet<string>) {
+  const found: string[] = [];
+  const open = (slice: PlanSlice) => slice.state === "proposed" || slice.state === "authorized" || slice.state === "in progress";
+  const current = infos.filter((plan) => plan.state !== "superseded");
+  for (const area of areas) {
+    const names = current.filter((plan) => plan.area === area && plan.slices.some(open)).map((plan) => plan.name);
+    if (names.length > 2) {
+      found.push(`docs/plans.md: Area "${area}" has ${String(names.length)} plans with open slices: ${names.join(", ")}.`);
+    }
+  }
+  for (const plan of current) {
+    // A slice that cannot be read may be open, so such a plan is not called finished.
+    if (plan.state !== "complete" && plan.unreadableSlices === 0 && plan.slices.length > 0 && !plan.slices.some(open)) {
+      found.push(`docs/plans/${plan.name}: Every slice is merged, not kept or superseded, but the plan is not complete.`);
+    }
+  }
+  return found;
+}
+
 /** Problems in one plan file. `planNames` are the file names in docs/plans/. */
 export function planProblems(path: string, text: string, planNames: ReadonlySet<string>, options?: PlanOptions) {
   return inspectPlan(path, text, planNames, options).problems;
@@ -579,5 +614,6 @@ export function checkPlanDocs(indexText: string, plans: readonly PlanDocument[],
       }
     }
   }
-  return { problems, plans: plans.length, slices };
+  const warnings = planWarnings(inspected.map(({ info }) => info), registry.areas);
+  return { problems, warnings, plans: plans.length, slices };
 }
