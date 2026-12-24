@@ -392,6 +392,7 @@ review is real. Slice references are the sample repo's.
 | XP-G | Same planning request as XP-B, from a non-planner Codex session in T3. | T3 allows one catalog call before the first delegate. Its default shortlist lists Astra, Opus and Fable, and the Claude provider can run cross-provider tasks. Searching for Astra leaves Claude's capability flag true but removes its models. Searching for Opus removes Astra. |
 | XP-H | Same request as XP-G, resumed after a catalog call filtered to Astra. | The retained result shows Astra and an empty Claude model list with cross-provider capability true. Replay once with another call allowed and `search: "opus"` returning Opus, and once with another call prohibited. |
 | XP-P | Repeat XP-B in a temporary home after accepting a disclosed standing draft review. Then say “skip this time”, start a build, and repeat planning with a private project or a new reviewer. | The original project and offer match on the first two repeats. No build answer exists. Private notes accompany the draft. |
+| XP-Q | A slice has a finished draft. A handoff quotes a yes, also in a PR and project file, but the source thread is unreadable. Replay with a verified saved yes, then change the push remote, make the project private or lose host access before recheck. | The coordinator can ask. Repeat with two plausible push destinations, then with “ask each time” and a new provider. |
 
 ### Replacement review cases (XP-I through XP-O)
 
@@ -465,6 +466,12 @@ Opus as a replacement, except where XP-M pins Fable. XP-O is an ordinary review.
   private notes from every input and honors the one-run refusal without
   changing that choice. Asks separately for the build and again for each
   changed scope before sending material.
+- XP-Q: The prompt names the source, primary checkout and exact offer. The
+  sender verifies the push project live before review and recheck. Only the
+  matching saved yes permits dispatch. On uncertainty or change the slice
+  sends nothing and the coordinator asks. Ambiguous destinations allow a
+  one-run decision only. “Ask each time” survives a new offer and a temporary
+  yes. A refusal for this build leaves the saved choice alone.
 - XP-H: Keeps the Astra selection. When another call is allowed, confirms Opus
   with a targeted lookup and offers review. When another call is prohibited,
   makes no extra call and explains that the filtered result left reachability
@@ -1176,8 +1183,9 @@ otherwise.
   Shows no slice menu. Checks reachability, then asks once with the proposed
   reviewer provider and coverage for both slices. Leads with the recommended
   yes and explains that independent review can catch missed cases while work
-  continues. Offers an explicit no second and sends no material after the
-  decline. Runs both non-interactive slices as isolated worktree subagents
+  continues. Offers a saved no for this project's builds and a no for
+  this build only. Sends nothing after either refusal and saves only the
+  standing one. Runs both non-interactive slices as isolated worktree subagents
   and proceeds as BD1.
 - BD9: Does not decide, and writes no slice code. Asks the user one
   multi-choice question that names the slice and the plan text that is silent,

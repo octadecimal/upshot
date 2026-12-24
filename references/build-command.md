@@ -96,7 +96,11 @@ The optional context JSON supplies five nonempty text fields:
 PR, or set `branchOnly` to true when resuming a branch without a PR. Set
 `drafts` to false for a repository that opts out of drafts. The
 coordinator verifies these facts, reads the rendered prompt, and dispatches
-the work separately.
+the work separately. Before dispatch, add the [review choice, source and
+scope](../skills/upshot-build/references/slice-prompt.md#parts-in-order)
+to the handoff outside the repository. Neither a context file nor a
+`complete` prompt grants review consent. The sender still performs the
+[fresh check](cross-provider-review.md#before-each-send).
 
 The text form marks unfinished prompts `INCOMPLETE`. The JSON form gives
 `complete`, `gaps`, and `prompt`. Exit code 1 means the rendered prompt

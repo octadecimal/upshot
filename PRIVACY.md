@@ -72,6 +72,12 @@ selected provider. See
   when routing compares recorded outcomes or when you use a learning command.
   `route` prints its result
   locally, writes no assignment and starts no discovery or dispatch.
+- **Review answers.** `upshot review-answer check`, `save` and `forget`
+  take JSON on standard input. They verify the primary checkout with local
+  Git and read, replace or remove the matching personal file. To compare
+  remotes, the command reads their names and effective fetch and push URLs
+  locally and stores only a combined fingerprint. The command makes no
+  network requests and sends no review material.
 - **Baseline measurement.** `node app/cli/entry.ts measure` reads only the
   local GitHub JSON export files explicitly named on the command line (or
   `prs.json`, `runs.json`, and optional `jobs.json` inside the supplied
@@ -998,13 +1004,11 @@ restoration of receiver access.
    With the independent
    approach it sends your request, the constraints, and the documents to
    read. After explaining what it will remember, Upshot saves your answer
-   separately for plans and builds under `~/.upshot-reviews/` on this
-   computer. Each file holds the primary checkout path and Git directory
-   identity, host project name and ID, visibility, proposed provider IDs,
-   kinds of material, limits, choice and checksum. The command checks the
-   local root with Git. The agent verifies current project details with the
-   host. A copy, move, visibility change, scope change or unreadable answer
-   requires a new decision. Each run states what applies. If an approved attempt
+   separately for plans and builds in [a personal file](#files-on-your-machine).
+   Before every send the agent checks the push destination's current identity
+   and visibility with the host. A copy, move, change of remotes, visibility
+   or scope, unreachable host or unreadable answer requires a new decision.
+   Each run states what applies. If an approved attempt
    qualifies for replacement, the same approved immutable snapshot and
    consent-scoped material may be sent to an eligible model within your
    existing review scope, model, provider, and cost limits. Nothing is sent
@@ -1059,6 +1063,16 @@ restoration of receiver access.
 ## Files on your machine
 
 Upshot writes these, and the developer never receives them:
+
+- `~/.upshot-reviews/` holds one file per primary checkout and review kind,
+  plus a local lock for changes. Each answer records the checkout path and
+  Git directory identity, project name and ID, plan or build, choice and
+  checksum. Except for “ask each time”, it also records a fingerprint of
+  the remotes, visibility, provider IDs, kinds of material and limits.
+  It stores no remote URLs or review content. The folder and files are
+  owner-only (0700 and 0600 on Unix, profile permissions on Windows).
+  Ask to forget an answer or delete the folder when the commands are idle
+  to clear all review choices.
 
 - `~/.upshot-learning/outcomes.sqlite` holds your learning choice once you
   make one. With explicit opt-in, it also holds a versioned local record of

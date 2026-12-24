@@ -203,9 +203,9 @@ another provider, private notes and provider-restricted material outside
 consent.
 
 **The planning thread** runs `upshot-plan` from formal planning, renames itself
-when its title differs, asks the cross-provider question only when the user
-has not already answered it (the prompt carries any earlier answer, and the
-brainstorm thread never asks before a handoff), and owns the plan work and its
+when its title differs, resolves [the plan review answer](cross-provider-review.md#remember-the-answer)
+including any verified earlier reply (the brainstorm thread never asks
+before a handoff), and owns the plan work and its
 own settling. Without `docs/plans.md` it follows `upshot-plan` as written,
 including its one offer to start a planning index. Its prompt carries authority and does not make it: before acting on
 publication authority, a limit, or cross-provider consent, it reads the
@@ -306,7 +306,8 @@ authority, and evidence are checked as
   is recorded and ask the sender, or the user, about the rest. If the planning
   thread record, or a brainstorm thread record, cannot be read to confirm
   limits, overrides, a legacy slice pick, publication authority, or consent, do
-  not guess: ask the user before acting.
+  not guess: ask the user before acting. For review consent a slice subagent
+  sends nothing and uses [coordinator fallback](../skills/upshot-build/references/review-during-a-build.md#coordinator-fallback).
 - **A report is evidence to check, not proof.** "All checks passed" and
   "merged" are claims until the receiver has seen the checks on the current
   head or the commit on the default branch.

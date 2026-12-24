@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import { run } from "../../cli/entry.ts";
 import { build as cliFolder } from "./fixtures.ts";
-import { repository, temporaryFolder } from "./git-fixture.ts";
+import { git, repository, temporaryFolder } from "./git-fixture.ts";
 
 function fixture() {
   const home = temporaryFolder();
   const root = repository(home);
+  git(root, "remote", "add", "origin", "https://forge.example/team/atlas.git");
   const folder = join(home, ".upshot-reviews");
   const build = {
     root, kind: "build", project: "forge.example/team/atlas/123", visibility: "public",
@@ -43,8 +45,67 @@ test("review choices persist separately for builds and plans, including refusal 
   assert.equal(await answer("check", plan), "skip");
   await answer("save", { ...plan, answer: "ask-each-time" });
   assert.equal(await answer("check", plan), "ask-each-time");
+  await answer("forget", { root: plan.root, kind: "plan" });
   await answer("save", { ...plan, answer: "review" });
   assert.equal(await answer("check", plan), "review");
+});
+
+test("a changed fetch, push, additional or absent remote invalidates a matching offer without storing URLs", async () => {
+  const { root, build, folder, answer, command } = fixture();
+  await answer("save", { ...build, answer: "review" });
+  git(root, "remote", "set-url", "origin", "https://tester:fake-secret@forge.example/fork/private.git");
+  assert.equal(await answer("check", build), "ask");
+  await answer("save", { ...build, answer: "skip" });
+  assert.equal(await answer("check", build), "skip");
+  for (const name of readdirSync(folder)) {
+    assert.doesNotMatch(readFileSync(join(folder, name), "utf8"), /tester|fake-secret|fork|https:/);
+  }
+  git(root, "remote", "set-url", "--push", "origin", "git@forge.example:team/atlas.git");
+  assert.equal(await answer("check", build), "ask");
+  await answer("save", { ...build, answer: "review" });
+  git(root, "remote", "add", "backup", "git@forge.example:backup/atlas.git");
+  assert.equal(await answer("check", build), "ask");
+  git(root, "remote", "remove", "backup");
+  assert.equal(await answer("check", build), "review");
+  git(root, "remote", "remove", "origin");
+  assert.equal(await answer("check", build), "ask");
+  assert.notEqual((await command("save", { ...build, answer: "review" })).code, 0);
+});
+
+test("ask each time follows the project and kind across offers until explicitly cleared", async () => {
+  const { build, plan, answer, command } = fixture();
+  await answer("save", { ...build, answer: "ask-each-time" });
+  const next = { ...build, providers: ["south"], material: [...build.material, "artifact"], limits: "two slices" };
+  assert.equal(await answer("check", next), "ask-each-time");
+  assert.equal(await answer("check", plan), "ask");
+  assert.equal(await answer("check", { ...next, project: "forge.example/team/other/456" }), "ask");
+  assert.notEqual((await command("save", { ...next, answer: "review" })).code, 0);
+  assert.equal(await answer("check", build), "ask-each-time");
+  await answer("forget", { root: build.root, kind: "build" });
+  await answer("save", { ...next, answer: "review" });
+  assert.equal(await answer("check", next), "review");
+});
+
+test("a recheck sharing review findings needs those findings in the offer", async () => {
+  const { build, answer } = fixture();
+  const recheck = { ...build, material: [...build.material, "findings"] };
+  await answer("save", { ...build, answer: "review" });
+  assert.equal(await answer("check", recheck), "ask");
+  await answer("save", { ...recheck, answer: "review" });
+  assert.equal(await answer("check", recheck), "review");
+});
+
+test("a concurrent writer cannot race an ask-each-time change", async () => {
+  const { build, folder, command, answer } = fixture();
+  await answer("save", { ...build, answer: "skip" });
+  const writer = new DatabaseSync(join(folder, "reviews.lock"));
+  try {
+    writer.exec("BEGIN EXCLUSIVE");
+    assert.notEqual((await command("save", { ...build, answer: "review" })).code, 0);
+  } finally {
+    writer.close();
+  }
+  assert.equal(await answer("check", build), "skip");
 });
 
 test("a different project, copy, move, visibility, provider, material or limit needs a new answer", async () => {
@@ -71,7 +132,7 @@ test("reject ambiguous or forbidden saves and never trust a damaged answer, even
     { material: ["brief"] }, { material: [] }, { providers: ["north", "north"] },
   ]) assert.notEqual((await command("save", { ...build, answer: "review", ...change })).code, 0);
   await answer("save", { ...build, answer: "skip" });
-  const [name] = readdirSync(folder);
+  const name = readdirSync(folder).find(entry => entry.endsWith(".json"));
   assert.ok(name);
   const path = join(folder, name);
   const saved = readFileSync(path, "utf8");

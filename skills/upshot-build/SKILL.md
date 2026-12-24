@@ -267,7 +267,7 @@ Direct invocations of `upshot-build` with no handoff keep the interactive
 slices only, whether the user gives it here or a planning thread hands it
 off. Follow [adding slices to a running build](references/adding-slices.md):
 its six steps take the added slices through this skill again, leave the
-running slices alone, and keep this run's cross-provider answer.
+running slices alone, and recheck this run's cross-provider answer before use.
 
 **Before acting on any pick**, repeat the references you understood, with each
 slice's merge policy: "Building `search/2` (after testing) and `billing/4`
@@ -297,7 +297,8 @@ and when it cannot, do what that section says: it covers both a pick that
 never mentioned a review and a user who asked for one by name. A handed-off
 pick follows the same rule. For a reachable route, apply
 [Remember the answer](../../references/cross-provider-review.md#remember-the-answer)
-for builds, including its check before each send. Record the answer with the pick. When it is
+for builds, including its check before each send. Record the answer, its
+source and exact scope with the pick. When it is
 yes, read [reviews during a build](references/review-during-a-build.md) now:
 it gives the slice-owned draft review and coordinator fallback.
 With any other answer, no review runs.

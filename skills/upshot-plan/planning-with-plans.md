@@ -336,7 +336,8 @@ pushing or opening the pull request:
    (excluding private notes, credentials, raw transcripts, and
    provider-restricted brainstorming material outside consent), confirm the
    immutable local snapshot itself also contains no restricted material outside
-   consent, and dispatch one read-only cross-provider adversary delegate
+   consent, [check the fresh offer](../../references/cross-provider-review.md#before-each-send)
+   and dispatch one read-only cross-provider adversary delegate
    against that immutable local snapshot under the
    [Plan-review rubric](../../references/cross-provider-review.md#plan-review-rubric),
    as [the reviewer's brief](../../references/cross-provider-review.md#the-reviewers-brief)
