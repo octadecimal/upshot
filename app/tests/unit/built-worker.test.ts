@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
+
+import { z } from "zod";
 
 import { writeManifest } from "../../build/manifest.ts";
 import { buildNode } from "../../build/node.ts";
@@ -42,6 +44,30 @@ test("a worker without a home folder says which build it is, and ends", async ()
   worker.on("exit", resolve).on("error", reject);
   assert.equal(await promise, 0);
   assert.deepEqual(messages, [{ type: "ready", build }]);
+});
+
+/** The limits of tracked files, which the package test reads too. */
+const budgets = z.object({
+  limit: z.number(),
+  own_limits: z.record(z.string(), z.number()),
+  large_files: z.array(z.string()),
+  image_suffixes: z.array(z.string()),
+}).parse(JSON.parse(readFileSync(join(import.meta.dirname, "../../../tests/size_budgets.json"), "utf8")));
+
+test("every file of a fresh build is within the limit it would have as a tracked file", () => {
+  const out = join(folder, "full");
+  execFileSync(process.execPath, [join(import.meta.dirname, "../../build/main.ts"), "--out", out], { stdio: "pipe" });
+  const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  const names = files.map((entry) => `dist/${relative(out, join(entry.parentPath, entry.name)).replaceAll("\\", "/")}`);
+  assert.ok(names.includes("dist/command.mjs") && names.includes("dist/client/app.js"), names.join(", "));
+  const over = names.flatMap((name) => {
+    if (budgets.large_files.includes(name) || budgets.image_suffixes.some((suffix) => name.endsWith(suffix))) return [];
+    const size = statSync(join(out, name.slice("dist/".length))).size;
+    const own = budgets.own_limits[name];
+    // A file's own limit is the most it may hold. Every other file stays below the shared one.
+    return (own === undefined ? size >= budgets.limit : size > own) ? [`${name} is ${String(size)} bytes`] : [];
+  });
+  assert.deepEqual(over, []);
 });
 
 test("only the programs area and the launcher can start a program", () => {

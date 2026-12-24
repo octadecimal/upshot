@@ -1,6 +1,6 @@
 """What each role reads at the start, and the most it may weigh.
 
-This is the one list. `test_package.py` reads it and fails when a role's total
+This is the one list. `test_reading_budgets.py` reads it and fails when a role's total
 passes its limit, or a skill's body passes the body limit.
 
 "At the start" means every page that a session in the role is told to read
@@ -33,7 +33,7 @@ from pathlib import Path
 from test_package import SECTION_ICON, markdown_lines
 
 SKILL_BODY_LIMIT = 24_000
-SKILL_BODY_EXCEPTIONS = {"upshot-build": 39_820}
+SKILL_BODY_EXCEPTIONS = {"upshot-build": 39_814}
 
 Entry = str | tuple[tuple[str, ...], ...]
 
@@ -106,12 +106,13 @@ ROLES: dict[str, Role] = {
         "docs/work-dashboard.md#publish-slice-pull-requests",
         "skills/upshot-verify/SKILL.md#evidence-by-claim",
     )),
-    "coordinator": Role(limit=125_358, reads=(
+    "coordinator": Role(limit=126_041, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "references/ci-completion.md",
         "references/model-routing.md",
         *ROUTING_FIELDS,
+        "references/dashboard-inbox.md#quota-for-routing",
         *CHECKPOINT,
         "references/continuation.md",
         PROVIDERS,
