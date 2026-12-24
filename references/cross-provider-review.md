@@ -323,8 +323,8 @@ concrete classes of plan defect:
 | Ambiguity | A requirement, contract, or slice boundary open to two readings so an implementer could build or test the wrong behavior |
 | Boundary breach | A consent, authorization, privacy, data-isolation, or ownership boundary violated or left unguarded by the plan |
 | Missing failure mode | An unhandled error path, capability gap, partial-state or retry/rollback hole, or missing fallback when a tool, host, or dependency fails |
-| Hidden coupling | An unstated shared file, implicit ordering assumption, cross-slice state mutation, or omitted dependency or shared-surface owner |
-| Risky assumption | An unverified assumption about repository invariants, host schemas, external tools, consent boundaries, or backward compatibility that could break during implementation |
+| Hidden coupling | An unstated shared file, implicit ordering assumption, cross-slice state mutation, or omitted dependency or shared-surface owner. For a replacement, flag a missing dependency from the switch-over to the slice that records current behavior. |
+| Risky assumption | An unverified assumption about repository invariants, host schemas, external tools, consent boundaries, or backward compatibility that could break during implementation. For a replacement, flag a missing record of current behavior or a switch-over comparison that leaves behavior unaccounted for or drops it without the owner's decision. |
 | Slice-boundary mistake | An unnecessary start prerequisite that serializes independent work, a missing real prerequisite, a slice that cannot be verified independently, or overlapping slice ownership |
 
 Where the review material contains feasibility evidence, trace each material

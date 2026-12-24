@@ -254,6 +254,13 @@ node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runI
 - **Slices.** Each is one pull request's work, with an outcome, a "Changes
   for members" paragraph when members will notice it, what it depends on, and
   how to verify it.
+- **Replacements.** When a plan replaces something members use, start with a
+  slice that records current behavior, such as screen journeys and captures or
+  command output. Make the switch-over slice depend on that record. In the
+  switch-over slice, list each behavior from the comparison as kept, changed
+  on purpose, or dropped by the owner. Cite the owner's decision for each drop
+  and verify the outcomes against the record. A new screen or command that
+  leaves existing behavior in place needs no replacement slices.
 - **Start prerequisites and integration.** For each slice, ask whether it can
   start and be tested with what exists today. Retain an edge only for an
   artifact, behavior, decision, or compatibility guarantee needed to begin
