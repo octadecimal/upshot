@@ -67,9 +67,9 @@ export function reviewAnswer(home: string, action: "check" | "save" | "forget", 
       removeFile(folder.file(name));
       return "forgotten";
     }
-    const { project, visibility, providers, material, limits, answer } = request;
+    const { project, visibility, providers, material, limits, coverage, answer } = request;
     const allowed = kind === "plan" ? planMaterial : buildMaterial;
-    if (material.some(item => !allowed.safeParse(item).success) || new Set(material).size !== material.length || new Set(providers).size !== providers.length) {
+    if (material.some(item => !allowed.safeParse(item).success) || new Set(material).size !== material.length || new Set(providers).size !== providers.length || (coverage === undefined) !== (kind === "plan")) {
       throw new Error("Ambiguous scope.");
     }
     const file = lstatSync(folder.file(name), { throwIfNoEntry: false });
@@ -87,7 +87,7 @@ export function reviewAnswer(home: string, action: "check" | "save" | "forget", 
       if (answer !== null) throw new Error("Clear ask-each-time before changing it.");
       return "ask-each-time";
     }
-    const offer = { ...identity, remotes, visibility, providers: providers.sort(), material: material.sort(), limits };
+    const offer = { ...identity, remotes, visibility, providers: providers.sort(), material: material.sort(), limits, ...(coverage && { coverage }) };
     if (answer !== null) {
       if (answer === "approach" && !material.includes("approach")) throw new Error("Choice outside offer.");
       folder.write(name, record({ ...offer, answer }));
@@ -100,7 +100,9 @@ export function reviewAnswer(home: string, action: "check" | "save" | "forget", 
     const saved = parsed.data;
     if (!providers.every(id => saved.providers.includes(id)) || !material.every(item => saved.material.includes(item))) return "ask";
     const original = { ...offer, providers: saved.providers.sort(), material: saved.material.sort() };
-    if (record({ ...original, answer: "skip" }) === stored) return "skip";
+    // A refusal saved before build offers named their coverage still sends nothing.
+    const uncovered = Object.fromEntries(Object.entries(original).filter(([key]) => key !== "coverage"));
+    if ([original, uncovered].some(shape => record({ ...shape, answer: "skip" }) === stored)) return "skip";
     if (!material.includes("approach") && record({ ...original, answer: "review" }) === stored) return "review";
     if (kind === "plan" && saved.material.includes("approach") && record({ ...original, answer: "approach" }) === stored) return "approach";
     return "ask";

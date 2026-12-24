@@ -1,6 +1,6 @@
 # Upshot Release Skill
 
-**Status:** active
+**Status:** complete
 **Area:** Install and release
 **Follows:** [Upshot update](upshot-update.md)
 

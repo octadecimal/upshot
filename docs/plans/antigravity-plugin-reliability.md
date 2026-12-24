@@ -41,7 +41,7 @@ Testing Upshot 3.5.0 against the native Antigravity CLI and T3 Code Antigravity 
 
 ### Slice 1: Split `upshot-build` under Antigravity's 24,000-byte skill body budget
 
-- **Status:** proposed
+- **Status:** superseded by [Upshot 5.0 Slice 20](upshot-5.md#slice-20-a-shorter-build-skill)
 
 **Outcome** Every shipped `skills/*/SKILL.md` body fits within Antigravity's 24,000-byte limit on both LF and CRLF checkouts without losing any `upshot-build` behavior, anchor, or package-test invariant, and `tests/test_package.py` enforces the worst-case CRLF byte budget deterministically in CI.
 

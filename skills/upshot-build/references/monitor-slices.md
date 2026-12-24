@@ -98,11 +98,13 @@ The slice owner repairs failures on the ready PR and follows the
 [ready gate](../../../references/ci-completion.md#the-ready-gate) for a new
 push. Keep it ready during ordinary CI repair. Where independent review
 applies, a fix that changes shipped behavior, guidance or tests needs a
-recheck of the new full SHA from the same reviewer under the
+recheck of the new full SHA from the same reviewer, the second one for a slice
+with a risk, under the
 [review procedure](review-during-a-build.md#review-the-draft-in-the-slice-session).
 Use the coordinator fallback if the owner cannot run that recheck. Keep
-merge held pending clearance or a permitted optional-review disposition
-for that head. Preserve any separate hold for a real finding.
+merge held pending clearance for that head. Without a risk, a permitted
+optional-review disposition also releases it. With one, a recheck that did
+not run keeps the hold until the owner answers. Preserve any separate hold for a real finding.
 
 For every repair push send the new full SHA, what changed and the review
 evidence that applies to it. This replaces the original ready handoff.

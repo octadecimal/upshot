@@ -3,9 +3,12 @@
 //
 // Extra slice fields come in through `options.fields`, a map of field name to `{ pattern? }`.
 // Each is a list of items, split the way `Depends on` is, and each item must match `pattern` when
-// one is given. A repository declares them in the "Slice fields" section of its planning index:
+// one is given. `Risk` and `Touches` are built in and optional, and a project's own field of either
+// name takes its place. A repository declares them in the "Slice fields" section of its planning index:
 // `sliceFields` reads that section from the index's text, and the caller passes its `fields` in as
 // `options.fields`. This module reads no file.
+
+import { pathPatternSchema } from "../../shared/path-patterns.ts";
 
 export interface PlanDocument { name: string; text: string }
 interface ExtraField { pattern?: RegExp }
@@ -14,7 +17,13 @@ type SliceState = "proposed" | "authorized" | "in progress" | "merged" | "not ke
 type MergePolicy = "on green" | "after testing";
 /** `replacedBy` is the text after `superseded by`, only on a superseded slice. */
 interface StateInfo { state: SliceState; authorizedOn: string | null; prs: number[]; replacedBy?: string }
-interface SliceFields { dependsOn: string[]; gates: string | null; fields: Record<string, string[]>; merge: MergePolicy | null }
+interface SliceFields {
+  dependsOn: string[]; gates: string | null; fields: Record<string, string[]>; merge: MergePolicy | null;
+  /** Absent means unknown, never "no risk". */
+  risk?: string[];
+  /** Absent means unknown, never "no overlap". */
+  touches?: string[];
+}
 type SliceStatus = ({ ok: true } & StateInfo & SliceFields) | { ok: false; reason: string };
 interface SlicePosition { id: string; line: number; dependsOn: string[] }
 export type PlanSlice = SlicePosition & StateInfo & SliceFields & { ref: string; heading: string; anchor: string };
@@ -34,11 +43,16 @@ const FIELD = /^- \*\*([^*:]+):\*\* ?(.*)$/;
 const LIST_ITEM = /^(?:[-*+]|\d+\.)\s/;
 /** The fields every plan may use after Status. */
 const BASE_FIELDS = ["Merge", "Depends on", "Gates"];
+/** Built in too, except where the planning index declares the name for the project's own use. */
+const OPTIONAL_FIELDS = ["Risk", "Touches"];
+const RISKS = ["security", "data", "migration", "concurrency", "shared protocol"];
 const LINK = /\[[^\]]*\]\(([^)]*)\)/g;
 const MASK = "\u0001";
 
 /** The names of the configured extra fields. */
 const extraNames = (options?: PlanOptions) => Object.keys(options?.fields ?? {});
+
+const builtInOptional = (options?: PlanOptions) => OPTIONAL_FIELDS.filter((name) => !extraNames(options).includes(name));
 
 /** "A, B, and C" for three or more items, "A and B" for two. */
 function joinNames(names: readonly string[]) {
@@ -47,11 +61,11 @@ function joinNames(names: readonly string[]) {
 }
 
 /** Every field name a slice may carry, Status first. */
-const allFieldNames = (options?: PlanOptions) => ["Status", ...BASE_FIELDS, ...extraNames(options)];
+const allFieldNames = (options?: PlanOptions) => ["Status", ...BASE_FIELDS, ...builtInOptional(options), ...extraNames(options)];
 
 /** The format a slice's field list must have, shown inline in every field-list problem. */
 function expectedFormat(options?: PlanOptions) {
-  const optional = [`- **Merge:** <on green | after testing>`, "- **Depends on:** …", "- **Gates:** …", ...extraNames(options).map((name) => `- **${name}:** …`)];
+  const optional = [`- **Merge:** <on green | after testing>`, "- **Depends on:** …", "- **Gates:** …", ...[...builtInOptional(options), ...extraNames(options)].map((name) => `- **${name}:** …`)];
   const list = `${optional.slice(0, -1).join(", ")}, and ${String(optional[optional.length - 1])}`;
   return `Expected a field list directly under the heading: - **Status:** <proposed | authorized on Mon D, YYYY | in progress | merged in #N | not kept | superseded by …>, then optional ${list} items, one per line.`;
 }
@@ -171,6 +185,7 @@ function parseSliceStatus(block: string[], options?: PlanOptions): SliceStatus {
   let gates: string | null = null;
   let merge: MergePolicy | null = null;
   const fields: Record<string, string[]> = {};
+  const builtIn: Pick<SliceFields, "risk" | "touches"> = {};
   for (const { name, value } of items.slice(1)) {
     if (!fieldNames.slice(1).includes(name)) return { ok: false, reason: `${name} is not a field; fields are ${names}` };
     if (seen.has(name)) return { ok: false, reason: `${name} is given more than once` };
@@ -181,6 +196,19 @@ function parseSliceStatus(block: string[], options?: PlanOptions): SliceStatus {
     else if (name === "Merge") {
       if (value !== "on green" && value !== "after testing") return { ok: false, reason: `Merge must be "on green" or "after testing", not "${value}"` };
       merge = value;
+    } else if (name === "Risk" && builtInOptional(options).includes(name)) {
+      const risks = [...new Set(splitList(value))];
+      if (risks.length === 0 || !risks.every((risk) => RISKS.includes(risk))) {
+        return { ok: false, reason: `Risk items must be ${RISKS.slice(0, -1).join(", ")} or ${String(RISKS.at(-1))}, not ${value}` };
+      }
+      builtIn.risk = risks;
+    } else if (name === "Touches" && builtInOptional(options).includes(name)) {
+      // A code span keeps Markdown from reading ** as bold.
+      const patterns = splitList(value).map((item) => /^`(.+)`$/.exec(item)?.[1] ?? item);
+      if (patterns.length === 0 || !patterns.every((pattern) => !pattern.includes("`") && pathPatternSchema.safeParse(pattern).success)) {
+        return { ok: false, reason: `Touches items must be repository-relative path patterns using /, * or **, not ${value}` };
+      }
+      builtIn.touches = [...new Set(patterns)];
     } else {
       const items = splitList(value);
       const pattern = Object.hasOwn(options?.fields ?? {}, name) ? options?.fields?.[name]?.pattern : undefined;
@@ -189,7 +217,7 @@ function parseSliceStatus(block: string[], options?: PlanOptions): SliceStatus {
       setKey(fields, name, items);
     }
   }
-  return { ok: true, ...info, dependsOn, gates, fields, merge };
+  return { ok: true, ...info, dependsOn, gates, fields, merge, ...builtIn };
 }
 
 function dependencyProblems(path: string, slice: SlicePosition, ids: ReadonlySet<string>, planNames: ReadonlySet<string>) {
@@ -220,6 +248,45 @@ function tableProblems(path: string, lines: string[]) {
       found.push(`${path}:${String(index + 1)}: Plans no longer carry slice tables. Remove this Status table; status lives in each slice's Status item.`);
     }
   });
+  return found;
+}
+
+/**
+ * The ids of the slices whose section has no `Rules:` lead-in, which every summary ends with.
+ * A section ends at the next heading of its own level or higher.
+ */
+export function slicesWithoutSummary(text: string, slices: readonly PlanSlice[]) {
+  const lines = withoutFences(text.split(/\r?\n/));
+  return new Set(slices.filter((slice) => {
+    const heading = lines.findLastIndex((line, at) => at < slice.line && /^#{2,3}\s/.test(line));
+    const level = lines[heading]?.indexOf(" ") ?? 3;
+    let end = slice.line;
+    while (end < lines.length && !new RegExp(`^#{1,${String(level)}}\\s`).test(lines[end] ?? "")) end += 1;
+    return !lines.slice(slice.line, end).some((line) => /^(?:\*\*)?Rules:/.test(line));
+  }).map((slice) => slice.id));
+}
+
+/**
+ * Things to look at in plans that are otherwise valid. They never fail the check. An index without
+ * declared areas keeps the legacy checks, so it gets none.
+ */
+function planWarnings(infos: readonly PlanInfo[], areas: ReadonlySet<string>) {
+  const found: string[] = [];
+  if (areas.size === 0) return found;
+  const open = (slice: PlanSlice) => slice.state === "proposed" || slice.state === "authorized" || slice.state === "in progress";
+  const current = infos.filter((plan) => plan.state !== "superseded");
+  for (const area of areas) {
+    const names = current.filter((plan) => plan.area === area && plan.slices.some(open)).map((plan) => plan.name);
+    if (names.length > 2) {
+      found.push(`docs/plans.md: Area "${area}" has ${String(names.length)} plans with open slices: ${names.join(", ")}.`);
+    }
+  }
+  for (const plan of current) {
+    // A slice that cannot be read may be open, so such a plan is not called finished.
+    if (plan.state !== "complete" && plan.unreadableSlices === 0 && plan.slices.length > 0 && !plan.slices.some(open)) {
+      found.push(`docs/plans/${plan.name}: Every slice is merged, not kept or superseded, but the plan is not complete.`);
+    }
+  }
   return found;
 }
 
@@ -368,6 +435,8 @@ function inspectPlan(path: string, text: string, planNames: ReadonlySet<string>,
         gates: parsed.gates,
         fields: parsed.fields,
         merge: parsed.merge,
+        ...parsed.risk ? { risk: parsed.risk } : {},
+        ...parsed.touches ? { touches: parsed.touches } : {},
         ...parsed.replacedBy ? { replacedBy: parsed.replacedBy } : {},
       });
     } else {
@@ -744,5 +813,6 @@ export function checkPlanDocs(indexText: string, plans: readonly PlanDocument[],
       }
     }
   }
-  return { problems, plans: plans.length, slices };
+  const warnings = planWarnings(inspected.map(({ info }) => info), registry.areas);
+  return { problems, warnings, plans: plans.length, slices };
 }

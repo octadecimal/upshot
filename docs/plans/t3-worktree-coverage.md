@@ -1,6 +1,6 @@
 # T3 activity beyond the worktree display limit
 
-**Status:** proposed
+**Status:** complete
 **Area:** Dashboard
 **Follows:** [Activity freshness](activity-freshness.md)
 

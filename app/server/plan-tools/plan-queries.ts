@@ -1,6 +1,8 @@
 // Read-only queries over docs/plans: every slice's status, and which authorized slices are ready to start.
-import { checkPlanDocs, namedRef, namedSlice, parsePlans, type PlanDocument, type PlanInfo, type PlanOptions, type PlanSlice } from "./plan-status.ts";
+import { parseArgs } from "node:util";
+import { checkPlanDocs, namedRef, namedSlice, parsePlans, slicesWithoutSummary, type PlanDocument, type PlanInfo, type PlanOptions, type PlanSlice } from "./plan-status.ts";
 import type { DefaultPlanHistory, SliceDelivery } from "./plan-history.ts";
+import { checkTouches, touchesText } from "./plan-touches.ts";
 
 export interface ResolvedDependency { text: string; resolved: boolean; target?: string | null }
 interface SliceEvidence {
@@ -24,11 +26,14 @@ interface QueryRow {
 
 const LINK = /\[[^\]]*\]\(([^)]*)\)/;
 const OPEN_STATES = ["proposed", "authorized", "in progress"];
+const STALE_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 export const USAGE = [
   "Usage:",
   "  upshot plans check",
   "  upshot plans status [plan | plan/id] [--json]",
   "  upshot plans ready [--all] [--json]",
+  "  upshot plans stale [--json]",
+  "  upshot plans touches <plan/id>... [--base <ref>] [--json]",
 ].join("\n");
 
 function dependencyTarget(item: string, plan: PlanInfo, plans: readonly PlanInfo[]) {
@@ -115,6 +120,47 @@ export function readySlices(plans: readonly PlanInfo[], all: boolean, history?: 
   return rows(plans, false, history).filter((row) => row.evidence.state === "authorized" && (all || row.ready));
 }
 
+/**
+ * Proposed slices in plans unchanged for 14 days, and merged slices with no summary. A plan whose
+ * history is unknown or unconfirmed lists nothing and is named as unchecked.
+ */
+function staleSlices(
+  plans: readonly PlanInfo[], documents: readonly PlanDocument[], history: DefaultPlanHistory | null, now = Date.now(),
+) {
+  const unchecked: { plan: string; reason: string }[] = [];
+  const slices = plans.flatMap((plan) => {
+    const issue = history === null ? "default branch history unavailable" : history.issue(plan.name);
+    if (issue !== null) {
+      unchecked.push({ plan: plan.name, reason: issue });
+      return [];
+    }
+    if (plan.state === "superseded") return [];
+    const unsummarized = slicesWithoutSummary(documents.find(({ name }) => name === plan.name)?.text ?? "", plan.slices);
+    return (statusSlices(plans, plan.name, { history }) ?? []).flatMap(({ slice, evidence }) => {
+      const { state, lastChangedAt } = evidence;
+      const reason = state === "proposed" && lastChangedAt !== null && now - Date.parse(lastChangedAt) >= STALE_AFTER_MS
+        ? "unchanged" as const
+        : (state === "merged" || state === "merged, unconfirmed") && unsummarized.has(slice.id) ? "no summary" as const : null;
+      if (reason === null) return [];
+      return [{
+        ref: slice.ref, plan: plan.name, id: slice.id, heading: slice.heading,
+        path: `docs/plans/${plan.name}`, line: slice.line, state, lastChangedAt, reason,
+      }];
+    });
+  });
+  return { version: 1, slices, unchecked };
+}
+
+function staleText({ slices, unchecked }: ReturnType<typeof staleSlices>) {
+  const lines = slices.map((slice) => slice.reason === "unchanged"
+    ? `${slice.ref}  proposed, plan unchanged since ${slice.lastChangedAt?.slice(0, 10) ?? ""}`
+    : `${slice.ref}  merged, but its summary was never written`);
+  if (lines.length === 0) lines.push(unchecked.length === 0 ? "No stale slices." : "Nothing listed.");
+  const skipped = [...Map.groupBy(unchecked, ({ reason }) => reason)]
+    .map(([reason, found]) => `Not checked, ${reason}: ${found.map(({ plan }) => plan).join(", ")}`);
+  return [...lines, ...skipped].join("\n");
+}
+
 function stateText({ slice, evidence }: QueryRow) {
   switch (evidence.state) {
     case "authorized":
@@ -140,6 +186,7 @@ function textLine(row: QueryRow) {
     ...(row.evidence.unconfirmedReason === undefined ? [] : [row.evidence.unconfirmedReason]),
     ...(slice.merge === null ? [] : [`merge: ${slice.merge}`]),
     ...(slice.gates === null ? [] : [`gates: ${slice.gates}`]),
+    ...(slice.risk === undefined ? [] : [`risk: ${slice.risk.join(", ")}`]),
     ...(waits.length === 0 ? [] : [`waits on: ${waits.join(", ")}`]),
   ].join("  ");
 }
@@ -161,6 +208,8 @@ function jsonRow(row: QueryRow, withReadiness: boolean, withHistory: boolean) {
     gates: slice.gates,
     fields: slice.fields,
     merge: slice.merge,
+    ...(slice.risk === undefined ? {} : { risk: slice.risk }),
+    ...(slice.touches === undefined ? {} : { touches: slice.touches }),
     ...(withHistory ? row.evidence : {}),
     ...(withReadiness ? { ready: row.ready, reasons: row.reasons } : {}),
   };
@@ -168,7 +217,30 @@ function jsonRow(row: QueryRow, withReadiness: boolean, withHistory: boolean) {
 
 export const usage = (message: string) => ({ code: 2, stdout: "", stderr: `${message}\n${USAGE}` });
 
-/** Runs a `status` or `ready` query over the plan files and returns what to print. `options` are the extra slice fields. */
+function touchesQuery(args: readonly string[], plans: readonly PlanInfo[], root: string) {
+  const { values, positionals } = parseArgs({
+    args: [...args], allowPositionals: true, options: { json: { type: "boolean" }, base: { type: "string" } },
+  });
+  if (positionals.length === 0) return usage("Name at least one slice.");
+  const report = checkTouches(root, plans, positionals, values.base);
+  return { code: 0, stdout: values.json ? JSON.stringify(report, null, 2) : touchesText(report), stderr: "" };
+}
+
+/** Runs `touches` over plans that pass the check. What it cannot read is exit code 2, never a clean answer. */
+export function runTouches(
+  args: readonly string[], indexText: string, plans: readonly PlanDocument[], options: PlanOptions, root: string,
+) {
+  if (checkPlanDocs(indexText, plans, options).problems.length > 0) return unchecked();
+  try {
+    return touchesQuery(args, parsePlans(plans, options), root);
+  } catch (error) {
+    return usage(error instanceof Error ? error.message : String(error));
+  }
+}
+
+const unchecked = () => ({ code: 1, stdout: "", stderr: "The plans do not pass the status check. Run upshot plans check first." });
+
+/** Runs a `status`, `ready` or `stale` query over the plan files and returns what to print. `options` are the extra slice fields. */
 export function runQuery(
   args: readonly string[], indexText: string, plans: readonly PlanDocument[], options?: PlanOptions,
   readHistory?: () => DefaultPlanHistory | null,
@@ -176,22 +248,26 @@ export function runQuery(
   const flags = args.filter((arg) => arg.startsWith("--"));
   const words = args.filter((arg) => !arg.startsWith("--"));
   const [command, plan, ...extra] = words;
-  if (command !== "status" && command !== "ready") return usage(command === undefined ? "Missing command." : `Unknown command: ${command}.`);
+  if (command !== "status" && command !== "ready" && command !== "stale") return usage(command === undefined ? "Missing command." : `Unknown command: ${command}.`);
   const allowed = command === "ready" ? ["--json", "--all"] : ["--json"];
   const unknown = flags.find((flag) => !allowed.includes(flag));
   if (unknown !== undefined) return usage(`Unknown option for ${command}: ${unknown}.`);
-  if (extra.length > 0 || (command === "ready" && plan !== undefined)) return usage("Too many arguments.");
+  if (extra.length > 0 || (command !== "status" && plan !== undefined)) return usage("Too many arguments.");
 
   if (checkPlanDocs(indexText, plans, options).problems.length > 0) {
-    return { code: 1, stdout: "", stderr: "The plans do not pass the status check. Run upshot plans check first." };
+    return unchecked();
   }
   const infos = parsePlans(plans, options);
   const history = readHistory?.();
+  const json = flags.includes("--json");
+  if (command === "stale") {
+    const report = staleSlices(infos, plans, history ?? null);
+    return { code: 0, stdout: json ? JSON.stringify(report, null, 2) : staleText(report), stderr: "" };
+  }
   const found = command === "status"
     ? statusSlices(infos, plan, history === undefined ? {} : { history })
     : readySlices(infos, flags.includes("--all"), history);
   if (found === undefined) return usage(`Unknown ${plan?.includes("/") === true ? "slice" : "plan"}: ${plan ?? ""}.`);
-  const json = flags.includes("--json");
   const stdout = json
     ? JSON.stringify(
         found.map((row) => jsonRow(row, command === "ready", history !== undefined)),

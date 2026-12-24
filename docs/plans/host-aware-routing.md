@@ -260,7 +260,7 @@ still takes bounded work and a route with no `host` is unchanged.
 
 ### Slice 5: Default demand rates by host and model
 
-- **Status:** proposed
+- **Status:** superseded by [Upshot 5.0 Slice 24](upshot-5.md#slice-24-stored-routing-rules-and-deadlines)
 - **Depends on:** Slice 1
 
 **Outcome** A dated default weekly demand-rate table keyed by `(host, model)`

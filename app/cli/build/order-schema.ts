@@ -26,6 +26,8 @@ export const buildOrderSchema = z.strictObject({
     reasons: z.array(z.string()),
     dependsOn: z.array(z.strictObject({ text: z.string(), target: ref.nullable(), resolved: z.boolean() })),
     touches: z.array(pathPatternSchema).nullable(),
+    // What the plan said, so a saved order goes stale when the plan's Touches change.
+    planTouches: z.array(pathPatternSchema).nullable().default(null),
   })),
   dependencyWaves: z.array(z.array(ref)),
   waves: z.array(z.array(ref)),

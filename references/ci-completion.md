@@ -541,6 +541,9 @@ the user already gave:
 2. **A slice pull request whose [merge policy](#the-merge-policy) is
    `on green`.** That policy records the user's approval. Apply the
    [slice merge recheck](#merging-a-slice) even when every member qualifies.
+   A slice whose
+   [required review did not run](../skills/upshot-build/references/review-during-a-build.md#a-slice-with-a-risk)
+   waits for the user despite it.
    A slice whose policy is `after testing`, or that has none, waits for the user.
 3. **A build's Finish pull request** that only promotes rules flagged under
    "Promote" in merged slice pull requests, updates plan status, and resets

@@ -1,9 +1,59 @@
 # Reviews during a build
 
-Use this page when the cross-provider answer is yes. Cover each slice
-[members will see](../SKILL.md#1-choose-the-slices), including later picks.
-Review a contributor-only slice only when the user names it. Carry the
-source and scope of consent in the [slice prompt](slice-prompt.md#parts-in-order).
+Use this page when the cross-provider answer is yes. Cover every pick,
+including later ones, at [its level](#how-much-review). Carry the level and
+the source and scope of consent in the
+[slice prompt](slice-prompt.md#parts-in-order).
+
+## How much review
+
+| Level | Slice | Review |
+| --- | --- | --- |
+| None | Only contributors see it, and it has no risk | No review. A slice the user names for review is level One |
+| One | [Members see it](../SKILL.md#1-choose-the-slices), or the user names it, and it has no risk | One review, with rechecks by the same reviewer |
+| Two | It has a risk, whoever sees it | That review and its rechecks, then a fresh second reviewer. Its worker is at the [difficult tier](../../../references/model-routing.md#required-implementation-routing) |
+
+A slice has a risk when its
+[`Risk`](../../../references/plan-format.md#risk-and-touches) names one, or
+the coordinator sees one the plan does not name. An absent `Risk` means
+unknown: judge the slice from its text and the files it changes, and record
+the level with its reason. The coordinator can raise a level at any time, on
+what it or the slice's owner reports, and never lowers one.
+
+### A slice with a risk
+
+Both reviews are required, and so is the recheck of any fix.
+
+- The second reviewer is a new session, never the first one resumed. Start it
+  after the first review's fixes are in, or on the same head when there were
+  none. It must be independent of the authors, within the approved providers,
+  and may be the same provider as the first. Give it
+  [the reviewer's brief](../../../references/cross-provider-review.md#the-reviewers-brief)
+  and the current head, without the first review's findings. It rechecks its
+  own fixes.
+- A required review or recheck did not run when, after any eligible
+  replacement, none could start, it failed, or its 30 minutes passed, or when
+  the user refused at a
+  [consent check](../../../references/cross-provider-review.md#before-each-send),
+  so nothing was sent. Record
+  "not run". **The slice then waits for the owner, whatever its merge
+  policy:** keep the pull request a draft, or open none on a repository that
+  opts out of drafts, and report it to the coordinator. The coordinator asks
+  the user once, as one multi-choice question: go on without that review, try
+  it again, or keep holding. A consent request may share that question when
+  "go on without that review" stays its own choice. A refusal to send is not
+  that choice. Only that answer, or the missing review coming back clean on
+  the current head, releases the hold. On a draft the coordinator then closes
+  the pending question and
+  [resumes the slice owner](#coordinator-fallback), or assigns one
+  replacement after confirming that the owner ended, to mark it ready. Other
+  slices proceed, and its dependents wait.
+- A risk found late raises the level at once. On a ready, open pull request,
+  apply the [merge hold](../../../references/ci-completion.md#merging-a-slice)
+  and run the missing review on the current head under the same rules. After
+  a merge, tell the user which review the slice did not get. A worker already
+  running keeps the branch; a new assignment for the slice uses the difficult
+  tier.
 
 ## Review the draft in the slice session
 
@@ -26,7 +76,8 @@ record and can set aside review capacity in the launch prompt. The slice
 uses the selector within that allocation with fresh host and quota evidence.
 If it needs unallocated capacity, use the coordinator fallback.
 
-Use [the reviewer's brief](../../../references/cross-provider-review.md#the-reviewers-brief).
+For a level above none, use
+[the reviewer's brief](../../../references/cross-provider-review.md#the-reviewers-brief).
 Give the slice reference, plan path, PR URL and full SHA. Point to the original
 slice specification on the default branch or in the PR body. The reviewer
 reads that revision, edits nothing, and reports to the slice while it owns
@@ -44,9 +95,9 @@ Ask for a recheck with the original findings, the new SHA and the changes
 only after verifying that the fresh offer covers those findings too.
 Resume the same reviewer, in its own thread on T3 Code. Use a new independent
 reviewer within the approved scope only if the original reviewer cannot be
-resumed. Resolve findings before marking ready. When the review or recheck
-clears the current draft, mark it ready once and report the cleared SHA and
-review evidence, while the full ready CI runs.
+resumed. Resolve findings before marking ready. When every review its level
+needs has cleared the current draft, mark it ready once and report the
+cleared SHA and review evidence, while the full ready CI runs.
 
 On a repository that opts out of drafts, review the finished candidate diff
 and its full SHA before opening the PR. Verify that the bookkeeping push
@@ -57,17 +108,23 @@ SHAs. Any other change needs clearance of the new diff.
 ## Coordinator fallback
 
 When consent cannot be verified, the coordinator asks the user for a new
-answer before dispatch. A refusal means no review. The coordinator repeats
+answer before dispatch. A refusal means nothing is sent: the review did not
+run, and a [slice with a risk](#a-slice-with-a-risk) still waits for the
+owner. The coordinator repeats
 the same fresh check before every send, including a recheck.
 
 If the slice cannot start independent review or ensure delivery of its
 result, it hands off the verified draft URL and full head SHA before readiness.
 A completion-only owner returns it as the run result. The coordinator
-verifies the draft and routes the approved review on that head once, using
-the same rubric and deadline. It sends the disposition, including any real
+verifies the draft and routes each review its
+[level](#how-much-review) still needs on that head, once each and in order:
+the first review with its rechecks, then for a slice with a risk the fresh
+second reviewer, using the same rubric and deadline. A required review that
+is unavailable [holds that draft](#a-slice-with-a-risk). It sends the disposition, including any real
 fixes, to the same owner. Resume it where supported, or assign one replacement
 to the same branch and PR after confirming that the previous owner has ended.
-Even a clean or unavailable review gets a disposition so the draft can move.
+Even a clean or unavailable review gets a disposition, so the owner knows
+whether the draft can move.
 Any fixes and recheck run on the draft. This fallback also works in a
 sequential slice, where the coordinator already owns the branch.
 
@@ -77,16 +134,18 @@ outcomes. For a review that did not run, include the reason and any task handle,
 including the verified start and deadline for a timeout.
 The coordinator reads the independent report and host evidence of its actual
 provider and revision. A self-report or clearance for a superseded SHA is
-insufficient. Route one independent review if clearance cannot be confirmed.
+insufficient. Where clearance cannot be confirmed, route each required review
+that is missing.
 Use the draft when available. For a draft opt-out, the coordinator reviews
 the verified commit and immutable diff before the PR opens. At handoff it
 compares that SHA with the live bookkeeping SHA itself and carries the
 disposition forward only for the changes listed in the
 [opt-out procedure](../../../references/ci-completion.md#draft-pull-request-at-the-first-commit).
 If a PR is already ready and lacks verifiable clearance, hold merge until
-review is resolved or the optional gate releases under the deadline procedure.
-A verified failure or timeout is a disposition under that procedure and
-does not trigger a new review.
+review is resolved or, for a slice without a risk, the optional gate releases
+under the deadline procedure. A verified failure or timeout is a disposition
+under that procedure and does not trigger a new review. It releases only a
+slice without a risk: a ready pull request with one stays held for the owner.
 
 The coordinator records verified outcomes and publishes them under the
 build's one run ID through
@@ -166,8 +225,9 @@ Start the 30-minute deadline when the verified head is submitted for review,
 including fallback routing. A requested recheck has its own 30 minutes.
 Use a host completion-or-timeout wait or a one-time deadline wake. If the
 slice cannot arrange either, use coordinator fallback before dispatch.
-If the coordinator also lacks that capability, record "not run" and release
-the review gate. Never poll. Other slices proceed.
+If the coordinator also lacks that capability, record "not run". Never poll.
+Other slices proceed. A [slice with a risk](#a-slice-with-a-risk) now waits
+for the owner. The rest of this section's releases apply to other slices.
 A qualifying [terminal launch rejection](../../../references/cross-provider-review.md#replacement-after-a-rejection)
 before substantive output can use one eligible replacement within the
 original deadline. Both attempts count as one review.
@@ -193,7 +253,7 @@ Keep one row for each finding in the run's record:
 
 | Column | Holds |
 | --- | --- |
-| Slice | Its reference |
+| Slice | Its reference, level and the level's reason |
 | Kind | Ambiguity, adversarial case, or boundary breach |
 | Verdict | Real; not real, with the reason; or a question for the user, with their answer |
 | Outcome | Fixed before merge, with the head that holds the fix; a follow-up, with the new slice's reference; or still open, with what it waits on |

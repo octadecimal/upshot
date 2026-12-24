@@ -81,7 +81,7 @@ Slice 2 needs its published result and a decision on that evidence.
 
 ### Slice 1: Compare routine workers
 
-- **Status:** proposed
+- **Status:** superseded by [Upshot 5.0 Slice 25](upshot-5.md#slice-25-route-role)
 - **Gates:** The user decides to run the trial, which Decision 3 defers.
 
 **Outcome** The Codex guide records the result of Decision 1, including a
@@ -172,7 +172,7 @@ the result and confirm the mapping and profile still agree.
 
 ### Slice 2: Switch the routine default if Sol wins
 
-- **Status:** proposed
+- **Status:** superseded by [Upshot 5.0 Slice 25](upshot-5.md#slice-25-route-role)
 - **Depends on:** Slice 1
 - **Gates:** The user confirms that the recorded result supports switching to Sol.
 

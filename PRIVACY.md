@@ -79,7 +79,9 @@ selected provider. See
   remotes, the command reads their names and effective fetch and push URLs
   locally. It drops usernames, passwords, queries and fragments before
   hashing. For scp addresses it keeps only the host and path. An address
-  it cannot parse prevents saving and reuse. The command makes no network
+  it cannot parse prevents saving and reuse. A build answer also records that
+  it covers reviews by each slice's risk. A build approval saved without that
+  no longer applies, so you are asked again. The command makes no network
   requests and sends no review material.
 - **Baseline measurement.** `node app/cli/entry.ts measure` reads only the
   local GitHub JSON export files explicitly named on the command line (or
@@ -343,6 +345,13 @@ selected provider. See
   reads the saved order, the current plan and Git evidence, and optional
   coordinator context. It prints a draft prompt with any gaps. Both commands
   run read-only local Git commands, write no files, and make no network requests.
+  `plans touches` also reads the names of files that differ from the default
+  branch or a named commit, committed or not, including untracked ones, and
+  compares them with the slices' `Touches`. For that list it reads three
+  settings from your own and your system's Git config, `core.autocrlf`,
+  `core.eol` and `core.excludesFile`, and reads the ignore file that last one
+  names. `plans stale` reads plan files and
+  the history below. Both only print.
 - **Plan status and readiness queries** also read local default-branch commit
   messages, parent IDs, committer times, and planned file changes to identify
   deliveries, reverts and first and last change dates. They read committed
@@ -1008,6 +1017,8 @@ restoration of receiver access.
    independent model for plan review, or a slice's plan and verified draft
    diff during a build. The slice's session requests the review. When its
    host cannot, the coordinator requests it within the same approval.
+   A slice with a risk is sent to a second, fresh reviewer within that
+   approval too, including a slice only contributors see.
    A late result can go to the build coordinator after the slice hands off.
    A recheck shares the findings and revised diff within that scope.
    With the independent
