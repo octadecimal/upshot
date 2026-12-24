@@ -85,6 +85,17 @@ class ImportTests(Temporary):
             'const path = __require("node:path");\nconst c = await import("./b.mjs");\nvar http = (__require())("node:http");\n'
         ), [])
 
+    def test_backtick_module_names_use_the_same_allowlist_as_quoted_names(self) -> None:
+        for loader in ("import", "require", "(__require())"):
+            with self.subTest(loader=loader):
+                self.assertEqual(self.problems(f"{loader}(`./b.mjs`);\n"), [])
+                self.assertEqual(self.problems(f"{loader}(`fastify`);\n"), [
+                    "a.mjs:1: loads fastify, which is not built in",
+                ])
+                self.assertEqual(self.problems(f"{loader}(`node:${{name}}`);\n"), [
+                    "a.mjs:1: loads a module by a name that is not a plain string",
+                ])
+
     def test_each_form_of_an_import_that_is_not_built_in_fails(self) -> None:
         for text in (
             'import fastify from "fastify";', 'import "fastify";', 'export * from "fastify";', 'import fs from "fs";',

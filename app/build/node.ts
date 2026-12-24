@@ -136,7 +136,11 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
     ...FOR_NODE,
     input: { command: "cli/entry.ts" },
     plugins: [builtIns, dashboardCommandLink, ...plugins],
-    output: { dir: out, ...OUTPUT, codeSplitting: false },
+    output: {
+      dir: out, ...OUTPUT, codeSplitting: false,
+      // Keep the standalone command inside the package's per-file limit.
+      minify: { compress: false, mangle: false, codegen: { removeWhitespace: true } },
+    },
   });
   // The launcher is copied out of the build and stays in place while the builds change, so it is one file.
   await build({

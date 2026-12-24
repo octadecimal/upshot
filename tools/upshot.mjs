@@ -20,6 +20,11 @@ async function run(args) {
     return { stdout: "", stderr: "This copy of Upshot has no built files (dist/), which this command needs. Install Upshot again.", code: 1 };
   }
   const [command, subcommand] = args;
+  if (command === "build") {
+    const { runBuildCommand } = await import("../dist/command.mjs");
+    return typeof runBuildCommand === "function" ? runBuildCommand(args.slice(1))
+      : { stdout: "", stderr: "This build does not include upshot build. In a source checkout, use node app/cli/entry.ts build.", code: 2 };
+  }
   if (isBuilt(args)) return (await import("../dist/command.mjs")).run(args);
   if (command === "learning") return (await import("./routing/learning-cli.mjs")).runLearning(args.slice(1));
   if (command === "dashboard") {
