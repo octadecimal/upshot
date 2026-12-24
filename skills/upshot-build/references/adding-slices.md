@@ -56,7 +56,9 @@ each slice the pick names.
   materially changed slice authorizes it as a new explicit pick (still subject
   to the named-slice dependency, gate, and cycle checks, and recorded as
   step 3 says). A dependency is covered when it has already merged
-  or this run builds it, and an earlier pick of this run counts.
+  or this run builds it, and an earlier pick of this run counts. List every
+  earlier pick under `inProgress` in the record you give `build plan`, launched
+  or not.
 - **A slice already in this run is not added twice.** When the pick gives it
   another merge policy, that is a policy change for a slice in progress:
   [step 2](../SKILL.md#2-record-authority-and-merge-the-status-pull-request)
