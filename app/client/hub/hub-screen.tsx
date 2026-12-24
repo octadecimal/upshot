@@ -9,6 +9,7 @@ import { PAGE } from "../page/index.ts";
 import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
 import { countHubPlanSlices, groupHubPlansByDay, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, orderHubPlans, unavailableHubMessage } from "./model.ts";
+import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
 
 /** Read-only Hub timeline for a single registered project on the PC. */
 export function HubScreen() {
@@ -186,8 +187,8 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, work
                   <PlanRow
                     key={plan.name}
                     counts={countsByPlan.get(plan.name) ?? countHubPlanSlices(plan, hub.slices)}
+                    hub={hub}
                     plan={plan}
-                    projectId={hub.id}
                     selected={selectedPlan === plan.name}
                     worktrees={worktreeVersions.filter((version) => version.plan === plan.name)}
                   />
@@ -208,8 +209,8 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, work
                   <PlanRow
                     key={plan.name}
                     counts={countsByPlan.get(plan.name) ?? countHubPlanSlices(plan, hub.slices)}
+                    hub={hub}
                     plan={plan}
-                    projectId={hub.id}
                     selected={selectedPlan === plan.name}
                     worktrees={worktreeVersions.filter((version) => version.plan === plan.name)}
                   />
@@ -224,15 +225,17 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, work
 }
 
 interface PlanRowProps {
-  projectId: string;
+  hub: AvailableHub;
   plan: HubPlan;
   counts: HubSliceCounts;
   selected: boolean;
   worktrees: readonly PlanVersion[];
 }
 
-function PlanRow({ projectId, plan, counts, selected, worktrees }: PlanRowProps) {
-  const rowRef = useRef<HTMLLIElement>(null);
+function PlanRow({ hub, plan, counts, selected, worktrees }: PlanRowProps) {
+  const projectId = hub.id;
+  const toggle = usePlanToggle(projectId, plan.name, selected);
+  const rowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
@@ -243,7 +246,6 @@ function PlanRow({ projectId, plan, counts, selected, worktrees }: PlanRowProps)
 
   return (
     <li
-      ref={rowRef}
       className={`relative rounded-xl transition-colors ${selected ? "bg-sky/10 ring-1 ring-sky/40" : "hover:bg-hover"}`}
       data-plan={plan.name}
     >
@@ -251,15 +253,14 @@ function PlanRow({ projectId, plan, counts, selected, worktrees }: PlanRowProps)
         <i className={`block size-2.25 rounded-[2.5px] ring-[3px] ring-bg ${isReplaced ? "border-[1.5px] border-dim bg-bg" : "bg-sky"}`} />
       </span>
 
-      <div className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2">
+      <div ref={rowRef} className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2">
         <span className="inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium text-sky">
           Plan
         </span>
         <Link
+          {...toggle}
           aria-current={selected ? "true" : undefined}
           className={`min-w-0 text-sm underline-offset-2 hover:underline ${isReplaced ? "font-normal text-sub" : "font-medium text-ink"}`}
-          state={{ defaultOnly: true }}
-          to={linkTo("/plan", { project: projectId, plan: plan.name })}
         >
           {plan.title}
         </Link>
@@ -297,6 +298,7 @@ function PlanRow({ projectId, plan, counts, selected, worktrees }: PlanRowProps)
           </span>
         ) : null}
       </div>
+      {selected ? <PlanWaves hub={hub} plan={plan} /> : null}
     </li>
   );
 }

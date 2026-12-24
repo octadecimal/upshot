@@ -47,24 +47,34 @@ test.describe("Hub fixture cases in default combined demo", () => {
     await expect(page.getByRole("region", { name: "Start date unknown" })).toContainText("Early architecture notes");
     await expect(page.locator("[data-plan]").first()).toContainText("Plan");
 
-    // Worktree-only plan: primary title shows "This plan is not here", while worktree link opens the draft.
+    // Worktree-only plan: the default-branch plan shows "This plan is not here", while the worktree link opens the draft.
     await page.getByRole("link", { name: "Early architecture notes" }).click();
+    await expect(page).toHaveURL(`/hub?project=${harbor}&plan=early-notes.md`);
+    await page.getByRole("link", { name: "Read the plan" }).click();
     await expect(page.getByRole("heading", { name: "This plan is not here" })).toBeVisible();
     await page.goBack();
+    await expect(page).toHaveURL(`/hub?project=${harbor}&plan=early-notes.md`);
+    await page.goBack();
+    await expect(page).toHaveURL(`/hub?project=${harbor}`);
     await page.getByRole("link", { name: "early-notes-draft" }).click();
     await expect(page).toHaveURL(new RegExp(`/plan\\?project=${harbor}&plan=early-notes\\.md&worktree=`));
     await expect(page.getByRole("heading", { level: 1, name: "Early architecture notes" })).toBeVisible();
 
-    // Deep link highlights the selected plan.
+    // A deep link opens and highlights the selected plan.
     await page.goto(`/hub?project=${harbor}&plan=legacy-sync.md`);
     await expect(page.getByRole("link", { name: "Legacy polling sync" })).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("link", { name: "Legacy polling sync" })).toHaveAttribute("aria-expanded", "true");
 
-    // Clicking a default-branch plan opens Plan with project in the address, and Back returns to Hub.
-    await page.getByRole("link", { name: "Platform migration and modular runtime boundaries across workspaces" }).focus();
+    // The keyboard moves to another plan, and Back from its text returns to the open plan.
+    const platform = page.getByRole("link", { name: "Platform migration and modular runtime boundaries across workspaces" });
+    await platform.focus();
     await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`/hub?project=${harbor}&plan=platform-migration.md`);
+    await page.getByRole("link", { name: "Read the plan" }).click();
     await expect(page).toHaveURL(`/plan?project=${harbor}&plan=platform-migration.md`);
     await page.goBack();
-    await expect(page).toHaveURL(`/hub?project=${harbor}&plan=legacy-sync.md`);
+    await expect(page).toHaveURL(`/hub?project=${harbor}&plan=platform-migration.md`);
+    await expect(platform).toHaveAttribute("aria-expanded", "true");
 
     // Worktree version opens in Plan.
     await page.getByRole("link", { name: "hub-modular-draft" }).click();
