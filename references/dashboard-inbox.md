@@ -24,6 +24,12 @@ to it and post nothing.
   mention it at most once per session and skip inbox calls while it lasts. Never
   register a project, repair permissions or install a plugin to mirror a question.
 
+When the project is registered, the checkpoint holds a `Dashboard inbox` key, or
+an `ask` works, also follow [open questions](#while-a-question-is-open),
+[action requests](#record-an-action-request),
+[reconciliation](#reconcile-chat-decisions) and
+[pickup](#pick-up-at-checkpoints).
+
 ### While a question is open
 
 - If the member may answer on the dashboard, ask in chat and end the turn so the

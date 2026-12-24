@@ -79,13 +79,18 @@ passes carries a prefix. Before setup in its linked worktree, follow
 [worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
 If you talk directly with the member, keep
 [the inbox](../../references/dashboard-inbox.md): `upshot inbox ask` before asking
-in chat. Once an `ask` works, which takes a registered project, also follow
+in chat. When the project is registered (step 2's `dashboard resolve`), the
+checkpoint holds a `Dashboard inbox` key, or an `ask` works, also read and follow
 [open questions](../../references/dashboard-inbox.md#while-a-question-is-open),
-[the action](../../references/dashboard-inbox.md#record-an-action-request) for a
-decision, test or approval,
+[the action](../../references/dashboard-inbox.md#record-an-action-request) on an
+ask for a decision, test or approval,
 [pickup](../../references/dashboard-inbox.md#pick-up-at-checkpoints) when you
 continue and
-[reconciliation](../../references/dashboard-inbox.md#reconcile-chat-decisions).
+[reconciliation](../../references/dashboard-inbox.md#reconcile-chat-decisions)
+after an answer, on resume and before a handoff, cancellation or finish. On
+resume, do the pickup and reconciliation before any new ask. An ask for a
+decision, test or approval that went out before registration was known gets its
+`action` by revision once it succeeds.
 `upshot inbox ask` with no `--input` prints the command forms; read
 [command forms](../../references/dashboard-inbox.md#command-forms) when a command
 is refused.

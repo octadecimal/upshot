@@ -19,6 +19,6 @@ case arises. Read one provider page, the running harness's.
 - [build-command](../../../references/build-command.md): Plan a pick (opening only, with the rest when a field of the order JSON is in question); Path patterns; Draft a prompt.
 - [delivery-checkpoint](../../../references/delivery-checkpoint.md): Gate file removal through Record and finish worktree cleanup; The summary record; The queue file; the opening; Identify the guidance in use.
 - [cross-provider-review](../../../references/cross-provider-review.md): Check that the other provider can be reached (opening only, with the rest when planning or no other provider can be reached); Remember the answer (opening only, with the rest at the start of a plan); Before each send; During a build.
-- [dashboard-inbox](../../../references/dashboard-inbox.md): Ask and close (opening only, with the rest when an `ask` works, which takes a registered project); Quota for routing.
+- [dashboard-inbox](../../../references/dashboard-inbox.md): Ask and close (opening only, with the rest when the project is registered, the checkpoint holds a `Dashboard inbox` key or an `ask` works, as are While a question is open, Record an action request, Reconcile chat decisions and Pick up at checkpoints); Quota for routing.
 - [docs/worktree-cleanup](../../../docs/worktree-cleanup.md): the opening; Record one run through Apply once.
 - [continuation](../../../references/continuation.md): all of it.
