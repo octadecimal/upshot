@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { expect, mergeTests } from "@playwright/test";
+
+import { idOf } from "../../demo/project.ts";
+import { isHubSection } from "../../shared/sections.ts";
+import { opened } from "./built-server.ts";
+import { expectSound, test as checked } from "./checks.ts";
+import { serveBrowser, test as served } from "./demo-site.ts";
+
+const test = mergeTests(served, checked).extend({
+  baseURL: async ({ demo }, use) => { await use(demo.address); },
+  page: async ({ page, demo }, use) => {
+    await page.goto(demo.link());
+    await opened(page);
+    await use(page);
+  },
+});
+test.use({ launchOptions: serveBrowser, scenario: "combined" });
+
+const harbor = idOf(0xa4);
+
+test("Still open narrows the Hub to plans with work left, held in the address @smoke", async ({ page, demo }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The Hub opens on desktop widths.");
+  await page.goto(`/hub?project=${harbor}`);
+  const choice = page.getByRole("navigation", { name: "Narrow the Hub" }).getByRole("link");
+  const rows = page.locator("[data-plan]");
+  const names = () => rows.evaluateAll((all) => all.map((row) => row.getAttribute("data-plan")));
+
+  // Off at first.
+  await expect(choice).toHaveText("4 plans still open");
+  await expect(choice).not.toHaveAttribute("aria-current");
+  await expect(rows).toHaveCount(7);
+  const everything = await names();
+
+  await choice.press("Enter");
+  await expect(page).toHaveURL(`/hub?project=${harbor}&still=open`);
+  await expect(choice).toHaveAttribute("aria-current", "true");
+  await expect(page.getByText("3 plans are hidden: they have nothing still open, or were replaced.")).toBeVisible();
+  const hidden = ["empty-backlog.md", "legacy-sync.md", "initial-release.md"];
+  // The same order, and the undated plan stays in its own group.
+  await expect.poll(names).toEqual(everything.filter((name) => !hidden.includes(name ?? "")));
+  await expect(page.getByRole("region", { name: "Start date unknown" })).toContainText("Early architecture notes");
+  // The header still counts the whole project.
+  await expect(page.getByText(/7 plans · at least 11 still open/)).toBeVisible();
+
+  for (const width of [728, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectSound(page, `hub still open at ${String(width)}px (dark)`);
+    await testInfo.attach(`hub-still-open-${String(width)}.png`, { body: await page.screenshot(), contentType: "image/png" });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 728, height: 900 });
+  await expectSound(page, "hub still open at 728px (light)");
+
+  // A reload and Back keep the choice, and Show everything clears it.
+  await page.reload();
+  await expect(rows).toHaveCount(4);
+  await page.getByRole("link", { name: "Show everything" }).click();
+  await expect(page).toHaveURL(`/hub?project=${harbor}`);
+  await expect(rows).toHaveCount(7);
+  await page.goBack();
+  await expect(rows).toHaveCount(4);
+
+  // Nothing left to show.
+  const section = demo.data.sections.get(`hub:${harbor}`);
+  assert.ok(section && isHubSection(section) && section.data.status === "available");
+  const hub = section.data;
+  demo.data.sections.set({
+    name: `hub:${harbor}`,
+    data: { ...hub, slices: hub.slices.map((slice) => ({ ...slice, state: "merged" })), plans: hub.plans.map((plan) => ({ ...plan, unreadableSlices: 0 })) },
+  });
+  await expect(page.getByRole("heading", { name: "Nothing still open" })).toBeVisible();
+  await expect(page.getByText("7 plans are hidden: they have nothing still open, or were replaced.")).toBeVisible();
+  await expect(rows).toHaveCount(0);
+});

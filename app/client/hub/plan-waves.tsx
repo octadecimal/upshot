@@ -19,19 +19,19 @@ export function usePlanToggle(projectId: string, plan: string, isOpen: boolean) 
   const location = useLocation();
   const { key } = location;
   const state: unknown = location.state;
-  const { plan: openPlan, type } = useParameters();
+  const { plan: openPlan, type, still } = useParameters();
   const navigate = useNavigate();
   const closing = useRef(false);
   useEffect(() => { closing.current = false; }, [key]);
   const shared = { preventScrollReset: true, "aria-expanded": isOpen };
   if (!isOpen) {
     const another = openPlan !== null;
-    return { ...shared, to: linkTo("/hub", { project: projectId, plan, type }), replace: another, state: another ? state : OPENED_HERE };
+    return { ...shared, to: linkTo("/hub", { project: projectId, plan, type, still }), replace: another, state: another ? state : OPENED_HERE };
   }
   const openedHere = typeof state === "object" && state !== null && "openedHubPlan" in state;
   return {
     ...shared,
-    to: linkTo("/hub", { project: projectId, type }),
+    to: linkTo("/hub", { project: projectId, type, still }),
     replace: true,
     state: null,
     onClick: (event: MouseEvent) => {
