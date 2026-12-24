@@ -6,12 +6,13 @@ completed preview, worker report, local pass, or pending CI is not the end of an
 implementation task.
 
 End the turn when the requested outcome is complete, a genuine human decision or
-testing checkpoint is reached, the user asks to stop, or a concrete blocker stops
-every authorized action; explain the decision or blocker and what it prevents.
-Follow host limits and higher-priority instructions: this grants no new authority
-and no unlimited retries or busy polling. At a forced handoff, preserve the
-checkpoint and say exactly what remains. A status update is not an approval
-request.
+testing checkpoint is reached, the user asks to stop, or a concrete blocker
+stops every authorized action; explain the decision or blocker and what it
+prevents. Follow host limits and higher-priority instructions: this grants no
+new authority and no unlimited retries or busy polling. Full worker slots mean
+reuse or wait, not a new approval. At a pause, say what the user must do and
+which action their answer unlocks. At a forced handoff, preserve the checkpoint
+and say exactly what remains. A status update is not an approval request.
 
 Before calling the outcome complete, compare it with the original request and
 later explicit scope decisions, not just the execution plan or worker tasks.
@@ -24,8 +25,9 @@ Before requesting a decision, record the pending question, artifact/revision,
 options, existing authorization, and the action each answer unlocks in the
 [delivery checkpoint](delivery-checkpoint.md), and say what the user is reviewing
 and what happens after approval. Read "ok", "looks good" or "option B" against
-that question; when it resolves it, record the answer and source and execute the
-next authorized task in the same turn.
+that question; when it resolves it, record the answer and source, clear the
+pending decision, and execute the next authorized task in the same turn, without
+asking for another acknowledgement.
 
 After compaction, reconcile the question and revision with the latest reply and
 live state. If several are pending, the artifact changed materially, or the reply
@@ -56,7 +58,9 @@ answer. Existing authorization persists across phases.
 
 ## Learn from real tasks
 
-During the next few user-assigned tasks, record in the local checkpoint each stop
-a user had to nudge past despite existing authority. Keep notes local and
-secret-free, and add a workflow rule only for a demonstrated miss, with its
-regression case.
+During the next few user-assigned tasks, record in the local checkpoint each
+stop a user had to nudge past despite existing authority. Keep notes local and
+secret-free. Count only a nudge needed despite existing authority and no
+blocker: a required review, new instruction or status question is none. Add no
+telemetry and start no unrelated task to collect them. Add a workflow rule only
+for a demonstrated miss, with its regression case.

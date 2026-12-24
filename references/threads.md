@@ -83,11 +83,11 @@ one. When looking for an existing owner also consider the earlier titles
 `Slice: <plan label> · <slice name>` and `<plan title> · <slice heading>`, and
 verify by the full reference.
 
-Rename only your own thread, when the title differs and `thread.rename` exists. No
-rename for a focused feasibility answer, inside a build or slice thread, or by a
-dispatched worker, contributor or planner child. A manual title regeneration is an
-operator action. A session that brainstorms or plans takes its title from
-[brainstorm and planning titles](#brainstorm-and-planning-titles).
+Rename only your own thread, when the title differs and `thread.rename` exists.
+A dispatched worker, contributor or planner child never renames. A manual title
+regeneration is an operator action. A session that brainstorms or plans takes
+its title from [brainstorm and planning
+titles](#brainstorm-and-planning-titles).
 
 ### Brainstorm and planning titles
 
@@ -112,6 +112,8 @@ operator action. A session that brainstorms or plans takes its title from
   thread that
   [hands planning to a new thread](#handing-brainstorming-to-a-planning-thread)
   keeps it too.
+- Give a new plan a concise H1.
+- No rename for a focused feasibility answer, or inside a build or slice thread.
 
 ## Launching a thread
 

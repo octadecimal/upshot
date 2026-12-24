@@ -19,6 +19,13 @@ to it and post nothing.
 - Take a go-ahead to build or implement, a slice pick, a merge policy, a merge, a
   release, a deployment, credit spending or permission only in chat, with an
   `answerIn: chat` marker so Needs you shows it. Reconcile it when chat answers.
+- Run the first `ask` without guessing. If the build lacks the command, the
+  checkout is unregistered, or the home folder is blocked, continue in chat,
+  mention it at most once per session and skip inbox calls while it lasts. Never
+  register a project, repair permissions or install a plugin to mirror a question.
+
+### While a question is open
+
 - If the member may answer on the dashboard, ask in chat and end the turn so the
   session can resume. With a chat question tool that waits, take once when it
   returns, before acting or asking again, after reconciling any chat answer.
@@ -26,10 +33,6 @@ to it and post nothing.
   chat question; a waiting reply to the old wording becomes outdated. Withdraw a
   question that no longer applies. For a dismissal, close the matching chat
   question and revisit whether a decision is still needed.
-- Run the first `ask` without guessing. If the build lacks the command, the
-  checkout is unregistered, or the home folder is blocked, continue in chat,
-  mention it at most once per session and skip inbox calls while it lasts. Never
-  register a project, repair permissions or install a plugin to mirror a question.
 
 ## Record an action request
 

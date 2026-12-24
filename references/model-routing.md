@@ -386,11 +386,11 @@ Set the selected model and effort explicitly. Prompt templates use a neutral
 header with `task`, `role`, `tier`, `effort`, `history`, `write_scope` and
 `message`, carrying the route, tools, permissions and isolation alongside;
 translate it with the provider guide and live schema, and confirm that the path
-enforces any required read-only access or checkout isolation. A history mode that
-conflicts with an explicit model or effort means a fresh brief with only the
-allowed context. A mode, setting or permission with no valid translation means
-another eligible path or a reported limitation. Record the child handle and
-continue on the same route.
+enforces any required read-only access or checkout isolation. A history mode
+that conflicts with an explicit model or effort means a fresh brief with only
+the allowed context, when that meets the history requirement. A mode, setting or
+permission with no valid translation means another eligible path or a reported
+limitation. Record the child handle and continue on the same route.
 
 Keep a worker's context to its task, shared contracts, paths, evidence, checks and
 constraints, naming skills and files as

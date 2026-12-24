@@ -12,10 +12,12 @@ a terminal child outcome releases its reservation, while a draft or PR status
 does not show the child stopped. For registered projects
 [publish verified updates](../../../references/routing-fields.md#publish-dashboard-observations),
 each terminal state as soon as the host confirms the run ended, not at merge.
+Select the next authorized wave for released slots with fresh capacity evidence.
 
 On a draft fallback report, follow
 [coordinator fallback](review-during-a-build.md#coordinator-fallback) and return
-the disposition. Carry harmless host limits from handoffs into later prompts.
+the disposition. Batch harmless host limits in ordinary handoffs and carry them
+into later prompts.
 
 When ready CI fails, a pull request needs the user's testing, a slice owns its
 merge, or a slice asks, stops or is lost, read that section of
@@ -51,10 +53,12 @@ and send the real ones in that same message
 finding not yet fixed is owed: wait for the next report and merge no head that
 lacks the fix.
 
-For a [shared slice pull request](../../../references/ci-completion.md#shared-slice-pull-requests),
-check the slice lines against the recorded group, apply items 3 and 4 and the
-review disposition to every member, use the combined merge requirements, watch
-and merge once, and confirm the result and build status for every member.
+For a [shared slice pull
+request](../../../references/ci-completion.md#shared-slice-pull-requests), check
+the slice lines against the recorded group, apply items 3 and 4 and the review
+disposition to every member, use the combined merge requirements, watch and
+merge once, and confirm the result against every member's summary and each
+member's build status.
 
 **Then act on the policy and place in the order**, finding
 [the merge policy](../../../references/ci-completion.md#the-merge-policy) again

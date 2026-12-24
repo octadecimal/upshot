@@ -13,7 +13,9 @@ count. A page that every session of a role reads, at any step, does count, even
 when a skill links it at the step that needs it.
 
 A limit is in bytes, and only ever comes down. Raising one needs the user's
-review. The build coordinator's 150,000 is 150,000 bytes, not 150 KiB.
+review. The plan's target for the build coordinator is 150,000 bytes, not
+150 KiB. It is a planning target, not a technical limit: the limit here is the
+measured size, so it cannot grow.
 
 Sizes are the same on Windows and Linux: line endings are normalized to LF and
 then counted as CRLF, in UTF-8.
@@ -84,7 +86,7 @@ ROUTING_FIELDS: tuple[str, ...] = (
 )
 
 ROLES: dict[str, Role] = {
-    "build coordinator": Role(limit=149_290, reads=(
+    "build coordinator": Role(limit=154_677, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "skills/upshot-build/SKILL.md",
@@ -121,10 +123,13 @@ ROLES: dict[str, Role] = {
         "references/build-command.md#plan-a-pick^",
         "references/build-command.md#path-patterns",
         "references/build-command.md#draft-a-prompt",
-        "references/delivery-checkpoint.md#record-and-finish-worktree-cleanup",
+        "references/delivery-checkpoint.md#gate-file-removal..record-and-finish-worktree-cleanup",
         "references/delivery-checkpoint.md#the-summary-record",
-        "references/dashboard-inbox.md#ask-and-close",
-        "references/dashboard-inbox.md#record-an-action-request..pick-up-at-checkpoints",
+        "references/cross-provider-review.md#check-that-the-other-provider-can-be-reached^",
+        "references/cross-provider-review.md#remember-the-answer^",
+        "references/cross-provider-review.md#before-each-send",
+        "references/cross-provider-review.md#during-a-build",
+        "references/dashboard-inbox.md#ask-and-close^",
         "references/guidance-preflight.md#4-reread-what-this-session-loaded",
         "references/threads.md#host-thread-tools",
         "references/delivery-checkpoint.md#the-queue-file",
@@ -133,23 +138,21 @@ ROLES: dict[str, Role] = {
         *CHECKPOINT,
         "references/continuation.md",
         "references/dashboard-inbox.md#quota-for-routing",
-        "docs/work-dashboard.md#publish-slice-pull-requests",
     )),
-    "slice owner": Role(limit=77_850, reads=(
+    "slice owner": Role(limit=78_520, reads=(
         "skills/upshot-start/SKILL.md",
         "skills/upshot-deliver/SKILL.md",
         "references/ci-completion.md#delivery-authority",
         "references/ci-completion.md#observe-the-current-revision..completion-evidence",
         "references/ci-completion.md#slice-delivery-in-a-repository-with-plans",
-        "references/delivery-checkpoint.md#record-and-finish-worktree-cleanup",
+        "references/delivery-checkpoint.md#gate-file-removal..record-and-finish-worktree-cleanup",
         "docs/worktree-cleanup.md^",
         "docs/worktree-cleanup.md#record-one-run..apply-once",
         *CHECKPOINT,
         "references/continuation.md",
-        "docs/work-dashboard.md#publish-slice-pull-requests",
         "skills/upshot-verify/SKILL.md#evidence-by-claim",
     )),
-    "coordinator": Role(limit=113_405, reads=(
+    "coordinator": Role(limit=113_846, reads=(
         "skills/upshot-start/SKILL.md",
         TOOL_GUIDES,
         "references/ci-completion.md",

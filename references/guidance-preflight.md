@@ -34,11 +34,12 @@ git ls-remote https://github.com/octadecimal/upshot.git "refs/tags/<tag>" "refs/
 
 The `^{}` line names an annotated tag's commit, else the tag's own line does.
 Require a full SHA that the host, or Git after a fetch, confirms is a commit.
-Record tag and SHA in the [delivery checkpoint](delivery-checkpoint.md). This is
-the run's only lookup: retries, added slices and resumes reuse it, even after a
-newer release, and recheck local evidence. A failed lookup is the run's result
-too. Never fall back to `main`, a draft or an unreleased tag. Update's own target
-for an ordinary request is unchanged.
+Record tag and SHA in the [delivery checkpoint](delivery-checkpoint.md). A run
+that began without this check resolves it at its first one. This is the run's
+only lookup: retries, added slices and resumes reuse it, even after a newer
+release, and recheck local evidence. A failed lookup is the run's result too.
+Never fall back to `main`, a draft or an unreleased tag. Update's own target for
+an ordinary request is unchanged.
 
 ## 2. Compare the effective installation
 
@@ -50,7 +51,7 @@ the session's active plugin root, found as the same guide says; a different or
 unresolved root, such as a project's own installation, leaves it unproven. Apply
 Update's checks of identity, user scope, cleanliness, ancestry and the complete
 artifact, comparing contents as the source's checkout stores them, so line endings
-are no mismatch.
+are no mismatch. A fetch here only proves ancestry; it never changes the target.
 
 | Evidence | Result |
 | --- | --- |

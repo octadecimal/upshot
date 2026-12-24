@@ -14,8 +14,9 @@ the source and scope of consent in the
 | Two | It has a risk, whoever sees it | That review and its rechecks, then a fresh second reviewer. Its worker is at the [difficult tier](../../../references/model-routing.md#required-implementation-routing) |
 
 A slice has a risk when its
-[`Risk`](../../../references/plan-format.md#risk-and-touches) names one, or
-the coordinator sees one the plan does not name. An absent `Risk` means
+[`Risk`](../../../references/plan-format.md#risk-and-touches) names one of security,
+data, migration, concurrency or shared protocol, or the coordinator sees one the
+plan does not name. An absent `Risk` means
 unknown: judge the slice from its text and the files it changes, and record
 the level with its reason. The coordinator can raise a level at any time, on
 what it or the slice's owner reports, and never lowers one. When a picked slice

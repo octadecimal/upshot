@@ -296,7 +296,7 @@ Without thread tools use the harness's completion evidence or the sole local
 owner's direct observation. Silence, age, a missing tool, a finished inbox item or
 a free lock is no ownership or release evidence.
 
-Follow [preview release](#release-the-preview) and
+For a task with a preview, follow [preview release](#release-the-preview). Follow
 [file removal checks](#gate-file-removal), then apply from another verified
 checkout only the owner's eligible recorded candidate with matching merged PR
 evidence; without a matching PR, preserve the tree and report it. Verify

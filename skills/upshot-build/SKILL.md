@@ -79,7 +79,8 @@ passes carries a prefix. Before setup in its linked worktree, follow
 [worktree cleanup setup](../../references/delivery-checkpoint.md#record-and-finish-worktree-cleanup).
 If you talk directly with the member, keep
 [the inbox](../../references/dashboard-inbox.md): `upshot inbox ask` before asking
-in chat,
+in chat. Once an `ask` works, which takes a registered project, also follow
+[open questions](../../references/dashboard-inbox.md#while-a-question-is-open),
 [the action](../../references/dashboard-inbox.md#record-an-action-request) for a
 decision, test or approval,
 [pickup](../../references/dashboard-inbox.md#pick-up-at-checkpoints) when you

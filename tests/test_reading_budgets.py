@@ -68,7 +68,7 @@ class ReadingBudgetTests(unittest.TestCase):
         named: set[tuple[str, str, bool]] = set()
         for target, names in re.findall(r"^- \[[^\]]+\]\(([^)]+)\): (.+)\.$", listed, re.M):
             path = os.path.relpath(folder / target, PLUGIN_ROOT).replace(os.sep, "/")
-            for name in re.split("; | through ", names) if target.startswith("..") else []:
+            for name in re.split("; | through ", names):
                 if name in ("the opening", "all of it"):
                     named.add((path, "", name == "the opening"))
                     continue
@@ -81,7 +81,8 @@ class ReadingBudgetTests(unittest.TestCase):
         counted: set[tuple[str, str, bool]] = set()
         for read in reading_budgets.ROLES["build coordinator"].reads:
             for entry in [read] if isinstance(read, str) else [each for option in read for each in option]:
-                if entry.startswith(("references/", "docs/")):
+                # The list itself is the one page the list does not name.
+                if entry.startswith(("references/", "docs/", "skills/upshot-build/references/")) and not entry.endswith("/reading.md"):
                     path, _, anchors = entry.removesuffix("^").partition("#")
                     *first, last = anchors.split("..")
                     counted.update((path, anchor, False) for anchor in first)

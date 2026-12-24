@@ -72,10 +72,10 @@ Wait for each listed predecessor to merge before advancing its dependents.
 upshot build prompt <plan/id>... --order FILE [--context FILE] [--json]
 ```
 
-Use the saved order JSON and the same checkout. Draft before claiming the slice;
-to draft again after, or when states, dependencies, gates, policies or `Touches`
-change, regenerate the order with the slice under `inProgress`. A shared PR takes
-each member's reference.
+Use the saved order JSON and the same checkout. Draft before claiming the slice,
+and regenerate the order, listing it under `inProgress`, to draft again after the
+claim. Regenerate it also when states, dependencies, gates, policies or `Touches`
+change. A shared PR takes each member's reference.
 
 The context JSON has five nonempty text fields, `authority`, `coordinator`,
 `repositoryRules`, `priorSliceRules` and `limits`, plus `pullRequest` (URL) or
