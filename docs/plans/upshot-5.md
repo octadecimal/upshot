@@ -935,9 +935,14 @@ launches nothing twice.
 
 ### Slice 32: Try CI on the owner's machines
 
-- **Status:** proposed
+- **Status:** in progress
 - **Depends on:** Slice 2
-- **Gates:** the owner decides, after Slice 2's results, whether to try CI on their own machines
+- **Merge:** on green
+
+Picked for a build by the user on Dec 23, 2026. After Slice 2's results, a median full run of
+12.0 minutes, the owner was asked whether to try CI on their own machines: "I'm open to trying
+it." (user, Dec 23, 2026) "Merge all on green." (user, Dec 23, 2026) The build asks the owner
+before it installs virtualization software, changes a system setting or restarts a machine.
 
 **Outcome** A measured answer on whether the owner's machines would make CI faster.
 
