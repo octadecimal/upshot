@@ -25,7 +25,7 @@ export { buildDashboardInsights, buildDashboardSnapshot, summarizeLearningOutcom
 export { explicitChildParent, publishT3Sessions, reconcileT3Observations, sampledSession, supervisesChild, t3SessionKey, t3AttemptId } from "./t3-reconciliation.ts";
 export { DEFAULT_UI_PREFS, readUiPrefs, validateUiPrefs, writeUiPrefs } from "./ui-prefs.ts";
 export { inspectProjectWorktrees, linkedCandidateProof, MAX_WORKTREES, parseWorktreePorcelainZ, refreshLinkedCandidates, verifyLinkedCandidate, type LinkedCandidate, type VerifiedWorktree } from "./worktrees.ts";
-export { runGitText } from "../programs/index.ts";
+export { runGitText, runGitWorktreeRemoval } from "../programs/index.ts";
 export {
   allowanceCost, antigravityGroupFor, antigravityRoutingEvidence, codexRoutingEvidence, openLearningStore,
   parseRoutingPreferences,

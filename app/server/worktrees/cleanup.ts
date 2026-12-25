@@ -7,14 +7,18 @@ import { openOwnershipLedger } from "../routing/index.ts";
 import { candidateId, check, directory, identify, observations, reliable, store, type Apply, type Evidence, type Journal } from "./journal.ts";
 import { inspect } from "./manifest.ts";
 import { local, metadata, same, Scan } from "./paths.ts";
-import { clean, git, isolated, live, merged, registry } from "./verify.ts";
+import { leftovers, readTracked, saveTracked } from "./tracked.ts";
+import { clean, isolated, live, merged, registry, remains, removeCheckout } from "./verify.ts";
 
 type Store = NonNullable<ReturnType<typeof store>>;
+
+/** How long a look at a few records may take. A person waits for it, also on a busy computer. */
+const LOOK_LIMIT = 30_000;
 
 function verifyOwner(common: string, input: Evidence, data?: Journal) {
   const ownership = join(common, "upshot", "ownership");
   const task = join(ownership, createHash("sha256").update(input.task).digest("hex"));
-  const scan = new Scan(100_000, 3000);
+  const scan = new Scan(100_000, LOOK_LIMIT);
   if (metadata(ownership)) directory(ownership, scan);
   if (metadata(task)) directory(task, scan);
   check(input.route !== null || !metadata(task), "Reconcile the recorded assignment first.");
@@ -145,13 +149,18 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
   const registered = state.rows.some(row => same(row.path, path));
   const retry = data.phase === "removing" || data.phase === "outputs";
   const empty = data.phase === "empty" || data.phase === "finishing";
+  const file = journal.manifest(data.run);
+  const receipt = journal.receipt(data, "checked");
+  const tracked = journal.receipt(data, "tracked");
+  // Only a Git removal that began explains a checkout or registration that is not whole.
+  let begun = full && (data.phase === "removing" || data.phase === "finishing") ? readTracked(tracked) : null;
   function recheck() {
     const now = registry(repo, home);
     check(directory(journal.common, now.scan) === data.common && directory(dirname(tree), now.scan) === data.parent,
       "Parent or repository changed.");
     isolated(path, now, home);
     if (registered) {
-      check(tree === path && live(now, tree, data.branch, data.head) === data.admin, "Registration changed.");
+      check(tree === path && (begun ? remains : live)(now, tree, data.branch, data.head) === data.admin, "Registration changed.");
     } else {
       check(full && !now.rows.some(row => same(row.path, tree) || same(row.path, path) || row.branchRef === data.branch)
         && (tree === path || !metadata(tree)), "Registration or original path reused.");
@@ -165,10 +174,8 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     check(moved(data) !== tree, "The checkout is back at its original path. Give only " + tree + " in checked, and use ID " + data.id + ".");
   }
   recheck();
-  const file = journal.manifest(data.run);
-  const receipt = journal.receipt(data);
   const retire = () => {
-    for (const name of [file, receipt.path]) if (metadata(name)) unlinkSync(name);
+    for (const name of [file, receipt.path, tracked.path]) if (metadata(name)) unlinkSync(name);
   };
   const finish = (removed: boolean) => {
     check(!metadata(path) && !metadata(tree) && !registry(repo, home).rows.some(row => same(row.path, path) || same(row.path, tree)),
@@ -181,31 +188,42 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     retire();
   };
   if (!metadata(path)) {
-    check(!registered && full && (data.phase === "removing" || data.phase === "finishing" || data.phase === "done") && path === data.location,
+    check((!registered || begun) && full && (data.phase === "removing" || data.phase === "finishing" || data.phase === "done") && path === data.location,
       "Missing checkout without matching removal intent.");
     const aside = moved(data);
     if (aside) {
+      check(!registered, "The checkout moved to " + aside + ", but Git still has it at " + tree + ". Rename it back and repeat.");
       throw new Error("The checkout moved to " + aside + ". Give the original path and that one in checked, and use ID " + candidateId(state.primary, aside) + ".");
     }
-    finish(false);
+    if (registered) {
+      fresh(current);
+      removeCheckout(repo, tree);
+    }
+    finish(registered);
     return { phase: data.phase };
   }
   check(data.phase !== "done", "Completed checkout path reused.");
-  clean(data, path, registered, empty);
-  const pass = empty ? null : inspect(data, path, file, false, retry, receipt);
+  // When Git removed nothing, verify the whole checkout as before its first try.
+  const isWhole = begun ? leftovers(data, path, begun) === begun.size : false;
+  if (isWhole && registered) begun = null;
+  const left = begun;
+  if (!left) clean(data, path, registered, empty);
+  const pass = empty || left ? null : inspect(data, path, file, false, retry, receipt);
   let unfinished = pass?.entries ? pass : null;
   try {
     fresh(current);
     recheck();
-    clean(data, path, registered, empty);
+    if (left) leftovers(data, path, left);
+    else clean(data, path, registered, empty);
     fresh(current);
     data.location = path;
     data.phase = full ? (empty ? "finishing" : "removing") : (empty ? "empty" : "outputs");
     journal.save(data);
     pass?.remove(() => { fresh(current); });
+    if (left) leftovers(data, path, left, () => { fresh(current); });
     unfinished = null;
     recheck();
-    clean(data, path, registered, true);
+    const entries = left ? null : clean(data, path, registered, true);
     fresh(current);
     if (!full) {
       data.phase = "empty";
@@ -213,10 +231,14 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
       journal.save(data);
       retire();
     } else {
-      if (registered) git(repo, "worktree", "remove", "--", tree);
-      else {
-        check(directory(path, new Scan(100, 3000)) === data.checkout, "Remnant changed.");
+      if (registered && entries) {
+        saveTracked(tracked, entries);
+        fresh(current);
+        removeCheckout(repo, tree);
+      } else {
+        check(directory(path, new Scan(100, LOOK_LIMIT)) === data.checkout, "Remnant changed.");
         rmdirSync(path);
+        if (registered) removeCheckout(repo, tree);
       }
       finish(true);
     }

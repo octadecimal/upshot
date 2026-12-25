@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import childProcess, { type ExecFileSyncOptions, spawn, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import fs, {
-  copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
+  chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
   utimesSync, writeFileSync,
 } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -646,7 +646,7 @@ for (const action of ["apply", "outputs"]) test("records that " + action + " cou
   }
   assert.ok(!existsSync(join(tree, "target")));
   const records = () => readdirSync(join(repo, ".git/upshot/cleanup")).filter(name => name.startsWith(evidence.run)).sort();
-  assert.deepEqual(records(), [evidence.run + ".json", evidence.run + ".manifest"]);
+  assert.deepEqual(records(), ["json", "manifest", ...(action === "apply" ? ["tracked"] : [])].map(kind => evidence.run + "." + kind));
   await call(action, input);
   assert.deepEqual(records(), [evidence.run + ".json"]);
 });
@@ -1291,6 +1291,183 @@ for (const point of ["before", "after"]) test("resume " + point + " ordinary Git
   assert.equal(existsSync(tree), point === "before");
   await call("apply", evidence);
   assert.ok(!existsSync(tree));
+});
+
+type Launch = (program: string, args: string[], options: ExecFileSyncOptions) => string | Buffer;
+/** Run something in place of `git worktree remove`, and every other program as it is. */
+async function removing(t: TestContext, replacement: (start: Launch, ...call: Parameters<Launch>) => ReturnType<Launch>, run: () => Promise<unknown>) {
+  const start: Launch = childProcess.execFileSync;
+  const stub = t.mock.method(childProcess, "execFileSync", (...call: Parameters<Launch>) =>
+    call[1].includes("remove") ? replacement(start, ...call) : start(...call));
+  syncBuiltinESMExports();
+  try {
+    await run();
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+test("Git may take longer to remove a checkout than a dashboard read may take", async t => {
+  const { tree, repo, ready, call } = fixture();
+  const evidence = await ready();
+  const late = "setTimeout(() => { process.exitCode = require('node:child_process').spawnSync(process.argv[1], process.argv.slice(2)).status; }, 3500)";
+  await removing(t, (start, program, args, options) => start(process.execPath, ["-e", late, program, ...args], options), () => call("apply", evidence));
+  assert.ok(!existsSync(tree));
+  assert.ok(!git(repo, "worktree", "list").includes("[task]"));
+});
+
+/** The entries that Git removed before something killed it. It removes the registration last. */
+const interruptions: Record<string, string[]> = {
+  "after the Git file": [".git"],
+  "after a tracked file": ["change"],
+  "inside a folder": ["docs/plans/sync.md"],
+  "with one file left": [".git", ".gitignore", "docs"],
+  "after the last file": [".git", ".gitignore", "change", "docs"],
+  "before the registration was removed": [""],
+};
+async function interrupted(t: TestContext, gone: string[]) {
+  const setup = fixture();
+  const { tree, repo, ready, call } = setup;
+  const evidence = await ready();
+  let message = "";
+  await removing(t, () => {
+    for (const name of gone) rmSync(join(tree, name), { recursive: true });
+    throw Object.assign(new Error("Killed"), { signal: "SIGKILL", stderr: "" });
+  }, async () => { message = (await call("apply", evidence, 1)).stderr; });
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  const report: unknown = JSON.parse(message.slice(message.indexOf(" Inspect ") + 9));
+  const { details: [checkout], git: rows } = z.object({
+    details: z.array(z.object({ path: z.string(), absent: z.boolean().optional(), entries: z.array(z.string()).optional() })).length(1),
+    git: z.array(z.object({ branchRef: z.string() })).length(1),
+  }).parse(report);
+  assert.ok(checkout && rows[0]?.branchRef === "refs/heads/task");
+  return { ...setup, evidence, message, checkout };
+}
+
+for (const [point, gone] of Object.entries(interruptions)) test("a Git removal stopped " + point + " is reported, and a repeat finishes it", async t => {
+  const { home, tree, repo, head, call, evidence, message, checkout } = await interrupted(t, gone);
+  assert.match(message, /Git did not finish removing the checkout\./);
+  assert.deepEqual(checkout.entries?.sort(), existsSync(tree) ? readdirSync(tree).sort() : undefined);
+  assert.equal(checkout.absent, existsSync(tree) ? undefined : true);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+  assert.ok(!git(repo, "worktree", "list").includes("[task]"));
+  assert.equal(git(repo, "rev-parse", "task").trim(), head);
+  assert.deepEqual(readdirSync(join(repo, ".git/upshot/cleanup")).filter(name => name.startsWith(evidence.run)), [evidence.run + ".json"]);
+  assert.deepEqual(readdirSync(dirname(tree)), []);
+  assert.ok(existsSync(join(home, "atlas/docs/plans.md")));
+  await call("apply", evidence);
+});
+
+test("after a stopped Git removal anything that Git did not have to remove stops the repeat", async t => {
+  const { home, tree, repo, call, evidence } = await interrupted(t, [".git", "docs/plans.md"]);
+  const file = join(tree, "change");
+  const { atime, mtime } = lstatSync(file);
+  const kept = async (reason: RegExp, extra = {}) => {
+    const before = readdirSync(tree, { recursive: true });
+    const result = await call("apply", { ...evidence, ...extra }, 1);
+    assert.match(result.stderr, reason);
+    assert.deepEqual(readdirSync(tree, { recursive: true }), before);
+  };
+  write(tree, { "mine": "keep" });
+  await kept(/Unexpected or changed entry: .+mine/);
+  unlinkSync(join(tree, "mine"));
+  write(tree, { "target/out": "hello" });
+  await kept(/Unexpected or changed entry: .+target/);
+  rmSync(join(tree, "target"), { recursive: true });
+  // A restored file can be somebody's new work, whatever it holds.
+  write(tree, { "docs/plans.md": "mine" });
+  await kept(/Unexpected or changed entry: .+plans\.md/);
+  unlinkSync(join(tree, "docs/plans.md"));
+  git(repo, "worktree", "lock", tree);
+  await kept(/unlocked/);
+  git(repo, "worktree", "unlock", tree);
+  write(repo, { ".git/worktrees/task/MERGE_HEAD": evidence.merge });
+  await kept(/Unresolved Git state/);
+  unlinkSync(join(repo, ".git/worktrees/task/MERGE_HEAD"));
+  await kept(/Refresh/, { observedAt: 1 });
+  const index = join(repo, ".git/worktrees/task/index");
+  copyFileSync(index, join(home, "index"));
+  write(home, { "new": "only staged" });
+  const blob = git(repo, "hash-object", "-w", join(home, "new")).trim();
+  git(join(repo, ".git/worktrees/task"), "update-index", "--cacheinfo", "100644," + blob + ",change");
+  await kept(/Staged changes/);
+  copyFileSync(join(home, "index"), index);
+  const record = join(repo, ".git/upshot/cleanup", evidence.run + ".tracked");
+  const saved = readFileSync(record, "utf8");
+  writeFileSync(record, saved.replace("change", "chance"));
+  await kept(/Expected a unique/);
+  writeFileSync(record, saved);
+  copyFileSync(file, join(home, "copy"));
+  writeFileSync(file, "NEW");
+  utimesSync(file, atime, mtime);
+  await kept(/Unexpected or changed entry: .+change/);
+  unlinkSync(file);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("a checkout renamed after a stopped Git removal keeps its files and registration until it is back", async t => {
+  const { tree, repo, call, evidence } = await interrupted(t, [".git"]);
+  const moved = tree + ".removing-1";
+  renameSync(tree, moved);
+  const result = await call("apply", evidence, 1);
+  assert.match(result.stderr, /The checkout moved to .+\.removing-1, but Git still has it at .+ Rename it back and repeat\./);
+  assert.ok(existsSync(join(moved, "change")) && git(repo, "worktree", "list").includes("[task]"));
+  renameSync(moved, tree);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("a stopped Git removal after an output-only cleanup is finished, too", async t => {
+  const { tree, ready, call } = fixture();
+  const { treeReleased, ...evidence } = await ready();
+  await call("outputs", { ...evidence, shellOnly: true, directSinceCreation: true });
+  await removing(t, () => {
+    unlinkSync(join(tree, ".git"));
+    throw new Error("Killed");
+  }, () => call("apply", { ...evidence, treeReleased }, 1));
+  await call("apply", { ...evidence, treeReleased });
+  assert.ok(!existsSync(tree));
+});
+
+test("a stopped Git removal that lost no file is verified in full again", async t => {
+  const { tree, call, evidence } = await interrupted(t, []);
+  let removals = 0;
+  await removing(t, (start, ...launch) => { removals++; return start(...launch); }, () => call("apply", evidence));
+  assert.equal(removals, 1);
+  assert.ok(!existsSync(tree));
+});
+
+test("a file that Git cannot remove is named, and a repeat finishes once it can be", async () => {
+  const { tree, repo, ready, call, head } = fixture();
+  const evidence = await ready();
+  const folder = join(tree, "docs");
+  // Windows keeps a file that a program holds open. Elsewhere, only the folder's own rights keep one.
+  const held = process.platform === "win32"
+    ? spawn("powershell.exe", ["-NoProfile", "-Command", "$f = [IO.File]::Open($env:HELD, 'Open', 'Read', 'Read'); 'ready'; [Console]::In.ReadLine()"],
+      { env: { ...process.env, HELD: join(folder, "plans.md") }, windowsHide: true })
+    : null;
+  if (held) await once(held.stdout, "data");
+  else chmodSync(folder, 0o555);
+  try {
+    const result = await call("apply", evidence, 1);
+    assert.match(result.stderr, /Git did not finish removing the checkout\. .*failed to delete/s);
+    assert.ok(existsSync(join(folder, "plans.md")));
+    assert.ok(!git(repo, "worktree", "list").includes("[task]"));
+    await call("apply", evidence, 1);
+    assert.ok(existsSync(join(folder, "plans.md")));
+  } finally {
+    if (held) {
+      const ended = once(held, "exit");
+      held.stdin.end("\n");
+      await ended;
+    } else chmodSync(folder, 0o755);
+  }
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+  assert.equal(git(repo, "rev-parse", "task").trim(), head);
 });
 
 test("Windows executable handle blocks unlink and preserves retry evidence", { skip: process.platform !== "win32" }, async () => {
