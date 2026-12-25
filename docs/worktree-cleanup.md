@@ -95,13 +95,11 @@ or missing session proves nothing.
 
 On nonzero exit inspect the reported paths and Git state. Recheck the
 journal owner after an interruption. Repeat with fresh observations.
-If Git removal times out or leaves a partially deleted checkout, inspect
-the checkout and registration manually before retrying. Missing tracked
-files or a damaged registration may prevent automated recovery.
-A removal intent permits an unchanged subset of sealed files. Missing
-tracked files, a damaged registration, changed contents, hidden index
-entries, unsupported Git filters or uncertain identity require owner
-review. Use local filesystems with stable identities, atomic rename and
+A removal intent permits an unchanged subset of sealed files, and
+[a stopped Git removal](#when-git-does-not-finish) an unchanged subset of the
+tracked ones. Tracked files missing at any other time, a damaged registration,
+changed contents, hidden index entries, unsupported Git filters or uncertain
+identity require owner review. Use local filesystems with stable identities, atomic rename and
 SQLite locks. Keep the Git common directory private. The local signing
 key detects record corruption but cannot defend against someone controlling
 that directory or a writer racing the filesystem checks.
@@ -131,6 +129,33 @@ remnant, a mount beside a recorded checkout, a damaged record, or a recorded
 checkout that still has its Git file but no registration. One time, entry and result limit covers all
 searches. When `issues` says that a limit ended the search, sweep again with
 fewer `--parent` folders.
+
+### When Git does not finish
+
+Once the outputs are gone, ordinary `git worktree remove` deletes the checkout.
+It has no deadline, so a large checkout or a slow disk takes the time it needs.
+Let it finish. Each Git read of these commands may take up to a minute, and the
+dashboard's reads keep their limit of three seconds.
+
+Just before, the command records every tracked entry that it verified. When
+something stops Git, repeat the same command with fresh observations. The repeat
+removes what is left only if each entry is unchanged since that record and
+nothing was added, and then has Git remove the registration. Otherwise it
+refuses and names the entry.
+
+- **Git fails.** Often another program holds a file open, or a shell stands in
+  the folder. The command gives Git's message and the paths, entries and
+  registration that are left. Git can have removed the registration already.
+  Close the program, then repeat. Until then a repeat stops at the same file.
+- **Git is killed.** The report is the same.
+- **The command ends first,** by Ctrl+C, a closed window or a killed process. It
+  reports nothing. Git can end with it or go on alone. Check that no Git process
+  works on the checkout, then repeat. If Git finished, the repeat says `done`.
+- **Git is killed while it removes the registration,** its last and very short
+  step. A half-removed folder in `.git/worktrees` makes every command here
+  refuse. Inspect it yourself.
+- **An installed version before this record** stopped Git after three seconds.
+  What that left needs manual inspection.
 
 ### What a refusal means
 
@@ -167,9 +192,13 @@ get past one.
 - **"Unexpected or changed output" after an interruption.** A repeat, also of
   `--outputs-only`, accepts only sealed files that are unchanged or gone. Find
   out who wrote anything else before you move it.
+- **"Unexpected or changed entry" after Git was stopped.** Something wrote
+  in the rest of the checkout. A tracked file that came back counts as well. Find
+  out whose work it is before you move it.
 - **"The checkout moved to …"** Something renamed the checkout after a
   removal stopped. Repeat with the original path and the named path in
-  `checked`, and with the given ID. Do the same when a renamed remnant was
+  `checked`, and with the given ID. If Git still has the checkout at its
+  original path, rename it back instead. Do the same when a renamed remnant was
   renamed again: replace the second path, because `checked` holds at most two.
 - **"The checkout is back at its original path."** Repeat with only that path
   in `checked`, and with the given ID.

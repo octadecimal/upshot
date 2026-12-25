@@ -1347,7 +1347,7 @@ async function interrupted(t: TestContext, gone: string[]) {
 
 for (const [point, gone] of Object.entries(interruptions)) test("a Git removal stopped " + point + " is reported, and a repeat finishes it", async t => {
   const { home, tree, repo, head, call, evidence, message, checkout } = await interrupted(t, gone);
-  assert.match(message, /Git did not finish removing the checkout\./);
+  assert.match(message, /Git did not finish removing the checkout \(SIGKILL\)\./);
   assert.deepEqual(checkout.entries?.sort(), existsSync(tree) ? readdirSync(tree).sort() : undefined);
   assert.equal(checkout.absent, existsSync(tree) ? undefined : true);
   await call("apply", evidence);
@@ -1453,7 +1453,7 @@ test("a file that Git cannot remove is named, and a repeat finishes once it can 
   else chmodSync(folder, 0o555);
   try {
     const result = await call("apply", evidence, 1);
-    assert.match(result.stderr, /Git did not finish removing the checkout\. .*failed to delete/s);
+    assert.match(result.stderr, /Git did not finish removing the checkout \(.*failed to delete/s);
     assert.ok(existsSync(join(folder, "plans.md")));
     assert.ok(!git(repo, "worktree", "list").includes("[task]"));
     await call("apply", evidence, 1);

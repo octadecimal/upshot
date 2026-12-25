@@ -25,8 +25,8 @@ export function removeCheckout(repo: string, tree: string) {
   } catch (error) {
     const said = z.object({ stderr: z.string().trim().min(1) }).safeParse(error).data?.stderr;
     const cause = z.object({ signal: z.string() }).safeParse(error).data?.signal ?? z.object({ code: z.string() }).safeParse(error).data?.code;
-    throw new Error("Git did not finish removing the checkout. " + (said ?? cause ?? "It gave no reason.") +
-      " When the cause is gone and no Git process works on it, repeat with fresh observations to finish.", { cause: error });
+    throw new Error("Git did not finish removing the checkout (" + (said ?? cause ?? "it gave no reason") +
+      "). When the cause is gone and no Git process works on it, repeat with fresh observations to finish.", { cause: error });
   }
 }
 

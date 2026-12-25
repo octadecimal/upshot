@@ -114,7 +114,10 @@ selected provider. See
   link targets and hashes. When observations expire during an apply, a signed
   `<run>.checked` file there keeps the identity, size, times and content hash
   of files already read. It holds no path or file content, and completing
-  the output cleanup or removal deletes it.
+  the output cleanup or removal deletes it. Before Git removes a checkout, a
+  signed `<run>.tracked` file there takes the relative path, identity, size and
+  times of each tracked file and folder, so that a repeat can finish a stopped
+  removal. It holds no file content, and completing the removal deletes it.
   Interrupted work can leave temporary files.
   Recording creates new output directories. Explicit apply can unlink sealed
   outputs and remove one verified checkout or remnant. Completion retains
