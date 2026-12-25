@@ -157,3 +157,13 @@ get past one.
   one. A sweep still works there. Move new work to a file system that has
   both. An existing checkout follows the rules above for an installed command
   that lacks apply.
+- **"Tracked symbolic link."** Apply refuses a checkout whose branch tracks a
+  symbolic link, and leaves the link and its target. A run cannot clean up
+  such a checkout. Inspect it, then follow the same rules for an installed
+  command that lacks apply.
+- **"Unexpected or changed output" after an interruption.** A repeat, also of
+  `--outputs-only`, accepts only sealed files that are unchanged or gone. Find
+  out who wrote anything else before you move it.
+- **"Outgoing attempt changed."** `previous.process` must name the recorded
+  PID and start time. The same PID with another start time is another process
+  and proves nothing about the owner.

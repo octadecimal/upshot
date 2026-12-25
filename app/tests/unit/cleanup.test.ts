@@ -46,8 +46,8 @@ function fixture() {
     assert.equal(result.code, expected, result.stderr || result.stdout);
     return result;
   };
-  async function begin() {
-    const result = await call("begin", { disposable: ["target", "node_modules"] });
+  async function begin(at = head) {
+    const result = await call("begin", { head: at, disposable: ["target", "node_modules"] });
     return z.object({ run: z.uuid() }).parse(JSON.parse(result.stdout));
   }
   function merge() {
@@ -575,6 +575,86 @@ test("death during capture never publishes a seal", async () => {
   crash(request("seal", { ...run, writersExited: true }), 'const write = fs.writeFileSync; fs.writeFileSync = (fd,...args) => { if(typeof fd === "number") process.exit(73); return write(fd,...args); };');
   await call("release", { ...run, writersExited: true, pushedHead: head, pr: "fixture/1" }, 1);
   assert.ok(existsSync(join(tree, "target/output")));
+});
+
+for (const next of ["outputs", "apply"]) test("output-only cleanup stopped after its first unlink finishes with " + next, async () => {
+  const setup = fixture();
+  const { tree, repo, request, call } = setup;
+  const { treeReleased, ...evidence } = await sealed(setup);
+  assert.ok(treeReleased);
+  const outputs = { ...evidence, shellOnly: true, directSinceCreation: true };
+  crash(request("outputs", outputs), 'const unlink = fs.unlinkSync; fs.unlinkSync = path => { unlink(path); if(path.endsWith("one")) process.exit(73); };');
+  const [one, two] = [join(tree, "target", "one"), join(tree, "target", "two")];
+  assert.ok(!existsSync(one) && existsSync(two) && existsSync(join(tree, "change")));
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  writeFileSync(two, "edited");
+  await call("outputs", outputs, 1);
+  await call("apply", { ...evidence, treeReleased }, 1);
+  assert.equal(readFileSync(two, "utf8"), "edited");
+  unlinkSync(two);
+  if (next === "outputs") {
+    await call("outputs", outputs);
+    assert.ok(!existsSync(join(tree, "target")) && existsSync(join(tree, "change")));
+    await call("outputs", outputs);
+  }
+  await call("apply", { ...evidence, treeReleased });
+  assert.ok(!existsSync(tree));
+});
+
+test("a terminated process is matched by ID and start time, so a reused ID proves nothing", async () => {
+  const { tree, head, call, merge, request, identity } = fixture();
+  const process = { pid: 4242, started: "2026-12-24T10:00:00.000Z" };
+  const reused = { ...process, started: "2026-12-24T11:00:00.000Z" };
+  const started = await call("begin", { process, disposable: ["target"] });
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
+  write(tree, { "target/one": "first", "target/two": "second" });
+  await call("seal", { run, process: reused, writersExited: true }, 1);
+  await call("seal", { run, process, writersExited: true });
+  await call("release", { run, process, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const evidence = { run, ...merge() };
+  const previous = { ...identity, process, source: "process list", childrenExited: true, state: "process-terminated" };
+  const second = { owner: "second", attempt: "two", process: reused };
+  const others = [reused, { ...process, pid: 4243 }, undefined];
+  for (const wrong of others.map(other => ({ ...previous, process: other }))) {
+    await call("apply", { ...evidence, ...second, previous: wrong }, 1);
+  }
+  assert.ok(existsSync(join(tree, "target/one")));
+  crash(request("apply", { ...evidence, ...second, previous }), 'const unlink = fs.unlinkSync; fs.unlinkSync = path => { unlink(path); if(path.endsWith("one")) process.exit(73); };');
+  assert.ok(!existsSync(join(tree, "target/one")) && existsSync(join(tree, "target/two")));
+  const third = { owner: "third", attempt: "three" };
+  const outgoing = { ...previous, owner: "second", attempt: "two" };
+  await call("apply", { ...evidence, ...third, previous: outgoing }, 1);
+  assert.equal(readFileSync(join(tree, "target/two"), "utf8"), "second");
+  await call("apply", { ...evidence, ...third, previous: { ...outgoing, process: reused } });
+  assert.ok(!existsSync(tree));
+});
+
+test("a tracked symbolic link is named in the refusal, and it and its target survive", async () => {
+  const { home, tree, repo, begin, call, merge } = fixture();
+  write(home, { "outside": "keep" });
+  const link = join(tree, "link");
+  if (process.platform === "win32") {
+    // Without link support Git checks a tracked link out as a file that holds the target.
+    git(tree, "config", "core.symlinks", "false");
+    writeFileSync(link, "../../../outside");
+    const blob = git(tree, "hash-object", "-w", "link").trim();
+    git(tree, "update-index", "--add", "--cacheinfo", "120000," + blob + ",link");
+  } else {
+    symlinkSync("../../../outside", link);
+    git(tree, "add", "link");
+  }
+  git(tree, "commit", "-qm", "docs: link");
+  const head = git(tree, "rev-parse", "HEAD").trim();
+  assert.match(git(tree, "ls-files", "--stage", "link"), /^120000/);
+  assert.equal(git(tree, "status", "--porcelain"), "");
+  const run = { ...await begin(head), head };
+  await call("seal", { ...run, writersExited: true });
+  await call("release", { ...run, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const result = await call("apply", { ...run, ...merge(), mergedHead: head, pushedHead: head }, 1);
+  assert.match(result.stderr, /Tracked symbolic link: link\. This checkout needs manual inspection/);
+  assert.equal(readFileSync(link, "utf8"), process.platform === "win32" ? "../../../outside" : "keep");
+  assert.equal(readFileSync(join(home, "outside"), "utf8"), "keep");
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
 });
 
 test("crashed claimant releases the OS lock but only one proven successor can finish", async () => {
