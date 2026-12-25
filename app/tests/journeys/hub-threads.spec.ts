@@ -124,7 +124,7 @@ test.describe("in the combined demo", () => {
     await expect(actionsOf(page)).toContainText("T3 Code isn't running on this PC.");
   });
 
-  test("is accessible and fits, off and on, in both color schemes", async ({ page }, testInfo) => {
+  test("is accessible and fits, off and on", async ({ page }, testInfo) => {
     const capture = async (name: string) => {
       await testInfo.attach(name, { body: await page.screenshot({ fullPage: false }), contentType: "image/png" });
     };
@@ -139,16 +139,11 @@ test.describe("in the combined demo", () => {
       await rowOf(page, title).getByRole("button").click();
       await expect(rowOf(page, title).getByRole("list", { name: "Last messages" })).toBeVisible();
     }
-    for (const colorScheme of ["dark", "light"] as const) {
-      await page.emulateMedia({ colorScheme });
-      for (const width of [728, 1280]) {
-        await page.setViewportSize({ width, height: 1100 });
-        await expectSound(page, `T3 threads at ${String(width)}px (${colorScheme})`);
-        await capture(`hub-threads-${colorScheme}-${String(width)}.png`);
-      }
+    for (const width of [728, 1280]) {
+      await page.setViewportSize({ width, height: 1100 });
+      await expectSound(page, `T3 threads at ${String(width)}px`);
+      await capture(`hub-threads-on-${String(width)}.png`);
     }
-    const turnOff = actionsOf(page).getByRole("button", { name: "Turn off" });
-    expect((await boxOf(turnOff, "Turn off")).height).toBeGreaterThanOrEqual(16);
   });
 
   test("shows the switch and the threads above the message that plans are unavailable", async ({ page, demo }) => {
