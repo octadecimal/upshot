@@ -7,7 +7,7 @@ import { hubEntryWords, hubTimeline } from "../../client/hub/activity-model.ts";
 import { StartBox } from "../../client/hub/start-box.ts";
 import { ASKING, blockedWords, enterMeans, guessKind, LOST, NOT_SENT, OFF, ownStarts, startNote } from "../../client/hub/start-words.ts";
 import type { HubSection } from "../../shared/hub.ts";
-import { type HubStart, LONGEST_TEXT, type StartRequest, startRequestSchema, titleOf } from "../../shared/hub-threads.ts";
+import { type HubStart, type HubStarts, LONGEST_TEXT, type StartRequest, startRequestSchema, titleOf } from "../../shared/hub-threads.ts";
 
 const project = "a".repeat(64);
 const run = "run-1";
@@ -218,6 +218,78 @@ test("a failed start is tried again with its whole text, while the box keeps wha
   assert.equal(sent.length, 2, "its text went with the new press");
   box.drop(sent[1].press);
   assert.deepEqual(box.now.kept, {});
+});
+
+test("the page keeps no text of a start that had its thread when the page heard of it", async () => {
+  const start = startOf({ state: "started" });
+  const { box, page, accepted } = opened(lost, () => ({ state: "known", start }));
+  box.write("An idea");
+  await box.press(page);
+  assert.deepEqual([box.now.text, box.now.kept, accepted.length], ["", {}, 1]);
+
+  let isLost = true;
+  const late = opened(() => isLost ? lost() : { state: "accepted", isNew: false, start }, () => ({ state: "never" }));
+  late.box.write("An idea");
+  await late.box.press(late.page);
+  isLost = false;
+  late.box.write("An idea, and more");
+  await late.box.press(late.page);
+  assert.deepEqual([late.box.now.text, late.box.now.kept], ["An idea, and more", {}]);
+});
+
+test("what is dropped is gone from everything that the box holds, also while it is sent", async () => {
+  const words = { text: "A bug", kind: "fix" } as const;
+  const gone = Promise.withResolvers<undefined>();
+  const answers = [accept, lost, async () => { await gone.promise; return lost(); }, accept];
+  const { box, page, sent } = opened((request) => answers.shift()?.(request), () => ({ state: "never" }));
+  box.write(words.text);
+  await box.press(page);
+  const failed = sent[0]?.press ?? "";
+  await box.again(failed, page);
+  box.drop(failed);
+  // Only a new ID shows that nothing of the unsent press was left.
+  box.state.kept.set({ [failed]: words });
+  const again = box.again(failed, page);
+  box.drop(failed);
+  gone.resolve(undefined);
+  await again;
+  box.state.kept.set({ [failed]: words });
+  await box.again(failed, page);
+  assert.equal(new Set(sent.map(({ press }) => press)).size, 4);
+});
+
+test("a text goes with its row, and never because of a list from before its start", async () => {
+  const { box, page, sent } = opened(accept);
+  for (const text of ["First", "Second", "Third"]) {
+    box.write(text);
+    await box.press(page);
+  }
+  const [first = "", second = "", third = ""] = sent.map(({ press }) => press);
+  const lists: (HubStarts | null)[] = [];
+  const settle = (starts: HubStart[], ...answers: (HubStarts | null)[]) => {
+    lists.push(...answers);
+    return box.settle(starts, async () => {
+      await Promise.resolve();
+      return lists.shift() ?? null;
+    });
+  };
+  const all = [first, second, third].map((press) => startOf({ press }));
+  await settle(all, { state: "read", starts: [] });
+  assert.equal(lists.splice(0).length, 1, "a full list asks nothing");
+  await settle([], { state: "read", starts: all });
+  await settle([], null);
+  await settle([], { state: "off" });
+  assert.deepEqual(Object.keys(box.now.kept).sort(), [first, second, third].sort());
+  await settle([startOf({ press: first, state: "started" }), startOf({ press: second })], { state: "read", starts: [startOf({ press: second })] });
+  assert.deepEqual(Object.keys(box.now.kept), [second]);
+
+  // What is kept while the list is on its way is not in it, and stays.
+  await box.settle([], async () => {
+    box.write("Fourth");
+    await box.press(page);
+    return { state: "read", starts: [] };
+  });
+  assert.deepEqual(Object.keys(box.now.kept), [sent[3]?.press]);
 });
 
 test("only a bare Enter sends, and not one that is held or ends a composition", () => {

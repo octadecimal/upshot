@@ -309,9 +309,9 @@ selected provider. See
   For each start, `~/.upshot-dashboard/app/dashboard.sqlite` keeps that title,
   the kind, the project, the time, the result, the press's random ID, the branch,
   and T3's thread and environment identifiers. It keeps no other text. The open
-  page holds your whole text in memory until the thread has started, you remove
-  the row, reload, or sign out in any tab of this browser. **Remove** deletes the record and leaves the thread
-  alone. Upshot keeps up to 500 records for a project and deletes the oldest
+  page holds your whole text in memory until its Hub sees that the thread has
+  started or that the record is gone, or until you reload, or sign out in any tab
+  of this browser. **Remove** deletes the record and leaves the thread alone. Upshot keeps up to 500 records for a project and deletes the oldest
   beyond that, and all of them once the project is removed from Upshot. The log
   says only that a start ended and how.
   Only this PC's own page can use the switch, the list, the messages and the box. Paired

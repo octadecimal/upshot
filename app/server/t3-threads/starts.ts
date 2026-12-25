@@ -114,7 +114,7 @@ export class Starts {
     this.#tidy();
     const record = this.#records.find(press);
     if (record?.project === project) return { state: "known", start: shownStart(record) };
-    return { state: this.#isThisRun(run) && !this.#arrived.has(press) ? "never" : "forgotten" };
+    return { state: record === null && this.#isThisRun(run) && !this.#arrived.has(press) ? "never" : "forgotten" };
   }
 
   remove({ project, press }: z.infer<typeof startRemovalSchema>): HubStarts {

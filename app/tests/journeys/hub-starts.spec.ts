@@ -267,6 +267,34 @@ test("without a default branch the box still starts ideas, and says why a fix ca
   expect(presses).toHaveLength(1);
 });
 
+test("a start that another tab removed leaves no text in this one", async ({ page, demo }) => {
+  await turnOn(page);
+  await behave(page, "is closed");
+  await fieldOf(page).fill("Private failure\nwith details");
+  await fieldOf(page).press("Enter");
+  const failed = startOf(page, "Private failure");
+  await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
+  const read = page.waitForResponse(`${STARTS}?project=*`);
+  await page.evaluate("dispatchEvent(new Event('focus'))");
+  const withIt = await (await read).text();
+  const tab = await page.context().newPage();
+  await tab.goto(demo.link());
+  await opened(tab);
+  await tab.goto(`/hub?project=${harbor}`);
+  await startOf(tab, "Private failure").getByRole("button", { name: "Remove" }).click();
+  await expect(startOf(tab, "Private failure")).toHaveCount(0);
+  // The page misses the row in one list, and makes sure with another before it lets go of the text.
+  let reads = 0;
+  const sure = page.waitForResponse((response) => response.url().includes("/api/hub-threads/starts?project=") && ++reads === 2);
+  await page.evaluate("dispatchEvent(new Event('focus'))");
+  await (await sure).finished();
+  await expect(failed).toHaveCount(0);
+  // Only the row can show what the page still has, so it comes back once more.
+  await page.route(`${STARTS}?project=*`, (route) => route.fulfill({ body: withIt, contentType: "application/json" }));
+  await page.evaluate("dispatchEvent(new Event('focus'))");
+  await expect(failed).toContainText("This page has only its title, not the whole text.");
+});
+
 test("signing out leaves no text for the next person", async ({ page, demo }) => {
   await turnOn(page);
   await fieldOf(page).fill("Private thought");

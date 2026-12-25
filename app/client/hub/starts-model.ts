@@ -63,8 +63,8 @@ export function useHubStarts(project: string, { list, reload: reloadThreads }: T
     wasStarting.current = isStarting;
   }, [isStarting, reloadThreads]);
   useEffect(() => {
-    for (const { press, state } of starts ?? []) if (state === "started") box.drop(press);
-  }, [starts, box]);
+    if (starts !== null) void box.settle(starts, reload);
+  }, [starts, box, reload]);
 
   const newest = useRef<readonly HubStart[]>([]);
   useEffect(() => { newest.current = starts ?? []; }, [starts]);

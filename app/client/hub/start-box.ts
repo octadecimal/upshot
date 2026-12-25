@@ -2,7 +2,7 @@ import { hookstate } from "@hookstate/core";
 import type { z } from "zod";
 
 import {
-  type HubStart, pressAnswerSchema, startAnswerSchema, type StartKind, type StartRequest, THREADS_PATH, titleOf,
+  type HubStart, type HubStarts, pressAnswerSchema, startAnswerSchema, type StartKind, type StartRequest, THREADS_PATH, titleOf,
 } from "../../shared/hub-threads.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
 import { earlierWords, guessKind, LOST, NOT_SENT, OFF } from "./start-words.ts";
@@ -91,7 +91,19 @@ export class StartBox {
 
   /** Lets go of a start's text, once it runs or its record is removed. */
   drop(press: string): void {
+    this.#unsent.delete(press);
     if (press in this.now.kept) this.#change({ kept: this.#keptWithout(press) });
+  }
+
+  /** Lets go of the text of each start that has its thread, or whose record is gone. `readAgain` asks the server for its list now. */
+  async settle(starts: readonly HubStart[], readAgain: () => Promise<HubStarts | null>): Promise<void> {
+    for (const { press, state } of starts) if (state === "started") this.drop(press);
+    const gone = Object.keys(this.now.kept).filter((kept) => !starts.some(({ press }) => press === kept));
+    if (gone.length === 0) return;
+    // This list can be from before a start. One that is asked for now is not.
+    const newest = await readAgain();
+    if (newest?.state !== "read") return;
+    for (const kept of gone) if (!newest.starts.some(({ press }) => press === kept)) this.drop(kept);
   }
 
   async #send(words: Words, from: string | null, { run, accepted }: Page): Promise<void> {
@@ -102,7 +114,8 @@ export class StartBox {
     this.#change({ phase: "sending", from, notice: null });
     const result = await this.#resultOf({ project: this.#project, press, run, ...words, ...(from === null ? {} : { replaces: from }) });
     if (result.state === "never") {
-      this.#unsent.set(from, { press, words });
+      // Its row can be removed meanwhile, and its text with it.
+      if (from === null || from in this.now.kept) this.#unsent.set(from, { press, words });
       this.#change({ phase: "ready", notice: NOT_SENT });
       return;
     }
@@ -112,13 +125,14 @@ export class StartBox {
       return;
     }
     const { start, isNew } = result;
+    const keep = (sent: Words) => start.state === "started" ? {} : { [press]: sent };
     if (!isNew && earlier !== undefined && (earlier.words.text !== words.text || earlier.words.kind !== words.kind)) {
       // The press that seemed lost had arrived after all, with what the person had typed then.
-      this.#change({ phase: "ready", notice: earlierWords(start.title), kept: { ...this.now.kept, [press]: earlier.words } });
+      this.#change({ phase: "ready", notice: earlierWords(start.title), kept: { ...this.now.kept, ...keep(earlier.words) } });
       accepted(start, null);
       return;
     }
-    const kept = { ...(from === null ? this.now.kept : this.#keptWithout(from)), [press]: words };
+    const kept = { ...(from === null ? this.now.kept : this.#keptWithout(from)), ...keep(words) };
     this.#change({ phase: "ready", kept, ...(from === null ? { text: "", chosen: null } : {}) });
     accepted(start, from);
   }

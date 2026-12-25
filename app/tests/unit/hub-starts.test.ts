@@ -437,6 +437,18 @@ test("a press of another project is refused, and nothing is said about it", asyn
   assert.deepEqual([statesOf(await list()), t3.starts.length], [["started"], 1]);
 });
 
+test("after a restart a press of another project is not one that never arrived", async () => {
+  const first = await opened();
+  const own = randomUUID();
+  await first.begin({ press: own, text: "Zanzibar" });
+  const other = openRegistry(first.home).register(repository(first.home, "borea"), "Borea").id;
+  await first.running.stop();
+  const next = await served(first.t3, first.home, other);
+  assert.deepEqual(await next.find(own), { state: "forgotten" });
+  assert.deepEqual(await next.find(randomUUID()), { state: "never" });
+  assert.equal((await next.post({ press: own })).statusCode, 409, "the ID stays refused");
+});
+
 test("a start is accepted also when its record cannot be read back", async (t) => {
   const { t3, press, settled } = await opened();
   const launching = holdStarts(t3);
