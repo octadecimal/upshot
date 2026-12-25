@@ -128,4 +128,3 @@ export function StartRow({ start, byArea, handle }: { start: HubStart; byArea: b
     </li>
   );
 }
-
