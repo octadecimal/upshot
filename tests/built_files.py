@@ -1,12 +1,13 @@
 """Check the dashboard's built files in `dist/`, which are committed and run without an install step.
 
-    python tests/built_files.py check
+    python tests/built_files.py check [FOLDER]
     python tests/built_files.py pull-request BASE HEAD
 
 `check` needs only Python and Git. It fails when a file in `dist/` does not match its hash in
 `dist/build.json`, when the folder holds anything else, or when a module loads something that is
 neither a `node:` built-in nor a file beside it. It never compares `dist/` with the source in `app/`,
-because `main` may be ahead of its last build.
+because `main` may be ahead of its last build. With FOLDER it checks that folder instead, which the
+app's build test does with a fresh build.
 
 `pull-request` runs on the merge of a pull request, with that merge checked out. BASE and HEAD are its
 two parents. When the merge changes `dist/`, it installs the toolchain in a copy of HEAD, builds there,
@@ -282,8 +283,9 @@ def pull_request_problems(base: str, head: str, root: Path = ROOT, builder: Buil
 
 
 def main(arguments: list[str]) -> int:
-    if arguments == ["check"]:
-        problems = folder_problems(DIST) + import_problems(DIST)
+    if arguments[:1] == ["check"] and len(arguments) <= 2:
+        dist = Path(arguments[1]) if len(arguments) == 2 else DIST
+        problems = folder_problems(dist) + import_problems(dist)
     elif len(arguments) == 3 and arguments[0] == "pull-request":
         problems = pull_request_problems(arguments[1], arguments[2])
     else:

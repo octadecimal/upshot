@@ -53,6 +53,12 @@ class FolderTests(Temporary):
     def test_a_matching_folder_has_no_problem(self) -> None:
         self.assertEqual(folder_problems(self.root), [])
 
+    def test_check_reads_the_folder_that_it_is_given(self) -> None:
+        self.assertEqual(built_files.main(["check", str(self.root)]), 0)
+        write(self.root, {"command.mjs": 'const host = "github.com";\n'})
+        record(self.root)
+        self.assertEqual(built_files.main(["check", str(self.root)]), 1)
+
     def test_an_edited_an_added_and_a_missing_file_each_fail(self) -> None:
         write(self.root, {"command.mjs": "export {}; // edited\n"})
         self.assertEqual(folder_problems(self.root), ["command.mjs: does not match its hash in build.json"])

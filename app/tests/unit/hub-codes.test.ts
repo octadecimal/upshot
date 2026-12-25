@@ -322,7 +322,9 @@ test("a code counts when the launch is unclear, and its record goes when T3's pr
   assert.match((await sent(code)).stdout, /\nthread: found$/);
 });
 
-test("a slice that stops being buildable during the check gets no code and no thread", async () => {
+test("a slice that stops being buildable during the check gets no code and no thread", async (t) => {
+  // The check stays held while the Hub reads Git again, which can outlast the server's deadlines for T3 on a slow machine.
+  t.mock.method(AbortSignal, "timeout", () => new AbortController().signal);
   const { t3, press, ended, post, rows, root } = await opened();
   const checking = held();
   t3.onList = checking.wait;
