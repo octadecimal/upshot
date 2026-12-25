@@ -11,6 +11,8 @@ interface HubTypeFilterProps {
   type: HubType | null;
   planCount: number;
   activityCount: number;
+  /** The activity that a thread's row stands for in the timeline of everything, which the total therefore leaves out. */
+  mergedCount: number;
   /** The threads in the timeline. While their number is not sure, neither it nor the total is shown. */
   threads: { rows: number; isSure: boolean; isOffered: boolean };
   /** Set while color stands for area, so that no type keeps a color of its own. */
@@ -18,9 +20,9 @@ interface HubTypeFilterProps {
 }
 
 /** Shows one type of item at a time. The choice is in the address. */
-export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, threads, byArea = false }: HubTypeFilterProps) {
+export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, mergedCount, threads, byArea = false }: HubTypeFilterProps) {
   const choices = [
-    { value: null, label: "All", count: threads.isSure ? planCount + activityCount + threads.rows : null },
+    { value: null, label: "All", count: threads.isSure ? planCount + activityCount - mergedCount + threads.rows : null },
     { value: "plan", label: "Plans", count: planCount },
     { value: "activity", label: "Recent activity", count: activityCount },
     ...!threads.isOffered ? [] : [{ value: "thread", label: "Threads", count: threads.isSure ? threads.rows : null } as const],

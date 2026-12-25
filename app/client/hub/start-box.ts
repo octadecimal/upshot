@@ -89,6 +89,17 @@ export class StartBox {
     if (words !== undefined) await this.#send(words, failed, page);
   }
 
+  /** Starts another from the text of one that may have started, which keeps its row and its text. */
+  async another(unclear: string, page: Page): Promise<void> {
+    const words = this.now.kept[unclear];
+    if (words !== undefined) await this.#send(words, unclear, page, false);
+  }
+
+  /** Says something under the box, such as what became of a row that is gone. */
+  say(notice: string): void {
+    if (this.now.phase === "ready") this.#change({ from: null, notice });
+  }
+
   /** Lets go of a start's text, once it runs or its record is removed. */
   drop(press: string): void {
     this.#unsent.delete(press);
@@ -106,13 +117,14 @@ export class StartBox {
     for (const kept of gone) if (!newest.starts.some(({ press }) => press === kept)) this.drop(kept);
   }
 
-  async #send(words: Words, from: string | null, { run, accepted }: Page): Promise<void> {
+  async #send(words: Words, from: string | null, { run, accepted }: Page, isReplacing = from !== null): Promise<void> {
     // This is set before anything waits, so a second press in the same moment finds it.
     if (this.now.phase !== "ready") return;
     const earlier = this.#unsent.get(from);
     const press = earlier?.press ?? crypto.randomUUID();
     this.#change({ phase: "sending", from, notice: null });
-    const result = await this.#resultOf({ project: this.#project, press, run, ...words, ...(from === null ? {} : { replaces: from }) });
+    const replaced = isReplacing ? from : null;
+    const result = await this.#resultOf({ project: this.#project, press, run, ...words, ...(replaced === null ? {} : { replaces: replaced }) });
     if (result.state === "never") {
       // Its row can be removed meanwhile, and its text with it.
       if (from === null || from in this.now.kept) this.#unsent.set(from, { press, words });
@@ -132,9 +144,9 @@ export class StartBox {
       accepted(start, null);
       return;
     }
-    const kept = { ...(from === null ? this.now.kept : this.#keptWithout(from)), ...keep(words) };
+    const kept = { ...(replaced === null ? this.now.kept : this.#keptWithout(replaced)), ...keep(words) };
     this.#change({ phase: "ready", kept, ...(from === null ? { text: "", chosen: null } : {}) });
-    accepted(start, from);
+    accepted(start, replaced);
   }
 
   async #resultOf(request: StartRequest): Promise<Result> {

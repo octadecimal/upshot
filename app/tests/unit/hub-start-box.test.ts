@@ -340,3 +340,25 @@ test("a row says what is certain, and whether the text is still here", () => {
   assert.match(startNote({ state: "not-started", reason: "closed" }, true) ?? "", /isn't running, so nothing started\. Your text is kept/);
   assert.match(startNote({ state: "not-started", reason: "off" }, false) ?? "", /nothing started\. This page has only its title/);
 });
+
+test("starting another from an unclear start is a new press, which leaves that row and its text", async () => {
+  let isLost = false;
+  const { box, sent, page } = opened((request) => {
+    if (isLost) return lost();
+    return { state: "accepted", isNew: true, start: startOf({ press: request.press, title: titleOf(request.text), state: "unclear" }) };
+  }, () => ({ state: "never" }));
+  box.write("An idea\nwith more");
+  await box.press(page);
+  const [first] = sent;
+  assert.ok(first !== undefined);
+  isLost = true;
+  await box.another(first.press, page);
+  isLost = false;
+  await box.another(first.press, page);
+  const [, unsent, again] = sent;
+  assert.ok(unsent !== undefined && again !== undefined);
+  assert.notEqual(unsent.press, first.press);
+  assert.equal(again.press, unsent.press, "a press that never arrived is sent under its own ID");
+  assert.deepEqual(sent.map(({ text, replaces }) => [text, replaces]), [["An idea\nwith more", undefined], ["An idea\nwith more", undefined], ["An idea\nwith more", undefined]]);
+  assert.deepEqual(Object.keys(box.now.kept).sort(), [first.press, again.press].sort());
+});

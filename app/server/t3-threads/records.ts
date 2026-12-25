@@ -68,6 +68,19 @@ export class StartRecords {
       .run(state, reason, thread, environment, press).changes) > 0;
   }
 
+  /** The threads that any project's record already has, by environment and ID. */
+  threads(): Set<string> {
+    return new Set(this.#rows((sql) => sql.prepare("SELECT * FROM hub_starts WHERE thread IS NOT NULL").all())
+      .map(({ thread, environment }) => `${String(environment)}/${String(thread)}`));
+  }
+
+  /** Gives a start that may have started the thread that was found for it. False when it is unclear no more, or another record has the thread. */
+  link(press: string, thread: string, environment: string): boolean {
+    return this.#database.write(AREA, (sql) => sql.prepare(`UPDATE hub_starts SET state = 'started', reason = NULL, thread = ?, environment = ?
+      WHERE press = ? AND state = 'unclear' AND NOT EXISTS (SELECT 1 FROM hub_starts WHERE thread = ? AND environment = ?)`)
+      .run(thread, environment, press, thread, environment).changes) > 0;
+  }
+
   /** A start that nothing in this server runs any more ended without a result, as after a crash. */
   settle(running: ReadonlySet<string>): void {
     const lost = this.#rows((sql) => sql.prepare("SELECT * FROM hub_starts WHERE state = 'starting'").all()).filter(({ press }) => !running.has(press));

@@ -37,12 +37,14 @@ function hubActivity(stored: Stored | undefined, { plans, slices }: Commit, fold
       const start = earliestStart(records);
       const role = latest.kind === "session" ? "Session" : latest.kind === "plan" ? "Planning" : latest.kind === "review" ? "Review" : "Implementation";
       const title = own.findLast((record) => record.title?.trim())?.title;
+      const sessions = [...new Set(records.flatMap(({ sessionKey }) => sessionKey === undefined ? [] : [sessionKey]))];
       return [{
         id,
         title: title === undefined ? `Untitled ${role.toLowerCase()}` : clean(title),
         role,
         startedAt: start === undefined ? null : new Date(start).toISOString(),
         notFound: named?.sliceRef ?? named?.planKey ?? null,
+        ...(sessions.length === 0 ? {} : { sessions }),
       }];
     }),
   };

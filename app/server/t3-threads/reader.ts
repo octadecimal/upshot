@@ -56,9 +56,10 @@ export async function listProject(cli: Cli, root: string, signal: AbortSignal): 
 
 /** The newest threads and any older one that works or waits, with the number of the others. */
 export function shownThreads(listed: readonly ListedThread[]): Extract<HubThreads, { state: "read" }> {
-  const threads = listed.map(({ thread }) => thread)
-    .filter(({ state }, index) => index < NEWEST_THREADS || state === "working" || state === "waiting");
-  return { state: "read", threads, more: listed.length - threads.length };
+  const isShown = ({ thread: { state } }: ListedThread, index: number) => index < NEWEST_THREADS || state === "working" || state === "waiting";
+  const threads = listed.filter(isShown).map(({ thread }) => thread);
+  const others = listed.filter((one, index) => !isShown(one, index)).map(({ thread }) => thread.key);
+  return { state: "read", threads, more: others.length, ...(others.length === 0 ? {} : { moreThreads: others }) };
 }
 
 /**

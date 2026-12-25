@@ -4,12 +4,21 @@ import { useId } from "react";
 import type { HubSection } from "../../shared/hub.ts";
 import { type HubStart, type HubThreads, type StartKind, startKindSchema, titleOf } from "../../shared/hub-threads.ts";
 import { Button } from "../ui/index.ts";
+import type { Known } from "./already-here.ts";
+import { AlreadyHere } from "./already-here-line.tsx";
+import { LookFor } from "./look.tsx";
 import { KindMark, KindWord, RAIL_PLUS, RemoveStart, ThreadMark } from "./start-parts.tsx";
 import { ASKING, blockedWords, enterMeans, guessKind, KIND_WORDS, kindOf, START_WORDS, startNote } from "./start-words.ts";
 import type { StartsHandle } from "./starts-model.ts";
 
 /** Where a person types an idea, a fix or a question, and Enter starts a thread with it. */
-export function StartField({ hub, handle }: { hub: HubSection; handle: StartsHandle }) {
+export function StartField({ hub, handle, known, onThread }: {
+  hub: HubSection;
+  handle: StartsHandle;
+  /** The plans and threads that the line under the box can point to. */
+  known: readonly Known[];
+  onThread: (key: string) => void;
+}) {
   const { box, field, press, starts } = handle;
   const { text, chosen, phase, from, notice } = useHookstate(box.state).get({ noproxy: true });
   const id = useId();
@@ -45,6 +54,7 @@ export function StartField({ hub, handle }: { hub: HubSection; handle: StartsHan
         <p className={blocked === null ? undefined : "text-amber"} id={`${id}-enter`}>
           {blocked ?? (isEmpty ? <><Key /> starts a thread in this project.</> : <WhatEnterDoes hub={hub} kind={kind} />)}
         </p>
+        {isEmpty ? null : <AlreadyHere known={known} projectId={hub.id} text={text} onThread={onThread} />}
         <p className={`-mt-2 not-empty:mt-0 ${phase === "ready" ? "text-amber" : ""}`} role="status">
           {from !== null ? null : phase === "sending" ? "Sending…" : phase === "asking" ? ASKING : notice}
         </p>
@@ -102,6 +112,7 @@ export function StartRow({ start, byArea, handle, list }: { start: HubStart; byA
   const kind = kindOf(start.kind);
   const isKept = press in kept;
   const isOwn = from === press;
+  const isStarting = handle.starts?.some((one) => one.state === "starting") === true;
   const note = startNote(start, isKept, list?.state === "read" && list.unlisted?.includes(press) === true);
   const isTrouble = state === "not-started" || state === "unclear";
   const again = () => { handle.again(press); };
@@ -122,8 +133,18 @@ export function StartRow({ start, byArea, handle, list }: { start: HubStart; byA
       {note === null ? null : isTrouble ? (
         <div className="mx-2.5 mb-2.5 flex flex-col gap-2.5 rounded-lg bg-amber/8 pt-2.5 text-compact text-ink ring-1 ring-amber/40">
           <p className="max-w-[64ch] px-3.5">{note}</p>
+          {state === "unclear" ? <LookFor handle={handle} press={press} /> : null}
           <div className="flex flex-wrap items-baseline gap-x-1 px-1">
             {state === "not-started" && isKept ? <Button className="mb-3 ml-2.5" pending={isOwn && phase !== "ready"} onClick={again}>Try again</Button> : null}
+            {state === "unclear" && isKept ? (
+              <Button
+                className="mb-3 ml-2.5" pending={(isOwn && phase !== "ready") || isStarting} onClick={() => { handle.another(press); }}
+                // A held Enter repeats its click, which must not start one after another.
+                onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }}
+              >
+                Start another anyway
+              </Button>
+            ) : null}
             <RemoveStart focusNext={() => { handle.field.current?.focus(); }} press={press} starts={handle} />
           </div>
           {isOwn && (phase === "asking" || notice !== null) ? <p className="max-w-[64ch] px-3.5 pb-3 text-amber" role="status">{phase === "asking" ? ASKING : notice}</p> : null}

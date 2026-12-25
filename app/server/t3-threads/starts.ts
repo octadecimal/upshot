@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import {
-  type HubStarts, type HubThreads, pressAnswerSchema, pressQuerySchema, startAnswerSchema, startRemovalSchema, type StartRequest, startRequestSchema,
+  type HubStarts, type HubThreads, type LookAnswer, type LookRequest, pressAnswerSchema, pressQuerySchema, startAnswerSchema, startRemovalSchema, type StartRequest, startRequestSchema,
   THREADS_PATH, titleOf,
 } from "../../shared/hub-threads.ts";
 import { SERVER_STOPPING } from "../../shared/sign-in.ts";
@@ -9,6 +9,7 @@ import { type AreaContext, noBody, Problem, type Route, route } from "../http/in
 import { codeOf } from "../log/index.ts";
 import { NotLaunched, T3Unavailable } from "../programs/index.ts";
 import { type T3Cli, t3Id } from "../t3-sync/index.ts";
+import { isRival, threadsSince } from "./find.ts";
 import { queryOf } from "./query.ts";
 import { type ListedThread, listProject } from "./reader.ts";
 import { type Ended, shownStart, StartRecords } from "./records.ts";
@@ -122,6 +123,37 @@ export class Starts {
     this.#tidy();
     if (!this.#records.remove(project, press) && this.#records.find(press)?.project === project) throw new Problem(409, "still-starting", "This thread is still starting.");
     return this.list(project);
+  }
+
+  /** What a look for a start's thread says without asking T3, or null when T3's list has to be read. */
+  settled({ project, press }: LookRequest): LookAnswer | null {
+    if (!this.#isOn()) return { state: "off" };
+    this.#tidy();
+    const record = this.#records.find(press);
+    if (record?.project !== project) return { state: "gone" };
+    return record.state === "unclear" ? null : { state: "record", start: shownStart(record) };
+  }
+
+  /**
+   * Looks in a list that was just read for the thread of a start that may have started. One that only this start can have made is
+   * linked to its record, and so is the one that the person chose among those that fit.
+   */
+  found(request: LookRequest, listed: readonly ListedThread[]): LookAnswer {
+    // The record can have gone or changed while T3 was asked.
+    const known = this.settled(request);
+    if (known !== null) return known;
+    const { project, press, thread: chosen } = request;
+    const record = this.#records.find(press);
+    if (record === null) return { state: "gone" };
+    const taken = this.#records.threads();
+    const fitting = threadsSince(record, listed).filter(({ id, environmentId }) => !taken.has(`${environmentId}/${id}`));
+    const pick = chosen !== undefined ? fitting.find(({ thread }) => thread.key === chosen)
+      : fitting.length === 1 && !this.#records.list(project).some((other) => isRival(other, record, fitting[0])) ? fitting[0] : undefined;
+    if (pick !== undefined && this.#records.link(press, pick.id, pick.environmentId)) {
+      this.#context.log("hub-start-found");
+      return this.settled(request) ?? { state: "gone" };
+    }
+    return fitting.length === 0 ? { state: "none" } : { state: "several", matches: fitting.map(({ thread }) => thread) };
   }
 
   /** The starts that have a thread, by its IDs. */

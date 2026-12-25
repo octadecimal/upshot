@@ -15,7 +15,7 @@ import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { NotLaunched, runProgram, type StartCommand, T3Unavailable } from "../../server/programs/index.ts";
 import { desktopCli, type T3Cli } from "../../server/t3-sync/index.ts";
 import { StartRecords } from "../../server/t3-threads/records.ts";
-import { type HubStart, hubStartsSchema, hubThreadsSchema, LONGEST_TEXT, MOST_STARTS, pressAnswerSchema, startAnswerSchema, THREADS_PATH, titleOf } from "../../shared/hub-threads.ts";
+import { type HubStart, hubStartsSchema, hubThreadsSchema, lookAnswerSchema, LONGEST_TEXT, MOST_STARTS, pressAnswerSchema, startAnswerSchema, THREADS_PATH, titleOf } from "../../shared/hub-threads.ts";
 import { startDemoServer } from "./demo-server.ts";
 import { build, newHome, start, stopAtEnd } from "./fixtures.ts";
 import { git, repository, write } from "./git-fixture.ts";
@@ -675,4 +675,124 @@ test("the demo starts only invented threads, and runs no program", async (t) => 
   assert.equal((await begin("Another"))?.reason, "closed");
   await demo.stop();
   assert.deepEqual(programs, []);
+});
+
+/** A row of T3's list with the title and start that a look asks about, which by default is a little after now. */
+const made = (threadId: string, title = "An idea", createdAt = new Date(Date.now() + 1000).toISOString()) => ({ ...listed(threadId, createdAt), title });
+
+/** A project whose next starts get no answer from T3, so that each may have started. */
+async function unclear() {
+  const all = await opened();
+  all.t3.onStart = () => { throw new Error("No answer."); };
+  const lost = async (text = "An idea") => {
+    const own = randomUUID();
+    await all.press({ press: own, text });
+    assert.equal((await all.settled(own))?.state, "unclear");
+    return own;
+  };
+  const look = async (press: string, thread?: string, project = all.id) =>
+    lookAnswerSchema.parse((await all.ask("POST", `${THREADS_PATH}/starts/look`, { project, press, ...(thread === undefined ? {} : { thread }) })).json());
+  return { ...all, lost, look };
+}
+
+test("a look links the one thread with the title that was created since the press, and starts nothing", async () => {
+  const { t3, lost, look, list } = await unclear();
+  const press = await lost();
+  t3.rows = [made("older", "An idea", "2020-01-01T00:00:00.000Z"), made("other", "Another idea")];
+  assert.deepEqual(await look(press), { state: "none" }, "an older thread with the same title is not it");
+  assert.deepEqual(statesOf(await list()), ["unclear"], "none says nothing about what started");
+  t3.rows = [made("older", "An idea", "2020-01-01T00:00:00.000Z"), made("new")];
+  const found = await look(press);
+  assert.ok(found.state === "record");
+  assert.deepEqual([found.start.state, found.start.thread, found.start.reason], ["started", t3SessionKey("new"), null]);
+  const asked = t3.asked.length;
+  assert.deepEqual(await look(press), found, "a second press gives what was linked");
+  assert.equal(t3.asked.length, asked, "and asks T3 for nothing");
+  assert.equal(t3.starts.length, 1, "a look starts nothing");
+});
+
+test("a look lists several threads for the person, and links only the one that they choose", async () => {
+  const { t3, lost, look, list } = await unclear();
+  const press = await lost();
+  t3.rows = [made("one"), made("two")];
+  const several = await look(press);
+  assert.ok(several.state === "several");
+  assert.deepEqual(several.matches.map(({ key }) => key).sort(), [t3SessionKey("one"), t3SessionKey("two")].sort());
+  assert.deepEqual(statesOf(await list()), ["unclear"]);
+  assert.equal((await look(press, t3SessionKey("foreign"))).state, "several", "a thread that does not fit is not linked");
+  const chosen = await look(press, t3SessionKey("two"));
+  assert.ok(chosen.state === "record" && chosen.start.thread === t3SessionKey("two"));
+});
+
+test("a thread that two starts could have made is chosen by the person, and none is linked twice", async () => {
+  const { t3, lost, look } = await unclear();
+  const [first, second] = [await lost(), await lost()];
+  t3.rows = [made("only")];
+  const either = await look(first);
+  assert.ok(either.state === "several" && either.matches.length === 1);
+  assert.equal((await look(second, t3SessionKey("only"))).state, "record");
+  assert.deepEqual(await look(first), { state: "none" }, "another record has it now");
+  assert.deepEqual(await look(first, t3SessionKey("only")), { state: "none" });
+});
+
+test("a look knows only its own project, and follows the switch and T3", async () => {
+  const { t3, home, lost, look, turn, list } = await unclear();
+  const press = await lost();
+  t3.rows = [made("new")];
+  const other = openRegistry(home).register(repository(home, "borealis"), "Borealis").id;
+  assert.deepEqual(await look(press, undefined, other), { state: "gone" }, "a press of another project");
+  assert.deepEqual(await look(randomUUID()), { state: "gone" });
+  t3.onList = () => { throw new T3Unavailable("closed"); };
+  assert.deepEqual(await look(press), { state: "closed" });
+  t3.onList = () => { throw new Error("Read failed."); };
+  assert.deepEqual(await look(press), { state: "unreadable" });
+  const reading = held();
+  t3.onList = reading.wait;
+  const asked = look(press);
+  await reading.reached;
+  await turn(false);
+  assert.deepEqual(await asked, { state: "off" });
+  reading.release();
+  assert.deepEqual(await look(press), { state: "off" });
+  await turn(true);
+  assert.deepEqual(statesOf(await list()), ["unclear"], "what was given up wrote nothing");
+});
+
+test("two presses on Look for it share one read, and a removed record is not brought back", async () => {
+  const { t3, lost, look, remove, list } = await unclear();
+  const press = await lost();
+  t3.rows = [made("new")];
+  const reading = held();
+  t3.onList = reading.wait;
+  const before = t3.asked.length;
+  const both = [look(press), look(press)];
+  await reading.reached;
+  await remove(press);
+  reading.release();
+  assert.deepEqual(await Promise.all(both), [{ state: "gone" }, { state: "gone" }]);
+  assert.equal(t3.asked.length, before + 1);
+  assert.deepEqual(await list(), []);
+});
+
+test("the demo can lose the answer to a start, and the look then finds its invented thread", async (t) => {
+  const demo = await startDemoServer({ home: newHome(), folder: build, scenario: "combined" });
+  t.after(() => demo.stop());
+  const token = demo.sessions.trade(demo.sessions.createTicket());
+  const headers = { host: new URL(demo.address).host, origin: demo.address, authorization: `Bearer ${String(token)}` };
+  const ask = async (method: "GET" | "POST" | "PUT", path: string, payload?: object) =>
+    (await demo.server.inject({ method, url: `${THREADS_PATH}${path}`, headers, ...(payload === undefined ? {} : { payload }) })).json<unknown>();
+  const project = demo.data.sections.list("pc").flatMap(({ name }) => name.startsWith("hub:") ? [name.slice("hub:".length)] : [])[0] ?? "";
+  const server = demo.data.sections.get("server");
+  const run = server?.name === "server" ? server.data.runId : "";
+  await ask("PUT", "/switch", { isOn: true });
+  await ask("PUT", "/demo", { t3: "lost" });
+  const press = randomUUID();
+  await ask("POST", "/starts", { project, press, run, kind: "idea", text: "A lost answer" });
+  for (;;) {
+    const read = hubStartsSchema.parse(await ask("GET", `/starts?project=${project}`));
+    if (read.state === "read" && read.starts[0]?.state === "unclear") break;
+    await wait(20);
+  }
+  const found = lookAnswerSchema.parse(await ask("POST", "/starts/look", { project, press }));
+  assert.ok(found.state === "record" && found.start.state === "started");
 });

@@ -51,7 +51,7 @@ export function startNote({ state, reason }: Pick<HubStart, "state" | "reason">,
   switch (state) {
     case "starting": return null;
     case "started": return !isUnlisted ? null : "The Hub started this thread. T3 Code does not list it for this project now.";
-    case "unclear": return "T3 Code didn't confirm the start. The thread may be running, so the Hub won't start it again by itself. Look for it in T3 Code.";
+    case "unclear": return "T3 Code didn't confirm the start. The thread may be running, so the Hub won't start it again by itself.";
     case "not-started": return `${notStarted(reason)} ${isKept ? "Your text is kept in this page." : "This page has only its title, not the whole text."}`;
   }
 }
