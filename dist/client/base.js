@@ -2989,7 +2989,8 @@ var hubActivityItemSchema = object({
 	title: string(),
 	role: taskSchema.shape.role,
 	startedAt: timeSchema.nullable(),
-	notFound: string().nullable()
+	notFound: string().nullable(),
+	sessions: array(hashSchema).optional()
 });
 var hubActivitySchema = object({
 	partial: boolean(),
@@ -3021,6 +3022,12 @@ var hubSectionSchema = discriminatedUnion("status", [object({
 	status: literal("unavailable"),
 	reason: hubUnavailableReasonSchema
 })]);
+function buildableSlice({ plans, slices }, ref) {
+	const slice = slices.find((one) => one.ref === ref);
+	if (slice === void 0 || slice.state !== "proposed" && slice.state !== "authorized") return null;
+	const plan = plans.find(({ name }) => name === slice.plan);
+	return plan === void 0 || plan.state === "superseded" ? null : slice;
+}
 // shared/inbox.ts
 var idSchema = uuid();
 var optionSchema = object({
@@ -3237,6 +3244,7 @@ var streamEventSchema = discriminatedUnion("event", [
 // client/connection/index.ts
 var SAVED = "upshot.";
 var SIGN_IN = `${SAVED}sign-in`;
+var SIGN_OUT = `${SAVED}sign-out`;
 var DEADLINE = 1e4;
 var ConnectionProblem = class extends Error {
 	reason;
@@ -3283,6 +3291,11 @@ function onSignInChange(changed) {
 	return () => {
 		removeEventListener("storage", listen);
 	};
+}
+function onSignOut(signedOut) {
+	addEventListener("storage", ({ key, newValue }) => {
+		if (key === SIGN_OUT && newValue !== null) signedOut();
+	});
 }
 async function signOut() {
 	try {
@@ -3388,6 +3401,8 @@ function deleteSaved() {
 	addEventListener("storage", removeLateSave);
 	localStorage.removeItem(SIGN_IN);
 	for (const name of Object.keys(localStorage)) if (name.startsWith(SAVED)) localStorage.removeItem(name);
+	localStorage.setItem(SIGN_OUT, "now");
+	localStorage.removeItem(SIGN_OUT);
 }
 function removeLateSave(event) {
 	const { key, newValue, storageArea } = event;
@@ -3604,7 +3619,12 @@ function applyZone(section) {
 function currentSections() {
 	return Object.values(currentData().sections).filter((section) => section !== void 0);
 }
+var forgetting = new Set();
+function onForget(forget) {
+	forgetting.add(forget);
+}
 function clear(stream) {
+	for (const forget of forgetting) forget();
 	held.set({
 		...nothing(stream),
 		isDemo: currentData().isDemo
@@ -6321,6 +6341,7 @@ async function startSignIn() {
 			startLive();
 		} else endData();
 	});
+	onSignOut(forgetData);
 	const ticket = takeTicket();
 	if (ticket !== null && !PAGE.isPhoneListener) try {
 		await signIn(ticket);
@@ -6525,7 +6546,11 @@ function useParameters() {
 		section: search.get("section"),
 		show: ["merged", "open"].find((one) => one === search.get("show")) ?? null,
 		status: search.get("status"),
-		type: ["plan", "activity"].find((one) => one === search.get("type")) ?? null,
+		type: [
+			"plan",
+			"activity",
+			"thread"
+		].find((one) => one === search.get("type")) ?? null,
 		still: search.get("still") === "open" ? "open" : null
 	};
 }
@@ -7271,6 +7296,242 @@ var alertTarget = strictObject({
 		"resolved"
 	])
 }).nullable();
+// shared/hub-threads.ts
+var THREADS_PATH = "/api/hub-threads";
+var T3_APP = "https://app.t3.codes/";
+var threadPullSchema = object({
+	host: string().max(253).regex(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/),
+	repository: string().max(200).regex(/^[\w.-]+\/[\w.-]+$/),
+	number: int().positive(),
+	state: _enum([
+		"open",
+		"merged",
+		"closed",
+		"unknown"
+	]).catch("unknown")
+});
+var threadsSwitchSchema = strictObject({ isOn: boolean() });
+var hubThreadSchema = object({
+	key: hashSchema,
+	title: string(),
+	state: _enum([
+		"working",
+		"answered",
+		"waiting",
+		"stopped",
+		"unknown"
+	]),
+	startedAt: timeSchema,
+	changedAt: timeSchema,
+	link: string().startsWith(T3_APP).nullable(),
+	start: object({
+		press: uuid(),
+		kind: string()
+	}).optional(),
+	pulls: array(threadPullSchema).max(20).optional()
+});
+var UNREAD = [
+	"off",
+	"closed",
+	"unsupported",
+	"unreadable"
+];
+var hubThreadsSchema = discriminatedUnion("state", [object({
+	state: literal("read"),
+	threads: array(hubThreadSchema),
+	more: countSchema,
+	moreThreads: array(hashSchema).optional(),
+	moreStarts: array(uuid()).optional(),
+	unlisted: array(uuid()).optional()
+}), object({ state: _enum(UNREAD) })]);
+var threadMessageSchema = object({
+	from: _enum([
+		"sent",
+		"agent",
+		"t3"
+	]),
+	text: string()
+});
+var waitingSchema = object({
+	questions: countSchema,
+	permissions: countSchema,
+	digest: hashSchema
+}).nullable();
+var threadMessagesSchema = discriminatedUnion("state", [object({
+	state: literal("read"),
+	messages: array(threadMessageSchema).max(6),
+	waiting: waitingSchema,
+	seen: hashSchema.optional()
+}), object({ state: _enum([...UNREAD, "gone"]) })]);
+strictObject({ project: hashSchema });
+strictObject({
+	project: hashSchema,
+	thread: hashSchema
+});
+var demoT3Schema = strictObject({ t3: _enum([
+	"answers",
+	"closed",
+	"quiet",
+	"unsure",
+	"lost"
+]) });
+var LONGEST_TEXT = 8e3;
+var LONGEST_TITLE = 80;
+var choiceKindSchema = _enum([
+	"idea",
+	"fix",
+	"question"
+]);
+var startKindSchema = _enum([...choiceKindSchema.options, "build"]);
+function buildSentence(slice) {
+	return `Use upshot-build to build ${slice}.`;
+}
+var VISIBLE = /[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
+function titleOf(text) {
+	const line = text.toWellFormed().split(/[\r\n\u2028\u2029]/).find((one) => VISIBLE.test(one)) ?? "";
+	return Array.from(line.replace(/\p{Cc}/gu, " ").slice(Math.max(0, line.search(VISIBLE)))).slice(0, LONGEST_TITLE).join("").trimEnd();
+}
+var pressSchema = uuid();
+var runSchema = string().max(100);
+strictObject({
+	project: hashSchema,
+	press: pressSchema,
+	run: runSchema,
+	kind: startKindSchema,
+	text: string().max(LONGEST_TEXT).refine((text) => titleOf(text) !== ""),
+	replaces: pressSchema.optional()
+});
+var startStateSchema = _enum([
+	"starting",
+	"not-started",
+	"started",
+	"unclear"
+]);
+var startReasonSchema = _enum([
+	"closed",
+	"unsupported",
+	"unreadable",
+	"off",
+	"stopped",
+	"failed",
+	"no-code"
+]);
+var hubStartSchema = object({
+	press: pressSchema,
+	title: string(),
+	kind: string(),
+	pressedAt: timeSchema,
+	state: startStateSchema,
+	reason: startReasonSchema.nullable(),
+	thread: hashSchema.nullable()
+});
+var hubStartsSchema = discriminatedUnion("state", [object({
+	state: literal("read"),
+	starts: array(hubStartSchema)
+}), object({ state: literal("off") })]);
+var startAnswerSchema = discriminatedUnion("state", [object({
+	state: literal("accepted"),
+	isNew: boolean(),
+	start: hubStartSchema
+}), object({ state: literal("off") })]);
+strictObject({
+	project: hashSchema,
+	press: pressSchema,
+	run: runSchema
+});
+var pressAnswerSchema = discriminatedUnion("state", [object({
+	state: literal("known"),
+	start: hubStartSchema
+}), object({ state: _enum([
+	"never",
+	"forgotten",
+	"off"
+]) })]);
+strictObject({
+	project: hashSchema,
+	press: pressSchema,
+	thread: hashSchema.optional()
+});
+var lookAnswerSchema = discriminatedUnion("state", [
+	object({
+		state: literal("record"),
+		start: hubStartSchema
+	}),
+	object({
+		state: literal("several"),
+		matches: array(hubThreadSchema).min(1)
+	}),
+	object({ state: _enum([
+		"none",
+		"gone",
+		...UNREAD
+	]) })
+]);
+strictObject({
+	project: hashSchema,
+	press: pressSchema
+});
+// shared/hub-replies.ts
+var REPLIES_PATH = `${THREADS_PATH}/replies`;
+var replyQuerySchema = strictObject({
+	project: hashSchema,
+	thread: hashSchema,
+	press: uuid(),
+	run: string().max(100)
+});
+replyQuerySchema.extend({
+	shown: hashSchema,
+	attempt: int().min(1).max(1e6),
+	text: string().max(LONGEST_TEXT).refine((text) => titleOf(text) !== "")
+});
+replyQuerySchema.extend({
+	shown: hashSchema,
+	seen: hashSchema,
+	attempt: int().min(1).max(1e6),
+	...threadPullSchema.pick({
+		host: true,
+		repository: true,
+		number: true
+	}).shape
+});
+function approvalWords(repository, number) {
+	return `Tested, merge #${String(number)} in ${repository}. This approves the revision I was last given for testing, and no later one. If another thread owns the merge, pass this on to it with the code.`;
+}
+var replyReasonSchema = _enum([
+	"closed",
+	"unsupported",
+	"unreadable",
+	"gone",
+	"changed",
+	"several",
+	"off",
+	"stopped",
+	"failed",
+	"not-open",
+	"waiting",
+	"new-messages",
+	"no-code"
+]);
+var hubReplySchema = object({
+	attempt: int(),
+	state: _enum([
+		"sending",
+		"not-sent",
+		"sent",
+		"answered",
+		"unclear"
+	]),
+	reason: replyReasonSchema.nullable(),
+	isOther: boolean()
+});
+var replyAnswerSchema = discriminatedUnion("state", [object({
+	state: literal("accepted"),
+	reply: hubReplySchema
+}), object({ state: literal("off") })]);
+var replyPressSchema = discriminatedUnion("state", [object({
+	state: literal("known"),
+	reply: hubReplySchema
+}), object({ state: _enum(["never", "forgotten"]) })]);
 // client/sending/index.ts
 var post = (name, schema, body) => ask("POST", `/api/inbox/${name}`, schema, body);
 function isSame(a, b) {
@@ -7294,4 +7555,4 @@ async function sendWords(post, target, { id, version, body, sent }) {
 		body
 	});
 }
-export { Sheet as $, cluster as $n, ask as $t, useParameters as A, viewOf as An, machineAnswer as Ar, useConnection as At, clockTime as B, MINUTE$1 as Bn, plainText$1 as Br, useNow as Bt, ConnectionStatus as C, earliestIn as Cn, routingAnswerSchema as Cr, setHistoryProject as Ct, linkTo as D, previewLanes as Dn, readerSettingsSchema as Dr, unpackHistory as Dt, isReceiverPath as E, isInside as En, poolState as Er, historySettings as Et, startSignIn as F, phaseDuration as Fn, machineSettingsPath as Fr, useHub as Ft, Tabs as G, providerOf as Gn, unsubscribeAlerts as Gr, useProjects as Gt, shortDuration as H, isSession as Hn, hashSchema as Hr, useOverview as Ht, Answered as I, phaseOf as In, summaryDisclosure as Ir, useInbox as It, Loading as J, uniteSpans as Jn, useServer as Jt, EmptyState as K, spanOf as Kn, useQuota as Kt, QuestionCoverage as L, waitedFor as Ln, findVersion as Lr, useIsConnected as Lt, useSheet as M, foldedTask as Mn, machineConsent as Mr, useDevices as Mt, OpenCommand as N, isClosed as Nn, machineLabel as Nr, useGeneral as Nt, parentOf as O, runningNow as On, scopeSchema as Or, useAnswer as Ot, SignInGate as P, isLongWait as Pn, machineSettings as Pr, useHistorySources as Pt, Dialog as Q, waitingOn as Qn, ConnectionProblem as Qt, SnapshotReadAt as R, DAY$1 as Rn, isSameSource as Rr, useIsDemo as Rt, ConnectionSheet as S, currentStage as Sn, readingsSchema as Sr, useReceiverQuestions as St, isCompanionPath as T, isAtWork as Tn, describeReaderProblem as Tr, HISTORY_SETTINGS_PATH as Tt, Choice as U, lastNote as Un, PAGE as Ur, useProgress as Ut, longDuration as V, isRunning as Vn, planDocumentSchema as Vr, useOldProjects as Vt, Tab as W, modelName as Wn, installWorker as Wr, useProject as Wt, SaveStatus as X, openQuestions as Xn, useTimelineHistory as Xt, Notice as Y, workSpansOf as Yn, useSettingsVersion as Yt, Popover as Z, waitingLabel as Zn, shownZone as Zt, Screen as _, panned as _n, phoneStatus as _r, useReceiverPlans as _t, alertSettings as a, replyBodySchema as an, reportIsRecent as ar, isLow as at, useFirstView as b, zoomedTo as bn, deletedSchema as br, questionCountLabel as bt, subscription as c, detailGraph as cn, actionLabel as cr, Field as ct, checkSummaries as d, COMPANION_POSITION_PREFIX as dn, receiverMachines as dr, buttonClass as dt, enterReceiverAdmin as en, milestonesIn as er, LiveDot as et, checkView as f, changePage as fn, receiverMachinesPath as fr, iconButtonClass as ft, insightsSchema as g, concurrencyIn as gn, randomTextSchema as gr, useVerifiedChild as gt, describeBuild as h, taskMachineLabel as hn, receiverViewersPath as hr, useSliceSubagents as ht, ALERT_PATH as i, hasNoResult as in, questionSourceKey as ir, StageMark as it, usePath as j, workIn as jn, machineCode as jr, useDataTime as jt, useIsPhone as k, timelineOf as kn, windowName as kr, useActivityNow as kt, needsYou as l, detailSettings as ln, isCurrentMemberBlocker as lr, Button as lt, startupSchema as m, receiverActivityCoverage as mn, receiverViewers as mr, isVerifiedChild as mt, post as n, closeRequestSchema as nn, snapshotOwnerSettings as nr, ProviderMark as nt, alertTarget as o, replySchema as on, snapshotViewKey as or, providerName as ot, outcomes as p, changeRead as pn, receiverViewerResult as pr, Icon as pt, ErrorState as q, timeOf as qn, useReceiverWorkspace as qt, sendWords as r, dismissRequestSchema as rn, sourceConsentPath as rr, ReplyMark as rt, quietHours as s, DETAIL_SETTINGS_PATH as sn, withoutActionCopies as sr, stageName as st, isSame as t, CLOSED_BY_PERSON as tn, receiverConsentPath as tr, Meter as tt, CHECKS_PATH as u, COMPANION_CHANGES as un, receiverMachineResult as ur, IconButton as ut, OpenOnPC as v, ticksIn as vn, LIMITS as vr, excerptTitle as vt, RECEIVER_PARENTS as w, flatSlices as wn, bindingWindow as wr, HISTORY_AGE as wt, ConnectionButton as x, rightNow as xn, generalAnswerSchema as xr, receiverQuestions as xt, ProjectFilter as y, windowOf as yn, allowanceSchema as yr, receiverPlanRows as yt, SnapshotOwner as z, HOUR$1 as zn, paragraphKey as zr, useLastContact as zt };
+export { startSignIn as $, isClosed as $n, machineLabel as $r, useHistorySources as $t, checkView as A, COMPANION_CHANGES as An, receiverMachineResult as Ar, iconButtonClass as At, ConnectionSheet as B, zoomedTo as Bn, deletedSchema as Br, useReceiverQuestions as Bt, alertSettings as C, hasNoResult as Cn, sourceConsentPath as Cr, isLow as Ct, needsYou as D, DETAIL_SETTINGS_PATH as Dn, withoutActionCopies as Dr, Button as Dt, subscription as E, buildableSlice as En, snapshotViewKey as Er, Field as Et, Screen as F, taskMachineLabel as Fn, receiverViewersPath as Fr, useReceiverPlans as Ft, linkTo as G, isAtWork as Gn, describeReaderProblem as Gr, unpackHistory as Gt, RECEIVER_PARENTS as H, currentStage as Hn, readingsSchema as Hr, HISTORY_AGE as Ht, OpenOnPC as I, concurrencyIn as In, randomTextSchema as Ir, excerptTitle as It, useParameters as J, runningNow as Jn, scopeSchema as Jr, useActivityNow as Jt, parentOf as K, isInside as Kn, poolState as Kr, useAnswer as Kt, ProjectFilter as L, panned as Ln, phoneStatus as Lr, receiverPlanRows as Lt, startupSchema as M, changePage as Mn, receiverMachinesPath as Mr, isVerifiedChild as Mt, describeBuild as N, changeRead as Nn, receiverViewerResult as Nr, useSliceSubagents as Nt, CHECKS_PATH as O, detailGraph as On, actionLabel as Or, IconButton as Ot, insightsSchema as P, receiverActivityCoverage as Pn, receiverViewers as Pr, useVerifiedChild as Pt, SignInGate as Q, foldedTask as Qn, machineConsent as Qr, useGeneral as Qt, useFirstView as R, ticksIn as Rn, LIMITS as Rr, questionCountLabel as Rt, ALERT_PATH as S, dismissRequestSchema as Sn, snapshotOwnerSettings as Sr, StageMark as St, quietHours as T, replySchema as Tn, reportIsRecent as Tr, stageName as Tt, isCompanionPath as U, earliestIn as Un, routingAnswerSchema as Ur, HISTORY_SETTINGS_PATH as Ut, ConnectionStatus as V, rightNow as Vn, generalAnswerSchema as Vr, setHistoryProject as Vt, isReceiverPath as W, flatSlices as Wn, bindingWindow as Wr, historySettings as Wt, useSheet as X, viewOf as Xn, machineAnswer as Xr, useDataTime as Xt, usePath as Y, timelineOf as Yn, windowName as Yr, useConnection as Yt, OpenCommand as Z, workIn as Zn, machineCode as Zr, useDevices as Zt, startAnswerSchema as _, ConnectionProblem as _n, waitingLabel as _r, Sheet as _t, approvalWords as a, paragraphKey as ai, useNow as an, HOUR$1 as ar, longDuration as at, threadsSwitchSchema as b, CLOSED_BY_PERSON as bn, milestonesIn as br, ProviderMark as bt, LONGEST_TEXT as c, hashSchema as ci, useProgress as cn, isSession as cr, Tab as ct, choiceKindSchema as d, unsubscribeAlerts as di, useQuota as dn, providerOf as dr, ErrorState as dt, machineSettings as ei, useHub as en, isLongWait as er, Answered as et, demoT3Schema as f, useReceiverWorkspace as fn, spanOf as fr, Loading as ft, pressAnswerSchema as g, shownZone as gn, openQuestions as gr, Dialog as gt, lookAnswerSchema as h, useTimelineHistory as hn, workSpansOf as hr, Popover as ht, REPLIES_PATH as i, isSameSource as ii, useLastContact as in, DAY$1 as ir, clockTime as it, outcomes as j, COMPANION_POSITION_PREFIX as jn, receiverMachines as jr, Icon as jt, checkSummaries as k, detailSettings as kn, isCurrentMemberBlocker as kr, buttonClass as kt, THREADS_PATH as l, PAGE as li, useProject as ln, lastNote as lr, Tabs as lt, hubThreadsSchema as m, useSettingsVersion as mn, uniteSpans as mr, SaveStatus as mt, post as n, summaryDisclosure as ni, useIsConnected as nn, phaseOf as nr, SnapshotReadAt as nt, replyAnswerSchema as o, plainText$1 as oi, useOldProjects as on, MINUTE$1 as or, shortDuration as ot, hubStartsSchema as p, useServer as pn, timeOf as pr, Notice as pt, useIsPhone as q, previewLanes as qn, readerSettingsSchema as qr, onForget as qt, sendWords as r, findVersion as ri, useIsDemo as rn, waitedFor as rr, SnapshotOwner as rt, replyPressSchema as s, planDocumentSchema as si, useOverview as sn, isRunning as sr, Choice as st, isSame as t, machineSettingsPath as ti, useInbox as tn, phaseDuration as tr, QuestionCoverage as tt, buildSentence as u, installWorker as ui, useProjects as un, modelName as ur, EmptyState as ut, startKindSchema as v, ask as vn, waitingOn as vr, LiveDot as vt, alertTarget as w, replyBodySchema as wn, questionSourceKey as wr, providerName as wt, titleOf as x, closeRequestSchema as xn, receiverConsentPath as xr, ReplyMark as xt, threadMessagesSchema as y, enterReceiverAdmin as yn, cluster as yr, Meter as yt, ConnectionButton as z, windowOf as zn, allowanceSchema as zr, receiverQuestions as zt };
