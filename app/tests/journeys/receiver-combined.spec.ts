@@ -436,7 +436,7 @@ test("two PCs and a phone share activity and only the approved last-known feeds"
           startedAt: now() - 50, endedAt: now() - 25, title: "private source note excluded from Timeline",
         }] }, now());
         const feed = new HistoryFeed(desktop.sender, { sampleHistory: () => undefined,
-          localHistory: (project, _scope, key, signal) => readLocalHistory({ project, key, signal, store: registry.store, now: now(),
+          localHistory: (project, _scope, key, signal) => readLocalHistory({ project, root: null, key, signal, store: registry.store, now: now(),
             titles: { plans: [{ name: "survey.md", title: "Synthetic history title" }], slices: [] } }) });
         try {
           feed.changed();

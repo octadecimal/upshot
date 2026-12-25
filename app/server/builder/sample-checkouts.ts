@@ -1,4 +1,4 @@
-import { linkedCandidateProof, type LinkedCandidate, refreshLinkedCandidates, verifyLinkedCandidate } from "../library/index.ts";
+import { checkoutName, linkedCandidateProof, type LinkedCandidate, refreshLinkedCandidates, verifyLinkedCandidate } from "../library/index.ts";
 import { MAX_T3_SHOWS, type Sample } from "../protocol/index.ts";
 import { uniqueCommon } from "./inputs.ts";
 
@@ -16,6 +16,11 @@ interface Options {
     lastChecked?: string | undefined;
     lastDiscovered?: string | undefined;
   };
+}
+
+/** Linked worktrees by the checkout that a sample names. */
+export function byCheckout<Tree>(trees: Iterable<readonly [string, Tree]>, project: { id: string; path: string }): Map<string, Tree> {
+  return new Map([...trees].map(([folder, tree]) => [checkoutName(project, folder), tree]));
 }
 
 /** Reuse the poll's checkout budget without running status, history or plan commands for these paths. */
@@ -60,7 +65,7 @@ export function verifySampleCheckouts({ home, id, root, samples, display, cached
   if (cached && (selected.some(([checkout]) => !listing?.has(checkout)) ||
       carried.some(sample => !display.has(sample.checkout) && !listing?.has(sample.checkout)))) {
     listing = refreshLinkedCandidates(root.top, commandTime);
-    if (listing) facts.candidates = listing;
+    if (listing) facts.candidates = listing = byCheckout(listing, { id, path: root.top });
   }
   const unlisted = listing === undefined ? undefined : null;
   for (const [checkout, group] of Map.groupBy(carried.filter(sample => !display.has(sample.checkout)), sample => sample.checkout)) {

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -6,6 +6,8 @@ import { basename, join, resolve } from 'node:path';
 import { z } from 'zod';
 
 import { OPEN_FOR, pull, pulls, type Pull } from "../../shared/checks.ts";
+import { withoutCredentials } from "./git-address.ts";
+import { errorCode } from "./input.ts";
 import { takeLock } from '../lock/index.ts';
 import { openPrivateFolder } from '../private-folder/index.ts';
 import { gitRegistrationRoot, runGitText, runGitTextAsync } from '../programs/index.ts';
@@ -22,11 +24,50 @@ const registrationSchema = z.object({
   version: z.literal(1), id: z.string(), path: z.string(), name: z.string(), generation: z.uuid().optional(),
 });
 const entryName = /^[a-f0-9]{64}\.json$/;
-const idFor = (path: string) => createHash('sha256').update(path).digest('hex');
+/** The ID of a folder. A linked worktree has it, and a project gets that of the folder it is registered in. */
+export const folderId = (path: string) => createHash('sha256').update(path).digest('hex');
 export const canonicalPath = realpathSync.native;
+
+/**
+ * Names the checkout of a run in a project: the project's ID for its main folder, and the folder's ID for a linked worktree,
+ * which `folder` holds. A project keeps its ID when it moves, so a worktree in the folder that it left would have the same
+ * one. That worktree gets a name of its own here, and only the registered folder is ever the main one.
+ */
+export function checkoutName({ id, path }: Pick<RegistryEntry, 'id' | 'path'>, folder?: string): string {
+  if (folder === undefined || folder === folderId(path)) return id;
+  return folder === id ? folderId('worktree in the folder of ' + id) : folder;
+}
+
+/** Whether a registration can hold this path. A path on another machine is refused here, so that nothing later looks there. */
+export function isRegistrationPath(path: string): boolean {
+  return path !== '' && resolve(path) === path && !path.startsWith('\\\\');
+}
 
 function statIfPresent(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
+}
+
+/** Nothing is at the path. A file where a folder was gives the second code. Any other error leaves open what is there. */
+function isAbsence(error: unknown): boolean {
+  return ['ENOENT', 'ENOTDIR'].includes(String(errorCode(error)));
+}
+
+function isPresent(path: string): boolean {
+  try {
+    return statIfPresent(path) !== undefined;
+  } catch (error) {
+    if (isAbsence(error)) return false;
+    throw error;
+  }
+}
+
+/** Whether a registered folder is known to be gone from its path: nothing is there, or the path leads to a folder of another name. */
+export function isMissingFolder(path: string): boolean {
+  try {
+    return canonicalPath(path) !== path;
+  } catch (error) {
+    return isAbsence(error);
+  }
 }
 
 export function privateDirectory(path: string, create: true): string;
@@ -61,7 +102,8 @@ function pauseMs(ms: number) {
   Atomics.wait(sleepCell, 0, 0, ms);
 }
 
-export function writePrivate(path: string, content: string | Buffer) {
+/** With `flush`, the text is on the disk before it takes the place of the old one, so that a power cut leaves one of the two. */
+export function writePrivate(path: string, content: string | Buffer, flush = false) {
   const existing = statIfPresent(path);
   if (existing && (!existing.isFile() || existing.nlink !== 1
     || (process.platform !== 'win32' && (existing.mode & 0o077) !== 0))) {
@@ -69,7 +111,7 @@ export function writePrivate(path: string, content: string | Buffer) {
   }
   const pending = path + '.' + randomUUID() + '.tmp';
   try {
-    writeFileSync(pending, content, { mode: 0o600, flag: 'wx' });
+    writeFileSync(pending, content, { mode: 0o600, flag: 'wx', flush });
     for (let attempt = 0; ; attempt += 1) {
       try {
         renameSync(pending, path);
@@ -130,10 +172,41 @@ function parseGitPaths(output: string) {
   }
 }
 
+function canonicalIfPresent(path: string) {
+  try {
+    return canonicalPath(path);
+  } catch {
+    return undefined;
+  }
+}
+
+function commonOf(path: string) {
+  try {
+    return gitPaths(path)?.common;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The folders that a repository names as its checkouts, also one that cannot find the repository since that moved. */
+function checkoutsOf(path: string) {
+  const listed = runGitText(path, ['worktree', 'list', '--porcelain', '-z'], [], { maxBuffer: 1024 * 1024 }).split('\0');
+  return new Set(listed.flatMap(line => {
+    if (!line.startsWith('worktree ')) return [];
+    const folder = resolve(line.slice('worktree '.length));
+    return isUncPath(folder) ? [] : [canonicalIfPresent(folder) ?? folder];
+  }));
+}
+
 function repositoryRoot(input: string) {
   const requested = resolve(input);
   if (requested.startsWith('\\\\')) throw new Error('Expected a local Git repository root.');
-  const path = canonicalPath(requested);
+  let path;
+  try {
+    path = canonicalPath(requested);
+  } catch {
+    throw new Error('Expected a local Git repository root.');
+  }
   if (path.startsWith('\\\\') || !lstatSync(path).isDirectory() || !statIfPresent(join(path, '.git'))) {
     throw new Error('Expected a local Git repository root.');
   }
@@ -155,7 +228,7 @@ export function openRegistry(home = homedir()) {
     const input = readLocalJson(join(directory, name));
     if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
     const entry = registrationSchema.safeParse(input).data;
-    if (!entry?.path || resolve(entry.path) !== entry.path || entry.id !== idFor(entry.path) || name !== entry.id + '.json') {
+    if (!entry || !isRegistrationPath(entry.path) || name !== entry.id + '.json') {
       throw new Error('Invalid dashboard registration.');
     }
     return entry;
@@ -199,14 +272,51 @@ export function openRegistry(home = homedir()) {
   function register(input: string, name?: string) {
     const path = repositoryRoot(input);
     return change(() => {
-      const existing = list().find(entry => entry.path === path);
+      const entries = list();
+      const existing = entries.find(entry => entry.path === path);
       if (existing) return existing;
       const label = name?.trim();
-      const entry = { id: idFor(path), path, name: label === '' || label === undefined ? basename(path) : label };
+      const own = folderId(path);
+      // A project that left this folder keeps the ID that it got here.
+      const id = entries.some(entry => entry.id === own) ? randomBytes(32).toString('hex') : own;
+      const entry = { id, path, name: label === '' || label === undefined ? basename(path) : label };
       privateDirectory(directory, true);
       writePrivate(join(directory, entry.id + '.json'), JSON.stringify({ version: 1, ...entry, generation: randomUUID() }));
       return entry;
     });
+  }
+
+  /**
+   * Tells where a registered project went, and changes nothing without `confirmed`. The project keeps its ID, and all of its
+   * records go by that. A copy is refused, because two folders cannot both be the project.
+   */
+  function move(input: string, to: string, confirmed = false) {
+    const path = repositoryRoot(to);
+    const look = () => {
+      const entries = records();
+      const { id } = find(input, entries);
+      const entry = entries.find(one => one.id === id);
+      if (!entry) throw new Error('Invalid dashboard registration.');
+      if (entry.path === path) throw new Error('This project is already registered in that folder.');
+      // Both paths can lead to one folder, as when only the case of its name changed.
+      if (canonicalIfPresent(entry.path) !== path && isPresent(join(entry.path, '.git'))) {
+        throw new Error('The old folder still holds a Git repository, so the new one is a copy. Remove what is left in ' + entry.path + ' first, or register the copy as a project of its own.');
+      }
+      const target = gitPaths(path);
+      if (target?.top !== path) throw new Error('Could not verify the local Git repository root.');
+      if (target.isLinkedWorktree) throw new Error('The new folder is a linked worktree. Give the main folder of the repository.');
+      const checkouts = checkoutsOf(path);
+      const other = entries.find(one => one.id !== id
+        && (checkouts.has(canonicalIfPresent(one.path) ?? one.path) || commonOf(one.path) === target.common));
+      if (other) {
+        throw new Error('The new folder ' + (other.path === path ? 'is registered already' : 'shares its Git folder with another project') + ', as ' + other.name
+          + '. Run upshot dashboard remove ' + other.id + ' first. That project then loses its records.');
+      }
+      const url = sharingOrigin(path);
+      if (confirmed) writePrivate(join(directory, id + '.json'), JSON.stringify({ ...entry, path }), true);
+      return { moved: confirmed, project: id, name: entry.name, from: entry.path, to: path, origin: url === null ? null : withoutCredentials(url) };
+    };
+    return confirmed ? change(look) : look();
   }
 
   /** Private selection for sharing. Only an explicit approval initializes a legacy generation. */
@@ -323,7 +433,7 @@ export function openRegistry(home = homedir()) {
       return {
         ok: true,
         isLinkedWorktree: target.isLinkedWorktree,
-        worktreeKey: target.isLinkedWorktree ? idFor(target.top) : undefined,
+        worktreeKey: target.isLinkedWorktree ? folderId(target.top) : undefined,
       };
     }
     return { ok: true, isLinkedWorktree: target.isLinkedWorktree, worktreeKey: undefined };
@@ -395,7 +505,7 @@ export function openRegistry(home = homedir()) {
     });
   }
 
-  return { publishPull, currentPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, remove, sharingProject, inspectSharing, inspectSharingAsync, rotateGenerations };
+  return { publishPull, currentPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, move, remove, sharingProject, inspectSharing, inspectSharingAsync, rotateGenerations };
 }
 
 function originName(url: string) {

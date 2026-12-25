@@ -36,6 +36,7 @@ const usage = [
   'Usage: upshot dashboard register ROOT [--name NAME]',
   '       upshot dashboard list',
   '       upshot dashboard resolve [PATH]',
+  '       upshot dashboard move ID_OR_OLD_ROOT NEW_ROOT [--confirm]',
   '       upshot dashboard remove ID_OR_ROOT',
   '       upshot dashboard publish --run RUN_UUID --slice PLAN/ID --report queued|dependency|ci|approval|resumed|cancelled|reset [--observed-at MS] [--project ID | --project-path PATH]',
   '       upshot dashboard publish --run RUN_UUID --slice PLAN/ID[,PLAN/ID] --pull-request OWNER/REPO#NUMBER [--withdraw] [--project ID | --project-path PATH]',
@@ -56,6 +57,7 @@ const usage = [
 
 const options: Readonly<Record<string, ParseArgsOptionsConfig>> = {
   register: { name: { type: 'string' } },
+  move: { confirm: { type: 'boolean' } },
   resolve: {},
   publish: {
     'pull-request': { type: 'string' }, withdraw: { type: 'boolean' },
@@ -109,7 +111,7 @@ const capacityOptions: Readonly<Record<string, ParseArgsOptionsConfig>> = {
 
 const valuesSchema = z.object({
   provider: z.string().optional(), scope: z.string().optional(), all: z.boolean().optional(),
-  name: z.string().optional(), project: z.string().optional(), 'project-path': z.string().optional(),
+  name: z.string().optional(), confirm: z.boolean().optional(), project: z.string().optional(), 'project-path': z.string().optional(),
   observations: z.string().optional(), 'codex-capacity': z.string().optional(), demo: z.boolean().optional(),
   synthetic: z.boolean().optional(), insights: z.boolean().optional(), stage: z.boolean().optional(),
   'pull-request': z.string().optional(), withdraw: z.boolean().optional(),
@@ -415,6 +417,20 @@ function runPublish(registry: Registry, values: Values, positionals: string[], n
   return { published: true, ...result };
 }
 
+/** The registration has another form of ID after a move, which a version from before this command refuses for every project. */
+const MOVE_NOTICE = 'After a move, an Upshot of version 5.2.0 or older on this PC stops reading every project, not only this one. '
+  + 'Its Dashboard commands, activity hooks, inbox and sharing all stop until it is updated.';
+
+function runMove(registry: Registry, project: string, to: string, confirmed: boolean) {
+  const result = registry.move(project, to, confirmed);
+  if (confirmed) return { code: 0, stdout: JSON.stringify(result, null, 2), stderr: '' };
+  return {
+    code: 2,
+    stdout: JSON.stringify({ notice: MOVE_NOTICE, ...result }, null, 2),
+    stderr: 'Nothing was changed. Check both folders and the notice, then run the same command with --confirm.',
+  };
+}
+
 async function prepareSnapshotForCli(registry: Registry, values: Values, now: number) {
   const isSynthetic = values.demo === true || values.synthetic === true;
   const includeInsights = values.insights === true;
@@ -498,11 +514,13 @@ export async function runDashboard([command, ...args]: readonly string[]) {
       });
       const values = valuesSchema.parse(parsed.values);
       const { positionals } = parsed;
-      const [project] = positionals;
+      const [project, folder] = positionals;
       if (command === 'list' && positionals.length === 0) output = registry.list();
       else if (command === 'resolve' && positionals.length <= 1) output = registry.resolve(project);
       else if (command === 'register' && positionals.length === 1 && project !== undefined) output = registry.register(project, values.name);
-      else if (command === 'remove' && positionals.length === 1 && project !== undefined) output = registry.remove(project);
+      else if (command === 'move' && positionals.length === 2 && project !== undefined && folder !== undefined) {
+        return runMove(registry, project, folder, values.confirm === true);
+      } else if (command === 'remove' && positionals.length === 1 && project !== undefined) output = registry.remove(project);
       else if (command === 'publish') {
         output = runPublish(registry, values, positionals, now);
       } else if (command === 't3-publish' && positionals.length === 1 && project !== undefined) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -17,6 +17,7 @@ import { takeLock } from "../../server/lock/index.ts";
 import { noLog } from "../../server/log/index.ts";
 import { adminResult, MachineStore, machineSenderRoutes, openMachines, originFingerprint, paths, peerId, Receiver, registeredProject, Sender, type Transport } from "../../server/machines/index.ts";
 import { begin } from "../../server/machines/channel.ts";
+import { checkProject } from "../../server/machines/projects.ts";
 import { PairingUncertain } from "../../server/machines/sender.ts";
 import { GRANT_LIMIT, revisionOf } from "../../server/machines/state.ts";
 import { machineTransport, SummaryEndpointUnavailable, tailnetAddress, type Connect } from "../../server/machines/transport.ts";
@@ -362,6 +363,24 @@ test("origin fingerprints use one Git fetch URL and isolate forks, aliases and m
   assert.notEqual(selected.generation, registeredProject(home, clone.id).generation);
   runGitText(base.path, ["config", "--add", "remote.origin.url", https]);
   assert.throws(() => registeredProject(home, base.id), /one standard/i);
+});
+
+test("sharing goes on after a move only while the new folder has the same origin", () => {
+  const home = newHome();
+  const registry = openRegistry(home);
+  const { id, path } = registry.register(repository(home, "atlas", ssh));
+  const saved = registeredProject(home, id, true);
+  assert.equal(checkProject(home, saved), "current");
+  const to = join(home, "renamed");
+  renameSync(path, to);
+  assert.equal(checkProject(home, saved), "unavailable");
+  registry.move(id, to, true);
+  assert.equal(checkProject(home, saved), "current");
+  assert.deepEqual(registeredProject(home, id), saved);
+  const fork = repository(home, "fork", "https://code.example.test/Someone/Atlas");
+  rmSync(to, { recursive: true });
+  registry.move(id, fork, true);
+  assert.equal(checkProject(home, saved), "changed");
 });
 
 test("pinning, approvals, encrypted scoped reports and restart use fresh proof", async t => {

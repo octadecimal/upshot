@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { activityKey, HistorySamples, readLocalHistory } from "../../server/builder/index.ts";
-import type { ObservedAttempt } from "../../server/library/index.ts";
+import { checkoutName, type ObservedAttempt } from "../../server/library/index.ts";
 import type { Sample } from "../../server/protocol/index.ts";
 import { HISTORY_AGE } from "../../shared/timeline-history.ts";
 import { newHome } from "./fixtures.ts";
@@ -24,7 +24,7 @@ function fixture() {
     writeFileSync(join(directory, `${runId}.json`), JSON.stringify({ version: 1, projectId: project, runId, observedAt: now, assignments, reports }), { mode: 0o600 });
     return runId;
   };
-  const read = (series?: HistorySamples) => readLocalHistory({ project, key, now, store, signal: new AbortController().signal,
+  const read = (series?: HistorySamples, root: string | null = null) => readLocalHistory({ project, root, key, now, store, signal: new AbortController().signal,
     titles: { plans: [{ name: "survey.md", title: "Field survey" }], slices: [{ ref: "survey/Aa", title: "Set up markers" }] },
     ...(series && { samples: series.read(now) }) });
   return { directory, store, save, read };
@@ -197,6 +197,34 @@ test("an exact T3 attempt published before reconciliation joins with and without
 
   f.save([{ ...owner, attemptId: "second-owner", sessionKey: exact.sessionKey, worktreeKey: exact.checkout }]);
   assert.equal((await f.read()).evidence.length, 3, "an exact digest with two eligible owners is ambiguous");
+});
+
+test("a moved project's history joins the runs of its main folder, and not those of a worktree in the folder that it left", async () => {
+  const f = fixture();
+  const at = now - 1_000;
+  const left = checkoutName({ id: project, path: "C:/new" }, project);
+  assert.notEqual(left, project);
+  const session = (given: Sample, more: Partial<ObservedAttempt> = {}): ObservedAttempt => ({ id: "t3-" + given.sessionKey.slice(-16), attemptId: given.attemptId,
+    kind: "session", source: "t3", sessionKey: given.sessionKey, firstObservedAt: at - 45, startedAt: at - 30, observedAt: at - 20, state: "started", ...more });
+  const owner = (given: Sample, more: Partial<ObservedAttempt> = {}): ObservedAttempt => ({ id: "work", attemptId: given.attemptId, state: "started",
+    t3AttemptId: given.attemptId, sessionKey: given.sessionKey, firstObservedAt: at - 50, observedAt: at - 40, executionEnvironment: "desktop", ...more });
+  const main = sample(31, at, { executionEnvironment: "desktop" });
+  // The worktree there has a key equal to the project's ID, because that is the hash of the old folder.
+  const linked = sample(32, at, { checkout: left, executionEnvironment: "desktop" });
+  const run = f.save([owner(main), owner(linked, { worktreeKey: project })]);
+  f.save([session(main), session(linked, { worktreeKey: project })]);
+  const series = new HistorySamples();
+  series.observe([main, linked], at, false);
+  const { evidence } = await f.read(series, "C:/new");
+  assert.deepEqual(evidence.map(row => row.attempt).sort(), [main, linked].map(one => activityKey(key, "assignment", run, "work", one.attemptId)).sort());
+  for (const row of evidence) assert.deepEqual(row.events.at(-1), ["sample", at, at, "started"]);
+
+  // A sample of the main folder is not one of that worktree.
+  const wrong = new HistorySamples();
+  wrong.observe([{ ...linked, checkout: project }], at, false);
+  const apart = await f.read(wrong, "C:/new");
+  assert.ok(apart.missing > 0);
+  assert.equal(JSON.stringify(apart.evidence).includes(String(at) + "," + String(at)), false);
 });
 
 test("enabled hook turns deduplicate without joining retries, and an unsafe directory fails closed", async () => {

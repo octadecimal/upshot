@@ -1,6 +1,6 @@
 import type { AvailableProject, SliceReport } from "../../shared/project.ts";
 import { HISTORY_AGE, type HistoryEvent, type HistoryEvidence, historyEvidence } from "../../shared/timeline-history.ts";
-import { HOOK_HARNESS_CONFIG, HOOK_HARNESSES, type ObservedAttempt, readHistoryRuns, readHooksConfig } from "../library/index.ts";
+import { checkoutName, HOOK_HARNESS_CONFIG, HOOK_HARNESSES, type ObservedAttempt, readHistoryRuns, readHooksConfig } from "../library/index.ts";
 import { activityKey } from "./activity-report.ts";
 import type { HistorySamples } from "./history-samples.ts";
 
@@ -13,6 +13,8 @@ interface LocalTitles {
 interface Source {
   store: string;
   project: string;
+  /** The registered folder, or null when the registration cannot be read. */
+  root: string | null;
   key: Uint8Array;
   now: number;
   titles?: LocalTitles;
@@ -77,20 +79,17 @@ function withinAttempt(candidate: Candidate, at: number): boolean {
   return at >= candidate.record.firstObservedAt && at <= candidate.before;
 }
 
-function checkoutOf(record: ObservedAttempt, project: string): string {
-  return record.worktreeKey ?? project;
-}
-
-function matchesT3Hints(record: ObservedAttempt, sessionKey: string | undefined, checkout: string): boolean {
+function matchesT3Hints(record: ObservedAttempt, sessionKey: string | undefined, checkout: string, checkoutOf: (record: ObservedAttempt) => string): boolean {
   // The CLI can publish the exact attempt before reconciliation supplies checkout and session hints.
   return (record.sessionKey === undefined || record.sessionKey === sessionKey)
-    && (record.worktreeKey === undefined || record.worktreeKey === checkout);
+    && (record.worktreeKey === undefined || checkoutOf(record) === checkout);
 }
 
 /** Construct the feed from project-local records and verified sample spans only. */
-export async function readLocalHistory({ store, project, key, now, titles, samples, signal }: Source) {
+export async function readLocalHistory({ store, project, root, key, now, titles, samples, signal }: Source) {
   const input = await readHistoryRuns(store, project, now, signal);
   signal.throwIfAborted();
+  const checkoutOf = ({ worktreeKey }: ObservedAttempt) => checkoutName({ id: project, path: root ?? "" }, worktreeKey);
   let { rejected, missing } = input;
   missing += samples?.missing ?? 0;
   let omittedEvents = samples?.omittedEvents ?? 0;
@@ -155,7 +154,7 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
         (record.endedAt ?? Infinity) < (record.startedAt ?? 0))) rejected++;
       const row = { ...reference(planKey, sliceRef), attempt, run: runKey, role, execution, events: assignmentEvents(record, before, cutoff) } satisfies HistoryEvidence;
       if (kind === "session" && source !== "t3" && sessionKey) {
-        const identity = JSON.stringify([source, sessionKey, id, attemptId, checkoutOf(record, project)]);
+        const identity = JSON.stringify([source, sessionKey, id, attemptId, checkoutOf(record)]);
         const prior = nativeTurns.get(identity);
         if (prior) { prior.events.push(...row.events); continue; }
         nativeTurns.set(identity, row);
@@ -177,9 +176,9 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
     const sessions = group.filter(candidate => candidate.record.source === "t3");
     const [session] = sessions;
     if (!session || sessions.length > 1) continue;
-    const checkout = checkoutOf(session.record, project);
+    const checkout = checkoutOf(session.record);
     const owners = group.filter(owner => owner.record.kind !== "session"
-      && matchesT3Hints(owner.record, session.record.sessionKey, checkout));
+      && matchesT3Hints(owner.record, session.record.sessionKey, checkout, checkoutOf));
     const [owner] = owners;
     if (!owner || owners.length > 1) continue;
     const environments = new Set(sampled.get(session.record.attemptId)?.filter(({ sample }) => !sample.crossEnvironmentParent
@@ -201,8 +200,8 @@ export async function readLocalHistory({ store, project, key, now, titles, sampl
     const execution = executionEnvironment === undefined ? "reporter" : activityKey(key, "environment", executionEnvironment);
     const possible = candidates.get(attemptId) ?? [];
     const matches = possible.filter(({ record }) => {
-      if (!matchesT3Hints(record, sessionKey, checkout)) return false;
-      return record.kind === "session" ? !crossEnvironmentParent && checkoutOf(record, project) === checkout
+      if (!matchesT3Hints(record, sessionKey, checkout, checkoutOf)) return false;
+      return record.kind === "session" ? !crossEnvironmentParent && checkoutOf(record) === checkout
         : record.executionEnvironment === undefined || record.executionEnvironment === executionEnvironment;
     });
     const owned = matches.filter(({ record }) => record.kind !== "session");

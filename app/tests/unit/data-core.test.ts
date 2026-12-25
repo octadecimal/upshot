@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 
 import { type DataCore, openDataCore } from "../../server/data/index.ts";
+import { openRegistry } from "../../server/library/index.ts";
 import type { AvailableProject, ProjectSection } from "../../shared/project.ts";
 import { isProjectSection, type Section, type SectionName } from "../../shared/sections.ts";
 import { commit, git, INDEX, plan, temporaryFolder, write } from "./git-fixture.ts";
@@ -216,6 +217,29 @@ test("a project that is no longer registered goes away", async (t) => {
   const overview = core.sections.get("overview");
   assert.ok(overview?.name === "overview");
   assert.deepEqual(overview.data.projects.map((project) => project.id), [other.id]);
+});
+
+test("a running server says that a folder is missing, and shows the project in its new folder at the next look", async (t) => {
+  const { home, register, publish, open } = setUp(t);
+  const { id, root } = register("Atlas");
+  publish(id, "started");
+  const core = open();
+  await core.refresh();
+  const hub = () => {
+    const section = core.sections.get(`hub:${id}`);
+    assert.ok(section?.name === `hub:${id}` && "status" in section.data);
+    return section.data.status === "unavailable" ? section.data.reason : section.data.status;
+  };
+  assert.equal(hub(), "available");
+  const to = join(home, "renamed");
+  renameSync(root, to);
+  t.mock.timers.tick(5 * SECOND);
+  await until(() => hub() === "missing-folder", "the Hub says that the folder is missing");
+  openRegistry(home).move(id, to, true);
+  t.mock.timers.tick(5 * SECOND);
+  await until(() => hub() === "available", "the Hub shows the plans of the new folder");
+  assert.deepEqual(states(core, id), ["started"], "the project keeps what was reported for it");
+  assert.equal(available(core, id).plans.length, 1);
 });
 
 test("a running task that stops reporting is called quiet, until it reports again or is no longer current", async (t) => {

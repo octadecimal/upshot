@@ -140,6 +140,8 @@ export function unavailableHubMessage(reason: HubUnavailableReason): string {
       return "The Hub snapshot could not be read.";
     case "no-answer":
       return "The worker did not answer in time.";
+    case "missing-folder":
+      return "This project's registered folder is missing. If you moved or renamed it, run this command with the new folder, and the project keeps its records. It says first what it would do.";
   }
 }
 

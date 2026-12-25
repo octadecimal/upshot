@@ -30,6 +30,8 @@ const BURST_MS = 100;
 interface Held {
   fingerprint: string;
   target?: Omit<Target, "root"> | undefined;
+  /** The registered folder that `target` is about. */
+  root?: string | null;
   discoveryComplete?: boolean;
   stored?: ProjectSection;
   live?: ProjectSection;
@@ -164,7 +166,8 @@ export class Snapshots {
     const held = this.#projects.get(project)?.stored;
     const memory = this.#history.get(project);
     const enabled = this.sync.status().enabled;
-    return readLocalHistory({ store: storeFolder(this.#options.home), project, key, now, signal,
+    const root = this.#scan?.projects.find(({ id }) => id === project)?.root ?? null;
+    return readLocalHistory({ store: storeFolder(this.#options.home), project, root, key, now, signal,
       ...(held?.state === "available" && { titles: held }),
       ...(enabled && { samples: memory?.scope === scope ? memory.samples.read(now)
         : { samples: [], missing: 1, omittedGroups: 0, omittedEvents: 0 } }) });
@@ -355,7 +358,12 @@ export class Snapshots {
     this.#publishOverview(scan);
     this.#quota = scan.quota;
     this.publishQuota();
-    for (const { id, name, fingerprint } of scan.projects) {
+    // What T3 said about the folder that a project left is dropped before the new folder is built with it.
+    if (scan.projects.some(({ id, root }) => {
+      const held = this.#projects.get(id);
+      return held?.target !== undefined && held.root !== root;
+    })) this.#followT3(scan);
+    for (const { id, name, root, fingerprint } of scan.projects) {
       const held = this.#projects.get(id) ?? {
         fingerprint: "", samples: [], accepted: [], proofs: new Map<Sample, string | null>(),
         contents: new Map<string, PlanContent>(), pools: [],
@@ -365,18 +373,22 @@ export class Snapshots {
       // It counts as built even when that fails, so that a project that cannot be built is not tried at every check.
       held.fingerprint = fingerprint;
       // A poll may have finished while another project was building.
-      await this.#build({ id, name, held, at: held.samples.length ? now() : at, fresh: rebuild });
+      await this.#build({ id, name, root, held, at: held.samples.length ? now() : at, fresh: rebuild });
       if (this.#isClosed()) return;
       this.#publishOverview(scan);
       this.publishQuota();
     }
+    this.#followT3(scan);
+  }
+
+  #followT3(scan: Scan): void {
     this.sync.follow(new Map(scan.projects.flatMap(({ id, root }) => {
-      const target = this.#projects.get(id)?.target;
-      return root && target ? [[id, { ...target, root }] as const] : [];
+      const held = this.#projects.get(id);
+      return root && held?.target && held.root === root ? [[id, { ...held.target, root }] as const] : [];
     })));
   }
 
-  async #build({ id, name, held, at, fresh }: { id: string; name: string; held: Held; at: number; fresh: boolean }): Promise<void> {
+  async #build({ id, name, root, held, at, fresh }: { id: string; name: string; root: string | null; held: Held; at: number; fresh: boolean }): Promise<void> {
     const { sections } = this.#options;
     const { samples } = held;
     try {
@@ -387,6 +399,7 @@ export class Snapshots {
       const built = await this.#client.project({ now: at, id, fresh, known: [...held.contents.keys()], samples, sampleProofs });
       if (this.#isClosed() || held.samples !== samples) return;
       held.target = built.target;
+      held.root = root;
       held.discoveryComplete = built.discoveryComplete === true;
       held.accepted = (built.sampleIndexes ?? []).flatMap(index => {
         const sample = samples[index];

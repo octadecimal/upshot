@@ -184,6 +184,9 @@ test("unavailableHubMessage uses truthful wording for no-default-branch and unre
   const unreadable = unavailableHubMessage("unreadable");
   assert.match(unreadable, /planning index|commit/i);
   assert.ok(!unreadable.startsWith("The default branch commit could not be read"));
+  const missing = unavailableHubMessage("missing-folder");
+  assert.match(missing, /registered folder is missing/);
+  assert.match(missing, /moved or renamed/);
 });
 
 test("the affected areas read as one line, with no separator before a lone unknown name", () => {

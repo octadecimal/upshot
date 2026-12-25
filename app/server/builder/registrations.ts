@@ -1,10 +1,9 @@
-import { createHash } from "node:crypto";
 import { lstatSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { z } from "zod";
 
-import { privateDirectory, readLocalJson } from "../library/index.ts";
+import { isRegistrationPath, privateDirectory, readLocalJson } from "../library/index.ts";
 
 export interface Registration {
   id: string;
@@ -28,7 +27,7 @@ export function readRegistrations(home: string): Registration[] {
     const id = file.slice(0, -".json".length);
     try {
       const { path, name, ...record } = registrationSchema.parse(readLocalJson(join(folder, file)));
-      const own = record.id === id && resolve(path) === path && createHash("sha256").update(path).digest("hex") === id;
+      const own = record.id === id && isRegistrationPath(path);
       if (own) return { id, name, path };
     } catch {
       // The same answer as for a record that belongs to another project.

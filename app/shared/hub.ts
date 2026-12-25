@@ -23,7 +23,7 @@ export type HubPlan = z.infer<typeof hubPlanSchema>;
 export const hubHistoryStatusSchema = z.enum(["available", "shallow", "limit", "unavailable"]);
 export type HubHistoryStatus = z.infer<typeof hubHistoryStatusSchema>;
 
-export const hubUnavailableReasonSchema = z.enum(["no-default-branch", "unreadable", "invalid-data", "no-answer"]);
+export const hubUnavailableReasonSchema = z.enum(["no-default-branch", "unreadable", "invalid-data", "no-answer", "missing-folder"]);
 export type HubUnavailableReason = z.infer<typeof hubUnavailableReasonSchema>;
 
 /** Recent work that the Hub's commit has no plan or slice for, from the session records Upshot still holds. */

@@ -1,6 +1,6 @@
 import { type HubSection, hubPlanSchema, hubSectionSchema } from "../../shared/hub.ts";
 import { sliceSchema } from "../../shared/project.ts";
-import { buildSliceSnapshot, loadVerifiedHubPlans, readPlanFirstSeen, readPlanHistory, type SnapshotMemory } from "../library/index.ts";
+import { buildSliceSnapshot, isLocalPath, isMissingFolder, loadVerifiedHubPlans, readPlanFirstSeen, readPlanHistory, type SnapshotMemory } from "../library/index.ts";
 import { declaredAreas, parsePlans, planReplacements, sliceFields } from "../plan-tools/index.ts";
 
 export interface HubBuildInput {
@@ -16,6 +16,8 @@ export interface HubBuildInput {
  */
 export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): HubSection {
   try {
+    // Nothing here looks for the folder. The person says where it went, with `dashboard move`.
+    if (isLocalPath(root) && isMissingFolder(root)) return { id, name, status: "unavailable", reason: "missing-folder" };
     const source = loadVerifiedHubPlans(root, { gitRoot });
     if (source.status === "unavailable") {
       return hubSectionSchema.parse({ id, name, status: "unavailable", reason: source.reason });

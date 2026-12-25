@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { HubSection } from "../../shared/hub.ts";
 import { type PlanContent, planContentSchema } from "../../shared/plan.ts";
-import { buildDashboardSnapshot, buildSliceSnapshot, readObservations, readPersistedCapacity, sampledSession, type LinkedCandidate, type LoadedPlans, type SnapshotMemory, type VerifiedWorktree } from "../library/index.ts";
+import { buildDashboardSnapshot, buildSliceSnapshot, checkoutName, readObservations, readPersistedCapacity, sampledSession, type LinkedCandidate, type LoadedPlans, type SnapshotMemory, type VerifiedWorktree } from "../library/index.ts";
 import { loadedPlansSchema, readVersions } from "../plans/index.ts";
 import type { PlanSet } from "../../shared/project.ts";
 import { SNAPSHOT_DEADLINE_MS, type BuiltProject, type Request, type Sample, type SampleProofs, type Scan } from "../protocol/index.ts";
@@ -14,7 +14,7 @@ import { withHubActivity } from "./hub-activity.ts";
 import { inspectInputs } from "./inputs.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
-import { verifySampleCheckouts } from "./sample-checkouts.ts";
+import { byCheckout, verifySampleCheckouts } from "./sample-checkouts.ts";
 
 export { buildHubSection } from "./hub.ts";
 export { pathCleaner } from "./projection.ts";
@@ -134,7 +134,7 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
     taskDetails: true,
     onPlans: (plans, defaultPlans) => { facts.plans = plans; facts.defaultPlans = defaultPlans; },
     onWorktree: (worktree) => { facts.worktrees.push(worktree); },
-    onCandidates: (candidates) => { facts.candidates = candidates; },
+    onCandidates: (candidates) => { facts.candidates = byCheckout(candidates, entry); },
     ...(suppressed && { onSuppressed: (taskId, by) => {
       const sampleIndexes = by.flatMap(record => {
         const index = indexes?.get(record["attemptId"]);
@@ -165,10 +165,10 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   // The plans are read once for each state of Git, and the activity from the records of this answer.
   const hub = withHubActivity(facts.hub ??= buildHubSection({ id, name, root: path, gitRoot: root }), projects[0], folders);
   const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : undefined;
-  const display = new Map(facts.worktrees.map(tree => [tree.id, tree]));
+  const display = byCheckout(facts.worktrees.map(tree => [tree.id, tree] as const), entry);
   // Sampled checkouts beyond the display are verified separately and reported by sampleIndexes.
   const discoveryComplete = target !== undefined && section.sources.worktrees === "available"
-    && section.worktrees.every(tree => tree.prunable || display.has(tree.id));
+    && section.worktrees.every(tree => tree.prunable || display.has(checkoutName(entry, tree.id)));
   // Only the stored projection above may feed ActivityLog. Reuse its Git facts, never its report clock.
   const [stored] = projects;
   const records = stored?.assignments ?? [];
@@ -185,7 +185,7 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   const sessions = [...liveSamples].flatMap(sample => {
     const { checkout, sessionKey, attemptId, observedAt, state, crossEnvironmentParent } = sample;
     if (!root || crossEnvironmentParent) return [];
-    const tree = extra.get(sample) ?? facts.worktrees.find(one => one.id === checkout);
+    const tree = extra.get(sample) ?? display.get(checkout);
     // Bound evidence and published attempts own their ages and outcomes, even after a later poll.
     if (records.some(record => record.t3AttemptId === attemptId || record.attemptId === attemptId ||
       (record.sessionKey === sessionKey && Math.max(record.observedAt, record.endedAt ?? 0) >= observedAt))) return [];

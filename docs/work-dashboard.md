@@ -80,6 +80,7 @@ name is ambiguous, use its registered ID or path to select it.
 node <plugin-root>/tools/upshot.mjs dashboard register <repository-root> --name <label>
 node <plugin-root>/tools/upshot.mjs dashboard list
 node <plugin-root>/tools/upshot.mjs dashboard resolve [PATH]
+node <plugin-root>/tools/upshot.mjs dashboard move <id-or-old-root> <new-root> [--confirm]
 node <plugin-root>/tools/upshot.mjs dashboard remove <id-or-registered-path>
 ```
 
@@ -90,6 +91,47 @@ multiple registrations share the same Git common directory). Registration
 information lives under `~/.upshot-dashboard/projects/`. Removing an entry
 leaves the repository intact and refuses linked worktree paths that are not
 themselves registered. The open page updates the list automatically.
+
+### Move or rename a registered folder
+
+A project keeps its ID when its folder moves, and with it the runs, history, questions
+and Hub starts recorded for it. Nothing looks for a folder that is gone. The Hub says
+that it is missing and names the command, and `dashboard list` prints the ID and the
+registered folder.
+
+1. On Windows, run `upshot dashboard stop` before you move or rename the folder.
+   Windows refuses to rename a folder that a running dashboard watches.
+2. Move the folder.
+3. Run `upshot dashboard move <id-or-old-root> <new-root>`. It prints both folders and
+   the `origin` of the new one, says what follows, and changes nothing. It exits with
+   code 2.
+4. If that is the same project, run it again with `--confirm`. A running dashboard
+   shows the new folder at its next look, without a restart.
+
+**Update every installed Upshot on this PC first.** After a move, version 5.2.0 or
+older stops reading every project, not only this one: its Dashboard commands, activity
+hooks, inbox and sharing. That lasts until it is updated.
+
+The command refuses these folders:
+
+- One that is not the root of a Git repository, or that is a linked worktree.
+- Any new folder while the old one still holds a Git repository, because the new one is
+  then a copy. Register a copy as a project of its own.
+- One that is registered already, or that shares its Git folder with another registered
+  project. Remove that registration first. Its project then loses its records.
+
+After a move:
+
+- In T3 Code, make the new folder a project too. T3 activity and the Hub's threads
+  come from the T3 project that uses the registered folder.
+- Run `git worktree repair` in the new folder if the repository has linked worktrees.
+  If those moved too, add their new paths.
+- A build code from before the move names the old folder, so its thread asks you before
+  it builds.
+- Sharing with another machine goes on only while `origin` is the same.
+
+If you register another repository in the folder that a project left, it gets a random
+ID, because the first project still has the one made from that path.
 
 ## Read or refresh
 
@@ -586,7 +628,7 @@ For failures check that T3 Code (Beta) is installed under
 `%LOCALAPPDATA%/Programs/t3code` and running on IPv4 loopback with the
 same local `T3CODE_HOME` (default `~/.t3`). Linked machines are excluded.
 Each registered folder must also be the folder of a T3 project, or lie inside
-it. After you move a repository or register a fresh clone, that project shows
+it. After you [move a repository](#move-or-rename-a-registered-folder) or register a fresh clone, that project shows
 “T3 read failed” until its T3 project uses the same folder.
 
 Running shows a safe checkout label or “T3 session”. Coverage stays incomplete.
