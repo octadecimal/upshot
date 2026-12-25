@@ -8,7 +8,8 @@ Proposed on Dec 23, 2026 from a design study of one page for each project. Slice
 the page, and Slices 14 to 16 and 21 to 23 added starting, reading and answering threads. All of
 them are in the 5.2.0 release. The revision of Dec 25, 2026 authorizes Slices 10, 11, 13, 24 and
 25: keys, kept one-offs, archiving, and a project that keeps its records when its folder moves.
-Slices 12, 19, 20, 26 and 27 stay gated. This is the Dashboard screen that
+With their mockups approved the same day (Decision 28), Slices 12, 19, 26 and 27 are authorized
+too. Only Slice 20 stays gated. This is the Dashboard screen that
 [Upshot 5.0](upshot-5.md#considered-and-set-aside) left to a plan of its own. Of
 [the 5.0 hub](upshot-5.md#the-hub) it settles only the entry point (Decision 21). Its scheduling
 is settled there, not here.
@@ -94,6 +95,9 @@ owner accepted, so the words are not the owner's own.
     T3 threads: no titles, messages, states or counts of threads (Dec 25, 2026).
 27. The Hub does not go to the private receiver yet. The owner decides after using it on a phone
     (Dec 25, 2026).
+28. "ok, approve both mockups" (user, Dec 25, 2026): attaching a one-off, and the Hub on a phone.
+    Both are approved in dark colors only, because the app has no light theme. With them the owner
+    was told of the two differences in Slice 25: **Remove**, and a menu on a thread's row.
 
 ## Proposed design
 
@@ -318,17 +322,19 @@ Slices 1 to 9, 14 to 16 and 21 to 23 are merged and released. The rest goes in t
 
 | Can start | Slices |
 | --- | --- |
-| At once | 10, 24 |
+| At once | 10, 19, 24 |
+| After Slice 19 | 27 |
 | After Slice 24 | 11 |
 | After Slice 11 | 25 |
-| After Slice 25 | 13 |
-| Gated | 12 (after 25), 26 (after 12), 19, 27 (after 19), 20 (after 27) |
+| After Slice 25 | 13, 12 |
+| After Slice 12 | 26 |
+| Gated | 20 (after 27) |
 | Not built | 17, 18 |
 
 **Shared files.** The table goes by dependencies alone. Slices that share a file merge one after
 another, and the later one rebases:
 
-- `app/client/hub/`: 10, then 24, 25, 13, 12 and 26. Slice 25 owns the row menu, the line under a
+- `app/client/hub/`: 10, then 24, 25, 13, 12 and 26, with 27 at any point. Slice 25 owns the row menu, the line under a
   title and Undo, and the later ones add their choices to it.
 - `app/server/library/cli.ts` and `registry.ts`: 24, then
   [upshot-5/6](upshot-5.md#slice-6-session-ledger), then 11.
@@ -350,8 +356,6 @@ the rule about them in `AGENTS.md`. Members get each change with the next releas
 
 | Question | Needed by |
 | --- | --- |
-| The layout and wording for attaching a one-off and for a suggestion, on one mockup | Slices 12 and 26 |
-| The phone layout, on a mockup | Slices 19 and 27 |
 | Whether anything of the Hub may leave the PC for the receiver, and what | Slice 20 |
 
 ## Slices
@@ -567,12 +571,13 @@ or a count.
 
 ### Slice 12: Attach a one-off to a plan
 
-- **Status:** proposed
+- **Status:** authorized on Dec 25, 2026
 - **Depends on:** Slice 25
-- **Gates:** the owner approves the mockup of attaching a one-off
 - **Merge:** after testing
 - **Risk:** data, migration
 - **Touches:** `app/server/hub-items/`, `app/server/database/`, `app/shared/hub-items.ts`, `app/client/hub/`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`
+
+Mockup: [Attach a one-off](mockups/hub-view/26.html)
 
 **Outcome** A person says which plan a one-off belongs to, and can take it back (Decisions 3 and
 24).
@@ -580,8 +585,7 @@ or a count.
 **Changes for members** The row menu of a one-off or of recent activity gets **Attach to a
 plan…**.
 
-About 1,000 changed lines. The owner is looking at the mockup, and besides Slice 25 this slice
-waits for nothing else. It covers:
+About 1,000 changed lines. The slice covers:
 
 - **Attach to a plan…** opens a field in the row that finds a plan by words of its name. Each plan
   shows its state and start date, and an archived one says so. Replaced plans come last. `Enter`
@@ -605,6 +609,8 @@ One journey uses only the keyboard.
 - **Depends on:** Slice 25
 - **Merge:** after testing
 - **Touches:** `app/client/hub/`, `app/client/frame/links.ts`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`
+
+Mockup: [Attach a one-off](mockups/hub-view/26.html)
 
 **Outcome** A person can put an item out of the way and bring it back (Decision 25).
 
@@ -721,12 +727,13 @@ that owns the pull request, which already follows the merge rules.
 
 ### Slice 19: What a phone may read of the Hub
 
-- **Status:** proposed
+- **Status:** authorized on Dec 25, 2026
 - **Depends on:** Slice 3
-- **Gates:** the owner approves the mockup of the phone layout
 - **Merge:** after testing
 - **Risk:** security
 - **Touches:** `app/shared/hub.ts`, `app/shared/sections.ts`, `app/server/builder/`, `app/server/snapshots/`, `app/server/sections/`, `app/tests/unit/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`
+
+Mockup: [The Hub on a phone](mockups/hub-view/27.html)
 
 **Outcome** The PC sends a paired phone the part of the Hub that it may read, and nothing else
 (Decision 26). Slice 27 shows it.
@@ -897,6 +904,8 @@ crash, a registration from 5.2.0, and sharing before and after.
 - **Merge:** on green
 - **Touches:** `app/client/hub/`, `app/client/frame/links.ts`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`
 
+Mockup: [Attach a one-off](mockups/hub-view/26.html)
+
 **Outcome** Work that never became a plan keeps its place in the Hub (Decisions 1 to 3 and 23).
 
 **Changes for members** Recent activity gets **Keep**, also from the row of its
@@ -928,12 +937,13 @@ off, and a page without recent activity. The demo uses invented items and starts
 
 ### Slice 26: Suggest a plan for a one-off
 
-- **Status:** proposed
+- **Status:** authorized on Dec 25, 2026
 - **Depends on:** Slice 12
-- **Gates:** the owner approves the mockup of attaching a one-off
 - **Merge:** after testing
 - **Risk:** data, migration
 - **Touches:** `app/server/hub-items/`, `app/server/database/`, `app/server/builder/hub-activity.ts`, `app/shared/hub.ts`, `app/shared/hub-items.ts`, `app/client/hub/`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`
+
+Mockup: [Attach a one-off](mockups/hub-view/26.html)
 
 **Outcome** The Hub points out the plan that a one-off seems to belong to, and says why
 (Decisions 2 and 24).
@@ -963,11 +973,12 @@ suggestion after a restart, and the same answer in two windows.
 
 ### Slice 27: The Hub on a phone
 
-- **Status:** proposed
+- **Status:** authorized on Dec 25, 2026
 - **Depends on:** Slice 19
-- **Gates:** the owner approves the mockup of the phone layout
 - **Merge:** after testing
 - **Touches:** `app/client/hub/`, `app/client/plans/phone-plans.tsx`, `app/client/frame/links.ts`, `app/client/data/`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`
+
+Mockup: [The Hub on a phone](mockups/hub-view/27.html)
 
 **Outcome** A paired phone opens the Hub of a project on its PC, to read only (Decision 26).
 
