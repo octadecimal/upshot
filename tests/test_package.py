@@ -1811,7 +1811,7 @@ class PackageTests(unittest.TestCase):
                 "At the release commit, use that checkout as it is. Behind it, warn, record `unknown`, "
                 "leave both installations alone and suggest `upshot-update local-only`.",
                 "Never run `agy plugin install` for it",
-                "`git -C <source> status --porcelain --ignored`",
+                "`git -C <source> ls-files --others`",
                 "run `agy plugin install <source>` with its absolute path, and recheck all three.",
                 "hash every file that the target commit tracks against the copy.",
                 "Never run `git` inside the copy.",
