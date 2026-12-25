@@ -1665,6 +1665,51 @@ test("a folder that a link replaces before its listing is sealed without reading
   assert.equal(readFileSync(join(home, "outside/one"), "utf8"), "none");
 });
 
+test("a file is not read when a link leads to the moved folder above its own", {
+  skip: process.platform === "win32" && "Windows does not rename a folder while one below it is open.",
+}, async t => {
+  const { home, tree, begin, call } = fixture();
+  const { run } = await begin();
+  write(tree, { "target/sub/one": "mine" });
+  const target = join(tree, "target");
+  const one = join(target, "sub/one");
+  const { lstatSync: stat, openSync: open, readSync: read } = fs;
+  let opened = -1;
+  let reads = 0;
+  const stubs = [
+    // The folder of the file is open by now. Its identity stays the same through the link.
+    t.mock.method(fs, "lstatSync", (path: string) => {
+      if (path === one && !existsSync(join(home, "saved"))) {
+        renameSync(target, join(home, "saved"));
+        symlinkSync(join(home, "saved"), target);
+      }
+      return stat(path, { bigint: true, throwIfNoEntry: false });
+    }),
+    t.mock.method(fs, "openSync", (path: string, flags: string | number, mode?: number) => {
+      const file = open(path, flags, mode);
+      if (path === one) opened = file;
+      return file;
+    }),
+    t.mock.method(fs, "readSync", (file: number, buffer: Buffer, offset?: number, length?: number, position?: number | null) => {
+      if (offset !== undefined) return read(file, buffer, offset, length ?? buffer.length, position ?? null);
+      if (file === opened) reads++;
+      return read(file, buffer);
+    }),
+  ];
+  syncBuiltinESMExports();
+  let message = "";
+  try {
+    message = (await call("seal", { run, writersExited: true }, 1)).stderr;
+  } finally {
+    for (const stub of stubs) stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(opened >= 0, "The file was never opened.");
+  assert.equal(reads, 0);
+  assert.match(message, /Folder replaced: .+sub/);
+  assert.equal(readFileSync(join(home, "saved/sub/one"), "utf8"), "mine");
+});
+
 test("a folder that a link replaces just before an unlink loses nothing, in it or behind the link", async t => {
   const setup = fixture();
   const { home, tree, repo, call } = setup;

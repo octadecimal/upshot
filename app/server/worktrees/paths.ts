@@ -36,23 +36,47 @@ export function canonical(path: string) {
   return realpathSync.native(path) === path;
 }
 
-/** The same for a path that a person or Git gave. Letter case does not count, and a substituted drive is no junction. */
+/** The form of the short name that Windows can give a long one, such as LONGUS~1. */
+const shortName = /^(?=[^.]{1,8}(?:\.|$))[^.]*~\d+(?:\.[^.]{1,3})?$/;
+
+/**
+ * The same for a path that a person or Git gave, to read there. Letter case does not count, and a substituted drive is
+ * no junction. A part with a short name may resolve to another name in the same folder.
+ */
 function redirected(path: string) {
+  if (process.platform !== "win32") return false;
   const { root } = parse(path);
-  return process.platform === "win32" && !same(realpathSync.native(path), join(realpathSync.native(root), relative(root, path)));
+  const parts = relative(root, path);
+  let place = realpathSync.native(root);
+  if (same(realpathSync.native(path), join(place, parts))) return false;
+  let current = root;
+  for (const part of parts.split(sep)) {
+    current = join(current, part);
+    const found = realpathSync.native(current);
+    if (!same(found, join(place, part)) && !(shortName.test(part) && same(dirname(found), place))) return true;
+    place = found;
+  }
+  return false;
 }
 
 /** A path can lead to another folder than before. Without `openat`, look just before each step that relies on it. */
-export function sameFolder(path: string, identity: string) {
+function sameFolder(path: string, identity: string) {
   const stat = metadata(path);
   check(stat?.isDirectory() && identify(stat) === identity, "Folder replaced: " + path);
 }
 
-/** A folder that was moved away and linked keeps its identity, so a listing or removal needs its place as well. */
+/** A folder that was moved away and linked keeps its identity, so its place counts as well. */
 export function inPlace(path: string, identity: string) {
   check(canonical(path), "Folder replaced: " + path);
   sameFolder(path, identity);
 }
+
+/**
+ * The check of a folder before a file in it is read. Resolving its path takes long on Windows. There the open handle of
+ * the walk keeps every folder above it from being renamed. The folder itself can still be moved and linked, which the
+ * check after its listing finds.
+ */
+export const readable = process.platform === "win32" ? sameFolder : inPlace;
 
 /** Do not follow a link or wait for the other end of a pipe. Windows has neither flag, so there only the open file tells. */
 const openFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;

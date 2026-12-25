@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
 import { digest as sha256, directory, reliable, type Journal, type Receipt } from "./journal.ts";
-import { canonical, check, identify, inPlace, metadata, openInspected, replaced, sameFolder, Scan } from "./paths.ts";
+import { canonical, check, identify, inPlace, metadata, openInspected, readable, replaced, Scan } from "./paths.ts";
 
 const entry = z.tuple([z.string(), z.string(), z.string(), z.string()]);
 const known = z.tuple([z.string(), sha256]);
@@ -115,7 +115,7 @@ export function *contents(path: string, inspected: { id: string; size: bigint },
   const file = openInspected(path, inspected);
   try {
     // The inspection itself could have gone through another folder.
-    sameFolder(dirname(path), folder);
+    readable(dirname(path), folder);
     let left = inspected.size;
     for (let count = readSync(file, buffer); count; count = readSync(file, buffer)) {
       left -= BigInt(count);

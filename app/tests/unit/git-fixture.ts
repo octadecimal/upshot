@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, parse } from "node:path";
@@ -31,6 +31,12 @@ export function volumeJunction(target: string, link: string): void {
   const { root } = parse(target);
   const volume = execFileSync("mountvol", [root, "/L"], { encoding: "utf8" }).trim();
   execFileSync("cmd", ["/d", "/c", "mklink", "/J", link, volume + target.slice(root.length)], { stdio: "ignore" });
+}
+
+/** The path with the short names that Windows gives long ones, such as LONGUS~1. A volume can be set to have none. */
+export function shortNames(path: string): string {
+  const command = `"for %I in ("${path}") do @echo %~sI"`;
+  return spawnSync("cmd", ["/d", "/s", "/c", command], { encoding: "utf8", windowsVerbatimArguments: true }).stdout.trim();
 }
 
 export function commit(folder: string, files: Readonly<Record<string, string>>, message = "docs: change"): void {
