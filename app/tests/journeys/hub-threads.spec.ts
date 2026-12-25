@@ -23,7 +23,7 @@ const rowOf = (page: Page, title: string) => page.locator("[data-thread]").filte
 async function turnOn(page: Page, project: string): Promise<void> {
   await page.goto(`/hub?project=${project}`);
   await actionsOf(page).getByRole("button", { name: "Turn on T3 actions" }).click();
-  await expect(actionsOf(page)).toContainText("T3 actions are on. This version reads, starts and answers threads, and sends no approvals yet.");
+  await expect(actionsOf(page)).toContainText("T3 actions are on.");
 }
 
 test.beforeEach(({}, { project }) => { test.skip(project.name !== "desktop", "The Hub opens on desktop widths."); });
@@ -35,7 +35,7 @@ test.describe("in the combined demo", () => {
     await page.goto(`/hub?project=${harbor}`);
     const actions = actionsOf(page);
     await expect(actions.getByRole("heading", { name: "T3 actions are off" })).toBeVisible();
-    await expect(actions).toContainText("Not built yet: sending approvals.");
+    await expect(actions).toContainText("send replies and approvals to them");
     await expect(page.locator("[data-thread]")).toHaveCount(0);
     const types = page.getByRole("navigation", { name: "Filter by type" });
     await expect(types.getByRole("link", { name: /Threads/ })).toHaveCount(0);
@@ -48,9 +48,9 @@ test.describe("in the combined demo", () => {
 
     // Only the opened thread has messages, and closing it removes them.
     const answered = rowOf(page, "Why does the receiver keep two copies of a feed?");
-    await answered.getByRole("button").focus();
+    await answered.getByRole("button").first().focus();
     await page.keyboard.press("Enter");
-    await expect(answered.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    await expect(answered.getByRole("button").first()).toHaveAttribute("aria-expanded", "true");
     const messages = answered.getByRole("list", { name: "Last messages" });
     await expect(messages.getByRole("listitem")).toHaveCount(2);
     await expect(messages.getByRole("listitem").first()).toContainText("Sent to the thread");
@@ -58,21 +58,21 @@ test.describe("in the combined demo", () => {
     const link = answered.getByRole("link", { name: /^Open in T3 Code/ });
     await expect(link).toHaveAttribute("href", /^https:\/\/app\.t3\.codes\//);
     await expect(link).toHaveAttribute("rel", "noreferrer");
-    await answered.getByRole("button").click();
+    await answered.getByRole("button").first().click();
     await expect(messages).toHaveCount(0);
 
     const waiting = rowOf(page, "A weekly digest of what merged");
-    await waiting.getByRole("button").click();
+    await waiting.getByRole("button").first().click();
     await expect(waiting).toContainText("This thread is waiting on your answer.");
     const permission = rowOf(page, "Clear out old preview folders");
     await expect(permission).toContainText("waiting on you");
-    await permission.getByRole("button").click();
+    await permission.getByRole("button").first().click();
     await expect(permission).toContainText("A permission request waits in T3 Code. Open the thread there to decide.");
     const working = rowOf(page, "The Hub shows the wrong start date");
-    await working.getByRole("button").click();
+    await working.getByRole("button").first().click();
     await expect(working.getByRole("link", { name: /^Open in T3 Code, also to stop it/ })).toBeVisible();
     const long = rowOf(page, "Read through a very long build log");
-    await long.getByRole("button").click();
+    await long.getByRole("button").first().click();
     await expect(long).toContainText("The messages are not readable here.");
     await expect(long.getByRole("link", { name: /^Open in T3 Code/ })).toBeVisible();
 
@@ -87,7 +87,7 @@ test.describe("in the combined demo", () => {
   test("shows markup, an address and a path in a message as the text that they are", async ({ page }) => {
     await turnOn(page, harbor);
     const thread = rowOf(page, "Try a smaller image for the start page");
-    await thread.getByRole("button").click();
+    await thread.getByRole("button").first().click();
     const messages = thread.getByRole("list", { name: "Last messages" });
     const text = 'Use <img src="start.png" onerror="alert(1)"> or <a href="https://example.com/">this</a>, **not** [the old one](https://example.com/old).\nIt is at https://example.com/start.png and C:\\invented\\site\\start.png';
     expect(await messages.getByRole("listitem").first().locator("p").last().textContent()).toBe(text);
@@ -187,7 +187,7 @@ test.describe("in the combined demo", () => {
     await expect(invented.getByRole("button", { name: "goes quiet" })).toHaveAttribute("aria-pressed", "true");
     // The rows are from before, so a thread can be opened while both of its reads hang.
     const thread = rowOf(page, "Why does the receiver keep two copies of a feed?");
-    await thread.getByRole("button").click();
+    await thread.getByRole("button").first().click();
     await expect(thread).toContainText("Reading the last messages");
     const seen: string[] = [];
     page.on("response", (response) => {
@@ -227,7 +227,7 @@ test.describe("in the combined demo", () => {
     await turnOn(page, harbor);
     await page.route("**/api/hub-threads/messages?*", (route) => route.fulfill({ json: { state: "gone" } }), { times: 1 });
     const digest = rowOf(page, "A weekly digest of what merged");
-    await digest.getByRole("button").click();
+    await digest.getByRole("button").first().click();
     await expect(digest).toContainText("This thread is no longer in the project's list in T3 Code.");
     await expect(digest).not.toContainText("This thread is waiting");
   });
@@ -252,7 +252,7 @@ test.describe("in the combined demo", () => {
     const digest = rowOf(page, "A weekly digest of what merged");
     // The first answer is from before the question came up.
     await page.route("**/api/hub-threads/messages?*", (route) => route.fulfill({ json: { state: "read", messages: [], waiting: { questions: 0, permissions: 0, digest: "0".repeat(64) } } }), { times: 1 });
-    await digest.getByRole("button").click();
+    await digest.getByRole("button").first().click();
     await expect(digest).toContainText("This thread has no messages yet.");
     await expect(digest).not.toContainText("This thread is waiting");
     await page.evaluate("dispatchEvent(new Event('focus'))");
@@ -271,7 +271,7 @@ test.describe("in the combined demo", () => {
     }
     await turnOn(page, harbor);
     for (const title of ["Why does the receiver keep two copies of a feed?", "Clear out old preview folders", "A weekly digest of what merged"]) {
-      await rowOf(page, title).getByRole("button").click();
+      await rowOf(page, title).getByRole("button").first().click();
       await expect(rowOf(page, title).getByRole("list", { name: "Last messages" })).toBeVisible();
     }
     for (const width of [728, 1280]) {
@@ -288,7 +288,7 @@ test.describe("in the combined demo", () => {
     await expect(page.locator("[data-thread]")).toHaveCount(6);
     const last = page.locator("[data-thread]").last();
     expect((await boxOf(last, "the last thread")).y).toBeLessThan((await boxOf(notice, "the message")).y);
-    await last.getByRole("button").click();
+    await last.getByRole("button").first().click();
     await expect(last.getByRole("list", { name: "Last messages" })).toBeVisible();
     await expectSound(page, "threads of a project without readable plans");
   });

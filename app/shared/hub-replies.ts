@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { LONGEST_TEXT, THREADS_PATH, titleOf } from "./hub-threads.ts";
+import { LONGEST_TEXT, threadPullSchema, THREADS_PATH, titleOf } from "./hub-threads.ts";
 import { hashSchema } from "./values.ts";
 
 /** The routes of a reply in an opened thread. Only the PC's own page has them. */
@@ -21,11 +21,28 @@ export const replyRequestSchema = replyQuerySchema.extend({
 export type ReplyRequest = z.infer<typeof replyRequestSchema>;
 
 /**
+ * Sends "Tested, merge" for one pull request of a thread. The page sends no text: the server writes it, with a code that the page
+ * never gets. `host`, `repository` and `number` only name one of the pull requests that T3 lists for the thread.
+ */
+export const approvalRequestSchema = replyQuerySchema.extend({
+  shown: hashSchema, attempt: z.int().min(1).max(1_000_000),
+  ...threadPullSchema.pick({ host: true, repository: true, number: true }).shape,
+});
+export type ApprovalRequest = z.infer<typeof approvalRequestSchema>;
+
+/** What an approval says, before the server adds its code. The page shows exactly this. */
+export function approvalWords(repository: string, number: number): string {
+  return `Tested, merge #${String(number)} in ${repository}. This approves the revision I was last given for testing, and no later one. If another thread owns the merge, pass this on to it with the code.`;
+}
+
+/**
  * Why nothing was sent, which is certain: T3 could not be asked (`closed`, `unsupported`, `unreadable`), the thread is `gone`,
  * something else waits there now (`changed`), `several` questions wait, the switch was `off` by then, the server `stopped` first,
- * or T3's program could not be run (`failed`).
+ * or T3's program could not be run (`failed`). An approval is also not sent when T3 does not list its pull request as open for
+ * the thread (`not-open`), when a question or a permission request waits there (`waiting`), or when its code could not be
+ * recorded (`no-code`).
  */
-export const replyReasonSchema = z.enum(["closed", "unsupported", "unreadable", "gone", "changed", "several", "off", "stopped", "failed"]);
+export const replyReasonSchema = z.enum(["closed", "unsupported", "unreadable", "gone", "changed", "several", "off", "stopped", "failed", "not-open", "waiting", "no-code"]);
 export type ReplyReason = z.infer<typeof replyReasonSchema>;
 
 /**

@@ -12,6 +12,8 @@ interface InventedThread {
   hoursAgo: number;
   /** When it last changed, where that was not at its start. */
   changedAt?: number;
+  /** The pull requests that T3 lists for it, each with the state that T3 last saw. */
+  pulls?: readonly (readonly [number, "open" | "merged" | "closed"])[];
   /** Null for messages that T3 cannot give in time. */
   messages: readonly (readonly ["user" | "assistant" | "system", string])[] | null;
 }
@@ -21,14 +23,14 @@ const HOUR = 60 * 60 * 1000;
 
 const THREADS: readonly InventedThread[] = [
   {
-    id: "two-copies", title: "Why does the receiver keep two copies of a feed?", status: "completed", hoursAgo: 1,
+    id: "two-copies", title: "Why does the receiver keep two copies of a feed?", status: "completed", hoursAgo: 1, pulls: [[41, "open"]],
     messages: [
       ["user", "Why does the receiver keep two copies of a feed?"],
       ["assistant", "One is the last feed it accepted, the other is the one being checked. If the check fails, viewers keep the accepted one."],
     ],
   },
   {
-    id: "weekly-digest", title: "A weekly digest of what merged", status: "running", waits: { requests: 1, questions: ["invented-question"] }, hoursAgo: 2,
+    id: "weekly-digest", title: "A weekly digest of what merged", status: "running", waits: { requests: 1, questions: ["invented-question"] }, hoursAgo: 2, pulls: [[44, "open"]],
     messages: [
       ["user", "A weekly digest of what merged"],
       ["assistant", "I compared three ways to send it. One choice decides the rest, so I stopped to ask.\n\nWhere should the digest arrive: on the Dashboard, or as a T3 thread?"],
@@ -42,7 +44,7 @@ const THREADS: readonly InventedThread[] = [
     ],
   },
   {
-    id: "wrong-date", title: "The Hub shows the wrong start date", status: "running", hoursAgo: 5,
+    id: "wrong-date", title: "The Hub shows the wrong start date", status: "running", hoursAgo: 5, pulls: [[41, "open"], [43, "open"], [38, "merged"]],
     messages: [
       ["user", "The Hub shows the wrong start date"],
       ["assistant", "I can see it with a plan that was renamed. I am writing a test for that now."],
@@ -54,7 +56,7 @@ const THREADS: readonly InventedThread[] = [
     id: "long-log", title: "Read through a very long build log", status: "completed", hoursAgo: 28, messages: null,
   },
   {
-    id: "stopped-early", title: "Try a smaller image for the start page", status: "failed", hoursAgo: 52,
+    id: "stopped-early", title: "Try a smaller image for the start page", status: "failed", hoursAgo: 52, pulls: [[12, "closed"]],
     messages: [
       // Markup, an address and a path, which the page must show as text.
       ["user", 'Use <img src="start.png" onerror="alert(1)"> or <a href="https://example.com/">this</a>, **not** [the old one](https://example.com/old).\nIt is at https://example.com/start.png and C:\\invented\\site\\start.png'],
@@ -118,10 +120,14 @@ export function inventedThreads(command: Command, now: number, started: readonly
   };
 }
 
-function rowOf({ id, title, status, waits, hoursAgo, changedAt }: InventedThread, project: string, now: number) {
+/** The invented repository of every pull request here. */
+const REPOSITORY = "example/demo";
+
+function rowOf({ id, title, status, waits, hoursAgo, changedAt, pulls = [] }: InventedThread, project: string, now: number) {
   const at = new Date(now - hoursAgo * HOUR).toISOString();
   return {
     threadId: `${id}:${project}`, projectId: `project-${project}`, title, status, waitingForInput: waits !== undefined,
     link: `https://app.t3.codes/demo/${INVENTED_ENVIRONMENT}/${id}`, createdAt: at, updatedAt: changedAt === undefined ? at : new Date(changedAt).toISOString(),
+    pullRequests: pulls.map(([number, state]) => ({ host: "github.com", repository: REPOSITORY, number, url: `https://github.com/${REPOSITORY}/pull/${String(number)}`, state })),
   };
 }

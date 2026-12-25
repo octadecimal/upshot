@@ -53,7 +53,7 @@ test("one press sends exactly what was typed with what the page showed, and anot
   assert.deepEqual(sent, [{ project, thread: "b".repeat(64), press: sent[0]?.press, run, attempt: 1, shown: "7".repeat(64), text }]);
   assert.deepEqual(asked.map((query) => [query.get("press"), query.get("run"), query.get("thread")]), Array(3).fill([sent[0]?.press, run, "b".repeat(64)]));
   assert.deepEqual(pauses, [1000, 1000, 1000]);
-  assert.deepEqual(box.now, { text: "", phase: "ready", outcome: { kind: "sent", words: "T3 Code took your answer." }, ended: 1 });
+  assert.deepEqual(box.now, { text: "", phase: "ready", outcome: { kind: "sent", words: "T3 Code took your answer." }, approval: null, ended: 1 });
   await box.press(shown, run);
   for (const nothing of [" \n ", "\u200b", "\u3164\n\u202e", "x".repeat(LONGEST_TEXT + 1)]) {
     write(nothing);

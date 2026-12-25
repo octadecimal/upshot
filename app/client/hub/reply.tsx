@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { type HubThread, type ThreadMessages, titleOf } from "../../shared/hub-threads.ts";
 import { linkTo } from "../frame/index.ts";
 import type { ReplyHandle } from "./replies-model.ts";
+import { isApproving } from "./reply-box.ts";
 import { cannotReply, enterWords, REPLY_ASKING, tooLong } from "./reply-words.ts";
 import { QUIET_LINK } from "./start-parts.tsx";
 import { Key } from "./start.tsx";
@@ -14,13 +15,16 @@ import { enterMeans } from "./start-words.ts";
  * stays in view.
  */
 export function ReplyField({ thread, answer, handle }: { thread: HubThread; answer: ThreadMessages | null; handle: ReplyHandle }) {
-  const { box, state: { text, phase, outcome }, press } = handle;
+  const { box, state, press } = handle;
+  const { text, outcome } = state;
+  // While an approval is on its way the box waits, and the words about it stand beside its button.
+  const phase = isApproving(state) ? "ready" : state.phase;
   const id = useId();
-  const isReady = phase === "ready";
+  const isReady = state.phase === "ready";
   const isEmpty = titleOf(text) === "";
   const cannot = cannotReply(answer);
   // Who clears a text here keeps the field, and can go on in it.
-  if (cannot !== null && isEmpty && isReady && outcome === null && !box.isHeld) {
+  if (cannot !== null && isEmpty && phase === "ready" && outcome === null && !box.isHeld) {
     return answer?.state === "read" || answer?.state === "unreadable" ? <p className="max-w-[64ch] text-compact text-sub">{cannot}</p> : null;
   }
   const waiting = answer?.state === "read" ? answer.waiting : null;
@@ -51,7 +55,7 @@ export function ReplyField({ thread, answer, handle }: { thread: HubThread; answ
         <p className={blocked === null ? undefined : "text-amber"} id={`${id}-enter`}>
           {blocked ?? (waiting === null ? null : <><Key /> {enterWords(thread.state, waiting)}</>)}
         </p>
-        <p className={`-mt-1.5 not-empty:mt-0 ${isReady && outcome?.kind !== "sent" ? "text-amber" : ""}`} role="status">
+        <p className={`-mt-1.5 not-empty:mt-0 ${phase === "ready" && outcome?.kind !== "sent" ? "text-amber" : ""}`} role="status">
           {phase === "sending" ? "Sending…" : phase === "asking" ? REPLY_ASKING : outcome?.words}
         </p>
         <p className="text-xs">

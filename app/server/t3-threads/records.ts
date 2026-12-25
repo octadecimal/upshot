@@ -6,6 +6,7 @@ import { type HubStart, MOST_STARTS, startReasonSchema, startStateSchema } from 
 import { timeSchema } from "../../shared/values.ts";
 import type { Database } from "../database/index.ts";
 import { t3SessionKey } from "../library/index.ts";
+import { FOLLOW_STARTS } from "./codes.ts";
 
 const AREA = "hub-starts";
 
@@ -74,6 +75,7 @@ export class StartRecords {
       if (thread !== null) {
         sql.prepare("UPDATE hub_starts SET state = 'unclear', thread = NULL, environment = NULL WHERE thread = ? AND environment = ? AND press <> ?")
           .run(thread, environment, press);
+        sql.exec(FOLLOW_STARTS);
       }
       return true;
     });
@@ -94,9 +96,11 @@ export class StartRecords {
       const all = sql.prepare("SELECT * FROM hub_starts").all().flatMap((row) => rowSchema.safeParse(row).data ?? []);
       const record = all.find((one) => one.press === press);
       if (record?.state !== "unclear" || all.some((other) => other.project === record.project && mayBeOf(other, record))) return false;
-      return sql.prepare(`UPDATE hub_starts SET state = 'started', reason = NULL, thread = ?, environment = ?
+      const isLinked = sql.prepare(`UPDATE hub_starts SET state = 'started', reason = NULL, thread = ?, environment = ?
         WHERE press = ? AND NOT EXISTS (SELECT 1 FROM hub_starts WHERE thread = ? AND environment = ?)`)
         .run(thread, environment, press, thread, environment).changes > 0;
+      if (isLinked) sql.exec(FOLLOW_STARTS);
+      return isLinked;
     });
   }
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { countSchema, hashSchema, timeSchema } from "./values.ts";
+import { countSchema, hashSchema, sliceRefSchema, timeSchema } from "./values.ts";
 
 /** The routes of the Hub's T3 threads. Only the PC's own page has them. */
 export const THREADS_PATH = "/api/hub-threads";
@@ -10,6 +10,19 @@ export const LAST_MESSAGES = 6;
 export const NEWEST_THREADS = 50;
 /** The only address that a link to a thread may have. */
 export const T3_APP = "https://app.t3.codes/";
+
+/**
+ * A pull request that T3 lists for a thread, with the state that T3 last saw. The Hub does not ask the host, so it knows no
+ * commit and no check. `state` is `unknown` for one that this version does not know.
+ */
+export const threadPullSchema = z.object({
+  host: z.string().max(253).regex(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/),
+  /** The owner and the name. */
+  repository: z.string().max(200).regex(/^[\w.-]+\/[\w.-]+$/),
+  number: z.int().positive(),
+  state: z.enum(["open", "merged", "closed", "unknown"]).catch("unknown"),
+});
+export type ThreadPull = z.infer<typeof threadPullSchema>;
 
 /** The consent for T3 actions. It is for every project of this PC. */
 export const threadsSwitchSchema = z.strictObject({ isOn: z.boolean() });
@@ -27,6 +40,8 @@ export const hubThreadSchema = z.object({
   link: z.string().startsWith(T3_APP).nullable(),
   /** Set when the Hub started this thread: the press and its kind. */
   start: z.object({ press: z.uuid(), kind: z.string() }).optional(),
+  /** Its pull requests, as T3 lists them. Absent when it has none. */
+  pulls: z.array(threadPullSchema).max(20).optional(),
 });
 export type HubThread = z.infer<typeof hubThreadSchema>;
 
@@ -79,9 +94,26 @@ const LONGEST_TITLE = 80;
 /** How many starts the server remembers for a project. */
 export const MOST_STARTS = 500;
 
-/** A fix gets a new worktree from the default branch. For the others T3 decides, by its setting for where new threads start. */
-export const startKindSchema = z.enum(["idea", "fix", "question"]);
+/** The kinds that a person chooses between. A fix gets a new worktree from the default branch. For the others T3 decides, by its setting for where new threads start. */
+export const choiceKindSchema = z.enum(["idea", "fix", "question"]);
+export type ChoiceKind = z.infer<typeof choiceKindSchema>;
+/**
+ * `build` is the request that "Build this slice" writes, unedited. It gets a worktree like a fix, and a code that the server makes
+ * and adds, which the page never gets.
+ */
+export const startKindSchema = z.enum([...choiceKindSchema.options, "build"]);
 export type StartKind = z.infer<typeof startKindSchema>;
+
+/** The one sentence that asks for a slice to be built. */
+export function buildSentence(slice: string): string {
+  return `Use upshot-build to build ${slice}.`;
+}
+
+/** The slice that a text asks to build, or null when it is not exactly that one sentence. */
+export function requestedSlice(text: string): string | null {
+  const slice = /^Use upshot-build to build (\S+)\.$/.exec(text)?.[1];
+  return slice !== undefined && sliceRefSchema.safeParse(slice).success && buildSentence(slice) === text ? slice : null;
+}
 
 /** A character that a person can see. U+2800 is a braille pattern without dots. */
 const VISIBLE = /[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
@@ -117,8 +149,11 @@ export type StartRequest = z.infer<typeof startRequestSchema>;
  * makes it `started`, and anything else is `unclear`.
  */
 export const startStateSchema = z.enum(["starting", "not-started", "started", "unclear"]);
-/** Why nothing started: T3 gave no list just before, the switch was `off` by then, the server `stopped` first, or the program could not be run (`failed`). */
-export const startReasonSchema = z.enum(["closed", "unsupported", "unreadable", "off", "stopped", "failed"]);
+/**
+ * Why nothing started: T3 gave no list just before, the switch was `off` by then, the server `stopped` first, the program could not be
+ * run (`failed`), or a build request could get no code (`no-code`), because its slice changed or the code could not be recorded.
+ */
+export const startReasonSchema = z.enum(["closed", "unsupported", "unreadable", "off", "stopped", "failed", "no-code"]);
 
 /** One start that the Hub remembers. `kind` can be one that this version does not know. */
 export const hubStartSchema = z.object({

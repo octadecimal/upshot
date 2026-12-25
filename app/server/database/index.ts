@@ -1,12 +1,14 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 
 import { z } from "zod";
 
 import { activity } from "./migrations/activity.ts";
 import { alerts } from "./migrations/alerts.ts";
 import { devices } from "./migrations/devices.ts";
+import { hubCodes } from "./migrations/hub-codes.ts";
 import { hubStarts } from "./migrations/hub-starts.ts";
 import { inbox } from "./migrations/inbox.ts";
 import { quota } from "./migrations/quota.ts";
@@ -21,7 +23,7 @@ export interface AreaMigrations {
   steps: readonly string[];
 }
 
-export const AREAS = [activity, devices, alerts, inbox, quota, settings, hubStarts] as const;
+export const AREAS = [activity, devices, alerts, inbox, quota, settings, hubStarts, hubCodes] as const;
 const FILE = "dashboard.sqlite";
 const LOCK_WAIT_MS = 5_000;
 const CHECK_MS = 500;
@@ -69,6 +71,41 @@ export function openDatabase(folder: string, areas: readonly AreaMigrations[] = 
   } catch (error) {
     sql.close();
     throw error instanceof DatabaseRefused ? error : new DatabaseRefused("unreadable", error);
+  }
+}
+
+/** What a look at the database found: `versions` has the step that each area of the file is at. */
+export interface Looked {
+  sql: DatabaseSync;
+  versions: ReadonlyMap<string, number>;
+}
+
+/**
+ * Looks at the database as it is. It never creates, migrates or upgrades it, and writes no file beside it. Null when there is no
+ * file. A file that a newer version wrote is read too, so `query` checks the step of the area that it reads.
+ */
+export function lookAt<Result>(folder: string, query: (looked: Looked) => Result): Result | null {
+  const file = join(folder, FILE);
+  const entries = ["", "-wal", "-shm"].map((suffix) => lstatSync(file + suffix, { throwIfNoEntry: false }));
+  if (entries.some((entry) => entry !== undefined && (!entry.isFile() || entry.nlink > 1))) throw new DatabaseRefused("unsafe");
+  if (entries[0] === undefined) return null;
+  // While a server has the file open, it has a log beside it, and reading through that log changes neither. Without a log nobody has
+  // it open, and only an immutable look keeps SQLite from creating one.
+  const address = pathToFileURL(file);
+  if (entries[1] === undefined) address.searchParams.set("immutable", "1");
+  let sql: DatabaseSync | undefined;
+  try {
+    sql = new DatabaseSync(address, { readOnly: true, timeout: LOCK_WAIT_MS });
+    const opened = sql;
+    return transaction(opened, "DEFERRED", () => {
+      const ready = opened.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'areas'").get() !== undefined;
+      const rows = ready ? z.array(versionSchema).parse(opened.prepare("SELECT area, version FROM areas WHERE version > 0").all()) : [];
+      return query({ sql: opened, versions: new Map(rows.map(({ area, version }) => [area, version])) });
+    });
+  } catch (error) {
+    throw error instanceof DatabaseRefused ? error : new DatabaseRefused("unreadable", error);
+  } finally {
+    if (sql?.isOpen === true) sql.close();
   }
 }
 

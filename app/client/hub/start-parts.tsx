@@ -11,8 +11,11 @@ export const QUIET_LINK = "cursor-pointer underline decoration-edge-strong under
 
 /** Each kind has a shape of its own, so that color is never the only cue. */
 export function KindMark({ kind, byArea = false }: { kind: StartKind; byArea?: boolean }) {
-  const color = byArea ? "text-sub" : { idea: "text-amber", fix: "text-rose", question: "text-mint" }[kind];
-  const shape = { idea: "size-2.25 rounded-full bg-current", fix: "size-2 rotate-45 rounded-[1.5px] bg-current", question: "size-2.25 rounded-full border-2 border-current bg-bg" }[kind];
+  const color = byArea ? "text-sub" : { idea: "text-amber", fix: "text-rose", question: "text-mint", build: "text-sky" }[kind];
+  const shape = {
+    idea: "size-2.25 rounded-full bg-current", fix: "size-2 rotate-45 rounded-[1.5px] bg-current", question: "size-2.25 rounded-full border-2 border-current bg-bg",
+    build: "size-2.25 rounded-[2.5px] border-2 border-current bg-bg",
+  }[kind];
   return <i aria-hidden="true" className={`block shrink-0 ${shape} ${color}`} />;
 }
 

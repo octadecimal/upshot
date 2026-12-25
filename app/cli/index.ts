@@ -4,6 +4,7 @@ import { readBuildInfo } from "../server/build-info/index.ts";
 import { describeBuild } from "../shared/build-info.ts";
 import { type Command, type CommandContext, type CommandResult, failed, succeeded } from "./command/index.ts";
 import { demoCommand } from "./demo/index.ts";
+import { hubSentCommand } from "./hub-sent/index.ts";
 import { devicesCommand } from "./devices/index.ts";
 import { inboxCommand } from "./inbox/index.ts";
 import { machinesCommand } from "./machines/index.ts";
@@ -50,6 +51,7 @@ async function dashboard(args: readonly string[], context: CommandContext): Prom
 const COMMANDS: readonly (readonly [words: string, command: Command])[] = [
   ["dashboard --version", version],
   ["dashboard t3-sync", t3SyncCommand],
+  ["dashboard hub-sent", hubSentCommand],
   ["dashboard quota", quotaCommand],
   ["dashboard startup", startupCommand],
   ["dashboard receiver", privateReceiver],

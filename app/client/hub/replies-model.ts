@@ -1,7 +1,7 @@
 import { useHookstate } from "@hookstate/core";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
-import type { HubThread, ThreadMessages } from "../../shared/hub-threads.ts";
+import type { HubThread, ThreadMessages, ThreadPull } from "../../shared/hub-threads.ts";
 import { type Answer, onForget, useServer } from "../data/index.ts";
 import { type ReplyBox, ReplyBoxes, type ReplyState, rowsWith } from "./reply-box.ts";
 import type { ReplyMark } from "./reply-words.ts";
@@ -47,6 +47,8 @@ export interface ReplyHandle {
   box: ReplyBox;
   state: ReplyState;
   press: () => void;
+  /** Sends "Tested, merge" for one of the thread's pull requests. */
+  approve: (pull: ThreadPull) => void;
 }
 
 /** The box of an opened thread. After each reply the thread is read again, and what the page then shows says whether its question still waits. */
@@ -68,5 +70,5 @@ export function useReply(boxes: ReplyBoxes, thread: HubThread, { data, reload }:
     box.open();
     return () => { box.leave(); };
   }, [box]);
-  return { box, state, press: () => { void box.press(data, run); } };
+  return { box, state, press: () => { void box.press(data, run); }, approve: (pull) => { void box.approve(pull, data, run); } };
 }

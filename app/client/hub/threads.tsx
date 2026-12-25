@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { type DemoT3, type HubThread, type ThreadMessage } from "../../shared/hub-threads.ts";
 import { useIsDemo } from "../data/index.ts";
 import { Button, Loading } from "../ui/index.ts";
+import { Approvals } from "./approval.tsx";
 import { type RepliesHandle, useReply } from "./replies-model.ts";
 import { MARK_WORDS } from "./reply-words.ts";
 import { ReplyField } from "./reply.tsx";
@@ -32,13 +33,12 @@ export function ThreadsSwitch({ handle, showsThreads, isBelowBox }: { handle: Th
             With them on, the Hub can show this PC&apos;s T3 Code threads and their messages, start threads with <b className="font-medium text-ink">full access</b>, and
             send replies and approvals to them. That is for every project here, and only on this PC&apos;s own page. It is separate from local T3 sync.
           </p>
-          <p className="max-w-[64ch]"><b className="font-medium text-ink">Not built yet:</b> sending approvals.</p>
           <Button pending={isSwitching} onClick={() => { turn(true); }}>Turn on T3 actions</Button>
         </div>
       ) : (
         <div className="flex flex-col gap-1.5">
           <p className="flex flex-wrap gap-x-3 gap-y-1">
-            <span>T3 actions are on. This version reads, starts and answers threads, and sends no approvals yet.</span>
+            <span>T3 actions are on.</span>
             <button aria-disabled={isSwitching} className={QUIET_LINK} type="button" onClick={() => { turn(false); }}>Turn off</button>
           </p>
           {list.state === "read" ? null : <p className="max-w-[64ch] text-amber" role="status">{UNREAD_WORDS[list.state]}</p>}
@@ -90,10 +90,14 @@ interface ThreadRowProps {
   sought: number | null;
   onSought: () => void;
   replies: RepliesHandle;
+  /** Whether T3 has threads that the page does not list. */
+  hasMore: boolean;
+  /** Opens another thread's row, and moves the focus to it. */
+  onOpen: (key: string) => void;
 }
 
 /** One T3 thread. Opening it asks for its last messages. */
-export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies }: ThreadRowProps) {
+export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen }: ThreadRowProps) {
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (sought === null) return;
@@ -118,7 +122,7 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
           {STATE_WORDS[thread.state]}
         </span>
       </button>
-      {isOpen ? <OpenedThread projectId={projectId} replies={replies} thread={thread} /> : null}
+      {isOpen ? <OpenedThread hasMore={hasMore} projectId={projectId} replies={replies} thread={thread} onOpen={onOpen} /> : null}
       {isOpen && thread.start !== undefined ? (
         <RemoveStart focusNext={() => { toggle.current?.focus(); }} press={thread.start.press} starts={starts}>
           The Hub started this thread and remembers that. Removing the record leaves the thread alone.
@@ -128,7 +132,7 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
   );
 }
 
-function OpenedThread({ projectId, thread, replies }: Pick<ThreadRowProps, "projectId" | "thread" | "replies">) {
+function OpenedThread({ projectId, thread, replies, hasMore, onOpen }: Pick<ThreadRowProps, "projectId" | "thread" | "replies" | "hasMore" | "onOpen">) {
   const answer = useThreadMessages(projectId, thread);
   const { data, problem, reload } = answer;
   const reply = useReply(replies.boxes, thread, answer);
@@ -144,6 +148,7 @@ function OpenedThread({ projectId, thread, replies }: Pick<ThreadRowProps, "proj
           <button className={QUIET_LINK} type="button" onClick={() => { void reload(); }}>Try again</button>
         </p>
       )}
+      <Approvals answer={data} handle={reply} hasMore={hasMore} rows={replies.rows} thread={thread} onOpen={onOpen} />
       <ReplyField answer={data} handle={reply} thread={thread} />
       {thread.link === null ? <p className="text-compact text-sub">T3 Code gave no link for this thread that can be used here.</p> : (
         <a className={`inline-flex items-center gap-1.5 self-start text-compact text-sub ${QUIET_LINK}`} href={thread.link} rel="noreferrer" target="_blank">

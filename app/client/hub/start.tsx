@@ -2,13 +2,13 @@ import { useHookstate } from "@hookstate/core";
 import { useId } from "react";
 
 import type { HubSection } from "../../shared/hub.ts";
-import { type HubStart, type HubThreads, type StartKind, startKindSchema, titleOf } from "../../shared/hub-threads.ts";
+import { type ChoiceKind, choiceKindSchema, type HubStart, type HubThreads, type StartKind, titleOf } from "../../shared/hub-threads.ts";
 import { Button } from "../ui/index.ts";
 import type { Known } from "./already-here.ts";
 import { AlreadyHere } from "./already-here-line.tsx";
 import { LookFor } from "./look.tsx";
 import { KindMark, KindWord, QUIET_LINK, RAIL_PLUS, RemoveStart, ThreadMark } from "./start-parts.tsx";
-import { ASKING, blockedWords, enterMeans, guessKind, KIND_WORDS, kindOf, START_WORDS, startNote } from "./start-words.ts";
+import { ASKING, blockedWords, buildCaution, editedWords, enterMeans, KIND_WORDS, kindOf, kindOfBox, START_WORDS, startNote } from "./start-words.ts";
 import type { StartsHandle } from "./starts-model.ts";
 
 /** Where a person types an idea, a fix or a question, and Enter starts a thread with it. */
@@ -20,11 +20,11 @@ export function StartField({ hub, handle, known, onThread }: {
   onThread: (key: string) => void;
 }) {
   const { box, field, press, starts } = handle;
-  const { text, chosen, phase, from, notice } = useHookstate(box.state).get({ noproxy: true });
+  const { text, chosen, request, phase, from, notice } = useHookstate(box.state).get({ noproxy: true });
   const id = useId();
-  const kind = chosen ?? guessKind(text);
+  const kind = kindOfBox({ text, chosen, request });
   const isEmpty = titleOf(text) === "";
-  const blocked = isEmpty ? null : blockedWords(text, kind, hub);
+  const blocked = isEmpty ? null : blockedWords(text, kind, hub, request);
   const newest = starts?.[0];
   return (
     <section aria-label="Start a thread" className="relative mb-6 px-2.5">
@@ -50,9 +50,14 @@ export function StartField({ hub, handle, known, onThread }: {
       <span aria-hidden="true" className="block h-px bg-edge-strong" />
       <span aria-hidden="true" className="-mt-px block h-0.5 origin-left scale-x-0 bg-mint transition-transform duration-300 peer-focus:scale-x-100 motion-reduce:transition-none" />
       <div className="mt-2.5 flex flex-col gap-2 text-compact text-sub">
-        {isEmpty ? null : <Kinds kind={kind} onChoose={(next) => { box.choose(next); field.current?.focus(); }} />}
+        {isEmpty ? null : kind === "build" ? (
+          <p className="flex items-center gap-1.5 self-start rounded-full border border-sky bg-sky/14 px-2.5 text-xs leading-6 text-ink"><KindMark kind="build" />{KIND_WORDS.build}</p>
+        ) : <Kinds kind={kind} onChoose={(next) => { box.choose(next); field.current?.focus(); }} />}
         <p className={blocked === null ? undefined : "text-amber"} id={`${id}-enter`}>
           {blocked ?? (isEmpty ? <><Key /> starts a thread in this project.</> : <WhatEnterDoes hub={hub} kind={kind} />)}
+          {blocked !== null || isEmpty || request === null ? null : kind === "build" ? (
+            <> The Hub adds a code, so that the thread can check that you pressed this. {buildCaution(hub, request)} Any change makes it an ordinary message, without a code.</>
+          ) : <> {editedWords(request)}</>}
         </p>
         {isEmpty ? null : <AlreadyHere known={known} projectId={hub.id} text={text} onThread={onThread} />}
         <p className={`-mt-2 not-empty:mt-0 ${phase === "ready" ? "text-amber" : ""}`} role="status">
@@ -68,14 +73,14 @@ export function Key() {
   return <kbd className="rounded border border-edge-strong px-1.5 font-mono text-2xs">Enter</kbd>;
 }
 
-const CHOSEN: Readonly<Record<StartKind, string>> = {
+const CHOSEN: Readonly<Record<ChoiceKind, string>> = {
   idea: "aria-pressed:border-amber aria-pressed:bg-amber/14", fix: "aria-pressed:border-rose aria-pressed:bg-rose/14", question: "aria-pressed:border-mint aria-pressed:bg-mint/14",
 };
 
-function Kinds({ kind, onChoose }: { kind: StartKind; onChoose: (kind: StartKind) => void }) {
+function Kinds({ kind, onChoose }: { kind: StartKind; onChoose: (kind: ChoiceKind) => void }) {
   return (
     <div aria-label="Kind" className="flex flex-wrap gap-1.5" role="group">
-      {startKindSchema.options.map((one) => (
+      {choiceKindSchema.options.map((one) => (
         <button
           key={one}
           aria-pressed={one === kind}
@@ -97,7 +102,7 @@ function WhatEnterDoes({ hub, kind }: { hub: HubSection; kind: StartKind }) {
   return (
     <>
       <Key /> starts it now in{" "}
-      {kind === "fix" && hub.status === "available"
+      {(kind === "fix" || kind === "build") && hub.status === "available"
         ? <><b className={strong}>its own worktree</b> from <span className="font-mono text-xs">{hub.branch}</span>, as last fetched</>
         : <><b className={strong}>the project folder</b>, or in a new worktree if T3 Code is set to that</>}
       , with the project&apos;s default model and <b className={strong}>full access</b>.

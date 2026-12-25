@@ -1,10 +1,16 @@
 import { z } from "zod";
 
-import { type HubReply, REPLIES_PATH, replyAnswerSchema, replyPressSchema, replyQuerySchema, type ReplyReason, type ReplyRequest, replyRequestSchema } from "../../shared/hub-replies.ts";
+import {
+  type ApprovalRequest, approvalRequestSchema, approvalWords, type HubReply, REPLIES_PATH, replyAnswerSchema, replyPressSchema, replyQuerySchema, type ReplyReason, type ReplyRequest,
+  replyRequestSchema,
+} from "../../shared/hub-replies.ts";
+import type { ThreadPull } from "../../shared/hub-threads.ts";
 import { SERVER_STOPPING } from "../../shared/sign-in.ts";
 import { type AreaContext, noBody, Problem, type Route, route } from "../http/index.ts";
+import { codeOf } from "../log/index.ts";
 import { NotLaunched, T3Unavailable } from "../programs/index.ts";
 import { type T3Cli, t3Id } from "../t3-sync/index.ts";
+import type { Codes } from "./codes.ts";
 import { queryOf } from "./query.ts";
 import { type ListedThread, listProject, shownWaiting, type Waiting, waitingIn } from "./reader.ts";
 import { actionsAreOn } from "./switch.ts";
@@ -21,6 +27,7 @@ const takenSchema = z.discriminatedUnion("delivery", [
 
 interface Options {
   cli: T3Cli;
+  codes: Codes;
   /** The folder that T3 knows the project by. It throws when the project is gone. */
   folderOf: (project: string) => string;
   /** Called when a reply ended, before anybody can hear of it. What was read of the thread until then is old. */
@@ -28,6 +35,9 @@ interface Options {
 }
 
 type Ended = Pick<HubReply, "state" | "reason" | "isOther">;
+
+/** What a press sends: the person's text, or the approval of one pull request, whose text the server writes. */
+type Message = { text: string } | { pull: Pick<ThreadPull, "host" | "repository" | "number"> };
 
 /** One press, for as long as this server runs. It holds none of the text. */
 interface Press {
@@ -62,6 +72,7 @@ export class Replies {
 
   readonly routes: readonly Route[] = [
     route({ method: "POST", path: REPLIES_PATH, body: replyRequestSchema, handle: ({ body }) => this.send(body) }),
+    route({ method: "POST", path: `${REPLIES_PATH}/approval`, body: approvalRequestSchema, handle: ({ body }) => this.approve(body) }),
     route({
       method: "GET", path: `${REPLIES_PATH}/press`, body: noBody,
       handle: ({ request }) => this.find(queryOf(replyQuerySchema, request.query)),
@@ -69,7 +80,19 @@ export class Replies {
   ];
 
   /** Accepts a press at once. The check and the send run on in the server. */
-  send({ project, thread, press, run, shown, attempt, text }: ReplyRequest): z.infer<typeof replyAnswerSchema> {
+  send({ text, ...press }: ReplyRequest): z.infer<typeof replyAnswerSchema> {
+    return this.#accept(press, { text });
+  }
+
+  /**
+   * Accepts a press on "Tested, merge" like a reply. Its text is the server's, with a code that is made once every check has
+   * passed.
+   */
+  approve({ host, repository, number, ...press }: ApprovalRequest): z.infer<typeof replyAnswerSchema> {
+    return this.#accept(press, { pull: { host, repository, number } });
+  }
+
+  #accept({ project, thread, press, run, shown, attempt }: Omit<ReplyRequest, "text">, message: Message): z.infer<typeof replyAnswerSchema> {
     const earlier = this.#presses.get(press);
     if (earlier !== undefined) {
       if (!isFor(earlier, project, thread)) throw new Problem(409, "press-used", "This was already sent once, so nothing was sent now.");
@@ -90,7 +113,7 @@ export class Replies {
       result: { state: "sending", reason: null, isOther: false }, ended: Promise.resolve(),
     };
     this.#presses.set(press, own);
-    own.ended = this.#run(own, { folder, shown, text }).then((result) => { this.#end(own, result); });
+    own.ended = this.#run(own, { folder, shown, press, message }).then((result) => { this.#end(own, result); });
     return { state: "accepted", reply: shownReply(own) };
   }
 
@@ -125,7 +148,7 @@ export class Replies {
   }
 
   /** Never fails. Until T3's program is run every failure is certain, and afterwards none is. */
-  async #run(own: Press, { folder, shown, text }: { folder: string; shown: string; text: string }): Promise<Ended> {
+  async #run(own: Press, { folder, shown, press, message }: { folder: string; shown: string; press: string; message: Message }): Promise<Ended> {
     const { signal: end } = own.end;
     let listed: ListedThread | undefined;
     let waiting: Waiting | null;
@@ -141,10 +164,33 @@ export class Replies {
       return notSent(error instanceof T3Unavailable ? error.reason : "unreadable");
     }
     if (waiting === null) return notSent("unreadable");
+    const pull = "pull" in message ? message.pull : null;
+    // An approval would otherwise be taken as the answer to a question, or wait behind a request that the person has not decided.
+    if (pull !== null && waiting.questions.length + waiting.permissions > 0) return notSent("waiting");
     if (shownWaiting(listed, waiting)?.digest !== shown) return notSent("changed");
+    // The list was read after the press, so this is the state that T3 has of the pull request now.
+    const isOpen = ({ host, repository, number, state }: ThreadPull) => state === "open" && host === pull?.host && repository === pull.repository && number === pull.number;
+    if (pull !== null && listed.thread.pulls?.some(isOpen) !== true) return notSent("not-open");
     // T3 refuses these itself, but by then its failure would look like any other.
     if (waiting.questions.length > 1) return notSent("several");
     if (!this.#mayGoOn(own)) return notSent("off");
+    // From here to the send nothing waits, so a code is made only for a press that passed every check, and is recorded before T3
+    // gets it.
+    let code: ReturnType<Codes["make"]> | null = null;
+    let text: string;
+    if (pull === null) text = "text" in message ? message.text : "";
+    else {
+      try {
+        code = this.#options.codes.make({
+          action: "merge", project: own.project, press, pressedAt: new Date(this.#context.now()).toISOString(),
+          repository: `${pull.host}/${pull.repository}`, number: pull.number, thread: listed.id, environment: listed.environmentId,
+        });
+      } catch (error) {
+        this.#context.log("hub-code-not-saved", { code: codeOf(error) });
+        return notSent("no-code");
+      }
+      text = approvalWords(pull.repository, pull.number) + code.lines;
+    }
     own.isLaunched = true;
     try {
       const { output, environmentId } = await this.#options.cli({ send: listed.id, text }, AbortSignal.any([end, AbortSignal.timeout(SEND_DEADLINE)]));
@@ -156,8 +202,14 @@ export class Replies {
         ? { state: "answered", reason: null, isOther: taken.requestId !== question }
         : { state: "sent", reason: null, isOther: question !== undefined };
     } catch (error) {
-      if (error instanceof T3Unavailable) return notSent(error.reason);
-      return error instanceof NotLaunched ? notSent("failed") : UNCLEAR;
+      if (!(error instanceof NotLaunched)) return UNCLEAR;
+      // No thread got the code, so nothing can show it.
+      try {
+        code?.takeBack();
+      } catch (problem) {
+        this.#context.log("hub-code-not-removed", { code: codeOf(problem) });
+      }
+      return notSent(error instanceof T3Unavailable ? error.reason : "failed");
     }
   }
 

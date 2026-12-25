@@ -420,7 +420,7 @@ test("a paired phone has no route for threads", async (t) => {
   const own = routes.filter(({ path }) => path.startsWith(THREADS_PATH));
   assert.deepEqual(own.map(({ method, path, audience, access }) => [method, path.slice(THREADS_PATH.length), audience, access]), [
     ["GET", "", "pc", "session"], ["GET", "/messages", "pc", "session"], ["POST", "/starts/look", "pc", "session"], ["PUT", "/switch", "pc", "session"], ["GET", "/starts", "pc", "session"], ["POST", "/starts", "pc", "session"], ["GET", "/starts/press", "pc", "session"], ["POST", "/starts/remove", "pc", "session"],
-    ["POST", "/replies", "pc", "session"], ["GET", "/replies/press", "pc", "session"],
+    ["POST", "/replies", "pc", "session"], ["POST", "/replies/approval", "pc", "session"], ["GET", "/replies/press", "pc", "session"],
     ["GET", "/demo", "pc", "session"], ["PUT", "/demo", "pc", "session"],
   ]);
   for (const { method, path } of own) {

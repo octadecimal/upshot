@@ -2,18 +2,21 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-import { type HubThread, type HubThreads, LAST_MESSAGES, NEWEST_THREADS, T3_APP, type ThreadMessage, type ThreadWaiting } from "../../shared/hub-threads.ts";
+import { type HubThread, type HubThreads, LAST_MESSAGES, NEWEST_THREADS, T3_APP, type ThreadMessage, type ThreadPull, threadPullSchema, type ThreadWaiting } from "../../shared/hub-threads.ts";
 import { countSchema, timeSchema, tokenSchema } from "../../shared/values.ts";
 import { t3SessionKey } from "../library/index.ts";
 import { active, type Cli, inactive, read, t3Id } from "../t3-sync/index.ts";
 
 const LONGEST_TITLE = 300;
+const MOST_PULLS = 20;
 
 const listedSchema = z.object({
   threadId: t3Id, projectId: t3Id, environmentId: t3Id.optional(),
   title: z.string(), link: z.string().optional(), status: tokenSchema,
   // Set for a question and for a permission request alike. Only the opened thread tells them apart.
   waitingForInput: z.boolean().optional(),
+  // A list that says nothing usable about pull requests still lists its threads.
+  pullRequests: z.array(z.unknown()).max(1000).catch([]).default([]),
   createdAt: timeSchema, updatedAt: timeSchema,
 });
 
@@ -79,7 +82,8 @@ export function shownThreads(listed: readonly ListedThread[]): Extract<HubThread
 export async function lastMessages(cli: Cli, listed: ListedThread, signal: AbortSignal): Promise<{ messages: ThreadMessage[]; waiting: Waiting | null }> {
   const { messages, thread } = await show(cli, listed, { show: listed.id, messages: LAST_MESSAGES }, signal);
   return {
-    messages: messages.map(({ role, text }) => ({ from: role === "assistant" ? "agent" : role === "user" ? "sent" : "t3", text })),
+    // The page never gets a code, also not back from the thread that the server sent it to.
+    messages: messages.map(({ role, text }) => ({ from: role === "assistant" ? "agent" : role === "user" ? "sent" : "t3", text: text.replace(/(Hub code: )[0-9a-f]{64}/g, "$1(not shown here)") })),
     waiting: waitingOf(thread.pendingRequestCount, thread.pendingQuestionRequestIds),
   };
 }
@@ -104,9 +108,21 @@ function waitingOf(count: number | null, questions: readonly string[] | null): W
   return { questions, permissions: count - questions.length };
 }
 
+/** The pull requests that T3 names clearly, each once, and at most as many as the page takes. */
+function pullsOf(listed: readonly unknown[]): ThreadPull[] {
+  const pulls = new Map<string, ThreadPull>();
+  for (const one of listed) {
+    const pull = threadPullSchema.safeParse(one).data;
+    if (pull !== undefined) pulls.set(`${pull.host}/${pull.repository}#${String(pull.number)}`, { host: pull.host, repository: pull.repository, number: pull.number, state: pull.state });
+  }
+  return [...pulls.values()].slice(0, MOST_PULLS);
+}
+
 function threadOf(row: z.infer<typeof listedSchema>): HubThread {
   const title = row.title.trim();
+  const pulls = pullsOf(row.pullRequests);
   return {
+    ...pulls.length === 0 ? {} : { pulls },
     key: t3SessionKey(row.threadId),
     title: title.length > LONGEST_TITLE ? `${title.slice(0, LONGEST_TITLE).trimEnd()}…` : title,
     state: stateOf(row),
