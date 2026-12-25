@@ -72,6 +72,7 @@ const reportSchema = z.object({
     branch: z.string(),
     state: z.string(),
   })),
+  tokenUse: z.literal("unknown"),
   missingData: z.object({
     runsWithoutJobs: z.number(),
     failedRunsWithoutJobs: z.number(),
@@ -372,6 +373,7 @@ void describe("measure cli", () => {
     assert.match(textResult.stdout, /search\/1/);
     assert.match(textResult.stdout, /#14/);
     assert.match(textResult.stdout, /40\.0%/);
+    assert.match(textResult.stdout, /Token use per slice and coordinator run: unknown/);
   });
 
   it("counts slices with other runs (failing before journeys) and excludes fetch/setup steps from journey detection", () => {

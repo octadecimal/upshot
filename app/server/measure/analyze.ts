@@ -74,6 +74,8 @@ export interface MeasureReport {
   };
   slices: SliceMeasure[];
   unmatchedPrs: UnmatchedPr[];
+  /** No export the command reads holds token counts, so this is always unknown. */
+  tokenUse: "unknown";
   missingData: {
     runsWithoutJobs: number;
     failedRunsWithoutJobs: number;
@@ -711,6 +713,7 @@ export function measureBaseline(
     },
     slices: sliceEntries,
     unmatchedPrs,
+    tokenUse: "unknown",
     missingData: {
       runsWithoutJobs,
       failedRunsWithoutJobs,

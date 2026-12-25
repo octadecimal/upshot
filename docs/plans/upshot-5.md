@@ -147,14 +147,48 @@ The owner makes two settings. The first is settled, and the second waits with Sl
 Slice 33 measures these for the first large build under the released 5.x, and adds a
 **Measured** column here:
 
-| Measure | Now | Target |
-| --- | --- | --- |
-| Full CI runs per slice, median | 3 | 2 or fewer |
-| `Validate package` on a ready slice, median | 18.9 min | 10 min or less |
-| Coordinator runs per slice | about 11 | 4 or fewer |
-| Bookkeeping share of pull requests | 33% | 15% or less |
-| What a coordinator must read | 311 KB | 150 KB or less |
-| Longest wait of an `on green` slice after its checks pass | 2 h 45 min | 10 min |
+| Measure | Now | Target | Measured |
+| --- | --- | --- | --- |
+| Full CI runs per slice, median | 3 | 2 or fewer | 1, met. Draft runs beside them: a median of 7 |
+| `Validate package` on a ready slice, median | 18.9 min | 10 min or less | 10.4 min, missed by 0.4 |
+| Coordinator runs per slice | about 11 | 4 or fewer | 7, missed: 84 runs for 12 slices |
+| Bookkeeping share of pull requests | 33% | 15% or less | 17%, missed: 2 of 12, which include one fix outside the build, [#425](https://github.com/octadecimal/upshot/pull/425). It is 25% with a plan pull request that the definition does not count |
+| What a coordinator must read | 311 KB | 150 KB or less | 155,485 bytes, missed by 5,485 |
+| Longest wait of an `on green` slice after its checks pass | 2 h 45 min | 10 min | 2.4 min, met |
+
+**Measured (Slice 33, Dec 25, 2026).** One build of 12 slices in 8 slice pull requests, run
+under 5.1.0, from the merge of
+[#423](https://github.com/octadecimal/upshot/pull/423) to the merge of
+[#434](https://github.com/octadecimal/upshot/pull/434). One build is weak evidence: it
+shows what happened once, not what 5.0 does in general. The CI, wait and bookkeeping
+numbers follow the [fixed definitions](../contributing.md#fixed-github-metric-definitions).
+A pull request that five slices shared counts for each of them: by pull request, the medians
+are 1 full run and 4 draft runs. The owner's words during the build had its slices merge once reviews and CI
+passed and the coordinator had tested them. The coordinator runs are the runs that T3 Code lists for the
+build's coordinator thread, started between the two merges. Only someone with that machine's
+record can repeat that count. Token use is unknown, because that run list holds none.
+
+The causes below are readings of the run records and the build's local notes, not measured
+effects. Each next step is proposed, and authorizes nothing.
+
+- **`Validate package`, 10.4 min.** The receiver's systemd run was the longest job or close
+  to it, up to 11.9 minutes. It runs when anything under `app/` changes, so it ran on each of
+  these pull requests. A Windows unit shard came next, up to 9.3 minutes. Next step: run the
+  receiver only when code that the receiver uses changes.
+- **Coordinator runs, 7 per slice.** The coordinator sent every review, recheck and fix
+  round itself, tested each pull request by hand, and took seven more slices into the running build.
+  Next step: in the next build, count the runs by what started each one, and then decide
+  which of them a slice can do alone.
+- **Bookkeeping, 17%.** The two are a status pull request that authorized the added slices,
+  and the build's Finish. The definition misses
+  [#423](https://github.com/octadecimal/upshot/pull/423), the plan pull request, because its
+  branch does not start with `plan-`. Next step: keep the `plan-` branch name that the
+  repository's rules ask for, also on a branch that a host creates, and authorize slices in
+  the plan pull request where possible.
+- **Required reading, 155,485 bytes.** The target was a planning target, and the owner took
+  note of the gap when [Slice 20](#slice-20-a-shorter-build-skill) merged. A build in a
+  registered project, as this one was, reads more: 11,423 bytes by that slice's count. Next
+  step: none. The test keeps the size from growing.
 
 ### Choices that merging settles
 

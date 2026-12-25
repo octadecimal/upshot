@@ -88,6 +88,9 @@ export function formatMeasureText(report: MeasureReport): string {
     }
   }
 
+  lines.push("");
+  lines.push(`Token use per slice and coordinator run: ${report.tokenUse}`);
+
   const missingParts: string[] = [];
   if (missingData.runsWithoutJobs > 0) missingParts.push(`${String(missingData.runsWithoutJobs)} runs without jobs`);
   if (missingData.failedRunsWithoutJobs > 0) missingParts.push(`${String(missingData.failedRunsWithoutJobs)} failed runs without jobs`);
