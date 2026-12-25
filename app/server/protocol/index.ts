@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { hubSectionSchema } from "../../shared/hub.ts";
+import { hubSectionSchema, phoneHubActivityItemSchema, phoneHubSectionSchema } from "../../shared/hub.ts";
 import { planContentSchema } from "../../shared/plan.ts";
 import { projectSectionSchema, taskSchema } from "../../shared/project.ts";
 import { quotaPoolSchema, quotaSectionSchema } from "../../shared/quota.ts";
@@ -48,9 +48,17 @@ export type Scan = z.infer<typeof scanSchema>;
 export const reportSchema = z.object({ taskId: z.string(), attemptId: z.string(), at: countSchema });
 export type Report = z.infer<typeof reportSchema>;
 
+/** The Hub for phones without its activity, and the activity that may join it, each with the task that it is about. The task stays inside the server. */
+const phoneHubBuildSchema = z.object({
+  section: phoneHubSectionSchema,
+  activity: z.array(z.object({ task: z.string(), item: phoneHubActivityItemSchema })),
+});
+export type PhoneHubBuild = z.infer<typeof phoneHubBuildSchema>;
+
 export const builtProjectSchema = z.object({
   section: projectSectionSchema,
   hub: hubSectionSchema,
+  phoneHub: phoneHubBuildSchema,
   target: targetSchema.optional(),
   discoveryComplete: z.boolean().optional(),
   liveTasks: z.array(taskSchema).optional(),

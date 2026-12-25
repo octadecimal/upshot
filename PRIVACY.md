@@ -10,7 +10,8 @@ start that T3 did not confirm, and send your reply to a thread. It can also
 start a build of one slice and send "Tested, merge" for a pull request that T3
 lists for a thread, each with a code whose hash it records, and
 `dashboard hub-sent` reads that record. An Upshot refresh now also covers an
-installed Antigravity copy. The Hub's recent
+installed Antigravity copy. The PC now sends a paired phone a part of the Hub
+that holds nothing from T3. The Hub's recent
 activity carries the hashes of its sessions, and the box points to plans and
 threads with words from your text. The December 24 update added slice states
 read from Git history and pushed branches, the build planning and prompt commands
@@ -762,6 +763,18 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   names, if any, with a hash of each of its sessions' identifiers, so that the
   page can show a session and its T3 thread in one row. It is read when the
   section is built and is stored nowhere else.
+  A paired phone gets a smaller section of its own for each project, built from a
+  fixed list of facts. It holds the branch and commit. For each plan it holds the
+  file name, title, state, first date and number of slices that could not be read,
+  with the area, the plan it follows and what its header states, as above. For each
+  slice it holds the title, state, merge policy, gates, dependencies, pull requests
+  and replacement. From recent activity it holds the title, role, start and named
+  plan or slice, and only of work whose title that phone's project view shows
+  already. Work with any record from T3 is left out, with every session hash and
+  every T3 thread's title, message, state and count. The section says that older
+  activity may be missing, and never how much was left out. It goes only to phones
+  you paired, over the connection they use already. It ends with the pairing, is
+  not saved in the phone's browser, and reaches no private receiver.
   Paths on your machine stay inside the server and are taken out of what agents
   wrote. It stores a local database, `~/.upshot-dashboard/app/dashboard.sqlite`, with the
   companions that SQLite keeps beside it. For each running task the file holds the

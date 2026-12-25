@@ -72,6 +72,7 @@ export function replaceOne(section: Section): void {
     if (name === "overview") return false;
     if (name.startsWith("project:")) return listed.has(name.slice("project:".length));
     if (name.startsWith("hub:")) return listed.has(name.slice("hub:".length));
+    if (name.startsWith("phone-hub:")) return listed.has(name.slice("phone-hub:".length));
     return true;
   });
   replaceAll([...others, section]);

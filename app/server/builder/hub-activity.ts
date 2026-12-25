@@ -1,5 +1,6 @@
 import type { HubActivity, HubActivityItem, HubSection } from "../../shared/hub.ts";
 import type { readObservations } from "../library/index.ts";
+import type { PhoneHubBuild } from "../protocol/index.ts";
 import { pathCleaner } from "./projection.ts";
 
 type Stored = ReturnType<typeof readObservations>["projects"][number];
@@ -11,11 +12,43 @@ export function withHubActivity(hub: HubSection, stored: Stored | undefined, fol
   return hub.status === "available" ? { ...hub, activity: hubActivity(stored, hub, folders) } : hub;
 }
 
+function hubActivity(stored: Stored | undefined, commit: Commit, folders: readonly string[]): HubActivity {
+  return {
+    partial: stored?.assignmentsReadFailed ?? false,
+    items: unlinkedWork(stored, commit, folders).map(({ id, title, role, startedAt, notFound, records }): HubActivityItem => {
+      const sessions = [...new Set(records.flatMap(({ sessionKey }) => sessionKey === undefined ? [] : [sessionKey]))];
+      return { id, title: title ?? `Untitled ${role.toLowerCase()}`, role, startedAt, notFound, ...(sessions.length === 0 ? {} : { sessions }) };
+    }),
+  };
+}
+
 /**
- * One item for each task or session that names no plan or slice of the commit. A session that did a stored task
- * is that task, so it keeps whatever link either of them states.
+ * The recent activity that no record from T3 is a part of. T3 fills in a record that names a run of T3, so that one counts too.
+ * It asks every stored record, because the grouping below may put one of the same task or session elsewhere. Work without a
+ * title is left out, because a phone's project section has no title for it either.
  */
-function hubActivity(stored: Stored | undefined, { plans, slices }: Commit, folders: readonly string[]): HubActivity {
+export function phoneActivity(hub: HubSection, stored: Stored | undefined, folders: readonly string[]): PhoneHubBuild["activity"] {
+  if (hub.status === "unavailable") return [];
+  const fromT3 = (stored?.assignments ?? []).filter(({ source, t3AttemptId }) => source === "t3" || t3AttemptId !== undefined);
+  const ids = new Set(fromT3.map((record) => record.id));
+  const sessions = new Set(fromT3.flatMap(({ sessionKey }) => sessionKey === undefined ? [] : [sessionKey]));
+  return unlinkedWork(stored, hub, folders).flatMap(({ id, title, role, startedAt, notFound, records }) =>
+    title === undefined || ids.has(id) || records.some((record) => ids.has(record.id) || (record.sessionKey !== undefined && sessions.has(record.sessionKey))) ? []
+      : [{ task: id, item: { title, role, startedAt, notFound } }]);
+}
+
+interface UnlinkedWork extends Omit<HubActivityItem, "title" | "sessions"> {
+  /** Without the paths of this computer. */
+  title: string | undefined;
+  /** Every record of the work, from whatever source. */
+  records: Attempt[];
+}
+
+/**
+ * Each task or session that names no plan or slice of the commit. A session that did a stored task is that task, so it keeps
+ * whatever link either of them states.
+ */
+function unlinkedWork(stored: Stored | undefined, { plans, slices }: Commit, folders: readonly string[]): UnlinkedWork[] {
   const clean = pathCleaner(folders);
   const planNames = new Set(plans.map((plan) => plan.name));
   const unreadable = new Set(plans.filter((plan) => plan.unreadableSlices > 0).map((plan) => plan.name));
@@ -26,28 +59,23 @@ function hubActivity(stored: Stored | undefined, { plans, slices }: Commit, fold
     return planKey !== undefined && planNames.has(`${planKey}.md`);
   };
 
-  return {
-    partial: stored?.assignmentsReadFailed ?? false,
-    items: [...workOf(stored?.assignments ?? [])].flatMap(([id, { own, covered }]): HubActivityItem[] => {
-      const records = [...own, ...covered];
-      if (records.some(isKnown)) return [];
-      const latest = own.at(-1);
-      if (latest === undefined) return [];
-      const named = records.findLast((record) => record.sliceRef !== undefined || record.planKey !== undefined);
-      const start = earliestStart(records);
-      const role = latest.kind === "session" ? "Session" : latest.kind === "plan" ? "Planning" : latest.kind === "review" ? "Review" : "Implementation";
-      const title = own.findLast((record) => record.title?.trim())?.title;
-      const sessions = [...new Set(records.flatMap(({ sessionKey }) => sessionKey === undefined ? [] : [sessionKey]))];
-      return [{
-        id,
-        title: title === undefined ? `Untitled ${role.toLowerCase()}` : clean(title),
-        role,
-        startedAt: start === undefined ? null : new Date(start).toISOString(),
-        notFound: named?.sliceRef ?? named?.planKey ?? null,
-        ...(sessions.length === 0 ? {} : { sessions }),
-      }];
-    }),
-  };
+  return [...workOf(stored?.assignments ?? [])].flatMap(([id, { own, covered }]): UnlinkedWork[] => {
+    const records = [...own, ...covered];
+    if (records.some(isKnown)) return [];
+    const latest = own.at(-1);
+    if (latest === undefined) return [];
+    const named = records.findLast((record) => record.sliceRef !== undefined || record.planKey !== undefined);
+    const start = earliestStart(records);
+    const title = own.findLast((record) => record.title?.trim())?.title;
+    return [{
+      id,
+      title: title === undefined ? undefined : clean(title),
+      role: latest.kind === "session" ? "Session" : latest.kind === "plan" ? "Planning" : latest.kind === "review" ? "Review" : "Implementation",
+      startedAt: start === undefined ? null : new Date(start).toISOString(),
+      notFound: named?.sliceRef ?? named?.planKey ?? null,
+      records,
+    }];
+  });
 }
 
 interface Work {

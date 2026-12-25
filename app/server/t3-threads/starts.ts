@@ -5,6 +5,7 @@ import {
   startRequestSchema, THREADS_PATH, titleOf,
 } from "../../shared/hub-threads.ts";
 import { buildableSlice } from "../../shared/hub.ts";
+import { isHubSection } from "../../shared/sections.ts";
 import { SERVER_STOPPING } from "../../shared/sign-in.ts";
 import { type AreaContext, noBody, Problem, type Route, route } from "../http/index.ts";
 import { codeOf } from "../log/index.ts";
@@ -239,9 +240,9 @@ export class Starts {
    */
   #sliceOf(project: string, text: string): string | null {
     const slice = requestedSlice(text);
-    const hub = this.#context.data.sections.get(`hub:${project}`)?.data;
-    if (slice === null || hub === undefined || !("status" in hub) || hub.status !== "available") return null;
-    return buildableSlice(hub, slice)?.ref ?? null;
+    const hub = this.#context.data.sections.get(`hub:${project}`);
+    if (slice === null || hub === undefined || !isHubSection(hub) || hub.data.status !== "available") return null;
+    return buildableSlice(hub.data, slice)?.ref ?? null;
   }
 
   /** Never fails. Until T3's program is run every failure is certain, and afterwards none is. */

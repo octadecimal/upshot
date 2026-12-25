@@ -82,6 +82,72 @@ export type AvailableHub = Extract<HubSection, { status: "available" }>;
 export type HubReplacement = NonNullable<AvailableHub["replacements"]>[number];
 export type HubReplacementTarget = HubReplacement["targets"][number];
 
+/**
+ * What a paired phone gets of the Hub. It is not the PC's section with parts left out: every field is named here, and a field
+ * that is not makes the section invalid. So a new fact for the PC reaches a phone only when somebody adds it here on purpose.
+ */
+const phoneTargetsSchema = z.array(z.strictObject({ plan: planNameSchema, slice: sliceRefSchema.nullable() }));
+
+const phoneHubPlanSchema = z.strictObject({
+  name: planNameSchema,
+  title: z.string(),
+  state: planSchema.shape.state,
+  firstSeenAt: timeSchema.nullable(),
+  unreadableSlices: countSchema,
+  area: z.string().optional(),
+  follows: z.string().optional(),
+  replacedBy: z.strictObject({ text: z.string(), targets: phoneTargetsSchema }).optional(),
+  retired: z.string().optional(),
+  affects: z.strictObject({ areas: z.array(z.string()), unknown: z.array(z.string()) }).optional(),
+});
+
+const phoneHubSliceSchema = z.strictObject({
+  id: z.string(),
+  ref: sliceRefSchema,
+  plan: planNameSchema,
+  title: z.string(),
+  state: sliceSchema.shape.state,
+  merge: sliceSchema.shape.merge,
+  gates: z.string().nullable(),
+  dependsOn: z.array(z.strictObject({ text: z.string(), resolved: z.boolean(), target: sliceRefSchema.nullable() })),
+  prs: z.array(z.strictObject({ number: countSchema, url: z.url().nullable() })),
+});
+
+/** Recent work without a record from T3. It has no ID, because the ID of a session holds a part of the session's hash. */
+export const phoneHubActivityItemSchema = z.strictObject({
+  title: z.string(),
+  role: taskSchema.shape.role,
+  startedAt: timeSchema.nullable(),
+  /** The plan or slice that the record names and the commit does not have. Null when it names none. */
+  notFound: z.string().nullable(),
+});
+export type PhoneHubActivityItem = z.infer<typeof phoneHubActivityItemSchema>;
+
+/** Why a phone has no plans. A reason that is not here is told as `unreadable`. */
+export const phoneHubReasonSchema = z.enum(["no-default-branch", "unreadable", "invalid-data", "no-answer"]);
+
+export const phoneHubSectionSchema = z.discriminatedUnion("status", [
+  z.strictObject({
+    ...identity,
+    status: z.literal("available"),
+    branch: z.string().min(1),
+    commit: z.string().regex(/^[0-9a-f]{40,64}$/),
+    noPlans: z.boolean(),
+    history: hubHistoryStatusSchema,
+    plans: z.array(phoneHubPlanSchema),
+    slices: z.array(phoneHubSliceSchema),
+    areas: z.array(z.string()),
+    replacements: z.array(z.strictObject({ slice: sliceRefSchema, text: z.string(), targets: phoneTargetsSchema })),
+    activity: z.strictObject({
+      /** Always true, so that it never tells whether something was left out. */
+      olderMayBeMissing: z.literal(true),
+      items: z.array(phoneHubActivityItemSchema),
+    }),
+  }),
+  z.strictObject({ ...identity, status: z.literal("unavailable"), reason: phoneHubReasonSchema }),
+]);
+export type PhoneHubSection = z.infer<typeof phoneHubSectionSchema>;
+
 /** The slice that "Build this slice" can ask for: a proposed or authorized one, in a plan that is not superseded. Null for any other. */
 export function buildableSlice({ plans, slices }: Pick<AvailableHub, "plans" | "slices">, ref: string): AvailableHub["slices"][number] | null {
   const slice = slices.find((one) => one.ref === ref);
