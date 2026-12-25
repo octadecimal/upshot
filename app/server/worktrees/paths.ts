@@ -142,7 +142,7 @@ export class Scan {
       const stat = metadata(current);
       if (!stat) return false;
       if (stat.isSymbolicLink() || (stat.dev !== device && (inside || (kind === undefined && !dataVolume(current, stat.dev))))) {
-        throw new Error("Unsafe directory.");
+        throw new Error("Linked directory or another file system: " + current);
       }
       if (!stat.isDirectory()) return false;
       device = stat.dev;

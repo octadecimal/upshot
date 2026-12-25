@@ -161,6 +161,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     if (metadata(path)) check(directory(path, now.scan) === data.checkout, "Checkout identity changed.");
   }
   if (path !== tree && !metadata(path) && metadata(tree)) {
+    check(directory(dirname(tree), state.scan) === data.parent, "Parent or repository changed.");
     check(moved(data) !== tree, "The checkout is back at its original path. Give only " + tree + " in checked, and use ID " + data.id + ".");
   }
   recheck();

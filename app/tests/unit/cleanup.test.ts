@@ -762,6 +762,37 @@ test("a remnant renamed back to its original path is removed there, with only th
   assert.equal(phase(), "done");
 });
 
+for (const kind of ["link", "folder"]) test("a " + kind + " in place of the recorded parent is refused before anything in it is listed", async t => {
+  const { home, tree, call, evidence, first, known, phase } = await stoppedTwice(t);
+  const parent = dirname(tree);
+  const elsewhere = join(home, "elsewhere");
+  renameSync(first, tree);
+  renameSync(parent, elsewhere);
+  if (kind === "link") symlinkSync(elsewhere, parent, "junction");
+  else {
+    mkdirSync(parent);
+    renameSync(join(elsewhere, basename(tree)), tree);
+  }
+  const listed: string[] = [];
+  const open = fs.opendirSync;
+  const stub = t.mock.method(fs, "opendirSync", (path: string) => {
+    listed.push(path);
+    return open(path);
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
+    const reason = kind === "link" ? "Linked directory or another file system: " + parent : "Parent or repository changed.";
+    assert.ok(result.stderr.includes(reason), result.stderr);
+    assert.ok(!listed.some(path => path === parent || path.startsWith(join(parent, "/"))), listed.join("\n"));
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(phase(), "removing");
+  assert.equal(readdirSync(join(tree, "target")).length, 1);
+});
+
 test("a remnant renamed again after a second stop is removed only at its newest path", async t => {
   const { home, tree, call, evidence, phase, first, id, known } = await stoppedTwice(t);
   const second = tree + ".removing-2";
