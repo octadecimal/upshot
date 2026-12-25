@@ -145,7 +145,7 @@ test.describe("in the combined demo", () => {
     const types = page.getByRole("navigation", { name: "Filter by type" });
     const all = types.getByRole("link", { name: /^All/ });
     await expect(threads).toHaveText("Threads6");
-    await expect(all).toHaveText("All17");
+    await expect(all).toHaveText("All16");
     await threads.click();
     const invented = page.getByRole("group", { name: "How the invented T3 Code behaves" });
     await invented.getByRole("button", { name: "is closed" }).click();

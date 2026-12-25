@@ -151,7 +151,7 @@ test("a start without an answer may have started, and nothing starts it again", 
   const unclear = startOf(page, "Pin a plan");
   await expect(unclear).toContainText("may have started");
   await expect(unclear).toContainText("the Hub won't start it again by itself");
-  await expect(unclear.getByRole("button")).toHaveText(["Remove"]);
+  await expect(unclear.getByRole("button")).toHaveText(["Look for it in T3 Code", "Start another anyway", "Remove"]);
   await behave(page, "answers");
   await page.reload();
   await expect(unclear).toContainText("may have started");

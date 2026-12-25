@@ -1,4 +1,4 @@
-import { demoT3Schema, type HubThreads, messagesQuerySchema, type ThreadMessages, THREADS_PATH, threadsQuerySchema, threadsSwitchSchema } from "../../shared/hub-threads.ts";
+import { demoT3Schema, type HubThreads, type LookAnswer, lookRequestSchema, messagesQuerySchema, type ThreadMessages, THREADS_PATH, threadsQuerySchema, threadsSwitchSchema } from "../../shared/hub-threads.ts";
 import { readRegistrations } from "../builder/index.ts";
 import { type Area, type AreaContext, noBody, Problem, type Route, route } from "../http/index.ts";
 import { T3Unavailable } from "../programs/index.ts";
@@ -32,6 +32,7 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
   const starts = new Starts(context, { cli, folderOf });
   const lists = new Map<string, Shared<HubThreads>>();
   const reads = new Map<string, Shared<ThreadMessages>>();
+  const looks = new Map<string, Shared<LookAnswer>>();
   /** Every read that has not ended yet, also one that was given up. */
   const running = new Set<Promise<unknown>>();
   let current = new AbortController();
@@ -48,11 +49,12 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
    */
   function giveUpReads(): void {
     if (isStopping) return;
-    for (const { giveUp } of [...lists.values(), ...reads.values()]) giveUp();
+    for (const { giveUp } of [...lists.values(), ...reads.values(), ...looks.values()]) giveUp();
     current.abort();
     current = new AbortController();
     lists.clear();
     reads.clear();
+    looks.clear();
   }
 
   /** The folder that T3 knows the project by. The invented T3 goes by the project's ID. */
@@ -112,6 +114,20 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
           if (!actionsAreOn(data.home)) return { state: "off" };
           const { messages, waiting } = await lastMessages(cli, listed, signal);
           return { state: "read", messages, waiting: waiting && { questions: waiting.questions.length, permissions: waiting.permissions } };
+        });
+      },
+    }),
+    route({
+      method: "POST", path: `${THREADS_PATH}/starts/look`, body: lookRequestSchema,
+      handle: ({ body }) => {
+        const folder = folderOf(body.project);
+        const settled = starts.settled(body);
+        if (settled !== null) return settled;
+        // A second press while T3 is asked shares the first one's read.
+        return ask(looks, `${body.project}/${body.press}/${body.thread ?? ""}`, async (signal): Promise<LookAnswer> => {
+          const listed = await listProject(cli, folder, signal);
+          // Nothing is written once the switch is off or the server stops.
+          return signal.aborted || !actionsAreOn(data.home) ? { state: "off" } : starts.found(body, listed);
         });
       },
     }),

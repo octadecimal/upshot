@@ -2,7 +2,10 @@
 
 Last changed: December 25, 2026 (UTC). Local T3 waits on workers now count as
 incomplete coverage. The Hub's T3 actions can read a project's T3 threads and
-their last messages, and start a thread from what you type. The December 24 update added slice states
+their last messages, start a thread from what you type, and look in T3's list
+for a start that T3 did not confirm. The Hub's recent activity carries the
+hashes of its sessions, and the box points to plans and threads with words from
+your text. The December 24 update added slice states
 read from Git history and pushed branches, the build planning and prompt commands
 and the local record files they read, remembered review answers, the `route`
 command and stored routing rules, `hub status`, and the path check that reads
@@ -310,6 +313,15 @@ selected provider. See
   worktree from it. An idea or a question names no place, so T3 Code's own setting
   for new threads decides between the project folder and a new worktree. Nothing
   starts without such a press.
+  **Look for it in T3 Code**, on a start that may have started, asks for the same
+  thread list and looks there for the record's title among threads created since
+  your press. One that fits is linked to the record, which then keeps its
+  identifiers, and among several you choose. If T3 Code then answers that another
+  start made that thread, the identifiers are removed from this record. It runs no
+  other command and starts nothing. **Start another anyway** is a new press, which starts another thread
+  as above. While you type, the page compares your words with the titles of the
+  plans and threads that it shows, in the browser. It sends and stores nothing
+  for that.
   For each start, `~/.upshot-dashboard/app/dashboard.sqlite` keeps that title,
   the kind, the project, the time, the result, the press's random ID, the branch,
   and T3's thread and environment identifiers. It keeps no other text. The open
@@ -654,7 +666,9 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   section also lists recent activity from the reported tasks and observed
   sessions that Upshot already holds: for each one that names no plan or slice of
   that commit, its title, role, earliest recorded start and the plan or slice it
-  names, if any. It is read when the section is built and is stored nowhere else.
+  names, if any, with a hash of each of its sessions' identifiers, so that the
+  page can show a session and its T3 thread in one row. It is read when the
+  section is built and is stored nowhere else.
   Paths on your machine stay inside the server and are taken out of what agents
   wrote. It stores a local database, `~/.upshot-dashboard/app/dashboard.sqlite`, with the
   companions that SQLite keeps beside it. For each running task the file holds the

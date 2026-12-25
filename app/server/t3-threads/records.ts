@@ -61,11 +61,43 @@ export class StartRecords {
     });
   }
 
-  /** Writes how a start ended. False when it had ended already or its record is gone, which then stays as it is. */
+  /**
+   * Writes how a start ended. False when it had ended already or its record is gone, which then stays as it is. T3's answer says
+   * which start made a thread, so a record that was given that thread by hand meanwhile may have started again, and is unclear.
+   */
   end(press: string, ended: Ended): boolean {
     const { state, reason, thread, environment } = { reason: null, thread: null, environment: null, ...ended };
-    return this.#database.write(AREA, (sql) => sql.prepare("UPDATE hub_starts SET state = ?, reason = ?, thread = ?, environment = ? WHERE press = ? AND state = 'starting'")
-      .run(state, reason, thread, environment, press).changes) > 0;
+    return this.#database.write(AREA, (sql) => {
+      const changes = sql.prepare("UPDATE hub_starts SET state = ?, reason = ?, thread = ?, environment = ? WHERE press = ? AND state = 'starting'")
+        .run(state, reason, thread, environment, press).changes;
+      if (changes === 0) return false;
+      if (thread !== null) {
+        sql.prepare("UPDATE hub_starts SET state = 'unclear', thread = NULL, environment = NULL WHERE thread = ? AND environment = ? AND press <> ?")
+          .run(thread, environment, press);
+      }
+      return true;
+    });
+  }
+
+  /** The threads that any project's record already has, by environment and ID. */
+  threads(): Set<string> {
+    return new Set(this.#rows((sql) => sql.prepare("SELECT * FROM hub_starts WHERE thread IS NOT NULL").all())
+      .map(({ thread, environment }) => `${String(environment)}/${String(thread)}`));
+  }
+
+  /**
+   * Gives a start that may have started the thread that was found for it. False when it is unclear no more, another record has the
+   * thread, or `mayBeOf` finds another start of the project that could have made it.
+   */
+  link(press: string, thread: string, environment: string, mayBeOf: (other: StartRecord, record: StartRecord) => boolean): boolean {
+    return this.#database.write(AREA, (sql) => {
+      const all = sql.prepare("SELECT * FROM hub_starts").all().flatMap((row) => rowSchema.safeParse(row).data ?? []);
+      const record = all.find((one) => one.press === press);
+      if (record?.state !== "unclear" || all.some((other) => other.project === record.project && mayBeOf(other, record))) return false;
+      return sql.prepare(`UPDATE hub_starts SET state = 'started', reason = NULL, thread = ?, environment = ?
+        WHERE press = ? AND NOT EXISTS (SELECT 1 FROM hub_starts WHERE thread = ? AND environment = ?)`)
+        .run(thread, environment, press, thread, environment).changes > 0;
+    });
   }
 
   /** A start that nothing in this server runs any more ended without a result, as after a crash. */

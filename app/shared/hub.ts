@@ -34,6 +34,8 @@ export const hubActivityItemSchema = z.object({
   startedAt: timeSchema.nullable(),
   /** The plan or slice that the record names and the commit does not have. Null when it names none. */
   notFound: z.string().nullable(),
+  /** The hashes of the sessions that did it, which the page compares with its T3 threads. Absent when none is known. */
+  sessions: z.array(hashSchema).optional(),
 });
 export type HubActivityItem = z.infer<typeof hubActivityItemSchema>;
 

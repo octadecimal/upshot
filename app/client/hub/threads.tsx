@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { type DemoT3, type HubThread, type ThreadMessage } from "../../shared/hub-threads.ts";
 import { useIsDemo } from "../data/index.ts";
@@ -49,7 +49,9 @@ export function ThreadsSwitch({ handle, showsThreads, isBelowBox }: { handle: Th
   );
 }
 
-const BEHAVIORS: readonly (readonly [DemoT3, string])[] = [["answers", "answers"], ["closed", "is closed"], ["quiet", "goes quiet"], ["unsure", "confirms no start"]];
+const BEHAVIORS: readonly (readonly [DemoT3, string])[] = [
+  ["answers", "answers"], ["closed", "is closed"], ["quiet", "goes quiet"], ["unsure", "confirms no start"], ["lost", "loses a start's answer"],
+];
 
 /** Only the demo has this. Its T3 is invented, so it can be closed without closing anything. */
 function DemoBehavior({ changed }: { changed: () => void }) {
@@ -81,11 +83,19 @@ interface ThreadRowProps {
   onToggle: () => void;
   byArea: boolean;
   starts: StartsHandle;
+  /** Set when the box points to this row, which then takes the focus and calls `onSought`, so that it happens once. */
+  sought: number | null;
+  onSought: () => void;
 }
 
 /** One T3 thread. Opening it asks for its last messages. */
-export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts }: ThreadRowProps) {
+export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought }: ThreadRowProps) {
   const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (sought === null) return;
+    toggle.current?.focus();
+    onSought();
+  }, [sought, onSought]);
   const kind = thread.start === undefined ? null : kindOf(thread.start.kind);
   return (
     <li className={`relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`} data-thread={thread.key}>

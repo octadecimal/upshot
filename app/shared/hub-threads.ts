@@ -38,6 +38,7 @@ const UNREAD = ["off", "closed", "unsupported", "unreadable"] as const;
 
 export const hubThreadsSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("read"), threads: z.array(hubThreadSchema), /** Threads that are not in `threads`. */ more: countSchema,
+    /** The hashes of those, so that the page knows that a session has a listed thread. */ moreThreads: z.array(hashSchema).optional(),
     /** The presses whose threads are among those. */ moreStarts: z.array(z.uuid()).optional(),
     /** The presses that had started a thread before T3 was asked for this list, and whose threads it does not have. */ unlisted: z.array(z.uuid()).optional() }),
   z.object({ state: z.enum(UNREAD) }),
@@ -64,8 +65,8 @@ export type ThreadMessages = z.infer<typeof threadMessagesSchema>;
 export const threadsQuerySchema = z.strictObject({ project: hashSchema });
 export const messagesQuerySchema = z.strictObject({ project: hashSchema, thread: hashSchema });
 
-/** How the demo's invented T3 behaves. `unsure` lists its threads, and never confirms a start. */
-export const demoT3Schema = z.strictObject({ t3: z.enum(["answers", "closed", "quiet", "unsure"]) });
+/** How the demo's invented T3 behaves. `unsure` and `lost` confirm no start, and only with `lost` does the thread run all the same. */
+export const demoT3Schema = z.strictObject({ t3: z.enum(["answers", "closed", "quiet", "unsure", "lost"]) });
 export type DemoT3 = z.infer<typeof demoT3Schema>["t3"];
 
 /** The longest message that starts a thread. It fits a request, whatever its characters. */
@@ -145,6 +146,24 @@ export const pressAnswerSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("known"), start: hubStartSchema }),
   z.object({ state: z.enum(["never", "forgotten", "off"]) }),
 ]);
+
+/**
+ * Looks in T3's list for the thread of a start that may have started: one with the record's title that was created since the
+ * press. `thread` is the one that the person chose, when several could be it. It never starts anything.
+ */
+export const lookRequestSchema = z.strictObject({ project: hashSchema, press: pressSchema, thread: hashSchema.optional() });
+export type LookRequest = z.infer<typeof lookRequestSchema>;
+
+/**
+ * `record` is the start as it is now, with the found thread once one is linked to it. `several` could each be it. `none` says that
+ * no such thread was found, and not that nothing started. `gone` is a record that the project does not have.
+ */
+export const lookAnswerSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("record"), start: hubStartSchema }),
+  z.object({ state: z.literal("several"), matches: z.array(hubThreadSchema).min(1) }),
+  z.object({ state: z.enum(["none", "gone", ...UNREAD]) }),
+]);
+export type LookAnswer = z.infer<typeof lookAnswerSchema>;
 
 /** Removes the record of a start. The thread stays in T3. */
 export const startRemovalSchema = z.strictObject({ project: hashSchema, press: pressSchema });

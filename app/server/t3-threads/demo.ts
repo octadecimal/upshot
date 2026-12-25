@@ -39,7 +39,8 @@ export class InventedT3 {
     await Promise.race([silence(signal), new Promise((resolve) => { setTimeout(resolve, START_TAKES); })]);
     if (this.#behavior === "unsure") throw new Error("No answer.");
     const id = `started-${String(this.#started.length + 1)}`;
-    this.#started.push({ id, project, title, text });
+    this.#started.push({ id, project, title, text, at: this.#now() });
+    if (this.#behavior === "lost") throw new Error("No answer.");
     return { threadId: `${id}:${project}` };
   }
 }

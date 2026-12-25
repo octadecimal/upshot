@@ -21,6 +21,7 @@ function startBoxOf(project: string): StartBox {
 const STARTING_PERIOD = 1000;
 
 export interface StartsHandle {
+  project: string;
   /** What the Hub started, newest first, or null while the server has not said or T3 actions are off. */
   starts: readonly HubStart[] | null;
   box: StartBox;
@@ -30,6 +31,12 @@ export interface StartsHandle {
   press: () => void;
   /** Starts a failed one again, while the page has its text. */
   again: (press: string) => void;
+  /** Starts another from the text of one that may have started, while the page has it. */
+  another: (press: string) => void;
+  /** Takes what the server now says of one start, such as the thread that was found for it. */
+  found: (start: HubStart) => void;
+  /** Asks the server for its starts again. */
+  refresh: () => void;
   /** Removes a record, and gives the reason when it may still be there. The thread stays in T3. */
   remove: (press: string) => Promise<string | null>;
 }
@@ -78,9 +85,15 @@ export function useHubStarts(project: string, { list, reload: reloadThreads }: T
     },
   };
   return {
-    starts, box, field,
+    project, starts, box, field,
+    refresh: () => { void reload(); },
     press: () => { void box.press(page); },
     again: (press) => { void box.again(press, page); },
+    another: (press) => { void box.another(press, page); },
+    found: (start) => {
+      accept({ state: "read", starts: newest.current.map((one) => one.press === start.press ? start : one) });
+      reloadThreads();
+    },
     remove: async (press) => {
       try {
         accept(await ask("POST", `${THREADS_PATH}/starts/remove`, hubStartsSchema, { project, press }));
