@@ -6,8 +6,9 @@
 
 Proposed on Dec 22, 2026 from a measured critique of how Upshot plans and builds its own
 work. No slice is authorized. Merging this plan approves what it proposes, including the
-[choices listed below](#choices-that-merging-settles). It approves nothing about
-[the hub](#the-hub), whose slices are gated while its design is brainstormed (Decision 7).
+[choices listed below](#choices-that-merging-settles). Of [the hub](#the-hub), only the entry
+point is settled (Decision 9). Merging approves nothing about its scheduling, whose slices are
+gated while that design is brainstormed (Decision 7).
 
 [Planning index](../plans.md)
 
@@ -64,10 +65,14 @@ here. File sizes and counts of plans are from Dec 22.
    work, instead of only registering and showing plans: "I kind of prefer the latter. A
    single entry point." (user, Dec 22, 2026)
 7. The hub's design is not settled: "I feel like we're still in brainstorming mode." (user,
-   Dec 22, 2026)
+   Dec 22, 2026) Decision 9 has since settled its entry point. Scheduling is still open.
 
 8. “Replan Slice 4 around an exact-SHA merge after CI” (user, Dec 23, 2026).
    This replaces the native auto-merge proposal in #375.
+9. The hub's entry point is settled: "durable state, a single entry point -- it doesn't always
+   have to lead into a plan. But I do like the idea of orphan threads being reconciled" (user,
+   Dec 22 and 23, 2026). Told that this plan still called the design unsettled, the owner said
+   "It should be" (Dec 24, 2026).
 
 ## Proposed design
 
@@ -76,17 +81,16 @@ change another repository or anyone's personal instructions, or redesign a Dashb
 
 ### The hub
 
-**This section is provisional.** Decisions 5 and 6 give the direction, and the design below
-was drafted from them. The owner then reopened it (Decision 7). So Slices 6, 7, 9, 11 and 31
-carry a gate, and merging this plan settles nothing here. When the brainstorm ends, a plan
-pull request rewrites this section and those slices and removes the gates. It starts from
-what the owner said while brainstorming on Dec 22, 2026, which are not yet decisions:
+**The entry point is settled (Decision 9).** A project has one hub, which is durable state and
+not one chat. Work that enters need not become a plan, and sessions that belong nowhere are
+reconciled. A person starts a thread by hand from the Dashboard's Hub page, which
+[Hub view](hub-view.md#actions-on-t3-threads) plans and builds.
 
-- A project has one hub, and it is the entry point for every kind of work, such as exploring
-  an idea or fixing a bug. It starts a session for each task and tracks it.
-- It is durable state and a single entry point, not one chat.
-- Work that enters need not become a plan.
-- Sessions that belong nowhere are reconciled.
+**The rest of this section is provisional:** the ledger, the slots, the queue, the hub role and
+the pinned thread. Decisions 5 and 6 give the direction, and the design below was drafted from
+them. The owner then reopened it (Decision 7). So Slices 6, 7, 9, 11 and 31 carry a gate, and
+merging this plan settles nothing about them. When the brainstorm ends, a plan pull request
+rewrites this section and those slices and removes the gates.
 
 Slices 5, 8, 10 and 12 do not wait. Areas, predecessors, and plan dates and states from Git
 are needed whatever shape the hub takes.
