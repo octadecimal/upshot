@@ -621,6 +621,11 @@ Each says whether it is working, answered or waiting on you. The filter
 the Hub opens, when its window comes to the front, and every 30 seconds while it
 is visible.
 
+A session under **Recent activity** can be one of these threads. When exactly one
+listed thread matches it, the timeline of everything shows the thread's row alone.
+With several, or none, both rows stay. The **Recent activity** filter always shows
+every item of it.
+
 Open a thread to read its last messages as plain text. For one that waits on you,
 it also says whether T3 has a question for you, a permission request, or both. The
 row can't tell them apart, because T3's list doesn't. **Open in T3 Code** leads to
@@ -638,6 +643,10 @@ With T3 actions on, a box stands at the top of the timeline. Type an idea, a fix
 a question and press Enter. A thread starts at once, with the text exactly as you
 typed it. Shift with Enter adds a line. The first line, up to 80 characters, becomes
 the thread's title.
+
+While you type, **Already here** can point to up to three plans or threads whose
+titles share words with your text. It only points there. Enter still starts a
+thread.
 
 The line under the box says what Enter will do. The Hub guesses the kind from your
 words, and you can choose another:
@@ -660,8 +669,13 @@ A project starts one thread at a time. A row shows how it went:
   the page still has your text. After a reload only the title is left. Turning T3
   actions off, or stopping the server, before T3 Code has the start also ends here.
 - **May have started.** T3 Code had the start and did not confirm it, or the server
-  stopped before it did. Look in T3 Code first, because the Hub never starts it again
-  by itself.
+  stopped before it did. The Hub never starts it again by itself.
+  **Look for it in T3 Code** looks in T3's list for a thread with this title that was
+  made since you pressed Enter. One thread is linked to the row, and among several you
+  choose. "No such thread was found" does not mean that nothing started. A renamed
+  thread is not found, and T3 Code may still be making it. **Start another anyway**
+  is there while the page has your text. It starts a new thread with a row of its own,
+  and the old row stays.
 
 The filters keep a start without a thread visible. A page that has not heard from the
 server since it restarted starts nothing. It keeps your text and says to try again.

@@ -30,21 +30,22 @@ export function LookFor({ press, handle }: { press: string; handle: StartsHandle
     if (answer.state === "record") {
       handle.found(answer.start);
       if (answer.start.state === "started") {
-        handle.box.say("Found the thread. It has this start's row in the timeline now.");
+        handle.box.say("Found the thread, and linked it to that start.");
         handle.field.current?.focus();
       }
     }
     if (answer.state === "gone") handle.refresh();
   };
   return (
-    <div className="flex flex-col items-start gap-2 px-3.5">
-      <Button pending={isLooking} onClick={() => { void look(); }}>Look for it in T3 Code</Button>
-      <div className="flex w-full flex-col gap-2 empty:hidden" role="status">
+    <>
+      <Button className="mb-3 ml-2.5" pending={isLooking} onClick={() => { void look(); }}>Look for it in T3 Code</Button>
+      {/* What it found goes under the row's other choices. */}
+      <div className="order-last flex basis-full flex-col gap-2 px-2.5 pb-3 empty:hidden" role="status">
         {looked === null || looked.state === "record" ? null
           : looked.state === "several" ? <Choices matches={looked.matches} onChoose={(key) => { void look(key); }} />
           : <p className="max-w-[64ch] text-amber">{looked.state === "refused" ? looked.why : words(looked.state)}</p>}
       </div>
-    </div>
+    </>
   );
 }
 
