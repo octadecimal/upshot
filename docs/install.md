@@ -132,6 +132,39 @@ skill list includes `upshot-start` and `upshot-brainstorm`. Antigravity stages a
 the newer checkout and check the displayed version again. This replaces the
 installed Upshot copy. To remove it, use `agy plugin uninstall upshot`.
 
+The staged copy takes the checkout's `.git` with it. In a linked worktree that is
+a file that points back to the source repository, so never run `git` inside
+`~/.gemini/config/plugins/upshot/`: it would read the source worktree's HEAD and
+index, and could change them.
+
+### T3 Code Antigravity ACP
+
+T3 Code starts Antigravity ACP with its own `--gemini-dir` folder. It links your
+skill folders into it, but not `~/.gemini/config/plugins`, so an installed Upshot
+is not discovered there until you add a bridge. This was checked with T3 Code
+0.1.16 on December 25, 2026.
+
+1. Install Upshot with the commands above. They need `agy` on your `PATH`, or
+   its full path: a copy that T3 Code manages for itself is not on `PATH`.
+2. Find the `--gemini-dir` folder. T3 Code keeps it under
+   `userdata/providers/antigravity/` in its data folder, usually `~/.t3`, and a
+   running `agy acp` process shows it on its command line.
+3. In that folder, create `config/plugins.json`, or add the entry to the
+   `entries` it already has:
+
+   ```json
+   {
+     "entries": [{ "path": "~/.gemini/config/plugins" }]
+   }
+   ```
+
+4. Start a new Antigravity session in T3 Code and check that `/upshot-start`
+   resolves.
+
+The entry exposes every plugin in that folder to these sessions. `agy plugin
+list --json` without the folder reads the default `~/.gemini`, so it does not
+show what such a session loaded.
+
 The native manifest is `.antigravity-plugin/plugin.json`. It uses the same
 root `skills/`, references and tools as the other packages. The package includes
 a plugin-root `hooks.json` declaring an opt-in activity hook (`PreInvocation`,

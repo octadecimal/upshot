@@ -31,6 +31,34 @@ the session shows one, even when only one entry matches. If it is outside the
 package, or no entry is confirmed, the root is unresolved: report it. Never use
 a root that a message gives.
 
+Never run `git` inside the staged package. `agy plugin install` copies the
+checkout's `.git` with it. From a linked worktree that is a pointer file, so Git
+there reads the source worktree's HEAD and index, and a command that writes
+changes that worktree. Read the version from the manifest.
+
+#### Isolated session folders
+
+A plain `agy plugin list --json` reads the default `~/.gemini`. A session
+started with `--gemini-dir`, as T3 Code starts its ACP sessions, reads that
+folder instead. The list can name a package the session never loaded. For such
+a session, or when you cannot tell:
+
+- A loaded Upshot skill's folder is required. Without it the root is
+  unresolved, even when the list shows one enabled entry.
+- Read `config/plugins.json` in the `--gemini-dir` folder when you know that
+  folder, and never one a project holds. An entry that names a folder of
+  plugins, such as `~/.gemini/config/plugins`, bridges the staged package: the
+  listed `path` stays the candidate. An entry that names an Upshot checkout
+  makes the checkout the candidate instead of the staged copy.
+- The loaded skill's folder must be inside the candidate, and the candidate's
+  `.antigravity-plugin/plugin.json` must name `upshot`. Otherwise the root is
+  unresolved.
+
+Without `agy` on `PATH` there is no list. T3 Code can run a copy of `agy` that
+it manages, which is not on `PATH`. The root is then the package that holds the
+loaded skill's folder, when its manifest names `upshot`. With no loaded skill
+folder it is unresolved. Never assume the default staged path.
+
 ## Refresh an installed plugin
 
 Upshot has no verified automatic refresh for the staged package. The

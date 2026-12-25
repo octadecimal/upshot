@@ -1748,6 +1748,27 @@ class PackageTests(unittest.TestCase):
                 self.assertIn("even when only one entry", " ".join(root.split()))
                 self.assertTrue((PLUGIN_ROOT / expected[2].strip("`")).is_file())
 
+    def test_antigravity_root_covers_isolated_folders_and_the_staged_git_folder(self) -> None:
+        text = (PLUGIN_ROOT / "references" / "providers" / "antigravity.md").read_text(encoding="utf-8")
+        root = " ".join(heading_body(text, "### Find the active plugin root").split())
+        for required in ("`--gemini-dir`", "`config/plugins.json`", "names an Upshot checkout",
+                         "loaded skill's folder", "not on `PATH`", "Never run `git` inside the staged package",
+                         "linked worktree"):
+            with self.subTest(required=required):
+                self.assertIn(required, root)
+
+    def test_install_guide_covers_the_antigravity_bridge_and_linked_worktrees(self) -> None:
+        guide = (PLUGIN_ROOT / "docs" / "install.md").read_text(encoding="utf-8")
+        section = heading_body(guide, "## Install locally in Antigravity")
+        prose = " ".join(section.split())
+        for required in ("`config/plugins.json`", "`--gemini-dir`", "linked worktree",
+                         "never run `git` inside `~/.gemini/config/plugins/upshot/`"):
+            with self.subTest(required=required):
+                self.assertIn(required, prose)
+        example = re.search(r"```json\n(.*?)```", section, re.S)
+        self.assertIsNotNone(example)
+        self.assertEqual(json.loads(example[1]), {"entries": [{"path": "~/.gemini/config/plugins"}]})
+
     def test_plan_and_build_share_one_guidance_preflight(self) -> None:
         preflight = PLUGIN_ROOT / "references" / "guidance-preflight.md"
         self.assertTrue(preflight.is_file())
