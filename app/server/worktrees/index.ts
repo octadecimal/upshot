@@ -6,7 +6,7 @@ import { z } from "zod";
 import { list } from "./git.ts";
 import { candidateId, directory, store } from "./journal.ts";
 export { cleanup } from "./cleanup.ts";
-import { key, local, metadata, protectedRoot, same, Scan } from "./paths.ts";
+import { key, LimitReached, local, metadata, protectedRoot, same, Scan } from "./paths.ts";
 
 type Registration = ReturnType<typeof list>["rows"][number];
 
@@ -118,60 +118,78 @@ export function inventory(checkout: string, folders: string[], userHome: string,
   const scan = new Scan(limits.entries, limits.milliseconds);
   const { primary, rows } = list(root, home, scan);
   const paths = new Set(rows.map((row) => key(row.path)));
-  const issues: string[] = [];
+  const issues = new Set<string>();
   const remnants: string[] = [];
-  try {
-    const journal = store(primary, scan, false);
-    const byParent = new Map<string, Set<string>>();
-    if (journal) for (const data of journal.records()) {
-      if (data.phase === "done") continue;
-      const parent = dirname(data.tree);
-      if (directory(parent, scan) !== data.parent) throw new Error("Changed parent.");
-      const ids = byParent.get(parent) ?? new Set<string>();
-      ids.add(data.checkout);
-      byParent.set(parent, ids);
-    }
-    for (const [parent, ids] of byParent) {
-      for (const name of scan.children(parent)) {
-        const child = join(parent, name);
-        if (paths.has(key(child)) || scan.mounted(child) || !metadata(child)?.isDirectory()) continue;
-        if (!ids.has(directory(child, scan)) || repositoryAt(child)) continue;
-        paths.add(key(child));
-        remnants.push(child);
-      }
-    }
-  } catch {
-    issues.push("Recorded parent inspection incomplete. Check journal and directory identities.");
-  }
-  for (const parent of new Map(parents.map((path) => [key(path), path])).values()) {
+  const explicit = [...new Map(parents.map((path) => [key(path), path])).values()];
+  for (const parent of explicit) {
     if (protectedRoot(parent, home) || protectedRoot(parent, primary) || protectedRoot(parent, tmpdir())
       || key(basename(parent)) !== key(basename(primary))) {
       throw new Error("Expected a repository-specific worktree parent.");
     }
+  }
+  /** Name a path that cannot be inspected and go on with the next one. */
+  const attempt = (path: string, inspect: () => void) => {
     try {
-      checkParent(parent, rows, home, scan);
-      const device = metadata(parent)?.dev;
-      if (device === undefined) throw new Error("Missing parent.");
-      for (const name of scan.children(parent)) {
-        if (!/^.+\.removing-.+$/s.test(name)) continue;
-        const child = join(parent, name);
-        if (paths.has(key(child))) continue;
-        if (scan.crossing(child, device)) {
-          issues.push("Skipped link, mount or missing sibling.");
-          continue;
-        }
-        if (!metadata(child)?.isDirectory() || repositoryAt(child)) continue;
-        if (remnants.length >= 4096) throw new Error("Too many remnants.");
-        paths.add(key(child));
-        remnants.push(child);
-      }
-    } catch {
-      issues.push("Parent inspection incomplete. Check access, location and scan limits.");
+      inspect();
+    } catch (error) {
+      if (error instanceof LimitReached) throw error;
+      issues.add("Not inspected: " + path + ". Check access, location and identity.");
     }
+  };
+  const add = (path: string) => {
+    if (remnants.length >= 4096) throw new LimitReached("Too many remnants.");
+    paths.add(key(path));
+    remnants.push(path);
+  };
+  const recorded = () => {
+    const journal = store(primary, scan, false);
+    if (!journal) return;
+    const byParent = new Map<string, Set<string>>();
+    for (const { run, path } of journal.runs()) attempt(path, () => {
+      const data = journal.read(run);
+      if (data.phase === "done") return;
+      const parent = dirname(data.tree);
+      attempt(parent, () => {
+        if (directory(parent, scan) !== data.parent) throw new Error("Changed parent.");
+        const ids = byParent.get(parent) ?? new Set<string>();
+        ids.add(data.checkout);
+        byParent.set(parent, ids);
+      });
+    });
+    for (const [parent, ids] of byParent) attempt(parent, () => {
+      for (const name of scan.children(parent)) {
+        const child = join(parent, name);
+        attempt(child, () => {
+          if (paths.has(key(child)) || scan.mounted(child) || !metadata(child)?.isDirectory()) return;
+          if (ids.has(directory(child, scan)) && !repositoryAt(child)) add(child);
+        });
+      }
+    });
+  };
+  const named = (parent: string) => {
+    checkParent(parent, rows, home, scan);
+    const device = metadata(parent)?.dev;
+    if (device === undefined) throw new Error("Missing parent.");
+    for (const name of scan.children(parent)) {
+      if (!/^.+\.removing-.+$/s.test(name)) continue;
+      const child = join(parent, name);
+      attempt(child, () => {
+        if (paths.has(key(child))) return;
+        if (scan.crossing(child, device)) throw new Error("Link, mount or missing sibling.");
+        if (metadata(child)?.isDirectory() && !repositoryAt(child)) add(child);
+      });
+    }
+  };
+  try {
+    attempt(join(primary, ".git", "upshot", "cleanup"), recorded);
+    for (const parent of explicit) attempt(parent, () => { named(parent); });
+  } catch (error) {
+    if (!(error instanceof LimitReached)) throw error;
+    issues.add("The search stopped at the shared time, entry or result limit. Later paths were not inspected.");
   }
   const candidates = [
     ...rows.map((row) => candidate(primary, row.path, scan, row)),
     ...remnants.map((path) => candidate(primary, path, scan)),
   ];
-  return { dryRun: true, complete: issues.length === 0 && candidates.every((row) => row.complete), issues, candidates };
+  return { dryRun: true, complete: issues.size === 0 && candidates.every((row) => row.complete), issues: [...issues], candidates };
 }

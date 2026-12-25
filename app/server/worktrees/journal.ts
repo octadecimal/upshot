@@ -98,9 +98,10 @@ export function store(primary: string, scan: Scan, create: boolean) {
       && dirname(data.location) === dirname(data.tree) && sign(data) === mac, "Journal identity or signature changed.");
     return data;
   }
-  function *records() {
+  /** Names only. The caller decides what an unreadable record means. */
+  function *runs() {
     for (const name of scan.children(root)) {
-      if (name.endsWith(".json")) yield read(name.slice(0, -5));
+      if (name.endsWith(".json")) yield { run: name.slice(0, -5), path: join(root, name) };
     }
   }
   function save(value: Journal) {
@@ -140,5 +141,5 @@ export function store(primary: string, scan: Scan, create: boolean) {
     plain(path, scan);
     return { path, sign: () => createHmac("sha256", signingKey()).update(["checked", data.run, data.seal, ""].join("\0")) };
   }
-  return { identity, common, read, save, records, lock, manifest, receipt };
+  return { identity, common, read, save, runs, lock, manifest, receipt };
 }

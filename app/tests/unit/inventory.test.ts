@@ -149,6 +149,34 @@ test("a linked sibling cannot authorize a shared workspace or the primary checko
   }
 });
 
+test("an unreadable sibling or parent is named, and later folders share one result limit", (t) => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  const [missing, first, second] = ["missing", "first", "second"].map((name) => join(home, name, "atlas"));
+  assert.ok(missing && first && second);
+  const sibling = join(first, "a.removing-0");
+  for (const path of [sibling, join(first, "b.removing-1"), join(second, "c.removing-2")]) mkdirSync(path, { recursive: true });
+  const original = fs.lstatSync;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    if (path === sibling) throw Object.assign(new Error("denied"), { code: "EACCES" });
+    return original(path, { bigint: true, throwIfNoEntry: false });
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = inventory(repo, [missing, first, second], home);
+    assert.deepEqual(result.candidates.slice(1).map((row) => row.path), [join(first, "b.removing-1"), join(second, "c.removing-2")]);
+    assert.equal(result.issues.length, 2);
+    for (const path of [missing, sibling]) assert.ok(result.issues.some((issue) => issue.includes(path)), path);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  for (let i = 0; i < 4096; i++) mkdirSync(join(first, "many.removing-" + String(i)));
+  const full = inventory(repo, [first, second], home);
+  assert.equal(full.candidates.length, 1 + 4096);
+  assert.ok(full.issues.some((issue) => issue.includes("limit")));
+});
+
 test("a duplicate parent costs one traversal and returns the same candidate identities", () => {
   const home = temporaryFolder();
   const repo = repository(home);

@@ -125,6 +125,12 @@ from another checkout only after verifying exact path, branch, integration
 and absence of staged, unstaged, untracked and ignored contents. Defer removal of generated
 outputs and remnant recovery.
 
+A sweep names each path that it could not inspect in `issues` and goes on
+with the others: a missing or replaced parent, an unreadable folder beside a
+remnant, or a damaged record. One time, entry and result limit covers all
+searches. When `issues` says that a limit ended the search, sweep again with
+fewer `--parent` folders.
+
 ### What a refusal means
 
 A refusal keeps the files that are left and names the reason. Fix the

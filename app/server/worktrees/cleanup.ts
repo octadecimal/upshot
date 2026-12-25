@@ -199,7 +199,8 @@ function record(repo: string, home: string, journal: Store, input: Exclude<Evide
   const admin = live(state, tree, branch, head);
   if (input.action === "begin") {
     verifyOwner(journal.common, input);
-    for (const previous of journal.records()) {
+    for (const { run } of journal.runs()) {
+      const previous = journal.read(run);
       check(previous.phase === "done" || previous.checkout !== checkout, "Checkout already has a run.");
     }
     const roots = input.disposable.map(name => {

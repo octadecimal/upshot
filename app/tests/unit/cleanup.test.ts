@@ -414,6 +414,44 @@ test("recorded parent finds a renamed remnant, refuses reuse and recovers only a
   await call("apply", recovery, 0, candidate.id);
 });
 
+test("a missing parent, an unreadable sibling and a damaged record leave other remnant searches working", async t => {
+  const { home, tree, repo, head, begin, call, detach } = fixture();
+  await begin();
+  const gone = join(home, "gone", "atlas");
+  const lost = join(gone, "lost");
+  git(repo, "worktree", "add", "-q", "-b", "lost", lost, head);
+  const other = inventory(repo, [], home).candidates.find(row => row.path === lost);
+  assert.ok(other);
+  await call("begin", { id: other.id, tree: lost, branch: "refs/heads/lost", task: "other", disposable: [] });
+  rmSync(gone, { recursive: true });
+  git(repo, "worktree", "prune");
+  detach();
+  const moved = tree + ".renamed";
+  renameSync(tree, moved);
+  const sibling = join(dirname(tree), "a sibling");
+  mkdirSync(sibling);
+  const damaged = join(repo, ".git/upshot/cleanup", "damaged.json");
+  writeFileSync(damaged, "{}");
+  const original = fs.lstatSync;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    if (path === sibling) throw Object.assign(new Error("denied"), { code: "EACCES" });
+    return original(path, { bigint: true, throwIfNoEntry: false });
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = inventory(repo, [], home);
+    assert.ok(result.candidates.some(row => row.path === moved && row.state === "unverified"));
+    assert.equal(result.complete, false);
+    assert.equal(result.issues.length, 3);
+    for (const path of [gone, sibling, damaged]) assert.ok(result.issues.some(issue => issue.includes(path)), path);
+    const bounded = inventory(repo, [], home, { entries: 5, milliseconds: 10_000 });
+    assert.match(bounded.issues.join("\n"), /limit/);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
 test("original path recovers and a newer run at that path survives replay", async () => {
   const { tree, repo, ready, call, detach, begin } = fixture();
   const evidence = await ready();
