@@ -2,7 +2,7 @@ import { useHookstate } from "@hookstate/core";
 import { useId } from "react";
 
 import type { HubSection } from "../../shared/hub.ts";
-import { type HubStart, type StartKind, startKindSchema } from "../../shared/hub-threads.ts";
+import { type HubStart, type HubThreads, type StartKind, startKindSchema, titleOf } from "../../shared/hub-threads.ts";
 import { Button } from "../ui/index.ts";
 import { KindMark, KindWord, RAIL_PLUS, RemoveStart, ThreadMark } from "./start-parts.tsx";
 import { ASKING, blockedWords, enterMeans, guessKind, KIND_WORDS, kindOf, START_WORDS, startNote } from "./start-words.ts";
@@ -14,7 +14,7 @@ export function StartField({ hub, handle }: { hub: HubSection; handle: StartsHan
   const { text, chosen, phase, from, notice } = useHookstate(box.state).get({ noproxy: true });
   const id = useId();
   const kind = chosen ?? guessKind(text);
-  const isEmpty = text.trim() === "";
+  const isEmpty = titleOf(text) === "";
   const blocked = isEmpty ? null : blockedWords(text, kind, hub);
   const newest = starts?.[0];
   return (
@@ -81,28 +81,28 @@ function Kinds({ kind, onChoose }: { kind: StartKind; onChoose: (kind: StartKind
   );
 }
 
-/** What Enter grants, before it is pressed. The branch is the one that the Hub verified. */
+/** What Enter grants, before it is pressed. The branch is the one that the Hub verified. Without one T3's own setting decides. */
 function WhatEnterDoes({ hub, kind }: { hub: HubSection; kind: StartKind }) {
   const strong = "font-medium text-ink";
   return (
     <>
       <Key /> starts it now in{" "}
       {kind === "fix" && hub.status === "available"
-        ? <><b className={strong}>its own worktree</b> from <span className="font-mono text-xs">{hub.branch}</span></>
-        : <b className={strong}>the project folder</b>}
+        ? <><b className={strong}>its own worktree</b> from <span className="font-mono text-xs">{hub.branch}</span>, as last fetched</>
+        : <><b className={strong}>the project folder</b>, or in a new worktree if T3 Code is set to that</>}
       , with the project&apos;s default model and <b className={strong}>full access</b>.
     </>
   );
 }
 
 /** A start that is no thread in T3's list: it still starts, it failed, or the Hub does not know. */
-export function StartRow({ start, byArea, handle }: { start: HubStart; byArea: boolean; handle: StartsHandle }) {
+export function StartRow({ start, byArea, handle, list }: { start: HubStart; byArea: boolean; handle: StartsHandle; list: HubThreads | null }) {
   const { press, title, state } = start;
   const { kept, phase, from, notice } = useHookstate(handle.box.state).get({ noproxy: true });
   const kind = kindOf(start.kind);
   const isKept = press in kept;
   const isOwn = from === press;
-  const note = startNote(start, isKept);
+  const note = startNote(start, isKept, list?.state === "read" && list.unlisted?.includes(press) === true);
   const isTrouble = state === "not-started" || state === "unclear";
   const again = () => { handle.again(press); };
   return (

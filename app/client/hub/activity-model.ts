@@ -13,7 +13,7 @@ export type HubEntry =
 
 /**
  * Plans, recent activity and T3 threads in one timeline, newest start first and then by name, with the items that have
- * no recorded start after them. `type` keeps one of the three.
+ * no recorded start after them. `type` keeps one of the three, and every start without a thread, because the person has to know of it.
  */
 export function hubTimeline(
   plans: readonly HubPlan[], activity: readonly HubActivityItem[], type: HubType | null, timeZone: string | undefined, now: number,
@@ -27,7 +27,7 @@ export function hubTimeline(
       { kind: "activity", key: `activity:${item.id}`, time: item.startedAt, name: item.title, item })),
     ...type !== null && type !== "thread" ? [] : threads.map((thread): HubEntry => (
       { kind: "thread", key: `thread:${thread.key}`, time: thread.startedAt, name: thread.title, thread })),
-    ...type !== null && type !== "thread" ? [] : starts.map((start): HubEntry => (
+    ...starts.filter(({ state }) => type === null || type === "thread" || state !== "started").map((start): HubEntry => (
       { kind: "start", key: `start:${start.press}`, time: start.pressedAt, name: start.title, start })),
   ];
   const byName = (a: HubEntry, b: HubEntry) => a.name < b.name ? -1 : a.name > b.name ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;

@@ -644,7 +644,7 @@ words, and you can choose another:
 
 | Kind | Where the thread runs |
 | --- | --- |
-| Idea or question | In the project folder |
+| Idea or question | In the project folder, or in a new worktree if T3 Code is set to start new threads in one |
 | Fix | In a new worktree of its own, from the project's default branch as last fetched |
 
 Every thread runs with the project's default model in T3 Code and **full access**, so
@@ -657,9 +657,14 @@ A project starts one thread at a time. A row shows how it went:
 - **Starting.** You can leave the page or reload it. The server carries on.
 - **Started.** The thread has its usual row, with its kind.
 - **Not started.** Nothing runs, and the row says why. **Try again** is there while
-  the page still has your text. After a reload only the title is left.
-- **May have started.** T3 Code did not confirm the start, or the server stopped
-  meanwhile. Look in T3 Code first, because the Hub never starts it again by itself.
+  the page still has your text. After a reload only the title is left. Turning T3
+  actions off, or stopping the server, before T3 Code has the start also ends here.
+- **May have started.** T3 Code had the start and did not confirm it, or the server
+  stopped before it did. Look in T3 Code first, because the Hub never starts it again
+  by itself.
+
+The filters keep a start without a thread visible. A page that has not heard from the
+server since it restarted starts nothing. It keeps your text and says to try again.
 
 **Remove** deletes the Hub's record and leaves the thread alone. For a started thread
 it is at the end of the opened row. The Hub remembers up to 500 starts for a project.

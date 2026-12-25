@@ -7,7 +7,7 @@ import { StartBox } from "./start-box.ts";
 import { type ThreadsHandle, useLook } from "./threads-model.ts";
 
 const boxes = new Map<string, StartBox>();
-// The next person who signs in on this page gets none of it.
+// The next person who signs in on this page gets none of it, in whatever tab this one signed out. A restart of the server keeps it.
 onForget(() => { boxes.clear(); });
 
 /** The one box of a project in this page. It outlives the Hub's screen, so that looking at another one loses no text. */
@@ -72,6 +72,8 @@ export function useHubStarts(project: string, { list, reload: reloadThreads }: T
     run,
     accepted: (start: HubStart, replaced: string | null) => {
       accept({ state: "read", starts: [start, ...newest.current.filter(({ press }) => press !== start.press && press !== replaced)] });
+      // The answer was late, so nothing else here sees this start end.
+      if (start.state !== "starting") reloadThreads();
       if (replaced !== null) field.current?.focus();
     },
   };

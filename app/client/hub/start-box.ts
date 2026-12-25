@@ -2,7 +2,7 @@ import { hookstate } from "@hookstate/core";
 import type { z } from "zod";
 
 import {
-  type HubStart, pressAnswerSchema, startAnswerSchema, type StartKind, type StartRequest, THREADS_PATH,
+  type HubStart, pressAnswerSchema, startAnswerSchema, type StartKind, type StartRequest, THREADS_PATH, titleOf,
 } from "../../shared/hub-threads.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
 import { earlierWords, guessKind, LOST, NOT_SENT, OFF } from "./start-words.ts";
@@ -35,7 +35,9 @@ interface Page {
   accepted: (start: HubStart, replaced: string | null) => void;
 }
 
-type Result = Extract<z.infer<typeof startAnswerSchema>, { state: "accepted" }> | { state: "never" } | { state: "refused"; why: string };
+type Result = Extract<z.infer<typeof startAnswerSchema>, { state: "accepted" }> | { state: "never" }
+  /** `used` means that the ID of the press may have started a thread already, so no other press can take it. */
+  | { state: "refused" | "used"; why: string };
 
 const empty = (): BoxState => ({ text: "", chosen: null, phase: "ready", from: null, notice: null, kept: {} });
 
@@ -48,8 +50,11 @@ export class StartBox {
   readonly #project: string;
   readonly #ask: typeof ask;
   readonly #pause: () => Promise<void>;
-  /** The last press when it never arrived. The next one takes its ID, so that the two cannot both start. */
-  #unsent: { press: string; words: Words } | null = null;
+  /**
+   * The last press that never arrived, of the box under null and of each failed start under its own press. The next one from the same
+   * place takes its ID, so that the two cannot both start. It stays until the server has said what became of that ID.
+   */
+  readonly #unsent = new Map<string | null, { press: string; words: Words }>();
 
   constructor(project: string, askServer = ask, pause = () => new Promise<void>((resolve) => { setTimeout(resolve, ASK_AGAIN); })) {
     this.#project = project;
@@ -65,7 +70,7 @@ export class StartBox {
     const { phase, chosen, from, notice } = this.now;
     if (phase !== "ready") return;
     // A new text gets a new guess.
-    this.#change({ text, chosen: text.trim() === "" ? null : chosen, notice: from === null ? null : notice });
+    this.#change({ text, chosen: titleOf(text) === "" ? null : chosen, notice: from === null ? null : notice });
   }
 
   choose(kind: StartKind): void {
@@ -75,7 +80,7 @@ export class StartBox {
   /** Starts a thread from what the box holds. */
   async press(page: Page): Promise<void> {
     const { text, chosen } = this.now;
-    if (text.trim() !== "") await this.#send({ text, kind: chosen ?? guessKind(text) }, null, page);
+    if (titleOf(text) !== "") await this.#send({ text, kind: chosen ?? guessKind(text) }, null, page);
   }
 
   /** Starts a failed one again, as a new press that takes its place. */
@@ -92,22 +97,22 @@ export class StartBox {
   async #send(words: Words, from: string | null, { run, accepted }: Page): Promise<void> {
     // This is set before anything waits, so a second press in the same moment finds it.
     if (this.now.phase !== "ready") return;
-    const earlier = this.#unsent;
-    this.#unsent = null;
+    const earlier = this.#unsent.get(from);
     const press = earlier?.press ?? crypto.randomUUID();
     this.#change({ phase: "sending", from, notice: null });
-    const result = await this.#resultOf({ project: this.#project, press, ...words, ...(from === null ? {} : { replaces: from }) }, run);
+    const result = await this.#resultOf({ project: this.#project, press, run, ...words, ...(from === null ? {} : { replaces: from }) });
     if (result.state === "never") {
-      this.#unsent = { press, words };
+      this.#unsent.set(from, { press, words });
       this.#change({ phase: "ready", notice: NOT_SENT });
       return;
     }
-    if (result.state === "refused") {
+    if (result.state !== "refused") this.#unsent.delete(from);
+    if (result.state !== "accepted") {
       this.#change({ phase: "ready", notice: result.why });
       return;
     }
     const { start, isNew } = result;
-    if (!isNew && earlier !== null && (earlier.words.text !== words.text || earlier.words.kind !== words.kind)) {
+    if (!isNew && earlier !== undefined && (earlier.words.text !== words.text || earlier.words.kind !== words.kind)) {
       // The press that seemed lost had arrived after all, with what the person had typed then.
       this.#change({ phase: "ready", notice: earlierWords(start.title), kept: { ...this.now.kept, [press]: earlier.words } });
       accepted(start, null);
@@ -118,24 +123,26 @@ export class StartBox {
     accepted(start, from);
   }
 
-  async #resultOf(request: StartRequest, run: string): Promise<Result> {
+  async #resultOf(request: StartRequest): Promise<Result> {
     try {
       const answer = await this.#ask("POST", `${THREADS_PATH}/starts`, startAnswerSchema, request);
       return answer.state === "off" ? { state: "refused", why: OFF } : answer;
     } catch (error) {
       if (!(error instanceof ConnectionProblem)) throw error;
       // With any other problem the server refused the press, or the page did not send it.
-      if (error.reason !== "unreachable" && error.reason !== "unreadable") return { state: "refused", why: error.reason === "refused" ? error.message : NOT_SENT };
+      if (error.reason !== "unreachable" && error.reason !== "unreadable") {
+        return { state: error.code === "press-used" ? "used" : "refused", why: error.reason === "refused" ? error.message : NOT_SENT };
+      }
     }
     this.#change({ phase: "asking" });
     for (;;) {
       try {
-        const known = await this.#ask("GET", `${THREADS_PATH}/starts/press?project=${request.project}&press=${request.press}&run=${encodeURIComponent(run)}`, pressAnswerSchema);
+        const known = await this.#ask("GET", `${THREADS_PATH}/starts/press?project=${request.project}&press=${request.press}&run=${encodeURIComponent(request.run)}`, pressAnswerSchema);
         if (known.state === "known") return { state: "accepted", isNew: false, start: known.start };
-        return known.state === "never" ? { state: "never" } : { state: "refused", why: LOST };
+        return known.state === "never" ? { state: "never" } : { state: "used", why: LOST };
       } catch (error) {
         if (!(error instanceof ConnectionProblem)) throw error;
-        if (error.reason !== "unreachable") return { state: "refused", why: LOST };
+        if (error.reason !== "unreachable") return { state: "used", why: LOST };
       }
       await this.#pause();
     }

@@ -58,7 +58,7 @@ test("starts one thread from what is typed, and remembers it until it is told no
   await field.press("Shift+Enter");
   await field.pressSequentially("  It stays there.");
   await expect(boxIn(page).getByRole("button", { name: "Idea" })).toHaveAttribute("aria-pressed", "true");
-  await expect(boxIn(page)).toContainText("Enter starts it now in the project folder, with the project's default model and full access.");
+  await expect(boxIn(page)).toContainText("Enter starts it now in the project folder, or in a new worktree if T3 Code is set to that, with the project's default model and full access.");
   await page.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }))");
   expect(presses).toEqual([]);
   // Two presses in one moment, before the page can draw anything.
@@ -91,9 +91,9 @@ test("a fix says where it runs, and the person can change the kind", async ({ pa
   const box = boxIn(page);
   await fieldOf(page).fill("The start page is broken");
   await expect(box.getByRole("button", { name: "Fix" })).toHaveAttribute("aria-pressed", "true");
-  await expect(box).toContainText("Enter starts it now in its own worktree from main, with the project's default model and full access.");
+  await expect(box).toContainText("Enter starts it now in its own worktree from main, as last fetched, with the project's default model and full access.");
   await box.getByRole("button", { name: "Question" }).click();
-  await expect(box).toContainText("in the project folder");
+  await expect(box).toContainText("in the project folder, or in a new worktree");
   await expect(fieldOf(page)).toBeFocused();
   await box.getByRole("button", { name: "Fix" }).click();
   await fieldOf(page).press("Enter");
@@ -155,7 +155,13 @@ test("a start without an answer may have started, and nothing starts it again", 
   await behave(page, "answers");
   await page.reload();
   await expect(unclear).toContainText("may have started");
-  // The person has to know of it, so narrowing the Hub to open plans keeps it.
+  // The person has to know of it, so no filter hides it.
+  const types = page.getByRole("navigation", { name: "Filter by type" });
+  for (const type of [/^Plans/, /^Recent activity/, /^All/]) {
+    await types.getByRole("link", { name: type }).click();
+    await expect(types.getByRole("link", { name: type })).toHaveAttribute("aria-current", /./);
+    await expect(unclear).toBeVisible();
+  }
   await page.getByRole("link", { name: /still open$/ }).click();
   await expect(page.locator("[data-thread]")).toHaveCount(0);
   await expect(unclear).toBeVisible();
@@ -189,6 +195,39 @@ test("a lost answer is asked for, and only a press that never arrived can be sen
   expect(presses).toHaveLength(3);
   expect(presses[2]).toBe(presses[1]);
   // The browser itself reports the two requests that this test cut off.
+  expect(problems.splice(0).every((problem) => problem.includes("ERR_FAILED"))).toBe(true);
+});
+
+test("a start that ended before the page heard of it shows its thread", async ({ page, demo, problems }) => {
+  await turnOn(page);
+  const other = await page.context().newPage();
+  await other.goto(demo.link());
+  await opened(other);
+  await other.goto(`/hub?project=${harbor}`);
+  await page.route(STARTS, async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  // The page reads T3's list when it is connected again, and hears of the start only after that and after its end.
+  const heard = Promise.withResolvers<undefined>();
+  await page.route(`${STARTS}?project=*`, async (route) => {
+    await heard.promise;
+    await route.continue();
+  });
+  await page.route("**/api/hub-threads/starts/press?*", async (route) => {
+    await expect(async () => {
+      await other.evaluate("dispatchEvent(new Event('focus'))");
+      await expect(threadOf(other, "Ended already")).toHaveCount(1, { timeout: 500 });
+    }).toPass();
+    await route.continue();
+    heard.resolve(undefined);
+  }, { times: 1 });
+  await fieldOf(page).fill("Ended already");
+  await fieldOf(page).press("Enter");
+  await expect(fieldOf(page)).toHaveValue("");
+  // Sooner than the list is read by itself.
+  await expect(threadOf(page, "Ended already")).toHaveCount(1, { timeout: 3000 });
+  await expect(startOf(page, "Ended already")).toHaveCount(0);
   expect(problems.splice(0).every((problem) => problem.includes("ERR_FAILED"))).toBe(true);
 });
 
@@ -240,6 +279,35 @@ test("signing out leaves no text for the next person", async ({ page, demo }) =>
   await opened(tab);
   await opened(page);
   await expect(fieldOf(page)).toHaveValue("");
+});
+
+test("signing out in another tab leaves no text either, and a sign-in that only ended keeps it", async ({ page, demo }) => {
+  await turnOn(page);
+  await behave(page, "is closed");
+  await fieldOf(page).fill("Private failure");
+  await fieldOf(page).press("Enter");
+  const failed = startOf(page, "Private failure");
+  await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
+  await fieldOf(page).fill("Private thought");
+  const tab = await page.context().newPage();
+  await tab.goto(demo.link());
+  await opened(tab);
+
+  // What a page does once it finds that the server restarted.
+  await tab.evaluate("localStorage.removeItem('upshot.sign-in')");
+  await expect(page.getByRole("heading", { name: "Open the dashboard again" })).toBeVisible();
+  await tab.goto(demo.link());
+  await opened(tab);
+  await expect(fieldOf(page)).toHaveValue("Private thought");
+  await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
+
+  await connection(tab).click();
+  await tab.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "You are signed out" })).toBeVisible();
+  await tab.goto(demo.link());
+  await opened(tab);
+  await expect(fieldOf(page)).toHaveValue("");
+  await expect(failed).toContainText("This page has only its title, not the whole text.");
 });
 
 test("is accessible and fits in every state", async ({ page }, testInfo) => {

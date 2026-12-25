@@ -26,7 +26,7 @@ export type Ended =
   | { state: "unclear" };
 
 /** What the page gets of a record. */
-export function shownStart({ press, title, kind, pressed_at: pressedAt, state, reason, thread }: StartRecord): HubStart {
+export function shownStart({ press, title, kind, pressed_at: pressedAt, state, reason, thread }: Omit<StartRecord, "project" | "environment">): HubStart {
   return { press, title, kind, pressedAt, state, reason, thread: thread === null ? null : t3SessionKey(thread) };
 }
 
@@ -54,8 +54,9 @@ export class StartRecords {
       if (replaces !== undefined) sql.prepare("DELETE FROM hub_starts WHERE press = ? AND project = ? AND state = 'not-started'").run(replaces, project);
       sql.prepare("INSERT INTO hub_starts (press, project, title, kind, pressed_at, state, base) VALUES (?, ?, ?, ?, ?, 'starting', ?)")
         .run(press, project, title, kind, pressedAt, base);
-      sql.prepare(`DELETE FROM hub_starts WHERE project = ? AND press <> ? AND rowid NOT IN (
-        SELECT rowid FROM hub_starts WHERE project = ? ORDER BY pressed_at DESC, rowid DESC LIMIT ?)`).run(project, press, project, MOST_STARTS);
+      // By arrival, because the clock can have been set back.
+      sql.prepare(`DELETE FROM hub_starts WHERE project = ? AND rowid NOT IN (
+        SELECT rowid FROM hub_starts WHERE project = ? ORDER BY rowid DESC LIMIT ?)`).run(project, project, MOST_STARTS);
       return true;
     });
   }

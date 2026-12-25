@@ -689,6 +689,7 @@ test("a signed-out tab removes a late cache or draft written from another tab", 
   const values = new Map<string, string>();
   const storage = {
     getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
     removeItem: (key: string) => { values.delete(key); },
   };
   const events = new EventTarget();

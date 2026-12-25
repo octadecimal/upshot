@@ -81,7 +81,7 @@ async function served(t3: FakeT3, home: string, id: string) {
     const read = hubStartsSchema.parse((await ask("GET", `${THREADS_PATH}/starts?project=${project}`)).json());
     return read.state === "off" ? "off" : read.starts;
   };
-  const post = (body: object = {}) => ask("POST", `${THREADS_PATH}/starts`, { project: id, press: randomUUID(), kind: "idea", text: "An idea", ...body });
+  const post = (body: object = {}) => ask("POST", `${THREADS_PATH}/starts`, { project: id, press: randomUUID(), run, kind: "idea", text: "An idea", ...body });
   const press = async (body: object = {}) => startAnswerSchema.parse((await post(body)).json());
   const settled = async (own: string): Promise<HubStart | undefined> => {
     for (;;) {
@@ -233,6 +233,22 @@ test("the switch is read for each request and again just before the launch", asy
   assert.deepEqual(t3.starts, []);
   assert.equal((await list()).length, 1, "a press while it was off left nothing");
 
+  // Turning it off ends for good what was not launched, also when it is on again before T3's list answers.
+  const again = held();
+  t3.onList = again.wait;
+  const withdrawn = randomUUID();
+  await press({ press: withdrawn });
+  await again.reached;
+  await turn(false);
+  await turn(true);
+  const [newest] = await list();
+  assert.ok(typeof newest === "object");
+  assert.deepEqual([newest.press, newest.state, newest.reason], [withdrawn, "not-started", "off"], "it says so at once");
+  again.release();
+  await wait(50);
+  assert.deepEqual(t3.starts, []);
+  t3.onList = () => undefined;
+
   // Once T3 has the start, the switch cannot take it back, so its result is kept.
   const launching = holdStarts(t3);
   const late = randomUUID();
@@ -245,7 +261,7 @@ test("the switch is read for each request and again just before the launch", asy
   assert.equal((await settled(late))?.state, "started");
 });
 
-test("a fix starts from the default branch that the Hub verified, and the others in the project folder", async () => {
+test("a fix starts from the default branch that the Hub verified, and the others name no worktree", async () => {
   const { t3, post, begin, settled, path } = await opened();
   const own = randomUUID();
   // The Hub knows the branch once the first scan has ended.
@@ -271,7 +287,7 @@ test("the page cannot name a folder, a branch, a title or an option", async () =
   const { t3, post, begin } = await opened();
   for (const body of [
     { path: "C:\\elsewhere" }, { start: "x" }, { worktree: "main" }, { base: "main" }, { title: "x" }, { threadId: "x" }, { kind: "build" }, { press: "1" },
-    { project: "../atlas" }, { text: "" }, { text: " \n\t " }, { text: "x".repeat(LONGEST_TEXT + 1) },
+    { project: "../atlas" }, { text: "" }, { text: " \n\t " }, { text: "\u200b\u3164" }, { run: undefined }, { text: "x".repeat(LONGEST_TEXT + 1) },
   ]) assert.equal((await post(body)).statusCode, 400, JSON.stringify(body).slice(0, 80));
   assert.equal((await post({ project: "0".repeat(64) })).statusCode, 404);
   assert.deepEqual(t3.asked, []);
@@ -279,6 +295,7 @@ test("the page cannot name a folder, a branch, a title or an option", async () =
 });
 
 for (const step of ["check", "launch"] as const) {
+  const [state, reason] = step === "check" ? ["not-started", "stopped"] : ["unclear", null];
   for (const listens of [true, false]) {
     test(`a stop during the ${step} is written before the database closes, and nothing starts after it (${listens ? "T3 ends" : "T3 answers late"})`, async () => {
       const { t3, running, press, home, id } = await opened();
@@ -300,7 +317,7 @@ for (const step of ["check", "launch"] as const) {
       assert.ok(performance.now() - from < 4500);
       assert.ok(signal.aborted, "what runs is ended");
       const sql = new DatabaseSync(fileOf(home));
-      assert.equal(sql.prepare("SELECT state FROM hub_starts").get()?.["state"], "unclear", "it was written during the stop");
+      assert.deepEqual({ ...sql.prepare("SELECT state, reason FROM hub_starts").get() }, { state, reason }, "it was written during the stop");
       sql.close();
       if (!listens) await wait(1500);
 
@@ -308,9 +325,9 @@ for (const step of ["check", "launch"] as const) {
       t3.onList = () => undefined;
       t3.onStart = () => answer({ threadId: "again" });
       const next = await served(t3, home, id);
-      assert.deepEqual(statesOf(await next.list()), ["unclear"]);
+      assert.deepEqual(statesOf(await next.list()), [state]);
       const repeated = await next.press({ press: own });
-      assert.ok(repeated.state === "accepted" && !repeated.isNew && repeated.start.state === "unclear");
+      assert.ok(repeated.state === "accepted" && !repeated.isNew && repeated.start.state === state);
       await wait(50);
       assert.equal(t3.asked.length, asked, "neither the restart nor the same press asks T3 for anything");
       assert.equal(t3.starts.length, step === "launch" ? 1 : 0);
@@ -380,6 +397,60 @@ test("a removed record leaves the thread alone, and its press never starts again
   assert.deepEqual(await find(randomUUID(), "another-run"), { state: "forgotten" }, "another run of the server may have had it");
 });
 
+test("the same request after its record was removed and the server restarted starts nothing", async () => {
+  const { t3, press, remove, settled, running, home, id } = await opened();
+  const own = randomUUID();
+  await press({ press: own });
+  await settled(own);
+  const kept = randomUUID();
+  await press({ press: kept });
+  await settled(kept);
+  await remove(own);
+  const old = readRecord(openPrivateFolder(home, { create: true }))?.run?.id;
+  await running.stop();
+  const next = await served(t3, home, id);
+  const refused = await next.post({ press: own, run: old });
+  assert.equal(refused.statusCode, 409);
+  assert.match(refused.body, /"server-restarted".*Nothing was started/);
+  const known = await next.press({ press: kept, run: old });
+  assert.ok(known.state === "accepted" && !known.isNew, "a press that the database still has gets its start");
+  assert.equal(t3.starts.length, 2);
+  assert.equal((await next.begin())?.state, "started", "a press that knows the new run works at once");
+});
+
+test("a press of another project is refused, and nothing is said about it", async () => {
+  const { t3, home, press, post, remove, ask, settled, list } = await opened();
+  const other = openRegistry(home).register(repository(home, "borea"), "Borea").id;
+  const launching = holdStarts(t3);
+  const own = randomUUID();
+  await press({ press: own, text: "Zanzibar" });
+  await launching.reached;
+  const foreign = await post({ project: other, press: own });
+  assert.equal(foreign.statusCode, 409);
+  assert.match(foreign.body, /"press-used"/);
+  assert.doesNotMatch(foreign.body, /Zanzibar|removed/);
+  const removal = await ask("POST", `${THREADS_PATH}/starts/remove`, { project: other, press: own });
+  assert.deepEqual([removal.statusCode, removal.json()], [200, { state: "read", starts: [] }], "as for a press that nobody knows");
+  assert.equal((await remove(own)).statusCode, 409);
+  launching.release();
+  await settled(own);
+  assert.deepEqual([statesOf(await list()), t3.starts.length], [["started"], 1]);
+});
+
+test("a start is accepted also when its record cannot be read back", async (t) => {
+  const { t3, press, settled } = await opened();
+  const launching = holdStarts(t3);
+  const own = randomUUID();
+  // The first look is for an earlier press with this ID.
+  t.mock.method(StartRecords.prototype, "find").mock.mockImplementationOnce(() => { throw new Error("The disk failed."); }, 1);
+  const accepted = await press({ press: own });
+  assert.ok(accepted.state === "accepted" && accepted.isNew);
+  t.mock.restoreAll();
+  await launching.reached;
+  launching.release();
+  assert.equal((await settled(own))?.state, "started");
+});
+
 test("the records of a project go with it, also during a launch", async () => {
   const { t3, home, id, path, press, list, ask } = await opened();
   const launching = holdStarts(t3);
@@ -420,6 +491,16 @@ test("a project keeps its newest records, and a start whose thread the list leav
     records.end(press, { state: "started", thread: `thread-${String(index)}`, environment: index === 10 ? "another-pc" : local });
   }
   assert.deepEqual([records.list(id).length, records.list(id).at(-1)?.title, records.list(id)[0]?.title], [MOST_STARTS, "3", String(MOST_STARTS + 2)]);
+  // With the clock set back, the newest arrival still stays, and the oldest one goes.
+  const late = randomUUID();
+  records.begin({ press: late, project: id, title: "late", kind: "idea", pressedAt: "2020-01-01T00:00:00.000Z", base: null }, undefined);
+  records.end(late, { state: "not-started", reason: "closed" });
+  const last = randomUUID();
+  records.begin({ press: last, project: id, title: "last", kind: "idea", pressedAt: "2020-01-02T00:00:00.000Z", base: null }, undefined);
+  records.end(last, { state: "not-started", reason: "closed" });
+  assert.deepEqual([records.list(id).length, records.find(late)?.title, records.find(last)?.title, records.find(presses[4] ?? "")], [MOST_STARTS, "late", "last", null]);
+  records.remove(id, late);
+  records.remove(id, last);
   database.close();
   const { list, threads } = await served(t3, home, id);
   const starts = await list();
@@ -431,12 +512,31 @@ test("a project keeps its newest records, and a start whose thread the list leav
     .map((row) => ({ ...row, status: "completed" }));
   const read = await threads();
   assert.deepEqual([read.threads.length, read.more, read.moreStarts], [50, 10, [presses[9]]]);
+  assert.equal(read.unlisted?.length, MOST_STARTS - 3, "T3 lists none of the others here");
+  assert.ok(read.unlisted.includes(presses[10] ?? ""), "the same ID on another PC is another thread");
+});
+
+test("only a list that was asked for after the start says that its thread is not there", async () => {
+  const listing = held();
+  const { t3, press, settled, threads } = await opened();
+  t3.onList = listing.wait;
+  const early = threads();
+  await listing.reached;
+  t3.onList = () => undefined;
+  const own = randomUUID();
+  await press({ press: own });
+  assert.equal((await settled(own))?.state, "started");
+  listing.release();
+  assert.equal((await early).unlisted, undefined);
+  assert.deepEqual((await threads()).unlisted, [own]);
 });
 
 test("a title is the first line that says something, in every script and at most 80 characters long", () => {
   for (const [text, title] of [
     ["Pin a plan\nto the top", "Pin a plan"], ["\n  \r\n\tSecond\r\nThird", "Second"], ["--worktree=evil", "--worktree=evil"], ["-", "-"],
     ["שלום עולם\nעוד", "שלום עולם"], ["计划\u2028二", "计划"], ["a\u0000b\u001b[31m", "a b [31m"], ["", ""], [" \n ", ""], ["x".repeat(200), "x".repeat(80)],
+    ...["\u200b", "\u2060", "\u200d", "\u00ad", "\u3164", "\u202e", "\u2800", "\u0001", "\ufeff \u200b\n\u2060"].map((text) => [text, ""] as const),
+    ["\u200b\n\u202eReal", "Real"], [`${"\u200b".repeat(100)}Late`, "Late"], ["👩\u200d🚀 lands", "👩\u200d🚀 lands"],
     [`${"y".repeat(79)} z`, "y".repeat(79)], ["\ud83d", "\ufffd"], ["🚀".repeat(100), "🚀".repeat(80)],
   ] as const) assert.equal(titleOf(text), title, JSON.stringify(text));
 });
@@ -539,10 +639,12 @@ test("the demo starts only invented threads, and runs no program", async (t) => 
   const headers = { host: new URL(demo.address).host, origin: demo.address, authorization: `Bearer ${String(token)}` };
   const ask = (method: "GET" | "POST" | "PUT", url: string, payload?: object) => demo.server.inject({ method, url: THREADS_PATH + url, headers, ...(payload ? { payload } : {}) });
   const project = demo.data.sections.list("pc").flatMap(({ name }) => name.startsWith("project:") ? [name.slice("project:".length)] : [])[0] ?? "";
+  const server = demo.data.sections.get("server");
+  const run = server?.name === "server" ? server.data.runId : "";
   await ask("PUT", "/switch", { isOn: true });
   const begin = async (text: string, kind = "idea") => {
     const press = randomUUID();
-    assert.equal((await ask("POST", "/starts", { project, press, kind, text })).statusCode, 200);
+    assert.equal((await ask("POST", "/starts", { project, press, run, kind, text })).statusCode, 200);
     for (;;) {
       const starts = hubStartsSchema.parse((await ask("GET", `/starts?project=${project}`)).json());
       const one = starts.state === "read" ? starts.starts.find((each) => each.press === press) : undefined;

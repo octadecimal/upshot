@@ -148,7 +148,7 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts }: P
       {isConnectionTrouble(connection) ? <ConnectionNotice connection={connection} hasSnapshot /> : null}
       <Rail
         days={days} hub={hub} starts={starts} threads={threads}
-        rowOf={(entry) => entry.kind === "start" ? <StartRow key={entry.key} byArea={false} handle={starts} start={entry.start} /> : entry.kind !== "thread" ? null : (
+        rowOf={(entry) => entry.kind === "start" ? <StartRow key={entry.key} byArea={false} handle={starts} list={threads.list} start={entry.start} /> : entry.kind !== "thread" ? null : (
           <ThreadRow
             key={entry.key} byArea={false} isOpen={openThread === entry.thread.key} projectId={hub.id} starts={starts} thread={entry.thread}
             onToggle={() => { toggleThread(entry.thread.key); }}
@@ -254,7 +254,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
     ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} ${projectOpen.open === 1 ? "slice" : "slices"} still open`
     : planCount > 0 ? "none still open" : null;
   const rowOf = (entry: HubEntry) => entry.kind === "activity" ? <HubActivityRow key={entry.key} item={entry.item} /> : entry.kind === "start" ? (
-    <StartRow key={entry.key} byArea={byArea} handle={starts} start={entry.start} />
+    <StartRow key={entry.key} byArea={byArea} handle={starts} list={threads.list} start={entry.start} />
   ) : entry.kind === "thread" ? (
     <ThreadRow
       key={entry.key}

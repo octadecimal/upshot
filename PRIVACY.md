@@ -303,20 +303,22 @@ selected provider. See
   line, up to 80 characters, is the thread's title and one of the CLI's
   arguments, so other programs of your user can see it there while the CLI runs.
   A fix also names the default branch that the Hub verified, and T3 Code makes a
-  worktree from it. Nothing starts without such a press.
+  worktree from it. An idea or a question names no place, so T3 Code's own setting
+  for new threads decides between the project folder and a new worktree. Nothing
+  starts without such a press.
   For each start, `~/.upshot-dashboard/app/dashboard.sqlite` keeps that title,
   the kind, the project, the time, the result, the press's random ID, the branch,
   and T3's thread and environment identifiers. It keeps no other text. The open
   page holds your whole text in memory until the thread has started, you remove
-  the row, sign out or reload. **Remove** deletes the record and leaves the thread
+  the row, reload, or sign out in any tab of this browser. **Remove** deletes the record and leaves the thread
   alone. Upshot keeps up to 500 records for a project and deletes the oldest
   beyond that, and all of them once the project is removed from Upshot. The log
   says only that a start ended and how.
   Only this PC's own page can use the switch, the list, the messages and the box. Paired
   devices, private receivers and the activity feeds never get them.
   Opening the link sends your browser to T3's site. Upshot sends nothing there.
-  Turning the switch off ends the reads and starts nothing more. A start that T3
-  Code already has goes on, and so do the threads. The demo has invented threads
+  Turning the switch off ends the reads and any start that T3 Code does not have
+  yet, for good. A start that T3 Code already has goes on, and so do the threads. The demo has invented threads
   and runs no T3 command.
 - **Cross-machine activity report.** A coordinator can record the verified
   execution environment ID and exact T3 thread/run digest in its private

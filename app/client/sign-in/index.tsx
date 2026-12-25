@@ -1,7 +1,7 @@
 import { hookstate, useHookstate } from "@hookstate/core";
 import { type ReactNode, useState } from "react";
 
-import { ConnectionProblem, isSignedIn, onSignInChange, signIn, signOut, takeTicket } from "../connection/index.ts";
+import { ConnectionProblem, isSignedIn, onSignInChange, onSignOut, signIn, signOut, takeTicket } from "../connection/index.ts";
 import { endData, forgetData, startLive, tryAgain, useConnection, useHasData, useIsDemo } from "../data/index.ts";
 import { loadNewVersion, PAGE, unsubscribeAlerts } from "../page/index.ts";
 import { PairPhone } from "./pair.tsx";
@@ -20,6 +20,7 @@ export async function startSignIn(): Promise<void> {
       endData();
     }
   });
+  onSignOut(forgetData);
   const ticket = takeTicket();
   if (ticket !== null && !PAGE.isPhoneListener) {
     try {

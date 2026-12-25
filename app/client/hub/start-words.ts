@@ -46,11 +46,11 @@ export const START_WORDS: Readonly<Record<HubStart["state"], string>> = {
   starting: "starting…", "not-started": "not started", started: "started", unclear: "may have started",
 };
 
-/** Why a start has no thread, or why the Hub does not know. */
-export function startNote({ state, reason }: Pick<HubStart, "state" | "reason">, isKept: boolean): string | null {
+/** Why a start has no thread, or why the Hub does not know. `isUnlisted` is set once a list from after the start lacks its thread. */
+export function startNote({ state, reason }: Pick<HubStart, "state" | "reason">, isKept: boolean, isUnlisted = false): string | null {
   switch (state) {
     case "starting": return null;
-    case "started": return "The Hub started this thread. T3 Code does not list it for this project now.";
+    case "started": return !isUnlisted ? null : "The Hub started this thread. T3 Code does not list it for this project now.";
     case "unclear": return "T3 Code didn't confirm the start. The thread may be running, so the Hub won't start it again by itself. Look for it in T3 Code.";
     case "not-started": return `${notStarted(reason)} ${isKept ? "Your text is kept in this page." : "This page has only its title, not the whole text."}`;
   }
@@ -62,6 +62,7 @@ function notStarted(reason: HubStart["reason"]): string {
     case "unsupported": return `${UNREAD_WORDS.unsupported} Nothing started.`;
     case "unreadable": return "T3 Code gave no list for this project, so nothing started. This repository may not be a project there, or T3 Code may be slow.";
     case "off": return "T3 actions were turned off first, so nothing started.";
+    case "stopped": return "The dashboard's server stopped first, so nothing started.";
     case "failed": return "T3 Code's command could not be run, so nothing started.";
     case null: return "Nothing started.";
   }

@@ -8,6 +8,8 @@ import { problemSchema, proofSchema, proofText, randomTextSchema, SERVER_STOPPIN
 /** Everything that the page saves starts with this, so that a sign-out can delete all of it. */
 const SAVED = "upshot.";
 const SIGN_IN = `${SAVED}sign-in`;
+/** Written for a moment at a sign-out, because the other tabs cannot tell it from a server that restarted. */
+const SIGN_OUT = `${SAVED}sign-out`;
 const DEADLINE = 10_000;
 
 /** Why a request gave no result. `unreadable` means that the answer has a form that this page does not know. */
@@ -61,6 +63,11 @@ export function onSignInChange(changed: () => void): () => void {
   const listen = (event: StorageEvent) => { if (event.key === SIGN_IN || event.key === null) changed(); };
   addEventListener("storage", listen);
   return () => { removeEventListener("storage", listen); };
+}
+
+/** Calls back when another tab of this browser signs out, and not when only the server restarted. */
+export function onSignOut(signedOut: () => void): void {
+  addEventListener("storage", ({ key, newValue }) => { if (key === SIGN_OUT && newValue !== null) signedOut(); });
 }
 
 /** Ends the session on the server when it can be reached, and deletes what this browser saved either way. */
@@ -188,6 +195,8 @@ function deleteSaved(): void {
   addEventListener("storage", removeLateSave);
   localStorage.removeItem(SIGN_IN);
   for (const name of Object.keys(localStorage)) if (name.startsWith(SAVED)) localStorage.removeItem(name);
+  localStorage.setItem(SIGN_OUT, "now");
+  localStorage.removeItem(SIGN_OUT);
 }
 
 /** Another tab can finish a write that began before it saw the sign-out. */

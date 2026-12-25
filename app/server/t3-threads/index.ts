@@ -94,8 +94,9 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
         const { project } = queryOf(threadsQuerySchema, request.query);
         const folder = folderOf(project);
         return ask(lists, project, async (signal) => {
+          const before = starts.started(project);
           const listed = await listProject(cli, folder, signal);
-          return starts.mark(project, shownThreads(listed), listed);
+          return starts.mark(project, shownThreads(listed), listed, before);
         });
       },
     }),
@@ -118,7 +119,10 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
       method: "PUT", path: `${THREADS_PATH}/switch`, body: threadsSwitchSchema,
       handle: ({ body }) => {
         turnActions(data.home, body.isOn);
-        if (!body.isOn) giveUpReads();
+        if (!body.isOn) {
+          giveUpReads();
+          starts.giveUp("off");
+        }
         log(body.isOn ? "t3-actions-on" : "t3-actions-off");
         return body;
       },

@@ -6,7 +6,10 @@ import type { ProgramRun } from "./index.ts";
 /** A thread comes without its messages, or with its last six. */
 export type ThreadCommand = { list: string } | { show: string; messages?: 6 };
 
-/** Starts a thread in a project's folder, or in a new worktree from `worktree`. T3 takes no request ID, so it is never repeated. */
+/**
+ * Starts a thread in a new worktree from `worktree`. Without one, T3's own setting decides between the project's folder and a new
+ * worktree, and the command has no option for that. T3 takes no request ID, so a start is never repeated.
+ */
 export interface StartCommand {
   start: string;
   title: string;

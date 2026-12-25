@@ -44,12 +44,14 @@ test("one press sends exactly what was typed, and another one in the same moment
   const text = "  Pin a plan\n\nto the top \n";
   box.write(text);
   await Promise.all([box.press(page), box.press(page), box.press(page)]);
-  assert.deepEqual(sent, [{ project, press: sent[0]?.press, kind: "idea", text }]);
+  assert.deepEqual(sent, [{ project, press: sent[0]?.press, run, kind: "idea", text }]);
   assert.deepEqual([box.now.text, box.now.phase, box.now.notice, accepted], ["", "ready", null, [[sent[0]?.press, null]]]);
   await box.press(page);
-  box.write(" \n ");
-  await box.press(page);
-  assert.equal(sent.length, 1, "nothing is sent without words");
+  for (const nothing of [" \n ", "\u200b", "\u3164\n\u202e", "\u0001"]) {
+    box.write(nothing);
+    await box.press(page);
+  }
+  assert.equal(sent.length, 1, "nothing is sent without words that a person can see");
   box.write("Another");
   await box.press(page);
   assert.notEqual(sent[1]?.press, sent[0]?.press);
@@ -135,6 +137,44 @@ test("a press that never arrived is not sent by itself, and the next one takes i
   assert.notEqual(sent[2]?.press, sent[0]?.press);
 });
 
+test("a refusal leaves the ID of the press that never arrived in place, because that press can still arrive", async () => {
+  const answers = [lost, () => ({ state: "off" }), refused("busy", "Busy."), () => { throw new ConnectionProblem("unverified"); }, accept, accept];
+  const { box, page, sent } = opened((request) => answers.shift()?.(request), () => ({ state: "never" }));
+  box.write("An idea");
+  for (let press = 0; press < 5; press += 1) await box.press(page);
+  assert.deepEqual([new Set(sent.map(({ press }) => press)).size, sent.length, box.now.text], [1, 5, ""]);
+  box.write("Another");
+  await box.press(page);
+  assert.notEqual(sent[5]?.press, sent[0]?.press);
+});
+
+test("an ID that was used up is not sent for ever", async () => {
+  const answers = [lost, refused("press-used", "Used."), accept];
+  const { box, page, sent } = opened((request) => answers.shift()?.(request), () => ({ state: "never" }));
+  box.write("An idea");
+  for (let press = 0; press < 3; press += 1) await box.press(page);
+  assert.equal(sent[1]?.press, sent[0]?.press);
+  assert.notEqual(sent[2]?.press, sent[0]?.press);
+  assert.equal(box.now.text, "");
+});
+
+test("trying a failed start again never takes the ID of the box's own press", async () => {
+  const answers = [accept, lost, lost, accept, accept];
+  const { box, page, sent } = opened((request) => answers.shift()?.(request), () => ({ state: "never" }));
+  box.write("A bug");
+  await box.press(page);
+  const failed = sent[0]?.press ?? "";
+  box.write("An idea");
+  await box.press(page);
+  await box.again(failed, page);
+  await box.again(failed, page);
+  await box.press(page);
+  const [, own, retry, again, last] = sent.map(({ press }) => press);
+  assert.notEqual(retry, own);
+  assert.deepEqual([again, last], [retry, own], "each of the two goes on with its own");
+  assert.deepEqual([box.now.text, sent.at(-1)?.text], ["", "An idea"]);
+});
+
 test("when the lost press had arrived after all, a changed text is not taken for sent", async () => {
   let isLost = true;
   const early = startOf({ title: "An idea" });
@@ -170,7 +210,7 @@ test("a failed start is tried again with its whole text, while the box keeps wha
   const failed = sent[0]?.press ?? "";
   box.write("Something else");
   await box.again(failed, page);
-  assert.deepEqual(sent[1], { project, press: sent[1]?.press, kind: "fix", text, replaces: failed });
+  assert.deepEqual(sent[1], { project, press: sent[1]?.press, run, kind: "fix", text, replaces: failed });
   assert.notEqual(sent[1].press, failed);
   assert.deepEqual([box.now.text, accepted.at(-1)], ["Something else", [sent[1].press, failed]]);
   assert.deepEqual(Object.keys(box.now.kept), [sent[1].press]);
@@ -213,11 +253,17 @@ test("a start has a row of its own unless T3 lists its thread, and counts as a t
   for (const list of [null, { state: "closed" }] as const) assert.deepEqual(ownStarts(starts, list), [starting, failed, unclear]);
   const { days } = hubTimeline([], [], "thread", "UTC", Date.parse(at), [thread], [failed]);
   assert.equal(hubEntryWords(days[0]?.items ?? []), "2 threads");
-  assert.deepEqual(hubTimeline([], [], "plan", "UTC", Date.parse(at), [thread], [failed]).days, []);
+  for (const type of ["plan", "activity"] as const) {
+    const shown = hubTimeline([], [], type, "UTC", Date.parse(at), [thread], [starting, failed, unclear, gone]).days.flatMap(({ items }) => items);
+    assert.deepEqual(shown.map(({ key }) => key).sort(), [starting, failed, unclear].map(({ press }) => `start:${press}`).sort(), "a start without a thread is never hidden");
+  }
 });
 
 test("a row says what is certain, and whether the text is still here", () => {
   assert.equal(startNote({ state: "starting", reason: null }, true), null);
+  assert.equal(startNote({ state: "started", reason: null }, true), null, "a list from before the start says nothing about its thread");
+  assert.match(startNote({ state: "started", reason: null }, true, true) ?? "", /does not list it/);
+  assert.match(startNote({ state: "not-started", reason: "stopped" }, true) ?? "", /server stopped first, so nothing started/);
   assert.match(startNote({ state: "unclear", reason: null }, true) ?? "", /may be running.*won't start it again by itself/);
   assert.match(startNote({ state: "not-started", reason: "closed" }, true) ?? "", /isn't running, so nothing started\. Your text is kept/);
   assert.match(startNote({ state: "not-started", reason: "off" }, false) ?? "", /nothing started\. This page has only its title/);
