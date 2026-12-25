@@ -156,6 +156,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
   clean(data, path, registered, empty);
   const pass = empty ? null : inspect(data, path, file, false, retry, receipt);
   try {
+    fresh(input);
     recheck();
     clean(data, path, registered, empty);
     data.location = path;
