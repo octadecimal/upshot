@@ -23,6 +23,8 @@ interface Options {
   cli: T3Cli;
   /** The folder that T3 knows the project by. It throws when the project is gone. */
   folderOf: (project: string) => string;
+  /** Called when a reply ended, before anybody can hear of it. What was read of the thread until then is old. */
+  ended: (project: string, thread: string) => void;
 }
 
 type Ended = Pick<HubReply, "state" | "reason" | "isOther">;
@@ -163,6 +165,7 @@ export class Replies {
   #end(own: Press, result: Ended): void {
     if (own.result.state !== "sending") return;
     own.result = result;
+    this.#options.ended(own.project, own.thread);
     this.#context.log(`hub-reply-${result.state}`);
   }
 

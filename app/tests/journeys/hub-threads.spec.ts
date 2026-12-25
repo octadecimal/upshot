@@ -23,7 +23,7 @@ const rowOf = (page: Page, title: string) => page.locator("[data-thread]").filte
 async function turnOn(page: Page, project: string): Promise<void> {
   await page.goto(`/hub?project=${project}`);
   await actionsOf(page).getByRole("button", { name: "Turn on T3 actions" }).click();
-  await expect(actionsOf(page)).toContainText("T3 actions are on. This version reads and starts threads, and sends no replies yet.");
+  await expect(actionsOf(page)).toContainText("T3 actions are on. This version reads, starts and answers threads, and sends no approvals yet.");
 }
 
 test.beforeEach(({}, { project }) => { test.skip(project.name !== "desktop", "The Hub opens on desktop widths."); });
@@ -35,7 +35,7 @@ test.describe("in the combined demo", () => {
     await page.goto(`/hub?project=${harbor}`);
     const actions = actionsOf(page);
     await expect(actions.getByRole("heading", { name: "T3 actions are off" })).toBeVisible();
-    await expect(actions).toContainText("Not built yet: sending replies and approvals.");
+    await expect(actions).toContainText("Not built yet: sending approvals.");
     await expect(page.locator("[data-thread]")).toHaveCount(0);
     const types = page.getByRole("navigation", { name: "Filter by type" });
     await expect(types.getByRole("link", { name: /Threads/ })).toHaveCount(0);
@@ -63,7 +63,7 @@ test.describe("in the combined demo", () => {
 
     const waiting = rowOf(page, "A weekly digest of what merged");
     await waiting.getByRole("button").click();
-    await expect(waiting).toContainText("This thread is waiting on your answer. Open it in T3 Code to answer.");
+    await expect(waiting).toContainText("This thread is waiting on your answer.");
     const permission = rowOf(page, "Clear out old preview folders");
     await expect(permission).toContainText("waiting on you");
     await permission.getByRole("button").click();
@@ -92,7 +92,7 @@ test.describe("in the combined demo", () => {
     const text = 'Use <img src="start.png" onerror="alert(1)"> or <a href="https://example.com/">this</a>, **not** [the old one](https://example.com/old).\nIt is at https://example.com/start.png and C:\\invented\\site\\start.png';
     expect(await messages.getByRole("listitem").first().locator("p").last().textContent()).toBe(text);
     await expect(messages.locator(":not(li):not(p)")).toHaveCount(0);
-    await expect(thread.getByRole("link")).toHaveCount(1);
+    await expect(thread.getByRole("link")).toHaveText(["Needs you", /^Open in T3 Code/]);
   });
 
   test("filters by threads, and Still open hides them", async ({ page }) => {
@@ -251,7 +251,7 @@ test.describe("in the combined demo", () => {
     await turnOn(page, harbor);
     const digest = rowOf(page, "A weekly digest of what merged");
     // The first answer is from before the question came up.
-    await page.route("**/api/hub-threads/messages?*", (route) => route.fulfill({ json: { state: "read", messages: [], waiting: { questions: 0, permissions: 0 } } }), { times: 1 });
+    await page.route("**/api/hub-threads/messages?*", (route) => route.fulfill({ json: { state: "read", messages: [], waiting: { questions: 0, permissions: 0, digest: "0".repeat(64) } } }), { times: 1 });
     await digest.getByRole("button").click();
     await expect(digest).toContainText("This thread has no messages yet.");
     await expect(digest).not.toContainText("This thread is waiting");

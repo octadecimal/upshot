@@ -310,6 +310,34 @@ test("a send that T3 never confirms ends as unclear after 30 seconds, and the th
   assert.equal(t3.sent.length, 2);
 });
 
+test("a read that began before a reply ended does not say what waits after it", async () => {
+  const { t3, id, ask, messages, shown, post, settled } = await opened();
+  t3.ask("question-a");
+  const digest = await shown();
+  const sending = holdSends(t3);
+  const press = randomUUID();
+  await post({ press, shown: digest });
+  await sending.reached;
+  const [early, listing] = [held(), held()];
+  t3.onShow = early.wait;
+  const before = messages();
+  await early.reached;
+  t3.onList = listing.wait;
+  const listBefore = ask("GET", `${THREADS_PATH}?project=${id}`);
+  await listing.reached;
+  sending.release();
+  await settled(press);
+  const asked = t3.asked.length;
+  [t3.onShow, t3.onList] = [() => undefined, () => undefined];
+  t3.ask();
+  assert.notEqual(await shown(), digest);
+  assert.equal((await ask("GET", `${THREADS_PATH}?project=${id}`)).statusCode, 200);
+  assert.deepEqual(t3.asked.slice(asked).map((command) => Object.keys(command)[0]), ["list", "show", "list"], "both were asked for anew");
+  early.release();
+  listing.release();
+  await Promise.all([before, listBefore]);
+});
+
 for (const step of ["onList", "onShow"] as const) {
   test(`the switch counts until the send, also when it is turned on again during the check (${step})`, async () => {
     const { t3, turn, post, shown, settled, find } = await opened();

@@ -13,11 +13,12 @@ export type HubEntry =
 
 /**
  * Plans, recent activity and T3 threads in one timeline, newest start first and then by name, with the items that have
- * no recorded start after them. `type` keeps one of the three, and every start without a thread, because the person has to know of it.
+ * no recorded start after them. `type` keeps one of the three, and besides it every start without a thread and every thread in
+ * `marked`, because the person has to know of those.
  */
 export function hubTimeline(
   plans: readonly HubPlan[], activity: readonly HubActivityItem[], type: HubType | null, timeZone: string | undefined, now: number,
-  threads: readonly HubThread[] = [], starts: readonly HubStart[] = [],
+  threads: readonly HubThread[] = [], starts: readonly HubStart[] = [], marked: ReadonlyMap<string, unknown> = new Map(),
 ): { days: HubDay<HubEntry>[]; undated: HubEntry[] } {
   const { dated, undated } = orderHubPlans(plans);
   const entries: HubEntry[] = [
@@ -25,7 +26,7 @@ export function hubTimeline(
       { kind: "plan", key: `plan:${plan.name}`, time: plan.firstSeenAt, name: plan.name, plan })),
     ...type !== null && type !== "activity" ? [] : activity.map((item): HubEntry => (
       { kind: "activity", key: `activity:${item.id}`, time: item.startedAt, name: item.title, item })),
-    ...type !== null && type !== "thread" ? [] : threads.map((thread): HubEntry => (
+    ...threads.filter(({ key }) => type === null || type === "thread" || marked.has(key)).map((thread): HubEntry => (
       { kind: "thread", key: `thread:${thread.key}`, time: thread.startedAt, name: thread.title, thread })),
     ...starts.filter(({ state }) => type === null || type === "thread" || state !== "started").map((start): HubEntry => (
       { kind: "start", key: `start:${start.press}`, time: start.pressedAt, name: start.title, start })),

@@ -31,10 +31,17 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
   const invented = data.isDemo ? new InventedT3(data.now) : null;
   const cli = invented?.ask ?? t3 ?? desktopCli(data.home);
   const starts = new Starts(context, { cli, folderOf });
-  const replies = new Replies(context, { cli, folderOf });
   const lists = new Map<string, Shared<HubThreads>>();
   const reads = new Map<string, Shared<ThreadMessages>>();
   const looks = new Map<string, Shared<LookAnswer>>();
+  const replies = new Replies(context, {
+    cli, folderOf,
+    // Who reads the thread after a reply must not join a read from before it.
+    ended: (project, thread) => {
+      lists.delete(project);
+      reads.delete(`${project}/${thread}`);
+    },
+  });
   /** Every read that has not ended yet, also one that was given up. */
   const running = new Set<Promise<unknown>>();
   let current = new AbortController();

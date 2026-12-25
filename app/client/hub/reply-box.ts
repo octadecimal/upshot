@@ -1,0 +1,232 @@
+import { hookstate } from "@hookstate/core";
+import type { z } from "zod";
+
+import { type HubReply, REPLIES_PATH, replyAnswerSchema, replyPressSchema, type ReplyRequest } from "../../shared/hub-replies.ts";
+import { type HubThread, type HubThreads, type ThreadMessages, type ThreadWaiting, titleOf } from "../../shared/hub-threads.ts";
+import { ask, ConnectionProblem } from "../connection/index.ts";
+import {
+  cannotReply, CHANGED_MEANWHILE, earlierOutcome, NOT_TAKEN, type Outcome, outcomeOf, REPLY_LOST, REPLY_NOT_SENT, REPLY_OFF, type ReplyMark, tooLong,
+} from "./reply-words.ts";
+
+/** How long the page waits between its questions while a reply is on its way, and while the PC does not answer. */
+const PERIOD = 1000;
+const ASK_AGAIN = 3000;
+
+export interface ReplyState {
+  text: string;
+  /** `asking` means that the PC does not answer, and the page goes on asking what became of the press. */
+  phase: "ready" | "sending" | "asking";
+  outcome: Outcome | null;
+  /** How many presses have ended. After each the thread is read again. */
+  ended: number;
+}
+
+type Result = Extract<z.infer<typeof replyPressSchema>, { state: "known" }> | { state: "never" | "lost" } | { state: "refused"; why: string };
+
+/** What the boxes of a project share, and what a test replaces. */
+interface Shared {
+  changed: () => void;
+  ended: () => void;
+  ask: typeof ask;
+  pause: (ms: number) => Promise<void>;
+}
+
+/**
+ * What a person types to one thread, and what became of the last press. It lives only in this page's memory. One press is one ID,
+ * and nothing here sends without a press.
+ */
+export class ReplyBox {
+  readonly state = hookstate<ReplyState>({ text: "", phase: "ready", outcome: null, ended: 0 });
+  /** The thread as the page last knew it, for when T3's list no longer has it. */
+  readonly thread: HubThread;
+  readonly #project: string;
+  readonly #shared: Shared;
+  /** What waited in the thread when the person began to write, or last read that it changed. */
+  #seen: string | null = null;
+  /** The digest of the question that the last press was to answer. */
+  #question: string | null = null;
+  /**
+   * The last press that never arrived. The next one takes its ID, so that the two cannot both send. It stays until the server has said
+   * what became of that ID.
+   */
+  #unsent: { press: string; attempt: number } | null = null;
+  /** The last attempt before the text changed. What arrived with this one or an earlier one is another text. */
+  #changedAfter = 0;
+  #isForgotten = false;
+
+  constructor(project: string, thread: HubThread, shared: Shared) {
+    this.#project = project;
+    this.thread = thread;
+    this.#shared = shared;
+  }
+
+  get now(): ReplyState {
+    return this.state.get({ noproxy: true });
+  }
+
+  get mark(): ReplyMark | null {
+    const { text, phase, outcome } = this.now;
+    if (phase !== "ready") return "sending";
+    if (outcome !== null && outcome.kind !== "sent") return outcome.kind;
+    return titleOf(text) === "" ? null : "draft";
+  }
+
+  write(text: string, waiting: ThreadWaiting): void {
+    if (this.now.phase !== "ready") return;
+    this.#changedAfter = this.#unsent?.attempt ?? 0;
+    this.#seen = titleOf(text) === "" ? null : this.#seen ?? waiting?.digest ?? null;
+    this.#change({ text, outcome: null });
+  }
+
+  /** Sends what the box holds, to the thread as `answer` shows it. `run` is the run of the server that the page knows. */
+  async press(answer: ThreadMessages | null, run: string): Promise<void> {
+    const { phase, text } = this.now;
+    // `sending` is set before anything waits, so a second press in the same moment finds it.
+    if (phase !== "ready" || titleOf(text) === "" || tooLong(text) !== null || cannotReply(answer) !== null) return;
+    if (answer?.state !== "read" || answer.waiting === null) return;
+    const { digest, questions } = answer.waiting;
+    if (this.#seen !== null && this.#seen !== digest) {
+      this.#seen = digest;
+      this.#change({ outcome: { kind: "not-sent", words: CHANGED_MEANWHILE } });
+      return;
+    }
+    const press = this.#unsent?.press ?? crypto.randomUUID();
+    const attempt = (this.#unsent?.attempt ?? 0) + 1;
+    this.#change({ phase: "sending", outcome: null });
+    const result = await this.#resultOf({ project: this.#project, thread: this.thread.key, press, run, attempt, shown: digest, text });
+    if (this.#isForgotten) return;
+    if (result.state === "never") {
+      this.#unsent = { press, attempt };
+      this.#change({ phase: "ready", outcome: { kind: "not-sent", words: REPLY_NOT_SENT } });
+      return;
+    }
+    if (result.state === "refused") {
+      this.#change({ phase: "ready", outcome: { kind: "not-sent", words: result.why } });
+      return;
+    }
+    const isEarlier = result.state === "known" && result.reply.attempt <= this.#changedAfter;
+    this.#unsent = null;
+    this.#changedAfter = 0;
+    // The thread is read again now, and Enter then goes by what that shows.
+    this.#seen = null;
+    const outcome: Outcome = result.state === "known" ? outcomeOf(result.reply, questions === 1) : { kind: "unclear", words: REPLY_LOST };
+    this.#question = outcome.kind === "unclear" && questions === 1 ? digest : null;
+    const isGone = !isEarlier && (outcome.kind === "sent" || outcome.kind === "other");
+    this.#change({ phase: "ready", outcome: isEarlier ? earlierOutcome(outcome) : outcome, ended: this.now.ended + 1, ...(isGone ? { text: "" } : {}) });
+    this.#shared.ended();
+  }
+
+  /** Takes what the thread says in a read that was asked for after the press number `ended` had ended. */
+  reread(ended: number, answer: ThreadMessages | null): void {
+    const { phase, outcome, ended: newest } = this.now;
+    if (phase !== "ready" || ended !== newest || outcome?.kind !== "unclear" || this.#question === null) return;
+    if (answer?.state === "read" && answer.waiting?.digest === this.#question) this.#change({ outcome: { kind: "not-sent", words: NOT_TAKEN } });
+  }
+
+  /** The person closed the thread, so they have read what became of a reply that was sent. */
+  leave(): void {
+    const { outcome } = this.now;
+    if (outcome?.kind === "sent" || outcome?.kind === "other") this.#change({ outcome: null });
+  }
+
+  /** Lets go of everything, for the next person who signs in. */
+  forget(): void {
+    this.#isForgotten = true;
+    this.#unsent = null;
+    this.#change({ text: "", phase: "ready", outcome: null });
+  }
+
+  /** Asks until the reply has ended. It never sends the text a second time. */
+  async #resultOf(request: ReplyRequest): Promise<Result> {
+    const { project, thread, press, run } = request;
+    let reply: HubReply | null = null;
+    try {
+      const answer = await this.#shared.ask("POST", REPLIES_PATH, replyAnswerSchema, request);
+      if (answer.state === "off") return { state: "refused", why: REPLY_OFF };
+      reply = answer.reply;
+    } catch (error) {
+      if (!(error instanceof ConnectionProblem)) throw error;
+      // With any other problem the server refused the press, or the page did not send it.
+      if (error.reason !== "unreachable" && error.reason !== "unreadable") {
+        return error.code === "press-used" ? { state: "lost" } : { state: "refused", why: error.reason === "refused" ? error.message : REPLY_NOT_SENT };
+      }
+      this.#change({ phase: "asking" });
+    }
+    const query = new URLSearchParams({ project, thread, press, run }).toString();
+    for (let isFirst = reply === null; ; isFirst = false) {
+      if (reply !== null && reply.state !== "sending") return { state: "known", reply };
+      if (!isFirst) await this.#shared.pause(this.now.phase === "asking" ? ASK_AGAIN : PERIOD);
+      if (this.#isForgotten) return { state: "lost" };
+      try {
+        const known = await this.#shared.ask("GET", `${REPLIES_PATH}/press?${query}`, replyPressSchema);
+        // Once the server had the press, only a server that knows nothing of it can say that it never arrived.
+        if (known.state !== "known") return { state: known.state === "never" && reply === null ? "never" : "lost" };
+        reply = known.reply;
+        this.#change({ phase: "sending" });
+      } catch (error) {
+        if (!(error instanceof ConnectionProblem)) throw error;
+        if (error.reason !== "unreachable") return { state: "lost" };
+        this.#change({ phase: "asking" });
+      }
+    }
+  }
+
+  #change(changes: Partial<ReplyState>): void {
+    this.state.set({ ...this.now, ...(this.#isForgotten ? { text: "", phase: "ready", outcome: null } : changes) });
+    this.#shared.changed();
+  }
+}
+
+/** A thread whose row stays in view, because the person wrote to it and has to know of that. */
+export interface MarkedThread {
+  thread: HubThread;
+  mark: ReplyMark;
+}
+
+/** A thread with a draft or an unclear reply stays when T3 is closed or lists it no longer, but not when T3 actions are off. */
+export function rowsWith(marked: readonly MarkedThread[], list: HubThreads | null, isStale: boolean): readonly HubThread[] {
+  const listed = list?.state === "read" ? list.threads : [];
+  if (list === null ? !isStale : list.state === "off") return [];
+  const others = marked.filter(({ thread }) => !listed.some(({ key }) => key === thread.key));
+  return [...listed, ...others.map(({ thread }): HubThread => ({ ...thread, state: "unknown" }))];
+}
+
+/** The boxes of one project's threads, one for each thread that was opened. */
+export class ReplyBoxes {
+  readonly marked = hookstate<readonly MarkedThread[]>([]);
+  /** How many replies have ended here. After each the list of the threads is read again. */
+  readonly ended = hookstate(0);
+  readonly #project: string;
+  readonly #shared: Shared;
+  readonly #boxes = new Map<string, ReplyBox>();
+
+  constructor(project: string, askServer = ask, pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); })) {
+    this.#project = project;
+    this.#shared = {
+      ask: askServer, pause,
+      changed: () => { this.#mark(); },
+      ended: () => { this.ended.set((before) => before + 1); },
+    };
+  }
+
+  of(thread: HubThread): ReplyBox {
+    const box = this.#boxes.get(thread.key) ?? new ReplyBox(this.#project, thread, this.#shared);
+    this.#boxes.set(thread.key, box);
+    return box;
+  }
+
+  forget(): void {
+    const boxes = [...this.#boxes.values()];
+    this.#boxes.clear();
+    for (const box of boxes) box.forget();
+    this.#mark();
+  }
+
+  /** Typing changes the marks only when a draft begins or ends, so the timeline is not drawn again for each letter. */
+  #mark(): void {
+    const marked = [...this.#boxes.values()].flatMap(({ thread, mark }) => mark === null ? [] : [{ thread, mark }]);
+    const before = this.marked.get({ noproxy: true });
+    if (marked.length === before.length && marked.every(({ thread, mark }, index) => before[index]?.mark === mark && before[index].thread.key === thread.key)) return;
+    this.marked.set(marked);
+  }
+}
