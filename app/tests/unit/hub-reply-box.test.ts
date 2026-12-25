@@ -5,7 +5,7 @@ import { ConnectionProblem } from "../../client/connection/index.ts";
 import { hubTimeline } from "../../client/hub/activity-model.ts";
 import { ReplyBoxes, rowsWith } from "../../client/hub/reply-box.ts";
 import {
-  cannotReply, CHANGED_MEANWHILE, enterWords, NOT_TAKEN, outcomeOf, REPLY_LOST, REPLY_NOT_SENT, REPLY_OFF, tooLong,
+  cannotReply, CHANGED_MEANWHILE, enterWords, NOT_TAKEN, outcomeOf, REPLY_LOST, REPLY_NOT_SENT, REPLY_OFF, tooLong, UNREAD_BEFORE,
 } from "../../client/hub/reply-words.ts";
 import { type HubReply, replyReasonSchema, type ReplyRequest, replyRequestSchema } from "../../shared/hub-replies.ts";
 import { type HubThread, LONGEST_TEXT, type ThreadMessages } from "../../shared/hub-threads.ts";
@@ -127,8 +127,68 @@ test("after the server found another question, Enter goes by the new read", asyn
   const { box, write, sent } = opened(accept, () => known({ state: "not-sent", reason: "changed" }));
   write("Go on", read());
   await box.press(read(), run);
+  box.reread(1, read(1, "7"));
+  await box.press(read(1, "8"), run);
+  assert.deepEqual([sent.length, box.now.outcome?.words], [1, CHANGED_MEANWHILE], "only what that read showed is known");
+  await box.press(read(1, "8"), run);
+  assert.deepEqual(sent.map(({ shown }) => shown[0]), ["0", "8"]);
+  box.reread(2, read(1, "9"));
+  await box.press(read(1, "9"), run);
+  assert.equal(sent[2]?.shown[0], "9", "what the new read showed costs no Enter more");
+});
+
+test("after a press that kept its text, a question that comes up later is read before Enter answers it", async () => {
+  const results: [object, boolean][] = [
+    ...replyReasonSchema.options.map((reason): [object, boolean] => [{ state: "not-sent", reason }, reason === "changed"]), [{ state: "unclear" }, true],
+  ];
+  for (const [reply, isToldToRead] of results) {
+    for (const again of [null, { state: "closed" as const }, read()]) {
+      const { box, write, sent } = opened(accept, () => known(reply));
+      write("Go on");
+      await box.press(read(), run);
+      box.reread(1, again);
+      await box.press(read(1, "7"), run);
+      assert.deepEqual([sent.length, box.now.text, box.now.outcome], [1, "Go on", { kind: "not-sent", words: CHANGED_MEANWHILE }], JSON.stringify([reply, again]));
+      await box.press(read(1, "7"), run);
+      assert.equal(sent[1]?.shown[0], "7");
+    }
+    // A read that the page did not point to does not count as read by the person.
+    const { box, write, sent } = opened(accept, () => known(reply));
+    write("Go on");
+    await box.press(read(), run);
+    box.reread(1, read(1, "7"));
+    await box.press(read(1, "7"), run);
+    assert.equal(sent.length, isToldToRead ? 2 : 1, JSON.stringify(reply));
+  }
+  // The same holds when nobody knows the press any more, and when the person goes on writing.
+  const { box, write, sent } = opened(accept, () => ({ state: "forgotten" }));
+  write("Go on");
+  await box.press(read(), run);
+  write("Go on now");
   await box.press(read(1, "7"), run);
-  assert.deepEqual(sent.map(({ shown }) => shown[0]), ["0", "7"]);
+  assert.equal(sent.length, 1);
+});
+
+test("a text that began before the page could read the thread does not answer a question unseen", async () => {
+  for (const unread of [{ state: "closed" as const }, { ...read(), waiting: null }]) {
+    const { box, write, sent } = opened(accept);
+    write("Go on", unread);
+    write("Go on now", unread);
+    await box.press(read(1, "7"), run);
+    assert.deepEqual([sent.length, box.now.outcome], [0, { kind: "not-sent", words: UNREAD_BEFORE }]);
+    await box.press(read(1, "7"), run);
+    assert.equal(sent[0]?.shown[0], "7");
+  }
+  // Where nothing asks for an answer it is a message, as the person meant it.
+  const { box, write, sent } = opened(accept);
+  write("Go on", { state: "closed" });
+  await box.press(read(), run);
+  assert.equal(sent.length, 1);
+  // An edit meanwhile does not forget what the person saw before it.
+  write("Next", read());
+  write("Next one", { state: "closed" });
+  await box.press(read(1, "7"), run);
+  assert.deepEqual([sent.length, box.now.outcome?.words], [1, CHANGED_MEANWHILE]);
 });
 
 test("a refused press keeps the text and says why", async () => {
@@ -244,6 +304,32 @@ test("an unclear answer was not taken when a later read shows the same question"
   await box.press(read(0, "0"), run);
   box.reread(2, read(0, "0"));
   assert.deepEqual(unclear(), ["unclear", "Go on"]);
+});
+
+test("only a server that saw this very press end lets a read say that the answer was not taken", async () => {
+  const shown = read(1, "7");
+  // Nobody knows the press any more. T3's program can still run without the server that ran it.
+  for (const about of [() => ({ state: "forgotten" }), () => { throw new ConnectionProblem("sign-in-needed"); }]) {
+    const { box, write } = opened(accept, about);
+    write("Yes", shown);
+    await box.press(shown, run);
+    box.reread(1, shown);
+    assert.deepEqual(box.now.outcome, { kind: "unclear", words: REPLY_LOST });
+  }
+  // It was an earlier press that arrived, with or without other text, and it may have been for another question.
+  for (const changed of [true, false]) {
+    let isLost = true;
+    const { box, write } = opened(() => isLost ? lost() : { state: "accepted", reply: replyOf({ state: "unclear" }) }, () => ({ state: "never" }));
+    write("Yes", shown);
+    await box.press(shown, run);
+    isLost = false;
+    if (changed) write("No", shown);
+    await box.press(shown, run);
+    const before = box.now.outcome;
+    assert.equal(before?.kind, "unclear");
+    box.reread(1, shown);
+    assert.deepEqual(box.now.outcome, before);
+  }
 });
 
 test("a sent reply is told until the thread is closed, and trouble until the person goes on", async () => {

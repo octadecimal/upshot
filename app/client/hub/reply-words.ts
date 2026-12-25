@@ -53,6 +53,7 @@ export function tooLong(text: string): string | null {
 
 const KEPT = "Your text is still here.";
 export const CHANGED_MEANWHILE = `What waits in this thread changed while you wrote, so nothing was sent. ${KEPT} Read the thread again. Then Enter sends it.`;
+export const UNREAD_BEFORE = `You began to write before the Hub knew what waits in this thread, and a question does. Nothing was sent. ${KEPT} Read the thread. Then Enter sends it as your answer.`;
 export const REPLY_NOT_SENT = `This was not sent. ${KEPT} You can try again.`;
 export const REPLY_LOST = `Your PC did not say what became of this, so it may not have arrived. ${KEPT} Look at the thread before you send it again.`;
 export const NOT_TAKEN = `The same question still waits, so your answer was not taken. ${KEPT} The question may need one of its choices, or it may be more than one. Open the thread in T3 Code to answer.`;

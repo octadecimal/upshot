@@ -5,12 +5,15 @@ import { type HubReply, REPLIES_PATH, replyAnswerSchema, replyPressSchema, type 
 import { type HubThread, type HubThreads, type ThreadMessages, type ThreadWaiting, titleOf } from "../../shared/hub-threads.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
 import {
-  cannotReply, CHANGED_MEANWHILE, earlierOutcome, NOT_TAKEN, type Outcome, outcomeOf, REPLY_LOST, REPLY_NOT_SENT, REPLY_OFF, type ReplyMark, tooLong,
+  cannotReply, CHANGED_MEANWHILE, earlierOutcome, NOT_TAKEN, type Outcome, outcomeOf, REPLY_LOST, REPLY_NOT_SENT, REPLY_OFF, type ReplyMark, tooLong, UNREAD_BEFORE,
 } from "./reply-words.ts";
 
 /** How long the page waits between its questions while a reply is on its way, and while the PC does not answer. */
 const PERIOD = 1000;
 const ASK_AGAIN = 3000;
+
+/** Stands for what waits in a thread that the person began to write to before the page could read it. No digest looks like this. */
+const UNREAD = "unread";
 
 export interface ReplyState {
   text: string;
@@ -41,9 +44,14 @@ export class ReplyBox {
   readonly thread: HubThread;
   readonly #project: string;
   readonly #shared: Shared;
-  /** What waited in the thread when the person began to write, or last read that it changed. */
+  /**
+   * What waited in the thread when the person last saw it, or null without a draft. It changes only when the page has told the person
+   * to read the thread again, so whatever comes up otherwise costs one Enter that sends nothing.
+   */
   #seen: string | null = null;
-  /** The digest of the question that the last press was to answer. */
+  /** Whether the words about the last press send the person to the thread, so that the read after it counts as seen. */
+  #isToldToRead = false;
+  /** The digest of the question that the last press was to answer, once the server saw that very press end without a confirmation. */
   #question: string | null = null;
   /**
    * The last press that never arrived. The next one takes its ID, so that the two cannot both send. It stays until the server has said
@@ -74,7 +82,8 @@ export class ReplyBox {
   write(text: string, waiting: ThreadWaiting): void {
     if (this.now.phase !== "ready") return;
     this.#changedAfter = this.#unsent?.attempt ?? 0;
-    this.#seen = titleOf(text) === "" ? null : this.#seen ?? waiting?.digest ?? null;
+    this.#seen = titleOf(text) === "" ? null : this.#seen ?? waiting?.digest ?? UNREAD;
+    this.#isToldToRead = false;
     this.#change({ text, outcome: null });
   }
 
@@ -85,9 +94,11 @@ export class ReplyBox {
     if (phase !== "ready" || titleOf(text) === "" || tooLong(text) !== null || cannotReply(answer) !== null) return;
     if (answer?.state !== "read" || answer.waiting === null) return;
     const { digest, questions } = answer.waiting;
-    if (this.#seen !== null && this.#seen !== digest) {
-      this.#seen = digest;
-      this.#change({ outcome: { kind: "not-sent", words: CHANGED_MEANWHILE } });
+    const seen = this.#seen;
+    this.#seen = digest;
+    // Without a question the text goes out as the message that the person wrote.
+    if (seen === UNREAD ? questions > 0 : seen !== digest) {
+      this.#change({ outcome: { kind: "not-sent", words: seen === UNREAD ? UNREAD_BEFORE : CHANGED_MEANWHILE } });
       return;
     }
     const press = this.#unsent?.press ?? crypto.randomUUID();
@@ -107,11 +118,13 @@ export class ReplyBox {
     const isEarlier = result.state === "known" && result.reply.attempt <= this.#changedAfter;
     this.#unsent = null;
     this.#changedAfter = 0;
-    // The thread is read again now, and Enter then goes by what that shows.
-    this.#seen = null;
     const outcome: Outcome = result.state === "known" ? outcomeOf(result.reply, questions === 1) : { kind: "unclear", words: REPLY_LOST };
-    this.#question = outcome.kind === "unclear" && questions === 1 ? digest : null;
+    // An earlier press may have been for another question. And without the server that ran it, T3's program can still be running.
+    const isOwn = result.state === "known" && result.reply.attempt === attempt;
+    this.#question = isOwn && outcome.kind === "unclear" && questions === 1 ? digest : null;
+    this.#isToldToRead = !isEarlier && (outcome.kind === "unclear" || (result.state === "known" && result.reply.reason === "changed"));
     const isGone = !isEarlier && (outcome.kind === "sent" || outcome.kind === "other");
+    if (isGone) this.#seen = null;
     this.#change({ phase: "ready", outcome: isEarlier ? earlierOutcome(outcome) : outcome, ended: this.now.ended + 1, ...(isGone ? { text: "" } : {}) });
     this.#shared.ended();
   }
@@ -119,8 +132,11 @@ export class ReplyBox {
   /** Takes what the thread says in a read that was asked for after the press number `ended` had ended. */
   reread(ended: number, answer: ThreadMessages | null): void {
     const { phase, outcome, ended: newest } = this.now;
-    if (phase !== "ready" || ended !== newest || outcome?.kind !== "unclear" || this.#question === null) return;
-    if (answer?.state === "read" && answer.waiting?.digest === this.#question) this.#change({ outcome: { kind: "not-sent", words: NOT_TAKEN } });
+    if (phase !== "ready" || ended !== newest || answer?.state !== "read" || answer.waiting === null) return;
+    const { digest } = answer.waiting;
+    if (this.#isToldToRead) this.#seen = digest;
+    this.#isToldToRead = false;
+    if (outcome?.kind === "unclear" && digest === this.#question) this.#change({ outcome: { kind: "not-sent", words: NOT_TAKEN } });
   }
 
   /** The person closed the thread, so they have read what became of a reply that was sent. */
