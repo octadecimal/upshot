@@ -250,6 +250,13 @@ step details. For full accuracy:
   earlier attempts are counted in `missingData.missingEarlierAttempts`, and
   jobs from one attempt are never borrowed for another attempt.
 
+Each element of `jobs.json` can be one job of the REST jobs endpoint. This
+lists a run's jobs for every attempt, one per line, to join into one JSON array:
+
+```text
+gh api "repos/<owner>/<repo>/actions/runs/<id>/jobs?filter=all&per_page=100" --paginate --jq '.jobs[] | @json'
+```
+
 Pass `--prs <file>` and `--runs <file>` instead of `<export-dir>` to point at
 individual files.
 
@@ -347,6 +354,9 @@ sources:
 | Measure | Source | How it is counted |
 | --- | --- | --- |
 | Coordinator runs | Host thread/session history for a build (such as the sample build's coordinator thread) | Total coordinator turns/runs during the build, and divided by the number of delivered slices |
-| Required reading | Checked-in repository files a role must read at startup (`AGENTS.md`, the role's `SKILL.md`, and required linked `references/` pages) | Sum of UTF-8 byte sizes of those files |
+| Required reading | The role's list in `tests/reading_budgets.py`, at the commit the build ran | What `role_size` returns: UTF-8 bytes with CRLF line endings |
 | Review findings | Independent first-review and recheck reports on slice pull requests or host review threads | Sampled reviews tallied for material defects found in first reviews and defects only partly fixed on recheck |
 | Late notification | Host thread notification/wakeup timestamps alongside GitHub's green check and merge timestamps | GitHub records the total wait after green (`mergedAt - lastGreenAt`); host event logs show how much of that wait was a delayed notification to the coordinator |
+
+Token use is not among them. The command reads no token counts and reports
+`unknown`.
