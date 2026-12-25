@@ -46,12 +46,15 @@ function load(db: DatabaseSync, file: string, expected: string) {
   check(hash.digest("hex") === expected, "Incomplete or changed seal.");
 }
 
-/** Start with the contents an earlier call of this run read. Without a valid signature, read every file again. */
+/**
+ * Contents an earlier call of this run read. They spare the first pass a read and never decide a removal.
+ * Without a valid signature none is used.
+ */
 function recall(db: DatabaseSync, { path, sign }: Receipt) {
   if (!metadata(path)) return;
   try {
     const mac = sign();
-    const insert = db.prepare("INSERT INTO hashes VALUES (?, ?, 1)");
+    const insert = db.prepare("INSERT INTO hashes VALUES (?, ?, 1, 1)");
     let signature = "";
     for (const line of lines(path)) {
       check(!signature, "Unexpected entry.");
@@ -77,7 +80,7 @@ function describe(path: string, scan: Scan, device: bigint) {
   const id = [stat.dev, stat.ino, stat.birthtimeNs].join("/");
   const identity = [kind, id, stat.mode, stat.uid, stat.gid].join(":");
   const details = [stat.size, stat.mtimeNs, kind === "link" ? readlinkSync(path) : ""].join(":");
-  // A write changes the change time even when the size and modification time are put back.
+  // An ordinary write moves the change time even when the modification time is put back. A mapped one may not.
   const stamp = [id, stat.ctimeNs, stat.size, stat.mtimeNs].join(":");
   return { kind, identity, details, stamp, changed: stat.ctimeNs };
 }
@@ -88,8 +91,6 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
   const pending = file + "." + randomUUID() + ".tmp";
   const hash = createHash("sha256");
   const buffer = Buffer.alloc(bufferSize);
-  // A second write within one tick of a coarse file clock would leave the change time as it was.
-  const settled = BigInt(Date.now() - 2000) * 1_000_000n;
   let bytes = 0;
   let files = 0;
   let entries = 0;
@@ -101,7 +102,7 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
   };
   let fd: number | undefined;
   try {
-    db.exec("PRAGMA cache_size=-4096; BEGIN; CREATE TABLE approved(path TEXT PRIMARY KEY, identity, details, digest, seen); CREATE TABLE hashes(stamp TEXT PRIMARY KEY, digest, settled)");
+    db.exec("PRAGMA cache_size=-4096; BEGIN; CREATE TABLE approved(path TEXT PRIMARY KEY, identity, details, digest, seen); CREATE TABLE hashes(stamp TEXT PRIMARY KEY, digest, settled, recalled)");
     if (capture) fd = openSync(pending, "wx", 0o600);
     else {
       check(data.seal, "Missing seal.");
@@ -109,11 +110,11 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
       if (receipt) recall(db, receipt);
     }
     const lookup = db.prepare("SELECT digest FROM hashes WHERE stamp=?");
-    const remember = db.prepare("INSERT INTO hashes VALUES (?, ?, ?)");
+    const remember = db.prepare("INSERT INTO hashes VALUES (?, ?, ?, 0)");
     const match = db.prepare("UPDATE approved SET seen=seen+1 WHERE path=? AND identity=? AND (? OR details=?) AND seen=? AND (? OR digest=?)");
-    function digest(path: string, stamp: string, changed: bigint) {
-      const prior = lookup.get(stamp);
-      if (prior) return z.string().parse(prior["digest"]);
+    const readNow = db.prepare("SELECT 1 FROM hashes WHERE stamp=? AND recalled=0");
+    const approved = db.prepare("SELECT digest FROM approved WHERE path=?");
+    function read(path: string) {
       const source = openSync(path, "r");
       const content = createHash("sha256");
       try {
@@ -127,9 +128,16 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
       } finally {
         closeSync(source);
       }
+      return content.digest("hex");
+    }
+    function digest(path: string, stamp: string, changed: bigint) {
+      const prior = lookup.get(stamp);
+      if (prior) return z.string().parse(prior["digest"]);
+      // A second write within one tick of a coarse file clock would leave the change time as it was.
+      const settled = changed > 0n && changed < BigInt(Date.now() - 2000) * 1_000_000n;
+      const result = read(path);
       files++;
-      const result = content.digest("hex");
-      remember.run(stamp, result, Number(changed > 0n && changed < settled));
+      remember.run(stamp, result, Number(settled));
       return result;
     }
     function walk(guard?: () => void) {
@@ -156,6 +164,10 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
         } else {
           check(match.run(name, identity, Number(folder && (partial || remove)), details, Number(remove), Number(remove), content).changes === 1,
             "Unexpected or changed output: " + path);
+        }
+        if (guard && kind === "file" && !readNow.get(stamp)) {
+          guard();
+          check(approved.get(name)?.["digest"] === read(path), "Unexpected or changed output: " + path);
         }
         if (!remove) entries++;
         report();
@@ -189,8 +201,11 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
       walk(guard);
       check(!db.prepare("SELECT 1 FROM approved WHERE seen=1 LIMIT 1").get(), "Entries disappeared during removal.");
     }
-    /** Sign what was read, so that a later call reads only files that changed since. It records no authority. */
+    /** Sign what was read, for the first pass of a later call. It records no authority. */
     function keep({ path, sign }: Receipt) {
+      const { total, saved } = z.object({ total: z.number(), saved: z.number() })
+        .parse(db.prepare("SELECT count(*) AS total, coalesce(sum(settled), 0) AS saved FROM hashes").get());
+      if (!saved) return total ? " No file checks are saved, because the files changed just before they were read." : "";
       const mac = sign();
       const temporary = path + "." + randomUUID() + ".tmp";
       const out = openSync(temporary, "wx", 0o600);
@@ -206,6 +221,8 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
         closeSync(out);
       }
       renameSync(temporary, path);
+      return saved === total ? " The file checks are saved for the next call."
+        : " Some file checks are saved for the next call. The other files changed just before they were read.";
     }
     return { seal, bytes, files, entries, remove, keep, close: () => { db.close(); } };
   } catch (error) {

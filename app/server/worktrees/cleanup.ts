@@ -90,16 +90,22 @@ function remaining(repo: string, home: string, data: Journal, input: Apply) {
   }
 }
 
-function current(input: Evidence) {
-  const age = Date.now() - input.observedAt;
-  return age >= 0 && age <= 300_000;
+/** Observations expire by the clock, or by how long this command has run. A clock set back extends neither. */
+function observed({ observedAt }: Evidence) {
+  const start = performance.now();
+  const taken = Date.now() - observedAt;
+  return () => {
+    const age = Date.now() - observedAt;
+    return Math.min(taken, age) >= 0 && Math.max(age, taken + performance.now() - start) <= 300_000;
+  };
+}
+type Current = ReturnType<typeof observed>;
+
+function fresh(current: Current) {
+  check(current(), "Refresh local, host and process observations.");
 }
 
-function fresh(input: Evidence) {
-  check(current(input), "Refresh local, host and process observations.");
-}
-
-function apply(repo: string, home: string, input: Apply, data: Journal, journal: Store, target: string) {
+function apply(repo: string, home: string, input: Apply, data: Journal, journal: Store, target: string, current: Current) {
   const full = input.action === "apply";
   const { tree } = data;
   const state = registry(repo, home);
@@ -127,7 +133,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     }
     merged(repo, input);
     verifyOwner(journal.common, input);
-    fresh(input);
+    fresh(current);
     if (metadata(path)) check(directory(path, now.scan) === data.checkout, "Checkout identity changed.");
   }
   recheck();
@@ -155,13 +161,13 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
   clean(data, path, registered, empty);
   const pass = empty ? null : inspect(data, path, file, false, retry, receipt);
   try {
-    fresh(input);
+    fresh(current);
     recheck();
     clean(data, path, registered, empty);
     data.location = path;
     data.phase = full ? (empty ? "finishing" : "removing") : (empty ? "empty" : "outputs");
     journal.save(data);
-    pass?.remove(() => { fresh(input); });
+    pass?.remove(() => { fresh(current); });
     recheck();
     clean(data, path, registered, true);
     if (!full) {
@@ -170,7 +176,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
       journal.save(data);
       retire();
     } else {
-      fresh(input);
+      fresh(current);
       if (registered) git(repo, "worktree", "remove", "--", tree);
       else {
         check(directory(path, new Scan(100, 3000)) === data.checkout, "Remnant changed.");
@@ -180,11 +186,10 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     }
     return { phase: data.phase, bytes: pass?.bytes ?? 0, files: pass?.files ?? 0, entries: pass?.entries ?? 0 };
   } catch (error) {
-    if (!pass || current(input)) throw error;
+    if (!pass || current()) throw error;
     // Reading the files can take longer than observations last. Keep that work, never the observations.
-    pass.keep(receipt);
-    const reason = error instanceof Error ? error.message : "Verification failed.";
-    throw new Error(reason + " The file checks are saved. The next call reads only changed files again.", { cause: error });
+    const kept = pass.keep(receipt);
+    throw new Error((error instanceof Error ? error.message : "Verification failed.") + kept, { cause: error });
   } finally {
     pass?.close();
   }
@@ -251,20 +256,21 @@ export function cleanup(root: string, userHome: string, action: string, target: 
   const input = observations.parse(raw);
   const repo = local.parse(root);
   const home = local.parse(userHome);
+  const current = observed(input);
   const { primary, scan } = registry(repo, home);
   check(input.action === action && input.id === candidateId(primary, input.tree) && !same(repo, input.tree), "Wrong candidate or operation.");
-  fresh(input);
+  fresh(current);
   const journal = store(primary, scan, input.action === "begin");
   check(journal, "Missing cleanup journal.");
   const unlock = journal.lock();
   try {
-    fresh(input);
+    fresh(current);
     if (input.action !== "apply" && input.action !== "outputs") return record(repo, home, journal, input);
     check(target, "Expected one candidate.");
     const data = journal.read(input.run);
     try {
       verifyOwner(journal.common, input, data);
-      return apply(repo, home, input, data, journal, target);
+      return apply(repo, home, input, data, journal, target, current);
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Verification failed.";
       throw new Error(reason + " Inspect " + JSON.stringify(remaining(repo, home, data, input)));

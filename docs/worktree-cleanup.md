@@ -145,12 +145,14 @@ get past one.
   size is refused without being read.
 - **"Refresh local, host and process observations."** Observations expire in
   five minutes, also while the command works. It then unlinks nothing more.
-  When the files took longer than that to read, the command says that their
-  checks are saved: observe again, and repeat the same command with a new
+  When the files took longer than that to read, the command says whether their
+  checks are saved. Observe again, and repeat the same command with a new
   `observedAt`. Every check of ownership, Git, merge and path runs again.
-  Only file contents read earlier in this run are skipped, and only while the
-  file's identity, size, modification time and change time are the same. Give
-  a large tree time to finish, because a stopped command saves nothing.
+  Saved checks only let the first pass skip files that look unchanged. Each of
+  those is read again just before its removal, and a changed one stops the
+  command. A large tree can take several calls, and each removes more of it.
+  Let a call finish, because a stopped command saves nothing. One file that
+  takes more than five minutes to read needs manual removal.
 - **"The file system reports no reliable identity."** Recording and removal
   need an inode and a creation time for the checkout, its parent, its Git
   records and every output. Without them a new folder can look like the old
