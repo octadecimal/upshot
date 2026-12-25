@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { countHubPlanSlices } from "../../client/hub/model.ts";
-import { hiddenWords, stillOpenPlans } from "../../client/hub/still-open-model.ts";
+import { hiddenWords, openPlanCount, stillOpenPlans } from "../../client/hub/still-open-model.ts";
 import type { HubPlan } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
 
@@ -54,6 +54,16 @@ test("still open keeps a plan whose slices could not all be read, and a complete
   ];
   const all = [...slices("partly.md", "merged"), ...slices("contradiction.md", "in progress"), ...slices("unknown.md", "proposed")];
   assert.deepEqual(kept(plans, all), ["partly.md", "unread.md", "contradiction.md", "unknown.md"]);
+});
+
+test("the count leaves out a plan that may be done, and then says at least", () => {
+  const plans = [plan("a.md"), plan("b.md", { unreadableSlices: 1 }), plan("c.md", { unreadableSlices: 1 })];
+  const all = [...slices("a.md", "proposed"), ...slices("b.md", "merged"), ...slices("c.md", "proposed")];
+  const counts = new Map(plans.map((one) => [one.name, countHubPlanSlices(one, all)]));
+  assert.deepEqual(openPlanCount(stillOpenPlans(plans, counts), counts), { openCount: 2, atLeast: true });
+  // An unread slice beside an open one leaves nothing in doubt.
+  const sure = plans.filter((one) => one.name !== "b.md");
+  assert.deepEqual(openPlanCount(stillOpenPlans(sure, counts), counts), { openCount: 2, atLeast: false });
 });
 
 test("still open keeps the order it was given", () => {

@@ -83,8 +83,12 @@ test.describe("Hub fixture cases in default combined demo", () => {
     // Dependency reach details show direct cross-plan counts, links, and coverage/plain-text exclusions.
     await page.goto(`/hub?project=${harbor}`);
     const initialRow = page.locator("[data-plan='initial-release.md']");
-    await expect(initialRow).toContainText("Relied on by at least 2 slices in at least 2 plans, at least 2 still open");
+    await expect(initialRow).toContainText("Relied on by at least 3 slices in at least 3 plans, at least 2 still open");
     await initialRow.locator("summary").click();
+    // A slice of a replaced plan is listed and not counted as open, so its plan is marked.
+    const groups = initialRow.locator("details li");
+    await expect(groups.filter({ hasText: "Legacy polling sync" })).toContainText("Replaced");
+    await expect(groups.filter({ hasText: "Telemetry export pipeline" })).not.toContainText("Replaced");
     await expect(initialRow).toContainText("Only resolved links to a slice are counted; dependencies in plain text or missing targets are not counted.");
     await initialRow.getByRole("link", { name: "Telemetry export pipeline" }).click();
     await expect(page).toHaveURL(`/plan?project=${harbor}&plan=contradiction.md`);

@@ -562,14 +562,16 @@ export function planReplacements(plans: readonly PlanInfo[]) {
   const movedOn = new Set(plans.filter(hasMovedOn).map((plan) => plan.name));
   for (const { slice, plan, targets } of slices) {
     for (const target of targets) {
-      const node = target.slice ?? target.plan;
+      // A slice that names its own plan loops. While that plan has not moved on, it still stands, so the loop stops at the slice.
+      const namesOwn = target.slice === null && target.plan === plan;
+      const node = namesOwn && !movedOn.has(plan) ? slice : target.slice ?? target.plan;
       lead(slice, node);
       if (target.slice !== null && target.plan !== plan) lead(slice, target.plan);
       if (movedOn.has(plan)) {
         lead(plan, node);
         if (target.slice !== null && target.plan !== plan) lead(plan, target.plan);
+        if (namesOwn) lead(plan, slice);
       }
-      if (target.slice === null && target.plan === plan) lead(plan, slice);
     }
   }
   const nodesOf = (targets: readonly Successor[]) => targets.flatMap((target) => target.slice === null ? [target.plan] : [target.slice, target.plan]);
@@ -596,7 +598,7 @@ export function planReplacements(plans: readonly PlanInfo[]) {
     slices: slices.map(({ slice, plan, text, targets }) => ({
       slice,
       text,
-      targets: targets.some((target) => looping.has(target.slice ?? target.plan) || (target.plan !== plan && looping.has(target.plan))) ? [] : targets,
+      targets: looping.has(slice) || targets.some((target) => looping.has(target.slice ?? target.plan) || (target.plan !== plan && looping.has(target.plan))) ? [] : targets,
     })),
   };
 }

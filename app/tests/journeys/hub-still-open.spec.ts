@@ -72,6 +72,14 @@ test("Still open narrows the Hub to plans with work left, held in the address @s
   await expect(page.getByRole("heading", { name: "Nothing still open" })).toBeVisible();
   await expect(page.getByText("7 plans are hidden: they have nothing still open, or were replaced.")).toBeVisible();
   await expect(rows).toHaveCount(0);
+
+  // A plan whose readable slices are all done, with one that could not be read, stays but is not counted as certain.
+  demo.data.sections.set({
+    name: `hub:${harbor}`,
+    data: { ...hub, slices: hub.slices.map((slice) => ({ ...slice, state: "merged" })), plans: hub.plans.map((plan) => ({ ...plan, unreadableSlices: plan.name === "broken-slice.md" ? 1 : 0 })) },
+  });
+  await expect(choice).toHaveText("at least 0 plans still open");
+  await expect(rows).toHaveCount(1);
 });
 
 test("Still open hides recent activity, keeps the type filter for later, and keeps waves and reach", async ({ page }, testInfo) => {

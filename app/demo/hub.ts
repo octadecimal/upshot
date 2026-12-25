@@ -213,7 +213,8 @@ export function harborDemo(reader: DemoReader, now = HUB_NOW): {
           dependsOn: [...slice.dependsOn, { text: "initial-release/4", resolved: true, target: "initial-release/4" }],
         };
       }
-      if (slice.ref === "contradiction/2") {
+      // A slice of the replaced plan, so that "Relied on by" has one that its open count leaves out.
+      if (slice.ref === "legacy-sync/2" || slice.ref === "contradiction/2") {
         return {
           ...slice,
           dependsOn: [...slice.dependsOn, { text: "initial-release/4", resolved: true, target: "initial-release/4" }],

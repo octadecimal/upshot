@@ -21,7 +21,7 @@ import { ReplacementMarks } from "./replacement.tsx";
 import { StartField, StartRow } from "./start.tsx";
 import { ownStarts } from "./start-words.ts";
 import { type StartsHandle, useHubStarts } from "./starts-model.ts";
-import { stillOpenPlans } from "./still-open-model.ts";
+import { openPlanCount, stillOpenPlans } from "./still-open-model.ts";
 import { StillOpenChoice } from "./still-open.tsx";
 import { type ThreadsHandle, useHubThreads } from "./threads-model.ts";
 import { ThreadRow, ThreadsSwitch } from "./threads.tsx";
@@ -313,7 +313,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
           hiddenThreads={threadCount - openStarts.length}
           hiddenPlans={planCount - openPlans.length}
           isOn={narrowed}
-          openCount={openPlans.length}
+          {...openPlanCount(openPlans, countsByPlan)}
           projectId={hub.id}
           selectedPlan={selectedPlan}
           type={type}
