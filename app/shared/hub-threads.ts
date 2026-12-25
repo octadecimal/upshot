@@ -25,6 +25,8 @@ export const hubThreadSchema = z.object({
   startedAt: timeSchema,
   changedAt: timeSchema,
   link: z.string().startsWith(T3_APP).nullable(),
+  /** Set when the Hub started this thread: the press and its kind. */
+  start: z.object({ press: z.uuid(), kind: z.string() }).optional(),
 });
 export type HubThread = z.infer<typeof hubThreadSchema>;
 
@@ -35,7 +37,8 @@ export type HubThread = z.infer<typeof hubThreadSchema>;
 const UNREAD = ["off", "closed", "unsupported", "unreadable"] as const;
 
 export const hubThreadsSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("read"), threads: z.array(hubThreadSchema), /** Threads that are not in `threads`. */ more: countSchema }),
+  z.object({ state: z.literal("read"), threads: z.array(hubThreadSchema), /** Threads that are not in `threads`. */ more: countSchema,
+    /** The presses whose threads are among those. */ moreStarts: z.array(z.uuid()).optional() }),
   z.object({ state: z.enum(UNREAD) }),
 ]);
 export type HubThreads = z.infer<typeof hubThreadsSchema>;
@@ -60,6 +63,76 @@ export type ThreadMessages = z.infer<typeof threadMessagesSchema>;
 export const threadsQuerySchema = z.strictObject({ project: hashSchema });
 export const messagesQuerySchema = z.strictObject({ project: hashSchema, thread: hashSchema });
 
-/** How the demo's invented T3 behaves. */
-export const demoT3Schema = z.strictObject({ t3: z.enum(["answers", "closed", "quiet"]) });
+/** How the demo's invented T3 behaves. `unsure` lists its threads, and never confirms a start. */
+export const demoT3Schema = z.strictObject({ t3: z.enum(["answers", "closed", "quiet", "unsure"]) });
 export type DemoT3 = z.infer<typeof demoT3Schema>["t3"];
+
+/** The longest message that starts a thread. It fits a request, whatever its characters. */
+export const LONGEST_TEXT = 8000;
+const LONGEST_TITLE = 80;
+/** How many starts the server remembers for a project. */
+export const MOST_STARTS = 500;
+
+/** A fix runs in a new worktree of its own. The others run in the project folder. */
+export const startKindSchema = z.enum(["idea", "fix", "question"]);
+export type StartKind = z.infer<typeof startKindSchema>;
+
+/** The title of a thread: the first line of its message that says something, up to 80 characters. Empty when none does. */
+export function titleOf(text: string): string {
+  const lines = text.toWellFormed().split(/[\r\n\u2028\u2029]/).map((line) => line.replace(/\p{Cc}/gu, " ").trim());
+  return Array.from(lines.find((line) => line !== "") ?? "").slice(0, LONGEST_TITLE).join("").trimEnd();
+}
+
+/** The ID of one press. It never starts more than one thread, however often it arrives. */
+const pressSchema = z.uuid();
+
+/** Starts a thread. The page sends no folder, branch or ID of T3. `replaces` is a start that failed, whose row this one takes. */
+export const startRequestSchema = z.strictObject({
+  project: hashSchema, press: pressSchema, kind: startKindSchema,
+  text: z.string().max(LONGEST_TEXT).refine((text) => titleOf(text) !== ""),
+  replaces: pressSchema.optional(),
+});
+export type StartRequest = z.infer<typeof startRequestSchema>;
+
+/**
+ * What became of a start. `not-started` is certain, because T3's program was not run. After that only T3's answer with a thread
+ * makes it `started`, and anything else is `unclear`.
+ */
+export const startStateSchema = z.enum(["starting", "not-started", "started", "unclear"]);
+/** Why nothing started: T3 gave no list just before, the switch was `off` by then, or the program could not be run (`failed`). */
+export const startReasonSchema = z.enum(["closed", "unsupported", "unreadable", "off", "failed"]);
+
+/** One start that the Hub remembers. `kind` can be one that this version does not know. */
+export const hubStartSchema = z.object({
+  press: pressSchema, title: z.string(), kind: z.string(), pressedAt: timeSchema,
+  state: startStateSchema, reason: startReasonSchema.nullable(),
+  /** The started thread, by the same hash as in the list. */
+  thread: hashSchema.nullable(),
+});
+export type HubStart = z.infer<typeof hubStartSchema>;
+
+export const hubStartsSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("read"), starts: z.array(hubStartSchema) }),
+  z.object({ state: z.literal("off") }),
+]);
+export type HubStarts = z.infer<typeof hubStartsSchema>;
+
+/** `isNew` is false when the press had arrived before. Its start is then the earlier one, whatever this request says. */
+export const startAnswerSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("accepted"), isNew: z.boolean(), start: hubStartSchema }),
+  z.object({ state: z.literal("off") }),
+]);
+
+/** `run` is the run of the server that the page knew at the press. */
+export const pressQuerySchema = z.strictObject({ project: hashSchema, press: pressSchema, run: z.string().max(100) });
+/**
+ * What the server knows of a press. `never` means that it did not arrive, so its ID can be used again. `forgotten` means that it
+ * may have started a thread: its record was removed, or another run of the server has none.
+ */
+export const pressAnswerSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("known"), start: hubStartSchema }),
+  z.object({ state: z.enum(["never", "forgotten", "off"]) }),
+]);
+
+/** Removes the record of a start. The thread stays in T3. */
+export const startRemovalSchema = z.strictObject({ project: hashSchema, press: pressSchema });

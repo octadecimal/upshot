@@ -2,7 +2,7 @@
 
 Last changed: December 25, 2026 (UTC). Local T3 waits on workers now count as
 incomplete coverage. The Hub's T3 actions can read a project's T3 threads and
-their last messages. The December 24 update added slice states
+their last messages, and start a thread from what you type. The December 24 update added slice states
 read from Git history and pushed branches, the build planning and prompt commands
 and the local record files they read, remembered review answers, the `route`
 command and stored routing rules, `hub status`, and the path check that reads
@@ -284,21 +284,40 @@ selected provider. See
   T3 files as the sync and asks the installed desktop CLI for the thread list of
   that project's folder. If the folder only lies inside another T3 project, T3
   gives that project's threads. When you open a thread, the server asks for the
-  list again and for that thread's last six messages. It starts, messages and
-  changes no thread.
+  list again and for that thread's last six messages. It sends nothing to a
+  thread that exists, and changes none.
   The page gets each thread's title, state, start and last change, a hash in
   place of its identifier, and its link on `https://app.t3.codes/`, which holds
   T3's own identifiers. It gets the text of the messages and whether the agent,
   T3 or someone else wrote each, with the number of questions and permission
   requests that wait on you. Messages can hold anything that you or an agent
   wrote, including paths and secrets, and they are shown as they are.
-  Titles and messages stay in memory. Upshot writes them to no file, database,
-  log or browser storage. The page drops the messages when you close the thread.
-  Only this PC's own page can use the switch, the list and the messages. Paired
+  Those titles and messages stay in memory. Upshot writes them to no file,
+  database, log or browser storage. The page drops the messages when you close
+  the thread.
+  When you type in the Hub's box and press Enter, or press **Try again**, the
+  server asks for the list once more and then runs the desktop CLI's
+  `thread start` for the folder that you registered. The thread runs with full
+  access and the project's default model, which sends your text to that model's
+  provider as T3 Code does. The text goes to the CLI as its input. Its first
+  line, up to 80 characters, is the thread's title and one of the CLI's
+  arguments, so other programs of your user can see it there while the CLI runs.
+  A fix also names the default branch that the Hub verified, and T3 Code makes a
+  worktree from it. Nothing starts without such a press.
+  For each start, `~/.upshot-dashboard/app/dashboard.sqlite` keeps that title,
+  the kind, the project, the time, the result, the press's random ID, the branch,
+  and T3's thread and environment identifiers. It keeps no other text. The open
+  page holds your whole text in memory until the thread has started, you remove
+  the row, sign out or reload. **Remove** deletes the record and leaves the thread
+  alone. Upshot keeps up to 500 records for a project and deletes the oldest
+  beyond that, and all of them once the project is removed from Upshot. The log
+  says only that a start ended and how.
+  Only this PC's own page can use the switch, the list, the messages and the box. Paired
   devices, private receivers and the activity feeds never get them.
   Opening the link sends your browser to T3's site. Upshot sends nothing there.
-  Turning the switch off ends the reads. The demo has invented threads and runs
-  no T3 command.
+  Turning the switch off ends the reads and starts nothing more. A start that T3
+  Code already has goes on, and so do the threads. The demo has invented threads
+  and runs no T3 command.
 - **Cross-machine activity report.** A coordinator can record the verified
   execution environment ID and exact T3 thread/run digest in its private
   assignment observations. Verified child execution can also carry an opaque

@@ -1,24 +1,29 @@
+import { useRef } from "react";
+
 import { type DemoT3, type HubThread, type ThreadMessage } from "../../shared/hub-threads.ts";
 import { useIsDemo } from "../data/index.ts";
 import { Button, Loading } from "../ui/index.ts";
-import { THREAD_SHAPE } from "./activity.tsx";
+import { KindWord, QUIET_LINK, RAIL_PLUS, RemoveStart, ThreadMark } from "./start-parts.tsx";
+import { kindOf } from "./start-words.ts";
+import type { StartsHandle } from "./starts-model.ts";
 import { type ThreadsHandle, useDemoT3, useThreadMessages } from "./threads-model.ts";
 import { AUTHORS, moreWords, STATE_WORDS, UNREAD_WORDS, unreadMessagesWords, waitingWords } from "./threads-words.ts";
 
-const quietLink = "underline decoration-edge-strong underline-offset-4 hover:text-ink";
+
 
 /**
  * The switch for T3 actions, at the top of the timeline, and what it says about T3 while it is on. `showsThreads` is false
- * while a filter hides every thread, when words about the rows would describe nothing.
+ * while a filter hides every thread, when words about the rows would describe nothing. `isBelowBox` is set while the box has the
+ * place at the very top.
  */
-export function ThreadsSwitch({ handle, showsThreads }: { handle: ThreadsHandle; showsThreads: boolean }) {
+export function ThreadsSwitch({ handle, showsThreads, isBelowBox }: { handle: ThreadsHandle; showsThreads: boolean; isBelowBox: boolean }) {
   const { list, isStale, isSwitching, switchProblem, turn, reload } = handle;
   const isDemo = useIsDemo();
   return (
     <section aria-label="T3 actions" className="relative mb-6 px-2.5 text-compact text-sub">
-      <span aria-hidden="true" className="absolute top-0.5 -left-[2.03125rem] grid size-4.25 place-items-center rounded-full border border-dim bg-bg text-xs leading-none">+</span>
+      {isBelowBox ? null : <span aria-hidden="true" className={`top-0.5 ${RAIL_PLUS}`}>+</span>}
       {list === null ? (
-        <p className="min-h-5">{isStale ? <>Your PC did not say whether T3 actions are on. <button className={`cursor-pointer ${quietLink}`} type="button" onClick={reload}>Try again</button></> : null}</p>
+        <p className="min-h-5">{isStale ? <>Your PC did not say whether T3 actions are on. <button className={QUIET_LINK} type="button" onClick={reload}>Try again</button></> : null}</p>
       ) : list.state === "off" ? (
         <div className="flex flex-col items-start gap-2.5">
           <h3 className="text-sm font-semibold text-ink">T3 actions are off</h3>
@@ -26,14 +31,14 @@ export function ThreadsSwitch({ handle, showsThreads }: { handle: ThreadsHandle;
             With them on, the Hub can show this PC&apos;s T3 Code threads and their messages, start threads with <b className="font-medium text-ink">full access</b>, and
             send replies and approvals to them. That is for every project here, and only on this PC&apos;s own page. It is separate from local T3 sync.
           </p>
-          <p className="max-w-[64ch]"><b className="font-medium text-ink">Not built yet:</b> starting threads, and sending replies and approvals. This version only reads.</p>
+          <p className="max-w-[64ch]"><b className="font-medium text-ink">Not built yet:</b> sending replies and approvals.</p>
           <Button pending={isSwitching} onClick={() => { turn(true); }}>Turn on T3 actions</Button>
         </div>
       ) : (
         <div className="flex flex-col gap-1.5">
           <p className="flex flex-wrap gap-x-3 gap-y-1">
-            <span>T3 actions are on. This version only reads threads.</span>
-            <button aria-disabled={isSwitching} className={`cursor-pointer ${quietLink}`} type="button" onClick={() => { turn(false); }}>Turn off</button>
+            <span>T3 actions are on. This version reads and starts threads, and sends no replies yet.</span>
+            <button aria-disabled={isSwitching} className={QUIET_LINK} type="button" onClick={() => { turn(false); }}>Turn off</button>
           </p>
           {list.state === "read" ? null : <p className="max-w-[64ch] text-amber" role="status">{UNREAD_WORDS[list.state]}</p>}
           {showsThreads && list.state === "read" && moreWords(list.more) !== null ? <p className="max-w-[64ch]">{moreWords(list.more)}</p> : null}
@@ -46,7 +51,7 @@ export function ThreadsSwitch({ handle, showsThreads }: { handle: ThreadsHandle;
   );
 }
 
-const BEHAVIORS: readonly (readonly [DemoT3, string])[] = [["answers", "answers"], ["closed", "is closed"], ["quiet", "goes quiet"]];
+const BEHAVIORS: readonly (readonly [DemoT3, string])[] = [["answers", "answers"], ["closed", "is closed"], ["quiet", "goes quiet"], ["unsure", "confirms no start"]];
 
 /** Only the demo has this. Its T3 is invented, so it can be closed without closing anything. */
 function DemoBehavior({ changed }: { changed: () => void }) {
@@ -77,17 +82,21 @@ interface ThreadRowProps {
   isOpen: boolean;
   onToggle: () => void;
   byArea: boolean;
+  starts: StartsHandle;
 }
 
 /** One T3 thread. Opening it asks for its last messages. */
-export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea }: ThreadRowProps) {
+export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts }: ThreadRowProps) {
+  const toggle = useRef<HTMLButtonElement>(null);
+  const kind = thread.start === undefined ? null : kindOf(thread.start.kind);
   return (
     <li className={`relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`} data-thread={thread.key}>
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
-        <i className={`${THREAD_SHAPE} ring-[3px] ring-bg ${byArea ? "bg-sub" : "bg-violet"}`} />
+        <ThreadMark byArea={byArea} kind={kind} />
       </span>
-      <button aria-expanded={isOpen} className="flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2 text-left" type="button" onClick={onToggle}>
+      <button ref={toggle} aria-expanded={isOpen} className="flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2 text-left" type="button" onClick={onToggle}>
         <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`}>Thread</span>
+        {kind === null ? null : <KindWord kind={kind} />}
         <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{thread.title === "" ? "Untitled thread" : thread.title}</bdi>
         <span className={`ml-auto inline-flex items-baseline gap-1.5 text-xs ${thread.state === "waiting" ? "text-amber" : "text-sub"}`}>
           {thread.state === "working" ? <i aria-hidden="true" className="block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live" /> : null}
@@ -95,6 +104,11 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea }: Threa
         </span>
       </button>
       {isOpen ? <OpenedThread projectId={projectId} thread={thread} /> : null}
+      {isOpen && thread.start !== undefined ? (
+        <RemoveStart focusNext={() => { toggle.current?.focus(); }} press={thread.start.press} starts={starts}>
+          The Hub started this thread and remembers that. Removing the record leaves the thread alone.
+        </RemoveStart>
+      ) : null}
     </li>
   );
 }
@@ -110,11 +124,11 @@ function OpenedThread({ projectId, thread }: Pick<ThreadRowProps, "projectId" | 
       {problem === null ? null : (
         <p className="text-amber" role="status">
           Your PC did not answer{data === null ? "" : ", so these are from an earlier read"}.{" "}
-          <button className={`cursor-pointer ${quietLink}`} type="button" onClick={() => { void reload(); }}>Try again</button>
+          <button className={QUIET_LINK} type="button" onClick={() => { void reload(); }}>Try again</button>
         </p>
       )}
       {thread.link === null ? <p className="text-compact text-sub">T3 Code gave no link for this thread that can be used here.</p> : (
-        <a className={`inline-flex items-center gap-1.5 self-start text-compact text-sub ${quietLink}`} href={thread.link} rel="noreferrer" target="_blank">
+        <a className={`inline-flex items-center gap-1.5 self-start text-compact text-sub ${QUIET_LINK}`} href={thread.link} rel="noreferrer" target="_blank">
           {thread.state === "working" ? "Open in T3 Code, also to stop it" : "Open in T3 Code"} <span aria-hidden="true">↗</span>
         </a>
       )}

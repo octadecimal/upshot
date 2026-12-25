@@ -67,8 +67,16 @@ const MANY: readonly InventedThread[] = Array.from({ length: 58 }, (_none, index
   messages: [["user", `Earlier question ${String(58 - index)}`], ["assistant", "Answered."]],
 }));
 
+/** A thread that somebody started in this demo. It stays in memory, and works for as long as the demo runs. */
+export interface StartedInDemo { id: string; project: string; title: string; text: string }
+
 /** What T3 would print for a command, or null when it would fail. Each project has threads of its own. */
-export function inventedThreads(command: Command, now: number): unknown {
+export function inventedThreads(command: Command, now: number, started: readonly StartedInDemo[] = []): unknown {
+  const threadsOf = (project: string): InventedThread[] => [
+    ...started.filter((one) => one.project === project).map(({ id, title, text }): InventedThread => (
+      { id, title, status: "running", hoursAgo: 0, messages: [["user", text], ["assistant", "On it. (Invented reply.)"]] })),
+    ...project === idOf(0xa2) ? [...THREADS, ...MANY] : THREADS,
+  ];
   if ("list" in command) return threadsOf(command.list).map((thread) => rowOf(thread, command.list, now));
   const [id = "", project = ""] = command.show.split(":");
   const thread = threadsOf(project).find((one) => one.id === id);
@@ -80,10 +88,6 @@ export function inventedThreads(command: Command, now: number): unknown {
     },
     messages: (command.messages === undefined ? [] : thread.messages.slice(-command.messages)).map(([role, text]) => ({ role, text })),
   };
-}
-
-function threadsOf(project: string): readonly InventedThread[] {
-  return project === idOf(0xa2) ? [...THREADS, ...MANY] : THREADS;
 }
 
 function rowOf({ id, title, status, waits, hoursAgo }: InventedThread, project: string, now: number) {

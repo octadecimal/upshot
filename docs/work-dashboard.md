@@ -624,13 +624,49 @@ is visible.
 Open a thread to read its last messages as plain text. For one that waits on you,
 it also says whether T3 has a question for you, a permission request, or both. The
 row can't tell them apart, because T3's list doesn't. **Open in T3 Code** leads to
-the thread itself, where you answer it or stop it. This version starts no
-thread and sends nothing to one. T3 gives the same record for a message from you
+the thread itself, where you answer it or stop it. This version sends
+nothing to a thread that exists. T3 gives the same record for a message from you
 and one from another thread, so both say "Sent to the thread".
 
 Threads need the T3 Code desktop app, installed as described above and running.
 If its messages say "not readable here", they are too long or T3 took too long.
 Read them in T3 Code. Paired devices never get the switch, the list or a message.
+
+### Start a thread from the Hub
+
+With T3 actions on, a box stands at the top of the timeline. Type an idea, a fix or
+a question and press Enter. A thread starts at once, with the text exactly as you
+typed it. Shift with Enter adds a line. The first line, up to 80 characters, becomes
+the thread's title.
+
+The line under the box says what Enter will do. The Hub guesses the kind from your
+words, and you can choose another:
+
+| Kind | Where the thread runs |
+| --- | --- |
+| Idea or question | In the project folder |
+| Fix | In a new worktree of its own, from the project's default branch as last fetched |
+
+Every thread runs with the project's default model in T3 Code and **full access**, so
+it may change anything on this PC. The kind is not part of the message, and none of
+them means "read only". Without a verified default branch a fix cannot start. The box
+then says why, and never uses the project folder instead.
+
+A project starts one thread at a time. A row shows how it went:
+
+- **Starting.** You can leave the page or reload it. The server carries on.
+- **Started.** The thread has its usual row, with its kind.
+- **Not started.** Nothing runs, and the row says why. **Try again** is there while
+  the page still has your text. After a reload only the title is left.
+- **May have started.** T3 Code did not confirm the start, or the server stopped
+  meanwhile. Look in T3 Code first, because the Hub never starts it again by itself.
+
+**Remove** deletes the Hub's record and leaves the thread alone. For a started thread
+it is at the end of the opened row. The Hub remembers up to 500 starts for a project.
+
+A thread starts in the T3 project that holds the folder you registered. If that is
+another project around it, the thread runs there, so add the repository itself to T3
+Code first.
 
 ## Pair machines and approve projects
 

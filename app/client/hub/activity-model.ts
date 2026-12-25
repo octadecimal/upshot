@@ -1,5 +1,5 @@
 import type { HubActivityItem, HubPlan } from "../../shared/hub.ts";
-import type { HubThread, HubThreads } from "../../shared/hub-threads.ts";
+import type { HubStart, HubThread, HubThreads } from "../../shared/hub-threads.ts";
 import { groupByDay, type HubDay, orderHubPlans } from "./model.ts";
 
 export type HubType = "plan" | "activity" | "thread";
@@ -7,7 +7,9 @@ export type HubType = "plan" | "activity" | "thread";
 export type HubEntry =
   | { kind: "plan"; key: string; time: string | null; name: string; plan: HubPlan }
   | { kind: "activity"; key: string; time: string | null; name: string; item: HubActivityItem }
-  | { kind: "thread"; key: string; time: string; name: string; thread: HubThread };
+  | { kind: "thread"; key: string; time: string; name: string; thread: HubThread }
+  /** A start of the Hub that is no thread in T3's list. It counts as one here. */
+  | { kind: "start"; key: string; time: string; name: string; start: HubStart };
 
 /**
  * Plans, recent activity and T3 threads in one timeline, newest start first and then by name, with the items that have
@@ -15,7 +17,7 @@ export type HubEntry =
  */
 export function hubTimeline(
   plans: readonly HubPlan[], activity: readonly HubActivityItem[], type: HubType | null, timeZone: string | undefined, now: number,
-  threads: readonly HubThread[] = [],
+  threads: readonly HubThread[] = [], starts: readonly HubStart[] = [],
 ): { days: HubDay<HubEntry>[]; undated: HubEntry[] } {
   const { dated, undated } = orderHubPlans(plans);
   const entries: HubEntry[] = [
@@ -25,6 +27,8 @@ export function hubTimeline(
       { kind: "activity", key: `activity:${item.id}`, time: item.startedAt, name: item.title, item })),
     ...type !== null && type !== "thread" ? [] : threads.map((thread): HubEntry => (
       { kind: "thread", key: `thread:${thread.key}`, time: thread.startedAt, name: thread.title, thread })),
+    ...type !== null && type !== "thread" ? [] : starts.map((start): HubEntry => (
+      { kind: "start", key: `start:${start.press}`, time: start.pressedAt, name: start.title, start })),
   ];
   const byName = (a: HubEntry, b: HubEntry) => a.name < b.name ? -1 : a.name > b.name ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
   const timed = entries.filter((entry) => entry.time !== null)
@@ -38,7 +42,7 @@ export function hubTimeline(
 /** How many plans and threads and how much activity a day holds. */
 export function hubEntryWords(entries: readonly HubEntry[]): string {
   const plans = entries.filter((entry) => entry.kind === "plan").length;
-  const threads = entries.filter((entry) => entry.kind === "thread").length;
+  const threads = entries.filter((entry) => entry.kind === "thread" || entry.kind === "start").length;
   const activity = entries.length - plans - threads;
   return [
     ...plans === 0 ? [] : [`${String(plans)} ${plans === 1 ? "plan" : "plans"}`],

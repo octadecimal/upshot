@@ -7,6 +7,21 @@ import { contradicts } from "./threads-words.ts";
 
 const PERIOD = 30_000;
 
+/** Asks again whenever the window comes to the front, and while it is visible. */
+export function useLook(reload: () => Promise<unknown>): void {
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === "visible") void reload(); };
+    const timer = setInterval(look, PERIOD);
+    addEventListener("focus", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      removeEventListener("focus", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [reload]);
+}
+
 export interface ThreadsHandle {
   /** What T3 last gave, or null before the first answer. */
   list: HubThreads | null;
@@ -24,17 +39,7 @@ export function useHubThreads(project: string): ThreadsHandle {
   const { data, problem, reload, accept } = useAnswer(`${THREADS_PATH}?project=${project}`, hubThreadsSchema, 0);
   const [isSwitching, setSwitching] = useState(false);
   const [switchProblem, setSwitchProblem] = useState<string | null>(null);
-  useEffect(() => {
-    const look = () => { if (document.visibilityState === "visible") void reload(); };
-    const timer = setInterval(look, PERIOD);
-    addEventListener("focus", look);
-    document.addEventListener("visibilitychange", look);
-    return () => {
-      clearInterval(timer);
-      removeEventListener("focus", look);
-      document.removeEventListener("visibilitychange", look);
-    };
-  }, [reload]);
+  useLook(reload);
   const turn = async (isOn: boolean) => {
     setSwitching(true);
     setSwitchProblem(null);

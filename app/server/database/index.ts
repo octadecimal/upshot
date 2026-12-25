@@ -7,6 +7,7 @@ import { z } from "zod";
 import { activity } from "./migrations/activity.ts";
 import { alerts } from "./migrations/alerts.ts";
 import { devices } from "./migrations/devices.ts";
+import { hubStarts } from "./migrations/hub-starts.ts";
 import { inbox } from "./migrations/inbox.ts";
 import { quota } from "./migrations/quota.ts";
 import { settings } from "./migrations/settings.ts";
@@ -20,7 +21,7 @@ export interface AreaMigrations {
   steps: readonly string[];
 }
 
-export const AREAS = [activity, devices, alerts, inbox, quota, settings] as const;
+export const AREAS = [activity, devices, alerts, inbox, quota, settings, hubStarts] as const;
 const FILE = "dashboard.sqlite";
 const LOCK_WAIT_MS = 5_000;
 const CHECK_MS = 500;

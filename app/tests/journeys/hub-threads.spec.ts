@@ -23,7 +23,7 @@ const rowOf = (page: Page, title: string) => page.locator("[data-thread]").filte
 async function turnOn(page: Page, project: string): Promise<void> {
   await page.goto(`/hub?project=${project}`);
   await actionsOf(page).getByRole("button", { name: "Turn on T3 actions" }).click();
-  await expect(actionsOf(page)).toContainText("T3 actions are on. This version only reads threads.");
+  await expect(actionsOf(page)).toContainText("T3 actions are on. This version reads and starts threads, and sends no replies yet.");
 }
 
 test.beforeEach(({}, { project }) => { test.skip(project.name !== "desktop", "The Hub opens on desktop widths."); });
@@ -35,7 +35,7 @@ test.describe("in the combined demo", () => {
     await page.goto(`/hub?project=${harbor}`);
     const actions = actionsOf(page);
     await expect(actions.getByRole("heading", { name: "T3 actions are off" })).toBeVisible();
-    await expect(actions).toContainText("Not built yet: starting threads, and sending replies and approvals.");
+    await expect(actions).toContainText("Not built yet: sending replies and approvals.");
     await expect(page.locator("[data-thread]")).toHaveCount(0);
     const types = page.getByRole("navigation", { name: "Filter by type" });
     await expect(types.getByRole("link", { name: /Threads/ })).toHaveCount(0);

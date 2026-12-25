@@ -2,7 +2,7 @@
 export { type Answer, useAnswer } from "./answer.ts";
 export { endData, forgetData, setHistoryProject, startLive, tryAgain } from "./start.ts";
 export {
-  type Connection, type Progress, useActivityNow, useConnection, useDataTime, useDevices, useGeneral, useHasData, useInbox, useIsConnected, useIsDemo, useLastContact, useNow, useOldProjects,
+  type Connection, onForget, type Progress, useActivityNow, useConnection, useDataTime, useDevices, useGeneral, useHasData, useInbox, useIsConnected, useIsDemo, useLastContact, useNow, useOldProjects,
   useHistorySources, useHub, useOverview, useProgress, useProject, useProjects, useQuota, useReceiverWorkspace, useRefusal, useServer, useSettingsVersion, useTimelineHistory,
 } from "./store.ts";
 export { questionCountLabel, receiverQuestions, useReceiverQuestions, useReceiverSummaries } from "./receiver.ts";

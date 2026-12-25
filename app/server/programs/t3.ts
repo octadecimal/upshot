@@ -6,8 +6,21 @@ import type { ProgramRun } from "./index.ts";
 /** A thread comes without its messages, or with its last six. */
 export type ThreadCommand = { list: string } | { show: string; messages?: 6 };
 
+/** Starts a thread in a project's folder, or in a new worktree from `worktree`. T3 takes no request ID, so it is never repeated. */
+export interface StartCommand {
+  start: string;
+  title: string;
+  /** The first message, which T3 reads from its input. */
+  text: string;
+  worktree?: string | undefined;
+}
+export type T3Command = ThreadCommand | StartCommand;
+
+/** T3's program was certainly not run. Any other failure of a command says nothing about what it did. */
+export class NotLaunched extends Error {}
+
 /** T3 Code cannot be asked at all: this PC has no supported installation of it, or it does not run. */
-export class T3Unavailable extends Error {
+export class T3Unavailable extends NotLaunched {
   readonly reason: "unsupported" | "closed";
 
   constructor(reason: T3Unavailable["reason"]) {
@@ -57,13 +70,20 @@ export function t3Installation(env: NodeJS.ProcessEnv): T3Installation {
   }
 }
 
-export function t3Launch({ executable, entry }: T3Installation, home: string, query: ThreadCommand, signal: AbortSignal, env = process.env): ProgramRun {
+export function t3Launch({ executable, entry }: T3Installation, home: string, query: T3Command, signal: AbortSignal, env = process.env): ProgramRun {
   const system = localWindowsPath(env["SystemRoot"] ?? "C:\\Windows");
   if ("show" in query && !isT3Id(query.show)) throw new Error("Invalid thread.");
-  const args = "list" in query ? ["list", "--project", localWindowsPath(query.list), "--json"]
+  const args = "start" in query ? startArguments(query)
+    : "list" in query ? ["list", "--project", localWindowsPath(query.list), "--json"]
     : ["show", "--messages", query.messages === 6 ? "6" : "0", "--json", query.show];
   return {
     command: [executable, entry, "thread", ...args], folder: dirname(executable), signal,
     env: { SystemRoot: system, ELECTRON_RUN_AS_NODE: "1", T3CODE_DESKTOP_CLI_LAUNCHER: "1", T3CODE_HOME: localWindowsPath(home) },
+    ...("start" in query ? { input: query.text } : {}),
   };
+}
+
+/** The equals signs keep a title or a branch that starts with a dash from reading as an option. */
+function startArguments({ start, title, worktree }: StartCommand): string[] {
+  return ["start", localWindowsPath(start), "-", "--json", `--title=${title}`, ...(worktree === undefined ? [] : [`--worktree=${worktree}`])];
 }
