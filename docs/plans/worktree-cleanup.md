@@ -229,7 +229,10 @@ Rules:
 
 ### Slice 9: Check file identity when opening output files
 
-- **Status:** proposed
+- **Status:** authorized on Dec 25, 2026
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 25, 2026.
 
 [PR #283](https://github.com/octadecimal/upshot/pull/283) inspects a path
 before opening it. A substituted link could redirect the read and a pipe

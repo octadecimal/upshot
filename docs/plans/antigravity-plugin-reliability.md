@@ -60,8 +60,11 @@ The slice covers:
 
 ### Slice 2: Verified Antigravity plugin refresh across `upshot-update`, `guidance-preflight`, and `upshot-release`
 
-- **Status:** proposed
+- **Status:** authorized on Dec 25, 2026
 - **Depends on:** Slice 3
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 25, 2026.
 
 **Outcome** `upshot-update`, `guidance-preflight`, and post-release `upshot-release` can discover, safely refresh, and artifact-verify an existing Antigravity Upshot installation when `agy` and an independently verified local source are available, skip absent Antigravity installations cleanly, and report explicit `blocked`/`unavailable` or `unknown` outcomes without mutating anything when an existing installation cannot be safely refreshed.
 
@@ -91,7 +94,10 @@ The slice covers:
 
 ### Slice 3: T3 Code Antigravity ACP isolation, active-root corroboration, and install guidance
 
-- **Status:** proposed
+- **Status:** authorized on Dec 25, 2026
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 25, 2026.
 
 **Outcome** Antigravity active-root resolution and local install documentation accurately handle T3 Code Antigravity ACP's isolated `--gemini-dir`, missing `agy` on `PATH`, manual `config/plugins.json` bridging vs direct-checkout entries, and the linked-worktree `.git` pointer hazard inside staged plugin copies.
 
