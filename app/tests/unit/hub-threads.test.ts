@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 
 import { hubEntryWords, hubTimeline } from "../../client/hub/activity-model.ts";
 import { hiddenWords } from "../../client/hub/still-open-model.ts";
-import { moreWords, unreadMessagesWords } from "../../client/hub/threads-words.ts";
+import { moreWords, unreadMessagesWords, waitingWords } from "../../client/hub/threads-words.ts";
 import { openDemoCore } from "../../server/data/index.ts";
 import { Pairing } from "../../server/devices/index.ts";
 import { Identity } from "../../server/identity/index.ts";
@@ -17,6 +17,7 @@ import { runProgram, T3Unavailable } from "../../server/programs/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
 import { CleanStop } from "../../server/stop/index.ts";
 import type { Cli } from "../../server/t3-sync/index.ts";
+import { lastMessages, listProject } from "../../server/t3-threads/reader.ts";
 import { hubThreadsSchema, threadMessagesSchema, THREADS_PATH } from "../../shared/hub-threads.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { startDemoServer } from "./demo-server.ts";
@@ -40,7 +41,7 @@ interface FakeT3 {
   /** The environment that answers for a thread. The list always comes from `local`. */
   environment: string;
   /** What differs in the thread that T3 shows. */
-  detail: Record<string, string>;
+  detail: Record<string, unknown>;
   cli: Cli;
 }
 
@@ -171,8 +172,50 @@ test("an opened thread gives its last messages as they are, with who wrote each"
   const text = "<img src=x onerror=alert(1)> **bold** C:\\Users\\someone\\notes.txt\n\nשלום";
   const t3 = fakeT3(() => [row("one")], [{ role: "user", text }, { role: "assistant", text: "Done" }, { role: "system", text: "Ended" }]);
   const { read } = await opened(t3.cli);
-  assert.deepEqual(await read("one"), { state: "read", messages: [{ from: "sent", text }, { from: "agent", text: "Done" }, { from: "t3", text: "Ended" }] });
+  assert.deepEqual(await read("one"), { state: "read", messages: [{ from: "sent", text }, { from: "agent", text: "Done" }, { from: "t3", text: "Ended" }], waiting: null });
   assert.deepEqual(t3.asked.at(-1), { show: "one", messages: 6 });
+});
+
+test("an opened thread says how many questions and permission requests wait, and claims nothing that T3 does not say", async () => {
+  const t3 = fakeT3(() => [row("one", { waitingForInput: true })]);
+  const { read, ask, id } = await opened(t3.cli);
+  const cases = [
+    [{ pendingRequestCount: 1, pendingQuestionRequestIds: ["request-a"] }, { questions: 1, permissions: 0 }],
+    [{ pendingRequestCount: 1 }, { questions: 0, permissions: 1 }],
+    [{ pendingRequestCount: 3, pendingQuestionRequestIds: ["request-a", "request-b"] }, { questions: 2, permissions: 1 }],
+    [{ pendingRequestCount: 0 }, { questions: 0, permissions: 0 }],
+    [{ pendingQuestionRequestIds: ["request-a"] }, null],
+    [{ pendingRequestCount: "1" }, null],
+    [{ pendingRequestCount: -1 }, null],
+    [{ pendingRequestCount: 1, pendingQuestionRequestIds: "request-a" }, null],
+    [{ pendingRequestCount: 1, pendingQuestionRequestIds: null }, null],
+    [{ pendingRequestCount: 1, pendingQuestionRequestIds: ["request-a", "request-b"] }, null],
+    [{ pendingRequestCount: 2, pendingQuestionRequestIds: ["request-a", "request-a"] }, null],
+  ] as const;
+  for (const [detail, waiting] of cases) {
+    t3.detail = detail;
+    const answer = await read("one");
+    assert.ok(answer.state === "read", "the messages are readable all the same");
+    assert.deepEqual(answer.waiting, waiting, JSON.stringify(detail));
+  }
+  t3.detail = cases[2][0];
+  assert.doesNotMatch((await ask("GET", `${THREADS_PATH}/messages?project=${id}&thread=${t3SessionKey("one")}`)).body, /request-a/, "the page gets no ID");
+  const [listed] = await listProject(t3.cli, "C:\\atlas", AbortSignal.timeout(5000));
+  assert.ok(listed);
+  assert.deepEqual((await lastMessages(t3.cli, listed, AbortSignal.timeout(5000))).waiting, { questions: ["request-a", "request-b"], permissions: 1 });
+});
+
+test("the opened thread's own answer decides what it says about waiting", () => {
+  const read = (waiting: { questions: number; permissions: number } | null) => ({ state: "read" as const, messages: [], waiting });
+  assert.match(waitingWords("waiting", read({ questions: 1, permissions: 0 })) ?? "", /^This thread is waiting on your answer\./);
+  assert.match(waitingWords("waiting", read({ questions: 0, permissions: 1 })) ?? "", /^A permission request waits in T3 Code\./);
+  assert.match(waitingWords("waiting", read({ questions: 2, permissions: 1 })) ?? "", /waiting on your answer to 2 questions\. A permission request also waits/);
+  assert.match(waitingWords("working", read({ questions: 1, permissions: 0 })) ?? "", /waiting on your answer/, "an older row does not hide a question");
+  assert.equal(waitingWords("waiting", read({ questions: 0, permissions: 0 })), null, "an older row does not keep one");
+  for (const unclear of [read(null), { state: "unreadable" as const }, null]) {
+    assert.match(waitingWords("waiting", unclear) ?? "", /^This thread is waiting on you\./);
+    assert.equal(waitingWords("working", unclear), null);
+  }
 });
 
 test("a thread that is not in the project's list is never asked for", async () => {

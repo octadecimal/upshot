@@ -289,7 +289,8 @@ selected provider. See
   The page gets each thread's title, state, start and last change, a hash in
   place of its identifier, and its link on `https://app.t3.codes/`, which holds
   T3's own identifiers. It gets the text of the messages and whether the agent,
-  T3 or someone else wrote each. Messages can hold anything that you or an agent
+  T3 or someone else wrote each, with the number of questions and permission
+  requests that wait on you. Messages can hold anything that you or an agent
   wrote, including paths and secrets, and they are shown as they are.
   Titles and messages stay in memory. Upshot writes them to no file, database,
   log or browser storage. The page drops the messages when you close the thread.

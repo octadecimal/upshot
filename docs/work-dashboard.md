@@ -621,8 +621,10 @@ Each says whether it is working, answered or waiting on you. The filter
 the Hub opens, when its window comes to the front, and every 30 seconds while it
 is visible.
 
-Open a thread to read its last messages as plain text. **Open in T3 Code** leads
-to the thread itself, where you answer it or stop it. This version starts no
+Open a thread to read its last messages as plain text. For one that waits on you,
+it also says whether T3 has a question for you, a permission request, or both. The
+row can't tell them apart, because T3's list doesn't. **Open in T3 Code** leads to
+the thread itself, where you answer it or stop it. This version starts no
 thread and sends nothing to one. T3 gives the same record for a message from you
 and one from another thread, so both say "Sent to the thread".
 

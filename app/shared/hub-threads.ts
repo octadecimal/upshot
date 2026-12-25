@@ -44,9 +44,15 @@ export type HubThreads = z.infer<typeof hubThreadsSchema>;
 export const threadMessageSchema = z.object({ from: z.enum(["sent", "agent", "t3"]), text: z.string() });
 export type ThreadMessage = z.infer<typeof threadMessageSchema>;
 
+/**
+ * How many questions and permission requests of a thread wait on the person. Null when T3 does not say so clearly. The page
+ * gets the numbers only, and never the IDs.
+ */
+const waitingSchema = z.object({ questions: countSchema, permissions: countSchema }).nullable();
+
 /** `gone` is a thread that is not in the project's list, or not any more. */
 export const threadMessagesSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("read"), messages: z.array(threadMessageSchema).max(LAST_MESSAGES) }),
+  z.object({ state: z.literal("read"), messages: z.array(threadMessageSchema).max(LAST_MESSAGES), waiting: waitingSchema }),
   z.object({ state: z.enum([...UNREAD, "gone"]) }),
 ]);
 export type ThreadMessages = z.infer<typeof threadMessagesSchema>;

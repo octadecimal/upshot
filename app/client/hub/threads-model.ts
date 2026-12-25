@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { type DemoT3, demoT3Schema, type HubThread, type HubThreads, hubThreadsSchema, type ThreadMessages, THREADS_PATH, threadMessagesSchema, threadsSwitchSchema } from "../../shared/hub-threads.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
 import { type Answer, useAnswer } from "../data/index.ts";
+import { waitsIn } from "./threads-words.ts";
 
 const PERIOD = 30_000;
 
@@ -54,9 +55,20 @@ export function useHubThreads(project: string): ThreadsHandle {
   };
 }
 
-/** The last messages of one opened thread. They are gone when the component that asks is. */
+/**
+ * The last messages of one opened thread. They are gone when the component that asks is. They are read again when the thread
+ * changed, and when a newer list and this answer disagree on whether something waits on the person.
+ */
 export function useThreadMessages(project: string, thread: HubThread): Answer<ThreadMessages> {
-  return useAnswer(`${THREADS_PATH}/messages?project=${project}&thread=${thread.key}`, threadMessagesSchema, Date.parse(thread.changedAt));
+  const answer = useAnswer(`${THREADS_PATH}/messages?project=${project}&thread=${thread.key}`, threadMessagesSchema, Date.parse(thread.changedAt));
+  const { data, reload } = answer;
+  const waits = useRef<boolean | null>(null);
+  useEffect(() => { waits.current = waitsIn(data); }, [data]);
+  // Each read of the list gives new objects, so this looks once for each.
+  useEffect(() => {
+    if (waits.current !== null && waits.current !== (thread.state === "waiting")) void reload();
+  }, [thread, reload]);
+  return answer;
 }
 
 /** How the demo's invented T3 behaves, and what changes it. */

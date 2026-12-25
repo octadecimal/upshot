@@ -65,7 +65,9 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
           const listed = (await listProject(cli, folder, signal)).find((one) => one.thread.key === thread);
           if (listed === undefined) return { state: "gone" };
           // Turning the switch off also stops a read between its two commands.
-          return actionsAreOn(data.home) ? { state: "read", messages: await lastMessages(cli, listed, signal) } : { state: "off" };
+          if (!actionsAreOn(data.home)) return { state: "off" };
+          const { messages, waiting } = await lastMessages(cli, listed, signal);
+          return { state: "read", messages, waiting: waiting && { questions: waiting.questions.length, permissions: waiting.permissions } };
         });
       },
     }),

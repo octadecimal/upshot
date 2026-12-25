@@ -3,7 +3,7 @@ import { useIsDemo } from "../data/index.ts";
 import { Button, Loading } from "../ui/index.ts";
 import { THREAD_SHAPE } from "./activity.tsx";
 import { type ThreadsHandle, useDemoT3, useThreadMessages } from "./threads-model.ts";
-import { AUTHORS, moreWords, STATE_WORDS, UNREAD_WORDS, unreadMessagesWords } from "./threads-words.ts";
+import { AUTHORS, moreWords, STATE_WORDS, UNREAD_WORDS, unreadMessagesWords, waitingWords } from "./threads-words.ts";
 
 const quietLink = "underline decoration-edge-strong underline-offset-4 hover:text-ink";
 
@@ -98,13 +98,10 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea }: Threa
 
 function OpenedThread({ projectId, thread }: Pick<ThreadRowProps, "projectId" | "thread">) {
   const { data, problem, reload } = useThreadMessages(projectId, thread);
+  const waiting = waitingWords(thread.state, data);
   return (
     <div className="flex flex-col gap-3 px-2.5 pt-1 pb-3.5 text-sm">
-      {thread.state === "waiting" ? (
-        <p className="rounded-lg bg-amber/8 px-3.5 py-2.5 text-ink ring-1 ring-amber/40">
-          This thread is waiting on you, with a question or a permission request. Open it in T3 Code to answer.
-        </p>
-      ) : null}
+      {waiting === null ? null : <p className="rounded-lg bg-amber/8 px-3.5 py-2.5 text-ink ring-1 ring-amber/40">{waiting}</p>}
       {data === null ? problem === null ? <Loading>Reading the last messages</Loading> : null
         : data.state === "read" ? <Messages messages={data.messages} /> : <p className="text-sub" role="status">{unreadMessagesWords(data.state)}</p>}
       {problem === null ? null : (

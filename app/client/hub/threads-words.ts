@@ -15,6 +15,24 @@ export const UNREAD_WORDS: Readonly<Record<Unread, string>> = {
   unreadable: "T3 Code gave no list that can be read. This repository may not be a project there, T3 Code may be slow, or the list may be too long.",
 };
 
+/** What an opened thread says about waiting on the person. Its own answer wins over the row, which can be older. */
+export function waitingWords(row: HubThread["state"], answer: ThreadMessages | null): string | null {
+  if (answer?.state !== "read" || answer.waiting === null) {
+    return row === "waiting" ? "This thread is waiting on you. Open it in T3 Code to see what it needs." : null;
+  }
+  const { questions, permissions } = answer.waiting;
+  const requests = permissions === 1 ? "A permission request" : `${String(permissions)} permission requests`;
+  if (questions === 0) return permissions === 0 ? null : `${requests} ${permissions === 1 ? "waits" : "wait"} in T3 Code. Open the thread there to decide.`;
+  const toQuestions = questions === 1 ? "" : ` to ${String(questions)} questions`;
+  const also = permissions === 0 ? "" : ` ${requests} also ${permissions === 1 ? "waits" : "wait"} there.`;
+  return `This thread is waiting on your answer${toQuestions}.${also} Open it in T3 Code to answer.`;
+}
+
+/** Whether something waits on the person in an opened thread, or null when its answer does not say. */
+export function waitsIn(answer: ThreadMessages | null): boolean | null {
+  return answer?.state !== "read" || answer.waiting === null ? null : answer.waiting.questions + answer.waiting.permissions > 0;
+}
+
 /** Why an opened thread shows no messages. */
 export function unreadMessagesWords(state: Exclude<ThreadMessages["state"], "read">): string {
   switch (state) {

@@ -6,8 +6,9 @@ type Command = { list: string } | { show: string; messages?: number };
 interface InventedThread {
   id: string;
   title: string;
-  status: "running" | "completed" | "failed" | "waiting";
-  waits?: boolean;
+  status: "running" | "completed" | "failed";
+  /** The requests that wait on the person. T3 names the questions among them. */
+  waits?: { requests: number; questions?: readonly string[] };
   hoursAgo: number;
   /** Null for messages that T3 cannot give in time. */
   messages: readonly (readonly ["user" | "assistant" | "system", string])[] | null;
@@ -25,10 +26,17 @@ const THREADS: readonly InventedThread[] = [
     ],
   },
   {
-    id: "weekly-digest", title: "A weekly digest of what merged", status: "waiting", waits: true, hoursAgo: 2,
+    id: "weekly-digest", title: "A weekly digest of what merged", status: "running", waits: { requests: 1, questions: ["invented-question"] }, hoursAgo: 2,
     messages: [
       ["user", "A weekly digest of what merged"],
       ["assistant", "I compared three ways to send it. One choice decides the rest, so I stopped to ask.\n\nWhere should the digest arrive: on the Dashboard, or as a T3 thread?"],
+    ],
+  },
+  {
+    id: "old-previews", title: "Clear out old preview folders", status: "running", waits: { requests: 1 }, hoursAgo: 3,
+    messages: [
+      ["user", "Clear out old preview folders"],
+      ["assistant", "Four folders are older than a month. I need your permission to delete them."],
     ],
   },
   {
@@ -65,7 +73,10 @@ export function inventedThreads(command: Command, now: number): unknown {
   const thread = threadsOf(project).find((one) => one.id === id);
   if (thread?.messages == null) return null;
   return {
-    thread: rowOf(thread, project, now),
+    thread: {
+      ...rowOf(thread, project, now), pendingRequestCount: thread.waits?.requests ?? 0,
+      ...thread.waits?.questions === undefined ? {} : { pendingQuestionRequestIds: thread.waits.questions },
+    },
     messages: (command.messages === undefined ? [] : thread.messages.slice(-command.messages)).map(([role, text]) => ({ role, text })),
   };
 }
@@ -74,10 +85,10 @@ function threadsOf(project: string): readonly InventedThread[] {
   return project === idOf(0xa2) ? [...THREADS, ...MANY] : THREADS;
 }
 
-function rowOf({ id, title, status, waits = false, hoursAgo }: InventedThread, project: string, now: number) {
+function rowOf({ id, title, status, waits, hoursAgo }: InventedThread, project: string, now: number) {
   const at = new Date(now - hoursAgo * HOUR).toISOString();
   return {
-    threadId: `${id}:${project}`, projectId: `project-${project}`, title, status, waitingForInput: waits,
+    threadId: `${id}:${project}`, projectId: `project-${project}`, title, status, waitingForInput: waits !== undefined,
     link: `https://app.t3.codes/demo/${INVENTED_ENVIRONMENT}/${id}`, createdAt: at, updatedAt: at,
   };
 }
