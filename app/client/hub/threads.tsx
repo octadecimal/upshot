@@ -112,7 +112,7 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
         <ThreadMark byArea={byArea} kind={kind} />
       </span>
-      <button ref={toggle} aria-expanded={isOpen} className="flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2 text-left" type="button" onClick={onToggle}>
+      <button ref={toggle} aria-expanded={isOpen} data-hub-stop className="flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2 text-left" type="button" onClick={onToggle}>
         <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`}>Thread</span>
         {kind === null ? null : <KindWord kind={kind} />}
         <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{thread.title === "" ? "Untitled thread" : thread.title}</bdi>

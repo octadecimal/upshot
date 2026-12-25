@@ -600,6 +600,24 @@ hook may appear alongside a T3 session because the two may share no identifier.
 Turning this off removes live samples without changing hooks, stored report
 ages, history or manual publication. The demo and CLI snapshots never poll.
 
+## Move through the Hub with the keyboard
+
+The Hub opens on the PC in a wider window, and every action on it can be reached
+with Tab. These keys are quicker. A line at the end of the page names them. **Turn keys off** there stops `J`, `K`, `/` and `N`
+for every project in this browser, and **Turn on** brings them back.
+
+| Key | What it does |
+| --- | --- |
+| `J`, `K` | Move to the next or the previous row, and through the slices of an open plan |
+| `Enter` | Opens what has the focus, as a click on it does |
+| `Esc` | Closes the open plan or thread, and returns to its row. Typed text stays. With a plan and a thread both open, it closes the one that has the focus, and otherwise neither |
+| `/` | Goes to the type filter, or to **Still open** while there is no type filter |
+| `N` | Goes to the box. It sends nothing |
+
+No key acts while you type, with Shift, Ctrl, Alt or the Windows or Command key
+held, or while a question or a panel is open over the page. A screen reader that
+uses these letters itself keeps them.
+
 ## Read T3 threads in the Hub
 
 On Windows the Hub can show a project's T3 Code threads in its timeline and the

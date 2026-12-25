@@ -30,6 +30,7 @@ export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount
         <nav aria-label="Narrow the Hub" className="flex flex-wrap text-compact">
           <Link
             aria-current={isOn ? "true" : undefined}
+            data-hub-still
             className="inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink"
             to={address(isOn ? null : "open")}
           >

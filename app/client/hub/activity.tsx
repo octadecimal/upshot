@@ -28,7 +28,7 @@ export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activi
     ...!threads.isOffered ? [] : [{ value: "thread", label: "Threads", count: threads.isSure ? threads.rows : null } as const],
   ] as const;
   return (
-    <nav aria-label="Filter by type" className="flex flex-wrap gap-1.5">
+    <nav aria-label="Filter by type" className="flex flex-wrap gap-1.5" data-hub-filter>
       {choices.map((choice) => (
         <Link
           key={choice.label}
@@ -64,7 +64,8 @@ export function HubActivityRow({ item }: { item: HubActivityItem }) {
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
         <i className="block h-1 w-2.75 rounded-xs bg-dim ring-[3px] ring-bg" />
       </span>
-      <div className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2">
+      {/* It opens nothing, and `J` and `K` can still stop at it. */}
+      <div className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2" data-hub-stop tabIndex={-1}>
         <span className="inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium text-sub">
           Recent activity
         </span>

@@ -33,6 +33,7 @@ export function StartField({ hub, handle, known, onThread }: {
         ref={field}
         aria-describedby={`${id}-enter`}
         aria-label="An idea, a fix or a question that starts a thread"
+        data-hub-box
         autoComplete="off"
         className="peer block field-sizing-content max-h-80 min-h-8 w-full resize-none bg-transparent pb-2 text-xl leading-snug text-ink outline-none placeholder:text-dim read-only:text-sub"
         placeholder="Add an idea, a bug, a question…"
@@ -143,7 +144,8 @@ export function StartRow({ start, byArea, handle, list }: { start: HubStart; byA
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
         <ThreadMark byArea={byArea} kind={kind} />
       </span>
-      <div className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2">
+      {/* It opens nothing, and `J` and `K` can still stop at it. */}
+      <div className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2" data-hub-stop tabIndex={-1}>
         <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`}>Thread</span>
         {kind === null ? null : <KindWord kind={kind} />}
         <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{title}</bdi>
