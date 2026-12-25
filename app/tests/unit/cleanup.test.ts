@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import childProcess, { type ExecFileSyncOptions, spawn, spawnSync } from "node:child_process";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs, {
   chmodSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
@@ -333,6 +333,7 @@ async function sealed({ tree, head, begin, call, merge }: ReturnType<typeof fixt
     write(tree, { ["target/" + name]: name });
     utimesSync(join(tree, "target", name), 1_700_000_000, 1_700_000_000);
   }
+  utimesSync(join(tree, "target"), 1_700_000_000, 1_700_000_000);
   await call("seal", { run, writersExited: true });
   await call("release", { run, pushedHead: head, pr: "fixture/1", writersExited: true });
   return { run, ...merge() };
@@ -1420,6 +1421,185 @@ function freeze(t: TestContext, file: string) {
   syncBuiltinESMExports();
   t.after(() => { stub.mock.restore(); syncBuiltinESMExports(); });
 }
+
+/**
+ * Swap a file or its folder just before each open of the file, and back once it is open. The folder that holds the
+ * replaced one keeps the time that `sealed` gave it, so nothing but the open file shows the swap.
+ */
+async function swapped(t: TestContext, file: string, replaced: string, substitute: () => void, run: () => Promise<unknown>) {
+  const open = fs.openSync;
+  const aside = join(dirname(dirname(replaced)), basename(replaced) + "-aside");
+  let count = 0;
+  const stub = t.mock.method(fs, "openSync", (path: string, flags: string | number, mode?: number) => {
+    if (path !== file) return open(path, flags, mode);
+    count++;
+    renameSync(replaced, aside);
+    substitute();
+    try {
+      return open(path, flags, mode);
+    } finally {
+      unlinkSync(replaced);
+      renameSync(aside, replaced);
+      utimesSync(dirname(replaced), 1_700_000_000, 1_700_000_000);
+    }
+  });
+  syncBuiltinESMExports();
+  try {
+    await run();
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(count, "The file was never opened.");
+}
+
+const replacedReason = /Replaced or changed before it could be read: .+one/;
+
+test("a file read through a link that took the place of its folder is not sealed", async t => {
+  const { home, tree, repo, begin, call } = fixture();
+  const { run } = await begin();
+  write(tree, { "target/sub/one": "mine" });
+  write(home, { "outside/one": "none" });
+  const folder = join(tree, "target/sub");
+  const one = join(folder, "one");
+  utimesSync(join(tree, "target"), 1_700_000_000, 1_700_000_000);
+  await swapped(t, one, folder, () => { symlinkSync(join(home, "outside"), folder, "junction"); },
+    async () => { assert.match((await call("seal", { run, writersExited: true }, 1)).stderr, replacedReason); });
+  assert.match(readFileSync(join(repo, ".git/upshot/cleanup", run + ".json"), "utf8"), /"phase":"capturing"/);
+  assert.equal(readFileSync(one, "utf8"), "mine");
+  assert.equal(readFileSync(join(home, "outside/one"), "utf8"), "none");
+});
+
+test("a file that is replaced while it is opened stops the check before a removal and the last read", async t => {
+  const setup = fixture();
+  const { home, tree, repo, call } = setup;
+  const evidence = await sealed(setup, ["sub/one"]);
+  const folder = join(tree, "target/sub");
+  const one = join(folder, "one");
+  // The sealed content, so that only the identity of the open file differs.
+  write(home, { "outside/one": "sub/one" });
+  const refused = async () => {
+    let message = "";
+    await swapped(t, one, folder, () => { symlinkSync(join(home, "outside"), folder, "junction"); },
+      async () => { message = (await call("apply", evidence, 1)).stderr; });
+    assert.match(message, replacedReason);
+    assert.equal(readFileSync(one, "utf8"), "sub/one");
+    assert.equal(readFileSync(join(home, "outside/one"), "utf8"), "sub/one");
+    assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  };
+  await refused();
+  const state = slow(t);
+  state.slowRead = path => path === one;
+  assert.match((await call("apply", evidence, 1)).stderr, /The file checks are saved/);
+  state.slowRead = () => false;
+  // With saved checks the only read of this call is the one just before the unlink.
+  await refused();
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+  assert.equal(readFileSync(join(home, "outside/one"), "utf8"), "sub/one");
+});
+
+test("a symbolic link that takes the place of an output is not followed", async t => {
+  const { home, tree, begin, call } = fixture();
+  const { run } = await begin();
+  const one = join(tree, "target/one");
+  write(tree, { "target/one": "mine" });
+  write(home, { "outside": "none" });
+  utimesSync(join(tree, "target"), 1_700_000_000, 1_700_000_000);
+  try {
+    symlinkSync(join(home, "outside"), join(home, "probe"), "file");
+  } catch (error) {
+    if (process.platform !== "win32") throw error;
+    t.skip("This Windows account may not create symbolic links.");
+    return;
+  }
+  await swapped(t, one, one, () => { symlinkSync(join(home, "outside"), one, "file"); },
+    async () => { assert.match((await call("seal", { run, writersExited: true }, 1)).stderr, replacedReason); });
+  assert.equal(readFileSync(one, "utf8"), "mine");
+  assert.equal(readFileSync(join(home, "outside"), "utf8"), "none");
+});
+
+/** Code for a child that finds a pipe where it opens this file. Windows has none in a folder, but a link can lead to one. */
+function pipe(file: string) {
+  const isWindows = process.platform === "win32";
+  const name = isWindows ? String.raw`\\.\pipe\upshot-` + randomUUID() : file;
+  return `const [file, name] = ${JSON.stringify([file, name])};
+    const { createServer } = await import("node:net");
+    const server = createServer().unref();
+    if (${String(isWindows)}) await new Promise(done => { server.listen(name, done); });
+    const open = fs.openSync;
+    fs.openSync = (path, ...rest) => {
+      if (path !== file) return open(path, ...rest);
+      if (!server.listening) {
+        fs.renameSync(file, file + "-aside");
+        cp.execFileSync("mkfifo", [file]);
+      }
+      return open(name, ...rest);
+    };`;
+}
+
+test("a pipe that takes the place of an output is refused without waiting for it", async () => {
+  const setup = fixture();
+  const { tree, repo, request } = setup;
+  const evidence = await sealed(setup, ["sub/one"]);
+  const one = join(tree, "target/sub/one");
+  const result = spawnSync(process.execPath, child(request("apply", evidence), pipe(one)), { encoding: "utf8", windowsHide: true, timeout: 30_000 });
+  assert.equal(result.error, undefined, "The command waited for the pipe.");
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, replacedReason);
+  assert.equal(readFileSync(process.platform === "win32" ? one : one + "-aside", "utf8"), "sub/one");
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+});
+
+test("link targets that are not UTF-8 are told apart", { skip: process.platform === "win32" && "Node.js cannot create such a link on Windows." }, async t => {
+  const setup = fixture();
+  const { tree, head, begin, call, merge } = setup;
+  const { run } = await begin();
+  const link = join(tree, "target/link");
+  const target = (byte: number) => Buffer.from([0x2e, 0x2f, byte]);
+  const point = (byte: number) => {
+    symlinkSync(target(byte), link);
+    utimesSync(join(tree, "target"), 1_700_000_000, 1_700_000_000);
+  };
+  point(0xfe);
+  await call("seal", { run, writersExited: true });
+  await call("release", { run, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const evidence = { run, ...merge() };
+  const before = lstatSync(link, { bigint: true });
+  unlinkSync(link);
+  point(0xff);
+  // Hide every other sign of the new link.
+  const stat = fs.lstatSync;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => path === link ? before : stat(path, { bigint: true, throwIfNoEntry: false }));
+  syncBuiltinESMExports();
+  try {
+    assert.match((await call("apply", evidence, 1)).stderr, /Unexpected or changed output: .+link/);
+    assert.deepEqual(fs.readlinkSync(link, "buffer"), target(0xff));
+    unlinkSync(link);
+    point(0xfe);
+    await call("apply", evidence);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(!existsSync(tree));
+});
+
+test("a tracked file read through a link does not stand in for changed work after a stopped Git removal", async t => {
+  const { home, tree, call, evidence } = await interrupted(t, [".git"], { "sub/one": "one" });
+  const folder = join(tree, "sub");
+  const one = join(folder, "one");
+  freeze(t, one);
+  writeFileSync(one, "NEW");
+  write(home, { "outside/one": "one" });
+  await swapped(t, one, folder, () => { symlinkSync(join(home, "outside"), folder, "junction"); },
+    async () => { assert.match((await call("apply", evidence, 1)).stderr, replacedReason); });
+  assert.equal(readFileSync(one, "utf8"), "NEW");
+  assert.equal(readFileSync(join(home, "outside/one"), "utf8"), "one");
+  writeFileSync(one, "one");
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
 
 test("a write that no file time shows is found before a repeat deletes the tracked file", async t => {
   const { home, tree, call, evidence } = await interrupted(t, [".git"]);

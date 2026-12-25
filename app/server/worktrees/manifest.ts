@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  closeSync, fsyncSync, openSync, readlinkSync, readSync, renameSync, rmdirSync, unlinkSync, writeFileSync,
+  closeSync, constants, fstatSync, fsyncSync, openSync, readlinkSync, readSync, renameSync, rmdirSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -13,6 +13,10 @@ import { metadata, Scan } from "./paths.ts";
 const entry = z.tuple([z.string(), z.string(), z.string(), z.string()]);
 const known = z.tuple([z.string(), sha256]);
 const bufferSize = 1024 * 1024;
+/** Do not follow a link or wait for the other end of a pipe. Windows has neither flag, so there only the open file tells. */
+const openFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+/** What opening a link or a socket gives. */
+const special = z.object({ code: z.enum(["ELOOP", "ENXIO"]) });
 
 /** The complete lines of a private record file. */
 function *lines(file: string) {
@@ -100,6 +104,34 @@ function recall(db: DatabaseSync, receipt: Receipt) {
   }
 }
 
+/** Different targets that are not UTF-8 can decode to the same text, so those count by their bytes. No target holds a null. */
+function linkTarget(path: string) {
+  const target = readlinkSync(path, "buffer");
+  const text = target.toString();
+  return text.includes("\ufffd") ? "\0" + target.toString("hex") : text;
+}
+
+/**
+ * The bytes of a file that `describe` inspected. The path can lead elsewhere by now, so nothing is read before the open
+ * file proves to be that one. Each part is valid until the next one.
+ */
+export function *contents(path: string, inspected: { id: string; size: bigint }, buffer = Buffer.alloc(bufferSize)) {
+  const reason = "Replaced or changed before it could be read: " + path;
+  let file: number;
+  try {
+    file = openSync(path, openFlags);
+  } catch (error) {
+    throw special.safeParse(error).success ? new Error(reason, { cause: error }) : error;
+  }
+  try {
+    const opened = fstatSync(file, { bigint: true });
+    check(opened.isFile() && identify(opened) === inspected.id && opened.size === inspected.size, reason);
+    for (let count = readSync(file, buffer); count; count = readSync(file, buffer)) yield buffer.subarray(0, count);
+  } finally {
+    closeSync(file);
+  }
+}
+
 export function describe(path: string, scan: Scan, device: bigint) {
   const stat = metadata(path);
   check(stat?.dev === device && !scan.mounted(path), "Entry on another file system: " + path);
@@ -108,7 +140,7 @@ export function describe(path: string, scan: Scan, device: bigint) {
   check(kind, "Unexpected file type: " + path);
   const id = identify(stat);
   const identity = [kind, id, stat.mode, stat.uid, stat.gid].join(":");
-  const details = [stat.size, stat.mtimeNs, kind === "link" ? readlinkSync(path) : ""].join(":");
+  const details = [stat.size, stat.mtimeNs, kind === "link" ? linkTarget(path) : ""].join(":");
   // An ordinary write moves the change time even when the modification time is put back. A mapped one may not.
   const stamp = [id, stat.ctimeNs, stat.size, stat.mtimeNs].join(":");
   return { kind, id, identity, details, stamp, changed: stat.ctimeNs, size: stat.size, mode: stat.mode, links: stat.nlink };
@@ -143,28 +175,23 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
     const match = db.prepare("UPDATE approved SET seen=seen+1 WHERE path=? AND identity=? AND (? OR details=?) AND seen=? AND (? OR digest=?)");
     const readNow = db.prepare("SELECT 1 FROM hashes WHERE stamp=? AND recalled=0");
     const approved = db.prepare("SELECT digest FROM approved WHERE path=?");
-    function read(path: string) {
-      const source = openSync(path, "r");
+    type Entry = ReturnType<typeof describe>;
+    function read(path: string, file: Entry) {
       const content = createHash("sha256");
-      try {
-        for (;;) {
-          const size = readSync(source, buffer);
-          if (!size) break;
-          bytes += size;
-          content.update(buffer.subarray(0, size));
-          report();
-        }
-      } finally {
-        closeSync(source);
+      for (const part of contents(path, file, buffer)) {
+        bytes += part.length;
+        content.update(part);
+        report();
       }
       return content.digest("hex");
     }
-    function digest(path: string, stamp: string, changed: bigint) {
+    function digest(path: string, file: Entry) {
+      const { stamp, changed } = file;
       const prior = lookup.get(stamp);
       if (prior) return z.string().parse(prior["digest"]);
       // A second write within one tick of a coarse file clock would leave the change time as it was.
       const settled = changed > 0n && changed < BigInt(Date.now() - 2000) * 1_000_000n;
-      const result = read(path);
+      const result = read(path, file);
       files++;
       remember.run(stamp, result, Number(settled));
       return result;
@@ -178,13 +205,14 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
       function visit(name: string, volume: bigint, depth: number) {
         const path = join(tree, name);
         check(depth < 192 && !name.includes("\ufffd"), "Unrepresentable output: " + path);
-        const { kind, identity, details, stamp, changed } = describe(path, scan, volume);
+        const found = describe(path, scan, volume);
+        const { kind, identity, details, stamp } = found;
         const folder = kind === "directory";
         if (folder) {
           check(!metadata(join(path, ".git")) && !(metadata(join(path, "objects")) && metadata(join(path, "HEAD"))),
             "Nested repository: " + path);
         }
-        const content = !remove && kind === "file" ? digest(path, stamp, changed) : "";
+        const content = !remove && kind === "file" ? digest(path, found) : "";
         if (fd !== undefined) {
           const line = JSON.stringify([name, identity, details, content]) + "\n";
           check(line.length <= 65536, "Manifest entry too long.");
@@ -196,7 +224,7 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
         }
         if (guard && kind === "file" && !readNow.get(stamp)) {
           guard();
-          check(approved.get(name)?.["digest"] === read(path), "Unexpected or changed output: " + path);
+          check(approved.get(name)?.["digest"] === read(path, found), "Unexpected or changed output: " + path);
         }
         if (!remove) entries++;
         report();
