@@ -85,7 +85,7 @@ export function KeyLine({ hasFilters, hasBox }: { hasFilters: boolean; hasBox: b
           {hasFilters ? <span><Kbd>/</Kbd> goes to the filters</span> : null}
           {hasBox ? <span><Kbd>N</Kbd> goes to the box</span> : null}
         </>
-      ) : <span>Keyboard keys are off.</span>}
+      ) : <span>Letter keys are off.</span>}
       {/* One button for both, so that the focus stays on it. */}
       <button
         className={QUIET_LINK} type="button"

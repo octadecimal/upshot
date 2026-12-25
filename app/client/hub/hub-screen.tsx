@@ -420,8 +420,12 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
   const projectId = hub.id;
   const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
   const rowRef = useRef<HTMLDivElement>(null);
+  const wasSelected = useRef(selected);
   useEffect(() => {
-    if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
+    // A close that goes back restores the earlier scroll position, which can leave the row with the focus out of view. This runs after that.
+    const closedHere = wasSelected.current && !selected && rowRef.current?.contains(document.activeElement) === true;
+    wasSelected.current = selected;
+    if (selected || closedHere) rowRef.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
 
   const openText = hubOpenWords(counts);

@@ -103,13 +103,23 @@ test("J and K move through the rows and an open plan's slices, Enter opens and E
   await page.goBack();
   await expect(page).not.toHaveURL(/plan=/);
 
+  // Closing a second plan goes back to where the first one was opened, and still shows the row that keeps the focus.
+  await page.goto(HUB);
+  await titleOf(page).click();
+  const bottom = page.locator("[data-plan] a[data-hub-stop][aria-expanded]").last();
+  await bottom.click();
+  await expect(bottom).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(bottom).toHaveAttribute("aria-expanded", "false");
+  await focused(bottom);
+
   // The letter keys can be turned off, by keyboard too. The choice stays after a reload, and Esc and Enter go on.
   await page.goto(HUB);
   await page.getByRole("button", { name: "Turn keys off" }).focus();
   await page.keyboard.press("Enter");
   const turnOn = keysOf(page).getByRole("button", { name: "Turn on" });
   await focused(turnOn);
-  await expect(keysOf(page)).toHaveText(/^Keyboard keys are off\.\s*Turn on$/);
+  await expect(keysOf(page)).toHaveText(/^Letter keys are off\.\s*Turn on$/);
   for (const key of ["j", "k", "/", "n"]) expect(await taken(page, key), key).toBe(false);
   await page.reload();
   await expect(turnOn).toBeVisible();
