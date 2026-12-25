@@ -71,12 +71,12 @@ async function served(home: string, id: string, t3?: T3Cli) {
   const ask = await signInTo(running, home);
   const post = (route: string, body: object) => ask("POST", `${ITEMS_PATH}/${route}`, { project: id, ...body });
   const list = async () => hubItemsSchema.parse((await ask("GET", `${ITEMS_PATH}?project=${id}`)).json());
-  /** The Hub section takes a moment after a start or a report. */
+  /** The Hub section takes a moment after a start, and longer on a busy machine. Asking slows down, because writes have a limit. */
   const eventually = async (route: string, body: object) => {
     for (let tries = 0; ; tries += 1) {
       const answer = await post(route, body);
-      if (answer.statusCode !== 409 || tries === 400) return answer;
-      await new Promise((resolve) => { setTimeout(resolve, 25); });
+      if (answer.statusCode !== 409 || tries === 40) return answer;
+      await new Promise((resolve) => { setTimeout(resolve, Math.min(1_000, 25 * 2 ** tries)); });
     }
   };
   const keep = async (item: string) => {
