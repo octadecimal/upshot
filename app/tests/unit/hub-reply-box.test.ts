@@ -169,6 +169,21 @@ test("after a press that kept its text, a question that comes up later is read b
   assert.equal(sent.length, 1);
 });
 
+test("once Enter is pressed again, a read that the earlier result asked for does not count as seen", async () => {
+  let isAway = false;
+  const { box, write, sent } = opened((request) => isAway ? lost() : accept(request), () => isAway ? { state: "never" } : known({ state: "unclear" }));
+  write("Yes");
+  await box.press(read(), run);
+  assert.deepEqual([box.now.outcome?.kind], ["unclear"]);
+  // The read after that has not come yet, and the next press does not arrive.
+  isAway = true;
+  await box.press(read(), run);
+  assert.deepEqual([sent.length, box.now.outcome?.words], [2, REPLY_NOT_SENT]);
+  box.reread(1, read(1, "7"));
+  await box.press(read(1, "7"), run);
+  assert.deepEqual([sent.length, box.now.outcome?.words], [2, CHANGED_MEANWHILE]);
+});
+
 test("a text that began before the page could read the thread does not answer a question unseen", async () => {
   for (const unread of [{ state: "closed" as const }, { ...read(), waiting: null }]) {
     const { box, write, sent } = opened(accept);

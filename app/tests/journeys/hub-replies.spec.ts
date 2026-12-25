@@ -252,6 +252,7 @@ for (const stillWaits of [false, true]) {
       await page.evaluate("new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))");
     };
     if (stillWaits) {
+      // What this read says is equal to what the page showed before the reply, and it still counts as new.
       await release(0);
       await expect(reply).toContainText("it may not have arrived");
       await release(1);
@@ -268,6 +269,37 @@ for (const stillWaits of [false, true]) {
     expect(presses[1]).toContain(`"shown":"${gone.waiting.digest}"`);
   });
 }
+
+test("a read after the last reply counts, also after a quick second press and in a row that was closed meanwhile", async ({ page }) => {
+  await turnOn(page);
+  await behave(page, "confirms no start");
+  const presses = pressesOf(page);
+  await toggleOf(page, DIGEST).click();
+  await fieldIn(page, DIGEST).fill("The third choice");
+  let gate = Promise.withResolvers<undefined>();
+  await page.route("**/api/hub-threads/messages?*", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  const reply = replyIn(page, DIGEST);
+  await fieldIn(page, DIGEST).press("Enter");
+  await expect(reply).toContainText("it may not have arrived");
+  await fieldIn(page, DIGEST).press("Enter");
+  await expect(reply).toContainText("Sending…");
+  await expect(reply).toContainText("it may not have arrived");
+  gate.resolve(undefined);
+  await expect(reply).toContainText("The same question still waits, so your answer was not taken.");
+
+  gate = Promise.withResolvers<undefined>();
+  await fieldIn(page, DIGEST).press("Enter");
+  await expect(reply).toContainText("it may not have arrived");
+  await toggleOf(page, DIGEST).click();
+  await toggleOf(page, DIGEST).click();
+  await expect(reply).toContainText("it may not have arrived");
+  gate.resolve(undefined);
+  await expect(reply).toContainText("The same question still waits, so your answer was not taken.");
+  expect(presses).toHaveLength(3);
+});
 
 test("under a filter that hides threads, a row whose reply was sent stays until the person closes it or changes the filter", async ({ page }) => {
   await turnOn(page);

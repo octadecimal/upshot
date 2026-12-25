@@ -1,5 +1,5 @@
 import { useHookstate } from "@hookstate/core";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import type { HubThread, ThreadMessages } from "../../shared/hub-threads.ts";
 import { type Answer, onForget, useServer } from "../data/index.ts";
@@ -49,15 +49,21 @@ export interface ReplyHandle {
   press: () => void;
 }
 
-/** The box of an opened thread. After each reply the thread is read again, and that read says whether its question still waits. */
+/** The box of an opened thread. After each reply the thread is read again, and what the page then shows says whether its question still waits. */
 export function useReply(boxes: ReplyBoxes, thread: HubThread, { data, reload }: Answer<ThreadMessages>): ReplyHandle {
   const box = boxes.of(thread);
   const state = useHookstate(box.state).get({ noproxy: true });
   const run = useServer()?.data.runId ?? "";
   const { ended } = state;
-  useEffect(() => {
-    if (ended > 0) void reload().then((read) => { box.reread(ended, read); });
-  }, [box, ended, reload]);
+  // What the page showed when the last press had ended. The question asked then outdates every earlier one, so whatever the page shows
+  // after this was asked for after that press. The effect runs with the drawing, before an older read could still come between.
+  const before = useRef<{ ended: number; data: ThreadMessages | null }>({ ended: 0, data: null });
+  useLayoutEffect(() => {
+    if (before.current.ended !== ended) {
+      before.current = { ended, data };
+      if (ended > 0) void reload();
+    } else if (data !== before.current.data) box.reread(ended, data);
+  }, [box, ended, data, reload]);
   useEffect(() => {
     box.open();
     return () => { box.leave(); };

@@ -103,6 +103,7 @@ export class ReplyBox {
     const { digest, questions } = answer.waiting;
     const seen = this.#seen;
     this.#seen = digest;
+    this.#isToldToRead = false;
     // Without a question the text goes out as the message that the person wrote.
     if (seen === UNREAD ? questions > 0 : seen !== digest) {
       this.#change({ outcome: { kind: "not-sent", words: seen === UNREAD ? UNREAD_BEFORE : CHANGED_MEANWHILE } });
@@ -136,7 +137,7 @@ export class ReplyBox {
     this.#shared.ended();
   }
 
-  /** Takes what the thread says in a read that was asked for after the press number `ended` had ended. */
+  /** Takes what the page shows from a read that was asked for after the press number `ended` had ended. */
   reread(ended: number, answer: ThreadMessages | null): void {
     const { phase, outcome, ended: newest } = this.now;
     if (phase !== "ready" || ended !== newest || answer?.state !== "read" || answer.waiting === null) return;
