@@ -3,8 +3,8 @@
 Last changed: December 24, 2026 (UTC). This release's work added slice states
 read from Git history and pushed branches, the build planning and prompt commands
 and the local record files they read, remembered review answers, the `route`
-command and stored routing rules, and the path check that reads three Git
-settings. The same date documented the header statements, replacement statements,
+command and stored routing rules, `hub status`, and the path check that reads
+three Git settings. The same date documented the header statements, replacement statements,
 plan areas and lineage, plan registry checks, recent activity and color choice of
 the PC-only Hub section. The December 23 update covered that
 section's plan snapshot and bounded first-parent path-history date read, slice merges and draft

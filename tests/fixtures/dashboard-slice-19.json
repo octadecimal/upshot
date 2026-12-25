@@ -33,14 +33,16 @@
               "title": "Text tidy",
               "state": "active",
               "startedAt": "2026-12-08T00:00:00.000Z",
-              "completedAt": null
+              "completedAt": null,
+              "unreadableSlices": 0
             },
             {
               "name": "tidy-cli.md",
               "title": "Tidy command line",
               "state": "active",
               "startedAt": "2026-12-11T00:00:00.000Z",
-              "completedAt": null
+              "completedAt": null,
+              "unreadableSlices": 0
             }
           ],
           "slices": [
@@ -96,7 +98,7 @@
               "dependsOn": [
                 {
                   "text": "Slice 1",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/1"
                 }
               ],
@@ -123,7 +125,7 @@
               "dependsOn": [
                 {
                   "text": "Slice 2",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/2"
                 }
               ],
@@ -177,11 +179,11 @@
               "dependsOn": [
                 {
                   "text": "Slice 2",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/2"
                 }
               ],
-              "ready": true,
+              "ready": false,
               "authorizedAt": "2026-12-09T00:00:00.000Z",
               "startedAt": null,
               "mergedAt": null,
@@ -294,11 +296,11 @@
               "dependsOn": [
                 {
                   "text": "text-tidy/2",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/2"
                 }
               ],
-              "ready": true,
+              "ready": false,
               "authorizedAt": "2026-12-11T00:00:00.000Z",
               "startedAt": null,
               "mergedAt": null,
@@ -353,7 +355,7 @@
               "dependsOn": [
                 {
                   "text": "[Slice 2](text-tidy.md#slice-2-fold-accents)",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/2"
                 },
                 {
@@ -399,12 +401,12 @@
               {
                 "from": "text-tidy/1",
                 "to": "text-tidy/2",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "text-tidy/2",
                 "to": "text-tidy/3",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "text-tidy/3",
@@ -414,7 +416,7 @@
               {
                 "from": "text-tidy/2",
                 "to": "text-tidy/5",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "text-tidy/3",
@@ -424,7 +426,7 @@
               {
                 "from": "text-tidy/2",
                 "to": "tidy-cli/1",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "tidy-cli/1",
@@ -434,7 +436,7 @@
               {
                 "from": "text-tidy/2",
                 "to": "tidy-cli/3",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "text-tidy/3",
@@ -477,14 +479,16 @@
               "title": "Release 2.4",
               "state": "active",
               "startedAt": null,
-              "completedAt": null
+              "completedAt": null,
+              "unreadableSlices": 0
             },
             {
               "name": "saved-workspaces.md",
               "title": "Saved workspaces",
               "state": "active",
               "startedAt": "2026-12-15T00:00:00.000Z",
-              "completedAt": null
+              "completedAt": null,
+              "unreadableSlices": 0
             }
           ],
           "slices": [
@@ -557,7 +561,7 @@
               "dependsOn": [
                 {
                   "text": "Slice 1",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "release-24/1"
                 }
               ],
@@ -584,7 +588,7 @@
               "dependsOn": [
                 {
                   "text": "Slice 2",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "release-24/2"
                 }
               ],
@@ -632,11 +636,11 @@
               "dependsOn": [
                 {
                   "text": "release-24/1",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "release-24/1"
                 }
               ],
-              "ready": true,
+              "ready": false,
               "authorizedAt": "2026-12-15T00:00:00.000Z",
               "startedAt": null,
               "mergedAt": null,
@@ -743,17 +747,17 @@
               {
                 "from": "release-24/1",
                 "to": "release-24/3",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "release-24/2",
                 "to": "release-24/4",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "release-24/1",
                 "to": "saved-workspaces/1",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "saved-workspaces/1",
@@ -814,14 +818,16 @@
               "title": "Text tidy",
               "state": "active",
               "startedAt": "2026-12-08T00:00:00.000Z",
-              "completedAt": null
+              "completedAt": null,
+              "unreadableSlices": 0
             },
             {
               "name": "tidy-cli.md",
               "title": "Tidy command line",
               "state": "active",
               "startedAt": "2026-12-11T00:00:00.000Z",
-              "completedAt": null
+              "completedAt": null,
+              "unreadableSlices": 0
             }
           ],
           "slices": [
@@ -877,7 +883,7 @@
               "dependsOn": [
                 {
                   "text": "Slice 1",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/1"
                 }
               ],
@@ -904,7 +910,7 @@
               "dependsOn": [
                 {
                   "text": "Slice 2",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/2"
                 }
               ],
@@ -958,11 +964,11 @@
               "dependsOn": [
                 {
                   "text": "Slice 2",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/2"
                 }
               ],
-              "ready": true,
+              "ready": false,
               "authorizedAt": "2026-12-09T00:00:00.000Z",
               "startedAt": null,
               "mergedAt": null,
@@ -1075,11 +1081,11 @@
               "dependsOn": [
                 {
                   "text": "text-tidy/2",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/2"
                 }
               ],
-              "ready": true,
+              "ready": false,
               "authorizedAt": "2026-12-11T00:00:00.000Z",
               "startedAt": null,
               "mergedAt": null,
@@ -1134,7 +1140,7 @@
               "dependsOn": [
                 {
                   "text": "[Slice 2](text-tidy.md#slice-2-fold-accents)",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "text-tidy/2"
                 },
                 {
@@ -1180,12 +1186,12 @@
               {
                 "from": "text-tidy/1",
                 "to": "text-tidy/2",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "text-tidy/2",
                 "to": "text-tidy/3",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "text-tidy/3",
@@ -1195,7 +1201,7 @@
               {
                 "from": "text-tidy/2",
                 "to": "text-tidy/5",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "text-tidy/3",
@@ -1205,7 +1211,7 @@
               {
                 "from": "text-tidy/2",
                 "to": "tidy-cli/1",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "tidy-cli/1",
@@ -1215,7 +1221,7 @@
               {
                 "from": "text-tidy/2",
                 "to": "tidy-cli/3",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "text-tidy/3",
@@ -1258,14 +1264,16 @@
               "title": "Release 2.4",
               "state": "active",
               "startedAt": null,
-              "completedAt": null
+              "completedAt": null,
+              "unreadableSlices": 0
             },
             {
               "name": "saved-workspaces.md",
               "title": "Saved workspaces",
               "state": "active",
               "startedAt": "2026-12-15T00:00:00.000Z",
-              "completedAt": null
+              "completedAt": null,
+              "unreadableSlices": 0
             }
           ],
           "slices": [
@@ -1338,7 +1346,7 @@
               "dependsOn": [
                 {
                   "text": "Slice 1",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "release-24/1"
                 }
               ],
@@ -1365,7 +1373,7 @@
               "dependsOn": [
                 {
                   "text": "Slice 2",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "release-24/2"
                 }
               ],
@@ -1413,11 +1421,11 @@
               "dependsOn": [
                 {
                   "text": "release-24/1",
-                  "resolved": true,
+                  "resolved": false,
                   "target": "release-24/1"
                 }
               ],
-              "ready": true,
+              "ready": false,
               "authorizedAt": "2026-12-15T00:00:00.000Z",
               "startedAt": null,
               "mergedAt": null,
@@ -1524,17 +1532,17 @@
               {
                 "from": "release-24/1",
                 "to": "release-24/3",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "release-24/2",
                 "to": "release-24/4",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "release-24/1",
                 "to": "saved-workspaces/1",
-                "resolved": true
+                "resolved": false
               },
               {
                 "from": "saved-workspaces/1",
@@ -1562,8 +1570,8 @@
     "capacitySource": "unavailable"
   },
   "views": {
-    "sample-repo": "8c14874c81d1e85503ec0e912332897877ea5d983616aaa436d30f3b2a4f204f",
-    "slice-browser": "c25ac640b3c6d90e54e771b44b356241448fab9434227c816ed7a50006ee4f6b"
+    "sample-repo": "f01d6cce78e48c5573984e60f3df9cb0bfd755d05c6d5ddde1fcf43f31e9cd28",
+    "slice-browser": "a7cde152abb4eac638b4e97cd0addb19e354fdf483dc6fbf9136eec8e73424f2"
   },
   "errors": [
     {

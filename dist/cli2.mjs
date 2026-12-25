@@ -1,20 +1,20 @@
 import "./rolldown-runtime.mjs";
-import { A as tuple, C as number, D as strictObject, F as ZodError, O as string, P as uuid, _ as int, b as literal, g as discriminatedUnion, m as boolean, p as array, u as _enum, w as object } from "./zod.mjs";
+import { D as record$3, E as partialRecord, F as uuid, I as ZodError, M as union, O as strictObject, R as prettifyError, T as object, _ as discriminatedUnion, d as _enum, h as boolean, j as tuple, k as string, m as array, v as int, w as number$1, x as literal } from "./zod.mjs";
 import { homedir, tmpdir } from "node:os";
-import { I as parseWorktreePorcelainZ, St as readBuildInfo, a as pathCleaner, bt as removeFile, gt as takeLock, o as isRegistered, vt as openPrivateFolder, yt as readLegacyServer } from "./builder.mjs";
-import { $r as summaryDisclosure, Cn as SERVER_STOPPING, Cr as actionRequest, Dn as problemSchema, En as TICKET_NAME, Mn as sessionSchema, O as snapshotDisclosures, Sn as windowName, Sr as actionHandoff, Zt as phoneStatus, _i as sliceRefSchema, bn as readerProviderSchema, dn as READER_PROVIDERS, et as optionSchema, fn as describeReaderProblem, ft as openOwnershipLedger, g as receiverTicket, gi as providerSchema, hi as planNameSchema, jn as randomTextSchema, kn as proofSchema, mi as lineSchema, nt as questionTextSchema, pr as machineConsent, vi as textSchema, wi as describeBuild, xn as scopeSchema } from "./library.mjs";
+import { L as parseWorktreePorcelainZ, St as removeFile, _t as takeLock, a as isRegistered, b as runGitText$1, bt as openReviewFolder, c as pathCleaner, wt as readBuildInfo, xt as readLegacyServer, yt as openPrivateFolder } from "./builder.mjs";
+import { $n as describeReaderProblem, Di as sliceRefSchema, E as snapshotDisclosures, Ei as providerSchema, Er as actionRequest, It as randomTextSchema, Kr as machineConsent, Lt as sessionSchema, Mt as problemSchema, Oi as textSchema, Ot as SERVER_STOPPING, Pi as describeBuild, Pt as proofSchema, Qn as READER_PROVIDERS, Ti as planNameSchema, Tr as actionHandoff, U as openOwnershipLedger, Y as PROFILE_KEYS, _r as questionTextSchema, cr as scopeSchema, dt as selectAssignment, hr as optionSchema, ht as loadRoutingPreferences, jt as TICKET_NAME, li as summaryDisclosure, lr as windowName, m as receiverTicket, mt as effectiveRoutePreference, pt as ROUTING_SCOPES, sr as readerProviderSchema, wi as lineSchema, xn as phoneStatus } from "./library.mjs";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, opendirSync, readSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
-import { $ as createDemoHome, C as noLog, D as openDatabase, F as installBuild, H as hasFailed, I as judge, J as RECEIVER_FILE, K as nameOf$1, L as removeInstalled, N as randomText, P as readIdentity, R as messagesOf, U as readState, V as changeState, W as buildOf, X as readRecord, Z as receiverConfigured, _ as storageRefusal, et as isDemoHome, f as findCheckout, g as Refused, h as checkAnswerable, k as isAnswered, m as Inbox, nt as RECEIVER_DEMOS, o as consent, p as planReader, q as readBuild, rt as receiverDemoOf, s as syncStatus, tt as removeDemoHome, u as Quota, z as tryEach } from "./listener.mjs";
+import { $ as EXIT_CODES, C as noLog, D as openDatabase, F as installBuild, H as hasFailed, I as judge, J as RECEIVER_FILE, K as nameOf$1, L as removeInstalled, N as randomText, P as readIdentity, R as messagesOf, U as readState, V as changeState, W as buildOf, X as readRecord, Z as receiverConfigured, _ as storageRefusal, at as RECEIVER_DEMOS, f as findCheckout, g as Refused, h as checkAnswerable, it as removeDemoHome, k as isAnswered, m as Inbox, nt as createDemoHome, o as consent, ot as receiverDemoOf, p as planReader, q as readBuild, rt as isDemoHome, s as syncStatus, u as Quota, z as tryEach } from "./listener.mjs";
 import { isDeepStrictEqual, parseArgs } from "node:util";
-import { i as runGitText, l as startServerProcess, m as EXIT_CODES, n as openBrowser } from "./programs.mjs";
+import { gitRegistrationRoot, openBrowser, runGitText, startServerProcess } from "./programs.mjs";
 import { basename, dirname, isAbsolute, join, parse as parse$1, posix, relative, resolve, sep } from "node:path";
 import { Agent, request as request$1 } from "node:http";
 import { Duplex } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { stderr, stdin as stdin$1, stdout } from "node:process";
-import { C as peerId, E as projectFingerprint, F as isLocalPath, S as MachineStore, T as invitation, a as accessRequest, b as SnapshotApprovals, c as describeUnavailable, d as turnOn, g as adminResult, h as admin, i as startReceiver, l as loginEntry, n as receiverResult, o as accessStatus, r as receiverStatus, s as ports, t as receiverCommandBody, u as readStartup } from "./machines.mjs";
+import { stderr, stdin as stdin$2, stdout } from "node:process";
+import { C as peerId, E as projectFingerprint, I as isLocalPath, S as MachineStore, T as invitation, a as accessRequest, b as SnapshotApprovals, c as describeUnavailable, d as turnOn, g as adminResult, h as admin, i as startReceiver, l as loginEntry, n as receiverResult, o as accessStatus, r as receiverStatus, s as ports, t as receiverCommandBody, u as readStartup } from "./machines.mjs";
 import { DatabaseSync } from "node:sqlite";
 
 // cli/command/index.ts
@@ -367,7 +367,7 @@ function notStarted(code, own) {
 }
 
 // cli/server/legacy.ts
-const record$1 = object({
+const record$2 = object({
 	type: literal("server-started"),
 	host: literal("127.0.0.1"),
 	url_host: _enum(["localhost", "127.0.0.1"]),
@@ -383,7 +383,7 @@ async function stopLegacy(home) {
 	try {
 		const text = readLegacyServer(home);
 		if (text === null) return null;
-		const info = record$1.parse(JSON.parse(text));
+		const info = record$2.parse(JSON.parse(text));
 		port = info.port;
 		key = new URL(info.url).searchParams.get("key") ?? "";
 		if (!/^[a-f0-9]{64}$/.test(key) || info.url !== `http://${info.url_host}:${String(port)}/?key=${key}`) return INVALID;
@@ -770,7 +770,7 @@ const EXIT_OF = {
 	"not-found": EXIT.notAllowed,
 	unsaved: EXIT.failed
 };
-const USAGE$1 = [
+const USAGE$2 = [
 	"upshot inbox ask      --input FILE [--key FILE | --provider NAME]",
 	"upshot inbox revise   --key FILE --id QUESTION [--revision NUMBER] --input FILE",
 	"upshot inbox list     --key FILE",
@@ -844,7 +844,7 @@ function refused(error) {
 	if (error instanceof WrongCall) return print(EXIT.wrongCall, {
 		result: "refused",
 		reason: "wrong-call",
-		message: `${error.message}\n\n${USAGE$1}`
+		message: `${error.message}\n\n${USAGE$2}`
 	});
 	const known = error instanceof Refused ? error : storageRefusal(error);
 	if (known !== null) return print(EXIT_OF[known.kind], {
@@ -919,7 +919,7 @@ const COMMANDS$1 = {
 		],
 		prepare: async (options, home) => {
 			const session = sessionFrom(options);
-			const input = await readInput(needed(options, "input"));
+			const input = await readInput$1(needed(options, "input"));
 			const { projectId, project, top } = findCheckout(home, folderOf(options));
 			const question = readQuestion(input, pathCleaner([
 				home,
@@ -952,7 +952,7 @@ const COMMANDS$1 = {
 		prepare: async (options, home) => {
 			const [key, question] = [needed(options, "key"), needed(options, "id")];
 			const revisionExpected = readExpectedRevision(options["revision"]);
-			const changes = readRevision(await readInput(needed(options, "input")), cleanerOf(options, home));
+			const changes = readRevision(await readInput$1(needed(options, "input")), cleanerOf(options, home));
 			return ({ inbox, folder }) => {
 				const { id, revision } = inbox.revise(resumeSession(inbox, folder, key), question, changes, revisionExpected);
 				return done("revised", { question: {
@@ -1181,7 +1181,7 @@ function folderOf(options) {
 function cleanerOf(options, home) {
 	return pathCleaner([home, folderOf(options)]);
 }
-async function readInput(file) {
+async function readInput$1(file) {
 	let input = "";
 	try {
 		if (file === "-") for await (const part of process.stdin.setEncoding("utf8")) input += String(part);
@@ -1246,18 +1246,18 @@ function show({ identity, label, peers }, relationships) {
 	return lines.join("\n");
 }
 function prompt(message, max) {
-	if (!stdin$1.isTTY || !stderr.isTTY) throw new Error("Use a private interactive terminal for machine pairing and approval.");
+	if (!stdin$2.isTTY || !stderr.isTTY) throw new Error("Use a private interactive terminal for machine pairing and approval.");
 	stderr.write(message);
 	return new Promise((resolve, reject) => {
 		let input = "";
-		const wasRaw = stdin$1.isRaw;
-		const wasPaused = stdin$1.isPaused();
+		const wasRaw = stdin$2.isRaw;
+		const wasPaused = stdin$2.isPaused();
 		const finish = (error) => {
-			stdin$1.off("data", read);
-			stdin$1.off("end", end);
-			stdin$1.off("error", end);
-			stdin$1.setRawMode(wasRaw);
-			if (wasPaused) stdin$1.pause();
+			stdin$2.off("data", read);
+			stdin$2.off("end", end);
+			stdin$2.off("error", end);
+			stdin$2.setRawMode(wasRaw);
+			if (wasPaused) stdin$2.pause();
 			stderr.write("\n");
 			if (error) reject(error);
 			else resolve(input);
@@ -1283,11 +1283,11 @@ function prompt(message, max) {
 				}
 			}
 		};
-		stdin$1.setRawMode(true);
-		stdin$1.on("data", read);
-		stdin$1.once("end", end);
-		stdin$1.once("error", end);
-		stdin$1.resume();
+		stdin$2.setRawMode(true);
+		stdin$2.on("data", read);
+		stdin$2.once("end", end);
+		stdin$2.once("error", end);
+		stdin$2.resume();
 	});
 }
 async function confirmMachineChange(message) {
@@ -1319,7 +1319,7 @@ async function configure(args, { home }) {
 	}
 	if (args.length === 2 && first && action === "fingerprint") return succeeded(projectFingerprint(home, first));
 	if (args.length === 2 && first && action === "invite") {
-		if (!stdin$1.isTTY || !process.stdout.isTTY) return failed("Generate the invitation in a private interactive terminal.");
+		if (!stdin$2.isTTY || !process.stdout.isTTY) return failed("Generate the invitation in a private interactive terminal.");
 		const result = await send(home, admin.parse({
 			action,
 			label: first
@@ -1477,7 +1477,7 @@ async function execute(args, { home, folder }) {
 	const snapshots = snapshotCommand(new SnapshotApprovals(new MachineStore(home), "receive"), args);
 	if (snapshots) return snapshots;
 	if (action === "admin-ticket" && args.length === 1) return issueReceiverAdminTicket(home, privateFolder.read(RECEIVER_FILE), {
-		input: stdin$1.isTTY,
+		input: stdin$2.isTTY,
 		output: stdout.isTTY
 	});
 	if (action === "reset" && first === "--confirm" && args.length === 2) {
@@ -1565,7 +1565,7 @@ async function execute(args, { home, folder }) {
 		...action === "invite" ? { label: first } : { id: first }
 	} : null);
 	if (!command.success) return failed((action === "approve" ? machineConsent + "\n" : "") + "Use dashboard receiver serve --admin-port PORT --device-port PORT, status, stop, reset --confirm, preview OWNER --acknowledge-outbound, confirm, off, viewer-code, viewer-cancel, viewer-list, viewer-revoke ID, invite NAME, invite-cancel, revoke ID, project-add LABEL FINGERPRINT SENDER_ID..., project-expect PROJECT_ID SENDER_ID..., project-remove ID or approve GRANT PROJECT FINGERPRINT --confirm-consent.\nUse dashboard receiver summary-select PROJECT GRANT or summary-revoke PROJECT.\nUse dashboard receiver admin-ticket in a private terminal on the receiver.", 2);
-	if ((command.data.action === "viewer-code" || command.data.action === "invite") && (!stdin$1.isTTY || !stdout.isTTY)) return failed("Issue codes only in a private interactive terminal.");
+	if ((command.data.action === "viewer-code" || command.data.action === "invite") && (!stdin$2.isTTY || !stdout.isTTY)) return failed("Issue codes only in a private interactive terminal.");
 	const result = await server.tell("/api/command/receiver", receiverResult, command.data);
 	if (result.error) return failed(result.error);
 	if (result.code) return succeeded(result.identity ? `Verify the receiver identity on the sender: ${result.identity}\n${result.code}` : result.code);
@@ -1586,7 +1586,7 @@ function describeAccess(access) {
 
 // cli/quota/index.ts
 const SECOND = 1e3;
-const USAGE = `Usage: upshot quota status
+const USAGE$1 = `Usage: upshot quota status
        upshot quota enable <codex|claude|antigravity> [--scope <name>] [--credits <on|off>]
        upshot quota disable <codex|claude|antigravity>
        upshot quota read [--max-age <seconds>] [--route <provider>:<model>]...
@@ -1616,23 +1616,23 @@ const routeSchema = string().regex(/^[a-z]+:\S+$/).transform((text) => ({
 	model: string()
 }));
 const readSchema = strictObject({
-	"max-age": string().regex(/^\d{1,4}$/).transform(Number).pipe(number().max(3600)).default(600),
+	"max-age": string().regex(/^\d{1,4}$/).transform(Number).pipe(number$1().max(3600)).default(600),
 	route: array(routeSchema).default([])
 });
 const quotaCommand = async (args, { home }) => {
 	const [word, positionals, values] = split(args);
 	switch (word) {
 		case void 0:
-		case "status": return isValid(none.strict(), values) && positionals.length === 0 ? withQuota(home, false, status$1) : failed(USAGE, 2);
+		case "status": return isValid(none.strict(), values) && positionals.length === 0 ? withQuota(home, false, status$1) : failed(USAGE$1, 2);
 		case "enable": {
 			const { data: [provider] = [] } = providerOnly.safeParse(positionals);
 			const { data: options } = enableSchema.safeParse(values);
-			if (provider === void 0 || options === void 0 || options.credits !== void 0 && provider !== "claude") return failed(USAGE, 2);
+			if (provider === void 0 || options === void 0 || options.credits !== void 0 && provider !== "claude") return failed(USAGE$1, 2);
 			return withQuota(home, true, (quota) => enable$1(quota, provider, options));
 		}
 		case "disable": {
 			const { data: [provider] = [] } = providerOnly.safeParse(positionals);
-			if (provider === void 0 || !isValid(none.strict(), values)) return failed(USAGE, 2);
+			if (provider === void 0 || !isValid(none.strict(), values)) return failed(USAGE$1, 2);
 			return withQuota(home, true, (quota) => {
 				quota.disable(provider);
 				return succeeded(`${NAMES[provider]}'s quota is no longer read, and its last reading is gone.`);
@@ -1640,9 +1640,9 @@ const quotaCommand = async (args, { home }) => {
 		}
 		case "read": {
 			const { data: options } = readSchema.safeParse(values);
-			return options === void 0 || positionals.length > 0 ? failed(USAGE, 2) : withQuota(home, false, (quota) => read(quota, options));
+			return options === void 0 || positionals.length > 0 ? failed(USAGE$1, 2) : withQuota(home, false, (quota) => read(quota, options));
 		}
-		default: return failed(USAGE, 2);
+		default: return failed(USAGE$1, 2);
 	}
 };
 function split(args) {
@@ -1770,6 +1770,461 @@ async function read(quota, { "max-age": maxAge, route: routes }) {
 		}))
 	}, null, 2));
 }
+
+// server/review-scope/index.ts
+const reviewKey = strictObject({
+	root: string().min(1).max(4096).refine((path) => isAbsolute(path) && !/^[\\/]{2}/.test(path)),
+	kind: _enum(["plan", "build"])
+});
+const buildMaterial = _enum([
+	"plan",
+	"diff",
+	"instructions",
+	"pull-request",
+	"artifact",
+	"findings"
+]);
+const planMaterial = _enum([
+	"draft",
+	"index",
+	"brief",
+	"approach",
+	"evidence"
+]);
+const reviewScope = reviewKey.extend({
+	project: string().max(512).regex(/^[\w.-]+(?:\/[\w.-]+){3,}$/),
+	visibility: _enum([
+		"public",
+		"private",
+		"internal"
+	]),
+	providers: array(string().max(128).regex(/^[\w.-]+$/)).min(1).max(32),
+	material: array(union([planMaterial, buildMaterial])).min(1).max(10),
+	limits: string().min(1).max(1024).refine((value) => value.trim() === value && !/\p{Cc}/u.test(value)),
+	coverage: literal("by-risk").optional()
+});
+function reviewDestination(value) {
+	if (/[\s\\\p{Cc}]/u.test(value)) return;
+	const address = value.split(/[?#]/, 1)[0] ?? "";
+	if (!address.includes("://")) {
+		if (!/^(?:[\w.-]+@)?[\w.-]{2,}:[^:@]+$/.test(address) || /^(?:https?|ssh|git|file):/i.test(address)) return;
+		return address.replace(/^[^@]+@/, "");
+	}
+	const match = /^(https?|ssh|git):\/\/(?:[^/@]*@)?([\w.-]+(?::\d+)?\/.+)$/.exec(address);
+	if (!match?.[1] || !match[2] || !URL.canParse(address)) return;
+	return `${match[1]}://${match[2]}`;
+}
+
+// server/review-answer/index.ts
+const save = reviewScope.extend({ answer: _enum([
+	"review",
+	"skip",
+	"approach",
+	"ask-each-time"
+]) });
+const savedSets = object({
+	providers: reviewScope.shape.providers,
+	material: reviewScope.shape.material
+});
+function digest$1(text) {
+	return createHash("sha256").update(text).digest("hex");
+}
+function remoteFingerprint(path) {
+	const lines = array(string().min(1).regex(/^[^\p{Cc}\uFFFD]+$/u)).min(1).max(64);
+	function remote(...args) {
+		const output = runGitText(path, ["remote", ...args], [], { maxBuffer: 65536 });
+		return lines.parse(output.replace(/\r?\n$/, "").split(/\r?\n/));
+	}
+	function destination(value) {
+		const safe = reviewDestination(value);
+		if (!safe) throw new Error("Unrecognized remote.");
+		return safe;
+	}
+	return digest$1(JSON.stringify(remote().sort().map((name) => [
+		name,
+		remote("get-url", "--all", "--", name).map(destination),
+		remote("get-url", "--push", "--all", "--", name).map(destination)
+	])));
+}
+function record$1(choice) {
+	return JSON.stringify({
+		...choice,
+		checksum: digest$1(JSON.stringify(choice))
+	}) + "\n";
+}
+function outsideRepository(home) {
+	for (let dir = realpathSync.native(home);; dir = dirname(dir)) {
+		if (lstatSync(join(dir, ".git"), { throwIfNoEntry: false })) throw new Error("Home in a checkout.");
+		if (dirname(dir) === dir) return;
+	}
+}
+function reviewAnswer(home, action, data) {
+	const request = action === "forget" ? null : action === "save" ? save.parse(data) : {
+		...reviewScope.parse(data),
+		answer: null
+	};
+	const { root, kind } = request ?? reviewKey.parse(data);
+	const path = realpathSync.native(root);
+	const git = lstatSync(join(path, ".git"), { bigint: true });
+	if (!git.isDirectory() || realpathSync.native(gitRegistrationRoot(path).trimEnd()) !== path) throw new Error("Expected the primary checkout.");
+	const name = digest$1(path) + "." + kind + ".json";
+	const remotes = request === null ? void 0 : remoteFingerprint(path);
+	outsideRepository(home);
+	const folder = openReviewFolder(home, action === "save");
+	if (folder && lstatSync(folder.file(".git"), { throwIfNoEntry: false })) throw new Error("Storage in a checkout.");
+	if (!folder) return request === null ? "forgotten" : "ask";
+	const release = action === "check" ? void 0 : takeLock(folder, "reviews.lock");
+	if (release === null) throw new Error("Another writer is changing review answers.");
+	try {
+		if (request === null) {
+			removeFile(folder.file(name));
+			return "forgotten";
+		}
+		const { project, visibility, providers, material, limits, coverage, answer } = request;
+		const allowed = kind === "plan" ? planMaterial : buildMaterial;
+		if (material.some((item) => !allowed.safeParse(item).success) || new Set(material).size !== material.length || new Set(providers).size !== providers.length || coverage === void 0 !== (kind === "plan")) throw new Error("Ambiguous scope.");
+		const file = lstatSync(folder.file(name), { throwIfNoEntry: false });
+		if (file && file.size > 65536) throw new Error("Oversized review answer.");
+		const stored = folder.read(name);
+		const identity = {
+			version: 1,
+			checkout: [
+				path,
+				String(git.dev),
+				String(git.ino),
+				String(git.birthtimeNs)
+			],
+			project,
+			kind
+		};
+		const alwaysAsk = record$1({
+			...identity,
+			answer: "ask-each-time"
+		});
+		if (answer === "ask-each-time") {
+			folder.write(name, alwaysAsk);
+			return "saved";
+		}
+		if (stored === alwaysAsk) {
+			if (answer !== null) throw new Error("Clear ask-each-time before changing it.");
+			return "ask-each-time";
+		}
+		const offer = {
+			...identity,
+			remotes,
+			visibility,
+			providers: providers.sort(),
+			material: material.sort(),
+			limits,
+			...coverage && { coverage }
+		};
+		if (answer !== null) {
+			if (answer === "approach" && !material.includes("approach")) throw new Error("Choice outside offer.");
+			folder.write(name, record$1({
+				...offer,
+				answer
+			}));
+			return "saved";
+		}
+		if (!stored) return "ask";
+		const parsed = savedSets.safeParse(JSON.parse(stored));
+		if (!parsed.success) return "ask";
+		const saved = parsed.data;
+		if (!providers.every((id) => saved.providers.includes(id)) || !material.every((item) => saved.material.includes(item))) return "ask";
+		const original = {
+			...offer,
+			providers: saved.providers.sort(),
+			material: saved.material.sort()
+		};
+		if ([original, Object.fromEntries(Object.entries(original).filter(([key]) => key !== "coverage"))].some((shape) => record$1({
+			...shape,
+			answer: "skip"
+		}) === stored)) return "skip";
+		if (!material.includes("approach") && record$1({
+			...original,
+			answer: "review"
+		}) === stored) return "review";
+		if (kind === "plan" && saved.material.includes("approach") && record$1({
+			...original,
+			answer: "approach"
+		}) === stored) return "approach";
+		return "ask";
+	} finally {
+		release?.();
+	}
+}
+
+// cli/review-answer/index.ts
+async function stdin$1() {
+	if (process.stdin.isTTY) throw new Error("Expected JSON on standard input.");
+	let text = "";
+	for await (const part of process.stdin.setEncoding("utf8")) {
+		text += String(part);
+		if (text.length > 65536) throw new Error("Input too large.");
+	}
+	return text;
+}
+const reviewAnswerCommand = async ([action, ...extra], { home, input }) => {
+	if (extra.length || action !== "check" && action !== "save" && action !== "forget") return failed("Pipe a review scope to upshot review-answer check, save or forget.", 2);
+	try {
+		const raw = JSON.parse(input ?? await stdin$1());
+		return succeeded(reviewAnswer(home, action, raw));
+	} catch (error) {
+		if (error instanceof ZodError && error.issues.some((issue) => issue.code === "too_small" && issue.origin === "array")) return failed("Review providers and material must both be nonempty.", 2);
+		if (action === "check") return succeeded("ask");
+		return failed("Review answer unchanged. Check the scope, primary checkout and private home folder.", 2);
+	}
+};
+
+// cli/route/input.ts
+const name = string().trim().min(1);
+const names = array(name);
+const number = number$1();
+const amount = number.nonnegative();
+const flag = boolean().optional();
+const limit = {
+	poolId: name,
+	window: name.nullable()
+};
+const range = strictObject({
+	...limit,
+	min: amount,
+	max: amount,
+	unit: name
+});
+const poolIds = names.optional();
+const estimates = array(range).optional();
+const candidate$1 = strictObject({
+	routeId: name,
+	modelId: name.optional(),
+	modelRevision: name.nullish(),
+	modelProvider: name.nullish(),
+	host: name.optional(),
+	harness: name.optional(),
+	providerInstance: name.optional(),
+	subscriptionId: name.optional(),
+	discovery: strictObject({
+		enabled: flag,
+		attempt: name.optional(),
+		listed: flag,
+		dispatchSupported: flag
+	}).optional(),
+	capabilities: record$3(name, boolean()).optional(),
+	profile: strictObject({
+		quality: amount,
+		default: flag
+	}).nullish(),
+	cost: strictObject({
+		kind: name,
+		includedExhausted: flag,
+		upper: amount.optional(),
+		currency: name.optional()
+	}).nullish(),
+	poolIds,
+	estimates,
+	handoffMs: amount.optional()
+});
+const capacity = strictObject({
+	now: number,
+	maxAgeMs: number.positive(),
+	pools: array(strictObject({
+		id: name,
+		windows: names.nullish(),
+		sharedPoolId: name.nullish(),
+		parentPoolId: name.nullish()
+	})),
+	observations: array(strictObject({
+		...limit,
+		observedAt: number,
+		source: name,
+		resetAt: number.nullish(),
+		expiresAt: number.nullish(),
+		remaining: amount.optional(),
+		unit: name.optional()
+	})).default([]),
+	reservations: array(strictObject({
+		...limit,
+		id: name,
+		expiresAt: number,
+		amount: amount.nullable().default(null),
+		unit: name.nullable().default(null)
+	})).default([]),
+	usage: array(strictObject({
+		...limit,
+		startedAt: number,
+		endedAt: number,
+		amount,
+		unit: name,
+		source: name.optional()
+	})).default([]),
+	concurrentJobs: array(strictObject({
+		poolIds: names,
+		estimates
+	})).default([])
+});
+const routeField = _enum([
+	"routeId",
+	"modelId",
+	"modelRevision",
+	"modelProvider",
+	"host",
+	"harness",
+	"providerInstance",
+	"subscriptionId"
+]);
+const filter = partialRecord(routeField, name).refine((value) => Object.keys(value).length > 0);
+const session = strictObject({
+	pin: filter.optional(),
+	allow: array(filter).min(1).optional(),
+	prefer: array(filter).optional(),
+	strategy: _enum([
+		"balanced",
+		"quality",
+		"conserve",
+		"utilize",
+		"manual"
+	]).optional(),
+	limits: strictObject({
+		allowMetered: flag,
+		requireCapacity: flag,
+		maxCost: strictObject({
+			amount,
+			currency: string().regex(/^[A-Z]{3}$/)
+		}).optional()
+	}).optional()
+});
+const routeInput = strictObject({
+	candidates: array(candidate$1).default([]),
+	capacity: capacity.optional(),
+	session: session.optional(),
+	task: strictObject({
+		bounded: boolean().default(false),
+		requiredCapabilities: names.default([]),
+		independentOf: names.default([]),
+		taskClass: name.optional(),
+		difficulty: name.optional()
+	}).default({
+		bounded: false,
+		requiredCapabilities: [],
+		independentOf: []
+	})
+});
+
+// cli/route/index.ts
+const USAGE = "Use upshot route <planner|planner.deep|worker.narrow|worker.routine|worker.difficult|reviewer> [--project ABSOLUTE_PATH] [--input].";
+const MAX_INPUT_BYTES = 1048576;
+function parseOptions(args) {
+	return parseArgs({
+		args: [...args],
+		allowPositionals: true,
+		options: {
+			project: { type: "string" },
+			input: { type: "boolean" }
+		}
+	});
+}
+async function readInput() {
+	if (process.stdin.isTTY) throw new Error("Pipe the live routing evidence to --input as JSON.");
+	let input = "";
+	for await (const chunk of process.stdin.setEncoding("utf8")) {
+		input += String(chunk);
+		if (Buffer.byteLength(input) > MAX_INPUT_BYTES) throw new Error("Routing input exceeds 1 MiB.");
+	}
+	return input;
+}
+const routeCommand = async (args, { home, input }) => {
+	let words;
+	try {
+		words = parseOptions(args);
+	} catch {
+		return failed(USAGE, 2);
+	}
+	const [key] = words.positionals;
+	if (words.positionals.length !== 1 || key === void 0 || key !== "reviewer" && !PROFILE_KEYS.includes(key)) return failed(USAGE, 2);
+	let data;
+	try {
+		const raw = words.values.input ? JSON.parse(input ?? await readInput()) : {};
+		data = routeInput.parse(raw);
+	} catch (error) {
+		return failed(error instanceof ZodError ? prettifyError(error) : error instanceof Error ? error.message : String(error), 2);
+	}
+	const { session, candidates, capacity = {
+		now: Date.now(),
+		maxAgeMs: 6e4,
+		pools: []
+	} } = data;
+	const [role, tier] = key.split(".");
+	const task = {
+		...data.task,
+		role,
+		difficulty: tier ?? data.task.difficulty,
+		authorized: true
+	};
+	const appliedRole = key === "planner" && task.difficulty === "deep" ? "planner.deep" : key;
+	if (key === "reviewer" && candidates.length && !task.independentOf.length) return failed("Live review routes require task.independentOf with the author’s model provider.", 2);
+	const loaded = loadRoutingPreferences({
+		home,
+		projectRoot: words.values.project ?? process.cwd(),
+		session,
+		now: capacity.now
+	});
+	const preferences = ROUTING_SCOPES.flatMap((scope) => {
+		const stored = loaded.preferences[scope];
+		if (!stored) return [];
+		const preference = effectiveRoutePreference(stored, task, capacity.now);
+		const { prefer, source } = preference;
+		const rule = source === "rule" ? {
+			role: preference.rule.role,
+			reason: preference.rule.reason,
+			expiresAt: preference.rule.expiresAt
+		} : void 0;
+		return source !== "preference" || stored.prefer !== void 0 ? [{
+			scope,
+			source,
+			prefer,
+			rule
+		}] : [];
+	});
+	const result = candidates.length ? selectAssignment({
+		...loaded,
+		task,
+		candidates,
+		capacity,
+		learningHome: home
+	}) : null;
+	const eligible = new Set(result?.eligibleRouteIds);
+	const held = result?.alternatives.flatMap(({ routeId, decision }) => eligible.has(routeId) ? [] : [{
+		routeId,
+		decision
+	}]) ?? [];
+	const evidence = result?.alternatives.map(({ routeId, modelRevision, decision, demand }) => ({
+		routeId,
+		modelRevision,
+		decision,
+		windows: demand?.map(({ poolId, window, source, observedAt, resetAt, available, unit, fit }) => ({
+			poolId,
+			window,
+			source,
+			observedAt,
+			resetAt,
+			available,
+			unit,
+			fit
+		})) ?? []
+	})) ?? [];
+	return succeeded(JSON.stringify({
+		role: appliedRole,
+		availability: result ? "supplied" : "unknown",
+		status: result?.status ?? "unknown",
+		routeId: result?.routeId ?? null,
+		decisive: result?.decisive ?? null,
+		orderedRoutes: result?.eligibleRouteIds ?? [],
+		held,
+		evidence,
+		preferences,
+		notes: loaded.notes
+	}, null, 2));
+};
 
 // cli/t3-sync/index.ts
 const NOTICE = "On Windows this reads local T3 runtime and environment metadata and lists threads for registered Git projects every 30 seconds. It requests zero messages and keeps only live activity in memory.";
@@ -2144,7 +2599,7 @@ function list(repo, home, scan) {
 	if (!scan.directory(join(common, "objects"), primary) || !scan.directory(join(common, "refs"), primary)) throw new Error("Unsafe Git storage.");
 	const known = checkRegistrations(common, scan);
 	if (!known.get(key(repo))) throw new Error("Unregistered checkout.");
-	const git = (args) => runGitText(repo, args, ["-c", "core.hooksPath=/dev/null"], {
+	const git = (args) => runGitText$1(repo, args, ["-c", "core.hooksPath=/dev/null"], {
 		repositoryOnly: true,
 		timeout: scan.timeLeft(),
 		maxBuffer: 2 ** 20
@@ -2590,7 +3045,7 @@ function inspect(data, tree, file, capture, partial) {
 
 // server/worktrees/verify.ts
 function git(repo, ...args) {
-	const result = runGitText(repo, args, [
+	const result = runGitText$1(repo, args, [
 		"--no-replace-objects",
 		"-c",
 		"core.hooksPath=/dev/null",
@@ -3262,6 +3717,8 @@ const COMMANDS = [
 	["dashboard", dashboard],
 	["inbox", inboxCommand],
 	["quota", quotaCommand],
+	["review-answer", reviewAnswerCommand],
+	["route", routeCommand],
 	["worktrees", worktreesCommand]
 ];
 async function run(args, changes = {}) {

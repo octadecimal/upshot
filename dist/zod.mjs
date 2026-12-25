@@ -751,6 +751,27 @@ function formatError(error, mapper = (issue) => issue.message) {
 	processError(error);
 	return fieldErrors;
 }
+function toDotPath(_path) {
+	const segs = [];
+	const path = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+	for (const seg of path) if (typeof seg === "number") segs.push(`[${seg}]`);
+	else if (typeof seg === "symbol") segs.push(`[${JSON.stringify(String(seg))}]`);
+	else if (/[^\w$]/.test(seg)) segs.push(`[${JSON.stringify(seg)}]`);
+	else {
+		if (segs.length) segs.push(".");
+		segs.push(seg);
+	}
+	return segs.join("");
+}
+function prettifyError(error) {
+	const lines = [];
+	const issues = [...error.issues].sort((a, b) => (a.path ?? []).length - (b.path ?? []).length);
+	for (const issue of issues) {
+		lines.push(`✖ ${issue.message}`);
+		if (issue.path?.length) lines.push(`  → at ${toDotPath(issue.path)}`);
+	}
+	return lines.join("\n");
+}
 
 // node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
@@ -992,7 +1013,7 @@ const dateSource = `(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468
 function anchor(source) {
 	return new RegExp(`^${source}$`);
 }
-const date = /*@__PURE__*/ anchor(dateSource);
+const date$1 = /*@__PURE__*/ anchor(dateSource);
 function timeSource(args) {
 	const hhmm = `(?:[01]\\d|2[0-3]):[0-5]\\d`;
 	return typeof args.precision === "number" ? args.precision === -1 ? `${hhmm}` : args.precision === 0 ? `${hhmm}:[0-5]\\d` : `${hhmm}:[0-5]\\d\\.\\d{${args.precision}}` : args.seconds ? `${hhmm}:[0-5]\\d(?:\\.\\d+)?` : `${hhmm}(?::[0-5]\\d(?:\\.\\d+)?)?`;
@@ -1719,7 +1740,7 @@ const $ZodISODateTime = /*@__PURE__*/ $constructor("$ZodISODateTime", (inst, def
 	$ZodStringFormat.init(inst, def);
 });
 const $ZodISODate = /*@__PURE__*/ $constructor("$ZodISODate", (inst, def) => {
-	def.pattern ?? (def.pattern = date);
+	def.pattern ?? (def.pattern = date$1);
 	$ZodStringFormat.init(inst, def);
 });
 const $ZodISOTime = /*@__PURE__*/ $constructor("$ZodISOTime", (inst, def) => {
@@ -6141,6 +6162,9 @@ function json(params) {
 function datetime(params) {
 	return _isoDateTime(ZodISODateTime, params);
 }
+function date(params) {
+	return _isoDate(ZodISODate, params);
+}
 
 // node_modules/zod/v4/mini/schemas.js
 const ZodMiniType = /*@__PURE__*/ $constructor("ZodMiniType", (inst, def) => {
@@ -6290,4 +6314,4 @@ function nullable(innerType) {
 	});
 }
 
-export { tuple as A, number$1 as C, strictObject as D, record$1 as E, ZodError as F, _regex as I, unknown$1 as M, url as N, string$1 as O, uuid as P, map as S, partialRecord as T, int as _, number as a, literal as b, string as c, _null as d, _undefined as f, discriminatedUnion as g, custom as h, nullable as i, union as j, templateLiteral as k, datetime as l, boolean$1 as m, boolean as n, object as o, array$1 as p, looseObject as r, record as s, array as t, _enum as u, json as v, object$1 as w, looseObject$1 as x, lazy as y };
+export { templateLiteral as A, map as C, record$1 as D, partialRecord as E, uuid as F, ZodError as I, _regex as L, union as M, unknown$1 as N, strictObject as O, url as P, prettifyError as R, looseObject$1 as S, object$1 as T, discriminatedUnion as _, number as a, lazy as b, string as c, _enum as d, _null as f, custom as g, boolean$1 as h, nullable as i, tuple as j, string$1 as k, date as l, array$1 as m, boolean as n, object as o, _undefined as p, looseObject as r, record as s, array as t, datetime as u, int as v, number$1 as w, literal as x, json as y };

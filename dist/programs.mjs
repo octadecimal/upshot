@@ -1,26 +1,18 @@
+import "node:module";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { delimiter, dirname, extname, isAbsolute, join, normalize, parse } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
-import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync, writeSync } from "node:fs";
+import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 
 // server/ending/index.ts
-const EXIT_CODES = {
-	stopped: 0,
-	failed: 1,
-	alreadyRunning: 3,
-	newer: 4,
-	unreadable: 5,
-	unsafe: 6,
-	handedOver: 7
-};
 const LAUNCHED = "--launched";
-const STANDARD_OUTPUT = 1;
-const REASON = /^[\w.-]{1,60}$/;
-function announceEnding({ code, reason }) {
-	try {
-		writeSync(STANDARD_OUTPUT, `ending ${String(code)} ${REASON.test(reason) ? reason : "unnamed"}\n`);
-	} catch {}
+function readEnding(printed) {
+	const [, code, reason] = /^ending (\d+) ([\w.-]{1,60})$/m.exec(printed) ?? [];
+	return code === void 0 || reason === void 0 ? null : {
+		code: Number(code),
+		reason
+	};
 }
 
 // server/programs/t3.ts
@@ -156,6 +148,7 @@ function mayRun(path) {
 
 // server/programs/index.ts
 const OPENER_DEADLINE = 2e3;
+const LINGER_LIMIT = 1e3;
 const TOOL_DEADLINE = 1e4;
 const OUTPUT_LIMIT = 1048576;
 const LEAVE_DEADLINE = 2e3;
@@ -183,6 +176,48 @@ function environment(home) {
 		...process.env,
 		[isWindows ? "USERPROFILE" : "HOME"]: home
 	};
+}
+function runServer(module, { folder, home }) {
+	const { promise, resolve } = Promise.withResolvers();
+	const child = spawn(process.execPath, [module, LAUNCHED], {
+		cwd: folder,
+		env: environment(home),
+		stdio: [
+			"ignore",
+			"pipe",
+			"ignore"
+		],
+		windowsHide: true
+	});
+	let printed = "";
+	let lingering;
+	child.stdout.on("data", (part) => {
+		printed = (printed + part.toString()).slice(-65536);
+		const ending = readEnding(printed);
+		if (ending === null || lingering !== void 0) return;
+		lingering = setTimeout(() => {
+			child.kill("SIGKILL");
+			resolve(ending);
+		}, LINGER_LIMIT);
+	});
+	child.once("error", (error) => {
+		resolve({
+			code: null,
+			reason: "code" in error && typeof error.code === "string" ? error.code : error.name
+		});
+	});
+	child.once("exit", (code, signal) => {
+		clearTimeout(lingering);
+		const finish = () => {
+			resolve(readEnding(printed) ?? {
+				code,
+				reason: signal ?? `exit-${String(code)}`
+			});
+		};
+		child.once("close", finish);
+		setTimeout(finish, LINGER_LIMIT).unref();
+	});
+	return promise;
 }
 function runRegistryTool(args, folder) {
 	return runTool(windowsProgram("reg.exe"), args, folder);
@@ -444,4 +479,4 @@ function gitRegistrationRoot(path) {
 	return runGitText(path, ["rev-parse", "--show-toplevel"], [], { maxBuffer: 1048576 });
 }
 
-export { runGitTextAsync as a, runRegistryTool as c, isT3Id as d, localWindowsPath as f, announceEnding as g, LAUNCHED as h, runGitText as i, startServerProcess as l, EXIT_CODES as m, openBrowser as n, runProgram as o, t3Launch as p, runGitBuffer as r, runPython as s, gitRegistrationRoot as t, findProgram as u };
+export { browserOpener, findProgram, gitRegistrationRoot, isT3Id, localWindowsPath, openBrowser, runGitBuffer, runGitText, runGitTextAsync, runProgram, runPython, runRegistryTool, runServer, startServerProcess, t3Launch };

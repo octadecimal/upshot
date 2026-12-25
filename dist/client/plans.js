@@ -1,6 +1,6 @@
 import { n as __toESM } from "./rolldown-runtime.js";
 import { h as object, i as useHookstate, n as require_jsx_runtime, r as hookstate, s as array, u as int, w as uuid, y as string } from "./vendor.js";
-import { $ as Meter, A as useSheet, B as shortDuration, Bn as modelName, D as useIsPhone, Dt as useActivityNow, E as linkTo, Et as useAnswer, Fr as paragraphKey, G as ErrorState, H as Tab, Hn as spanOf, Ht as useProjects, Ir as plainText, Jn as waitingOn, Jt as ConnectionProblem, K as Loading, Kt as useSettingsVersion, Ln as isRunning, Lr as planDocumentSchema, Lt as useNow, Nr as findVersion, Nt as useInbox, O as useParameters, P as Answered, Pr as isSameSource, Pt as useIsConnected, R as clockTime, U as Tabs, Un as timeOf, Ut as useQuota, V as Choice, Vn as providerOf, Vt as useProject, W as EmptyState, Y as Popover, Yt as ask, Z as Sheet, Zt as CLOSED_BY_PERSON, _ as Screen, _t as receiverPlanRows, at as stageName, b as useFirstView, br as bindingWindow, ct as IconButton, d as checkSummaries, dn as taskMachineLabel, dt as Icon, en as hasNoResult, et as ProviderMark, f as checkView, ft as isVerifiedChild, g as insightsSchema, ht as useReceiverPlans, it as providerName, jt as useGeneral, k as usePath, kt as useDataTime, l as needsYou, lt as buttonClass, n as post, nt as StageMark, ot as Field, p as outcomes, pt as useSliceSubagents, q as Notice, r as sendWords, st as Button, tt as ReplyMark, u as CHECKS_PATH, ut as iconButtonClass, v as OpenOnPC, vn as currentStage, wn as runningNow, y as ProjectFilter, z as longDuration, zr as PAGE, zt as useOverview } from "./base.js";
+import { $ as Sheet, $t as ask, A as useParameters, B as clockTime, Br as plainText, Bt as useNow, D as linkTo, G as Tabs, Gn as providerOf, Gt as useProjects, H as shortDuration, Ht as useOverview, I as Answered, It as useInbox, J as Loading, K as EmptyState, Kn as spanOf, Kt as useQuota, Lr as findVersion, Lt as useIsConnected, M as useSheet, Nt as useGeneral, On as runningNow, Ot as useAnswer, Qn as waitingOn, Qt as ConnectionProblem, Rr as isSameSource, Sn as currentStage, U as Choice, Ur as PAGE, V as longDuration, Vn as isRunning, Vr as planDocumentSchema, W as Tab, Wn as modelName, Wt as useProject, Y as Notice, Yt as useSettingsVersion, Z as Popover, _ as Screen, _t as useReceiverPlans, b as useFirstView, ct as Field, d as checkSummaries, dt as buttonClass, f as checkView, ft as iconButtonClass, g as insightsSchema, hn as taskMachineLabel, ht as useSliceSubagents, in as hasNoResult, it as StageMark, j as usePath, jt as useDataTime, k as useIsPhone, kt as useActivityNow, l as needsYou, lt as Button, mt as isVerifiedChild, n as post, nt as ProviderMark, ot as providerName, p as outcomes, pt as Icon, q as ErrorState, qn as timeOf, r as sendWords, rt as ReplyMark, st as stageName, tn as CLOSED_BY_PERSON, tt as Meter, u as CHECKS_PATH, ut as IconButton, v as OpenOnPC, wr as bindingWindow, y as ProjectFilter, yt as receiverPlanRows, zr as paragraphKey } from "./base.js";
 import { r as require_react } from "./react-dom.js";
 import { a as useSearchParams, d as useNavigationType, f as Action, l as useLocation, n as Link, u as useNavigate } from "./router.js";
 // client/checks/summaries.tsx
@@ -163,543 +163,6 @@ function Reading({ project, slice, children }) {
 				job.duration === null ? "" : " · " + shortDuration(job.duration)
 			] }, job.kind + String(job.id)))
 		})] })] })] })]
-	});
-}
-// client/insights/names.ts
-var HOSTS = new Map([
-	["claude-code", "Claude Code"],
-	["codex", "Codex"],
-	["antigravity", "Antigravity"]
-]);
-var ROLES = new Map([
-	["planner", "Planner"],
-	["planner.deep", "Deep planner"],
-	["worker.narrow", "Narrow worker"],
-	["worker.routine", "Routine worker"],
-	["worker.difficult", "Difficult worker"]
-]);
-var HOST_ORDER = [...HOSTS.keys()];
-var ROLE_ORDER = [...ROLES.keys()];
-function capitalized(text) {
-	return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
-}
-function modelProvider(model) {
-	return providerOf({
-		poolIds: [],
-		harness: null,
-		subscription: null,
-		model,
-		source: null
-	});
-}
-function hostName(host) {
-	return HOSTS.get(host) ?? host;
-}
-function roleName(key) {
-	return ROLES.get(key) ?? key;
-}
-// client/insights/candidates.ts
-function describeCandidate(candidate, group, learning) {
-	const { samples, accepted, interval } = candidate;
-	return {
-		...judge(candidate, group, learning),
-		share: samples === 0 ? "No finished task" : `${String(accepted)} of ${String(samples)} accepted at the first try (${percent(accepted / samples)})`,
-		range: interval === null ? null : `${percent(interval.lower)} to ${percent(interval.upper)}`
-	};
-}
-function judge({ model, samples }, { preferred, reason }, { enabled, minSamples }) {
-	const missing = Math.max(0, minSamples - samples);
-	const more = `${String(missing)} more finished ${missing === 1 ? "task" : "tasks"}`;
-	if (!enabled) return {
-		label: "Paused",
-		tone: "plain",
-		note: "Nothing is compared while recording is off."
-	};
-	if (samples === 0) return {
-		label: "No finished task",
-		tone: "waiting",
-		note: "Its tasks were cancelled, or a broken tool ended them."
-	};
-	if (preferred === model) return {
-		label: "Preferred",
-		tone: "good",
-		note: "Better than every other model here by more than chance explains."
-	};
-	if (preferred !== null) return {
-		label: "Outranked",
-		tone: "plain",
-		note: "The preferred model did better by more than chance explains."
-	};
-	if (reason === "fewer-than-two-candidates") return {
-		label: "Single model",
-		tone: "plain",
-		note: missing === 0 ? "Another model has to do this kind of work before they can be compared." : `Another model has to do this kind of work, and this one needs ${more}.`
-	};
-	if (missing > 0) return {
-		label: `Needs ${String(minSamples)} tasks`,
-		tone: "waiting",
-		note: `${more} until it is compared.`
-	};
-	if (reason === "insufficient-samples") return {
-		label: "Waiting",
-		tone: "plain",
-		note: "It has enough finished tasks. Another model here needs more."
-	};
-	return {
-		label: "Overlapping",
-		tone: "waiting",
-		note: "The ranges overlap, so none of them is clearly better."
-	};
-}
-function groupName({ difficulty, role, taskClass }) {
-	return capitalized(`${difficulty} ${role}, ${taskClass}`);
-}
-function percent(share) {
-	return `${String(Math.round(share * 100))}%`;
-}
-// client/insights/card.tsx
-function Card$1({ title, about, aside = null, children }) {
-	const id = import_react.useId();
-	return import_jsx_runtime.jsxs("section", {
-		"aria-labelledby": id,
-		className: "flex flex-col gap-4 rounded-xl border border-edge bg-surface px-5 pt-4.5 pb-5 phone:px-4",
-		children: [import_jsx_runtime.jsxs("header", { children: [import_jsx_runtime.jsxs("div", {
-			className: "flex flex-wrap items-center gap-x-3 gap-y-1",
-			children: [import_jsx_runtime.jsx("h2", {
-				className: "text-base font-bold tracking-tight",
-				id,
-				children: title
-			}), aside]
-		}), import_jsx_runtime.jsx("p", {
-			className: "mt-1 max-w-[90ch] text-sub",
-			children: about
-		})] }), children]
-	});
-}
-var TONES = {
-	good: "border-mint/40 bg-mint/10 text-mint",
-	waiting: "border-amber/40 bg-amber/10 text-amber",
-	plain: "border-edge-strong text-sub"
-};
-function Tag$1({ tone, children }) {
-	return import_jsx_runtime.jsx("span", {
-		className: `inline-flex flex-none items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-2xs font-semibold ${TONES[tone]}`,
-		children
-	});
-}
-// client/insights/learning.tsx
-function LearningResults({ learning }) {
-	const { enabled, chosen, total, groups, problem } = learning;
-	return import_jsx_runtime.jsxs(Card$1, {
-		about: "How often each model's work was accepted at the first try. Models are compared only within the same kind of work. This does not say which model can run now.",
-		aside: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [problem !== null ? import_jsx_runtime.jsx(Tag$1, {
-			tone: "waiting",
-			children: "Cannot be read"
-		}) : enabled ? import_jsx_runtime.jsx(Tag$1, {
-			tone: "good",
-			children: "Recording"
-		}) : import_jsx_runtime.jsx(Tag$1, {
-			tone: "plain",
-			children: chosen ? "Paused" : "Not turned on"
-		}), import_jsx_runtime.jsx("span", {
-			className: "text-xs text-dim",
-			children: total === 1 ? "1 result" : `${String(total)} results`
-		})] }),
-		title: "Learning results",
-		children: [
-			problem === null ? null : import_jsx_runtime.jsx(Notice, {
-				icon: "warning",
-				title: "The results could not be read",
-				children: problem
-			}),
-			groups.map((group) => import_jsx_runtime.jsx(Group, {
-				group,
-				learning
-			}, [
-				group.role,
-				group.taskClass,
-				group.difficulty,
-				group.host ?? ""
-			].join("\n"))),
-			groups.length === 0 && problem === null ? import_jsx_runtime.jsx(NoResults, { enabled }) : null
-		]
-	});
-}
-function NoResults({ enabled }) {
-	return import_jsx_runtime.jsx(EmptyState, {
-		action: enabled ? null : import_jsx_runtime.jsx(Link, {
-			className: buttonClass(),
-			to: linkTo("/settings", { section: "learning" }),
-			children: "Open the learning settings"
-		}),
-		icon: "insights",
-		title: "No results yet",
-		children: enabled ? "They appear here once agents finish tasks and say how those went." : "Nothing is recorded until you turn it on. The results stay on this PC."
-	});
-}
-function Group({ group, learning }) {
-	return import_jsx_runtime.jsxs("section", {
-		className: "border-t border-edge pt-3.5",
-		children: [import_jsx_runtime.jsxs("h3", {
-			className: "flex flex-wrap items-baseline gap-x-2 font-semibold",
-			children: [groupName(group), group.host === null ? null : import_jsx_runtime.jsx("span", {
-				className: "text-xs font-normal text-dim",
-				children: hostName(group.host)
-			})]
-		}), import_jsx_runtime.jsx("ul", {
-			className: "mt-1 divide-y divide-hair",
-			children: group.candidates.map((candidate) => import_jsx_runtime.jsx(Model, {
-				candidate,
-				group,
-				learning
-			}, candidate.model))
-		})]
-	});
-}
-function Model({ candidate, group, learning }) {
-	const { model, samples, accepted, interval, cancelled, broken } = candidate;
-	const { label, tone, note, share, range } = describeCandidate(candidate, group, learning);
-	const others = [...cancelled === 0 ? [] : [`${String(cancelled)} cancelled`], ...broken === 0 ? [] : [`${String(broken)} ended by a broken tool`]].join(", ");
-	return import_jsx_runtime.jsxs("li", {
-		className: "grid grid-cols-[minmax(0,1fr)_[verdict]_auto] items-center gap-x-4 gap-y-1.5 py-3",
-		children: [
-			import_jsx_runtime.jsxs("span", {
-				className: "flex min-w-0 items-center gap-2 font-semibold",
-				title: model,
-				children: [import_jsx_runtime.jsx(ProviderMark, { provider: modelProvider(model) }), import_jsx_runtime.jsx("span", {
-					className: "min-w-0",
-					children: modelName(model)
-				})]
-			}),
-			import_jsx_runtime.jsx(Tag$1, {
-				tone,
-				children: label
-			}),
-			interval === null ? null : import_jsx_runtime.jsxs("svg", {
-				"aria-hidden": "true",
-				className: "col-span-2 h-3 w-full overflow-visible",
-				preserveAspectRatio: "none",
-				viewBox: "0 0 100 12",
-				children: [
-					import_jsx_runtime.jsx("rect", {
-						className: "fill-edge",
-						height: "4",
-						rx: "1",
-						width: "100",
-						x: "0",
-						y: "4"
-					}),
-					import_jsx_runtime.jsx("rect", {
-						className: tone === "good" ? "fill-mint/55" : "fill-dim/55",
-						height: "8",
-						width: Math.max(.5, (interval.upper - interval.lower) * 100),
-						x: interval.lower * 100,
-						y: "2"
-					}),
-					import_jsx_runtime.jsx("rect", {
-						className: "fill-ink",
-						height: "12",
-						width: "0.6",
-						x: Math.min(99.4, accepted / samples * 100),
-						y: "0"
-					})
-				]
-			}),
-			import_jsx_runtime.jsxs("p", {
-				className: "col-span-2 flex flex-wrap gap-x-3 text-xs text-sub",
-				children: [
-					import_jsx_runtime.jsx("span", { children: share }),
-					range === null ? null : import_jsx_runtime.jsxs("span", {
-						title: "A 95% confidence interval",
-						children: ["The true share is likely between ", range.replace(" to ", " and ")]
-					}),
-					others === "" ? null : import_jsx_runtime.jsx("span", {
-						className: "text-dim",
-						children: others
-					})
-				]
-			}),
-			import_jsx_runtime.jsx("p", {
-				className: "col-span-2 text-xs text-dim",
-				children: note
-			})
-		]
-	});
-}
-// client/insights/models.tsx
-function ModelProfiles({ profiles }) {
-	return import_jsx_runtime.jsx(Card$1, {
-		about: "The models that Upshot suggests for each role. A higher quality number is better. Your rules and the quota left decide which one is used.",
-		title: "Model profiles",
-		children: grouped(profiles, ({ host }) => host, HOST_ORDER).map(([host, ofHost]) => import_jsx_runtime.jsxs("section", {
-			className: "border-t border-edge pt-3.5",
-			children: [import_jsx_runtime.jsx("h3", {
-				className: "font-semibold",
-				children: hostName(host)
-			}), import_jsx_runtime.jsx("dl", {
-				className: "mt-2 grid gap-x-4 gap-y-2.5 min-[480px]:grid-cols-[7.5rem_minmax(0,1fr)]",
-				children: grouped(ofHost, ({ role }) => role, ROLE_ORDER).map(([role, ofRole]) => import_jsx_runtime.jsxs("div", {
-					className: "contents max-[479px]:block",
-					children: [import_jsx_runtime.jsx("dt", {
-						className: "text-sub",
-						children: roleName(role)
-					}), import_jsx_runtime.jsx("dd", {
-						className: "flex min-w-0 flex-col gap-1.5",
-						children: [...ofRole].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || b.quality - a.quality).map(({ family, provider, quality, isDefault }) => import_jsx_runtime.jsxs("span", {
-							className: "flex flex-wrap items-center gap-2",
-							children: [
-								import_jsx_runtime.jsx(ProviderMark, { provider }),
-								modelName(family),
-								import_jsx_runtime.jsxs("span", {
-									className: "text-xs text-dim",
-									children: ["Quality ", quality]
-								}),
-								isDefault ? import_jsx_runtime.jsx(Tag$1, {
-									tone: "good",
-									children: "Default"
-								}) : null
-							]
-						}, `${provider} ${family}`))
-					})]
-				}, role))
-			})]
-		}, host))
-	});
-}
-function grouped(items, keyOf, order) {
-	const place = (key) => order.includes(key) ? order.indexOf(key) : order.length;
-	return [...Map.groupBy(items, keyOf)].sort(([a], [b]) => place(a) - place(b) || a.localeCompare(b));
-}
-// client/insights/policy.ts
-function policyFor({ personal, projects }, projectId, now) {
-	const project = projects.find(({ id }) => id === projectId) ?? (projectId === null && projects.length === 1 ? projects[0] : void 0) ?? null;
-	const files = [{
-		layer: project?.layer ?? null,
-		whose: "the project's"
-	}, {
-		layer: personal.layer,
-		whose: "your"
-	}];
-	const layers = files.flatMap(({ layer, whose }) => {
-		if (layer === null) return [];
-		const { override } = layer;
-		return [...override !== null && Date.parse(override.expiresAt) > now ? [{
-			...override,
-			from: `${whose} timed rules`
-		}] : [], {
-			...layer,
-			from: `${whose} rules`
-		}];
-	});
-	const sources = (rulesOf) => layers.flatMap((layer) => {
-		const rules = rulesOf(layer).map(filterText);
-		return rules.length === 0 ? [] : [{
-			from: layer.from,
-			rules
-		}];
-	});
-	const chosen = layers.find(({ strategy }) => strategy !== null);
-	const limits = project?.limits ?? personal.layer?.limits;
-	const hasTwoCurrencies = project?.hasTwoCurrencies ?? false;
-	const maxCost = limits?.maxCost ?? null;
-	return {
-		project,
-		strategy: {
-			name: chosen?.strategy ?? "balanced",
-			from: chosen?.from ?? "nobody chose one"
-		},
-		pins: sources(({ pin }) => pin === null ? [] : [pin]),
-		allowed: sources(({ allow }) => allow),
-		preferred: sources(({ prefer }) => prefer),
-		timed: files.flatMap(({ layer, whose }) => {
-			const override = layer?.override ?? null;
-			if (override === null) return [];
-			const left = Date.parse(override.expiresAt) - now;
-			return [{
-				from: `${whose} timed rules`,
-				left: left > 0 ? left : null
-			}];
-		}),
-		paid: hasTwoCurrencies ? "Blocked, because the two files name their highest cost in different currencies." : limits?.allowMetered === true ? "Allowed" : "Blocked. Only what a subscription includes is used.",
-		maxCost: hasTwoCurrencies ? "Two currencies" : maxCost === null ? "No limit set" : `${String(maxCost.amount)} ${maxCost.currency} for each task`
-	};
-}
-function filterText(filter) {
-	return Object.entries(filter).map(([name, value]) => `${name}=${value}`).join(", ");
-}
-// client/insights/policy-card.tsx
-function RoutingPolicy({ policy }) {
-	const { project: chosen } = useParameters();
-	const effective = policyFor(policy, chosen, useNow());
-	const { project } = effective;
-	return import_jsx_runtime.jsxs(Card$1, {
-		about: project === null ? "Your own rules. Choose a project to see its rules with them." : `What counts in ${project.name}: the project's rules, then yours.`,
-		title: "Routing policy",
-		children: [
-			policy.projects.length < 2 ? null : import_jsx_runtime.jsxs(Tabs, {
-				className: "flex-wrap self-start",
-				label: "Rules of",
-				children: [import_jsx_runtime.jsx(Tab, {
-					isCurrent: project === null,
-					to: linkTo("/insights"),
-					children: "Only yours"
-				}), policy.projects.map(({ id, name }) => import_jsx_runtime.jsx(Tab, {
-					isCurrent: id === project?.id,
-					to: linkTo("/insights", { project: id }),
-					children: import_jsx_runtime.jsx("span", {
-						className: "max-w-[min(16rem,60vw)] truncate",
-						title: name,
-						children: name
-					})
-				}, id))]
-			}),
-			policy.personal.problem === null ? null : import_jsx_runtime.jsx(Notice, {
-				icon: "warning",
-				title: "Your rules count for nothing now",
-				children: policy.personal.problem
-			}),
-			project === null || project.problem === null ? null : import_jsx_runtime.jsx(Notice, {
-				icon: "warning",
-				title: "The project's rules count for nothing now",
-				children: project.problem
-			}),
-			import_jsx_runtime.jsx(Rules, { effective }),
-			import_jsx_runtime.jsxs("p", {
-				className: "text-xs text-dim",
-				children: [project === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-					project.layer === null ? "The project has no" : "The project's rules are in its",
-					" ",
-					import_jsx_runtime.jsx("code", {
-						className: "font-mono",
-						children: ".upshot-routing.json"
-					}),
-					". "
-				] }), policy.personal.layer === null ? "You have no rules of your own." : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-					"Yours are in ",
-					import_jsx_runtime.jsx("code", {
-						className: "font-mono",
-						children: "~/.upshot-routing/preferences.json"
-					}),
-					"."
-				] })]
-			})
-		]
-	});
-}
-function Rules({ effective: { strategy, pins, allowed, preferred, timed, paid, maxCost } }) {
-	return import_jsx_runtime.jsxs("dl", {
-		className: "grid gap-x-4 gap-y-2.5 min-[480px]:grid-cols-[7.5rem_minmax(0,1fr)]",
-		children: [
-			import_jsx_runtime.jsxs(Row$3, {
-				name: "Strategy",
-				children: [
-					import_jsx_runtime.jsx("b", {
-						className: "font-semibold",
-						children: strategy.name
-					}),
-					" ",
-					import_jsx_runtime.jsx(From, { children: strategy.from })
-				]
-			}),
-			import_jsx_runtime.jsx(Row$3, {
-				name: "Timed rules",
-				children: timed.length === 0 ? "None" : timed.map(({ from, left }) => import_jsx_runtime.jsx("p", { children: left === null ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-					import_jsx_runtime.jsx(Tag$1, {
-						tone: "plain",
-						children: "Ended"
-					}),
-					" ",
-					import_jsx_runtime.jsx(From, { children: from })
-				] }) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-					import_jsx_runtime.jsx(Tag$1, {
-						tone: "waiting",
-						children: `${longDuration(left)} left`
-					}),
-					" ",
-					import_jsx_runtime.jsx(From, { children: from })
-				] }) }, from))
-			}),
-			import_jsx_runtime.jsx(Row$3, {
-				name: "Must match",
-				children: import_jsx_runtime.jsx(Sources, {
-					none: "Nothing",
-					sources: pins
-				})
-			}),
-			import_jsx_runtime.jsx(Row$3, {
-				name: "Allowed",
-				children: import_jsx_runtime.jsx(Sources, {
-					none: "Every route",
-					sources: allowed
-				})
-			}),
-			import_jsx_runtime.jsx(Row$3, {
-				name: "Preferred",
-				children: import_jsx_runtime.jsx(Sources, {
-					none: "No order",
-					sources: preferred
-				})
-			}),
-			import_jsx_runtime.jsx(Row$3, {
-				name: "Paid use",
-				children: paid
-			}),
-			import_jsx_runtime.jsx(Row$3, {
-				name: "Highest cost",
-				children: maxCost
-			})
-		]
-	});
-}
-function Row$3({ name, children }) {
-	return import_jsx_runtime.jsxs("div", {
-		className: "contents max-[479px]:block",
-		children: [import_jsx_runtime.jsx("dt", {
-			className: "text-sub",
-			children: name
-		}), import_jsx_runtime.jsx("dd", {
-			className: "min-w-0",
-			children
-		})]
-	});
-}
-function Sources({ sources, none }) {
-	if (sources.length === 0) return none;
-	return sources.map(({ from, rules }) => import_jsx_runtime.jsxs("div", { children: [import_jsx_runtime.jsx("ol", {
-		className: "font-mono text-xs/[1.7]",
-		children: rules.map((rule, number) => import_jsx_runtime.jsx("li", { children: rule }, number))
-	}), import_jsx_runtime.jsx(From, { children: from })] }, from));
-}
-function From({ children }) {
-	return import_jsx_runtime.jsx("span", {
-		className: "text-xs text-dim",
-		children
-	});
-}
-// client/insights/index.tsx
-function InsightsScreen() {
-	return import_jsx_runtime.jsx(Screen, {
-		title: "Insights",
-		children: PAGE.isReceiver ? import_jsx_runtime.jsx(EmptyState, {
-			action: import_jsx_runtime.jsx(OpenOnPC, {}),
-			icon: "insights",
-			title: "Insights are available on the source PC",
-			children: "Routing policy, learning and model history stay on the machine that recorded them."
-		}) : import_jsx_runtime.jsx(LocalInsights, {})
-	});
-}
-function LocalInsights() {
-	const answer = useAnswer("/api/insights", insightsSchema, useSettingsVersion());
-	return import_jsx_runtime.jsx(Answered, {
-		answer,
-		title: "The insights",
-		children: ({ learning, policy, profiles }) => import_jsx_runtime.jsxs("div", {
-			className: "grid items-start gap-3.5 min-[1041px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]",
-			children: [import_jsx_runtime.jsx(LearningResults, { learning }), import_jsx_runtime.jsxs("div", {
-				className: "flex flex-col gap-3.5",
-				children: [import_jsx_runtime.jsx(RoutingPolicy, { policy }), import_jsx_runtime.jsx(ModelProfiles, { profiles })]
-			})]
-		})
 	});
 }
 // client/plans/slices.ts
@@ -914,7 +377,7 @@ function Pips({ slices, project }) {
 		})
 	});
 }
-function Tag({ tone = "border-edge text-sub", children, compact = false }) {
+function Tag$1({ tone = "border-edge text-sub", children, compact = false }) {
 	return import_jsx_runtime.jsx("span", {
 		className: `inline-flex shrink-0 items-center rounded-full border font-semibold ${compact ? "px-1 py-0.5 text-2xs" : "px-2 py-0.5 text-xs"} ${tone}`,
 		children
@@ -931,7 +394,7 @@ function SliceBadges({ project, slice }) {
 		slice
 	}), !children?.verified ? null : import_jsx_runtime.jsx("span", {
 		title: `${children.complete ? "" : "At least "}${String(children.verified)} verified running subagents`,
-		children: import_jsx_runtime.jsx(Tag, {
+		children: import_jsx_runtime.jsx(Tag$1, {
 			compact: true,
 			children: `${String(children.verified)}${children.complete ? "" : "+"} sub`
 		})
@@ -1924,12 +1387,12 @@ function Worktrees({ project }) {
 				children: "Other folders on your PC with this project's files. They do not count as running tasks."
 			}), import_jsx_runtime.jsx("ul", {
 				className: "mt-1.5 divide-y divide-hair",
-				children: project.worktrees.map((worktree) => import_jsx_runtime.jsx(Row$2, { worktree }, worktree.id))
+				children: project.worktrees.map((worktree) => import_jsx_runtime.jsx(Row$3, { worktree }, worktree.id))
 			})]
 		})]
 	});
 }
-function Row$2({ worktree }) {
+function Row$3({ worktree }) {
 	const { label, branch, head, detached, locked, prunable } = worktree;
 	const [state, tone] = stateOf$1(worktree);
 	return import_jsx_runtime.jsxs("li", {
@@ -2537,7 +2000,7 @@ function Overview() {
 						children: filter === "active" ? "No project has a task that surely runs." : "Nothing waits for you."
 					}) : import_jsx_runtime.jsx("ul", {
 						className: "divide-y divide-hair",
-						children: rows[filter].map((row) => import_jsx_runtime.jsx(Row$1, {
+						children: rows[filter].map((row) => import_jsx_runtime.jsx(Row$2, {
 							needs: needsOf(row.id),
 							row
 						}, row.id))
@@ -2555,7 +2018,7 @@ function runningWords({ coverage, verified }) {
 	if (coverage === "complete") return verified === 0 ? "Nothing running" : `${String(verified)} running`;
 	return verified === 0 ? "Running tasks not known" : `At least ${String(verified)} running`;
 }
-function Row$1({ row: { id, name, progress, activeCount }, needs }) {
+function Row$2({ row: { id, name, progress, activeCount }, needs }) {
 	const section = useProject(id);
 	const now = useNow();
 	const first = useFirstView();
@@ -2867,20 +2330,20 @@ function PlanCard({ project, versions: [version, ...others], needs, comments }) 
 			import_jsx_runtime.jsxs("span", {
 				className: "flex flex-wrap gap-1.5 empty:hidden",
 				children: [
-					isNew ? import_jsx_runtime.jsx(Tag, {
+					isNew ? import_jsx_runtime.jsx(Tag$1, {
 						tone: "border-sky/45 text-sky",
 						children: "New plan"
 					}) : null,
-					questions === 0 ? null : import_jsx_runtime.jsx(Tag, {
+					questions === 0 ? null : import_jsx_runtime.jsx(Tag$1, {
 						tone: "border-amber/45 text-amber",
 						children: plural(questions, "question")
 					}),
-					isQuiet ? import_jsx_runtime.jsx(Tag, {
+					isQuiet ? import_jsx_runtime.jsx(Tag$1, {
 						tone: "border-amber/45 text-amber",
 						children: "Quiet task"
 					}) : null,
-					comments === 0 ? null : import_jsx_runtime.jsx(Tag, { children: plural(comments, "comment") }),
-					source.kind === "worktree" ? import_jsx_runtime.jsx(Tag, { children: `Only in ${branchOf(version)}` }) : others.length === 0 ? null : import_jsx_runtime.jsx(Tag, { children: `Also in ${others.map(branchOf).join(", ")}` })
+					comments === 0 ? null : import_jsx_runtime.jsx(Tag$1, { children: plural(comments, "comment") }),
+					source.kind === "worktree" ? import_jsx_runtime.jsx(Tag$1, { children: `Only in ${branchOf(version)}` }) : others.length === 0 ? null : import_jsx_runtime.jsx(Tag$1, { children: `Also in ${others.map(branchOf).join(", ")}` })
 				]
 			})
 		]
@@ -3088,7 +2551,7 @@ function Board(view) {
 	const { lanes, merged, mergedCount } = lanesOf(view);
 	const change = useChange();
 	const [, search] = useSearch(view.project.id);
-	const card = (slice) => import_jsx_runtime.jsx(Card, {
+	const card = (slice) => import_jsx_runtime.jsx(Card$1, {
 		slice,
 		view
 	}, slice.ref);
@@ -3172,7 +2635,7 @@ function Lane({ title, count, children }) {
 		})]
 	});
 }
-function Card({ slice, view }) {
+function Card$1({ slice, view }) {
 	return import_jsx_runtime.jsxs(SliceLink, {
 		className: "flex min-h-11 flex-col gap-0.5 rounded-lg border border-edge bg-panel px-2.5 py-1.5 wrap-anywhere -outline-offset-2 hover:border-edge-strong aria-[current=true]:border-mint aria-[current=true]:bg-mint/8 phone:text-[0.9375rem]",
 		slice: slice.ref,
@@ -3669,6 +3132,543 @@ function PlanSummaryScreen() {
 		shownIn: (view) => slicesOf(view.project, view.plan),
 		title: "Plan",
 		children: (view) => import_jsx_runtime.jsx(PlanOutline, { ...view })
+	});
+}
+// client/insights/names.ts
+var HOSTS = new Map([
+	["claude-code", "Claude Code"],
+	["codex", "Codex"],
+	["antigravity", "Antigravity"]
+]);
+var ROLES = new Map([
+	["planner", "Planner"],
+	["planner.deep", "Deep planner"],
+	["worker.narrow", "Narrow worker"],
+	["worker.routine", "Routine worker"],
+	["worker.difficult", "Difficult worker"]
+]);
+var HOST_ORDER = [...HOSTS.keys()];
+var ROLE_ORDER = [...ROLES.keys()];
+function capitalized(text) {
+	return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
+}
+function modelProvider(model) {
+	return providerOf({
+		poolIds: [],
+		harness: null,
+		subscription: null,
+		model,
+		source: null
+	});
+}
+function hostName(host) {
+	return HOSTS.get(host) ?? host;
+}
+function roleName(key) {
+	return ROLES.get(key) ?? key;
+}
+// client/insights/candidates.ts
+function describeCandidate(candidate, group, learning) {
+	const { samples, accepted, interval } = candidate;
+	return {
+		...judge(candidate, group, learning),
+		share: samples === 0 ? "No finished task" : `${String(accepted)} of ${String(samples)} accepted at the first try (${percent(accepted / samples)})`,
+		range: interval === null ? null : `${percent(interval.lower)} to ${percent(interval.upper)}`
+	};
+}
+function judge({ model, samples }, { preferred, reason }, { enabled, minSamples }) {
+	const missing = Math.max(0, minSamples - samples);
+	const more = `${String(missing)} more finished ${missing === 1 ? "task" : "tasks"}`;
+	if (!enabled) return {
+		label: "Paused",
+		tone: "plain",
+		note: "Nothing is compared while recording is off."
+	};
+	if (samples === 0) return {
+		label: "No finished task",
+		tone: "waiting",
+		note: "Its tasks were cancelled, or a broken tool ended them."
+	};
+	if (preferred === model) return {
+		label: "Preferred",
+		tone: "good",
+		note: "Better than every other model here by more than chance explains."
+	};
+	if (preferred !== null) return {
+		label: "Outranked",
+		tone: "plain",
+		note: "The preferred model did better by more than chance explains."
+	};
+	if (reason === "fewer-than-two-candidates") return {
+		label: "Single model",
+		tone: "plain",
+		note: missing === 0 ? "Another model has to do this kind of work before they can be compared." : `Another model has to do this kind of work, and this one needs ${more}.`
+	};
+	if (missing > 0) return {
+		label: `Needs ${String(minSamples)} tasks`,
+		tone: "waiting",
+		note: `${more} until it is compared.`
+	};
+	if (reason === "insufficient-samples") return {
+		label: "Waiting",
+		tone: "plain",
+		note: "It has enough finished tasks. Another model here needs more."
+	};
+	return {
+		label: "Overlapping",
+		tone: "waiting",
+		note: "The ranges overlap, so none of them is clearly better."
+	};
+}
+function groupName({ difficulty, role, taskClass }) {
+	return capitalized(`${difficulty} ${role}, ${taskClass}`);
+}
+function percent(share) {
+	return `${String(Math.round(share * 100))}%`;
+}
+// client/insights/card.tsx
+function Card({ title, about, aside = null, children }) {
+	const id = import_react.useId();
+	return import_jsx_runtime.jsxs("section", {
+		"aria-labelledby": id,
+		className: "flex flex-col gap-4 rounded-xl border border-edge bg-surface px-5 pt-4.5 pb-5 phone:px-4",
+		children: [import_jsx_runtime.jsxs("header", { children: [import_jsx_runtime.jsxs("div", {
+			className: "flex flex-wrap items-center gap-x-3 gap-y-1",
+			children: [import_jsx_runtime.jsx("h2", {
+				className: "text-base font-bold tracking-tight",
+				id,
+				children: title
+			}), aside]
+		}), import_jsx_runtime.jsx("p", {
+			className: "mt-1 max-w-[90ch] text-sub",
+			children: about
+		})] }), children]
+	});
+}
+var TONES = {
+	good: "border-mint/40 bg-mint/10 text-mint",
+	waiting: "border-amber/40 bg-amber/10 text-amber",
+	plain: "border-edge-strong text-sub"
+};
+function Tag({ tone, children }) {
+	return import_jsx_runtime.jsx("span", {
+		className: `inline-flex flex-none items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-2xs font-semibold ${TONES[tone]}`,
+		children
+	});
+}
+// client/insights/learning.tsx
+function LearningResults({ learning }) {
+	const { enabled, chosen, total, groups, problem } = learning;
+	return import_jsx_runtime.jsxs(Card, {
+		about: "How often each model's work was accepted at the first try. Models are compared only within the same kind of work. This does not say which model can run now.",
+		aside: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [problem !== null ? import_jsx_runtime.jsx(Tag, {
+			tone: "waiting",
+			children: "Cannot be read"
+		}) : enabled ? import_jsx_runtime.jsx(Tag, {
+			tone: "good",
+			children: "Recording"
+		}) : import_jsx_runtime.jsx(Tag, {
+			tone: "plain",
+			children: chosen ? "Paused" : "Not turned on"
+		}), import_jsx_runtime.jsx("span", {
+			className: "text-xs text-dim",
+			children: total === 1 ? "1 result" : `${String(total)} results`
+		})] }),
+		title: "Learning results",
+		children: [
+			problem === null ? null : import_jsx_runtime.jsx(Notice, {
+				icon: "warning",
+				title: "The results could not be read",
+				children: problem
+			}),
+			groups.map((group) => import_jsx_runtime.jsx(Group, {
+				group,
+				learning
+			}, [
+				group.role,
+				group.taskClass,
+				group.difficulty,
+				group.host ?? ""
+			].join("\n"))),
+			groups.length === 0 && problem === null ? import_jsx_runtime.jsx(NoResults, { enabled }) : null
+		]
+	});
+}
+function NoResults({ enabled }) {
+	return import_jsx_runtime.jsx(EmptyState, {
+		action: enabled ? null : import_jsx_runtime.jsx(Link, {
+			className: buttonClass(),
+			to: linkTo("/settings", { section: "learning" }),
+			children: "Open the learning settings"
+		}),
+		icon: "insights",
+		title: "No results yet",
+		children: enabled ? "They appear here once agents finish tasks and say how those went." : "Nothing is recorded until you turn it on. The results stay on this PC."
+	});
+}
+function Group({ group, learning }) {
+	return import_jsx_runtime.jsxs("section", {
+		className: "border-t border-edge pt-3.5",
+		children: [import_jsx_runtime.jsxs("h3", {
+			className: "flex flex-wrap items-baseline gap-x-2 font-semibold",
+			children: [groupName(group), group.host === null ? null : import_jsx_runtime.jsx("span", {
+				className: "text-xs font-normal text-dim",
+				children: hostName(group.host)
+			})]
+		}), import_jsx_runtime.jsx("ul", {
+			className: "mt-1 divide-y divide-hair",
+			children: group.candidates.map((candidate) => import_jsx_runtime.jsx(Model, {
+				candidate,
+				group,
+				learning
+			}, candidate.model))
+		})]
+	});
+}
+function Model({ candidate, group, learning }) {
+	const { model, samples, accepted, interval, cancelled, broken } = candidate;
+	const { label, tone, note, share, range } = describeCandidate(candidate, group, learning);
+	const others = [...cancelled === 0 ? [] : [`${String(cancelled)} cancelled`], ...broken === 0 ? [] : [`${String(broken)} ended by a broken tool`]].join(", ");
+	return import_jsx_runtime.jsxs("li", {
+		className: "grid grid-cols-[minmax(0,1fr)_[verdict]_auto] items-center gap-x-4 gap-y-1.5 py-3",
+		children: [
+			import_jsx_runtime.jsxs("span", {
+				className: "flex min-w-0 items-center gap-2 font-semibold",
+				title: model,
+				children: [import_jsx_runtime.jsx(ProviderMark, { provider: modelProvider(model) }), import_jsx_runtime.jsx("span", {
+					className: "min-w-0",
+					children: modelName(model)
+				})]
+			}),
+			import_jsx_runtime.jsx(Tag, {
+				tone,
+				children: label
+			}),
+			interval === null ? null : import_jsx_runtime.jsxs("svg", {
+				"aria-hidden": "true",
+				className: "col-span-2 h-3 w-full overflow-visible",
+				preserveAspectRatio: "none",
+				viewBox: "0 0 100 12",
+				children: [
+					import_jsx_runtime.jsx("rect", {
+						className: "fill-edge",
+						height: "4",
+						rx: "1",
+						width: "100",
+						x: "0",
+						y: "4"
+					}),
+					import_jsx_runtime.jsx("rect", {
+						className: tone === "good" ? "fill-mint/55" : "fill-dim/55",
+						height: "8",
+						width: Math.max(.5, (interval.upper - interval.lower) * 100),
+						x: interval.lower * 100,
+						y: "2"
+					}),
+					import_jsx_runtime.jsx("rect", {
+						className: "fill-ink",
+						height: "12",
+						width: "0.6",
+						x: Math.min(99.4, accepted / samples * 100),
+						y: "0"
+					})
+				]
+			}),
+			import_jsx_runtime.jsxs("p", {
+				className: "col-span-2 flex flex-wrap gap-x-3 text-xs text-sub",
+				children: [
+					import_jsx_runtime.jsx("span", { children: share }),
+					range === null ? null : import_jsx_runtime.jsxs("span", {
+						title: "A 95% confidence interval",
+						children: ["The true share is likely between ", range.replace(" to ", " and ")]
+					}),
+					others === "" ? null : import_jsx_runtime.jsx("span", {
+						className: "text-dim",
+						children: others
+					})
+				]
+			}),
+			import_jsx_runtime.jsx("p", {
+				className: "col-span-2 text-xs text-dim",
+				children: note
+			})
+		]
+	});
+}
+// client/insights/models.tsx
+function ModelProfiles({ profiles }) {
+	return import_jsx_runtime.jsx(Card, {
+		about: "The models that Upshot suggests for each role. A higher quality number is better. Your rules and the quota left decide which one is used.",
+		title: "Model profiles",
+		children: grouped(profiles, ({ host }) => host, HOST_ORDER).map(([host, ofHost]) => import_jsx_runtime.jsxs("section", {
+			className: "border-t border-edge pt-3.5",
+			children: [import_jsx_runtime.jsx("h3", {
+				className: "font-semibold",
+				children: hostName(host)
+			}), import_jsx_runtime.jsx("dl", {
+				className: "mt-2 grid gap-x-4 gap-y-2.5 min-[480px]:grid-cols-[7.5rem_minmax(0,1fr)]",
+				children: grouped(ofHost, ({ role }) => role, ROLE_ORDER).map(([role, ofRole]) => import_jsx_runtime.jsxs("div", {
+					className: "contents max-[479px]:block",
+					children: [import_jsx_runtime.jsx("dt", {
+						className: "text-sub",
+						children: roleName(role)
+					}), import_jsx_runtime.jsx("dd", {
+						className: "flex min-w-0 flex-col gap-1.5",
+						children: [...ofRole].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || b.quality - a.quality).map(({ family, provider, quality, isDefault }) => import_jsx_runtime.jsxs("span", {
+							className: "flex flex-wrap items-center gap-2",
+							children: [
+								import_jsx_runtime.jsx(ProviderMark, { provider }),
+								modelName(family),
+								import_jsx_runtime.jsxs("span", {
+									className: "text-xs text-dim",
+									children: ["Quality ", quality]
+								}),
+								isDefault ? import_jsx_runtime.jsx(Tag, {
+									tone: "good",
+									children: "Default"
+								}) : null
+							]
+						}, `${provider} ${family}`))
+					})]
+				}, role))
+			})]
+		}, host))
+	});
+}
+function grouped(items, keyOf, order) {
+	const place = (key) => order.includes(key) ? order.indexOf(key) : order.length;
+	return [...Map.groupBy(items, keyOf)].sort(([a], [b]) => place(a) - place(b) || a.localeCompare(b));
+}
+// client/insights/policy.ts
+function policyFor({ personal, projects }, projectId, now) {
+	const project = projects.find(({ id }) => id === projectId) ?? (projectId === null && projects.length === 1 ? projects[0] : void 0) ?? null;
+	const files = [{
+		layer: project?.layer ?? null,
+		whose: "the project's"
+	}, {
+		layer: personal.layer,
+		whose: "your"
+	}];
+	const layers = files.flatMap(({ layer, whose }) => {
+		if (layer === null) return [];
+		const { override } = layer;
+		return [...override !== null && Date.parse(override.expiresAt) > now ? [{
+			...override,
+			from: `${whose} timed rules`
+		}] : [], {
+			...layer,
+			from: `${whose} rules`
+		}];
+	});
+	const sources = (rulesOf) => layers.flatMap((layer) => {
+		const rules = rulesOf(layer).map(filterText);
+		return rules.length === 0 ? [] : [{
+			from: layer.from,
+			rules
+		}];
+	});
+	const chosen = layers.find(({ strategy }) => strategy !== null);
+	const limits = project?.limits ?? personal.layer?.limits;
+	const hasTwoCurrencies = project?.hasTwoCurrencies ?? false;
+	const maxCost = limits?.maxCost ?? null;
+	return {
+		project,
+		strategy: {
+			name: chosen?.strategy ?? "balanced",
+			from: chosen?.from ?? "nobody chose one"
+		},
+		pins: sources(({ pin }) => pin === null ? [] : [pin]),
+		allowed: sources(({ allow }) => allow),
+		preferred: sources(({ prefer }) => prefer),
+		timed: files.flatMap(({ layer, whose }) => {
+			const override = layer?.override ?? null;
+			if (override === null) return [];
+			const left = Date.parse(override.expiresAt) - now;
+			return [{
+				from: `${whose} timed rules`,
+				left: left > 0 ? left : null
+			}];
+		}),
+		paid: hasTwoCurrencies ? "Blocked, because the two files name their highest cost in different currencies." : limits?.allowMetered === true ? "Allowed" : "Blocked. Only what a subscription includes is used.",
+		maxCost: hasTwoCurrencies ? "Two currencies" : maxCost === null ? "No limit set" : `${String(maxCost.amount)} ${maxCost.currency} for each task`
+	};
+}
+function filterText(filter) {
+	return Object.entries(filter).map(([name, value]) => `${name}=${value}`).join(", ");
+}
+// client/insights/policy-card.tsx
+function RoutingPolicy({ policy }) {
+	const { project: chosen } = useParameters();
+	const effective = policyFor(policy, chosen, useNow());
+	const { project } = effective;
+	return import_jsx_runtime.jsxs(Card, {
+		about: project === null ? "Your own rules. Choose a project to see its rules with them." : `What counts in ${project.name}: the project's rules, then yours.`,
+		title: "Routing policy",
+		children: [
+			policy.projects.length < 2 ? null : import_jsx_runtime.jsxs(Tabs, {
+				className: "flex-wrap self-start",
+				label: "Rules of",
+				children: [import_jsx_runtime.jsx(Tab, {
+					isCurrent: project === null,
+					to: linkTo("/insights"),
+					children: "Only yours"
+				}), policy.projects.map(({ id, name }) => import_jsx_runtime.jsx(Tab, {
+					isCurrent: id === project?.id,
+					to: linkTo("/insights", { project: id }),
+					children: import_jsx_runtime.jsx("span", {
+						className: "max-w-[min(16rem,60vw)] truncate",
+						title: name,
+						children: name
+					})
+				}, id))]
+			}),
+			policy.personal.problem === null ? null : import_jsx_runtime.jsx(Notice, {
+				icon: "warning",
+				title: "Your rules count for nothing now",
+				children: policy.personal.problem
+			}),
+			project === null || project.problem === null ? null : import_jsx_runtime.jsx(Notice, {
+				icon: "warning",
+				title: "The project's rules count for nothing now",
+				children: project.problem
+			}),
+			import_jsx_runtime.jsx(Rules, { effective }),
+			import_jsx_runtime.jsxs("p", {
+				className: "text-xs text-dim",
+				children: [project === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+					project.layer === null ? "The project has no" : "The project's rules are in its",
+					" ",
+					import_jsx_runtime.jsx("code", {
+						className: "font-mono",
+						children: ".upshot-routing.json"
+					}),
+					". "
+				] }), policy.personal.layer === null ? "You have no rules of your own." : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+					"Yours are in ",
+					import_jsx_runtime.jsx("code", {
+						className: "font-mono",
+						children: "~/.upshot-routing/preferences.json"
+					}),
+					"."
+				] })]
+			})
+		]
+	});
+}
+function Rules({ effective: { strategy, pins, allowed, preferred, timed, paid, maxCost } }) {
+	return import_jsx_runtime.jsxs("dl", {
+		className: "grid gap-x-4 gap-y-2.5 min-[480px]:grid-cols-[7.5rem_minmax(0,1fr)]",
+		children: [
+			import_jsx_runtime.jsxs(Row$1, {
+				name: "Strategy",
+				children: [
+					import_jsx_runtime.jsx("b", {
+						className: "font-semibold",
+						children: strategy.name
+					}),
+					" ",
+					import_jsx_runtime.jsx(From, { children: strategy.from })
+				]
+			}),
+			import_jsx_runtime.jsx(Row$1, {
+				name: "Timed rules",
+				children: timed.length === 0 ? "None" : timed.map(({ from, left }) => import_jsx_runtime.jsx("p", { children: left === null ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+					import_jsx_runtime.jsx(Tag, {
+						tone: "plain",
+						children: "Ended"
+					}),
+					" ",
+					import_jsx_runtime.jsx(From, { children: from })
+				] }) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+					import_jsx_runtime.jsx(Tag, {
+						tone: "waiting",
+						children: `${longDuration(left)} left`
+					}),
+					" ",
+					import_jsx_runtime.jsx(From, { children: from })
+				] }) }, from))
+			}),
+			import_jsx_runtime.jsx(Row$1, {
+				name: "Must match",
+				children: import_jsx_runtime.jsx(Sources, {
+					none: "Nothing",
+					sources: pins
+				})
+			}),
+			import_jsx_runtime.jsx(Row$1, {
+				name: "Allowed",
+				children: import_jsx_runtime.jsx(Sources, {
+					none: "Every route",
+					sources: allowed
+				})
+			}),
+			import_jsx_runtime.jsx(Row$1, {
+				name: "Preferred",
+				children: import_jsx_runtime.jsx(Sources, {
+					none: "No order",
+					sources: preferred
+				})
+			}),
+			import_jsx_runtime.jsx(Row$1, {
+				name: "Paid use",
+				children: paid
+			}),
+			import_jsx_runtime.jsx(Row$1, {
+				name: "Highest cost",
+				children: maxCost
+			})
+		]
+	});
+}
+function Row$1({ name, children }) {
+	return import_jsx_runtime.jsxs("div", {
+		className: "contents max-[479px]:block",
+		children: [import_jsx_runtime.jsx("dt", {
+			className: "text-sub",
+			children: name
+		}), import_jsx_runtime.jsx("dd", {
+			className: "min-w-0",
+			children
+		})]
+	});
+}
+function Sources({ sources, none }) {
+	if (sources.length === 0) return none;
+	return sources.map(({ from, rules }) => import_jsx_runtime.jsxs("div", { children: [import_jsx_runtime.jsx("ol", {
+		className: "font-mono text-xs/[1.7]",
+		children: rules.map((rule, number) => import_jsx_runtime.jsx("li", { children: rule }, number))
+	}), import_jsx_runtime.jsx(From, { children: from })] }, from));
+}
+function From({ children }) {
+	return import_jsx_runtime.jsx("span", {
+		className: "text-xs text-dim",
+		children
+	});
+}
+// client/insights/index.tsx
+function InsightsScreen() {
+	return import_jsx_runtime.jsx(Screen, {
+		title: "Insights",
+		children: PAGE.isReceiver ? import_jsx_runtime.jsx(EmptyState, {
+			action: import_jsx_runtime.jsx(OpenOnPC, {}),
+			icon: "insights",
+			title: "Insights are available on the source PC",
+			children: "Routing policy, learning and model history stay on the machine that recorded them."
+		}) : import_jsx_runtime.jsx(LocalInsights, {})
+	});
+}
+function LocalInsights() {
+	const answer = useAnswer("/api/insights", insightsSchema, useSettingsVersion());
+	return import_jsx_runtime.jsx(Answered, {
+		answer,
+		title: "The insights",
+		children: ({ learning, policy, profiles }) => import_jsx_runtime.jsxs("div", {
+			className: "grid items-start gap-3.5 min-[1041px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]",
+			children: [import_jsx_runtime.jsx(LearningResults, { learning }), import_jsx_runtime.jsxs("div", {
+				className: "flex flex-col gap-3.5",
+				children: [import_jsx_runtime.jsx(RoutingPolicy, { policy }), import_jsx_runtime.jsx(ModelProfiles, { profiles })]
+			})]
+		})
 	});
 }
 // client/plan-reader/outline.ts
@@ -5443,6 +5443,7 @@ function PlanScreen() {
 }
 function LocalPlan() {
 	const { project: id, plan: requested, slice, worktree, comment } = useParameters();
+	const location = useLocation();
 	const project = useProject(id)?.data;
 	const inbox = useInbox();
 	const noPlan = import_jsx_runtime.jsx(Screen, {
@@ -5469,10 +5470,13 @@ function LocalPlan() {
 	if (plan === void 0) return noPlan;
 	const versions = project.planVersions.filter((version) => version.plan === plan);
 	const isKnown = inbox?.data.replies.some((reply) => reply.id === comment && reply.target.kind === "paragraph" && reply.target.projectId === id && reply.target.plan === plan) ?? false;
-	const version = findVersion(versions, plan, worktree) ?? (isKnown ? versions[0] : void 0);
+	const state = location.state;
+	const defaultOnly = worktree === null && typeof state === "object" && state !== null && "defaultOnly" in state && state.defaultOnly === true;
+	const matched = findVersion(versions, plan, worktree);
+	const version = defaultOnly && matched?.source.kind !== "default" ? void 0 : matched ?? (isKnown ? versions[0] : void 0);
 	if (version === void 0) return import_jsx_runtime.jsx(Gone, {
 		project,
-		versions
+		versions: defaultOnly ? [] : versions
 	});
 	return import_jsx_runtime.jsx(Reader, {
 		project,
@@ -5799,4 +5803,4 @@ function useHasRoom(query) {
 		};
 	}, () => matchMedia(query).matches);
 }
-export { BoardScreen as a, SliceChecks as c, useCheckSummaries as d, GraphScreen as i, CheckStatus as l, PlansScreen as n, ListScreen as o, SharedSliceScreen as r, InsightsScreen as s, PlanScreen as t, CheckSummaryProvider as u };
+export { GraphScreen as a, dependencyGraph as c, CheckStatus as d, CheckSummaryProvider as f, SharedSliceScreen as i, gitHubLink as l, InsightsScreen as n, BoardScreen as o, useCheckSummaries as p, PlansScreen as r, ListScreen as s, PlanScreen as t, SliceChecks as u };
