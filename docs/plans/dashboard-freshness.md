@@ -4,7 +4,7 @@
 **Area:** Dashboard
 **Follows:** [Dashboard redesign](dashboard-redesign.md)
 
-Proposed on Dec 17, 2026 after diagnosing why the work dashboard showed only one plan and one assignment during parallel worktree builds. Slices 1 and 3 merged on Dec 17, 2026. Slice 2 was not built: `hub status` took its place, and it was closed on Dec 25, 2026.
+Proposed on Dec 17, 2026 after diagnosing why the work dashboard showed only one plan and one assignment during parallel worktree builds. Slices 1 and 3 merged on Dec 17, 2026. Slice 2 was not built, and was closed on Dec 25, 2026.
 
 [Planning index](../plans.md)
 
@@ -52,7 +52,9 @@ Rules:
 
 This slice would have shown in the Command Center where a project's plans were read from, and
 how far behind a checkout was. The page files it named are gone since the 4.0 dashboard.
-`hub status` now names the branch it read and how far behind that is.
+`hub status` now names the branch it read and how far behind that is, but only as a command. The
+warning on the Dashboard's own pages was dropped, not replaced: the server still sends these facts,
+and no page shows them. Jumps to a slice that is not loaded were made safe in 4.0.
 
 ### Slice 3: Worktree project resolution and complete build/review observation publishing
 
