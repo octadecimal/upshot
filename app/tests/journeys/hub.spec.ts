@@ -150,6 +150,11 @@ test("switching projects, removed project, and notices work on Hub", async ({ pa
   demo.data.sections.set({ name: `hub:${grove}`, data: { id: grove, name: "Grove", status: "unavailable", reason: "unreadable" } });
   await expect(page.getByText(/commit or planning index could not be read/)).toBeVisible();
 
+  // The registered folder is missing. The command names the project by its ID, and no path.
+  demo.data.sections.set({ name: `hub:${grove}`, data: { id: grove, name: "Grove", status: "unavailable", reason: "missing-folder" } });
+  await expect(page.getByRole("heading", { name: "Folder missing" })).toBeVisible();
+  await expect(page.getByText(`upshot dashboard move ${grove} NEW_FOLDER`)).toBeVisible();
+
   // Removed project shows the standard missing-project message.
   await page.goto(`/hub?project=${"0".repeat(64)}`);
   await expect(page.getByRole("heading", { name: "This project is not on the dashboard" })).toBeVisible();

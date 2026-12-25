@@ -30,6 +30,8 @@ export function inspectInputs(home: string, { id, path }: Registration): Inputs 
     join(own.common, "HEAD"), join(own.common, "packed-refs"), join(own.common, "logs", "HEAD"), join(own.folder, "HEAD"), join(own.folder, "logs", "HEAD"),
   ];
   const git = [
+    // What Git said about a folder says nothing about the one that the project moved to.
+    path,
     ...checkouts.flatMap((checkout) => [describeFile(join(checkout, "docs", "plans.md")), describeFolder(join(checkout, "docs", "plans"))]),
     ...refs.map(describeFile),
     ...(own === null ? [] : [

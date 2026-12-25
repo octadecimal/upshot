@@ -164,7 +164,8 @@ export class Snapshots {
     const held = this.#projects.get(project)?.stored;
     const memory = this.#history.get(project);
     const enabled = this.sync.status().enabled;
-    return readLocalHistory({ store: storeFolder(this.#options.home), project, key, now, signal,
+    const root = this.#scan?.projects.find(({ id }) => id === project)?.root ?? null;
+    return readLocalHistory({ store: storeFolder(this.#options.home), project, root, key, now, signal,
       ...(held?.state === "available" && { titles: held }),
       ...(enabled && { samples: memory?.scope === scope ? memory.samples.read(now)
         : { samples: [], missing: 1, omittedGroups: 0, omittedEvents: 0 } }) });

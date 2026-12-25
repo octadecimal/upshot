@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 import { tokenSchema } from "../../shared/values.ts";
-import { canonicalPath, explicitChildParent, isLocalPath, supervisesChild, t3AttemptId, t3SessionKey } from "../library/index.ts";
+import { canonicalPath, checkoutName, explicitChildParent, folderId, isLocalPath, supervisesChild, t3AttemptId, t3SessionKey } from "../library/index.ts";
 import { isT3Id, localWindowsPath, NotLaunched, type ProgramRun, runProgram, type T3Command, t3Installation, t3Launch, T3Unavailable, type ThreadCommand } from "../programs/index.ts";
 import type { Sample, Target } from "../protocol/index.ts";
 
@@ -133,6 +132,9 @@ export async function listThreads(cli: Cli, target: Target, signal: AbortSignal)
   }));
 }
 
+/** Where to read, and the project that the runs there belong to. */
+export type ProjectTarget = Target & { id: string };
+
 type Candidate = Awaited<ReturnType<typeof listThreads>>[number];
 
 export class RejectedCheckout extends Error {}
@@ -154,7 +156,7 @@ function monitorOnlyWait(item: Row): boolean {
 /** A thread that waits on workers has no run of its own, and the list may leave those workers out. */
 export const WAITS_ON_WORKERS = "waits-on-workers";
 
-export async function showThread(cli: Cli, target: Target, { item, local, parent, supervisor }: Candidate, signal: AbortSignal,
+export async function showThread(cli: Cli, target: ProjectTarget, { item, local, parent, supervisor }: Candidate, signal: AbortSignal,
   now: () => number): Promise<Sample | typeof WAITS_ON_WORKERS | null> {
   const result = await read(cli, { show: item.threadId }, signal);
   const { thread, environmentId = local } = detail.parse(result.data);
@@ -185,7 +187,7 @@ export async function showThread(cli: Cli, target: Target, { item, local, parent
     // This result identifies the run but invalidates its former checkout.
     throw new RejectedCheckout("Checkout unavailable.");
   }
-  const checkout = createHash("sha256").update(top).digest("hex");
+  const checkout = checkoutName({ id: target.id, path: target.root }, folderId(top));
   const supervisorId = explicitChildParent(thread);
   const verifiedChild = supervisor && !crossEnvironmentParent && item.status === "running" && thread.status === "running"
     && supervisorId !== undefined && supervisorId === explicitChildParent(item);

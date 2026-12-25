@@ -162,8 +162,9 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, rep
           />
         )}
       />
-      <EmptyState icon="warning" title="Plans unavailable">
+      <EmptyState icon="warning" title={hub.reason === "missing-folder" ? "Folder missing" : "Plans unavailable"}>
         {unavailableHubMessage(hub.reason)}
+        {hub.reason === "missing-folder" ? <code className="mt-3 block font-mono text-sm wrap-anywhere text-ink">upshot dashboard move {hub.id} NEW_FOLDER</code> : null}
       </EmptyState>
     </div>
   );

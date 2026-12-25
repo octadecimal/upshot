@@ -85,7 +85,7 @@ test("only matching running list and show evidence under an active parent identi
     const cli: Cli = query => Promise.resolve(reply("list" in query ? [fixture.parent, fixture.list] : { thread: fixture.show }));
     const candidate = (await listThreads(cli, target, signal)).find(row => row.item.threadId === child.threadId);
     assert.ok(candidate);
-    const sample = await showThread(cli, target, candidate, signal, () => first);
+    const sample = await showThread(cli, { ...target, id: hash(root) }, candidate, signal, () => first);
     assert.ok(sample !== WAITS_ON_WORKERS);
     assert.equal(sample?.verifiedChild, fixture.verified);
   }
@@ -446,6 +446,57 @@ test("live linked sessions suppress hooks without pruning reports, survive worke
   rmSync(join(home, ".upshot-dashboard", "projects", id + ".json"));
   await core.refresh();
   assert.equal(project(), undefined);
+});
+
+test("a run in the main folder of a moved project is the project's, and one in a worktree in the old folder is not", async t => {
+  const home = join(parent, "moved");
+  const store = openStore(home);
+  const { id, root } = store.register("Atlas");
+  t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: first });
+  const inOld = { ...thread, threadId: "old-folder", latestRunId: "old-run", activeRunId: "old-run" };
+  let rows = [thread];
+  const listed: string[] = [];
+  const cli: Cli = query => {
+    if ("list" in query) {
+      listed.push(query.list);
+      return Promise.resolve(reply(rows));
+    }
+    return Promise.resolve(reply({ thread: query.show === inOld.threadId ? { ...inOld, worktreePath: root } : thread }));
+  };
+  // On Windows, a folder with a watched folder in it cannot be renamed.
+  const core = openDataCore({ home, version: "4.0.0", build: "0123456789ab", workerFile: join(import.meta.dirname, "fake-worker.ts"), cli,
+    watchFolders: () => ({ follow: () => undefined, close: () => undefined }) });
+  t.after(() => core.close());
+  const { sync } = core;
+  assert.ok(sync);
+  await core.refresh();
+  consent(home, true);
+  sync.status();
+  const running = () => {
+    const section = core.sections.get(`project:${id}`);
+    return section && "tasks" in section.data ? (section.data.tasks ?? []).filter(task => task.active).map(task => task.title).sort() : [];
+  };
+  await until(() => running().length === 1);
+  const [main] = running();
+  assert.deepEqual(sync.activity(id, Date.now()).samples.map(sample => sample.checkout), [id]);
+
+  const to = join(home, "renamed");
+  renameSync(root, to);
+  openRegistry(home).move(id, to, true);
+  git(to, "worktree", "add", "-q", "-b", "left-behind", root);
+  rows = [thread, inOld];
+  await core.refresh();
+  assert.deepEqual(sync.activity(id, Date.now()).samples, [], "what was seen in the old folder is not carried over");
+  t.mock.timers.tick(30_000);
+  await until(() => running().length === 2);
+  assert.equal(listed.at(-1), to);
+  assert.deepEqual(running(), [main, "T3 · left-behind"].sort());
+  const checkouts = new Map(sync.activity(id, Date.now()).samples.map(sample => [sample.sessionKey, sample.checkout]));
+  assert.equal(checkouts.get(hash("t3:" + thread.threadId)), id);
+  assert.notEqual(checkouts.get(hash("t3:" + inOld.threadId)), id, "the hash of the old folder is the project's ID");
+  const report = core.activityReport?.(id, "test-correlation-grant", Buffer.alloc(32, 7));
+  assert.equal(report?.samples.length, 2);
+  assert.equal(report.readHealth, "ok");
 });
 
 test("the demo refuses consent and a late read cannot undo revocation or shutdown", async t => {

@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 25, 2026 (UTC). Finding the active installation in an
+Last changed: December 25, 2026 (UTC). `dashboard move` gives a registered project
+its new folder. Finding the active installation in an
 Antigravity session that has its own folder can now read that folder's
 `config/plugins.json`. Earlier that day, local T3 waits on workers started to
 count as incomplete coverage. The Hub's T3 actions can read a project's T3 threads and
@@ -442,6 +443,13 @@ selected provider. See
 - **Dashboard registration** checks an explicitly named local Git root and
   stores its canonical path and display name in the current user's dashboard
   directory. Windows path aliases resolve to the same registered root.
+  `upshot dashboard move` replaces only that path, after you add `--confirm`. It
+  reads local Git metadata of the new folder and of the registered ones,
+  looks for a Git entry in the old folder, and prints both paths and the new
+  folder's `origin` without a user name, password or query. It contacts no
+  remote and changes no repository. The records of the project keep its ID, which
+  is the hash of the folder it was first registered in, or a random value when
+  another project has that one.
   `upshot dashboard resolve [PATH]` inspects local read-only Git root and
   common-directory metadata (`--no-optional-locks`, `GIT_OPTIONAL_LOCKS=0`,
   `GIT_NO_LAZY_FETCH=1`) to map a repository root, subdirectory, or linked

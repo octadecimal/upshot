@@ -4,7 +4,7 @@ import type { ActivityReport } from "../../shared/activity-report.ts";
 import { t3AttemptId } from "../library/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { MAX_T3_SHOWS, type Sample, type Target } from "../protocol/index.ts";
-import { type Cli, desktopCli, listThreads, RejectedCheckout, showThread, WAITS_ON_WORKERS } from "./reader.ts";
+import { type Cli, desktopCli, listThreads, type ProjectTarget, RejectedCheckout, showThread, WAITS_ON_WORKERS } from "./reader.ts";
 
 export { active, type Cli, desktopCli, inactive, read, type T3Cli, t3Id } from "./reader.ts";
 
@@ -53,7 +53,7 @@ export class T3Sync {
   /** The order in which roots last had a read that the poll's limit did not cut short. */
   readonly #finished = new Map<string, number>();
   #reads = 0;
-  #roots = new Map<string, Target>();
+  #roots = new Map<string, ProjectTarget>();
   #ready = false;
   #enabled = false;
   #lastSuccess: number | null = null;
@@ -75,9 +75,9 @@ export class T3Sync {
       if (seen.has(common)) duplicate.add(common);
       seen.add(common);
     }
-    const roots = new Map<string, Target>();
+    const roots = new Map<string, ProjectTarget>();
     for (const [id, target] of targets) {
-      if (!duplicate.has(target.common)) roots.set(id, { ...target });
+      if (!duplicate.has(target.common)) roots.set(id, { ...target, id });
     }
     for (const [id, before] of this.#roots) {
       const target = roots.get(id);
@@ -185,7 +185,7 @@ export class T3Sync {
   }
 
   /** The longest wait goes first, so every root gets its turn however slow the others are. Active roots come next. */
-  #select(): Map<string, Target> {
+  #select(): Map<string, ProjectTarget> {
     const age = (id: string) => this.#samples.get(id)?.[0]?.observedAt ?? Infinity;
     const [longest, ...others] = [...this.#roots].sort(([a], [b]) => (this.#finished.get(a) ?? 0) - (this.#finished.get(b) ?? 0));
     if (!longest) return new Map();

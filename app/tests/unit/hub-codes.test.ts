@@ -12,7 +12,7 @@ import { openRegistry, t3SessionKey } from "../../server/library/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { NotLaunched, type SendCommand, type StartCommand, T3Unavailable } from "../../server/programs/index.ts";
 import type { T3Cli } from "../../server/t3-sync/index.ts";
-import { withoutCredentials } from "../../server/t3-threads/codes.ts";
+import { withoutCredentials } from "../../server/library/git-address.ts";
 import { approvalWords, type HubReply, REPLIES_PATH, replyAnswerSchema, replyPressSchema } from "../../shared/hub-replies.ts";
 import { buildSentence, type HubStart, hubStartsSchema, hubThreadsSchema, requestedSlice, startAnswerSchema, threadMessagesSchema, THREADS_PATH } from "../../shared/hub-threads.ts";
 import { newHome, start } from "./fixtures.ts";
