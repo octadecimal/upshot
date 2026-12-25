@@ -223,9 +223,9 @@ test("an ownership identity file of another size is refused without being read",
   const { route } = assign(repo, head, null);
   const file = join(repo, ".git/upshot/ownership/identity");
   const original = readFileSync(file, "utf8");
-  const read = fs.readFileSync;
-  const reads: unknown[] = [];
-  const stub = t.mock.method(fs, "readFileSync", (path: string, options: "utf8") => { reads.push(path); return read(path, options); });
+  const open = fs.openSync;
+  const reads: string[] = [];
+  const stub = t.mock.method(fs, "openSync", (path: string, flags: string, mode?: number) => { reads.push(path); return open(path, flags, mode); });
   syncBuiltinESMExports();
   try {
     for (const text of [original + " ".repeat(2 ** 21), ""]) {
@@ -241,6 +241,52 @@ test("an ownership identity file of another size is refused without being read",
   assert.ok(!existsSync(join(tree, "target")));
   writeFileSync(file, original);
   await call("begin", { route, disposable: ["target"] });
+});
+
+test("an identity file replaced after its check is neither read whole nor created again", async t => {
+  const { tree, repo, head, call } = fixture();
+  const { route } = assign(repo, head, null);
+  const file = join(repo, ".git/upshot/ownership/identity");
+  const original = readFileSync(file, "utf8");
+  const { lstatSync: stat, readFileSync: read, readSync } = fs;
+  let replace = (): void => undefined;
+  let bytes = 0;
+  const whole: string[] = [];
+  const stubs = [
+    t.mock.method(fs, "lstatSync", (path: string) => {
+      const found = stat(path, { bigint: true, throwIfNoEntry: false });
+      if (path === file) {
+        const change = replace;
+        replace = () => undefined;
+        change();
+      }
+      return found;
+    }),
+    t.mock.method(fs, "readFileSync", (path: string, options: "utf8") => {
+      if (path === file) whole.push(path);
+      return read(path, options);
+    }),
+    t.mock.method(fs, "readSync", (fd: number, buffer: Buffer, offset?: number, length?: number, position?: number | null) => {
+      const count = offset === undefined ? readSync(fd, buffer) : readSync(fd, buffer, offset, length ?? buffer.length, position ?? null);
+      if (buffer.toString("latin1", 0, count).startsWith(original)) bytes += count;
+      return count;
+    }),
+  ];
+  syncBuiltinESMExports();
+  try {
+    replace = () => { unlinkSync(file); };
+    await call("begin", { route, disposable: ["target"] }, 1);
+    assert.ok(!existsSync(file));
+    writeFileSync(file, original);
+    replace = () => { writeFileSync(file, original + " ".repeat(2 ** 21)); };
+    const result = await call("begin", { route, disposable: ["target"] }, 1);
+    assert.match(result.stderr, /Invalid ownership ledger identity/);
+    assert.ok(!whole.length && bytes <= 37);
+  } finally {
+    for (const stub of stubs) stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(!existsSync(join(tree, "target")));
 });
 
 /** A clock that each slow read or removal moves past the observation window. */

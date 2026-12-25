@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  linkSync, mkdirSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync,
+  closeSync, fstatSync, linkSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual as equal } from 'node:util';
@@ -201,21 +201,36 @@ function nextRecord(current: LedgerRecord | null, command: Command, store: strin
   };
 }
 
-/** The caller supplies the trusted Git common directory and live observations. */
-export function openOwnershipLedger(gitCommonDir: string) {
+/** One UUID. The opened file is measured and read, so a path replaced meanwhile adds nothing. */
+function readIdentity(path: string) {
+  const file = openSync(path, 'r');
+  try {
+    const stat = fstatSync(file);
+    const bytes = Buffer.alloc(37);
+    const id = stat.isFile() && stat.size === 36 ? bytes.toString('utf8', 0, readSync(file, bytes, 0, bytes.length, 0)) : '';
+    requireEvidence(/^[0-9a-f-]{36}$/.test(id), 'Invalid ownership ledger identity');
+    return id;
+  } finally {
+    closeSync(file);
+  }
+}
+
+/**
+ * The caller supplies the trusted Git common directory and live observations.
+ * A caller that only checks an existing ledger passes `create: false`.
+ */
+export function openOwnershipLedger(gitCommonDir: string, { create = true } = {}) {
   const root = join(realpathSync(gitCommonDir), 'upshot', 'ownership');
-  mkdirSync(root, { recursive: true, mode: 0o700 });
+  if (create) mkdirSync(root, { recursive: true, mode: 0o700 });
   const identity = join(root, 'identity');
-  const readIdentity = () => readFileSync(identity, 'utf8');
   let id;
   try {
-    id = readIdentity();
+    id = readIdentity(identity);
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+    if (!(create && error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
     publish(identity, randomUUID());
-    id = readIdentity();
+    id = readIdentity(identity);
   }
-  requireEvidence(/^[0-9a-f-]{36}$/.test(id), 'Invalid ownership ledger identity');
   const directoryFor = (task: unknown) => {
     requireEvidence(named(task), 'Expected a task ID');
     return join(root, digest(task));

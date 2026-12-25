@@ -21,13 +21,12 @@ function verifyOwner(common: string, input: Evidence, data?: Journal) {
   if (input.route) {
     const identity = scan.gitFile(join(ownership, "identity"));
     check(identity && identity.isFile() && metadata(task), "Missing ownership history.");
-    // The ledger reads the whole file and accepts exactly one UUID.
     check(identity.size === 36n, "Unexpected size of the ownership identity file.");
     for (const name of scan.children(task)) {
       const stat = scan.gitFile(join(task, name));
       check(stat && stat.isFile() && stat.size <= 1024n * 1024n, "Invalid ownership history.");
     }
-    const record = openOwnershipLedger(common).read(input.task);
+    const record = openOwnershipLedger(common, { create: false }).read(input.task);
     check(record?.state === "active" && record.kind === "work" && record.token === input.route.token &&
       record.attempt === input.route.attempt && record.owner === input.owner && record.grant.source === input.authority &&
       record.revision.commit === input.head && record.revision.branch === input.branch && record.revision.dirty === null,
