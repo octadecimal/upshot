@@ -11,7 +11,7 @@ import { check, digest as sha256, directory, identify, reliable, type Journal, t
 import { metadata, Scan } from "./paths.ts";
 
 const entry = z.tuple([z.string(), z.string(), z.string(), z.string()]);
-const known = z.union([z.tuple([z.string(), sha256]), sha256]);
+const known = z.tuple([z.string(), sha256]);
 const bufferSize = 1024 * 1024;
 
 /** The complete lines of a private record file. */
@@ -35,6 +35,46 @@ function *lines(file: string) {
   }
 }
 
+/** The rows of a signed record. The last step fails unless its signature covers all of them, so trust none before. */
+export function *signedRows({ path, sign }: Receipt) {
+  const mac = sign();
+  let last: string | undefined;
+  for (const line of lines(path)) {
+    if (last !== undefined) {
+      mac.update(last + "\n");
+      const row: unknown = JSON.parse(last);
+      yield row;
+    }
+    last = line;
+  }
+  check(last === JSON.stringify(mac.digest("hex")), "Changed record.");
+}
+
+/** `confirm` runs when the record is complete, just before it counts. When it throws, no record is left. */
+export function writeSigned({ path, sign }: Receipt, rows: Iterable<readonly unknown[]>, confirm?: () => void) {
+  const mac = sign();
+  const temporary = path + "." + randomUUID() + ".tmp";
+  const out = openSync(temporary, "wx", 0o600);
+  try {
+    try {
+      for (const row of rows) {
+        const line = JSON.stringify(row) + "\n";
+        mac.update(line);
+        writeFileSync(out, line);
+      }
+      writeFileSync(out, JSON.stringify(mac.digest("hex")) + "\n");
+      fsyncSync(out);
+    } finally {
+      closeSync(out);
+    }
+    confirm?.();
+    renameSync(temporary, path);
+  } catch (error) {
+    unlinkSync(temporary);
+    throw error;
+  }
+}
+
 /** Treat manifest names as lookup keys only. Never open a path supplied by a manifest. */
 function load(db: DatabaseSync, file: string, expected: string) {
   const hash = createHash("sha256");
@@ -50,30 +90,19 @@ function load(db: DatabaseSync, file: string, expected: string) {
  * Contents an earlier call of this run read. They spare the first pass a read and never decide a removal.
  * Without a valid signature none is used.
  */
-function recall(db: DatabaseSync, { path, sign }: Receipt) {
-  if (!metadata(path)) return;
+function recall(db: DatabaseSync, receipt: Receipt) {
+  if (!metadata(receipt.path)) return;
   try {
-    const mac = sign();
     const insert = db.prepare("INSERT INTO hashes VALUES (?, ?, 1, 1)");
-    let signature = "";
-    for (const line of lines(path)) {
-      check(!signature, "Unexpected entry.");
-      const item = known.parse(JSON.parse(line));
-      if (typeof item === "string") signature = item;
-      else {
-        mac.update(line + "\n");
-        insert.run(...item);
-      }
-    }
-    check(signature === mac.digest("hex"), "Changed file checks.");
+    for (const row of signedRows(receipt)) insert.run(...known.parse(row));
   } catch {
     db.exec("DELETE FROM hashes");
   }
 }
 
-function describe(path: string, scan: Scan, device: bigint) {
+export function describe(path: string, scan: Scan, device: bigint) {
   const stat = metadata(path);
-  check(stat?.dev === device && !scan.mounted(path), "Output on another file system: " + path);
+  check(stat?.dev === device && !scan.mounted(path), "Entry on another file system: " + path);
   reliable(path, stat);
   const kind = stat.isDirectory() ? "directory" : stat.isFile() ? "file" : stat.isSymbolicLink() ? "link" : null;
   check(kind, "Unexpected file type: " + path);
@@ -82,7 +111,7 @@ function describe(path: string, scan: Scan, device: bigint) {
   const details = [stat.size, stat.mtimeNs, kind === "link" ? readlinkSync(path) : ""].join(":");
   // An ordinary write moves the change time even when the modification time is put back. A mapped one may not.
   const stamp = [id, stat.ctimeNs, stat.size, stat.mtimeNs].join(":");
-  return { kind, identity, details, stamp, changed: stat.ctimeNs };
+  return { kind, id, identity, details, stamp, changed: stat.ctimeNs, size: stat.size, mode: stat.mode, links: stat.nlink };
 }
 
 /** A temporary SQLite file holds the join and hard-link cache, independent of tree size. */
@@ -204,25 +233,13 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
       check(!db.prepare("SELECT 1 FROM approved WHERE seen=1 LIMIT 1").get(), "Entries disappeared during removal.");
     }
     /** Sign what was read, for the first pass of a later call. It records no authority. */
-    function keep({ path, sign }: Receipt) {
+    function keep(receipt: Receipt) {
       const { total, saved } = z.object({ total: z.number(), saved: z.number() })
         .parse(db.prepare("SELECT count(*) AS total, coalesce(sum(settled), 0) AS saved FROM hashes").get());
       if (!saved) return total ? " No file checks are saved, because the files changed just before they were read." : "";
-      const mac = sign();
-      const temporary = path + "." + randomUUID() + ".tmp";
-      const out = openSync(temporary, "wx", 0o600);
-      try {
-        for (const row of db.prepare("SELECT stamp, digest FROM hashes WHERE settled=1").iterate()) {
-          const line = JSON.stringify([row["stamp"], row["digest"]]) + "\n";
-          mac.update(line);
-          writeFileSync(out, line);
-        }
-        writeFileSync(out, JSON.stringify(mac.digest("hex")) + "\n");
-        fsyncSync(out);
-      } finally {
-        closeSync(out);
-      }
-      renameSync(temporary, path);
+      writeSigned(receipt, function *() {
+        for (const row of db.prepare("SELECT stamp, digest FROM hashes WHERE settled=1").iterate()) yield [row["stamp"], row["digest"]];
+      }());
       return saved === total ? " The file checks are saved for the next call."
         : " Some file checks are saved for the next call. The other files changed just before they were read.";
     }

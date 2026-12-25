@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { z } from "zod";
 
-import { findProgram, gitRegistrationRoot, runGitBuffer, runGitText, runProgram } from "../../server/programs/index.ts";
+import { findProgram, gitRegistrationRoot, runGitBuffer, runGitText, runGitWorktreeRemoval, runProgram } from "../../server/programs/index.ts";
 import { newHome } from "./fixtures.ts";
 import { isRunning, npmProgramShim, npmShim, until } from "./provider-fixture.ts";
 
@@ -153,7 +153,7 @@ test("a program that prints without end is cut off", async () => {
   assert.equal(ended, "cut-off");
 });
 
-test("dashboard Git calls enforce offline arguments and bounded deadlines", t => {
+test("Git reads enforce offline arguments and bounded deadlines, and only a command's reads may take longer than three seconds", t => {
   const stalled = Object.assign(new Error("Git stalled"), { code: "ETIMEDOUT" });
   const start = t.mock.method(childProcess, "execFileSync", () => { throw stalled; });
   syncBuiltinESMExports();
@@ -165,19 +165,37 @@ test("dashboard Git calls enforce offline arguments and bounded deadlines", t =>
     () => gitRegistrationRoot(folder),
     () => runGitText(folder, ["status"], [], { timeout: 50 }),
     () => runGitBuffer(folder, ["status"], undefined, [], { timeout: 1e9 }),
+    () => runGitText(folder, ["status"], [], { isCommand: true }),
+    () => runGitText(folder, ["status"], [], { isCommand: true, timeout: 50 }),
   ]) assert.throws(run, { code: "ETIMEDOUT" });
   const calls = start.mock.calls.map(({ arguments: args }) => z.tuple([
     z.literal("git"), z.array(z.string()), z.object({
-      timeout: z.number().positive().max(3000),
+      timeout: z.number().positive(),
       killSignal: z.literal("SIGKILL"),
       env: z.object({ GIT_NO_LAZY_FETCH: z.literal("1"), GIT_TERMINAL_PROMPT: z.literal("0") }),
     }),
   ]).parse(args));
-  assert.deepEqual(calls.map(([, , options]) => options.timeout), [3000, 3000, 3000, 50, 3000]);
+  assert.deepEqual(calls.map(([, , options]) => options.timeout), [3000, 3000, 3000, 50, 3000, 60_000, 50]);
   for (const [, args] of calls) {
     assert.ok(args.includes("protocol.allow=never"));
     assert.ok(args.includes("--no-optional-locks"));
   }
+});
+
+test("a Git removal has an hour, room for many warnings and the same offline arguments", t => {
+  const start = t.mock.method(childProcess, "execFileSync", () => "");
+  syncBuiltinESMExports();
+  t.after(() => { start.mock.restore(); syncBuiltinESMExports(); });
+  runGitWorktreeRemoval("repo", "checkout", ["-c", "core.hooksPath=/dev/null"]);
+  const [program, args, options] = z.tuple([z.string(), z.array(z.string()), z.object({
+    env: z.record(z.string(), z.string()), timeout: z.number(), killSignal: z.string(), maxBuffer: z.number(),
+  })])
+    .parse(start.mock.calls[0]?.arguments);
+  assert.equal(program, "git");
+  assert.deepEqual(args.slice(-6), ["-C", "repo", "worktree", "remove", "--", "checkout"]);
+  assert.ok(args.includes("protocol.allow=never") && args.includes("core.hooksPath=/dev/null") && !args.includes("--force"));
+  assert.equal(options.env["GIT_CONFIG_GLOBAL"], "/dev/null");
+  assert.deepEqual([options.timeout, options.killSignal, options.maxBuffer], [3_600_000, "SIGKILL", 32 * 1024 * 1024]);
 });
 
 test("the offline runner terminates a stalled Git executable that ignores SIGTERM", { skip: process.platform === "win32" }, t => {

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import childProcess, { type ExecFileSyncOptions, spawn, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import fs, {
-  copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
+  chmodSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
   utimesSync, writeFileSync,
 } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -20,14 +20,14 @@ import { inventory } from "../../server/worktrees/index.ts";
 import { Scan } from "../../server/worktrees/paths.ts";
 import { commit, git, repository, temporaryFolder, write } from "./git-fixture.ts";
 
-function fixture() {
+function fixture(files: Readonly<Record<string, string>> = {}) {
   assert.ok(!Object.keys(process.env).some(name => /^GIT_(DIR|INDEX_FILE|WORK_TREE|COMMON_DIR|OBJECT_DIRECTORY)$/i.test(name)));
   const home = temporaryFolder();
   assert.equal(dirname(home), realpathSync.native(tmpdir()));
   const repo = repository(home);
   const tree = join(home, "runs", "atlas", "task");
   git(repo, "worktree", "add", "-q", "-b", "task", tree);
-  commit(tree, { ".gitignore": "target/\nnode_modules/\n.env\n", "change": "new" });
+  commit(tree, { ".gitignore": "target/\nnode_modules/\n.env\n", "change": "new", ...files });
   const head = git(tree, "rev-parse", "HEAD").trim();
   const candidate = inventory(repo, [], home).candidates.find(row => row.path === tree);
   assert.ok(candidate);
@@ -646,7 +646,7 @@ for (const action of ["apply", "outputs"]) test("records that " + action + " cou
   }
   assert.ok(!existsSync(join(tree, "target")));
   const records = () => readdirSync(join(repo, ".git/upshot/cleanup")).filter(name => name.startsWith(evidence.run)).sort();
-  assert.deepEqual(records(), [evidence.run + ".json", evidence.run + ".manifest"]);
+  assert.deepEqual(records(), ["json", "manifest", ...(action === "apply" ? ["tracked"] : [])].map(kind => evidence.run + "." + kind));
   await call(action, input);
   assert.deepEqual(records(), [evidence.run + ".json"]);
 });
@@ -1291,6 +1291,411 @@ for (const point of ["before", "after"]) test("resume " + point + " ordinary Git
   assert.equal(existsSync(tree), point === "before");
   await call("apply", evidence);
   assert.ok(!existsSync(tree));
+});
+
+type Launch = (program: string, args: string[], options: ExecFileSyncOptions) => string | Buffer;
+/** Run something in place of `git worktree remove`, and every other program as it is. */
+async function removing(t: TestContext, replacement: (start: Launch, ...call: Parameters<Launch>) => ReturnType<Launch>, run: () => Promise<unknown>) {
+  const start: Launch = childProcess.execFileSync;
+  const stub = t.mock.method(childProcess, "execFileSync", (...call: Parameters<Launch>) =>
+    call[1].includes("remove") ? replacement(start, ...call) : start(...call));
+  syncBuiltinESMExports();
+  try {
+    await run();
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+test("Git may take longer to remove a checkout than a dashboard read may take", async t => {
+  const { tree, repo, ready, call } = fixture();
+  const evidence = await ready();
+  const late = "setTimeout(() => { process.exitCode = require('node:child_process').spawnSync(process.argv[1], process.argv.slice(2)).status; }, 3500)";
+  await removing(t, (start, program, args, options) => start(process.execPath, ["-e", late, program, ...args], options), () => call("apply", evidence));
+  assert.ok(!existsSync(tree));
+  assert.ok(!git(repo, "worktree", "list").includes("[task]"));
+});
+
+/** The entries that Git removed before something killed it. It removes the registration last. */
+const interruptions: Record<string, string[]> = {
+  "after the Git file": [".git"],
+  "after a tracked file": ["change"],
+  "inside a folder": ["docs/plans/sync.md"],
+  "with one file left": [".git", ".gitignore", "docs"],
+  "after the last file": [".git", ".gitignore", "change", "docs"],
+  "before the registration was removed": [""],
+};
+async function interrupted(t: TestContext, gone: string[], files?: Record<string, string>, prepare?: (tree: string) => void) {
+  const setup = fixture(files);
+  const { tree, repo, ready, call } = setup;
+  prepare?.(tree);
+  const evidence = await ready();
+  let message = "";
+  await removing(t, () => {
+    for (const name of gone) rmSync(join(tree, name), { recursive: true });
+    throw Object.assign(new Error("Killed"), { signal: "SIGKILL", stderr: "" });
+  }, async () => { message = (await call("apply", evidence, 1)).stderr; });
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  const report: unknown = JSON.parse(message.slice(message.indexOf(" Inspect ") + 9));
+  const { details: [checkout], git: rows } = z.object({
+    details: z.array(z.object({ path: z.string(), absent: z.boolean().optional(), entries: z.array(z.string()).optional() })).length(1),
+    git: z.array(z.object({ branchRef: z.string() })).length(1),
+  }).parse(report);
+  assert.ok(checkout && rows[0]?.branchRef === "refs/heads/task");
+  return { ...setup, evidence, message, checkout };
+}
+
+for (const [point, gone] of Object.entries(interruptions)) test("a Git removal stopped " + point + " is reported, and a repeat finishes it", async t => {
+  const { home, tree, repo, head, call, evidence, message, checkout } = await interrupted(t, gone);
+  assert.match(message, /Git did not finish removing the checkout \(SIGKILL\)\./);
+  assert.deepEqual(checkout.entries?.sort(), existsSync(tree) ? readdirSync(tree).sort() : undefined);
+  assert.equal(checkout.absent, existsSync(tree) ? undefined : true);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+  assert.ok(!git(repo, "worktree", "list").includes("[task]"));
+  assert.equal(git(repo, "rev-parse", "task").trim(), head);
+  assert.deepEqual(readdirSync(join(repo, ".git/upshot/cleanup")).filter(name => name.startsWith(evidence.run)), [evidence.run + ".json"]);
+  assert.deepEqual(readdirSync(dirname(tree)), []);
+  assert.ok(existsSync(join(home, "atlas/docs/plans.md")));
+  await call("apply", evidence);
+});
+
+test("after a stopped Git removal anything that Git did not have to remove stops the repeat", async t => {
+  const { home, tree, repo, call, evidence } = await interrupted(t, [".git", "docs/plans.md"]);
+  const file = join(tree, "change");
+  const { atime, mtime } = lstatSync(file);
+  const kept = async (reason: RegExp, extra = {}) => {
+    const before = readdirSync(tree, { recursive: true });
+    const result = await call("apply", { ...evidence, ...extra }, 1);
+    assert.match(result.stderr, reason);
+    assert.deepEqual(readdirSync(tree, { recursive: true }), before);
+  };
+  write(tree, { "mine": "keep" });
+  await kept(/Unexpected or changed entry: .+mine/);
+  unlinkSync(join(tree, "mine"));
+  write(tree, { "target/out": "hello" });
+  await kept(/Unexpected or changed entry: .+target/);
+  rmSync(join(tree, "target"), { recursive: true });
+  // A restored file can be somebody's new work, whatever it holds.
+  write(tree, { "docs/plans.md": "mine" });
+  await kept(/Unexpected or changed entry: .+plans\.md/);
+  unlinkSync(join(tree, "docs/plans.md"));
+  git(repo, "worktree", "lock", tree);
+  await kept(/unlocked/);
+  git(repo, "worktree", "unlock", tree);
+  write(repo, { ".git/worktrees/task/MERGE_HEAD": evidence.merge });
+  await kept(/Unresolved Git state/);
+  unlinkSync(join(repo, ".git/worktrees/task/MERGE_HEAD"));
+  await kept(/Refresh/, { observedAt: 1 });
+  const index = join(repo, ".git/worktrees/task/index");
+  copyFileSync(index, join(home, "index"));
+  write(home, { "new": "only staged" });
+  const blob = git(repo, "hash-object", "-w", join(home, "new")).trim();
+  git(join(repo, ".git/worktrees/task"), "update-index", "--cacheinfo", "100644," + blob + ",change");
+  await kept(/Staged changes/);
+  copyFileSync(join(home, "index"), index);
+  const record = join(repo, ".git/upshot/cleanup", evidence.run + ".tracked");
+  const saved = readFileSync(record, "utf8");
+  writeFileSync(record, saved.replace("change", "chance"));
+  await kept(/Expected a unique/);
+  writeFileSync(record, saved);
+  copyFileSync(file, join(home, "copy"));
+  writeFileSync(file, "NEW");
+  utimesSync(file, atime, mtime);
+  await kept(/Unexpected or changed entry: .+change/);
+  unlinkSync(file);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+/** Hide every time that a change of this file moved, as after a write through a memory map or within one tick of a coarse clock. */
+function freeze(t: TestContext, file: string) {
+  const { ctimeNs, mtimeNs } = lstatSync(file, { bigint: true });
+  const stat = fs.lstatSync;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    const found = stat(path, { bigint: true, throwIfNoEntry: false });
+    return found && path === file ? Object.assign(found, { ctimeNs, mtimeNs }) : found;
+  });
+  syncBuiltinESMExports();
+  t.after(() => { stub.mock.restore(); syncBuiltinESMExports(); });
+}
+
+test("a write that no file time shows is found before a repeat deletes the tracked file", async t => {
+  const { home, tree, call, evidence } = await interrupted(t, [".git"]);
+  const file = join(tree, "change");
+  freeze(t, file);
+  writeFileSync(file, "NEW");
+  for (let repeat = 0; repeat < 2; repeat++) {
+    const result = await call("apply", evidence, 1);
+    assert.match(result.stderr, /Not the committed content.+change/);
+    assert.equal(readFileSync(file, "utf8"), "NEW");
+  }
+  writeFileSync(file, "new");
+  linkSync(file, join(home, "second"));
+  assert.match((await call("apply", evidence, 1)).stderr, /Unexpected or changed entry: .+change/);
+  unlinkSync(join(home, "second"));
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("a repeat knows committed content with other line endings, and names a file that Git converted otherwise", async t => {
+  const { tree, repo, call, evidence } = await interrupted(t, [".git"], {
+    ".gitattributes": "crlf text eol=crlf\nraw -text\nident ident\n",
+    // The first pair lies across two reads, and the last character is no line ending.
+    "crlf": "a".repeat(2 ** 20 - 1) + "\r\nb\r\nc\r", "raw": "a\r\nb\n", "ident": "$Id$\n",
+  }, checkout => {
+    unlinkSync(join(checkout, "ident"));
+    git(checkout, "checkout", "-q", "--", "ident");
+    assert.match(readFileSync(join(checkout, "ident"), "utf8"), /\$Id: /);
+  });
+  assert.equal(git(repo, "cat-file", "-s", "task:crlf").trim(), String(2 ** 20 + 4));
+  assert.match((await call("apply", evidence, 1)).stderr, /Not the committed content.+ident/);
+  assert.ok(existsSync(join(tree, "ident")));
+  unlinkSync(join(tree, "ident"));
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("a repeat knows committed content in a repository with SHA-256", async t => {
+  process.env["GIT_DEFAULT_HASH"] = "sha256";
+  t.after(() => { delete process.env["GIT_DEFAULT_HASH"]; });
+  const { tree, head, call, evidence } = await interrupted(t, ["docs"]);
+  assert.equal(head.length, 64);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("a Git that hangs is ended after one hour, which the message says, and a repeat finishes", async t => {
+  const { tree, ready, call } = fixture();
+  const evidence = await ready();
+  await removing(t, (start, _program, _args, options) => {
+    assert.equal(options.timeout, 3_600_000);
+    return start(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { ...options, timeout: 200 });
+  }, async () => { assert.match((await call("apply", evidence, 1)).stderr, /Git did not finish removing the checkout \(it reached the limit of one hour\)/); });
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+const lists = (repo: string) => readdirSync(join(repo, ".git/upshot/cleanup")).filter(name => name.includes(".tracked"));
+
+test("when Git never began, no list stays behind to explain a missing file", async t => {
+  const { tree, repo, ready, call } = fixture();
+  const evidence = await ready();
+  const state = slow(t);
+  state.slowRead = path => path.includes(".tracked");
+  let began = false;
+  await removing(t, start => { began = true; return start("no-such-program", [], {}); }, async () => {
+    assert.match((await call("apply", evidence, 1)).stderr, /Refresh local, host and process observations/);
+    assert.ok(!began);
+    assert.deepEqual(lists(repo), []);
+    state.slowRead = () => false;
+    assert.match((await call("apply", evidence, 1)).stderr, /ENOENT/);
+    assert.ok(began);
+    assert.deepEqual(lists(repo), []);
+  });
+  unlinkSync(join(tree, "change"));
+  assert.match((await call("apply", evidence, 1)).stderr, /Tracked files changed/);
+  assert.ok(existsSync(join(tree, "docs/plans.md")));
+});
+
+for (const point of ["before", "after"]) test("a crash just " + point + " the list is in place, before Git begins, is recovered", async () => {
+  const { tree, repo, ready, request, call } = fixture();
+  const evidence = await ready();
+  crash(request("apply", evidence), "const rename = fs.renameSync; fs.renameSync = (from, to) => { const last = to.endsWith('.tracked'); if (last && "
+    + JSON.stringify(point === "before") + ") process.exit(73); rename(from, to); if (last) process.exit(73); };");
+  assert.equal(lists(repo).includes(evidence.run + ".tracked"), point === "after");
+  if (point === "before") {
+    unlinkSync(join(tree, "change"));
+    assert.match((await call("apply", evidence, 1)).stderr, /Tracked files changed/);
+    git(tree, "checkout", "-q", "--", "change");
+  }
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("a second command says that another one works in this repository", async t => {
+  const { tree, ready, request, call } = fixture();
+  const evidence = await ready();
+  await removing(t, (start, ...launch) => {
+    const second = spawnSync(process.execPath, child(request("apply", evidence)), { encoding: "utf8", windowsHide: true, timeout: 60_000 });
+    assert.equal(second.status, 1);
+    assert.match(second.stderr, /Another cleanup command is working in this repository\. Wait until it ends, then repeat\./);
+    return start(...launch);
+  }, () => call("apply", evidence));
+  assert.ok(!existsSync(tree));
+});
+
+for (const point of ["the read", "the removal"]) test("observations that expire during " + point + " of a leftover file keep the rest, and a fresh repeat finishes", async t => {
+  const { tree, call, evidence } = await interrupted(t, [".git"]);
+  const state = slow(t);
+  const files = () => readdirSync(tree, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).length;
+  const before = files();
+  let expired = 0;
+  const once = (path: string) => path.startsWith(tree) && ++expired === 1;
+  if (point === "the read") state.slowRead = once;
+  else state.slowUnlink = once;
+  const result = await call("apply", evidence, 1);
+  assert.equal(expired, 1, "Nothing more is read or removed.");
+  assert.match(result.stderr, /Refresh local, host and process observations\./);
+  assert.equal(files(), point === "the read" ? before : before - 1);
+  const touched = state.events.filter(event => event.includes(tree));
+  assert.deepEqual(touched.map(event => event.split(" ")[0]), point === "the read" ? ["read"] : ["read", "unlink"]);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("observations that expire just before the registration of a missing checkout is removed keep it", async t => {
+  const { tree, repo, call, evidence } = await interrupted(t, [""]);
+  const at = expiring(t);
+  at.list = path => path === dirname(tree) && !at.expired;
+  let removals = 0;
+  await removing(t, (start, ...launch) => { removals++; return start(...launch); }, async () => {
+    const result = await call("apply", evidence, 1);
+    assert.equal(at.expired, 1);
+    assert.match(result.stderr, /Refresh local, host and process observations\./);
+    assert.equal(removals, 0);
+    assert.ok(git(repo, "worktree", "list").includes("[task]"));
+    await call("apply", evidence);
+    assert.equal(removals, 1);
+  });
+  assert.ok(!git(repo, "worktree", "list").includes("[task]"));
+});
+
+for (const [what, gone] of [["leftover files", ".git"], ["a missing checkout", ""]] as const) test("a registration made again after a stopped Git removal is refused, with " + what, async t => {
+  const { home, tree, repo, call, evidence } = await interrupted(t, [gone]);
+  const admin = join(repo, ".git/worktrees/task");
+  // The same path, branch, head and index, but another folder.
+  cpSync(admin, join(home, "again"), { recursive: true });
+  renameSync(admin, join(home, "original"));
+  renameSync(join(home, "again"), admin);
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  const before = gone ? readdirSync(tree, { recursive: true }) : [];
+  const result = await call("apply", evidence, 1);
+  assert.match(result.stderr, /Registration changed\./);
+  assert.ok(existsSync(join(admin, "HEAD")));
+  assert.deepEqual(gone ? readdirSync(tree, { recursive: true }) : [], before);
+  renameSync(admin, join(home, "again"));
+  renameSync(join(home, "original"), admin);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("a damaged, foreign or older list of tracked files explains nothing", async t => {
+  const { tree, repo, call, evidence } = await interrupted(t, [".git", "docs/plans.md"]);
+  const folder = join(repo, ".git/upshot/cleanup");
+  const file = join(folder, evidence.run + ".tracked");
+  const original = readFileSync(file, "utf8");
+  const rows = original.split("\n").slice(0, -2).map(line => line + "\n").join("");
+  const { data: { seal } } = z.object({ data: z.object({ seal: z.string() }) }).parse(JSON.parse(readFileSync(join(folder, evidence.run + ".json"), "utf8")));
+  const list = (run: string, sealed: string) => rows + JSON.stringify(createHmac("sha256", readFileSync(join(folder, "key"), "utf8"))
+    .update(["tracked", run, sealed, ""].join("\0")).update(rows).digest("hex")) + "\n";
+  assert.equal(list(evidence.run, seal), original);
+  const before = readdirSync(tree, { recursive: true });
+  const wrong = {
+    empty: "", cut: original.slice(0, -20), "without its signature": rows, "without a row": original.slice(original.indexOf("\n") + 1),
+    edited: original.replace("change", "chance"), "of another run": list("00000000-0000-4000-8000-000000000000", seal), "of an older seal": list(evidence.run, "0".repeat(64)),
+  };
+  for (const [name, text] of Object.entries(wrong)) {
+    writeFileSync(file, text);
+    assert.match((await call("apply", evidence, 1)).stderr, /Expected a unique/, name);
+    assert.deepEqual(readdirSync(tree, { recursive: true }), before, name);
+  }
+  writeFileSync(file, original);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("a repeat stops when Git still works on what is left, and the next one finishes", async t => {
+  const { tree, repo, call, evidence } = await interrupted(t, [".git"]);
+  const unlink = fs.unlinkSync;
+  let others = 0;
+  const stub = t.mock.method(fs, "unlinkSync", (path: string) => {
+    unlink(path);
+    if (!path.startsWith(tree) || others++) return;
+    for (const folder of [tree, join(repo, ".git/worktrees/task")]) rmSync(folder, { recursive: true });
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.match((await call("apply", evidence, 1)).stderr, /disappeared during the check.+no Git process/);
+    assert.ok(others);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.match((await call("apply", evidence)).stdout, /"phase":"done"/);
+});
+
+test("a repeat that starts Git again while the first one finishes reports it, and the next one is done", async t => {
+  const { tree, repo, call, evidence } = await interrupted(t, []);
+  await removing(t, (start, ...launch) => {
+    for (const folder of [tree, join(repo, ".git/worktrees/task")]) rmSync(folder, { recursive: true });
+    return start(...launch);
+  }, async () => { assert.match((await call("apply", evidence, 1)).stderr, /Git did not finish removing the checkout \(.*is not a working tree/s); });
+  assert.match((await call("apply", evidence)).stdout, /"phase":"done"/);
+  assert.ok(existsSync(join(repo, "docs/plans.md")));
+});
+
+test("a checkout renamed after a stopped Git removal keeps its files and registration until it is back", async t => {
+  const { tree, repo, call, evidence } = await interrupted(t, [".git"]);
+  const moved = tree + ".removing-1";
+  renameSync(tree, moved);
+  const result = await call("apply", evidence, 1);
+  assert.match(result.stderr, /The checkout moved to .+\.removing-1, but Git still has it at .+ Rename it back and repeat\./);
+  assert.ok(existsSync(join(moved, "change")) && git(repo, "worktree", "list").includes("[task]"));
+  renameSync(moved, tree);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("a stopped Git removal after an output-only cleanup is finished, too", async t => {
+  const { tree, ready, call } = fixture();
+  const { treeReleased, ...evidence } = await ready();
+  await call("outputs", { ...evidence, shellOnly: true, directSinceCreation: true });
+  await removing(t, () => {
+    unlinkSync(join(tree, ".git"));
+    throw new Error("Killed");
+  }, () => call("apply", { ...evidence, treeReleased }, 1));
+  await call("apply", { ...evidence, treeReleased });
+  assert.ok(!existsSync(tree));
+});
+
+test("a stopped Git removal that lost no file is verified in full again", async t => {
+  const { tree, call, evidence } = await interrupted(t, []);
+  let removals = 0;
+  await removing(t, (start, ...launch) => { removals++; return start(...launch); }, () => call("apply", evidence));
+  assert.equal(removals, 1);
+  assert.ok(!existsSync(tree));
+});
+
+test("a file that Git cannot remove is named, and a repeat finishes once it can be", async () => {
+  const { tree, repo, ready, call, head } = fixture();
+  const evidence = await ready();
+  const folder = join(tree, "docs");
+  // Windows keeps a file that a program holds open. Elsewhere, only the folder's own rights keep one.
+  const held = process.platform === "win32"
+    ? spawn("powershell.exe", ["-NoProfile", "-Command", "$f = [IO.File]::Open($env:HELD, 'Open', 'Read', 'Read'); 'ready'; [Console]::In.ReadLine()"],
+      { env: { ...process.env, HELD: join(folder, "plans.md") }, windowsHide: true })
+    : null;
+  if (held) await once(held.stdout, "data");
+  else chmodSync(folder, 0o555);
+  try {
+    const result = await call("apply", evidence, 1);
+    assert.match(result.stderr, /Git did not finish removing the checkout \(.*failed to delete/s);
+    assert.ok(existsSync(join(folder, "plans.md")));
+    assert.ok(!git(repo, "worktree", "list").includes("[task]"));
+    await call("apply", evidence, 1);
+    assert.ok(existsSync(join(folder, "plans.md")));
+  } finally {
+    if (held) {
+      const ended = once(held, "exit");
+      held.stdin.end("\n");
+      await ended;
+    } else chmodSync(folder, 0o755);
+  }
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+  assert.equal(git(repo, "rev-parse", "task").trim(), head);
 });
 
 test("Windows executable handle blocks unlink and preserves retry evidence", { skip: process.platform !== "win32" }, async () => {

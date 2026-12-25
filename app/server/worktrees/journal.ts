@@ -138,6 +138,8 @@ export function store(primary: string, scan: Scan, create: boolean, readOnly = f
       return () => { db.close(); };
     } catch (error) {
       db.close();
+      const isBusy = z.object({ errcode: z.int().refine(code => (code & 0xff) === 5) }).safeParse(error).success;
+      check(!isBusy, "Another cleanup command is working in this repository. Wait until it ends, then repeat.");
       throw error;
     }
   }
@@ -146,11 +148,14 @@ export function store(primary: string, scan: Scan, create: boolean, readOnly = f
     plain(path, scan);
     return path;
   }
-  /** Contents that an apply already read, kept beside the manifest for the next one. Bound to this run and seal. */
-  function receipt(data: Journal): Receipt {
-    const path = join(root, z.uuid().parse(data.run) + ".checked");
+  /**
+   * What an apply leaves beside the manifest for the next one. Bound to this run and seal.
+   * `checked` holds the contents that it read, and `tracked` what Git was about to remove.
+   */
+  function receipt(data: Journal, kind: "checked" | "tracked"): Receipt {
+    const path = join(root, z.uuid().parse(data.run) + "." + kind);
     plain(path, scan);
-    return { path, sign: () => createHmac("sha256", signingKey()).update(["checked", data.run, data.seal, ""].join("\0")) };
+    return { path, sign: () => createHmac("sha256", signingKey()).update([kind, data.run, data.seal, ""].join("\0")) };
   }
   return { identity, common, read, save, runs, lock, manifest, receipt };
 }

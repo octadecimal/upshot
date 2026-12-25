@@ -28,7 +28,7 @@ function pointer(file: string, prefix = "") {
   return local.parse(isAbsolute(path) ? path : resolve(dirname(file), path));
 }
 
-function adminPointer(scan: Scan, admin: string, name: "commondir" | "gitdir") {
+export function adminPointer(scan: Scan, admin: string, name: "commondir" | "gitdir") {
   const file = join(admin, name);
   scan.gitFile(file);
   return pointer(file);
@@ -96,7 +96,7 @@ function checkRegistrations(common: string, scan: Scan) {
   return known;
 }
 
-export function list(repo: string, home: string, scan: Scan) {
+export function list(repo: string, home: string, scan: Scan, isCommand = false) {
   const common = checkout(repo, scan);
   const primary = dirname(common);
   if (protectedRoot(primary, home) || scan.gitFile(join(common, "commondir"))) throw new Error("Unsafe repository.");
@@ -105,7 +105,7 @@ export function list(repo: string, home: string, scan: Scan) {
   const known = checkRegistrations(common, scan);
   if (!known.get(key(repo))) throw new Error("Unregistered checkout.");
   const git = (args: string[]) => runGitText(repo, args, ["-c", "core.hooksPath=/dev/null"], {
-    repositoryOnly: true, timeout: scan.timeLeft(), maxBuffer: 2 ** 20,
+    repositoryOnly: true, isCommand, timeout: scan.timeLeft(), maxBuffer: 2 ** 20,
   });
   const [top, actual] = z.tuple([local, local, z.literal("")]).parse(
     git(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]).split(/\r?\n/),

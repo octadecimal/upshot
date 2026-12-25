@@ -238,6 +238,8 @@ export interface GitOptions {
   maxBuffer?: number;
   timeout?: number;
   repositoryOnly?: boolean;
+  /** A person waits for this read of a command that records or removes, so a slow disk gets more time than elsewhere. */
+  isCommand?: boolean;
 }
 
 const OFFLINE_GIT = [
@@ -247,8 +249,11 @@ const OFFLINE_GIT = [
   "-c", "core.pager=cat",
 ];
 const GIT_BUFFER = 32 * 1024 * 1024;
-
+/** How long the dashboard waits for one read, and a command that only reads. */
 const GIT_DEADLINE = 3000;
+const GIT_COMMAND_DEADLINE = 60_000;
+/** For a Git that hangs, not for a slow one: ending a removal midway leaves half a checkout. */
+const GIT_REMOVAL_DEADLINE = 3_600_000;
 
 function gitEnvironment(repositoryOnly = false): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
@@ -265,6 +270,7 @@ function gitEnvironment(repositoryOnly = false): NodeJS.ProcessEnv {
 
 function gitOptions(input: Buffer | undefined, options: GitOptions): ExecFileSyncOptions {
   const { maxBuffer = GIT_BUFFER, timeout } = options;
+  const limit = options.isCommand === true ? GIT_COMMAND_DEADLINE : GIT_DEADLINE;
   return {
     env: gitEnvironment(options.repositoryOnly),
     ...(input === undefined ? {} : { input }),
@@ -272,13 +278,24 @@ function gitOptions(input: Buffer | undefined, options: GitOptions): ExecFileSyn
     windowsHide: true,
     maxBuffer,
     killSignal: "SIGKILL",
-    timeout: timeout !== undefined && Number.isFinite(timeout) && timeout > 0 ? Math.min(timeout, GIT_DEADLINE) : GIT_DEADLINE,
+    timeout: timeout !== undefined && Number.isFinite(timeout) && timeout > 0 ? Math.min(timeout, limit) : limit,
   };
 }
 
 /** Reads a local Git checkout with filters supplied by the caller and network protocols disabled. */
 export function runGitText(root: string, args: readonly string[], config: readonly string[] = [], options: GitOptions = {}): string {
   return execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, ...args], { ...gitOptions(undefined, options), encoding: "utf8" });
+}
+
+/**
+ * Runs ordinary `git worktree remove`, with a long deadline of its own. Its error holds what Git said, and has
+ * neither an exit status nor a signal when Git never began.
+ */
+export function runGitWorktreeRemoval(root: string, checkout: string, config: readonly string[] = []): void {
+  execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, "worktree", "remove", "--", checkout], {
+    env: gitEnvironment(true), stdio: ["ignore", "ignore", "pipe"], windowsHide: true, encoding: "utf8",
+    maxBuffer: GIT_BUFFER, killSignal: "SIGKILL", timeout: GIT_REMOVAL_DEADLINE,
+  });
 }
 
 /** Shares the same offline environment and bounded output with the synchronous reader. */
