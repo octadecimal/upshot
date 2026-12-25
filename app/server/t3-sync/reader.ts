@@ -42,8 +42,8 @@ type Asked<Command> = (command: Command, signal: AbortSignal) => Promise<{ envir
 /** What only reads from T3. The activity sync has no more than this. */
 export type Cli = Asked<ThreadCommand>;
 /**
- * The one way to ask T3, which can also start a thread. A command that was certainly not run fails with `NotLaunched`. Any other
- * failure of a start leaves open whether a thread runs.
+ * The one way to ask T3, which can also start a thread and send to one. A command that was certainly not run fails with
+ * `NotLaunched`. Any other failure of a start or a send leaves open what T3 did.
  */
 export type T3Cli = Asked<T3Command>;
 

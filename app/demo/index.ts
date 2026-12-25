@@ -41,7 +41,7 @@ export function demoCheckSummaries(sections: readonly Section[], now: number) {
 }
 
 export type { DemoReader } from "./project.ts";
-export { INVENTED_ENVIRONMENT, inventedThreads, type StartedInDemo } from "./hub-threads.ts";
+export { INVENTED_ENVIRONMENT, inventedThreads, inventedWaits, type SentInDemo, type StartedInDemo } from "./hub-threads.ts";
 import { buildReceiverDemo as receiverDemo, phoneStudyReceiver, type ReceiverDemo } from "./receiver.ts";
 export { RECEIVER_DEMOS, receiverDemoHistory, receiverDemoHistorySources, receiverDemoOf, receiverDemoWorkspace, type ReceiverDemo } from "./receiver.ts";
 

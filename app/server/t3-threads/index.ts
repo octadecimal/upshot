@@ -5,7 +5,8 @@ import { T3Unavailable } from "../programs/index.ts";
 import { desktopCli, type T3Cli } from "../t3-sync/index.ts";
 import { InventedT3 } from "./demo.ts";
 import { queryOf } from "./query.ts";
-import { lastMessages, listProject, shownThreads } from "./reader.ts";
+import { lastMessages, listProject, shownThreads, shownWaiting } from "./reader.ts";
+import { Replies } from "./replies.ts";
 import { Starts } from "./starts.ts";
 import { actionsAreOn, turnActions } from "./switch.ts";
 
@@ -30,6 +31,7 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
   const invented = data.isDemo ? new InventedT3(data.now) : null;
   const cli = invented?.ask ?? t3 ?? desktopCli(data.home);
   const starts = new Starts(context, { cli, folderOf });
+  const replies = new Replies(context, { cli, folderOf });
   const lists = new Map<string, Shared<HubThreads>>();
   const reads = new Map<string, Shared<ThreadMessages>>();
   const looks = new Map<string, Shared<LookAnswer>>();
@@ -113,7 +115,7 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
           // Turning the switch off also stops a read between its two commands.
           if (!actionsAreOn(data.home)) return { state: "off" };
           const { messages, waiting } = await lastMessages(cli, listed, signal);
-          return { state: "read", messages, waiting: waiting && { questions: waiting.questions.length, permissions: waiting.permissions } };
+          return { state: "read", messages, waiting: shownWaiting(listed, waiting) };
         });
       },
     }),
@@ -138,12 +140,13 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
         if (!body.isOn) {
           giveUpReads();
           starts.giveUp("off");
+          replies.giveUp("off");
         }
         log(body.isOn ? "t3-actions-on" : "t3-actions-off");
         return body;
       },
     }),
-    ...starts.routes,
+    ...starts.routes, ...replies.routes,
   ];
   if (invented !== null) {
     routes.push(

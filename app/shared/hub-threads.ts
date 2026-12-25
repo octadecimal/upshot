@@ -51,9 +51,10 @@ export type ThreadMessage = z.infer<typeof threadMessageSchema>;
 
 /**
  * How many questions and permission requests of a thread wait on the person. Null when T3 does not say so clearly. The page
- * gets the numbers only, and never the IDs.
+ * gets the numbers and a digest of what waits, and never the IDs. It sends the digest back with a reply.
  */
-const waitingSchema = z.object({ questions: countSchema, permissions: countSchema }).nullable();
+const waitingSchema = z.object({ questions: countSchema, permissions: countSchema, digest: hashSchema }).nullable();
+export type ThreadWaiting = z.infer<typeof waitingSchema>;
 
 /** `gone` is a thread that is not in the project's list, or not any more. */
 export const threadMessagesSchema = z.discriminatedUnion("state", [
@@ -65,7 +66,10 @@ export type ThreadMessages = z.infer<typeof threadMessagesSchema>;
 export const threadsQuerySchema = z.strictObject({ project: hashSchema });
 export const messagesQuerySchema = z.strictObject({ project: hashSchema, thread: hashSchema });
 
-/** How the demo's invented T3 behaves. `unsure` and `lost` confirm no start, and only with `lost` does the thread run all the same. */
+/**
+ * How the demo's invented T3 behaves. `unsure` and `lost` confirm no start and no reply, and only with `lost` the thread runs or gets
+ * the reply all the same.
+ */
 export const demoT3Schema = z.strictObject({ t3: z.enum(["answers", "closed", "quiet", "unsure", "lost"]) });
 export type DemoT3 = z.infer<typeof demoT3Schema>["t3"];
 

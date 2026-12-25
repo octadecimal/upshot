@@ -29,6 +29,7 @@ const HOUR = 3_600_000;
 const START = Date.UTC(2026, 11, 20, 12);
 const at = (hours: number) => new Date(START + hours * HOUR).toISOString();
 const local = "this-pc";
+const digest = "0".repeat(64);
 
 type Row = Record<string, unknown> & { threadId: string };
 const row = (threadId: string, more: Record<string, unknown> = {}): Row => ({
@@ -52,7 +53,7 @@ function fakeT3(rows: () => unknown, messages: unknown = [{ role: "user", text: 
     cli: (command) => {
       t3.asked.push(command);
       if ("list" in command) return Promise.resolve({ environmentId: local, output: JSON.stringify(rows()) });
-      if ("start" in command) return Promise.reject(new Error("Nothing starts here."));
+      if (!("show" in command)) return Promise.reject(new Error("Nothing starts or is sent here."));
       return Promise.resolve({
         environmentId: t3.environment,
         output: JSON.stringify({ thread: { threadId: command.show, projectId: "project", ...t3.detail }, messages }),
@@ -248,7 +249,7 @@ test("an opened thread says how many questions and permission requests wait, and
     t3.detail = detail;
     const answer = await read("one");
     assert.ok(answer.state === "read", "the messages are readable all the same");
-    assert.deepEqual(answer.waiting, waiting, JSON.stringify(detail));
+    assert.deepEqual(answer.waiting && { questions: answer.waiting.questions, permissions: answer.waiting.permissions }, waiting, JSON.stringify(detail));
   }
   t3.detail = cases[2][0];
   assert.doesNotMatch((await ask("GET", `${THREADS_PATH}/messages?project=${id}&thread=${t3SessionKey("one")}`)).body, /request-a/, "the page gets no ID");
@@ -258,7 +259,7 @@ test("an opened thread says how many questions and permission requests wait, and
 });
 
 test("the opened thread's own answer decides what it says about waiting", () => {
-  const read = (waiting: { questions: number; permissions: number } | null) => ({ state: "read" as const, messages: [], waiting });
+  const read = (waiting: { questions: number; permissions: number } | null) => ({ state: "read" as const, messages: [], waiting: waiting && { ...waiting, digest } });
   assert.match(waitingWords("waiting", read({ questions: 1, permissions: 0 })) ?? "", /^This thread is waiting on your answer\./);
   assert.match(waitingWords("waiting", read({ questions: 0, permissions: 1 })) ?? "", /^A permission request waits in T3 Code\./);
   assert.match(waitingWords("waiting", read({ questions: 2, permissions: 1 })) ?? "", /waiting on your answer to 2 questions\. A permission request also waits/);
@@ -274,7 +275,7 @@ test("the opened thread's own answer decides what it says about waiting", () => 
 });
 
 test("an opened thread is read again when a newer list contradicts it", () => {
-  const read = (waiting: { questions: number; permissions: number } | null) => ({ state: "read" as const, messages: [], waiting });
+  const read = (waiting: { questions: number; permissions: number } | null) => ({ state: "read" as const, messages: [], waiting: waiting && { ...waiting, digest } });
   assert.equal(contradicts("waiting", read({ questions: 0, permissions: 0 })), true);
   assert.equal(contradicts("working", read({ questions: 0, permissions: 1 })), true);
   assert.equal(contradicts("waiting", read({ questions: 1, permissions: 0 })), false);
@@ -419,6 +420,7 @@ test("a paired phone has no route for threads", async (t) => {
   const own = routes.filter(({ path }) => path.startsWith(THREADS_PATH));
   assert.deepEqual(own.map(({ method, path, audience, access }) => [method, path.slice(THREADS_PATH.length), audience, access]), [
     ["GET", "", "pc", "session"], ["GET", "/messages", "pc", "session"], ["POST", "/starts/look", "pc", "session"], ["PUT", "/switch", "pc", "session"], ["GET", "/starts", "pc", "session"], ["POST", "/starts", "pc", "session"], ["GET", "/starts/press", "pc", "session"], ["POST", "/starts/remove", "pc", "session"],
+    ["POST", "/replies", "pc", "session"], ["GET", "/replies/press", "pc", "session"],
     ["GET", "/demo", "pc", "session"], ["PUT", "/demo", "pc", "session"],
   ]);
   for (const { method, path } of own) {

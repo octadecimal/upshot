@@ -1,9 +1,9 @@
 import type { DemoT3 } from "../../shared/hub-threads.ts";
-import { INVENTED_ENVIRONMENT, inventedThreads, type StartedInDemo } from "../../demo/index.ts";
-import { type StartCommand, T3Unavailable } from "../programs/index.ts";
+import { INVENTED_ENVIRONMENT, inventedThreads, inventedWaits, type SentInDemo, type StartedInDemo } from "../../demo/index.ts";
+import { type SendCommand, type StartCommand, T3Unavailable } from "../programs/index.ts";
 import type { T3Cli } from "../t3-sync/index.ts";
 
-/** Long enough to see that a start is under way. */
+/** Long enough to see that a start or a reply is under way. */
 const START_TAKES = 1200;
 
 /** The demo's T3. It answers the same commands with invented threads and starts no program. */
@@ -12,6 +12,7 @@ export class InventedT3 {
   #changed = Promise.withResolvers<undefined>();
   readonly #now: () => number;
   readonly #started: StartedInDemo[] = [];
+  readonly #sent: SentInDemo[] = [];
 
   constructor(now: () => number) {
     this.#now = now;
@@ -30,7 +31,8 @@ export class InventedT3 {
     while (this.#behavior === "quiet") await Promise.race([silence(signal), this.#changed.promise]);
     if (this.#behavior === "closed") throw new T3Unavailable("closed");
     if ("start" in command) return { environmentId: INVENTED_ENVIRONMENT, output: JSON.stringify(await this.#start(command, signal)) };
-    const answer = inventedThreads(command, this.#now(), this.#started);
+    if ("send" in command) return { environmentId: INVENTED_ENVIRONMENT, output: JSON.stringify(await this.#send(command, signal)) };
+    const answer = inventedThreads(command, this.#now(), this.#started, this.#sent);
     if (answer === null) throw new Error("Read failed.");
     return { environmentId: INVENTED_ENVIRONMENT, output: JSON.stringify(answer) };
   };
@@ -42,6 +44,18 @@ export class InventedT3 {
     this.#started.push({ id, project, title, text, at: this.#now() });
     if (this.#behavior === "lost") throw new Error("No answer.");
     return { threadId: `${id}:${project}` };
+  }
+
+  /** Like T3, this answers one waiting question, takes nothing while several wait, and otherwise queues the text. */
+  async #send({ send: thread, text }: SendCommand, signal: AbortSignal) {
+    await Promise.race([silence(signal), new Promise((resolve) => { setTimeout(resolve, START_TAKES); })]);
+    const { questions, isWorking } = inventedWaits(thread, this.#now(), this.#started, this.#sent);
+    if (this.#behavior === "unsure" || questions.length > 1) throw new Error("No answer.");
+    const [question] = questions;
+    this.#sent.push({ thread, text, at: this.#now(), answers: question !== undefined });
+    if (this.#behavior === "lost") throw new Error("No answer.");
+    if (question !== undefined) return { threadId: thread, requestId: question, delivery: "answered" };
+    return { threadId: thread, delivery: isWorking ? "queued" : "started" };
   }
 }
 
