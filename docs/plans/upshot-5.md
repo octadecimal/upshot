@@ -1,14 +1,13 @@
 # Upshot 5.0
 
-**Status:** proposed
+**Status:** active
 **Area:** Plan workflow
 **Follows:** [Automated plan and build workflow](automated-plan-build.md)
 
 Proposed on Dec 22, 2026 from a measured critique of how Upshot plans and builds its own
-work. No slice is authorized. Merging this plan approves what it proposes, including the
-[choices listed below](#choices-that-merging-settles). Of [the hub](#the-hub), only the entry
-point is settled (Decision 9). Merging approves nothing about its scheduling, whose slices are
-gated while that design is brainstormed (Decision 7).
+work. Slices 1 to 5, 8, 10 and 12 to 29 are merged and released. On Dec 25, 2026 the owner
+settled what was left (Decision 10): Slices 6, 7 and 33 are authorized, Slices 30 and 32 are
+not kept, and Slices 9, 11 and 31 wait until the owner has used the Hub page and asks for them.
 
 [Planning index](../plans.md)
 
@@ -65,7 +64,8 @@ here. File sizes and counts of plans are from Dec 22.
    work, instead of only registering and showing plans: "I kind of prefer the latter. A
    single entry point." (user, Dec 22, 2026)
 7. The hub's design is not settled: "I feel like we're still in brainstorming mode." (user,
-   Dec 22, 2026) Decision 9 has since settled its entry point. Scheduling is still open.
+   Dec 22, 2026) Decision 9 has since settled its entry point, and Decision 10 its session
+   ledger and slots. The queue, the hub role and the pinned thread wait.
 
 8. “Replan Slice 4 around an exact-SHA merge after CI” (user, Dec 23, 2026).
    This replaces the native auto-merge proposal in #375.
@@ -73,11 +73,21 @@ here. File sizes and counts of plans are from Dec 22.
    have to lead into a plan. But I do like the idea of orphan threads being reconciled" (user,
    Dec 22 and 23, 2026). Told that this plan still called the design unsettled, the owner said
    "It should be" (Dec 24, 2026).
+10. The slices still open are settled as this list says. The owner accepted the recommendation
+    for each (Dec 25, 2026):
+    - Build the session ledger and the slots (Slices 6 and 7), with a default limit of 3
+      running slices on each PC.
+    - The queue, the hub role and the pinned thread (Slices 9, 11 and 31) wait. The owner
+      first uses the released Hub page for a while, and then asks for them or does not.
+    - Close Slice 30, the fallback wake, and Slice 32, the trial of CI on the owner's PCs.
+    - Compare with the baseline (Slice 33), because its gate has passed.
+    - `host-aware-routing/3` and `/4` stay proposed.
 
 ## Proposed design
 
-Everything from here to the slices is proposed, not decided. This plan does not release 5.0,
-change another repository or anyone's personal instructions, or redesign a Dashboard screen.
+Everything from here to the slices was proposed, and only the numbered decisions are the
+owner's. This plan does not release 5.0, change another repository or anyone's personal
+instructions, or redesign a Dashboard screen.
 
 ### The hub
 
@@ -86,25 +96,35 @@ not one chat. Work that enters need not become a plan, and sessions that belong 
 reconciled. A person starts a thread by hand from the Dashboard's Hub page, which
 [Hub view](hub-view.md#actions-on-t3-threads) plans and builds.
 
-**The rest of this section is provisional:** the ledger, the slots, the queue, the hub role and
-the pinned thread. Decisions 5 and 6 give the direction, and the design below was drafted from
-them. The owner then reopened it (Decision 7). So Slices 6, 7, 9, 11 and 31 carry a gate, and
-merging this plan settles nothing about them. When the brainstorm ends, a plan pull request
-rewrites this section and those slices and removes the gates.
-
-Slices 5, 8, 10 and 12 do not wait. Areas, predecessors, and plan dates and states from Git
-are needed whatever shape the hub takes.
+**The ledger and the slots are settled (Decision 10).** Slices 6 and 7 build them. The queue,
+the hub role and the pinned thread below are still provisional: Decisions 5 and 6 give the
+direction, and Slices 9, 11 and 31 carry a gate until the owner asks for them. The plan pull
+request that removes a gate first checks that slice against the code of that day.
 
 The **hub** is the one place where plans are registered, ordered and started. It is made of
 state, not of a conversation that never ends, which would lose its context to compaction and
 cost more each turn. It has five parts:
 
 - the **registry**: each plan's area and predecessor, kept in Git (Slice 5);
-- the **ledger**: a record on this machine of each session (Slice 6) and of the **slots**,
-  the places for slices that may run at once (Slice 7);
+- the **ledger**: a record on this machine of each session (Slice 6), and beside it the
+  **slots**, the places for slices that may run at once (Slice 7);
 - the **queue**: one order for ready slices across all plans, from a command (Slice 9);
 - a role that any session can take by reading these (Slice 11);
 - one pinned thread that plays the role, on a host that has threads (Slice 31).
+
+**Each fact has one owner.** The ledger and the Hub's own record sound alike, and neither copies
+the other:
+
+| Record | What it says |
+| --- | --- |
+| The ledger (Slice 6) | What a session is doing now: its plan or slices, state, and what it waits for |
+| The Hub's record of a start ([hub-view/16](hub-view.md#slice-16-start-work-from-the-hub)) | That a person started a thread from the Hub, and whether that worked |
+| The same Hub record, for kept items ([hub-view/11](hub-view.md#slice-11-keep-one-offs)) | That a piece of work without a plan existed, after its session is gone |
+
+**A start from the Hub takes no slot** (proposed). A slot is for a running slice, and a started
+thread is not one: it may be a question, a brainstorm or a plan. A build started with **Build
+this slice** follows Slice 7 like any other build, so it takes a slot before it launches the
+slice, and says so and waits when none is free. The Hub never refuses a start for want of a slot.
 
 **The hub decides by command, not by a model's judgment.** Any session can run the commands,
 and work waits only for a slot, never for a hub thread. So there is one entry point without
@@ -115,16 +135,17 @@ nothing.
 Builds run in their own coordinator sessions, which order the slices inside a plan, launch
 them, choose models and merge. Otherwise it would repeat the coordinator's relay cost.
 
-The owner makes two settings:
+The owner makes two settings. The first is settled, and the second waits with Slice 9:
 
 | Setting | Default | Where it is stored |
 | --- | --- | --- |
-| How many slices may run at once | 3 on each machine | The ledger folder on that machine, for all its projects |
+| How many slices may run at once | 3 on each machine | One private file on that machine, for all its projects |
 | What goes first | The order of the areas in the index | The index, in Git. "Build this first" and "pause that" go in a queue file in the local Git folder, and win |
 
 ### Targets
 
-Slice 33 measures these after one real build under 5.0:
+Slice 33 measures these for the first large build under the released 5.x, and adds a
+**Measured** column here:
 
 | Measure | Now | Target |
 | --- | --- | --- |
@@ -147,62 +168,48 @@ Slice 33 measures these after one real build under 5.0:
    project.
 5. **A slice may edit another plan** where a merged plan names the edit (Slice 5).
 
-Merging does not settle the hub's two settings or their defaults. They are confirmed with
-the pull request that removes the gates.
+Merging did not settle the hub's two settings. Decision 10 has since settled the slot limit.
+What goes first is confirmed with the pull request that removes Slice 9's gate.
 
 ### Order of the builds
 
-A 5.0 build runs under the installed 4.5 guidance. CI changes help as soon as they merge.
-Guidance and commands take effect with the 5.0 release, which also rebuilds `dist/`; until
-then, new commands run from source. Slices 1 to 3 delivered the CI changes. Slice 4 can
-follow separately. The next proposed group is **Slices 5, 8, 10 and 12 to 20** for the
-plan map, state from Git and a thinner coordinator. **Slices 21 to 29** follow. The hub's
-Slices 6, 7, 9, 11 and 31 wait for its design, and Slices 30, 32 and 33 for their own gates.
-The table goes by dependencies alone; shared files set the merge order.
+Slices 1 to 5, 8, 10 and 12 to 29 are merged. New commands run from source until a release
+rebuilds `dist/`, and guidance takes effect with that release. The rest goes by dependencies
+alone:
 
 | Can start | Slices |
 | --- | --- |
-| At once, together | 1, 2, 5, 12, 16, 17, 18, 19, 21, 24, 27, 29 |
-| After one round | 4 (after 2), 8 and 10 (5, 12), 13 and 15 (12), 20 (16, 17, 19), 22 (16), 25 (24) |
-| Later | 14 (12, 13), 23 (18, 22), 26 (19, 25), 28 (15, 22) |
-| Gated, the hub | 6, 7 (6), 9 (7, 8, 15, 16), 11 (9, 10), 31 (11) |
-| Gated, other | 30, 32 (2), 33 (1) |
+| At once, together | 6, 33 |
+| After Slice 6 | 7 |
+| When the owner asks | 9 (after 7), 11 (after 9), 31 (after 11) |
+| Not kept | 30, 32 |
 
-**Shared files.** One slice owns each file's shape. The others change only the sentences
-their rule contradicts, in this merge order:
-
-- `.github/workflows/`: Slice 2 owns `validate.yml` and `receiver-systemd.yml`; then 3.
-- `skills/upshot-build/SKILL.md`: Slice 20 owns it and merges last in its build. Slices 7,
-  9, 14, 15 and 18 use the pages under its `references/`.
-- `references/ci-completion.md`: one section each, in the order 3, 4, 5, 14, 15, 28.
-- `references/plan-format.md`: Slice 5 owns the header and index, 14 the summary, 15 the
-  states, 22 the fields and 28 the `Merge` section.
-- `skills/upshot-plan/planning-with-plans.md`: 5, then 15, 21, 22, 28.
-- `app/server/plan-tools/`: Slice 12 owns `cli.ts` and `plan-queries.ts`, and 16 the path
-  patterns. Slices 5, 10 and 22 change `plan-status.ts`.
-- `tests/scenarios.md` nears the size limit for a file. A slice that adds some removes those
-  it retires.
+**Shared files.** Hub view's Slice 24 also changes `app/server/library/cli.ts`, and most of its
+slices add to `PRIVACY.md` and `docs/work-dashboard.md`. Each slice adds its own lines there,
+and the later one rebases. Slice 7 works in the pages under `skills/upshot-build/references/`,
+not in the build skill. `tests/scenarios.md` nears the size limit for a file, so a slice that
+adds some scenarios removes those it retires.
 
 ### Merge policies to confirm
 
 These follow Slice 28's rule: `on green`, except the last slice members see in an area and
-any named risk. The policies of the gated hub slices (6, 7, 9, 11 and 31) are proposed again
-with the pull request that removes their gates.
+any named risk. The policies of the slices that wait (9, 11 and 31) are proposed again with the
+pull request that removes their gates.
 
 | Slices | Proposed policy | Reason |
 | --- | --- | --- |
-| 1, 2, 3, 6, 8, 10, 12, 13, 14, 16, 17, 18, 19, 21, 22, 24, 25, 28, 30, 32, 33 | on green | Contributor-only, or a later slice in the area is tested |
+| 1, 2, 3, 6, 8, 10, 12, 13, 14, 16, 17, 18, 19, 21, 22, 24, 25, 28, 33 | on green | Contributor-only, or a later slice in the area is tested |
 | 4 | after testing | It changes how the host protects the cleared commit |
 | 5 | after testing | It changes a repository rule and edits every plan |
-| 7, 9, 15 | after testing | Coordinators compete for a slot or slice, and work starts by itself |
+| 7, 15 | after testing | Coordinators compete for a slot or slice, and work starts by itself |
 | 27 | after testing | It stores consent to send work to another provider |
-| 11, 20, 23, 26, 29, 31 | after testing | The last slice members see in its area |
+| 20, 23, 26, 29 | after testing | The last slice members see in its area |
 
 ### Slices still open in other plans
 
 Merging this plan moves the work as shown. Slice 10 alone edits these sections, after
 Slice 5 adds the rule that allows it. Both "superseded" and "absorbed" become
-`superseded by`.
+`superseded by`. `dashboard-freshness/2` waited for Slice 8 and was closed on Dec 25, 2026.
 
 | Slice | Proposal |
 | --- | --- |
@@ -211,7 +218,7 @@ Slice 5 adds the rule that allows it. Both "superseded" and "absorbed" become
 | `dashboard-freshness/2` | Superseded by Slice 8, which names the source of what it read. The page files this slice names are gone since 4.0 |
 | `host-aware-routing/5` | Superseded by Slice 24, which weighs measured readings instead of a dated table of estimates |
 | `routing-defaults/1`, `/2` | Superseded by Slice 25. Their plan says the trial would often settle nothing |
-| `antigravity-plugin-reliability/2`, `/3`; `host-aware-routing/3`, `/4`; `worktree-cleanup/6` to `/12` | Left. They are separate work outside this aim. Revisit the two routing slices after Slice 24, whose floor may meet their need |
+| `antigravity-plugin-reliability/2`, `/3`; `host-aware-routing/3`, `/4`; `worktree-cleanup/6` to `/12` | Left. They are separate work outside this aim. The two routing slices were looked at again after Slice 24: its quota floors do not cover hosted models that no document describes, so both stay proposed (Decision 10) |
 
 ## Slices
 
@@ -322,55 +329,92 @@ Rules:
 
 ### Slice 6: Session ledger
 
-- **Status:** proposed
-- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
-  to match
+- **Status:** authorized on Dec 25, 2026
+- **Merge:** on green
+- **Touches:** `app/server/library/`, `app/server/plan-tools/`, `app/cli/hub/`, `app/tests/unit/library*`, `app/tests/unit/command*`, `references/routing-fields.md`, `skills/`, `docs/work-dashboard.md`, `docs/adopting.md`, `PRIVACY.md`, `tests/`
 
-**Outcome** Each brainstorm, plan, build and slice session leaves one record of what it owns
-and whether it waits for the owner.
+**Outcome** Each brainstorm, plan, build and slice session leaves one record of what it is
+doing and whether it waits for the owner, and `hub status` shows them.
 
-- An optional record in the run files that `app/server/library/observations.ts` already
-  keeps on this machine, not a second store: the kind of session, plan and slices, branch,
-  pull request, state, last-seen time and what it waits for.
-- `dashboard publish` writes it. A session writes for itself, and a build for its workers,
-  as now. An unregistered project keeps no record, and nothing registers silently.
-- The feeds to a phone or another machine do not carry it, and `PRIVACY.md` says so.
+**Changes for members** `hub status` lists each plan's sessions, everything that waits for you
+in one list, and how many slices are running.
 
-**Verify** Tests cover two sessions writing at once, an older run file, and unchanged feeds.
+No risk is named: the record is an optional part of a file that already has a lock and one
+writer. The slice covers:
+
+- One optional `session` record in the run file that `app/server/library/observations.ts`
+  already keeps, not a second store. It holds the kind of session, its plan or slices, branch,
+  pull request, state (`working`, `waiting` or `ended`), when it began and was last seen, and
+  what it waits for as one fixed word: `answer`, `testing`, `approval`, `checks`, `merge` or
+  `slot`. It holds no title, free text or thread id.
+- `dashboard publish` writes it at the checkpoints a session already has. A session writes for
+  itself. A build writes one record and no more for its slices, because their assignments,
+  reports and pull requests are already in the same file.
+- An unregistered project keeps no record, and nothing registers silently.
+- `hub status` reads the ledger, and the inbox without creating or upgrading its database. A
+  record not seen for an hour is unknown, and so is a list that cannot be read. Neither is
+  ever shown as none.
+- A damaged `session` record is dropped, and the rest of the run file still counts. An older
+  installed version reads the file, but loses the record when it writes, until the next
+  checkpoint. The guide says so.
+- No feed to a phone or another machine carries the record, and neither does the Hub page.
+  `PRIVACY.md` says so.
+
+**Verify** Tests cover two sessions writing at once, an older run file, a damaged record, a
+stale session, two builds at once, an inbox that is missing or cannot be read, and unchanged
+feeds. A scenario covers a planning session that waits for an answer.
 
 ### Slice 7: Slots
 
-- **Status:** proposed
+- **Status:** authorized on Dec 25, 2026
 - **Depends on:** Slice 6
-- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
-  to match
+- **Merge:** after testing
+- **Risk:** concurrency
+- **Touches:** `app/server/slots/`, `app/server/lock/`, `app/server/plan-tools/`, `app/cli/hub/`, `app/tests/unit/slots*`, `app/tests/unit/command*`, `skills/upshot-build/references/`, `references/`, `docs/work-dashboard.md`, `docs/adopting.md`, `PRIVACY.md`, `tests/`
 
 **Outcome** No more slices run on a machine than its owner allows, however builds start.
 
 **Changes for members** You can set how many slices run at once. The default is 3, because
-each ready slice starts many CI jobs and the host limits how many run together.
+each ready slice starts many CI jobs and the host limits how many run together. `hub status`
+shows who holds a slot and who waits.
 
-- `hub limit <n>`, and `hub slot take`, `refresh` and `release`, on one file for all
-  projects on the machine, with Slice 6's storage and lock. A request above the limit is
-  refused and waits its turn: between projects, the longest wait goes first.
+The slice covers:
+
+- `hub limit <n>`, and `hub slot take`, `refresh` and `release`, on one private file for all
+  projects on the machine. Changes run under a lock from `app/server/lock`, which a crash
+  releases.
 - An unregistered project's entry holds a one-way key, the holder and times, not its name.
-- A coordinator takes a slot before it launches a slice, and gives it back when the slice
-  merges, stops, or waits for the owner. Work that comes back goes ahead of new slices.
+- A coordinator takes a slot before it claims and launches a slice, and gives it back when the
+  claim fails, or the slice merges, stops, or waits for the owner. Work that comes back goes
+  ahead of new slices. Slices built one after another in the same session, and a slice
+  delivered outside a build, take a slot too. A shared slice pull request takes one.
+- Taking a slot again for the same run and slice returns the slot it has, so a retry never
+  takes two.
+- A request above the limit is refused and keeps its place. Between projects, the longest wait
+  goes first. A request that leaves a free slot for 15 minutes is passed over (proposed).
+- `release` names the request that has waited longest. The session that released wakes that
+  one, where the host lets threads message each other. Elsewhere the waiting coordinator tells
+  the owner once, and asks again on its next turn (proposed). A waiting request may hold the
+  host's id of its thread for this, and loses it when the wait ends. Nothing polls.
 - The slice's session refreshes its slot at each checkpoint. After two hours without a
   refresh the slot is unknown, and still counts. It is freed once the host shows that the
   session ended, or after 24 hours with no refresh and no new commit. A session that finds
   its slot gone saves its work and waits for a new one.
 - When the file cannot be used, no new slice starts until the owner says so. Others go on.
+  A lowered limit stops new slices only.
 - The `maxConcurrent` that
-  [routed assignments](../../references/routed-assignments.md#prepare-the-request) expects
-  is a total. A run passes its active assignments plus what it now starts. A review takes no
-  slot, and a slice has one review at a time. If no model is eligible, the slot goes back.
+  [model routing](../../references/model-routing.md#preview-and-reserve) expects is a total.
+  A run passes its active assignments plus what it now starts. A review takes no slot, and
+  neither does [a start from the Hub](#the-hub). If no model is eligible, the slot goes back.
 - The limit holds for one machine. The private receiver shows other machines' work but
   cannot hold a lock, and the command says so.
+- What a coordinator must read is at its limit, and that limit does not rise. Each line added
+  to a page it always reads replaces one.
 
 **Verify** Tests race many claims for the last slot and expect one winner. They cover a dead
-session, a live one that missed a refresh, a lowered limit, an unusable file, two projects,
-one of them unregistered, and a review beside two running slices.
+session, a live one that missed a refresh, a repeated request, a passed-over one, a lowered
+limit, an unusable file, two projects, one of them unregistered, and a review beside three
+running slices. Scenarios cover a refused slot with and without thread messages.
 
 ### Slice 8: `hub status`
 
@@ -400,8 +444,7 @@ Rules:
 
 - **Status:** proposed
 - **Depends on:** Slice 7, Slice 8, Slice 15, and Slice 16
-- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
-  to match
+- **Gates:** the owner has used the released Hub for a while and asks for this slice
 
 **Outcome** One queue decides which slice starts next across every plan, and it moves
 without a hub session while any build runs.
@@ -447,8 +490,7 @@ Rules:
 
 - **Status:** proposed
 - **Depends on:** Slice 9 and Slice 10
-- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
-  to match
+- **Gates:** the owner has used the released Hub for a while and asks for this slice
 
 **Outcome** The owner starts and steers all work in one place.
 
@@ -807,28 +849,16 @@ Rules:
 
 ### Slice 30: A fallback wake
 
-- **Status:** proposed
-- **Gates:** T3 Code is confirmed to allow one scheduled check of a watched pull request
+- **Status:** not kept
 
-**Outcome** With T3 Code, a missed notification costs minutes, not hours.
-The coordinator wakes to recheck the finished slice under Slice 4 and
-start the slices that wait for its merge.
-
-- T3 Code tells agents not to schedule checks of a pull request, and this plan cannot change
-  that. Until the gate opens, a coordinator finds what was missed on its next turn, as now.
-- One scheduled wake for each watched pull request, at the usual CI time plus a margin,
-  cancelled when the notification comes. If the checks still run, one more, then the owner
-  is told. Upshot's own rule that nothing polls gets this one exception.
-
-**Verify** Scenarios cover a lost notification, one that arrives first, slow checks, and a
-host without the capability.
+The gate never opened. T3 Code still tells agents not to schedule checks of a pull request, and
+this plan cannot change that. A coordinator finds a missed notification on its next turn, as now.
 
 ### Slice 31: A pinned hub thread
 
 - **Status:** proposed
 - **Depends on:** Slice 11
-- **Gates:** the owner settles the hub's design, and a plan pull request updates this slice
-  to match
+- **Gates:** the owner has used the released Hub for a while and asks for this slice
 
 **Outcome** With T3 Code, each project has one place to return to, and a schedule keeps it
 tidy.
@@ -853,36 +883,36 @@ launches nothing twice.
 
 ### Slice 32: Try CI on the owner's machines
 
-- **Status:** in progress
+- **Status:** not kept
 - **Depends on:** Slice 2
-- **Merge:** on green
 
-Picked for a build by the user on Dec 23, 2026. After Slice 2's results, a median full run of
-12.0 minutes, the owner was asked whether to try CI on their own machines: "I'm open to trying
-it." (user, Dec 23, 2026) "Merge all on green." (user, Dec 23, 2026) The build asks the owner
-before it installs virtualization software, changes a system setting or restarts a machine.
-
-**Outcome** A measured answer on whether the owner's machines would make CI faster.
-
-The trial registers no runner, because a public repository's workflows could then reach the
-machine. An agent runs the commands of Slice 2's jobs by hand, for commits already on
-`main`, in a throwaway virtual machine without credentials or access to the local network.
-Both sides leave out the receiver's systemd run, which accepts only GitHub's machines.
-
-**Verify** Ten paired runs of the same commits, with times, failures and setup cost. No
-runner is registered, and the virtual machine is removed.
+The user picked this trial on Dec 23, 2026: "I'm open to trying it." It never ran. A full CI run
+now takes about 10 minutes, so a faster one is not worth setting up virtual machines.
 
 ### Slice 33: Compare with the baseline
 
-- **Status:** proposed
+- **Status:** authorized on Dec 25, 2026
 - **Depends on:** Slice 1
-- **Gates:** Upshot 5.0 is released and one real build has finished under it
+- **Merge:** on green
+- **Touches:** `docs/plans/upshot-5.md`, `docs/contributing.md`, `app/server/measure/`, `app/tests/unit/measure.test.ts`
 
 **Outcome** The plan records whether 5.0 met its targets.
 
-- Slice 1's command, definitions and listed sources give each target before and after, with
-  draft runs shown beside full runs. A missed target gets its cause and a proposed next
-  step. One build is weak evidence, and the text says so.
+Upshot 5.0 is released, and a build of 12 slices in 8 slice pull requests has finished under
+5.1. No risk is named: the slice reads exports and writes numbers. It covers:
+
+- **What is measured:** each row of the [Targets](#targets) table. "Before" is the baseline of
+  [Why](#why). "After" is that build (proposed): from the merge of
+  [#423](https://github.com/octadecimal/upshot/pull/423) to the merge of
+  [#434](https://github.com/octadecimal/upshot/pull/434).
+- **How:** Slice 1's command and definitions give the CI, waiting and bookkeeping numbers from
+  an export that holds job details, with draft runs shown beside full runs.
+  `tests/reading_budgets.py` gives the required reading. The host's record of the build gives
+  the number of coordinator runs, as a count only.
+- **Where it is written:** a **Measured** column in the Targets table, which this slice may
+  edit, with the cause and a proposed next step below it for each missed target. The pull
+  request holds the exact commands and times. The raw exports are not committed.
+- One build is weak evidence, and the text says so.
 - If T3 Code reports token use for each run, the command also takes that export, counts
   only, and gives tokens per slice and per coordinator run. Otherwise it says unknown.
 
@@ -900,7 +930,7 @@ total from partial data is marked a minimum.
 - **Smaller slices first.** The fixed cost of each slice comes down first.
 - **A program that runs the whole build with no coordinating model.** It is too large for
   this plan. It would later use the commands built here.
-- **A Dashboard screen for the hub.** It needs a mockup and a plan of its own.
+- **A Dashboard screen for the hub.** It has a plan of its own, [Hub view](hub-view.md).
 - **A shared, scheduled quota reading.** `quota read` already keeps one for an hour.
 - **A release schedule.** It belongs with the [release skill](upshot-release.md).
 
@@ -911,11 +941,11 @@ total from partial data is marked a minimum.
 - **A later push could overtake a merge.** The host refuses any head except
   the cleared commit (Slice 4). A hold racing submission needs confirmation
   on the host.
-- **The queue could stop all work** (Slices 7 and 9, gated). Dead sessions lose their slots,
-  and an entry that nobody takes is passed over. A broken slot file does stop new slices, by
-  choice: the owner is told and decides.
-- **More jobs could wait for runners.** Slice 1 measures it. Slice 7, which is gated, would
-  limit running slices.
-- **The hub's slices could go stale.** They cannot start, and their text is rewritten before
-  the gates are removed (Decision 7).
-- **One plan with 33 slices is large.** Decision 4 asks for one plan, built in three runs.
+- **Slots could stop all work** (Slice 7). Dead sessions lose their slots, and a request that
+  nobody takes up is passed over. A broken slot file does stop new slices, by choice: the
+  owner is told and decides.
+- **More jobs could wait for runners.** Slice 1 measures it, and Slice 7 limits running slices.
+- **The slices that wait could go stale.** They cannot start, and their text is checked against
+  the code before a gate is removed (Decision 10).
+- **One plan with 33 slices is large.** Decision 4 asks for one plan. Three slices are
+  left to build, and three wait.
