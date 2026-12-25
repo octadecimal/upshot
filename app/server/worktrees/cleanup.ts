@@ -91,9 +91,13 @@ function remaining(repo: string, home: string, data: Journal, input: Apply) {
   }
 }
 
-function fresh(input: Evidence) {
+function current(input: Evidence) {
   const age = Date.now() - input.observedAt;
-  check(age >= 0 && age <= 300_000, "Refresh local, host and process observations.");
+  return age >= 0 && age <= 300_000;
+}
+
+function fresh(input: Evidence) {
+  check(current(input), "Refresh local, host and process observations.");
 }
 
 function apply(repo: string, home: string, input: Apply, data: Journal, journal: Store, target: string) {
@@ -112,31 +116,35 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
   const retry = data.phase === "removing" || data.phase === "outputs";
   const empty = data.phase === "empty" || data.phase === "finishing";
   function recheck() {
-    const current = registry(repo, home);
-    check(directory(journal.common, current.scan) === data.common && directory(dirname(tree), current.scan) === data.parent,
+    const now = registry(repo, home);
+    check(directory(journal.common, now.scan) === data.common && directory(dirname(tree), now.scan) === data.parent,
       "Parent or repository changed.");
-    isolated(path, current, home);
+    isolated(path, now, home);
     if (registered) {
-      check(tree === path && live(current, tree, data.branch, data.head) === data.admin, "Registration changed.");
+      check(tree === path && live(now, tree, data.branch, data.head) === data.admin, "Registration changed.");
     } else {
-      check(full && !current.rows.some(row => same(row.path, tree) || same(row.path, path) || row.branchRef === data.branch)
+      check(full && !now.rows.some(row => same(row.path, tree) || same(row.path, path) || row.branchRef === data.branch)
         && (tree === path || !metadata(tree)), "Registration or original path reused.");
     }
     merged(repo, input);
     verifyOwner(journal.common, input);
     fresh(input);
-    if (metadata(path)) check(directory(path, current.scan) === data.checkout, "Checkout identity changed.");
+    if (metadata(path)) check(directory(path, now.scan) === data.checkout, "Checkout identity changed.");
   }
   recheck();
   const file = journal.manifest(data.run);
+  const receipt = journal.receipt(data);
+  const retire = () => {
+    for (const name of [file, receipt.path]) if (metadata(name)) unlinkSync(name);
+  };
   const finish = () => {
     check(!metadata(path) && !metadata(tree) && !registry(repo, home).rows.some(row => same(row.path, path) || same(row.path, tree)),
       "Checkout or registration remains.");
-    const retire = data.seal !== null;
+    const sealed = data.seal !== null;
     data.phase = "done";
     data.seal = null;
     journal.save(data);
-    if (retire && metadata(file)) unlinkSync(file);
+    if (sealed) retire();
   };
   if (!metadata(path)) {
     check(!registered && full && (data.phase === "removing" || data.phase === "finishing" || data.phase === "done") && path === data.location,
@@ -146,22 +154,23 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
   }
   check(data.phase !== "done", "Completed checkout path reused.");
   clean(data, path, registered, empty);
-  const pass = empty ? null : inspect(data, path, file, false, retry);
+  const pass = empty ? null : inspect(data, path, file, false, retry, receipt);
   try {
     recheck();
     clean(data, path, registered, empty);
     data.location = path;
     data.phase = full ? (empty ? "finishing" : "removing") : (empty ? "empty" : "outputs");
     journal.save(data);
-    pass?.remove();
+    pass?.remove(() => { fresh(input); });
     recheck();
     clean(data, path, registered, true);
     if (!full) {
       data.phase = "empty";
       data.seal = null;
       journal.save(data);
-      if (metadata(file)) unlinkSync(file);
+      retire();
     } else {
+      fresh(input);
       if (registered) git(repo, "worktree", "remove", "--", tree);
       else {
         check(directory(path, new Scan(100, 3000)) === data.checkout, "Remnant changed.");
@@ -170,6 +179,12 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
       finish();
     }
     return { phase: data.phase, bytes: pass?.bytes ?? 0, files: pass?.files ?? 0, entries: pass?.entries ?? 0 };
+  } catch (error) {
+    if (!pass || current(input)) throw error;
+    // Reading the files can take longer than observations last. Keep that work, never the observations.
+    pass.keep(receipt);
+    const reason = error instanceof Error ? error.message : "Verification failed.";
+    throw new Error(reason + " The file checks are saved. The next call reads only changed files again.", { cause: error });
   } finally {
     pass?.close();
   }

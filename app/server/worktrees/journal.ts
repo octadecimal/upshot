@@ -64,6 +64,7 @@ const journal = z.strictObject({
   seal: digest.nullable(), release: z.strictObject(push).nullable(), location: local,
 });
 export type Journal = z.infer<typeof journal>;
+export interface Receipt { path: string; sign: () => ReturnType<typeof createHmac> }
 
 function plain(path: string, scan: Scan) {
   const stat = scan.gitFile(path);
@@ -133,5 +134,11 @@ export function store(primary: string, scan: Scan, create: boolean) {
     plain(path, scan);
     return path;
   }
-  return { identity, common, read, save, records, lock, manifest };
+  /** Contents that an apply already read, kept beside the manifest for the next one. Bound to this run and seal. */
+  function receipt(data: Journal): Receipt {
+    const path = join(root, z.uuid().parse(data.run) + ".checked");
+    plain(path, scan);
+    return { path, sign: () => createHmac("sha256", signingKey()).update(["checked", data.run, data.seal, ""].join("\0")) };
+  }
+  return { identity, common, read, save, records, lock, manifest, receipt };
 }

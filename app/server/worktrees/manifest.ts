@@ -7,34 +7,64 @@ import { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { check, directory, type Journal } from "./journal.ts";
+import { check, digest as sha256, directory, type Journal, type Receipt } from "./journal.ts";
 import { metadata, Scan } from "./paths.ts";
 
 const entry = z.tuple([z.string(), z.string(), z.string(), z.string()]);
+const known = z.union([z.tuple([z.string(), sha256]), sha256]);
 const bufferSize = 1024 * 1024;
 
-/** Treat manifest names as lookup keys only. Never open a path supplied by a manifest. */
-function load(db: DatabaseSync, file: string, expected: string) {
+/** The complete lines of a private record file. */
+function *lines(file: string) {
   const buffer = Buffer.alloc(bufferSize);
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  const hash = createHash("sha256");
-  const insert = db.prepare("INSERT INTO approved VALUES (?, ?, ?, ?, 0)");
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const fd = openSync(file, "r");
   let tail = "";
   try {
     for (;;) {
       const count = readSync(fd, buffer);
       if (!count) break;
-      const bytes = buffer.subarray(0, count);
-      hash.update(bytes);
-      const lines = (tail + decoder.decode(bytes, { stream: true })).split("\n");
-      tail = lines.pop() ?? "";
-      check(tail.length <= 65536, "Oversized manifest entry.");
-      for (const line of lines) insert.run(...entry.parse(JSON.parse(line)));
+      const complete = (tail + decoder.decode(buffer.subarray(0, count), { stream: true })).split("\n");
+      tail = complete.pop() ?? "";
+      check(tail.length <= 65536, "Oversized record entry.");
+      yield* complete;
     }
-    check(!tail && !decoder.decode() && hash.digest("hex") === expected, "Incomplete or changed seal.");
+    check(!tail && !decoder.decode(), "Incomplete record.");
   } finally {
     closeSync(fd);
+  }
+}
+
+/** Treat manifest names as lookup keys only. Never open a path supplied by a manifest. */
+function load(db: DatabaseSync, file: string, expected: string) {
+  const hash = createHash("sha256");
+  const insert = db.prepare("INSERT INTO approved VALUES (?, ?, ?, ?, 0)");
+  for (const line of lines(file)) {
+    hash.update(line + "\n");
+    insert.run(...entry.parse(JSON.parse(line)));
+  }
+  check(hash.digest("hex") === expected, "Incomplete or changed seal.");
+}
+
+/** Start with the contents an earlier call of this run read. Without a valid signature, read every file again. */
+function recall(db: DatabaseSync, { path, sign }: Receipt) {
+  if (!metadata(path)) return;
+  try {
+    const mac = sign();
+    const insert = db.prepare("INSERT INTO hashes VALUES (?, ?, 1)");
+    let signature = "";
+    for (const line of lines(path)) {
+      check(!signature, "Unexpected entry.");
+      const item = known.parse(JSON.parse(line));
+      if (typeof item === "string") signature = item;
+      else {
+        mac.update(line + "\n");
+        insert.run(...item);
+      }
+    }
+    check(signature === mac.digest("hex"), "Changed file checks.");
+  } catch {
+    db.exec("DELETE FROM hashes");
   }
 }
 
@@ -46,15 +76,19 @@ function describe(path: string, scan: Scan, device: bigint) {
   const id = [stat.dev, stat.ino, stat.birthtimeNs].join("/");
   const identity = [kind, id, stat.mode, stat.uid, stat.gid].join(":");
   const details = [stat.size, stat.mtimeNs, kind === "link" ? readlinkSync(path) : ""].join(":");
-  return { kind, id, identity, details };
+  // A write changes the change time even when the size and modification time are put back.
+  const stamp = [id, stat.ctimeNs, stat.size, stat.mtimeNs].join(":");
+  return { kind, identity, details, stamp, changed: stat.ctimeNs };
 }
 
 /** A temporary SQLite file holds the join and hard-link cache, independent of tree size. */
-export function inspect(data: Journal, tree: string, file: string, capture: boolean, partial: boolean) {
+export function inspect(data: Journal, tree: string, file: string, capture: boolean, partial: boolean, receipt?: Receipt) {
   const db = new DatabaseSync("");
   const pending = file + "." + randomUUID() + ".tmp";
   const hash = createHash("sha256");
   const buffer = Buffer.alloc(bufferSize);
+  // A second write within one tick of a coarse file clock would leave the change time as it was.
+  const settled = BigInt(Date.now() - 2000) * 1_000_000n;
   let bytes = 0;
   let files = 0;
   let entries = 0;
@@ -66,17 +100,18 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
   };
   let fd: number | undefined;
   try {
-    db.exec("PRAGMA cache_size=-4096; BEGIN; CREATE TABLE approved(path TEXT PRIMARY KEY, identity, details, digest, seen); CREATE TABLE hashes(id TEXT PRIMARY KEY, digest)");
+    db.exec("PRAGMA cache_size=-4096; BEGIN; CREATE TABLE approved(path TEXT PRIMARY KEY, identity, details, digest, seen); CREATE TABLE hashes(stamp TEXT PRIMARY KEY, digest, settled)");
     if (capture) fd = openSync(pending, "wx", 0o600);
     else {
       check(data.seal, "Missing seal.");
       load(db, file, data.seal);
+      if (receipt) recall(db, receipt);
     }
-    const lookup = db.prepare("SELECT digest FROM hashes WHERE id=?");
-    const remember = db.prepare("INSERT INTO hashes VALUES (?, ?)");
+    const lookup = db.prepare("SELECT digest FROM hashes WHERE stamp=?");
+    const remember = db.prepare("INSERT INTO hashes VALUES (?, ?, ?)");
     const match = db.prepare("UPDATE approved SET seen=seen+1 WHERE path=? AND identity=? AND (? OR details=?) AND seen=? AND (? OR digest=?)");
-    function digest(path: string, id: string) {
-      const prior = lookup.get(id);
+    function digest(path: string, stamp: string, changed: bigint) {
+      const prior = lookup.get(stamp);
       if (prior) return z.string().parse(prior["digest"]);
       const source = openSync(path, "r");
       const content = createHash("sha256");
@@ -93,10 +128,11 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
       }
       files++;
       const result = content.digest("hex");
-      remember.run(id, result);
+      remember.run(stamp, result, Number(changed > 0n && changed < settled));
       return result;
     }
-    function walk(remove: boolean) {
+    function walk(guard?: () => void) {
+      const remove = guard !== undefined;
       const scan = new Scan(Number.MAX_SAFE_INTEGER, 86_400_000);
       check(directory(tree, scan) === data.checkout, "Checkout changed.");
       const device = metadata(tree)?.dev;
@@ -104,13 +140,13 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
       function visit(name: string, volume: bigint, depth: number) {
         const path = join(tree, name);
         check(depth < 192 && !name.includes("\ufffd"), "Unrepresentable output: " + path);
-        const { kind, id, identity, details } = describe(path, scan, volume);
+        const { kind, identity, details, stamp, changed } = describe(path, scan, volume);
         const folder = kind === "directory";
         if (folder) {
           check(!metadata(join(path, ".git")) && !(metadata(join(path, "objects")) && metadata(join(path, "HEAD"))),
             "Nested repository: " + path);
         }
-        const content = !remove && kind === "file" ? digest(path, id) : "";
+        const content = !remove && kind === "file" ? digest(path, stamp, changed) : "";
         if (fd !== undefined) {
           const line = JSON.stringify([name, identity, details, content]) + "\n";
           check(line.length <= 65536, "Manifest entry too long.");
@@ -125,7 +161,8 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
         if (folder) for (const child of scan.children(path)) visit(join(name, child), volume, depth + 1);
         const current = describe(path, scan, volume);
         check(current.identity === identity && (remove && folder || current.details === details), "Output changed: " + path);
-        if (remove) {
+        if (guard) {
+          guard();
           if (folder) rmdirSync(path);
           else unlinkSync(path);
         }
@@ -137,7 +174,7 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
         visit(name, device, 0);
       }
     }
-    walk(false);
+    walk();
     let seal = data.seal;
     if (fd !== undefined) {
       fsyncSync(fd);
@@ -146,11 +183,30 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
       renameSync(pending, file);
       seal = hash.digest("hex");
     } else if (!partial) check(!db.prepare("SELECT 1 FROM approved WHERE seen=0 LIMIT 1").get(), "Missing sealed entries.");
-    function remove() {
-      walk(true);
+    /** `guard` runs before each unlink and stops the removal by throwing. */
+    function remove(guard: () => void) {
+      walk(guard);
       check(!db.prepare("SELECT 1 FROM approved WHERE seen=1 LIMIT 1").get(), "Entries disappeared during removal.");
     }
-    return { seal, bytes, files, entries, remove, close: () => { db.close(); } };
+    /** Sign what was read, so that a later call reads only files that changed since. It records no authority. */
+    function keep({ path, sign }: Receipt) {
+      const mac = sign();
+      const temporary = path + "." + randomUUID() + ".tmp";
+      const out = openSync(temporary, "wx", 0o600);
+      try {
+        for (const row of db.prepare("SELECT stamp, digest FROM hashes WHERE settled=1").iterate()) {
+          const line = JSON.stringify([row["stamp"], row["digest"]]) + "\n";
+          mac.update(line);
+          writeFileSync(out, line);
+        }
+        writeFileSync(out, JSON.stringify(mac.digest("hex")) + "\n");
+        fsyncSync(out);
+      } finally {
+        closeSync(out);
+      }
+      renameSync(temporary, path);
+    }
+    return { seal, bytes, files, entries, remove, keep, close: () => { db.close(); } };
   } catch (error) {
     if (fd !== undefined) closeSync(fd);
     db.close();

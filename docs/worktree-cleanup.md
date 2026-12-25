@@ -137,3 +137,11 @@ get past one.
   ledger after a push. A revision without a pull request is no conflict.
 - **The ownership identity file.** It holds one UUID. A file of any other
   size is refused without being read.
+- **"Refresh local, host and process observations."** Observations expire in
+  five minutes, also while the command works. It then unlinks nothing more.
+  When the files took longer than that to read, the command says that their
+  checks are saved: observe again, and repeat the same command with a new
+  `observedAt`. Every check of ownership, Git, merge and path runs again.
+  Only file contents read earlier in this run are skipped, and only while the
+  file's identity, size, modification time and change time are the same. Give
+  a large tree time to finish, because a stopped command saves nothing.
