@@ -321,6 +321,31 @@ test("an unclear answer was not taken when a later read shows the same question"
   assert.deepEqual(unclear(), ["unclear", "Go on"]);
 });
 
+test("an answer that was not taken may have arrived after all once a newer read does not show its question", async () => {
+  for (const other of [read(), read(1, "8"), { ...read(), waiting: null }, { state: "closed" as const }, { state: "gone" as const }]) {
+    const { box, write, sent, marks } = opened(accept, () => known({ state: "unclear" }));
+    write("Yes", read(1, "7"));
+    await box.press(read(1, "7"), run);
+    const words = () => box.now.outcome?.words;
+    const unclear = box.now.outcome;
+    const still = { kind: "not-sent", words: NOT_TAKEN };
+    for (const again of [read(1, "7"), read(1, "7"), null]) {
+      box.reread(1, again);
+      assert.deepEqual([box.now.outcome, marks()], [still, ["not-sent"]]);
+    }
+    box.reread(1, other);
+    assert.deepEqual([box.now.outcome, box.now.text, marks()], [unclear, "Yes", ["unclear"]], JSON.stringify(other));
+    box.reread(1, read(1, "7"));
+    assert.deepEqual(box.now.outcome, still, "T3 was only closed, or the question is back");
+    box.reread(1, read());
+    // Who was about to send it again has to see that first.
+    await box.press(read(), run);
+    assert.deepEqual([sent.length, words()], [1, CHANGED_MEANWHILE]);
+    box.reread(1, read(1, "7"));
+    assert.equal(words(), CHANGED_MEANWHILE, "that press said something else");
+  }
+});
+
 test("only a server that saw this very press end lets a read say that the answer was not taken", async () => {
   const shown = read(1, "7");
   // Nobody knows the press any more. T3's program can still run without the server that ran it.

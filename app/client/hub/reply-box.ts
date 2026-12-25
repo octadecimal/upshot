@@ -51,8 +51,11 @@ export class ReplyBox {
   #seen: string | null = null;
   /** Whether the words about the last press send the person to the thread, so that the read after it counts as seen. */
   #isToldToRead = false;
-  /** The digest of the question that the last press was to answer, once the server saw that very press end without a confirmation. */
-  #question: string | null = null;
+  /**
+   * The question that the last press was to answer, once the server saw that very press end without a confirmation, and the words for
+   * that.
+   */
+  #question: { digest: string; unclear: Outcome } | null = null;
   /**
    * The last press that never arrived. The next one takes its ID, so that the two cannot both send. It stays until the server has said
    * what became of that ID.
@@ -129,7 +132,7 @@ export class ReplyBox {
     const outcome: Outcome = result.state === "known" ? outcomeOf(result.reply, questions === 1) : { kind: "unclear", words: REPLY_LOST };
     // An earlier press may have been for another question. And without the server that ran it, T3's program can still be running.
     const isOwn = result.state === "known" && result.reply.attempt === attempt;
-    this.#question = isOwn && outcome.kind === "unclear" && questions === 1 ? digest : null;
+    this.#question = isOwn && outcome.kind === "unclear" && questions === 1 ? { digest, unclear: outcome } : null;
     this.#isToldToRead = !isEarlier && (outcome.kind === "unclear" || (result.state === "known" && result.reply.reason === "changed"));
     const isGone = !isEarlier && (outcome.kind === "sent" || outcome.kind === "other");
     if (isGone) this.#seen = null;
@@ -140,11 +143,16 @@ export class ReplyBox {
   /** Takes what the page shows from a read that was asked for after the press number `ended` had ended. */
   reread(ended: number, answer: ThreadMessages | null): void {
     const { phase, outcome, ended: newest } = this.now;
-    if (phase !== "ready" || ended !== newest || answer?.state !== "read" || answer.waiting === null) return;
-    const { digest } = answer.waiting;
-    if (this.#isToldToRead) this.#seen = digest;
-    this.#isToldToRead = false;
-    if (outcome?.kind === "unclear" && digest === this.#question) this.#change({ outcome: { kind: "not-sent", words: NOT_TAKEN } });
+    if (phase !== "ready" || ended !== newest || answer === null) return;
+    const digest = answer.state === "read" ? answer.waiting?.digest ?? null : null;
+    if (digest !== null) {
+      if (this.#isToldToRead) this.#seen = digest;
+      this.#isToldToRead = false;
+    }
+    if (this.#question === null || (outcome?.kind !== "unclear" && outcome?.words !== NOT_TAKEN)) return;
+    // T3 can take a slow answer after a read that still had its question, so this holds only while the page shows that question.
+    const next: Outcome = digest === this.#question.digest ? { kind: "not-sent", words: NOT_TAKEN } : this.#question.unclear;
+    if (next.kind !== outcome.kind) this.#change({ outcome: next });
   }
 
   open(): void {

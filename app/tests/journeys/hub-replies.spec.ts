@@ -229,16 +229,17 @@ for (const stillWaits of [false, true]) {
     // The list that is read after the reply says that the thread changed, so a second read of it replaces the one after the reply.
     const listed = page.waitForResponse("**/api/hub-threads?*");
     await page.evaluate("dispatchEvent(new Event('focus'))");
-    const list = (await (await listed).text()).replace(/"changedAt":"[^"]+"/g, '"changedAt":"2026-12-25T00:00:00.000Z"');
+    let list = (await (await listed).text()).replace(/"changedAt":"[^"]+"/g, '"changedAt":"2026-12-25T00:00:00.000Z"');
     await page.route("**/api/hub-threads?*", (route) => route.fulfill({ contentType: "application/json", body: list }));
     const reads = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()] as const;
     const gone = { state: "read", messages: [], waiting: { questions: 0, permissions: 0, digest: "0".repeat(64) } };
     let asked = 0;
+    let isGone = !stillWaits;
     await page.route("**/api/hub-threads/messages?*", async (route) => {
       asked += 1;
       const isFirst = asked === 1;
       await reads[isFirst ? 0 : 1].promise;
-      await (isFirst || stillWaits ? route.continue() : route.fulfill({ json: gone }));
+      await (isFirst || !isGone ? route.continue() : route.fulfill({ json: gone }));
     });
     await fieldIn(page, DIGEST).press("Enter");
     await expect.poll(() => asked).toBe(2);
@@ -257,6 +258,14 @@ for (const stillWaits of [false, true]) {
       await expect(reply).toContainText("it may not have arrived");
       await release(1);
       await expect(reply).toContainText("The same question still waits, so your answer was not taken.");
+      // T3 took it late, and the page reads the thread again because it changed.
+      isGone = true;
+      list = list.replaceAll("2026-12-25T00:00:00.000Z", "2026-12-25T00:01:00.000Z");
+      await page.evaluate("dispatchEvent(new Event('focus'))");
+      await expect(reply).toContainText("it may not have arrived");
+      await toggleOf(page, DIGEST).click();
+      await expect(threadOf(page, DIGEST)).toContainText("reply may not have arrived");
+      expect(presses).toHaveLength(1);
       return;
     }
     await release(1);

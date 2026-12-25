@@ -716,7 +716,8 @@ thread again, and then Enter sends your text. Under the field you see the result
 - **It may not have arrived.** T3 Code did not confirm it within 30 seconds, or the
   server stopped meanwhile. Your text stays, and the Hub reads the thread again but
   never sends again by itself. If the server saw the reply end and the same question
-  still waits, it says that your answer was not taken.
+  still waits, it says that your answer was not taken. Once that question is gone, it
+  says again that your answer may not have arrived, because T3 Code can take one late.
 
 A thread takes one reply at a time. Your text stays in the open page when you close the
 thread or look at another screen, and the thread's row then says so under every filter.
