@@ -14,12 +14,13 @@ interface StillOpenProps {
   openCount: number;
   hiddenPlans: number;
   hiddenActivity: number;
+  hiddenThreads: number;
   /** A control that shares the choice's line, at its far end. */
   aside?: ReactNode;
 }
 
 /** The Hub's "Still open" choice, held in the address, and what it hides while it is on. */
-export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hiddenPlans, hiddenActivity, aside }: StillOpenProps) {
+export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hiddenPlans, hiddenActivity, hiddenThreads, aside }: StillOpenProps) {
   const address = (still: "open" | null) => linkTo("/hub", { project: projectId, plan: selectedPlan, type, still });
   return (
     <div className="flex flex-col gap-3">
@@ -38,7 +39,7 @@ export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount
       </div>
       {isOn ? (
         <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub">
-          <span>{hiddenWords(hiddenPlans, hiddenActivity)}</span>
+          <span>{hiddenWords(hiddenPlans, hiddenActivity, hiddenThreads)}</span>
           <Link className="underline decoration-edge-strong underline-offset-4 hover:text-ink" to={linkTo("/hub", { project: projectId, plan: selectedPlan })}>Show everything</Link>
         </p>
       ) : null}

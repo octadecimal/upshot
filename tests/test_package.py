@@ -730,9 +730,7 @@ def root_package_problems(package: dict) -> list[str]:
     return [f"package.json has {key}" for key in ROOT_PACKAGE_FORBIDDEN_KEYS if key in package]
 
 
-# How many tracked files the committed build may hold.
-FILE_BUDGET = {"dist/": 40}
-# The size limits of tracked files. The app's built-file test reads the same file, so neither keeps a copy.
+# The size and count limits of tracked files. The app's built-file test reads the same file, so neither keeps a copy.
 # Files that may pass 256 KiB, which holds a submission for a reviewer and does not block it:
 #   - Decision 43 of the 2.0 plan keeps the hash file in one piece. Git stores it as 300,365 bytes.
 #   - React DOM is one module, which no bundler can split, and minifying it would hide code from a scan.
@@ -741,6 +739,8 @@ FILE_BUDGET = {"dist/": 40}
 # Dylan approved up to 270 KiB for the generated machine and receiver bundle
 # on 2026-12-22 to ship the shared Dashboard and Timeline history together.
 SIZE_BUDGETS = json.loads((Path(__file__).parent / "size_budgets.json").read_text(encoding="utf-8"))
+# How many tracked files the committed build may hold.
+FILE_BUDGET = {"dist/": SIZE_BUDGETS["dist_files"]}
 FILE_LIMIT = SIZE_BUDGETS["limit"]
 LARGE_FILES = tuple(SIZE_BUDGETS["large_files"])
 MACHINES_BUNDLE = "dist/machines.mjs"

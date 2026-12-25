@@ -13,11 +13,13 @@ export function stillOpenPlans(plans: readonly HubPlan[], counts: ReadonlyMap<st
 }
 
 /** Says what the choice hides, so that nothing disappears unseen. */
-export function hiddenWords(plans: number, activity: number): string {
-  const words = hiddenPlansWords(plans);
-  if (activity === 0) return words;
-  const items = activity === 1 ? "1 recent activity item is" : `${String(activity)} recent activity items are`;
-  return `${words} ${items} hidden too.`;
+export function hiddenWords(plans: number, activity: number, threads = 0): string {
+  const others = [
+    ...activity === 0 ? [] : [activity === 1 ? "1 recent activity item" : `${String(activity)} recent activity items`],
+    ...threads === 0 ? [] : [threads === 1 ? "1 thread" : `${String(threads)} threads`],
+  ];
+  if (others.length === 0) return hiddenPlansWords(plans);
+  return `${hiddenPlansWords(plans)} ${others.join(" and ")} ${activity + threads === 1 ? "is" : "are"} hidden too.`;
 }
 
 function hiddenPlansWords(hidden: number): string {

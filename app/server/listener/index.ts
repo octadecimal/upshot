@@ -30,6 +30,8 @@ import { PcSessions } from "../sessions/index.ts";
 import { openSettings } from "../settings/index.ts";
 import { openStartup } from "../startup/index.ts";
 import { CleanStop } from "../stop/index.ts";
+import type { Cli } from "../t3-sync/index.ts";
+import { openThreads } from "../t3-threads/index.ts";
 import { addReceiverDemo } from "./demo.ts";
 
 const BODY_LIMIT = 64 * 1024;
@@ -48,9 +50,11 @@ interface Parts extends AreaContext {
   /** The device listener has a separate origin, its own sessions and only shared routes. */
   listener: "pc" | "phone" | "receiver-admin";
   network?: Network;
+  /** What asks the local T3 Code for the Hub. Only a test gives one. */
+  t3?: Cli;
 }
 
-type RouteParts = AreaContext & Pick<Parts, "identity" | "sessions" | "run" | "network">;
+type RouteParts = AreaContext & Pick<Parts, "identity" | "sessions" | "run" | "network" | "t3">;
 type Info = Pick<ReturnType<typeof readBuildInfo>, "build" | "version" | "ready">;
 
 type Options = Partial<Omit<Parts, "listener">> & Pick<Parts, "data"> & (
@@ -125,7 +129,7 @@ export function createServer(changes: Options): FastifyInstance {
 /** Every route of the server. The audience of each one says which listeners may have it. */
 export function routesOf(parts: RouteParts, address: () => string | null, info: Info): Route[] {
   const areas = AREAS.map((open) => open(parts));
-  const routes = [signIn(parts, address, info), openEvents({ ...parts, build: info.build }), ...areas].flatMap((area) => area.routes);
+  const routes = [signIn(parts, address, info), openEvents({ ...parts, build: info.build }), openThreads(parts, parts.t3), ...areas].flatMap((area) => area.routes);
   const devices = openDevices({
     ...parts,
     listen: (options) => createServer({ ...parts, folder: parts.process.built, listener: "phone", phone: { ...options, routes } }),
@@ -215,6 +219,7 @@ export interface StartOptions {
   launched?: boolean;
   login?: LoginEntry;
   network?: Network;
+  t3?: Cli;
 }
 
 export interface RunningServer {
@@ -254,7 +259,7 @@ export async function startServer(options: StartOptions = {}): Promise<RunningSe
     const stopped = Promise.withResolvers<StopCode>();
     let stopping: Promise<void> | undefined;
     const server = createServer({
-      ...(options.network ? { network: options.network } : {}), folder: built, data, identity: openIdentity(folder), sessions: new PcSessions(now), run, control, log, stop, now: data.now,
+      ...(options.network ? { network: options.network } : {}), ...(options.t3 ? { t3: options.t3 } : {}), folder: built, data, identity: openIdentity(folder), sessions: new PcSessions(now), run, control, log, stop, now: data.now,
       process: { home, built, launched, login: options.login, stop: (code) => { void stopOnce(code); } },
     });
     const port = await listenOnFreePort((candidate) => server.listen({ host: HOST, port: candidate }), saved, options.pickPort);

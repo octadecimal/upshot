@@ -11,16 +11,19 @@ interface HubTypeFilterProps {
   type: HubType | null;
   planCount: number;
   activityCount: number;
+  /** Null while the Hub has no threads to show, which leaves the choice out. */
+  threadCount?: number | null;
   /** Set while color stands for area, so that no type keeps a color of its own. */
   byArea?: boolean;
 }
 
 /** Shows one type of item at a time. The choice is in the address. */
-export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, byArea = false }: HubTypeFilterProps) {
+export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, threadCount = null, byArea = false }: HubTypeFilterProps) {
   const choices = [
-    { value: null, label: "All", count: planCount + activityCount },
+    { value: null, label: "All", count: planCount + activityCount + (threadCount ?? 0) },
     { value: "plan", label: "Plans", count: planCount },
     { value: "activity", label: "Recent activity", count: activityCount },
+    ...threadCount === null ? [] : [{ value: "thread", label: "Threads", count: threadCount } as const],
   ] as const;
   return (
     <nav aria-label="Filter by type" className="flex flex-wrap gap-1.5">
@@ -40,9 +43,16 @@ export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activi
   );
 }
 
+/** A speech bubble, which no other type has. */
+export const THREAD_SHAPE = "block size-2.25 rounded-full rounded-bl-none";
+
 /** The shape of a type, so that color is never the only cue. */
 function TypeMark({ type, byArea }: { type: HubType; byArea: boolean }) {
-  return <i aria-hidden="true" className={type === "plan" ? `block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}` : "block h-1 w-2.75 rounded-xs bg-dim"} />;
+  switch (type) {
+    case "plan": return <i aria-hidden="true" className={`block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}`} />;
+    case "activity": return <i aria-hidden="true" className="block h-1 w-2.75 rounded-xs bg-dim" />;
+    case "thread": return <i aria-hidden="true" className={`${THREAD_SHAPE} ${byArea ? "bg-sub" : "bg-violet"}`} />;
+  }
 }
 
 /** One task or session that names no plan or slice of the commit. It suggests none. */

@@ -6,10 +6,10 @@ import { z } from "zod";
 
 import { tokenSchema } from "../../shared/values.ts";
 import { canonicalPath, explicitChildParent, isLocalPath, supervisesChild, t3AttemptId, t3SessionKey } from "../library/index.ts";
-import { isT3Id, localWindowsPath, runProgram, t3Launch, type ThreadCommand } from "../programs/index.ts";
+import { isT3Id, localWindowsPath, runProgram, t3Launch, T3Unavailable, type ThreadCommand } from "../programs/index.ts";
 import type { Sample, Target } from "../protocol/index.ts";
 
-const t3Id = z.string().refine(isT3Id);
+export const t3Id = z.string().refine(isT3Id);
 const runtime = z.object({
   version: z.literal(1), origin: z.string(), port: z.int().min(1).max(65535),
   pid: z.int().positive(), startedAt: z.string().min(1),
@@ -29,13 +29,21 @@ function localTarget(home: string) {
   return { ...state, environmentId: t3Id.parse(metadata(home, "environment-id")) };
 }
 
+function running(folder: string) {
+  try {
+    const home = localWindowsPath(folder);
+    return { home, before: localTarget(home) };
+  } catch {
+    throw new T3Unavailable("closed");
+  }
+}
+
 export type Cli = (command: ThreadCommand, signal: AbortSignal) => Promise<{ environmentId: string; output: string }>;
 
 export function desktopCli(profile: string, execute = runProgram, env = process.env): Cli {
   return async (command, signal) => {
-    if (process.platform !== "win32") throw new Error("Unsupported installation.");
-    const home = localWindowsPath(env["T3CODE_HOME"] ?? join(profile, ".t3"));
-    const before = localTarget(home);
+    if (process.platform !== "win32") throw new T3Unavailable("unsupported");
+    const { home, before } = running(env["T3CODE_HOME"] ?? join(profile, ".t3"));
     const result = await execute(t3Launch(home, command, signal, env));
     if (result.ended !== "exited" || result.code !== 0 || JSON.stringify(localTarget(home)) !== JSON.stringify(before)) {
       throw new Error("Read failed.");
@@ -57,9 +65,9 @@ const detail = z.object({
   environmentId: t3Id.optional(),
   thread: row.extend({ activeRunId: t3Id.nullable(), worktreePath: z.string().nullable() }),
 });
-const inactive = new Set(["idle", "completed", "failed", "cancelled", "rolled_back", "interrupted"]);
+export const inactive: ReadonlySet<string> = new Set(["idle", "completed", "failed", "cancelled", "rolled_back", "interrupted"]);
 const pending = new Set(["preparing", "queued", "starting"]);
-const active = new Set([...pending, "running", "waiting"]);
+export const active: ReadonlySet<string> = new Set([...pending, "running", "waiting"]);
 
 function foreignDelegation(item: Row, local: string): boolean {
   const from = item.delegatedFrom?.environmentId;
@@ -70,7 +78,8 @@ function foreignDelegation(item: Row, local: string): boolean {
 const LIST_DEADLINE = 10_000;
 const SHOW_DEADLINE = 4_000;
 
-async function read(cli: Cli, command: ThreadCommand, signal: AbortSignal) {
+/** Asks T3 one thing within its deadline, and refuses an answer that is not whole. */
+export async function read(cli: Cli, command: ThreadCommand, signal: AbortSignal) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout("list" in command ? LIST_DEADLINE : SHOW_DEADLINE)]);
   deadline.throwIfAborted();
   const { output, environmentId } = await cli(command, deadline);

@@ -49,12 +49,13 @@ test("a worker without a home folder says which build it is, and ends", async ()
 /** The limits of tracked files, which the package test reads too. */
 const budgets = z.object({
   limit: z.number(),
+  dist_files: z.number(),
   own_limits: z.record(z.string(), z.number()),
   large_files: z.array(z.string()),
   image_suffixes: z.array(z.string()),
 }).parse(JSON.parse(readFileSync(join(import.meta.dirname, "../../../tests/size_budgets.json"), "utf8")));
 
-test("every file of a fresh build is within the limit it would have as a tracked file", () => {
+test("a fresh build is within the limits of size and count that it would have as tracked files", () => {
   const out = join(folder, "full");
   execFileSync(process.execPath, [join(import.meta.dirname, "../../build/main.ts"), "--out", out], { stdio: "pipe" });
   const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
@@ -68,6 +69,7 @@ test("every file of a fresh build is within the limit it would have as a tracked
     return (own === undefined ? size >= budgets.limit : size > own) ? [`${name} is ${String(size)} bytes`] : [];
   });
   assert.deepEqual(over, []);
+  assert.ok(names.length <= budgets.dist_files, `${String(names.length)} files, and the limit is ${String(budgets.dist_files)}`);
 });
 
 test("only the programs area and the launcher can start a program", () => {

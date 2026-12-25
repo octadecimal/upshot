@@ -6,7 +6,7 @@ import { openPrivateFolder } from "../private-folder/index.ts";
 import { MAX_T3_SHOWS, type Sample, type Target } from "../protocol/index.ts";
 import { type Cli, desktopCli, listThreads, RejectedCheckout, showThread, WAITS_ON_WORKERS } from "./reader.ts";
 
-export { desktopCli, type Cli } from "./reader.ts";
+export { active, type Cli, desktopCli, inactive, read, t3Id } from "./reader.ts";
 
 const FILE = "t3-sync";
 const PERIOD = 30_000;
