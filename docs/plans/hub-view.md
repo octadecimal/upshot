@@ -741,8 +741,11 @@ sources that disagree.
 
 ### Slice 21: Small accuracy fixes found in review
 
-- **Status:** proposed
+- **Status:** authorized on Dec 24, 2026
+- **Merge:** after testing
 - **Depends on:** Slice 6, Slice 7, and Slice 9
+
+Picked for a build by the user on Dec 24, 2026.
 
 **Outcome** Three rare cases in the Hub read correctly. Each was found by review of a merged
 slice and left unfixed.

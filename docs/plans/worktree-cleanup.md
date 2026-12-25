@@ -186,7 +186,10 @@ Rules:
 
 ### Slice 6: Let Git finish removing large checkouts
 
-- **Status:** proposed
+- **Status:** authorized on Dec 24, 2026
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 24, 2026.
 
 [PR #283](https://github.com/octadecimal/upshot/pull/283) uses the same
 three-second deadline for Git removal as for dashboard reads. Killing Git
@@ -200,7 +203,10 @@ finishes and that an actual interruption still reports partial state.
 
 ### Slice 7: Handle checks that outlast the observation window
 
-- **Status:** proposed
+- **Status:** authorized on Dec 24, 2026
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 24, 2026.
 
 [PR #283](https://github.com/octadecimal/upshot/pull/283) can spend the
 entire observation window hashing files. Repeating the scan on slow storage
@@ -215,7 +221,10 @@ safe progress with refreshed evidence and refusal after an ownership change.
 
 ### Slice 8: Reject conflicting ownership records
 
-- **Status:** proposed
+- **Status:** authorized on Dec 24, 2026
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 24, 2026.
 
 [PR #283](https://github.com/octadecimal/upshot/pull/283) checks the
 assignment commit but can miss a conflicting PR or PR head. It also reads
@@ -245,7 +254,10 @@ different undecodable targets. Preserve the checkout and external files.
 
 ### Slice 10: Keep independent remnant searches working
 
-- **Status:** proposed
+- **Status:** authorized on Dec 24, 2026
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 24, 2026.
 
 [PR #283](https://github.com/octadecimal/upshot/pull/283) can stop searching
 all recorded parents after one disappears or a sibling is unreadable.
@@ -259,7 +271,10 @@ sibling. Check the result, warning and limit with many candidates.
 
 ### Slice 11: Preserve trees when identity is unreliable
 
-- **Status:** proposed
+- **Status:** authorized on Dec 24, 2026
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 24, 2026.
 
 [PR #283](https://github.com/octadecimal/upshot/pull/283) can accept a
 zero birth time. A replacement directory that reuses an inode can then
@@ -273,7 +288,10 @@ replacement survives and an unchanged tree with reliable identity passes.
 
 ### Slice 12: Cover interrupted recovery and explain refusals
 
-- **Status:** proposed
+- **Status:** authorized on Dec 24, 2026
+- **Merge:** after testing
+
+Picked for a build by the user on Dec 24, 2026.
 
 [PR #283](https://github.com/octadecimal/upshot/pull/283) lacks regression
 coverage for interrupted output-only cleanup and recovery by process
