@@ -20,7 +20,7 @@ function verifyOwner(common: string, input: Evidence, data?: Journal) {
   check(input.route !== null || !metadata(task), "Reconcile the recorded assignment first.");
   if (input.route) {
     const identity = scan.gitFile(join(ownership, "identity"));
-    check(identity?.isFile() && metadata(task), "Missing ownership history.");
+    check(identity && identity.isFile() && metadata(task), "Missing ownership history.");
     // The ledger reads the whole file and accepts exactly one UUID.
     check(identity.size === 36n, "Unexpected size of the ownership identity file.");
     for (const name of scan.children(task)) {
