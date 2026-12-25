@@ -1,11 +1,12 @@
 import { hookstate } from "@hookstate/core";
 import type { z } from "zod";
 
-import { type HubReply, REPLIES_PATH, replyAnswerSchema, replyPressSchema, type ReplyRequest } from "../../shared/hub-replies.ts";
-import { type HubThread, type HubThreads, type ThreadMessages, type ThreadWaiting, titleOf } from "../../shared/hub-threads.ts";
+import { type ApprovalRequest, type HubReply, REPLIES_PATH, replyAnswerSchema, replyPressSchema, type ReplyRequest } from "../../shared/hub-replies.ts";
+import { type HubThread, type HubThreads, type ThreadMessages, type ThreadPull, type ThreadWaiting, titleOf } from "../../shared/hub-threads.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
 import {
-  cannotReply, CHANGED_MEANWHILE, earlierOutcome, NOT_TAKEN, type Outcome, outcomeOf, REPLY_LOST, REPLY_NOT_SENT, REPLY_OFF, type ReplyMark, tooLong, UNREAD_BEFORE,
+  APPROVAL_LOST, APPROVAL_NOT_SENT, APPROVAL_OFF, approvalOutcome, cannotApprove, cannotReply, CHANGED_MEANWHILE, earlierOutcome, NOT_TAKEN, type Outcome, outcomeOf, pullKey, REPLY_LOST,
+  REPLY_NOT_SENT, REPLY_OFF, type ReplyMark, tooLong, UNREAD_BEFORE,
 } from "./reply-words.ts";
 
 /** How long the page waits between its questions while a reply is on its way, and while the PC does not answer. */
@@ -20,8 +21,18 @@ export interface ReplyState {
   /** `asking` means that the PC does not answer, and the page goes on asking what became of the press. */
   phase: "ready" | "sending" | "asking";
   outcome: Outcome | null;
+  /**
+   * The last press on "Tested, merge": its pull request, and what became of it, which is null while it is on its way. The page has
+   * neither its text nor its code.
+   */
+  approval: { pull: string; outcome: Outcome | null } | null;
   /** How many presses have ended. After each the thread is read again. */
   ended: number;
+}
+
+/** Whether the press that is on its way is an approval, and not what the box holds. */
+export function isApproving({ phase, approval }: ReplyState): boolean {
+  return phase !== "ready" && approval?.outcome === null;
 }
 
 type Result = Extract<z.infer<typeof replyPressSchema>, { state: "known" }> | { state: "never" | "lost" } | { state: "refused"; why: string };
@@ -39,7 +50,7 @@ interface Shared {
  * and nothing here sends without a press.
  */
 export class ReplyBox {
-  readonly state = hookstate<ReplyState>({ text: "", phase: "ready", outcome: null, ended: 0 });
+  readonly state = hookstate<ReplyState>({ text: "", phase: "ready", outcome: null, approval: null, ended: 0 });
   /** The thread as the page last knew it, for when T3's list no longer has it. */
   readonly thread: HubThread;
   readonly #project: string;
@@ -61,6 +72,8 @@ export class ReplyBox {
    * what became of that ID.
    */
   #unsent: { press: string; attempt: number } | null = null;
+  /** The same for each pull request's "Tested, merge". */
+  readonly #unsentApprovals = new Map<string, { press: string; attempt: number }>();
   /** The last attempt before the text changed. What arrived with this one or an earlier one is another text. */
   #changedAfter = 0;
   #isForgotten = false;
@@ -79,9 +92,11 @@ export class ReplyBox {
   }
 
   get mark(): ReplyMark | null {
-    const { text, phase, outcome } = this.now;
+    const { text, phase, outcome, approval } = this.now;
     if (phase !== "ready") return "sending";
     if (outcome !== null && outcome.kind !== "sent") return outcome.kind;
+    // An approval that did not end well stays in view like a reply, because it is sent as one.
+    if (approval?.outcome != null && approval.outcome.kind !== "sent") return approval.outcome.kind;
     return titleOf(text) === "" ? null : "draft";
   }
 
@@ -115,7 +130,7 @@ export class ReplyBox {
     const press = this.#unsent?.press ?? crypto.randomUUID();
     const attempt = (this.#unsent?.attempt ?? 0) + 1;
     this.#change({ phase: "sending", outcome: null });
-    const result = await this.#resultOf({ project: this.#project, thread: this.thread.key, press, run, attempt, shown: digest, text });
+    const result = await this.#resultOf(REPLIES_PATH, { project: this.#project, thread: this.thread.key, press, run, attempt, shown: digest, text }, { off: REPLY_OFF, notSent: REPLY_NOT_SENT });
     if (this.#isForgotten) return;
     if (result.state === "never") {
       this.#unsent = { press, attempt };
@@ -137,6 +152,37 @@ export class ReplyBox {
     const isGone = !isEarlier && (outcome.kind === "sent" || outcome.kind === "other");
     if (isGone) this.#seen = null;
     this.#change({ phase: "ready", outcome: isEarlier ? earlierOutcome(outcome) : outcome, ended: this.now.ended + 1, ...(isGone ? { text: "" } : {}) });
+    this.#shared.ended();
+  }
+
+  /**
+   * Sends "Tested, merge" for one pull request of the thread as `answer` shows it. The page names the pull request and what waited,
+   * and the server writes the text. It leaves what the box holds alone.
+   */
+  async approve(pull: Pick<ThreadPull, "host" | "repository" | "number">, answer: ThreadMessages | null, run: string): Promise<void> {
+    // `sending` is set before anything waits, so a second press in the same moment finds it.
+    if (this.now.phase !== "ready" || cannotApprove(answer) !== null || answer?.state !== "read" || answer.waiting === null || answer.seen === undefined) return;
+    const key = pullKey(pull);
+    const unsent = this.#unsentApprovals.get(key);
+    const press = unsent?.press ?? crypto.randomUUID();
+    const attempt = (unsent?.attempt ?? 0) + 1;
+    this.#change({ phase: "sending", approval: { pull: key, outcome: null } });
+    const { host, repository, number } = pull;
+    const request: ApprovalRequest = { project: this.#project, thread: this.thread.key, press, run, attempt, shown: answer.waiting.digest, seen: answer.seen, host, repository, number };
+    const result = await this.#resultOf(`${REPLIES_PATH}/approval`, request, { off: APPROVAL_OFF, notSent: APPROVAL_NOT_SENT });
+    if (this.#isForgotten) return;
+    const end = (outcome: Outcome, hasEnded: boolean) => { this.#change({ phase: "ready", approval: { pull: key, outcome }, ...(hasEnded ? { ended: this.now.ended + 1 } : {}) }); };
+    if (result.state === "never") {
+      this.#unsentApprovals.set(key, { press, attempt });
+      end({ kind: "not-sent", words: APPROVAL_NOT_SENT }, false);
+      return;
+    }
+    if (result.state === "refused") {
+      end({ kind: "not-sent", words: result.why }, false);
+      return;
+    }
+    this.#unsentApprovals.delete(key);
+    end(result.state === "known" ? approvalOutcome(result.reply) : { kind: "unclear", words: APPROVAL_LOST }, true);
     this.#shared.ended();
   }
 
@@ -163,8 +209,9 @@ export class ReplyBox {
   /** The person closed the thread, so they have read what became of a reply that was sent. */
   leave(): void {
     this.#isOpen = false;
-    const { outcome } = this.now;
-    if (outcome?.kind === "sent" || outcome?.kind === "other") this.#change({ outcome: null });
+    const { outcome, approval } = this.now;
+    const isRead = (one: Outcome | null | undefined) => one?.kind === "sent" || one?.kind === "other";
+    if (isRead(outcome) || isRead(approval?.outcome)) this.#change({ ...(isRead(outcome) ? { outcome: null } : {}), ...(isRead(approval?.outcome) ? { approval: null } : {}) });
     this.release();
   }
 
@@ -178,22 +225,23 @@ export class ReplyBox {
   forget(): void {
     this.#isForgotten = true;
     this.#unsent = null;
-    this.#change({ text: "", phase: "ready", outcome: null });
+    this.#unsentApprovals.clear();
+    this.#change({ text: "", phase: "ready", outcome: null, approval: null });
   }
 
   /** Asks until the reply has ended. It never sends the text a second time. */
-  async #resultOf(request: ReplyRequest): Promise<Result> {
+  async #resultOf(path: typeof REPLIES_PATH | `${typeof REPLIES_PATH}/approval`, request: ReplyRequest | ApprovalRequest, words: { off: string; notSent: string }): Promise<Result> {
     const { project, thread, press, run } = request;
     let reply: HubReply | null = null;
     try {
-      const answer = await this.#shared.ask("POST", REPLIES_PATH, replyAnswerSchema, request);
-      if (answer.state === "off") return { state: "refused", why: REPLY_OFF };
+      const answer = await this.#shared.ask("POST", path, replyAnswerSchema, request);
+      if (answer.state === "off") return { state: "refused", why: words.off };
       reply = answer.reply;
     } catch (error) {
       if (!(error instanceof ConnectionProblem)) throw error;
       // With any other problem the server refused the press, or the page did not send it.
       if (error.reason !== "unreachable" && error.reason !== "unreadable") {
-        return error.code === "press-used" ? { state: "lost" } : { state: "refused", why: error.reason === "refused" ? error.message : REPLY_NOT_SENT };
+        return error.code === "press-used" ? { state: "lost" } : { state: "refused", why: error.reason === "refused" ? error.message : words.notSent };
       }
       this.#change({ phase: "asking" });
     }
@@ -217,7 +265,7 @@ export class ReplyBox {
   }
 
   #change(changes: Partial<ReplyState>): void {
-    this.state.set({ ...this.now, ...(this.#isForgotten ? { text: "", phase: "ready", outcome: null } : changes) });
+    this.state.set({ ...this.now, ...(this.#isForgotten ? { text: "", phase: "ready", outcome: null, approval: null } : changes) });
     this.#isHeld ||= this.#isOpen && this.mark !== null;
     this.#shared.changed();
   }

@@ -2,10 +2,10 @@ import { hookstate } from "@hookstate/core";
 import type { z } from "zod";
 
 import {
-  type HubStart, type HubStarts, pressAnswerSchema, startAnswerSchema, type StartKind, type StartRequest, THREADS_PATH, titleOf,
+  buildSentence, type ChoiceKind, type HubStart, type HubStarts, pressAnswerSchema, startAnswerSchema, type StartKind, type StartRequest, THREADS_PATH, titleOf,
 } from "../../shared/hub-threads.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
-import { earlierWords, guessKind, LOST, NOT_SENT, OFF } from "./start-words.ts";
+import { earlierWords, kindOfBox, LOST, NOT_SENT, OFF } from "./start-words.ts";
 
 /** How long the page waits before it asks again what became of a press. */
 const ASK_AGAIN = 3000;
@@ -18,7 +18,9 @@ interface Words {
 export interface BoxState {
   text: string;
   /** The kind that the person chose. Without one the page guesses it. */
-  chosen: StartKind | null;
+  chosen: ChoiceKind | null;
+  /** The slice whose request "Build this slice" wrote into the box, until the box is empty again. */
+  request: string | null;
   /** `asking` means that the answer to a press was lost, and the page asks what became of it. */
   phase: "ready" | "sending" | "asking";
   /** The failed start that the last press tried again, or null when it came from the box. */
@@ -39,7 +41,7 @@ type Result = Extract<z.infer<typeof startAnswerSchema>, { state: "accepted" }> 
   /** `used` means that the ID of the press may have started a thread already, so no other press can take it. */
   | { state: "refused" | "used"; why: string };
 
-const empty = (): BoxState => ({ text: "", chosen: null, phase: "ready", from: null, notice: null, kept: {} });
+const empty = (): BoxState => ({ text: "", chosen: null, request: null, phase: "ready", from: null, notice: null, kept: {} });
 
 /**
  * What a person types to start a thread, and what became of each press. It lives only in this page's memory. One press is one ID,
@@ -67,20 +69,28 @@ export class StartBox {
   }
 
   write(text: string): void {
-    const { phase, chosen, from, notice } = this.now;
+    const { phase, chosen, request, from, notice } = this.now;
     if (phase !== "ready") return;
+    const isEmpty = titleOf(text) === "";
     // A new text gets a new guess.
-    this.#change({ text, chosen: titleOf(text) === "" ? null : chosen, notice: from === null ? null : notice });
+    this.#change({ text, chosen: isEmpty ? null : chosen, request: isEmpty ? null : request, notice: from === null ? null : notice });
   }
 
-  choose(kind: StartKind): void {
+  /** Writes the request to build a slice into the box. It sends nothing: only the person's Enter does. False while the box is busy. */
+  fill(slice: string): boolean {
+    if (this.now.phase !== "ready") return false;
+    this.#change({ text: buildSentence(slice), chosen: null, request: slice, ...(this.now.from === null ? { notice: null } : {}) });
+    return true;
+  }
+
+  choose(kind: ChoiceKind): void {
     if (this.now.phase === "ready") this.#change({ chosen: kind });
   }
 
   /** Starts a thread from what the box holds. */
   async press(page: Page): Promise<void> {
-    const { text, chosen } = this.now;
-    if (titleOf(text) !== "") await this.#send({ text, kind: chosen ?? guessKind(text) }, null, page);
+    const { text } = this.now;
+    if (titleOf(text) !== "") await this.#send({ text, kind: kindOfBox(this.now) }, null, page);
   }
 
   /** Starts a failed one again, as a new press that takes its place. */
@@ -145,7 +155,7 @@ export class StartBox {
       return;
     }
     const kept = { ...(replaced === null ? this.now.kept : this.#keptWithout(replaced)), ...keep(words) };
-    this.#change({ phase: "ready", kept, ...(from === null ? { text: "", chosen: null } : {}) });
+    this.#change({ phase: "ready", kept, ...(from === null ? { text: "", chosen: null, request: null } : {}) });
     accepted(start, replaced);
   }
 

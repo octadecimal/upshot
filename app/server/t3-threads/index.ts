@@ -3,6 +3,7 @@ import { readRegistrations } from "../builder/index.ts";
 import { type Area, type AreaContext, noBody, Problem, type Route, route } from "../http/index.ts";
 import { T3Unavailable } from "../programs/index.ts";
 import { desktopCli, type T3Cli } from "../t3-sync/index.ts";
+import { Codes } from "./codes.ts";
 import { InventedT3 } from "./demo.ts";
 import { queryOf } from "./query.ts";
 import { lastMessages, listProject, shownThreads, shownWaiting } from "./reader.ts";
@@ -30,12 +31,13 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
   const { data, log, stop } = context;
   const invented = data.isDemo ? new InventedT3(data.now) : null;
   const cli = invented?.ask ?? t3 ?? desktopCli(data.home);
-  const starts = new Starts(context, { cli, folderOf });
+  const codes = new Codes(data.database);
+  const starts = new Starts(context, { cli, codes, folderOf });
   const lists = new Map<string, Shared<HubThreads>>();
   const reads = new Map<string, Shared<ThreadMessages>>();
   const looks = new Map<string, Shared<LookAnswer>>();
   const replies = new Replies(context, {
-    cli, folderOf,
+    cli, codes, folderOf,
     // Who reads the thread after a reply must not join a read from before it.
     ended: (project, thread) => {
       lists.delete(project);
@@ -121,8 +123,9 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
           if (listed === undefined) return { state: "gone" };
           // Turning the switch off also stops a read between its two commands.
           if (!actionsAreOn(data.home)) return { state: "off" };
-          const { messages, waiting } = await lastMessages(cli, listed, signal);
-          return { state: "read", messages, waiting: shownWaiting(listed, waiting) };
+          const { messages, waiting, seen } = await lastMessages(cli, listed, signal);
+          // The page never gets a code, also not back from the thread that the server sent it to.
+          return { state: "read", messages: messages.map(({ from, text }) => ({ from, text: codes.hide(text) })), waiting: shownWaiting(listed, waiting), seen };
         });
       },
     }),
@@ -169,3 +172,5 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
   }
   return { routes };
 }
+
+export { type Sent, sentWith } from "./codes.ts";

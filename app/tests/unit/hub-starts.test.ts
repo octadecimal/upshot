@@ -288,7 +288,7 @@ test("without a verified default branch only a fix cannot start", async () => {
 test("the page cannot name a folder, a branch, a title or an option", async () => {
   const { t3, post, begin } = await opened();
   for (const body of [
-    { path: "C:\\elsewhere" }, { start: "x" }, { worktree: "main" }, { base: "main" }, { title: "x" }, { threadId: "x" }, { kind: "build" }, { press: "1" },
+    { path: "C:\\elsewhere" }, { start: "x" }, { worktree: "main" }, { base: "main" }, { title: "x" }, { threadId: "x" }, { kind: "merge" }, { press: "1" },
     { project: "../atlas" }, { text: "" }, { text: " \n\t " }, { text: "\u200b\u3164" }, { run: undefined }, { text: "x".repeat(LONGEST_TEXT + 1) },
   ]) assert.equal((await post(body)).statusCode, 400, JSON.stringify(body).slice(0, 80));
   assert.equal((await post({ project: "0".repeat(64) })).statusCode, 404);

@@ -1,12 +1,16 @@
-import { type MouseEvent, useEffect, useRef } from "react";
+import { useHookstate } from "@hookstate/core";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
-import type { AvailableHub, HubPlan } from "../../shared/hub.ts";
+import { type AvailableHub, buildableSlice, type HubPlan } from "../../shared/hub.ts";
+import { buildSentence, titleOf } from "../../shared/hub-threads.ts";
 import type { Slice } from "../../shared/project.ts";
 import { linkTo, useParameters } from "../frame/index.ts";
 import { dependencyGraph, gitHubLink } from "../plans/index.tsx";
 import { Notice } from "../ui/index.ts";
 import { ReplacementDetails, SliceReplacement } from "./replacement.tsx";
+import { QUIET_LINK } from "./start-parts.tsx";
+import type { StartsHandle } from "./starts-model.ts";
 import { dependencyWords, planWaves, waitsElsewhere } from "./waves.ts";
 
 /** Marks the history entry that opened a plan, so that closing it goes back instead of adding an entry. */
@@ -48,7 +52,7 @@ export function usePlanToggle(projectId: string, plan: string, isOpen: boolean, 
 }
 
 /** An open plan: its slices in waves from top to bottom, with their pull requests and no dependency lines. */
-export function PlanWaves({ hub, plan }: { hub: AvailableHub; plan: HubPlan }) {
+export function PlanWaves({ hub, plan, starts }: { hub: AvailableHub; plan: HubPlan; /** Set while the Hub has its box, which "Build this slice" writes into. */ starts?: StartsHandle | undefined }) {
   const slices = hub.slices.filter((slice) => slice.plan === plan.name);
   const graph = dependencyGraph(hub, { plan: plan.name, showsMerged: true });
   const waves = planWaves(graph, slices);
@@ -80,7 +84,7 @@ export function PlanWaves({ hub, plan }: { hub: AvailableHub; plan: HubPlan }) {
               <div key={label} className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3">
                 <h4 className="label pt-1.5 text-sub">{label}</h4>
                 <ul aria-label={label} className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
-                  {wave.map((slice) => <SliceCell key={slice.ref} section={hub} own={own} slice={slice} targets={targets} />)}
+                  {wave.map((slice) => <SliceCell key={slice.ref} section={hub} own={own} slice={slice} starts={starts} targets={targets} />)}
                 </ul>
               </div>
             );
@@ -101,9 +105,71 @@ interface SliceCellProps {
   slice: Slice;
   own: ReadonlySet<string>;
   targets: ReadonlyMap<string, Slice>;
+  starts: StartsHandle | undefined;
 }
 
-function SliceCell({ section, slice, own, targets }: SliceCellProps) {
+/**
+ * Writes the request to build a slice into the Hub's box and moves the focus there. It sends nothing: the person's Enter in the
+ * box does. It asks first when the box holds something else.
+ */
+function BuildThis({ slice, starts }: { slice: string; starts: StartsHandle }) {
+  const { text, phase } = useHookstate(starts.box.state).get({ noproxy: true });
+  // The text that the question is about. After any change to the box the question is gone, also when the box holds that text again.
+  const [asked, setAsked] = useState<string | null>(null);
+  if (asked !== null && asked !== text) setAsked(null);
+  const sentence = buildSentence(slice);
+  const isAsking = asked === text && titleOf(text) !== "" && text !== sentence;
+  const replace = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  /** Where the focus goes once the question has come or gone. The element that had it is no longer there by then. */
+  const next = useRef<"question" | "button" | null>(null);
+  useEffect(() => {
+    (next.current === "question" ? replace : next.current === "button" ? button : null)?.current?.focus();
+    next.current = null;
+  }, [isAsking]);
+  const fill = () => {
+    setAsked(null);
+    if (!starts.box.fill(slice)) return;
+    starts.field.current?.focus();
+    starts.field.current?.scrollIntoView({ block: "center" });
+  };
+  if (isAsking) {
+    return (
+      <span className="relative z-10 flex flex-col items-start gap-1 text-2xs text-ink" role="group" aria-label={`Replace the text in the box with the request to build ${slice}?`}>
+        The box already holds text. Replace it?
+        <span className="flex gap-2.5">
+          <button ref={replace} className={QUIET_LINK} type="button" onClick={fill}>Replace it</button>
+          <button
+            className={QUIET_LINK} type="button"
+            onClick={() => {
+              next.current = "button";
+              setAsked(null);
+            }}
+          >
+            Keep it
+          </button>
+        </span>
+      </span>
+    );
+  }
+  return (
+    <button
+      ref={button} aria-disabled={phase !== "ready"} className={`relative z-10 self-start text-2xs text-mint aria-disabled:opacity-40 ${QUIET_LINK}`} type="button"
+      onClick={() => {
+        if (phase !== "ready") return;
+        if (titleOf(text) === "" || text === sentence) fill();
+        else {
+          next.current = "question";
+          setAsked(text);
+        }
+      }}
+    >
+      Build this slice
+    </button>
+  );
+}
+
+function SliceCell({ section, slice, own, targets, starts }: SliceCellProps) {
   const hub = section.id;
   const waits = waitsElsewhere(slice, own);
   const linkOf = (one: Slice) => linkTo("/plan", { project: hub, plan: one.plan, slice: one.ref });
@@ -115,6 +181,7 @@ function SliceCell({ section, slice, own, targets }: SliceCellProps) {
       </Link>
       <span className="text-2xs text-sub">{slice.state}</span>
       <SliceReplacement hub={section} slice={slice} />
+      {starts === undefined || buildableSlice(section, slice.ref) === null ? null : <BuildThis slice={slice.ref} starts={starts} />}
       <span className="flex flex-wrap gap-x-1.5 font-mono text-2xs text-sub">
         {slice.prs.length === 0 ? <span className="font-sans">No pull request named</span> : slice.prs.map(({ number, url }, index) => {
           const address = gitHubLink(url);

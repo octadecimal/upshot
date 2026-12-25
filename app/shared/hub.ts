@@ -81,3 +81,11 @@ export type HubSection = z.infer<typeof hubSectionSchema>;
 export type AvailableHub = Extract<HubSection, { status: "available" }>;
 export type HubReplacement = NonNullable<AvailableHub["replacements"]>[number];
 export type HubReplacementTarget = HubReplacement["targets"][number];
+
+/** The slice that "Build this slice" can ask for: a proposed or authorized one, in a plan that is not superseded. Null for any other. */
+export function buildableSlice({ plans, slices }: Pick<AvailableHub, "plans" | "slices">, ref: string): AvailableHub["slices"][number] | null {
+  const slice = slices.find((one) => one.ref === ref);
+  if (slice === undefined || (slice.state !== "proposed" && slice.state !== "authorized")) return null;
+  const plan = plans.find(({ name }) => name === slice.plan);
+  return plan === undefined || plan.state === "superseded" ? null : slice;
+}

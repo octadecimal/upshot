@@ -1,14 +1,16 @@
 import { z } from "zod";
 
 import {
-  type HubStarts, type HubThreads, type LookAnswer, type LookRequest, pressAnswerSchema, pressQuerySchema, startAnswerSchema, startRemovalSchema, type StartRequest, startRequestSchema,
-  THREADS_PATH, titleOf,
+  type HubStarts, type HubThreads, type LookAnswer, type LookRequest, pressAnswerSchema, pressQuerySchema, requestedSlice, startAnswerSchema, startRemovalSchema, type StartRequest,
+  startRequestSchema, THREADS_PATH, titleOf,
 } from "../../shared/hub-threads.ts";
+import { buildableSlice } from "../../shared/hub.ts";
 import { SERVER_STOPPING } from "../../shared/sign-in.ts";
 import { type AreaContext, noBody, Problem, type Route, route } from "../http/index.ts";
 import { codeOf } from "../log/index.ts";
-import { NotLaunched, T3Unavailable } from "../programs/index.ts";
+import { NotLaunched, type StartCommand, T3Unavailable } from "../programs/index.ts";
 import { type T3Cli, t3Id } from "../t3-sync/index.ts";
+import { type Codes, originOf } from "./codes.ts";
 import { isRival, threadsSince } from "./find.ts";
 import { queryOf } from "./query.ts";
 import { type ListedThread, listProject } from "./reader.ts";
@@ -24,8 +26,16 @@ const startedSchema = z.object({ threadId: t3Id });
 
 interface Options {
   cli: T3Cli;
+  codes: Codes;
   /** The folder that T3 knows the project by. It throws when the project is gone. */
   folderOf: (project: string) => string;
+}
+
+/** A request to build a slice, which gets a code once its checks have passed. */
+interface Build {
+  readonly slice: string;
+  readonly press: string;
+  readonly pressedAt: string;
 }
 
 interface Running {
@@ -91,7 +101,11 @@ export class Starts {
       throw new Problem(409, "server-restarted", "The dashboard's server restarted since this page last heard from it. Nothing was started. Your text is still here, so try again.");
     }
     if (earlier !== null || this.#arrived.has(press)) throw new Problem(409, "press-used", "This was already sent once, so nothing was started now. Look for its thread in T3 Code, or try again to start another one.");
-    const base = kind === "fix" ? this.#baseOf(project) : null;
+    const slice = kind === "build" ? this.#sliceOf(project, text) : null;
+    if (kind === "build" && slice === null) {
+      throw new Problem(409, "not-a-build", "This is not the request to build a slice that the Hub knows as proposed or authorized, so nothing was started. Your text is still here.");
+    }
+    const base = kind === "fix" || kind === "build" ? this.#baseOf(project) : null;
     const title = titleOf(text);
     const pressedAt = new Date(this.#context.now()).toISOString();
     // What was given up ends by itself, and launches nothing.
@@ -102,7 +116,8 @@ export class Starts {
     this.#arrived.add(press);
     const running: Running = { project, end: new AbortController(), isLaunched: false, ended: Promise.resolve() };
     this.#running.set(press, running);
-    running.ended = this.#launch({ start: folder, title, text, ...(base === null ? {} : { worktree: base }) }, running).then((result) => {
+    const build = slice === null ? null : { slice, press, pressedAt };
+    running.ended = this.#launch({ start: folder, title, text, ...(base === null ? {} : { worktree: base }) }, running, build).then((result) => {
       this.#running.delete(press);
       this.#end(press, result);
     });
@@ -218,24 +233,62 @@ export class Starts {
     return hub.branch;
   }
 
+  /**
+   * The slice that a text asks to build: the text is exactly the one sentence for it, and the Hub's verified commit has it as
+   * proposed or authorized, in a plan that is not superseded. Null for any other text, which gets no code.
+   */
+  #sliceOf(project: string, text: string): string | null {
+    const slice = requestedSlice(text);
+    const hub = this.#context.data.sections.get(`hub:${project}`)?.data;
+    if (slice === null || hub === undefined || !("status" in hub) || hub.status !== "available") return null;
+    return buildableSlice(hub, slice)?.ref ?? null;
+  }
+
   /** Never fails. Until T3's program is run every failure is certain, and afterwards none is. */
-  async #launch(command: Parameters<T3Cli>[0] & { start: string }, running: Running): Promise<Ended> {
+  async #launch(command: StartCommand, running: Running, build: Build | null): Promise<Ended> {
     const { project, end: { signal: end } } = running;
+    let repository: string | null = null;
     try {
       await listProject(this.#options.cli, command.start, AbortSignal.any([end, AbortSignal.timeout(CHECK_DEADLINE)]));
+      // The demo's folders are invented, so it has no address to read.
+      if (build !== null && !this.#context.data.isDemo) repository = await originOf(command.start);
       if (!this.#context.data.isRegistered(project)) throw new Error("The project is gone.");
     } catch (error) {
       return { state: "not-started", reason: error instanceof T3Unavailable ? error.reason : "unreadable" };
     }
     if (end.aborted || !this.#isOn()) return { state: "not-started", reason: "off" };
+    // From here to the launch nothing waits, so a code is made only for a press that passed every check, and is recorded before T3
+    // gets it.
+    let code: ReturnType<Codes["make"]> | null = null;
+    if (build !== null) {
+      // The plans can have changed while T3 was asked.
+      if (this.#sliceOf(project, command.text) !== build.slice) return { state: "not-started", reason: "no-code" };
+      try {
+        code = this.#options.codes.make({ action: "build", project, repository, folder: command.start, ...build });
+      } catch (error) {
+        this.#context.log("hub-code-not-saved", { code: codeOf(error) });
+        return { state: "not-started", reason: "no-code" };
+      }
+    }
     running.isLaunched = true;
     try {
-      const { output, environmentId } = await this.#options.cli(command, AbortSignal.any([end, AbortSignal.timeout(LAUNCH_DEADLINE)]));
+      const { output, environmentId } = await this.#options.cli({ ...command, text: command.text + (code?.lines ?? "") }, AbortSignal.any([end, AbortSignal.timeout(LAUNCH_DEADLINE)]));
       const answer: unknown = JSON.parse(output);
       return { state: "started", thread: startedSchema.parse(answer).threadId, environment: t3Id.parse(environmentId) };
     } catch (error) {
-      if (error instanceof T3Unavailable) return { state: "not-started", reason: error.reason };
-      return error instanceof NotLaunched ? { state: "not-started", reason: "failed" } : { state: "unclear" };
+      if (!(error instanceof NotLaunched)) return { state: "unclear" };
+      // No thread got the code, so nothing can show it.
+      this.#forget(code);
+      return { state: "not-started", reason: error instanceof T3Unavailable ? error.reason : "failed" };
+    }
+  }
+
+  #forget(code: ReturnType<Codes["make"]> | null): void {
+    try {
+      code?.takeBack();
+    } catch (error) {
+      // Nobody has the code, so its record only stays until it is 30 days old.
+      this.#context.log("hub-code-not-removed", { code: codeOf(error) });
     }
   }
 
@@ -267,6 +320,7 @@ export class Starts {
     try {
       this.#records.settle(new Set(this.#running.keys()));
       this.#records.prune((project) => this.#context.data.isRegistered(project));
+      this.#options.codes.tidy(this.#context.now(), (project) => this.#context.data.isRegistered(project));
     } catch (error) {
       // Another program holds the database, or the system cannot say whether a project is registered. The next look tries again.
       this.#context.log("hub-starts-not-tidied", { code: codeOf(error) });

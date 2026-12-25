@@ -154,8 +154,9 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, rep
         days={days} hub={hub} showsThreads starts={starts} threads={threads} known={knownOf([], replies.rows)} onThread={showThread}
         rowOf={(entry) => entry.kind === "start" ? <StartRow key={entry.key} byArea={false} handle={starts} list={threads.list} start={entry.start} /> : entry.kind !== "thread" ? null : (
           <ThreadRow
-            key={entry.key} byArea={false} isOpen={openThread === entry.thread.key} projectId={hub.id} replies={replies} starts={starts} thread={entry.thread}
+            key={entry.key} byArea={false} hasMore={hasMoreThreads(threads)} isOpen={openThread === entry.thread.key} projectId={hub.id} replies={replies} starts={starts} thread={entry.thread}
             sought={sought?.key === entry.thread.key ? sought.time : null}
+            onOpen={showThread}
             onSought={clearSought}
             onToggle={() => { toggleThread(entry.thread.key); }}
           />
@@ -186,6 +187,15 @@ function useOpenThread() {
   };
 }
 
+/** Whether the Hub has its box, which needs T3 actions and a T3 that this PC supports. */
+function hasBoxOf(threads: ThreadsHandle, starts: StartsHandle): boolean {
+  return starts.starts !== null && threads.list?.state !== "unsupported";
+}
+
+function hasMoreThreads({ list }: ThreadsHandle): boolean {
+  return list?.state === "read" && list.more > 0;
+}
+
 /** What the box can point to: the plans and the thread rows. */
 function knownOf(plans: readonly HubPlan[], threads: readonly HubThread[]): Known[] {
   return [
@@ -207,7 +217,7 @@ function Rail({ hub, days, undated = [], threads, starts, known, onThread, shows
   showsThreads: boolean;
   rowOf: (entry: HubEntry) => ReactNode;
 }) {
-  const hasBox = starts.starts !== null && threads.list?.state !== "unsupported";
+  const hasBox = hasBoxOf(threads, starts);
   return (
     <div className="relative ml-1.5 border-l border-edge pl-6">
       {hasBox ? <StartField handle={starts} hub={hub} known={known} onThread={onThread} /> : null}
@@ -292,11 +302,13 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
     <ThreadRow
       key={entry.key}
       byArea={byArea}
+      hasMore={hasMoreThreads(threads)}
       isOpen={openThread === entry.thread.key}
       projectId={hub.id}
       replies={replies}
       starts={starts}
       sought={sought?.key === entry.thread.key ? sought.time : null}
+      onOpen={showThread}
       onSought={clearSought}
       thread={entry.thread}
       onToggle={() => { toggleThread(entry.thread.key); }}
@@ -310,6 +322,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
       plan={entry.plan}
       reach={reachByPlan.get(entry.plan.name)}
       selected={selectedPlan === entry.plan.name}
+      starts={hasBoxOf(threads, starts) ? starts : undefined}
       anotherIsOpen={openShown && selectedPlan !== entry.plan.name}
       worktrees={worktreeVersions.filter((version) => version.plan === entry.plan.name)}
     />
@@ -395,9 +408,11 @@ interface PlanRowProps {
   selected: boolean;
   anotherIsOpen: boolean;
   worktrees: readonly PlanVersion[];
+  /** Set while the Hub has its box. */
+  starts: StartsHandle | undefined;
 }
 
-function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, worktrees }: PlanRowProps) {
+function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, worktrees, starts }: PlanRowProps) {
   const projectId = hub.id;
   const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -476,7 +491,7 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
       {selected ? (
         <>
           <PlanAncestry hub={hub} plan={plan} />
-          <PlanWaves hub={hub} plan={plan} />
+          <PlanWaves hub={hub} plan={plan} starts={starts} />
         </>
       ) : null}
     </li>
