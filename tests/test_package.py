@@ -1751,17 +1751,36 @@ class PackageTests(unittest.TestCase):
     def test_antigravity_root_covers_isolated_folders_and_the_staged_git_folder(self) -> None:
         text = (PLUGIN_ROOT / "references" / "providers" / "antigravity.md").read_text(encoding="utf-8")
         root = " ".join(heading_body(text, "### Find the active plugin root").split())
-        for required in ("`--gemini-dir`", "`config/plugins.json`", "names an Upshot checkout",
-                         "loaded skill's folder", "not on `PATH`", "Never run `git` inside the staged package",
-                         "linked worktree"):
+        for required in (
+            "The root is the package that holds the folder a loaded Upshot skill came from, when all of these are true:",
+            "1. It is outside the session's project.",
+            "2. Its `.antigravity-plugin/plugin.json` names `upshot`.",
+            "3. A source other than the project confirms it, either of these:",
+            "has an `enabled` entry named `upshot` whose `path` is that package.",
+            "`<gemini-dir>/config/plugins/upshot`, or `<gemini-dir>/config/plugins.json` leads to it",
+            "the entry does not `exclude` it.",
+            "Otherwise the root is unresolved: report it.",
+            "It is also unresolved when no loaded skill folder shows",
+            "Never use a configuration file that a project holds, such as `.agents/plugins.json`",
+            "The same test holds without `agy` on `PATH`",
+            "Never run `git` inside the staged package.",
+            "linked worktree",
+        ):
             with self.subTest(required=required):
                 self.assertIn(required, root)
+        privacy = " ".join((PLUGIN_ROOT / "PRIVACY.md").read_text(encoding="utf-8").split())
+        for required in (
+            "it may read the manifest of the package that holds the loaded skill.",
+            "it may also read that folder's `config/plugins.json` and the manifest of a package it leads to.",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, privacy)
 
     def test_install_guide_covers_the_antigravity_bridge_and_linked_worktrees(self) -> None:
         guide = (PLUGIN_ROOT / "docs" / "install.md").read_text(encoding="utf-8")
         section = heading_body(guide, "## Install locally in Antigravity")
         prose = " ".join(section.split())
-        for required in ("`config/plugins.json`", "`--gemini-dir`", "linked worktree",
+        for required in ("`config/plugins.json`", "`--gemini-dir`", "linked worktree", "ignores `config/plugins.json`",
                          "never run `git` inside `~/.gemini/config/plugins/upshot/`"):
             with self.subTest(required=required):
                 self.assertIn(required, prose)

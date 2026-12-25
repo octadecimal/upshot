@@ -144,9 +144,10 @@ selected provider. See
   [handoff](references/threads.md#skills-in-a-handoff) that names an Upshot
   skill or file, the agent may run your harness's own plugin list commands from
   the project directory, and read the plugin manifest at the folder they name.
-  It compares that folder with the one the session loaded its skills from. In an
-  Antigravity session with its own `--gemini-dir` folder, it may also read that
-  folder's `config/plugins.json` and the plugin manifest of a checkout it names.
+  It compares that folder with the one the session loaded its skills from. In
+  Antigravity, it may read the manifest of the package that holds the loaded
+  skill. In a session with its own `--gemini-dir` folder, it may also read that
+  folder's `config/plugins.json` and the manifest of a package it leads to.
   This changes no installation, and Upshot stores none of it. What the agent reads,
   which can include the names and local paths of your other plugins, is part of
   [your conversation](#what-reaches-a-network). A handoff leaves out paths into
