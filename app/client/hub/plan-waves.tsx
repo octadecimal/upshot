@@ -176,7 +176,7 @@ function SliceCell({ section, slice, own, targets, starts }: SliceCellProps) {
   return (
     <li className={`relative flex min-w-0 flex-col gap-1 rounded-lg border px-2 py-1.5 text-xs wrap-anywhere ${cellTone(slice.state)}`} data-slice={slice.ref}>
       {/* The title's link covers the cell. The links below it are above that cover. */}
-      <Link className="after:absolute after:inset-0 after:rounded-lg hover:underline" state={{ defaultOnly: true }} title={slice.title} to={linkOf(slice)}>
+      <Link className="after:absolute after:inset-0 after:rounded-lg hover:underline" data-hub-stop state={{ defaultOnly: true }} title={slice.title} to={linkOf(slice)}>
         <span className="line-clamp-2"><b className="mr-0.5 font-mono font-medium text-sky">{slice.id}</b>{" "}{slice.title}</span>
       </Link>
       <span className="text-2xs text-sub">{slice.state}</span>
