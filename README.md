@@ -1,4 +1,4 @@
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png"><img src="assets/readme/upshot-light.png" width="219" alt="Upshot 3.0"></picture></h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png"><img src="assets/readme/upshot-light.png" width="181" alt="Upshot"></picture></h1>
 
 <p align="center"><a href="https://www.upshot-plugin.com">www.upshot-plugin.com</a></p>
 
