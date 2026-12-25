@@ -1,6 +1,6 @@
 import { idOf } from "./project.ts";
 
-/** The two commands that the invented T3 answers, in the form that the server asks the real one. */
+/** The two commands that read from the invented T3, in the form that the server asks the real one. */
 type Command = { list: string } | { show: string; messages?: number };
 
 interface InventedThread {
@@ -10,6 +10,8 @@ interface InventedThread {
   /** The requests that wait on the person. T3 names the questions among them. */
   waits?: { requests: number; questions?: readonly string[] };
   hoursAgo: number;
+  /** When it last changed, where that was not at its start. */
+  changedAt?: number;
   /** Null for messages that T3 cannot give in time. */
   messages: readonly (readonly ["user" | "assistant" | "system", string])[] | null;
 }
@@ -70,30 +72,56 @@ const MANY: readonly InventedThread[] = Array.from({ length: 58 }, (_none, index
 /** A thread that somebody started in this demo. It stays in memory, and works for as long as the demo runs. */
 export interface StartedInDemo { id: string; project: string; title: string; text: string; at: number }
 
-/** What T3 would print for a command, or null when it would fail. Each project has threads of its own. */
-export function inventedThreads(command: Command, now: number, started: readonly StartedInDemo[] = []): unknown {
-  const threadsOf = (project: string): InventedThread[] => [
+/** A reply that somebody sent in this demo, which answered the question that waited or not. */
+export interface SentInDemo { thread: string; text: string; at: number; answers: boolean }
+
+function threadsOf(project: string, started: readonly StartedInDemo[], sent: readonly SentInDemo[], now: number): InventedThread[] {
+  const threads = [
     ...started.filter((one) => one.project === project).map(({ id, title, text, at }): InventedThread => (
       { id, title, status: "running", hoursAgo: (now - at) / HOUR, messages: [["user", text], ["assistant", "On it. (Invented reply.)"]] })),
     ...project === idOf(0xa2) ? [...THREADS, ...MANY] : THREADS,
   ];
-  if ("list" in command) return threadsOf(command.list).map((thread) => rowOf(thread, command.list, now));
+  return threads.map((thread) => withReplies(thread, sent.filter((one) => one.thread === `${thread.id}:${project}`)));
+}
+
+function withReplies(thread: InventedThread, sent: readonly SentInDemo[]): InventedThread {
+  const last = sent.at(-1);
+  if (last === undefined) return thread;
+  const { waits, ...rest } = thread;
+  const requests = (waits?.requests ?? 0) - sent.filter(({ answers }) => answers).length;
+  return {
+    ...rest, status: "running", changedAt: last.at,
+    // A permission request stays, whatever is sent.
+    ...waits === undefined || requests === 0 ? {} : { waits: { requests } },
+    messages: thread.messages && [...thread.messages, ...sent.flatMap(({ text }) => [["user", text], ["assistant", "Got it. (Invented reply.)"]] as const)],
+  };
+}
+
+/** The questions that wait in a thread, and whether it works on something. */
+export function inventedWaits(id: string, now: number, started: readonly StartedInDemo[], sent: readonly SentInDemo[]): { questions: readonly string[]; isWorking: boolean } {
+  const thread = threadsOf(id.split(":")[1] ?? "", started, sent, now).find((one) => id.startsWith(`${one.id}:`));
+  return { questions: thread?.waits?.questions ?? [], isWorking: thread?.status === "running" };
+}
+
+/** What T3 would print for a command that reads, or null when it would fail. Each project has threads of its own. */
+export function inventedThreads(command: Command, now: number, started: readonly StartedInDemo[] = [], sent: readonly SentInDemo[] = []): unknown {
+  if ("list" in command) return threadsOf(command.list, started, sent, now).map((thread) => rowOf(thread, command.list, now));
   const [id = "", project = ""] = command.show.split(":");
-  const thread = threadsOf(project).find((one) => one.id === id);
-  if (thread?.messages == null) return null;
+  const thread = threadsOf(project, started, sent, now).find((one) => one.id === id);
+  if (thread === undefined || (thread.messages === null && command.messages !== undefined)) return null;
   return {
     thread: {
       ...rowOf(thread, project, now), pendingRequestCount: thread.waits?.requests ?? 0,
       ...thread.waits?.questions === undefined ? {} : { pendingQuestionRequestIds: thread.waits.questions },
     },
-    messages: (command.messages === undefined ? [] : thread.messages.slice(-command.messages)).map(([role, text]) => ({ role, text })),
+    messages: (thread.messages === null || command.messages === undefined ? [] : thread.messages.slice(-command.messages)).map(([role, text]) => ({ role, text })),
   };
 }
 
-function rowOf({ id, title, status, waits, hoursAgo }: InventedThread, project: string, now: number) {
+function rowOf({ id, title, status, waits, hoursAgo, changedAt }: InventedThread, project: string, now: number) {
   const at = new Date(now - hoursAgo * HOUR).toISOString();
   return {
     threadId: `${id}:${project}`, projectId: `project-${project}`, title, status, waitingForInput: waits !== undefined,
-    link: `https://app.t3.codes/demo/${INVENTED_ENVIRONMENT}/${id}`, createdAt: at, updatedAt: at,
+    link: `https://app.t3.codes/demo/${INVENTED_ENVIRONMENT}/${id}`, createdAt: at, updatedAt: changedAt === undefined ? at : new Date(changedAt).toISOString(),
   };
 }

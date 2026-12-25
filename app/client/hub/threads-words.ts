@@ -28,9 +28,9 @@ export function waitingWords(row: HubThread["state"], answer: ThreadMessages | n
   const { questions, permissions } = answer.waiting;
   const requests = permissions === 1 ? "A permission request" : `${String(permissions)} permission requests`;
   if (questions === 0) return permissions === 0 ? null : `${requests} ${permissions === 1 ? "waits" : "wait"} in T3 Code. Open the thread there to decide.`;
-  const toQuestions = questions === 1 ? "" : ` to ${String(questions)} questions`;
   const also = permissions === 0 ? "" : ` ${requests} also ${permissions === 1 ? "waits" : "wait"} there.`;
-  return `This thread is waiting on your answer${toQuestions}.${also} Open it in T3 Code to answer.`;
+  if (questions > 1) return `This thread is waiting on your answer to ${String(questions)} questions.${also} Read them in T3 Code.`;
+  return `This thread is waiting on your answer.${also} The Hub can't show the question's choices. If the messages below don't have it, read it in T3 Code.`;
 }
 
 /** Whether a list that is newer than an opened thread's answer shows that the answer is out of date. */

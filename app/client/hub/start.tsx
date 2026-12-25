@@ -64,7 +64,7 @@ export function StartField({ hub, handle, known, onThread }: {
   );
 }
 
-function Key() {
+export function Key() {
   return <kbd className="rounded border border-edge-strong px-1.5 font-mono text-2xs">Enter</kbd>;
 }
 

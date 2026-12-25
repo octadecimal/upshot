@@ -3,6 +3,9 @@ import { useEffect, useRef } from "react";
 import { type DemoT3, type HubThread, type ThreadMessage } from "../../shared/hub-threads.ts";
 import { useIsDemo } from "../data/index.ts";
 import { Button, Loading } from "../ui/index.ts";
+import { type RepliesHandle, useReply } from "./replies-model.ts";
+import { MARK_WORDS } from "./reply-words.ts";
+import { ReplyField } from "./reply.tsx";
 import { KindWord, QUIET_LINK, RAIL_PLUS, RemoveStart, ThreadMark } from "./start-parts.tsx";
 import { kindOf } from "./start-words.ts";
 import type { StartsHandle } from "./starts-model.ts";
@@ -29,13 +32,13 @@ export function ThreadsSwitch({ handle, showsThreads, isBelowBox }: { handle: Th
             With them on, the Hub can show this PC&apos;s T3 Code threads and their messages, start threads with <b className="font-medium text-ink">full access</b>, and
             send replies and approvals to them. That is for every project here, and only on this PC&apos;s own page. It is separate from local T3 sync.
           </p>
-          <p className="max-w-[64ch]"><b className="font-medium text-ink">Not built yet:</b> sending replies and approvals.</p>
+          <p className="max-w-[64ch]"><b className="font-medium text-ink">Not built yet:</b> sending approvals.</p>
           <Button pending={isSwitching} onClick={() => { turn(true); }}>Turn on T3 actions</Button>
         </div>
       ) : (
         <div className="flex flex-col gap-1.5">
           <p className="flex flex-wrap gap-x-3 gap-y-1">
-            <span>T3 actions are on. This version reads and starts threads, and sends no replies yet.</span>
+            <span>T3 actions are on. This version reads, starts and answers threads, and sends no approvals yet.</span>
             <button aria-disabled={isSwitching} className={QUIET_LINK} type="button" onClick={() => { turn(false); }}>Turn off</button>
           </p>
           {list.state === "read" ? null : <p className="max-w-[64ch] text-amber" role="status">{UNREAD_WORDS[list.state]}</p>}
@@ -86,10 +89,11 @@ interface ThreadRowProps {
   /** Set when the box points to this row, which then takes the focus and calls `onSought`, so that it happens once. */
   sought: number | null;
   onSought: () => void;
+  replies: RepliesHandle;
 }
 
 /** One T3 thread. Opening it asks for its last messages. */
-export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought }: ThreadRowProps) {
+export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies }: ThreadRowProps) {
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (sought === null) return;
@@ -97,6 +101,8 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
     onSought();
   }, [sought, onSought]);
   const kind = thread.start === undefined ? null : kindOf(thread.start.kind);
+  // An opened thread shows the text and its result itself.
+  const mark = isOpen ? null : replies.marks.get(thread.key) ?? null;
   return (
     <li className={`relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`} data-thread={thread.key}>
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
@@ -106,12 +112,13 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
         <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`}>Thread</span>
         {kind === null ? null : <KindWord kind={kind} />}
         <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{thread.title === "" ? "Untitled thread" : thread.title}</bdi>
+        {mark === null ? null : <span className={`text-xs ${mark === "draft" || mark === "sending" ? "text-sub" : "text-amber"}`}>{MARK_WORDS[mark]}</span>}
         <span className={`ml-auto inline-flex items-baseline gap-1.5 text-xs ${thread.state === "waiting" ? "text-amber" : "text-sub"}`}>
           {thread.state === "working" ? <i aria-hidden="true" className="block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live" /> : null}
           {STATE_WORDS[thread.state]}
         </span>
       </button>
-      {isOpen ? <OpenedThread projectId={projectId} thread={thread} /> : null}
+      {isOpen ? <OpenedThread projectId={projectId} replies={replies} thread={thread} /> : null}
       {isOpen && thread.start !== undefined ? (
         <RemoveStart focusNext={() => { toggle.current?.focus(); }} press={thread.start.press} starts={starts}>
           The Hub started this thread and remembers that. Removing the record leaves the thread alone.
@@ -121,8 +128,10 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
   );
 }
 
-function OpenedThread({ projectId, thread }: Pick<ThreadRowProps, "projectId" | "thread">) {
-  const { data, problem, reload } = useThreadMessages(projectId, thread);
+function OpenedThread({ projectId, thread, replies }: Pick<ThreadRowProps, "projectId" | "thread" | "replies">) {
+  const answer = useThreadMessages(projectId, thread);
+  const { data, problem, reload } = answer;
+  const reply = useReply(replies.boxes, thread, answer);
   const waiting = waitingWords(thread.state, data);
   return (
     <div className="flex flex-col gap-3 px-2.5 pt-1 pb-3.5 text-sm">
@@ -135,6 +144,7 @@ function OpenedThread({ projectId, thread }: Pick<ThreadRowProps, "projectId" | 
           <button className={QUIET_LINK} type="button" onClick={() => { void reload(); }}>Try again</button>
         </p>
       )}
+      <ReplyField answer={data} handle={reply} thread={thread} />
       {thread.link === null ? <p className="text-compact text-sub">T3 Code gave no link for this thread that can be used here.</p> : (
         <a className={`inline-flex items-center gap-1.5 self-start text-compact text-sub ${QUIET_LINK}`} href={thread.link} rel="noreferrer" target="_blank">
           {thread.state === "working" ? "Open in T3 Code, also to stop it" : "Open in T3 Code"} <span aria-hidden="true">↗</span>

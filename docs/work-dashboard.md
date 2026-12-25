@@ -617,7 +617,8 @@ the sync above. Before turning it on, read what it uses in the
 
 The timeline shows the 50 newest threads and any older one that works or waits.
 Each says whether it is working, answered or waiting on you. The filter
-**Threads** shows only them, and **Still open** hides them. The list is read when
+**Threads** shows only them, and **Still open** hides them, apart from a thread with
+a reply that you have not sent or that may not have arrived. The list is read when
 the Hub opens, when its window comes to the front, and every 30 seconds while it
 is visible.
 
@@ -629,9 +630,9 @@ every item of it.
 Open a thread to read its last messages as plain text. For one that waits on you,
 it also says whether T3 has a question for you, a permission request, or both. The
 row can't tell them apart, because T3's list doesn't. **Open in T3 Code** leads to
-the thread itself, where you answer it or stop it. This version sends
-nothing to a thread that exists. T3 gives the same record for a message from you
-and one from another thread, so both say "Sent to the thread".
+the thread itself, where you decide a permission request or stop the thread. T3
+gives the same record for a message from you and one from another thread, so both
+say "Sent to the thread".
 
 Threads need the T3 Code desktop app, installed as described above and running.
 If its messages say "not readable here", they are too long or T3 took too long.
@@ -687,6 +688,45 @@ it is at the end of the opened row. The Hub remembers up to 500 starts for a pro
 A thread starts in the T3 project that holds the folder you registered. If that is
 another project around it, the thread runs there, so add the repository itself to T3
 Code first.
+
+### Reply in a thread
+
+An opened thread has a field below its messages. Write there and press Enter. Shift
+with Enter adds a line. The line under the field says what Enter does:
+
+| The thread | What Enter does |
+| --- | --- |
+| Works | Sends your text for the next turn, without interrupting this one |
+| Is answered or not working | Starts a new turn |
+| Waits with one question | Sends your text as the answer |
+| Waits with a permission request | Sends your text for the next turn, and leaves the request alone |
+
+The Hub can't show the choices of a question, and T3 Code may refuse an answer that
+fits none of them. Read them in T3 Code when the messages don't have them. With
+several questions, or when T3 Code does not say clearly what waits, the Hub sends
+nothing.
+
+Just before it sends, the Hub looks at the thread again. If something else waits there
+than your page showed, nothing is sent. The same holds when a question comes up while
+your text stands in the field, or before the page could read the thread. Read the
+thread again, and then Enter sends your text. Under the field you see the result:
+
+- **Sent**, or **T3 Code took your answer**.
+- **Nothing was sent**, with the reason. Your text stays.
+- **It may not have arrived.** T3 Code did not confirm it within 30 seconds, or the
+  server stopped meanwhile. Your text stays, and the Hub reads the thread again but
+  never sends again by itself. If the server saw the reply end and the same question
+  still waits, it says that your answer was not taken. Once that question is gone, it
+  says again that your answer may not have arrived, because T3 Code can take one late.
+
+A thread takes one reply at a time. Your text stays in the open page when you close the
+thread or look at another screen, and the thread's row then says so under every filter.
+Once the reply is sent, an open row stays until you close it or change the filter.
+A reload or a sign-out deletes the text.
+
+T3 Code may tell the agent that your text was not typed in its chat, so the agent may
+ask you there again for an approval. A question that an agent asked through Upshot's
+inbox is in **Needs you**, and the Hub can't tell which thread it belongs to.
 
 ## Pair machines and approve projects
 

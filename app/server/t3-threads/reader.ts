@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
+
 import { z } from "zod";
 
-import { type HubThread, type HubThreads, LAST_MESSAGES, NEWEST_THREADS, T3_APP, type ThreadMessage } from "../../shared/hub-threads.ts";
+import { type HubThread, type HubThreads, LAST_MESSAGES, NEWEST_THREADS, T3_APP, type ThreadMessage, type ThreadWaiting } from "../../shared/hub-threads.ts";
 import { countSchema, timeSchema, tokenSchema } from "../../shared/values.ts";
 import { t3SessionKey } from "../library/index.ts";
 import { active, type Cli, inactive, read, t3Id } from "../t3-sync/index.ts";
@@ -41,6 +43,14 @@ export interface Waiting {
   readonly permissions: number;
 }
 
+/** What the page gets of it. The digest is another one as soon as another question or another number of requests waits. */
+export function shownWaiting(listed: ListedThread, waiting: Waiting | null): ThreadWaiting {
+  if (waiting === null) return null;
+  const { questions, permissions } = waiting;
+  const digest = createHash("sha256").update(JSON.stringify(["waiting", listed.environmentId, listed.id, [...questions].sort(), permissions])).digest("hex");
+  return { questions: questions.length, permissions, digest };
+}
+
 /**
  * The threads that the running T3 server lists for a project folder, newest first. A thread that is not in here is not
  * the project's, so nothing is read from it or sent to it. A list with another environment or two projects is refused.
@@ -67,14 +77,25 @@ export function shownThreads(listed: readonly ListedThread[]): Extract<HubThread
  * when T3 does not say so clearly.
  */
 export async function lastMessages(cli: Cli, listed: ListedThread, signal: AbortSignal): Promise<{ messages: ThreadMessage[]; waiting: Waiting | null }> {
-  const { data, local } = await read(cli, { show: listed.id, messages: LAST_MESSAGES }, signal);
-  const { environmentId = local, thread, messages } = shownSchema.parse(data);
-  if ([local, environmentId, thread.environmentId ?? local].some((one) => one !== listed.environmentId)
-    || thread.threadId !== listed.id || thread.projectId !== listed.projectId) throw new Error("Another thread.");
+  const { messages, thread } = await show(cli, listed, { show: listed.id, messages: LAST_MESSAGES }, signal);
   return {
     messages: messages.map(({ role, text }) => ({ from: role === "assistant" ? "agent" : role === "user" ? "sent" : "t3", text })),
     waiting: waitingOf(thread.pendingRequestCount, thread.pendingQuestionRequestIds),
   };
+}
+
+/** Only what waits on the person in a thread. Without the messages T3 answers sooner, also for one that is too long to read. */
+export async function waitingIn(cli: Cli, listed: ListedThread, signal: AbortSignal): Promise<Waiting | null> {
+  const { thread } = await show(cli, listed, { show: listed.id }, signal);
+  return waitingOf(thread.pendingRequestCount, thread.pendingQuestionRequestIds);
+}
+
+async function show(cli: Cli, listed: ListedThread, command: { show: string; messages?: typeof LAST_MESSAGES }, signal: AbortSignal) {
+  const { data, local } = await read(cli, command, signal);
+  const { environmentId = local, thread, messages } = shownSchema.parse(data);
+  if ([local, environmentId, thread.environmentId ?? local].some((one) => one !== listed.environmentId)
+    || thread.threadId !== listed.id || thread.projectId !== listed.projectId) throw new Error("Another thread.");
+  return { thread, messages };
 }
 
 /** T3 counts every pending request and names the questions among them. The others are permission requests. */

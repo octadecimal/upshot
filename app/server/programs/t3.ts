@@ -17,7 +17,17 @@ export interface StartCommand {
   text: string;
   worktree?: string | undefined;
 }
-export type T3Command = ThreadCommand | StartCommand;
+
+/**
+ * Queues a message for a thread's next turn, or answers the one question that waits there. T3 decides which of the two when it
+ * gets the message, and takes no request ID, so a send is never repeated.
+ */
+export interface SendCommand {
+  send: string;
+  /** The message, which T3 reads from its input. */
+  text: string;
+}
+export type T3Command = ThreadCommand | StartCommand | SendCommand;
 
 /** T3's program was certainly not run. Any other failure of a command says nothing about what it did. */
 export class NotLaunched extends Error {}
@@ -75,14 +85,16 @@ export function t3Installation(env: NodeJS.ProcessEnv): T3Installation {
 
 export function t3Launch({ executable, entry }: T3Installation, home: string, query: T3Command, signal: AbortSignal, env = process.env): ProgramRun {
   const system = localWindowsPath(env["SystemRoot"] ?? "C:\\Windows");
-  if ("show" in query && !isT3Id(query.show)) throw new Error("Invalid thread.");
+  const thread = "show" in query ? query.show : "send" in query ? query.send : null;
+  if (thread !== null && !isT3Id(thread)) throw new Error("Invalid thread.");
   const args = "start" in query ? startArguments(query)
+    : "send" in query ? ["send", query.send, "-", "--json"]
     : "list" in query ? ["list", "--project", localWindowsPath(query.list), "--json"]
     : ["show", "--messages", query.messages === 6 ? "6" : "0", "--json", query.show];
   return {
     command: [executable, entry, "thread", ...args], folder: dirname(executable), signal,
     env: { SystemRoot: system, ELECTRON_RUN_AS_NODE: "1", T3CODE_DESKTOP_CLI_LAUNCHER: "1", T3CODE_HOME: localWindowsPath(home) },
-    ...("start" in query ? { input: query.text } : {}),
+    ...("text" in query ? { input: query.text } : {}),
   };
 }
 
