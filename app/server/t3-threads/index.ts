@@ -1,11 +1,12 @@
-import { demoT3Schema, type HubThreads, type LookAnswer, lookRequestSchema, messagesQuerySchema, type ThreadMessages, THREADS_PATH, threadsQuerySchema, threadsSwitchSchema } from "../../shared/hub-threads.ts";
+import { demoT3Schema, type HubThread, type HubThreads, type LookAnswer, lookRequestSchema, messagesQuerySchema, type ThreadMessages, THREADS_PATH, threadsQuerySchema, threadsSwitchSchema } from "../../shared/hub-threads.ts";
 import { readRegistrations } from "../builder/index.ts";
-import { type Area, type AreaContext, noBody, Problem, type Route, route } from "../http/index.ts";
+import { HubItems } from "../hub-items/index.ts";
+import { type Area, type AreaContext, noBody, Problem, queryOf, type Route, route } from "../http/index.ts";
+import { codeOf } from "../log/index.ts";
 import { T3Unavailable } from "../programs/index.ts";
 import { desktopCli, type T3Cli } from "../t3-sync/index.ts";
 import { Codes } from "./codes.ts";
 import { InventedT3 } from "./demo.ts";
-import { queryOf } from "./query.ts";
 import { lastMessages, listProject, shownThreads, shownWaiting } from "./reader.ts";
 import { Replies } from "./replies.ts";
 import { Starts } from "./starts.ts";
@@ -33,6 +34,7 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
   const cli = invented?.ask ?? t3 ?? desktopCli(data.home);
   const codes = new Codes(data.database);
   const starts = new Starts(context, { cli, codes, folderOf });
+  const items = new HubItems(data.database);
   const lists = new Map<string, Shared<HubThreads>>();
   const reads = new Map<string, Shared<ThreadMessages>>();
   const looks = new Map<string, Shared<LookAnswer>>();
@@ -76,6 +78,15 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
     return folder;
   }
 
+  /** Gives the kept items their links to T3. One that cannot be saved costs nobody the list, and the next list tries again. */
+  function addLinks(project: string, threads: readonly HubThread[]): void {
+    try {
+      items.link(project, threads);
+    } catch (error) {
+      log("hub-item-links-not-saved", { code: codeOf(error) });
+    }
+  }
+
   /** Two windows that ask the same at once share one read. */
   async function ask<Answer>(shared: Map<string, Shared<Answer>>, key: string, work: (signal: AbortSignal) => Promise<Answer>) {
     if (!actionsAreOn(data.home)) return { state: "off" as const };
@@ -109,6 +120,8 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
         return ask(lists, project, async (signal) => {
           const before = starts.started(project);
           const listed = await listProject(cli, folder, signal);
+          // Nothing is written once the switch is off or the server stops.
+          if (!signal.aborted && actionsAreOn(data.home)) addLinks(project, listed.map(({ thread }) => thread));
           return starts.mark(project, shownThreads(listed), listed, before);
         });
       },
@@ -173,4 +186,5 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
   return { routes };
 }
 
-export { type Sent, sentWith } from "./codes.ts";
+export { forgetCodes, type Sent, sentWith } from "./codes.ts";
+export { forgetStarts } from "./records.ts";

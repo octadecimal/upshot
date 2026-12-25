@@ -520,8 +520,7 @@ export async function runDashboard([command, ...args]: readonly string[]) {
       else if (command === 'register' && positionals.length === 1 && project !== undefined) output = registry.register(project, values.name);
       else if (command === 'move' && positionals.length === 2 && project !== undefined && folder !== undefined) {
         return runMove(registry, project, folder, values.confirm === true);
-      } else if (command === 'remove' && positionals.length === 1 && project !== undefined) output = registry.remove(project);
-      else if (command === 'publish') {
+      } else if (command === 'publish') {
         output = runPublish(registry, values, positionals, now);
       } else if (command === 't3-publish' && positionals.length === 1 && project !== undefined) {
         output = publishT3Sessions(registry, readLocalJson(project), now);

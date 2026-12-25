@@ -445,10 +445,20 @@ export function openRegistry(home = homedir()) {
     return result.ok ? result.worktreeKey : undefined;
   }
 
-  function remove(input: string) {
+  /**
+   * Removes a registration. `forget` deletes what else is kept of the project. It runs first, and when it fails nothing is
+   * removed. It runs again once the project is gone, for what a page added in between.
+   */
+  function remove(input: string, forget: (id: string) => void = () => undefined) {
     return change(() => {
       const entry = find(input);
+      forget(entry.id);
       unlinkSync(join(directory, entry.id + '.json'));
+      try {
+        forget(entry.id);
+      } catch {
+        // Only a running server can have added something, and it deletes that itself when it next looks.
+      }
       return entry;
     });
   }

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, linkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-import { type AreaMigrations, AREAS, type Database, DatabaseRefused, openDatabase } from "../../server/database/index.ts";
+import { type AreaMigrations, AREAS, changeExisting, type Database, DatabaseRefused, InUse, openDatabase } from "../../server/database/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { temporaryFolder } from "./git-fixture.ts";
 
@@ -176,4 +176,42 @@ test("the app's own areas open in the app's private folder, with a write-ahead l
   const sql = new DatabaseSync(join(folder, "dashboard.sqlite"), { readOnly: true });
   assert.equal(sql.prepare("PRAGMA journal_mode").get()?.["journal_mode"], "wal");
   sql.close();
+});
+
+test("a change to a database that exists makes no file, keeps its versions, is undone when it throws, and is seen by a server", async (t) => {
+  const add = (folder: string, provider: string) => changeExisting(folder, ["quota"], ({ sql, versions }) => {
+    sql.prepare("INSERT INTO quota_readers (provider, state, scope) VALUES (?, 'on', 'x')").run(provider);
+    return versions.get("quota");
+  });
+  const none = newFolder();
+  assert.equal(add(none, "codex"), null);
+  assert.deepEqual(readdirSync(none), []);
+
+  const folder = newFolder();
+  const older = AREAS.filter(({ area }) => area === "quota" || area === "inbox");
+  openDatabase(folder, older).close();
+  assert.equal(add(folder, "codex"), AREAS.find(({ area }) => area === "quota")?.steps.length);
+  assert.deepEqual(readdirSync(folder), ["dashboard.sqlite"]);
+  const database = openDatabase(folder, older);
+  t.after(() => { database.close(); });
+  const providers = () => database.read((sql) => sql.prepare("SELECT provider FROM quota_readers ORDER BY provider").all().map(({ provider }) => provider));
+  assert.deepEqual(database.read((sql) => sql.prepare("SELECT area FROM areas ORDER BY area").all().map(({ area }) => area)), ["inbox", "quota"]);
+  assert.throws(() => changeExisting(folder, ["quota"], ({ sql }) => {
+    sql.exec("DELETE FROM quota_readers");
+    throw new Error("stop");
+  }), refusal("unreadable"));
+  assert.deepEqual(providers(), ["codex"]);
+
+  const seen = new Promise<void>((resolve) => { database.watch("quota", resolve); });
+  const keepAlive = setInterval(() => undefined, 1_000);
+  t.after(() => { clearInterval(keepAlive); });
+  add(folder, "claude");
+  await seen;
+  assert.deepEqual(providers(), ["claude", "codex"]);
+
+  const holder = new DatabaseSync(join(folder, "dashboard.sqlite"));
+  holder.exec("BEGIN IMMEDIATE");
+  assert.throws(() => add(folder, "other"), InUse);
+  holder.exec("ROLLBACK");
+  holder.close();
 });

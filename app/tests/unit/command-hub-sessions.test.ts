@@ -224,7 +224,7 @@ void test("bad records are refused", async () => {
 });
 
 void test("the small file lists the commands that moved", () => {
-  assert.deepEqual(movedCommands, ["hub", "dashboard session"]);
+  assert.deepEqual(movedCommands, ["hub", "dashboard session", "dashboard remove"]);
 });
 
 void test("a queued report ends at the verified start after it", async () => {

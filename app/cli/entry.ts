@@ -14,7 +14,7 @@ export { runBuildCommand, runMeasureCommand, runPlanCommand };
  * The commands that left this small file for `./index.ts`, by their words. `tools/upshot.mjs` reads this list, so
  * that a committed build without it, or without a command in it, still answers the old way.
  */
-export const movedCommands: readonly string[] = ["hub", "dashboard session"];
+export const movedCommands: readonly string[] = ["hub", "dashboard session", "dashboard remove"];
 
 /** Runs the dashboard command only after a caller requests it. */
 export async function run(args: readonly string[], changes?: Partial<CommandContext>): Promise<CommandResult> {

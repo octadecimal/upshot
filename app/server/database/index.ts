@@ -9,6 +9,7 @@ import { activity } from "./migrations/activity.ts";
 import { alerts } from "./migrations/alerts.ts";
 import { devices } from "./migrations/devices.ts";
 import { hubCodes } from "./migrations/hub-codes.ts";
+import { hubItems } from "./migrations/hub-items.ts";
 import { hubStarts } from "./migrations/hub-starts.ts";
 import { inbox } from "./migrations/inbox.ts";
 import { quota } from "./migrations/quota.ts";
@@ -23,10 +24,11 @@ export interface AreaMigrations {
   steps: readonly string[];
 }
 
-export const AREAS = [activity, devices, alerts, inbox, quota, settings, hubStarts, hubCodes] as const;
+export const AREAS = [activity, devices, alerts, inbox, quota, settings, hubStarts, hubCodes, hubItems] as const;
 const FILE = "dashboard.sqlite";
 const LOCK_WAIT_MS = 5_000;
 const CHECK_MS = 500;
+const HOW_TO_WRITE = "PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON";
 
 /** The file was written by a newer version of Upshot, or is not this database. Nothing in it was changed. */
 export class DatabaseRefused extends Error {
@@ -56,21 +58,62 @@ export interface Database {
 /** Opens the app's one database in `folder`, creating it and bringing every area up to date. */
 export function openDatabase(folder: string, areas: readonly AreaMigrations[] = AREAS): Database {
   const file = join(folder, FILE);
-  for (const suffix of ["", "-wal", "-shm"]) {
-    const entry = lstatSync(file + suffix, { throwIfNoEntry: false });
-    if (entry !== undefined && (!entry.isFile() || entry.nlink > 1)) throw new DatabaseRefused("unsafe");
-  }
+  entriesOf(file);
   const sql = new DatabaseSync(file, { timeout: LOCK_WAIT_MS });
   try {
     // Looks first, because turning on the write-ahead log already changes the file.
     versionsIn(sql, areas);
     turnOnLog(sql);
-    sql.exec("PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON");
+    sql.exec(HOW_TO_WRITE);
     migrate(sql, areas);
     return new SharedDatabase(sql);
   } catch (error) {
     sql.close();
     throw error instanceof DatabaseRefused ? error : new DatabaseRefused("unreadable", error);
+  }
+}
+
+/** The file with its log and the log's index, as far as they are there. One that is not a private file of its own is refused. */
+function entriesOf(file: string) {
+  const entries = ["", "-wal", "-shm"].map((suffix) => lstatSync(file + suffix, { throwIfNoEntry: false }));
+  if (entries.some((entry) => entry !== undefined && (!entry.isFile() || entry.nlink > 1))) throw new DatabaseRefused("unsafe");
+  return entries;
+}
+
+/** Another program held the database for as long as a write waits. */
+export class InUse extends DatabaseRefused {
+  constructor(cause: unknown) {
+    super("unreadable", cause);
+  }
+}
+
+/**
+ * Changes a database that exists, whether or not a server has it open, and tells everyone who watches one of `areas`. It never
+ * creates, migrates or upgrades it. Null when there is no file. An older file can lack an area, so `change` looks at `versions`
+ * first. A file with anything from a newer version is refused, because this version does not know all that it holds.
+ */
+export function changeExisting<Result>(folder: string, areas: readonly string[], change: (looked: Looked) => Result): Result | null {
+  const file = join(folder, FILE);
+  if (entriesOf(file)[0] === undefined) return null;
+  const address = pathToFileURL(file);
+  // Without this SQLite would make the file again when it goes in this moment.
+  address.searchParams.set("mode", "rw");
+  let sql: DatabaseSync | undefined;
+  try {
+    sql = new DatabaseSync(address, { timeout: LOCK_WAIT_MS });
+    sql.exec(HOW_TO_WRITE);
+    const opened = sql;
+    return transaction(opened, "IMMEDIATE", () => {
+      const versions = versionsIn(opened, AREAS);
+      const result = change({ sql: opened, versions });
+      for (const area of areas) if (versions.has(area)) opened.prepare("UPDATE areas SET changes = changes + 1 WHERE area = ?").run(area);
+      return result;
+    });
+  } catch (error) {
+    if (busySchema.safeParse(error).success) throw new InUse(error);
+    throw error instanceof DatabaseRefused ? error : new DatabaseRefused("unreadable", error);
+  } finally {
+    if (sql?.isOpen === true) sql.close();
   }
 }
 
@@ -95,8 +138,7 @@ export interface Looked {
  */
 export function lookAt<Result>(folder: string, query: (looked: Looked) => Result): Result | null {
   const file = join(folder, FILE);
-  const entries = ["", "-wal", "-shm"].map((suffix) => lstatSync(file + suffix, { throwIfNoEntry: false }));
-  if (entries.some((entry) => entry !== undefined && (!entry.isFile() || entry.nlink > 1))) throw new DatabaseRefused("unsafe");
+  const entries = entriesOf(file);
   if (entries[0] === undefined) return null;
   // A log without its index was left by a server that did not close. Reading it would make the index, so only a start reads it.
   if (entries[1] !== undefined && entries[2] === undefined) throw new LeftOpen();

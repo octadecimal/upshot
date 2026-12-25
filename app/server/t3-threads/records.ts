@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { type HubStart, MOST_STARTS, startReasonSchema, startStateSchema } from "../../shared/hub-threads.ts";
 import { timeSchema } from "../../shared/values.ts";
-import type { Database } from "../database/index.ts";
+import type { Database, Looked } from "../database/index.ts";
 import { t3SessionKey } from "../library/index.ts";
 import { FOLLOW_STARTS } from "./codes.ts";
 
@@ -29,6 +29,11 @@ export type Ended =
 /** What the page gets of a record. */
 export function shownStart({ press, title, kind, pressed_at: pressedAt, state, reason, thread }: Omit<StartRecord, "project" | "environment">): HubStart {
   return { press, title, kind, pressedAt, state, reason, thread: thread === null ? null : t3SessionKey(thread) };
+}
+
+/** Forgets a project's starts in a database that no server has to have open. An older file may have none. */
+export function forgetStarts({ sql, versions }: Looked, project: string): void {
+  if (versions.has(AREA)) sql.prepare("DELETE FROM hub_starts WHERE project = ?").run(project);
 }
 
 /** The threads that the Hub started. A record says only that, and nothing about what a thread does. */

@@ -14,6 +14,7 @@ import { EXIT_CODES } from "../ending/index.ts";
 import { openEvents } from "../events/index.ts";
 import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, type Route, route, routeWithoutSession, refuseUnreadable, type StopCode } from "../http/index.ts";
 import { Identity, openIdentity, randomText } from "../identity/index.ts";
+import { openHubItems } from "../hub-items/index.ts";
 import { openInbox } from "../inbox/index.ts";
 import { readRecord, receiverConfigured, takeLock, writeRecord } from "../instance/index.ts";
 import { codeOf, type Log, noLog, openLog } from "../log/index.ts";
@@ -37,7 +38,7 @@ import { addReceiverDemo } from "./demo.ts";
 const BODY_LIMIT = 64 * 1024;
 const REQUEST_DEADLINE = 30_000;
 /** Each later slice fills the module of its own area, and none of them edits this list. */
-const AREAS: readonly OpenArea[] = [openQuota, openInbox, openPlanText, openSettings, openStartup];
+const AREAS: readonly OpenArea[] = [openQuota, openInbox, openPlanText, openSettings, openStartup, openHubItems];
 
 interface Parts extends AreaContext {
   /** The folder that holds the built files. */

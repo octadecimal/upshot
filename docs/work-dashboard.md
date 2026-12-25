@@ -92,10 +92,15 @@ information lives under `~/.upshot-dashboard/projects/`. Removing an entry
 leaves the repository intact and refuses linked worktree paths that are not
 themselves registered. The open page updates the list automatically.
 
+`dashboard remove` first deletes what the Hub kept of the project on this PC: its kept
+and archived items, the starts and the codes. So they do not come back when you register
+the project again. It works with the dashboard running or stopped. If the dashboard's data
+is in use, damaged or from a newer Upshot, it removes nothing and says why.
+
 ### Move or rename a registered folder
 
 A project keeps its ID when its folder moves, and with it the runs, history, questions
-and Hub starts recorded for it. Nothing looks for a folder that is gone. The Hub says
+and Hub records kept for it. Nothing looks for a folder that is gone. The Hub says
 that it is missing and names the command, and `dashboard list` prints the ID and the
 registered folder.
 

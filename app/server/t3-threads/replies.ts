@@ -6,12 +6,11 @@ import {
 } from "../../shared/hub-replies.ts";
 import type { ThreadPull } from "../../shared/hub-threads.ts";
 import { SERVER_STOPPING } from "../../shared/sign-in.ts";
-import { type AreaContext, noBody, Problem, type Route, route } from "../http/index.ts";
+import { type AreaContext, noBody, Problem, queryOf, type Route, route } from "../http/index.ts";
 import { codeOf } from "../log/index.ts";
 import { NotLaunched, T3Unavailable } from "../programs/index.ts";
 import { type T3Cli, t3Id } from "../t3-sync/index.ts";
 import type { Codes } from "./codes.ts";
-import { queryOf } from "./query.ts";
 import { lastMessages, type ListedThread, listProject, shownWaiting, type Waiting, waitingIn } from "./reader.ts";
 import { actionsAreOn } from "./switch.ts";
 

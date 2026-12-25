@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 import { timeSchema } from "../../shared/values.ts";
-import { type Database, DatabaseRefused, lookAt } from "../database/index.ts";
+import { type Database, DatabaseRefused, lookAt, type Looked } from "../database/index.ts";
 import { withoutCredentials } from "../library/index.ts";
 import { runGitTextAsync } from "../programs/index.ts";
 
@@ -121,6 +121,11 @@ export class Codes {
       for (const project of gone) sql.prepare("DELETE FROM hub_codes WHERE project = ?").run(project);
     });
   }
+}
+
+/** Forgets a project's codes in a database that no server has to have open. An older file may have none. */
+export function forgetCodes({ sql, versions }: Looked, project: string): void {
+  if (versions.has(AREA)) sql.prepare("DELETE FROM hub_codes WHERE project = ?").run(project);
 }
 
 /**

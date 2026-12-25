@@ -1,6 +1,8 @@
 # Privacy policy
 
-Last changed: December 25, 2026 (UTC). `dashboard move` gives a registered project
+Last changed: December 25, 2026 (UTC). The server can keep a record of work that
+you choose to keep in the Hub and of what you archive there, and `dashboard remove`
+deletes a project's Hub records itself. `dashboard move` gives a registered project
 its new folder. Finding the active installation in an
 Antigravity session that has its own folder can now read that folder's
 `config/plugins.json`. Earlier that day, local T3 waits on workers started to
@@ -395,9 +397,9 @@ selected provider. See
   an approval it keeps the pull request's host and repository.
   It keeps no message. A record is deleted after 30 days, or at once when T3's
   command could not be run or T3 Code took an approval as the answer to a
-  question. The server also deletes the records of a project that was removed
-  from Upshot, when it next looks. A project that was removed and registered
-  again before a server ran keeps its earlier records. The log never has a
+  question. `dashboard remove` deletes the records of its project, and a
+  server also deletes those of a project that is not registered when it next
+  looks. The log never has a
   code. Where a message that the Hub shows has one of these codes, in any
   place, the page gets "(not shown here)" instead. For that the server hashes
   each run of 64 such characters in the message and looks the hash up.
@@ -414,6 +416,22 @@ selected provider. See
   Turning the switch off ends the reads and any start or reply that T3 Code does
   not have yet, for good. What T3 Code already has goes on, and so do the threads. The demo has invented threads
   and runs no T3 command.
+- **Kept and archived work in the Hub.** The server on this PC can keep a piece of
+  recent activity when its own signed-in page asks for it. No page of this version
+  asks yet. `~/.upshot-dashboard/app/dashboard.sqlite` then keeps the title that the
+  Hub shows, its type, the project, its start if one is known, and the ID and session
+  hashes of that activity. While T3 actions are on, it also keeps the thread's address on
+  `https://app.t3.codes/`, which holds T3's own identifiers, once a thread list that
+  the page asked for has exactly one thread with such a hash. It runs no T3 command for
+  that. It keeps no branch, message or prompt. For what is archived it keeps
+  the project and the plan's file name or the item's ID. Archiving deletes nothing.
+  These records have no end and no limit. An item stays until you remove it or its project.
+  They work with T3 actions off. Only this PC's own page can read or change them. No
+  paired device, private receiver, activity feed or snapshot gets them or their number,
+  and the log never says that something was kept or archived.
+  `dashboard remove` deletes a project's kept and archived items, starts and codes from the
+  database before it removes the registration, also while no server runs. It creates and
+  upgrades no database. If it cannot delete them, it removes nothing and says why.
 - **Cross-machine activity report.** A coordinator can record the verified
   execution environment ID and exact T3 thread/run digest in its private
   assignment observations. Verified child execution can also carry an opaque
