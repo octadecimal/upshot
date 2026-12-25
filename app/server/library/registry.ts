@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { OPEN_FOR, pull, pulls, type Pull } from "../../shared/checks.ts";
 import { withoutCredentials } from "./git-address.ts";
+import { errorCode } from "./input.ts";
 import { takeLock } from '../lock/index.ts';
 import { openPrivateFolder } from '../private-folder/index.ts';
 import { gitRegistrationRoot, runGitText, runGitTextAsync } from '../programs/index.ts';
@@ -37,8 +38,36 @@ export function checkoutName({ id, path }: Pick<RegistryEntry, 'id' | 'path'>, f
   return folder === id ? folderId('worktree in the folder of ' + id) : folder;
 }
 
+/** Whether a registration can hold this path. A path on another machine is refused here, so that nothing later looks there. */
+export function isRegistrationPath(path: string): boolean {
+  return path !== '' && resolve(path) === path && !path.startsWith('\\\\');
+}
+
 function statIfPresent(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
+}
+
+/** Nothing is at the path. A file where a folder was gives the second code. Any other error leaves open what is there. */
+function isAbsence(error: unknown): boolean {
+  return ['ENOENT', 'ENOTDIR'].includes(String(errorCode(error)));
+}
+
+function isPresent(path: string): boolean {
+  try {
+    return statIfPresent(path) !== undefined;
+  } catch (error) {
+    if (isAbsence(error)) return false;
+    throw error;
+  }
+}
+
+/** Whether a registered folder is known to be gone from its path: nothing is there, or the path leads to a folder of another name. */
+export function isMissingFolder(path: string): boolean {
+  try {
+    return canonicalPath(path) !== path;
+  } catch (error) {
+    return isAbsence(error);
+  }
 }
 
 export function privateDirectory(path: string, create: true): string;
@@ -199,7 +228,7 @@ export function openRegistry(home = homedir()) {
     const input = readLocalJson(join(directory, name));
     if (input === null) throw new TypeError("Cannot destructure property 'version' of 'readLocalJson(...)' as it is null.");
     const entry = registrationSchema.safeParse(input).data;
-    if (!entry?.path || resolve(entry.path) !== entry.path || name !== entry.id + '.json') {
+    if (!entry || !isRegistrationPath(entry.path) || name !== entry.id + '.json') {
       throw new Error('Invalid dashboard registration.');
     }
     return entry;
@@ -270,7 +299,7 @@ export function openRegistry(home = homedir()) {
       if (!entry) throw new Error('Invalid dashboard registration.');
       if (entry.path === path) throw new Error('This project is already registered in that folder.');
       // Both paths can lead to one folder, as when only the case of its name changed.
-      if (canonicalIfPresent(entry.path) !== path && statIfPresent(join(entry.path, '.git'))) {
+      if (canonicalIfPresent(entry.path) !== path && isPresent(join(entry.path, '.git'))) {
         throw new Error('The old folder still holds a Git repository, so the new one is a copy. Remove what is left in ' + entry.path + ' first, or register the copy as a project of its own.');
       }
       const target = gitPaths(path);

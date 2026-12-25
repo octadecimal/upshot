@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import fs, { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { z } from "zod";
 
 import { ActivityLog } from "../../server/activity/index.ts";
-import { readProject, readRegistrations, scan } from "../../server/builder/index.ts";
+import { buildHubSection, readProject, readRegistrations, scan } from "../../server/builder/index.ts";
 import { openDatabase } from "../../server/database/index.ts";
 import { findCheckout, Inbox } from "../../server/inbox/index.ts";
 import { openRegistry, publishObservation, readObservations, runDashboard } from "../../server/library/index.ts";
@@ -21,6 +22,7 @@ import { git, repository, temporaryFolder } from "./git-fixture.ts";
 import { QUESTION } from "./inbox-fixture.ts";
 
 const REGISTRY = pathToFileURL(join(import.meta.dirname, "../../server/library/registry.ts")).href;
+const BUILDER = pathToFileURL(join(import.meta.dirname, "../../server/builder/index.ts")).href;
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const now = Date.now();
 const isWindows = process.platform === "win32";
@@ -171,6 +173,34 @@ test("a copy is not a move, whatever the old folder's Git entry is", () => {
   assert.equal(registry.move(id, copy, true).moved, true, "an old folder without a repository is no copy");
 });
 
+test("a file where the old folder or its parent was is no copy, and an old folder that cannot be read is no proof of a move", (t) => {
+  for (const place of ["the folder", "its parent"]) {
+    const { home, registry, old, id } = setUp("work/atlas");
+    const to = join(home, "renamed");
+    renameSync(old, to);
+    if (place === "its parent") rmSync(dirname(old), { recursive: true });
+    writeFileSync(place === "its parent" ? dirname(old) : old, "a plain file");
+    assert.equal(registry.move(id, to, true).moved, true, place);
+  }
+  const { registry, old, id, rename } = setUp();
+  const to = rename("renamed");
+  const { lstatSync } = fs;
+  let code = "";
+  t.mock.method(fs, "lstatSync", (...args: Parameters<typeof lstatSync>) => {
+    if (args[0] === join(old, ".git")) throw Object.assign(new Error(code), { code });
+    return lstatSync(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    for (code of ["ENOENT", "ENOTDIR"]) assert.equal(registry.move(id, to).project, id, code);
+    for (code of ["EACCES", "EPERM", "EIO"]) assert.throws(() => registry.move(id, to, true), { code });
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  assert.equal(registry.list()[0]?.path, old);
+});
+
 test("a new case of the same folder's name is a move", { skip: !isWindows && "Only Windows has one folder under both names" }, () => {
   const { home, registry, id, rename } = setUp("Atlas");
   const to = rename("atlas");
@@ -291,6 +321,56 @@ test("a registration from 5.2.0 or earlier moves as it is, and a damaged one is 
   }
 });
 
+test("a registration that names another machine is refused before anything looks there", () => {
+  const { home, registry, id, fileOf, rename } = setUp();
+  const to = rename("renamed");
+  const other = "ab".repeat(32);
+  const path = "\\\\host.invalid\\share\\repo";
+  writeFileSync(fileOf(other), JSON.stringify({ version: 1, id: other, path, name: "Elsewhere" }), { mode: 0o600 });
+  // Every call that would reach the host is noted and answered here, so that this contacts no machine whatever the code does.
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import childProcess from "node:child_process";
+    import fs from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    const touched = [];
+    const guard = (name, call) => Object.assign((...args) => {
+      if (JSON.stringify(args).includes("host.invalid")) {
+        touched.push(name);
+        throw Object.assign(new Error("Not contacted."), { code: "ENOENT" });
+      }
+      return call(...args);
+    }, call);
+    const { native } = fs.realpathSync;
+    for (const name of ["lstatSync", "statSync", "realpathSync", "readdirSync", "readFileSync", "existsSync", "openSync"]) fs[name] = guard(name, fs[name]);
+    fs.realpathSync.native = guard("realpathSync.native", native);
+    for (const name of ["execFileSync", "spawnSync", "execFile", "spawn"]) childProcess[name] = guard(name, childProcess[name]);
+    syncBuiltinESMExports();
+    const { openRegistry } = await import(${JSON.stringify(REGISTRY)});
+    const { readProject, readRegistrations, scan } = await import(${JSON.stringify(BUILDER)});
+    const [home, id, other, to] = process.argv.slice(1);
+    const registry = openRegistry(home);
+    const errors = [() => registry.move(id, to), () => registry.move(id, to, true), () => registry.move(other, to, true), () => registry.list()].map((act) => {
+      try { act(); return null; } catch (error) { return error.message; }
+    });
+    scan(home, Date.now());
+    const registration = readRegistrations(home).find((one) => one.id === other);
+    const { hub } = readProject({ home, registration, now: Date.now(), fresh: true, known: [] });
+    console.log(JSON.stringify({ touched, errors, path: registration.path, hub: hub.reason }));
+  `, home, id, other, to], { encoding: "utf8" });
+  assert.equal(child.status, 0, child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout), { touched: [], errors: Array(4).fill("Invalid dashboard registration."), path: null, hub: "invalid-data" });
+  rmSync(fileOf(other));
+  assert.equal(registry.move(id, to, true).moved, true);
+});
+
+test("a folder whose name only looks like another machine is still read", { skip: isWindows && "Windows has no such name" }, () => {
+  const { home, registry, id, fileOf } = setUp();
+  const path = "/\\\\odd/repo";
+  writeFileSync(fileOf(id), JSON.stringify({ version: 1, id, path, name: "Odd" }), { mode: 0o600 });
+  assert.equal(registry.list()[0]?.path, path);
+  assert.equal(readRegistrations(home)[0]?.path, path);
+});
+
 test("a scan and a build see the new folder at once, though the files and their times are the same", () => {
   const { home, registry, old, id, rename } = setUp();
   const linked = join(home, "topic");
@@ -327,4 +407,37 @@ test("the Hub says that a registered folder is missing, and no longer once it wa
   registry.move(id, to, true);
   assert.equal(hub().status, "available");
   assert.ok(existsSync(to));
+});
+
+test("the Hub also calls a folder missing when its path leads elsewhere, and says nothing new about one that it may not read", () => {
+  const reason = (root: string) => {
+    const section = buildHubSection({ id: "ab".repeat(32), name: "Atlas", root });
+    return section.status === "unavailable" ? section.reason : section.status;
+  };
+  const { home, old, rename } = setUp("work/Atlas");
+  git(old, "remote", "remove", "origin");
+  assert.equal(reason(old), "available");
+  const to = rename("renamed");
+  symlinkSync(to, old, "junction");
+  assert.equal(reason(old), "missing-folder", "a link at the old path");
+  rmSync(old);
+  if (isWindows) {
+    renameSync(to, join(home, "work", "atlas"));
+    assert.equal(reason(old), "missing-folder", "another case of the name");
+    renameSync(join(home, "work", "atlas"), to);
+  }
+  rmSync(dirname(old), { recursive: true });
+  writeFileSync(dirname(old), "a plain file");
+  assert.equal(reason(old), "missing-folder", "a file where the parent was");
+  if (isWindows || process.getuid?.() === 0) return;
+  const closed = join(home, "closed");
+  mkdirSync(closed);
+  const inside = join(closed, "atlas");
+  renameSync(to, inside);
+  chmodSync(closed, 0);
+  try {
+    assert.equal(reason(inside), "no-default-branch", "what this said before");
+  } finally {
+    chmodSync(closed, 0o700);
+  }
 });

@@ -485,8 +485,12 @@ test("a run in the main folder of a moved project is the project's, and one in a
   openRegistry(home).move(id, to, true);
   git(to, "worktree", "add", "-q", "-b", "left-behind", root);
   rows = [thread, inOld];
+  const shown: number[] = [];
+  core.sections.subscribe(section => { if (section.name === `project:${id}`) shown.push(running().length); });
   await core.refresh();
   assert.deepEqual(sync.activity(id, Date.now()).samples, [], "what was seen in the old folder is not carried over");
+  assert.ok(shown.length > 0);
+  assert.deepEqual(shown.filter(count => count > 0), [], "nor shown once more in the new one");
   t.mock.timers.tick(30_000);
   await until(() => running().length === 2);
   assert.equal(listed.at(-1), to);
