@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 import { type Ending, LAUNCHED, readEnding } from "../ending/index.ts";
 
-export { isT3Id, localWindowsPath, t3Launch, T3Unavailable, type ThreadCommand } from "./t3.ts";
+export { isT3Id, localWindowsPath, t3Installation, t3Launch, T3Unavailable, type ThreadCommand } from "./t3.ts";
 export { findProgram, type FoundProgram, type MissingProgram } from "./find.ts";
 
 /** How long the browser opener has to report a failure. It may then live as long as the browser it became. */

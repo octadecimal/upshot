@@ -54,7 +54,8 @@ const THREADS: readonly InventedThread[] = [
   {
     id: "stopped-early", title: "Try a smaller image for the start page", status: "failed", hoursAgo: 52,
     messages: [
-      ["user", "Try a smaller image for the start page"],
+      // Markup, an address and a path, which the page must show as text.
+      ["user", 'Use <img src="start.png" onerror="alert(1)"> or <a href="https://example.com/">this</a>, **not** [the old one](https://example.com/old).\nIt is at https://example.com/start.png and C:\\invented\\site\\start.png'],
       ["system", "The run ended before an answer."],
     ],
   },

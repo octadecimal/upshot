@@ -41,8 +41,13 @@ export function localWindowsPath(path: string, file = false): string {
   return absolute;
 }
 
-/** Only Electron can open the member inside server.asar. Never look it up as an ordinary file. */
-function installation(env: NodeJS.ProcessEnv): { executable: string; entry: string } {
+/** The desktop installation on this PC. Only Electron can open `entry` inside server.asar. Never look it up as an ordinary file. */
+export interface T3Installation {
+  readonly executable: string;
+  readonly entry: string;
+}
+
+export function t3Installation(env: NodeJS.ProcessEnv): T3Installation {
   try {
     const install = join(localWindowsPath(env["LOCALAPPDATA"] ?? ""), "Programs", "t3code");
     const archive = localWindowsPath(join(install, "resources", "server.asar"), true);
@@ -52,8 +57,7 @@ function installation(env: NodeJS.ProcessEnv): { executable: string; entry: stri
   }
 }
 
-export function t3Launch(home: string, query: ThreadCommand, signal: AbortSignal, env = process.env): ProgramRun {
-  const { executable, entry } = installation(env);
+export function t3Launch({ executable, entry }: T3Installation, home: string, query: ThreadCommand, signal: AbortSignal, env = process.env): ProgramRun {
   const system = localWindowsPath(env["SystemRoot"] ?? "C:\\Windows");
   if ("show" in query && !isT3Id(query.show)) throw new Error("Invalid thread.");
   const args = "list" in query ? ["list", "--project", localWindowsPath(query.list), "--json"]

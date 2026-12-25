@@ -7,8 +7,11 @@ import { AUTHORS, moreWords, STATE_WORDS, UNREAD_WORDS, unreadMessagesWords, wai
 
 const quietLink = "underline decoration-edge-strong underline-offset-4 hover:text-ink";
 
-/** The switch for T3 actions, at the top of the timeline, and what it says about T3 while it is on. */
-export function ThreadsSwitch({ handle }: { handle: ThreadsHandle }) {
+/**
+ * The switch for T3 actions, at the top of the timeline, and what it says about T3 while it is on. `showsThreads` is false
+ * while a filter hides every thread, when words about the rows would describe nothing.
+ */
+export function ThreadsSwitch({ handle, showsThreads }: { handle: ThreadsHandle; showsThreads: boolean }) {
   const { list, isStale, isSwitching, switchProblem, turn, reload } = handle;
   const isDemo = useIsDemo();
   return (
@@ -33,7 +36,7 @@ export function ThreadsSwitch({ handle }: { handle: ThreadsHandle }) {
             <button aria-disabled={isSwitching} className={`cursor-pointer ${quietLink}`} type="button" onClick={() => { turn(false); }}>Turn off</button>
           </p>
           {list.state === "read" ? null : <p className="max-w-[64ch] text-amber" role="status">{UNREAD_WORDS[list.state]}</p>}
-          {list.state === "read" && moreWords(list.more) !== null ? <p className="max-w-[64ch]">{moreWords(list.more)}</p> : null}
+          {showsThreads && list.state === "read" && moreWords(list.more) !== null ? <p className="max-w-[64ch]">{moreWords(list.more)}</p> : null}
           {isStale ? <p className="text-amber" role="status">Your PC did not answer, so this is from an earlier read.</p> : null}
           {isDemo ? <DemoBehavior changed={reload} /> : null}
         </div>

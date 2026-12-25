@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { tokenSchema } from "../../shared/values.ts";
 import { canonicalPath, explicitChildParent, isLocalPath, supervisesChild, t3AttemptId, t3SessionKey } from "../library/index.ts";
-import { isT3Id, localWindowsPath, runProgram, t3Launch, T3Unavailable, type ThreadCommand } from "../programs/index.ts";
+import { isT3Id, localWindowsPath, runProgram, t3Installation, t3Launch, T3Unavailable, type ThreadCommand } from "../programs/index.ts";
 import type { Sample, Target } from "../protocol/index.ts";
 
 export const t3Id = z.string().refine(isT3Id);
@@ -43,8 +43,10 @@ export type Cli = (command: ThreadCommand, signal: AbortSignal) => Promise<{ env
 export function desktopCli(profile: string, execute = runProgram, env = process.env): Cli {
   return async (command, signal) => {
     if (process.platform !== "win32") throw new T3Unavailable("unsupported");
+    // First, so that nobody is told to open an app that this PC does not have.
+    const installed = t3Installation(env);
     const { home, before } = running(env["T3CODE_HOME"] ?? join(profile, ".t3"));
-    const result = await execute(t3Launch(home, command, signal, env));
+    const result = await execute(t3Launch(installed, home, command, signal, env));
     if (result.ended !== "exited" || result.code !== 0 || JSON.stringify(localTarget(home)) !== JSON.stringify(before)) {
       throw new Error("Read failed.");
     }

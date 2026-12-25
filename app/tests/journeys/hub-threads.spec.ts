@@ -84,6 +84,17 @@ test.describe("in the combined demo", () => {
     await expect(page.locator("[data-thread]")).toHaveCount(0);
   });
 
+  test("shows markup, an address and a path in a message as the text that they are", async ({ page }) => {
+    await turnOn(page, harbor);
+    const thread = rowOf(page, "Try a smaller image for the start page");
+    await thread.getByRole("button").click();
+    const messages = thread.getByRole("list", { name: "Last messages" });
+    const text = 'Use <img src="start.png" onerror="alert(1)"> or <a href="https://example.com/">this</a>, **not** [the old one](https://example.com/old).\nIt is at https://example.com/start.png and C:\\invented\\site\\start.png';
+    expect(await messages.getByRole("listitem").first().locator("p").last().textContent()).toBe(text);
+    await expect(messages.locator(":not(li):not(p)")).toHaveCount(0);
+    await expect(thread.getByRole("link")).toHaveCount(1);
+  });
+
   test("filters by threads, and Still open hides them", async ({ page }) => {
     await turnOn(page, harbor);
     const types = page.getByRole("navigation", { name: "Filter by type" });
@@ -102,6 +113,21 @@ test.describe("in the combined demo", () => {
     await turnOn(page, grove);
     await expect(actionsOf(page)).toContainText("These are the 50 newest threads, and any older one that works or waits. T3 Code has 14 more.");
     await expect(page.locator("[data-thread]")).toHaveCount(50);
+
+    // The words are about the rows, so they go with them.
+    const more = actionsOf(page).getByText("These are the 50 newest threads");
+    const types = page.getByRole("navigation", { name: "Filter by type" });
+    for (const [type, rows] of [[/^Plans/, 0], [/^Recent activity/, 0], [/^Threads/, 50], [/^All/, 50]] as const) {
+      await types.getByRole("link", { name: type }).click();
+      await expect(types.getByRole("link", { name: type })).toHaveAttribute("aria-current", "true");
+      await expect(page.locator("[data-thread]")).toHaveCount(rows);
+      await expect(more).toHaveCount(rows === 0 ? 0 : 1);
+    }
+    await page.getByRole("link", { name: /still open$/ }).click();
+    await expect(page.locator("[data-thread]")).toHaveCount(0);
+    await expect(more).toHaveCount(0);
+    await page.getByRole("link", { name: "Show everything" }).click();
+    await expect(more).toHaveCount(1);
 
     const invented = page.getByRole("group", { name: "How the invented T3 Code behaves" });
     await invented.getByRole("button", { name: "is closed" }).click();

@@ -173,7 +173,7 @@ function Rail({ days, undated = [], threads, rowOf }: {
 }) {
   return (
     <div className="relative ml-1.5 border-l border-edge pl-6">
-      <ThreadsSwitch handle={threads} />
+      <ThreadsSwitch handle={threads} showsThreads={days.some(({ items }) => items.some(({ kind }) => kind === "thread"))} />
       {days.map((group) => (
         <section key={group.key} aria-label={group.label} className="mb-6 last:mb-0">
           <div className="relative mb-1.5 flex items-center gap-3 px-2.5">

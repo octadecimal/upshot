@@ -636,7 +636,7 @@ test("the Windows desktop entry uses the archive, an isolated environment and on
     rmSync(join(install, "resources/server.asar"));
     await assert.rejects(cli({ list: profile }, signal), { reason: "unsupported" });
     rmSync(join(home, "userdata/server-runtime.json"));
-    await assert.rejects(cli({ list: profile }, signal), { reason: "closed" });
+    await assert.rejects(cli({ list: profile }, signal), { reason: "unsupported" }, "nobody is told to open an app that is not installed");
     assert.equal(commands.length, 3);
   });
 
