@@ -509,6 +509,116 @@ for (const kind of ["checkout", "remnant"]) test("observations that expire after
   assert.ok(!existsSync(tree));
 });
 
+/** Lets the observations expire at one chosen folder listing or metadata read. */
+function expiring(t: TestContext) {
+  const state = slow(t);
+  const { opendirSync: open, lstatSync: stat } = fs;
+  const at = { list: (path: string) => !path, stat: (path: string) => !path, expired: 0 };
+  const expire = (when: boolean) => {
+    if (!when) return;
+    at.expired++;
+    state.wall += 301_000;
+  };
+  const stubs = [
+    t.mock.method(fs, "opendirSync", (path: string) => {
+      expire(at.list(path));
+      return open(path);
+    }),
+    t.mock.method(fs, "lstatSync", (path: string) => {
+      expire(at.stat(path));
+      return stat(path, { bigint: true, throwIfNoEntry: false });
+    }),
+  ];
+  syncBuiltinESMExports();
+  t.after(() => {
+    for (const stub of stubs) stub.mock.restore();
+    syncBuiltinESMExports();
+  });
+  return at;
+}
+
+const successor = {
+  owner: "next", attempt: "second",
+  previous: { owner: "worker", attempt: "first", route: null, source: "session", childrenExited: true, state: "session-exited" },
+};
+
+for (const action of ["apply", "outputs"]) test("observations that expire in the last look before " + action + " record no intent or owner", async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const { treeReleased, ...evidence } = await sealed(setup);
+  const input = action === "apply" ? { ...evidence, treeReleased, ...successor } : { ...evidence, shellOnly: true, directSinceCreation: true };
+  const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
+  const before = readFileSync(journal, "utf8");
+  const at = expiring(t);
+  let looks = 0;
+  at.list = path => path === tree && ++looks === 2;
+  const result = await call(action, input, 1);
+  assert.equal(at.expired, 1);
+  assert.match(result.stderr, /Refresh local, host and process observations/);
+  assert.equal(readFileSync(journal, "utf8"), before);
+  assert.equal(readdirSync(join(tree, "target")).length, 2);
+  // The recorded owner is still the first one.
+  await call("apply", { ...evidence, treeReleased });
+  assert.ok(!existsSync(tree));
+});
+
+test("observations that expire in the last look after an output-only cleanup do not complete it", async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const { treeReleased, ...evidence } = await sealed(setup);
+  assert.ok(treeReleased);
+  const outputs = { ...evidence, shellOnly: true, directSinceCreation: true };
+  const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
+  const at = expiring(t);
+  at.list = path => path === tree && !at.expired && !existsSync(join(tree, "target"));
+  await call("outputs", outputs, 1);
+  assert.equal(at.expired, 1);
+  assert.match(readFileSync(journal, "utf8"), /"phase":"outputs"/);
+  await call("outputs", outputs);
+  assert.match(readFileSync(journal, "utf8"), /"phase":"empty"/);
+});
+
+test("observations that expire while a missing checkout is searched for record no completion or owner", async t => {
+  const { tree, repo, call, evidence } = await stopped(t);
+  rmSync(tree, { recursive: true });
+  const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
+  const before = readFileSync(journal, "utf8");
+  const at = expiring(t);
+  at.list = path => path === dirname(tree) && !at.expired;
+  const result = await call("apply", { ...evidence, ...successor }, 1);
+  assert.equal(at.expired, 1);
+  assert.match(result.stderr, /Refresh local, host and process observations/);
+  assert.equal(readFileSync(journal, "utf8"), before);
+  await call("apply", evidence);
+  assert.match(readFileSync(journal, "utf8"), /"phase":"done"/);
+});
+
+test("observations that expire while the checkout is verified record nothing", async t => {
+  const { tree, repo, head, call } = fixture();
+  const at = expiring(t);
+  const folder = join(repo, ".git/upshot/cleanup");
+  const records = () => readdirSync(folder).filter(name => /\.(?:json|manifest)$/.test(name)).map(name => readFileSync(join(folder, name), "utf8"));
+  const late = async (action: string, extra: object) => {
+    const before = existsSync(folder) ? records() : [];
+    at.expired = 0;
+    at.stat = path => path === join(repo, ".git/worktrees/task/BISECT_START") && !at.expired;
+    const result = await call(action, extra, 1);
+    assert.equal(at.expired, 1, action);
+    assert.match(result.stderr, /Refresh local, host and process observations/, action);
+    assert.deepEqual(records(), before, action);
+    at.stat = () => false;
+    return call(action, extra);
+  };
+  const begin = { disposable: ["target"] };
+  const pending = late("begin", begin);
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse((await pending).stdout));
+  write(tree, { "target/out": "hello" });
+  await late("seal", { run, writersExited: true });
+  await late("reopen", { run, writersExited: true });
+  await call("seal", { run, writersExited: true });
+  await late("release", { run, pushedHead: head, pr: "fixture/1", writersExited: true });
+});
+
 /** A removal that stopped after its first unlink, with the registration gone as well. */
 async function stopped(t: TestContext) {
   const setup = fixture();

@@ -160,9 +160,11 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
   const retire = () => {
     for (const name of [file, receipt.path]) if (metadata(name)) unlinkSync(name);
   };
-  const finish = () => {
+  const finish = (removed: boolean) => {
     check(!metadata(path) && !metadata(tree) && !registry(repo, home).rows.some(row => same(row.path, path) || same(row.path, tree)),
       "Checkout or registration remains.");
+    // What this call removed on fresh observations is a fact. Any other completion also records who claims it.
+    if (!removed) fresh(current);
     const sealed = data.seal !== null;
     data.phase = "done";
     data.seal = null;
@@ -176,7 +178,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     if (aside) {
       throw new Error("The checkout moved to " + aside + ". Add that path to checked and use ID " + candidateId(state.primary, aside) + ".");
     }
-    finish();
+    finish(false);
     return { phase: data.phase };
   }
   check(data.phase !== "done", "Completed checkout path reused.");
@@ -186,25 +188,26 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     fresh(current);
     recheck();
     clean(data, path, registered, empty);
+    fresh(current);
     data.location = path;
     data.phase = full ? (empty ? "finishing" : "removing") : (empty ? "empty" : "outputs");
     journal.save(data);
     pass?.remove(() => { fresh(current); });
     recheck();
     clean(data, path, registered, true);
+    fresh(current);
     if (!full) {
       data.phase = "empty";
       data.seal = null;
       journal.save(data);
       retire();
     } else {
-      fresh(current);
       if (registered) git(repo, "worktree", "remove", "--", tree);
       else {
         check(directory(path, new Scan(100, 3000)) === data.checkout, "Remnant changed.");
         rmdirSync(path);
       }
-      finish();
+      finish(true);
     }
     return { phase: data.phase, bytes: pass?.bytes ?? 0, files: pass?.files ?? 0, entries: pass?.entries ?? 0 };
   } catch (error) {
@@ -217,7 +220,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
   }
 }
 
-function record(repo: string, home: string, journal: Store, input: Exclude<Evidence, Apply>) {
+function record(repo: string, home: string, journal: Store, input: Exclude<Evidence, Apply>, current: Current) {
   const state = registry(repo, home);
   const { tree, branch, head } = input;
   isolated(tree, state, home);
@@ -230,11 +233,13 @@ function record(repo: string, home: string, journal: Store, input: Exclude<Evide
       const previous = journal.read(run);
       check(previous.phase === "done" || previous.checkout !== checkout, "Checkout already has a run.");
     }
-    const roots = input.disposable.map(name => {
+    const outputs = input.disposable.map(name => {
       const path = join(tree, name);
       check(!metadata(path), "Pre-existing output: " + path);
       return { name, path };
-    }).map(({ name, path }) => {
+    });
+    fresh(current);
+    const roots = outputs.map(({ name, path }) => {
       mkdirSync(path, { mode: 0o700 });
       return { name, identity: directory(path, state.scan) };
     });
@@ -248,6 +253,7 @@ function record(repo: string, home: string, journal: Store, input: Exclude<Evide
   const data = journal.read(input.run);
   verifyOwner(journal.common, input, data);
   check(parent === data.parent && checkout === data.checkout && admin === data.admin, "Run directory changed.");
+  fresh(current);
   data.head = head;
   const file = journal.manifest(data.run);
   if (input.action === "release") {
@@ -289,7 +295,7 @@ export function cleanup(root: string, userHome: string, action: string, target: 
   const unlock = journal.lock();
   try {
     fresh(current);
-    if (input.action !== "apply" && input.action !== "outputs") return record(repo, home, journal, input);
+    if (input.action !== "apply" && input.action !== "outputs") return record(repo, home, journal, input, current);
     check(target, "Expected one candidate.");
     const data = journal.read(input.run);
     try {
