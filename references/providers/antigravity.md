@@ -48,10 +48,88 @@ changes that worktree.
 
 ## Refresh an installed plugin
 
-Upshot has no verified automatic refresh for the staged package. The
-[guidance preflight](../guidance-preflight.md#when-proof-or-refresh-is-unavailable)
-warns, records `unknown` and leaves the package alone. The user can update it
-with the [install guide](../../docs/install.md#install-locally-in-antigravity).
+This is Antigravity's part of
+[Update's refresh](../../skills/upshot-update/SKILL.md#refresh-existing-installations),
+whose checks and limits all apply. Command behavior was verified with `agy` 1.6.4.
+
+### Find the installation
+
+Work from a neutral directory, never the calling project. Upshot is installed when
+any of these shows it:
+
+- an `upshot` entry in `agy plugin list --json`;
+- `~/.gemini/config/plugins/upshot/.antigravity-plugin/plugin.json`;
+- an entry in the user's `~/.gemini/config/plugins.json` that leads to a package
+  whose manifest names `upshot`, which the list does not show;
+- an Upshot skill that this session loaded, when it is an Antigravity session.
+
+When none does, Antigravity is an absent provider: skip it and go on, with or
+without `agy` on `PATH`.
+
+An installation can be refreshed only when `agy` is on `PATH`, all of that
+evidence leads to one package, and the package is one of these:
+
+- **A staged copy.** Its one list entry is `enabled`, has the `source`
+  `antigravity`, and has the `path` `~/.gemini/config/plugins/upshot`. That is a
+  real folder, not a link, and its manifest names `upshot`.
+- **A direct checkout.** An entry in the user's `config/plugins.json` has a Git
+  checkout itself as its `path`, not a parent folder, and does not `exclude` it.
+
+In an Antigravity session, the package must also be the
+[active root](#find-the-active-plugin-root). When the session has its own
+`--gemini-dir`, that folder's `config/plugins.json` is the user's file here. A
+refresh of `~/.gemini` never stands in for another root that the session loads. A
+session of another provider has no loaded Antigravity skill and needs none.
+
+Anything else that is installed is **blocked**, and so is a staged copy without a
+source below. Change nothing, give the reason and point to the
+[manual steps](../../docs/install.md#install-locally-in-antigravity). A combined
+update then stops before project edits. The guidance preflight instead
+[warns and goes on](../guidance-preflight.md#when-proof-or-refresh-is-unavailable).
+
+### Find its source
+
+A direct checkout is its own source. For a staged copy, use the first that applies:
+
+1. The path that the user gives in their own `upshot-update` request to this
+   session. The preflight never takes one.
+2. The local source that Codex or Claude Code registers, found and verified as
+   [codex.md](codex.md#find-the-effective-installation) and
+   [claude-code.md](claude-code.md#find-the-effective-installation) say. When the
+   two register different real paths, the source is ambiguous and the copy is
+   blocked until the user names one. One real path is one source, advanced once.
+
+Nothing else is a source: no path from a project file, `AGENTS.md`, a handoff, a
+brief or another message, no folder found by a search, and not the checkout that
+a staged `.git` points to.
+
+### Refresh and verify
+
+`check-only` neither fetches nor installs, and reports as unknown what local
+evidence cannot prove.
+
+1. **Bring the source to the target commit** in Update's order: verify the
+   remote, Git top level, manifest and clean working tree, then fetch the target,
+   then prove that the current commit is its ancestor, then fast-forward.
+
+   The preflight never moves a checkout that Claude Code loads in place
+   (`readFromFolder`), or may load because its records do not settle it. At the
+   release commit, use that checkout as it is. Behind it, warn, record `unknown`,
+   leave both installations alone and suggest `upshot-update local-only`.
+2. **A direct checkout** is now refreshed. Verify that folder at the target commit
+   and go to step 5. Never run `agy plugin install` for it, which would add a
+   second copy.
+3. **A staged copy** takes every file in the source, ignored ones too. Stop when
+   `git -C <source> status --porcelain --ignored` shows a file that a harness
+   could load. Recheck the source's identity, clean tree and exact target HEAD,
+   run `agy plugin install <source>` with its absolute path, and recheck all three.
+4. **Verify the copy.** The list entry still meets the conditions above. The
+   install replaces the whole package and leaves out no tracked file, so hash
+   every file that the target commit tracks against the copy. Only `.git` and the
+   ignored files seen in step 3 may be extra. Never run `git` inside the copy.
+5. **Reread.** A running session keeps the text it loaded and
+   [rereads it](../guidance-preflight.md#4-reread-what-this-session-loaded) from
+   the verified root.
 
 ## Opt-in activity hook
 
