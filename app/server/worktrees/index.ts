@@ -160,7 +160,9 @@ export function inventory(checkout: string, folders: string[], userHome: string,
       for (const name of scan.children(parent)) {
         const child = join(parent, name);
         attempt(child, () => {
-          if (paths.has(key(child)) || scan.mounted(child) || !metadata(child)?.isDirectory()) return;
+          if (paths.has(key(child))) return;
+          if (scan.mounted(child)) throw new Error("A mount can hide a recorded checkout.");
+          if (!metadata(child)?.isDirectory()) return;
           if (!ids.has(directory(child, scan, true))) return;
           if (repositoryAt(child)) throw new Error("A recorded checkout without its registration.");
           add(child);
