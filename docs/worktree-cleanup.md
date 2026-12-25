@@ -127,7 +127,8 @@ outputs and remnant recovery.
 
 A sweep names each path that it could not inspect in `issues` and goes on
 with the others: a missing or replaced parent, an unreadable folder beside a
-remnant, or a damaged record. One time, entry and result limit covers all
+remnant, a damaged record, or a recorded checkout that still has its Git file
+but no registration. One time, entry and result limit covers all
 searches. When `issues` says that a limit ended the search, sweep again with
 fewer `--parent` folders.
 
@@ -168,7 +169,8 @@ get past one.
   out who wrote anything else before you move it.
 - **"The checkout moved to …"** or **"Cannot rule out that the checkout
   moved."** Something renamed the checkout after a removal stopped. Repeat
-  with the named path in `checked`, as for a renamed remnant above. When a
+  with the named path in `checked` and the given ID, as for a renamed remnant
+  above. When a
   folder beside it cannot be read, fix that first. The command looks only in
   the folder that held the checkout.
 - **"Outgoing attempt changed."** `previous.process` must name the recorded

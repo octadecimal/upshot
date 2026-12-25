@@ -528,11 +528,19 @@ test("a checkout moved aside after a stopped removal is named, not reported as d
   const moved = tree + ".removing-1";
   renameSync(tree, moved);
   const result = await call("apply", evidence, 1);
-  assert.ok(result.stderr.includes("The checkout moved to " + moved));
+  const id = /The checkout moved to (.+)\. Add that path to checked and use ID ([0-9a-f]{64})\./.exec(result.stderr);
+  assert.equal(id?.[1], moved);
   assert.equal(phase(), "removing");
   assert.equal(readdirSync(join(moved, "target")).length, 1);
   const candidate = inventory(repo, [], home).candidates.find(row => row.path === moved);
   assert.ok(candidate);
+  assert.equal(candidate.id, id[2]);
+  // With its Git file back it is no plain remnant. A sweep names it, too.
+  write(moved, { ".git": "gitdir: " + join(repo, ".git/worktrees/task") });
+  const swept = inventory(repo, [], home);
+  assert.ok(!swept.candidates.some(row => row.path === moved));
+  assert.ok(swept.issues.some(issue => issue.includes(moved)));
+  unlinkSync(join(moved, ".git"));
   const recovery = { ...evidence, checked: [tree, moved] };
   await call("apply", recovery, 0, candidate.id);
   assert.ok(!existsSync(moved));

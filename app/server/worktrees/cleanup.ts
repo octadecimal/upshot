@@ -173,7 +173,9 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     check(!registered && full && (data.phase === "removing" || data.phase === "finishing" || data.phase === "done") && path === data.location,
       "Missing checkout without matching removal intent.");
     const aside = moved(data);
-    check(!aside, "The checkout moved to " + String(aside) + ". Add that path to checked and use its current ID.");
+    if (aside) {
+      throw new Error("The checkout moved to " + aside + ". Add that path to checked and use ID " + candidateId(state.primary, aside) + ".");
+    }
     finish();
     return { phase: data.phase };
   }
