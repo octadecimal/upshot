@@ -104,6 +104,7 @@ upshot plans ready [--all]    # the slices that can start now; --all adds the au
 upshot plans stale [--json]   # forgotten proposals and merged slices with no summary
 upshot plans touches <plan/id>  # changed files outside the slice's Touches
 upshot hub status [--json]    # every plan by area, its sessions and what waits for you
+upshot hub limit [n]          # how many slices may run at once on this computer
 ```
 
 `plans status` on the [sample repository](../tests/fixtures/sample-repo/) prints
@@ -127,8 +128,8 @@ of your checkout, takes states and dates from
 and names your branch and how far it is behind the default branch as last
 fetched. It also lists each plan's
 [sessions](work-dashboard.md#session-records) on this computer, everything that
-waits for you in one list, and how many slices run. What it cannot tell, it
-calls unknown. Unlike the `plans` commands, it exits 0 when the
+waits for you in one list, how many slices run, and who holds a
+[slot](work-dashboard.md#slots). What it cannot tell, it calls unknown. Unlike the `plans` commands, it exits 0 when the
 plans have problems, and counts them in its output. It exits 2 on a usage
 error or without plans.
 

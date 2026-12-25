@@ -62,7 +62,7 @@ the pages each step names. In prompts and messages, name Upshot files as
 pinned `plans` command, fast checks, slice tests, merge command, branch
 protection, shared files and any opt-out. Quote them into prompts. Run
 repo-scoped `plans` commands through the pinned command (else the one scripts or
-CI use, or ask) and `dashboard` commands through the installed plugin's
+CI use, or ask) and `dashboard` and `hub` commands through the installed plugin's
 `tools/upshot.mjs`. Read the default branch from the remote and never carry rules
 across repositories.
 
@@ -258,18 +258,18 @@ the slice's owner rebases, never the coordinator.
 
 ## 5. Launch each slice
 
-Before the first launch, read [launching](references/launch.md): how each slice
-runs, the prompt, who merges and the reservation.
+Before the first launch, read [launching](references/launch.md).
 
-Launch only after any status pull request for the slice has merged. **Recheck
-immediately before every launch**: fetch the default branch and read the slice.
-Launch only when its `Status` is still `authorized on <date>` or `in progress` and
+**Recheck immediately before every launch**: fetch the default branch and read the
+slice. Launch only when its `Status` is still `authorized on <date>` or `in progress` and
 it is in this run's pick or queue; it has no `Gates` item and no free-text
 dependency; and every slice it depends on has merged, as the plan records or
 [the summary of a merged slice](../../references/ci-completion.md#the-summary-of-a-merged-slice)
-confirms. Otherwise do not launch: keep waiting when only a merge this run is
-working on is missing, else hold the slice, tell the user what changed, and keep
-the others moving. Then, with its prompt drafted,
+confirms. Otherwise wait when only a merge of this run is missing, else hold
+the slice, tell the user what changed, and keep the others moving. Then, with its
+prompt drafted, run `hub slot take <plan>/<id> --run <runId>`, with
+`--thread <this thread's id>` if it has one. Refused, launch nothing and do what
+it says. With the slot,
 [claim the slice](../../references/ci-completion.md#claim-a-slice) and dispatch
 only on a claim (a resumed known branch needs none). Record the claimed commit
 and list it under `inProgress` in the next record.

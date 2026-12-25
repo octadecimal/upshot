@@ -7,7 +7,7 @@ const SQLITE_BUSY = 5;
 const LOOK_AGAIN = 50;
 
 /** One for the server, one for its launcher, and one for changes to what is installed. */
-export type LockName = "server.lock" | "launcher.lock" | "startup.lock" | "registrations.lock" | "machines.lock" | "reviews.lock";
+export type LockName = "server.lock" | "launcher.lock" | "startup.lock" | "registrations.lock" | "machines.lock" | "reviews.lock" | "slots.lock";
 
 /**
  * Takes a lock that only one process of this person can hold, and returns what releases it. `null` means

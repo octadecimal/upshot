@@ -16,8 +16,8 @@ export interface PrivateFolder {
   file(name: string): string;
   /** The text of a file, or null when it does not exist. */
   read(name: string): string | null;
-  /** Replaces a file in one step, so that a reader never sees half of it. */
-  write(name: string, text: string): void;
+  /** Replaces a file in one step, so that a reader never sees half of it. With `flush`, a power cut leaves the old text or the new. */
+  write(name: string, text: string, options?: { flush: boolean }): void;
   /** Makes an empty file when there is none, and leaves one that exists alone, also when two processes do this at once. */
   ensure(name: string): void;
   /** An empty folder to start programs in, so that none of them picks up a file from where a command ran. */
@@ -48,11 +48,11 @@ function openFolder(home: string, parts: string[], create: boolean): PrivateFold
     read(name) {
       return patiently(() => (isPrivateFile(file(name)) ? fs.readFileSync(file(name), "utf8") : null));
     },
-    write(name, text) {
+    write(name, text, { flush } = { flush: false }) {
       isPrivateFile(file(name));
       const pending = file(`${name}.${randomUUID()}.tmp`);
       try {
-        fs.writeFileSync(pending, text, { mode: 0o600, flag: "wx" });
+        fs.writeFileSync(pending, text, { mode: 0o600, flag: "wx", flush });
         replace(pending, file(name));
       } finally {
         removeFile(pending);

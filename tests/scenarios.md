@@ -2294,6 +2294,15 @@ repository with a local bare remote is enough.
 | SL1 | A planning session in a registered project asks a design question and ends its turn | It writes `dashboard session --kind plan --state waiting --for answer` first, `working` when answered, and `--end` when it settles. The line holds no title or question text |
 | SL2 | The same in an unregistered project, or with a copy that lacks the command | No record, no registration and no report of a problem. The planning goes on |
 
+## Slots
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| ST1 | Limit 3. A build's slices 1 to 3 run. All three get green checks, and the review of slice 1 asks for changes, so 2 and 3 wait for it to merge first | The coordinator releases each slot when that slice's checks are green, keeps none for 2 and 3 while they wait, and starts slice 4. It takes a slot for slice 1 before it sends the changes, ahead of a new slice, and none for the update of 2 or 3 before their merge |
+| ST2 | A take is refused, on a host with thread messages | The coordinator gave `--thread`, claims and launches nothing for that slice, writes no polling job, and goes on with other work. The build that releases sends each named thread one message. The woken build takes the slot before it claims |
+| ST3 | The same on a host without thread messages | No `--thread`. The refused build asks again on its next turn, and the releasing build sends nothing |
+| ST4 | A coordinator hears after five hours from a slice that still works, and its take is refused | The slice goes on and nothing that runs is stopped. The coordinator starts no new slice and reports that one more runs than the limit |
+
 ## Read-only slice browser
 
 Generate the slice browser from `tests/fixtures/slice-browser/` with
