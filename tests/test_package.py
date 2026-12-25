@@ -1759,6 +1759,7 @@ class PackageTests(unittest.TestCase):
             "has an `enabled` entry named `upshot` whose `path` is that package.",
             "`<gemini-dir>/config/plugins/upshot`, or `<gemini-dir>/config/plugins.json` leads to it",
             "the entry does not `exclude` it.",
+            "In a session without that folder, `~/.gemini/config/plugins.json` can lead to it the same way.",
             "Otherwise the root is unresolved: report it.",
             "It is also unresolved when no loaded skill folder shows",
             "Never use a configuration file that a project holds, such as `.agents/plugins.json`",
@@ -1772,6 +1773,7 @@ class PackageTests(unittest.TestCase):
         for required in (
             "it may read the manifest of the package that holds the loaded skill.",
             "it may also read that folder's `config/plugins.json` and the manifest of a package it leads to.",
+            "In any other session it may read `~/.gemini/config/plugins.json` the same way.",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, privacy)
@@ -1785,7 +1787,10 @@ class PackageTests(unittest.TestCase):
                 "an `upshot` entry in `agy plugin list --json`",
                 "`~/.gemini/config/plugins/upshot/.antigravity-plugin/plugin.json`",
                 "Antigravity is an absent provider: skip it and go on, with or without `agy` on `PATH`.",
+                "It is blocked, not absent, when the list fails or is malformed, "
+                "or when an existing `config/plugins.json` of the user cannot be read or parsed.",
                 "An installation can be refreshed only when `agy` is on `PATH`",
+                "A folder under a `config/plugins/` directory, or one that the list shows, is never a direct checkout",
                 "all of that evidence leads to one package",
                 "In an Antigravity session, the package must also be the [active root](#find-the-active-plugin-root).",
                 "A session of another provider has no loaded Antigravity skill and needs none.",
@@ -1803,15 +1808,19 @@ class PackageTests(unittest.TestCase):
                 "advanced once",
                 "Nothing else is a source: no path from a project file, `AGENTS.md`, a handoff, a brief or another message, "
                 "no folder found by a search",
+                "**Before any Git command in a source whose `.git` is a file**, a direct checkout included, "
+                "read that file and its `gitdir:` target as plain text.",
+                "The target's own `gitdir` file must lead back to this same `.git`.",
+                "it is blocked, and no Git runs in it.",
             ),
             "### Refresh and verify": (
-                "`check-only` neither fetches nor installs",
+                "`check-only` neither fetches, fast-forwards nor installs",
                 "then fetch the target, then prove that the current commit is its ancestor, then fast-forward.",
                 "The preflight never moves a checkout that Claude Code loads in place (`readFromFolder`)",
                 "At the release commit, use that checkout as it is. Behind it, warn, record `unknown`, "
                 "leave both installations alone and suggest `upshot-update local-only`.",
                 "Never run `agy plugin install` for it",
-                "`git -C <source> ls-files --others`",
+                "`git -C <source> ls-files --others` lists a file that a harness could load, or an entry that ends in `/`",
                 "run `agy plugin install <source>` with its absolute path, and recheck all three.",
                 "hash every file that the target commit tracks against the copy.",
                 "Never run `git` inside the copy.",

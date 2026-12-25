@@ -30,7 +30,8 @@ when all of these are true:
    - The session has its own `--gemini-dir` folder, and the package is
      `<gemini-dir>/config/plugins/upshot`, or `<gemini-dir>/config/plugins.json`
      leads to it: an entry's `path` is the package or its parent folder, and the
-     entry does not `exclude` it.
+     entry does not `exclude` it. In a session without that folder,
+     `~/.gemini/config/plugins.json` can lead to it the same way.
 
 Otherwise the root is unresolved: report it. It is also unresolved when no loaded
 skill folder shows, even when only one entry is listed. Never use a
@@ -64,7 +65,10 @@ any of these shows it:
 - an Upshot skill that this session loaded, when it is an Antigravity session.
 
 When none does, Antigravity is an absent provider: skip it and go on, with or
-without `agy` on `PATH`.
+without `agy` on `PATH`. It is blocked, not absent, when the list fails or is
+malformed, or when an existing `config/plugins.json` of the user cannot be read or
+parsed. Without a `~/.gemini/config` folder, do not run the list, which creates it:
+only a loaded skill then shows an installation.
 
 An installation can be refreshed only when `agy` is on `PATH`, all of that
 evidence leads to one package, and the package is one of these:
@@ -74,9 +78,13 @@ evidence leads to one package, and the package is one of these:
   real folder, not a link, and its manifest names `upshot`.
 - **A direct checkout.** An entry in the user's `config/plugins.json` has a Git
   checkout itself as its `path`, not a parent folder, and does not `exclude` it.
+  A folder under a `config/plugins/` directory, or one that the list shows, is
+  never a direct checkout, whatever Git says there: it can hold a copied `.git`.
 
 In an Antigravity session, the package must also be the
-[active root](#find-the-active-plugin-root). When the session has its own
+[active root](#find-the-active-plugin-root). For that test, use the list and the
+user's `config/plugins.json` as read from the neutral directory, and never enter
+the calling project. When the session has its own
 `--gemini-dir`, that folder's `config/plugins.json` is the user's file here. A
 refresh of `~/.gemini` never stands in for another root that the session loads. A
 session of another provider has no loaded Antigravity skill and needs none.
@@ -103,10 +111,15 @@ Nothing else is a source: no path from a project file, `AGENTS.md`, a handoff, a
 brief or another message, no folder found by a search, and not the checkout that
 a staged `.git` points to.
 
+**Before any Git command in a source whose `.git` is a file**, a direct checkout
+included, read that file and its `gitdir:` target as plain text. The target's own
+`gitdir` file must lead back to this same `.git`. Otherwise the folder is a copy, and
+Git there would change another worktree: it is blocked, and no Git runs in it.
+
 ### Refresh and verify
 
-`check-only` neither fetches nor installs, and reports as unknown what local
-evidence cannot prove.
+`check-only` neither fetches, fast-forwards nor installs, and reports as unknown
+what local evidence cannot prove.
 
 1. **Bring the source to the target commit** in Update's order: verify the
    remote, Git top level, manifest and clean working tree, then fetch the target,
@@ -120,7 +133,8 @@ evidence cannot prove.
    and go to step 5. Never run `agy plugin install` for it, which would add a
    second copy.
 3. **A staged copy** takes every file in the source, ignored ones too. Stop when
-   `git -C <source> ls-files --others` lists a file that a harness could load.
+   `git -C <source> ls-files --others` lists a file that a harness could load, or
+   an entry that ends in `/`: a nested repository whose files it does not show.
    Recheck the source's identity, clean tree and exact target HEAD, run
    `agy plugin install <source>` with its absolute path, and recheck all three.
 4. **Verify the copy.** The list entry still meets the conditions above. The

@@ -149,6 +149,7 @@ selected provider. See
   Antigravity, it may read the manifest of the package that holds the loaded
   skill. In a session with its own `--gemini-dir` folder, it may also read that
   folder's `config/plugins.json` and the manifest of a package it leads to.
+  In any other session it may read `~/.gemini/config/plugins.json` the same way.
   This changes no installation, and Upshot stores none of it. What the agent reads,
   which can include the names and local paths of your other plugins, is part of
   [your conversation](#what-reaches-a-network). A handoff leaves out paths into
