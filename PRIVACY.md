@@ -111,7 +111,11 @@ selected provider. See
   inspect Git and disk, hash disposable files and use a temporary SQLite
   index. Under the Git common directory, `upshot/cleanup` holds the writer
   lock, signing key, run records and manifests of paths, identities, metadata,
-  link targets and hashes. Interrupted work can leave temporary files.
+  link targets and hashes. When observations expire during an apply, a signed
+  `<run>.checked` file there keeps the identity, size, times and content hash
+  of files already read. It holds no path or file content, and completing
+  the output cleanup or removal deletes it.
+  Interrupted work can leave temporary files.
   Recording creates new output directories. Explicit apply can unlink sealed
   outputs and remove one verified checkout or remnant. Completion retains
   the run record and retires its detailed manifest. Local progress and

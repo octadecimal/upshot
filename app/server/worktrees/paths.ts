@@ -70,6 +70,9 @@ function dataVolume(path: string, device: bigint) {
     && metadata("/System/Volumes/Data")?.dev === device;
 }
 
+/** One limit covers every search that shares a scan, so none can go on after it. */
+export class LimitReached extends Error {}
+
 export class Scan {
   private readonly mounts: ReadonlyMap<string, string>;
   private readonly end: number;
@@ -83,20 +86,20 @@ export class Scan {
 
   timeLeft() {
     const left = Math.floor(this.end - performance.now());
-    if (left <= 0) throw new Error("Time limit reached.");
+    if (left <= 0) throw new LimitReached("Time limit reached.");
     return left;
   }
 
   *children(path: string) {
     this.timeLeft();
-    if (this.remaining < 0) throw new Error("Entry limit reached.");
+    if (this.remaining < 0) throw new LimitReached("Entry limit reached.");
     const dir = opendirSync(path);
     try {
       for (;;) {
         this.timeLeft();
         const entry = dir.readSync();
         if (!entry) return;
-        if (--this.remaining < 0) throw new Error("Entry limit reached.");
+        if (--this.remaining < 0) throw new LimitReached("Entry limit reached.");
         yield entry.name;
       }
     } finally {
@@ -139,7 +142,7 @@ export class Scan {
       const stat = metadata(current);
       if (!stat) return false;
       if (stat.isSymbolicLink() || (stat.dev !== device && (inside || (kind === undefined && !dataVolume(current, stat.dev))))) {
-        throw new Error("Unsafe directory.");
+        throw new Error("Linked directory or another file system: " + current);
       }
       if (!stat.isDirectory()) return false;
       device = stat.dev;

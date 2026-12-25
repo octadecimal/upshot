@@ -124,3 +124,62 @@ fully released Git-managed checkout, use ordinary `git worktree remove`
 from another checkout only after verifying exact path, branch, integration
 and absence of staged, unstaged, untracked and ignored contents. Defer removal of generated
 outputs and remnant recovery.
+
+A sweep names each path that it could not inspect in `issues` and goes on
+with the others: a missing or replaced parent, an unreadable folder beside a
+remnant, a mount beside a recorded checkout, a damaged record, or a recorded
+checkout that still has its Git file but no registration. One time, entry and result limit covers all
+searches. When `issues` says that a limit ended the search, sweep again with
+fewer `--parent` folders.
+
+### What a refusal means
+
+A refusal keeps the files that are left and names the reason. Fix the
+evidence or inspect the path. Never edit the journal, ledger or manifest to
+get past one.
+
+- **A different pull request.** For a routed owner, a pull request in the
+  assignment's recorded revision must have the same ID as `pr` and the same
+  head as `pushedHead`. Use one identifier in both places, and checkpoint the
+  ledger after a push. A revision without a pull request is no conflict.
+- **The ownership identity file.** It holds one UUID. A file of any other
+  size is refused without being read.
+- **"Refresh local, host and process observations."** Observations expire in
+  five minutes, also while the command works. It then unlinks nothing more.
+  When the files took longer than that to read, the command says whether their
+  checks are saved. Observe again, and repeat the same command with a new
+  `observedAt`. Every check of ownership, Git, merge and path runs again.
+  Saved checks only let the first pass skip files that look unchanged. Each of
+  those is read again just before its removal, and a changed one stops the
+  command. A large tree can take several calls, and each removes more of it.
+  Let a call finish, because a stopped command saves nothing. One file that
+  takes more than five minutes to read needs manual removal.
+- **"The file system reports no reliable identity."** Recording and removal
+  need an inode and a creation time for the checkout, its parent, its Git
+  records and every output. Without them a new folder can look like the old
+  one. A sweep still works there. Move new work to a file system that has
+  both. An existing checkout follows the rules above for an installed command
+  that lacks apply.
+- **"Tracked symbolic link."** Apply refuses a checkout whose branch tracks a
+  symbolic link, and leaves the link and its target. A run cannot clean up
+  such a checkout. Inspect it, then follow the same rules for an installed
+  command that lacks apply.
+- **"Unexpected or changed output" after an interruption.** A repeat, also of
+  `--outputs-only`, accepts only sealed files that are unchanged or gone. Find
+  out who wrote anything else before you move it.
+- **"The checkout moved to …"** Something renamed the checkout after a
+  removal stopped. Repeat with the original path and the named path in
+  `checked`, and with the given ID. Do the same when a renamed remnant was
+  renamed again: replace the second path, because `checked` holds at most two.
+- **"The checkout is back at its original path."** Repeat with only that path
+  in `checked`, and with the given ID.
+- **"Recovery location changed."** The message names the last recorded path.
+  A newer path is accepted only when nothing is left at that one. If something
+  is there, find out what it is. When both are gone, repeat with the recorded
+  path and its ID, and the command names a renamed remnant.
+- **"Cannot rule out that the checkout moved."** The command looks only in the
+  folder that held the checkout. A folder there cannot be read, is a mount, or
+  has the same identity as another one. Fix that first.
+- **"Outgoing attempt changed."** `previous.process` must name the recorded
+  PID and start time. The same PID with another start time is another process
+  and proves nothing about the owner.

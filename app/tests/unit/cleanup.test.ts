@@ -1,17 +1,23 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { once } from "node:events";
-import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import fs, {
+  copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
+  utimesSync, writeFileSync,
+} from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { z } from "zod";
 
 import { run } from "../../cli/index.ts";
 import { openOwnershipLedger } from "../../server/routing/index.ts";
 import { inventory } from "../../server/worktrees/index.ts";
+import { Scan } from "../../server/worktrees/paths.ts";
 import { commit, git, repository, temporaryFolder, write } from "./git-fixture.ts";
 
 function fixture() {
@@ -41,8 +47,8 @@ function fixture() {
     assert.equal(result.code, expected, result.stderr || result.stdout);
     return result;
   };
-  async function begin() {
-    const result = await call("begin", { disposable: ["target", "node_modules"] });
+  async function begin(at = head) {
+    const result = await call("begin", { head: at, disposable: ["target", "node_modules"] });
     return z.object({ run: z.uuid() }).parse(JSON.parse(result.stdout));
   }
   function merge() {
@@ -145,27 +151,804 @@ test("pre-existing roots, unsealed runs, drift and substitution never authorize 
   assert.ok(existsSync(join(tree, "change")));
 });
 
-test("routed cleanup requires the reconciled ledger owner, grant and token", async () => {
-  const { tree, repo, head, call, merge, identity } = fixture();
+/** A ledger assignment on the fixture's commit, and a way to record other revisions of it. */
+function assign(repo: string, head: string, pr: { id: string; head: string } | null) {
   const ledger = openOwnershipLedger(join(repo, ".git"));
-  const revision = { commit: head, branch: "refs/heads/task", dirty: null, pr: { id: "fixture/1", head }, design: null };
+  const revision = { commit: head, branch: "refs/heads/task", dirty: null, pr, design: null };
   const assignment = { id: "build", attemptId: "assigned", kind: "work", state: "started" } as const;
   const grant = { source: "original assignment", task: "build", kind: "work", scope: null, revision, constraints: [] } as const;
   const live = { revision, processesReconciled: true };
   const initial = ledger.change({ operation: "begin", owner: "worker", expected: null, assignment,
     authority: { ...grant, owner: "worker", operation: "begin" },
     live: { ...live, initialOwner: { owner: "worker", attempt: "assigned", source: "dispatch" } } });
-  const route = { token: initial.token, attempt: "assigned" };
+  let route = { token: initial.token, attempt: "assigned" };
+  const checkpoint = (next: typeof pr) => {
+    const changed = { ...revision, pr: next };
+    const { token } = ledger.change({ operation: "checkpoint", owner: "worker", expected: route.token, assignment,
+      authority: { ...grant, revision: changed, owner: "worker", operation: "checkpoint" }, live: { ...live, revision: changed } });
+    route = { ...route, token };
+    return { route };
+  };
+  return { ledger, assignment, grant, live, route, checkpoint };
+}
+
+test("routed cleanup requires the reconciled ledger owner, grant and token", async () => {
+  const { tree, repo, head, call, merge, identity } = fixture();
+  const { ledger, assignment, grant, live, route } = assign(repo, head, { id: "fixture/1", head });
   await call("begin", { disposable: [] }, 1);
   const started = await call("begin", { route, disposable: [] });
   const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
   await call("seal", { run, route, writersExited: true });
   await call("release", { run, route, pushedHead: head, pr: "fixture/1", writersExited: true });
   const evidence = { run, ...merge() };
-  const resumed = ledger.change({ operation: "resume", owner: "next", expected: initial.token,
+  const resumed = ledger.change({ operation: "resume", owner: "next", expected: route.token,
     assignment: { ...assignment, state: "completed" }, authority: { ...grant, owner: "next", operation: "resume" },
     live: { ...live, outgoing: { owner: "worker", attempt: "assigned", state: "stopped", source: "harness" } } });
   await call("apply", { ...evidence, route }, 1);
+  const previous = { ...identity, route, source: "harness", childrenExited: true, state: "reconciled" };
+  await call("apply", { ...evidence, owner: "next", attempt: "second", route: { ...route, token: resumed.token }, previous });
+  assert.ok(!existsSync(tree));
+});
+
+test("a recorded pull request or head that differs stops release and cleanup, and an absent one does not", async () => {
+  const { tree, repo, head, call, merge } = fixture();
+  const { route, checkpoint } = assign(repo, head, null);
+  const started = await call("begin", { route, disposable: ["target"] });
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
+  write(tree, { "target/out": "keep" });
+  await call("seal", { run, route, writersExited: true });
+  const release = { run, pushedHead: head, pr: "fixture/1", writersExited: true };
+  const evidence = { run, ...merge() };
+  const { treeReleased, ...outputs } = { ...evidence, shellOnly: true, directSinceCreation: true };
+  assert.ok(treeReleased);
+  const conflicts = [{ id: "fixture/2", head }, { id: "fixture/1", head: "a".repeat(40) }];
+  const refused = async (action: string, extra: object) => {
+    for (const pr of conflicts) {
+      const result = await call(action, { ...extra, ...checkpoint(pr) }, 1);
+      assert.match(result.stderr, /records pull request/);
+      assert.ok(result.stderr.includes(pr.id) && result.stderr.includes(pr.head));
+    }
+  };
+  await refused("release", release);
+  await call("release", { ...release, ...checkpoint(null) });
+  await refused("outputs", outputs);
+  await refused("apply", evidence);
+  assert.equal(readFileSync(join(tree, "target/out"), "utf8"), "keep");
+  await call("outputs", { ...outputs, ...checkpoint({ id: "fixture/1", head }) });
+  await call("apply", { ...evidence, ...checkpoint(null) });
+  assert.ok(!existsSync(tree));
+});
+
+test("an ownership identity file of another size is refused without being read", async t => {
+  const { tree, repo, head, call } = fixture();
+  const { route } = assign(repo, head, null);
+  const file = join(repo, ".git/upshot/ownership/identity");
+  const original = readFileSync(file, "utf8");
+  const open = fs.openSync;
+  const reads: string[] = [];
+  const stub = t.mock.method(fs, "openSync", (path: string, flags: string, mode?: number) => { reads.push(path); return open(path, flags, mode); });
+  syncBuiltinESMExports();
+  try {
+    for (const text of [original + " ".repeat(2 ** 21), ""]) {
+      writeFileSync(file, text);
+      const result = await call("begin", { route, disposable: ["target"] }, 1);
+      assert.match(result.stderr, /Unexpected size of the ownership identity file/);
+    }
+    assert.ok(!reads.includes(file));
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(!existsSync(join(tree, "target")));
+  writeFileSync(file, original);
+  await call("begin", { route, disposable: ["target"] });
+});
+
+test("an identity file replaced after its check is neither read whole nor created again", async t => {
+  const { tree, repo, head, call } = fixture();
+  const { route } = assign(repo, head, null);
+  const file = join(repo, ".git/upshot/ownership/identity");
+  const original = readFileSync(file, "utf8");
+  const { lstatSync: stat, readFileSync: read, readSync } = fs;
+  let replace = (): void => undefined;
+  let bytes = 0;
+  const whole: string[] = [];
+  const stubs = [
+    t.mock.method(fs, "lstatSync", (path: string) => {
+      const found = stat(path, { bigint: true, throwIfNoEntry: false });
+      if (path === file) {
+        const change = replace;
+        replace = () => undefined;
+        change();
+      }
+      return found;
+    }),
+    t.mock.method(fs, "readFileSync", (path: string, options: "utf8") => {
+      if (path === file) whole.push(path);
+      return read(path, options);
+    }),
+    t.mock.method(fs, "readSync", (fd: number, buffer: Buffer, offset?: number, length?: number, position?: number | null) => {
+      const count = offset === undefined ? readSync(fd, buffer) : readSync(fd, buffer, offset, length ?? buffer.length, position ?? null);
+      if (buffer.toString("latin1", 0, count).startsWith(original)) bytes += count;
+      return count;
+    }),
+  ];
+  syncBuiltinESMExports();
+  try {
+    replace = () => { unlinkSync(file); };
+    await call("begin", { route, disposable: ["target"] }, 1);
+    assert.ok(!existsSync(file));
+    writeFileSync(file, original);
+    replace = () => { writeFileSync(file, original + " ".repeat(2 ** 21)); };
+    const result = await call("begin", { route, disposable: ["target"] }, 1);
+    assert.match(result.stderr, /Invalid ownership ledger identity/);
+    assert.ok(!whole.length && bytes <= 37);
+  } finally {
+    for (const stub of stubs) stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(!existsSync(join(tree, "target")));
+});
+
+/** Clocks that slow reads and removals move. Ten seconds on, a file written just before is no longer recently changed. */
+function slow(t: TestContext, start = 10_000) {
+  const { now } = Date;
+  const monotonic = performance.now.bind(performance);
+  const { openSync: open, unlinkSync: unlink } = fs;
+  const never = (path: string) => !path;
+  const state = { wall: start, elapsed: 0, cost: 301_000, events: Array<string>(), slowRead: never, slowUnlink: never,
+    /** The output files a call read before its first unlink, and those it read later. */
+    reads(tree: string) {
+      const events = state.events.splice(0).filter(event => event.includes(join(tree, "target")));
+      const first = events.findIndex(event => event.startsWith("unlink"));
+      const files = (part: string[]) => part.filter(event => event.startsWith("read")).map(event => basename(event)).sort();
+      return first < 0 ? [files(events), []] : [files(events.slice(0, first)), files(events.slice(first))];
+    } };
+  const stubs = [
+    t.mock.method(Date, "now", () => now() + state.wall),
+    t.mock.method(performance, "now", () => monotonic() + state.elapsed),
+    t.mock.method(fs, "openSync", (path: string, flags: string, mode?: number) => {
+      state.events.push("read " + path);
+      if (state.slowRead(path)) state.wall += state.cost;
+      return open(path, flags, mode);
+    }),
+    t.mock.method(fs, "unlinkSync", (path: string) => {
+      unlink(path);
+      state.events.push("unlink " + path);
+      if (state.slowUnlink(path)) state.wall += state.cost;
+    }),
+  ];
+  syncBuiltinESMExports();
+  t.after(() => {
+    for (const stub of stubs) stub.mock.restore();
+    syncBuiltinESMExports();
+  });
+  return state;
+}
+
+/** One sealed and released run whose output holds a few files. */
+async function sealed({ tree, head, begin, call, merge }: ReturnType<typeof fixture>, files = ["one", "two"]) {
+  const { run } = await begin();
+  for (const name of files) {
+    write(tree, { ["target/" + name]: name });
+    utimesSync(join(tree, "target", name), 1_700_000_000, 1_700_000_000);
+  }
+  await call("seal", { run, writersExited: true });
+  await call("release", { run, pushedHead: head, pr: "fixture/1", writersExited: true });
+  return { run, ...merge() };
+}
+
+test("file checks that outlast the window finish with fresh observations and are repeated before each unlink", async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const evidence = await sealed(setup);
+  const one = join(tree, "target", "one");
+  const state = slow(t);
+  state.slowRead = path => path === one;
+  const first = await call("apply", evidence, 1);
+  assert.match(first.stderr, /Refresh local, host and process observations\. The file checks are saved for the next call\./);
+  assert.deepEqual(state.reads(tree), [["one", "two"], []]);
+  assert.ok(existsSync(one) && git(repo, "worktree", "list").includes("[task]"));
+  await call("apply", { ...evidence, observedAt: Date.now() - 300_001 }, 1);
+  assert.ok(existsSync(one));
+  state.slowRead = () => false;
+  state.events.length = 0;
+  await call("apply", evidence);
+  const [before, after] = state.reads(tree);
+  assert.equal(before?.length, 1, "Only the file that goes first is read before the first unlink.");
+  assert.equal(after?.length, 1);
+  assert.ok(!existsSync(tree));
+  assert.deepEqual(readdirSync(join(repo, ".git/upshot/cleanup")).filter(name => name.startsWith(evidence.run)), [evidence.run + ".json"]);
+});
+
+test("a tree that takes several windows to read loses some files on every call until it is gone", async t => {
+  const setup = fixture();
+  const { tree, call } = setup;
+  const evidence = await sealed(setup, ["1", "2", "3", "4", "5"]);
+  const state = slow(t);
+  state.cost = 120_000;
+  state.slowRead = path => dirname(path) === join(tree, "target");
+  for (const left of [5, 3, 1]) {
+    const result = await call("apply", evidence, 1);
+    assert.match(result.stderr, /Refresh local, host and process observations/);
+    assert.equal(readdirSync(join(tree, "target")).length, left);
+  }
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+for (const begun of [false, true]) test("a write that no file time shows is found before its unlink" + (begun ? ", also after removal began" : ""), async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const evidence = await sealed(setup, ["1", "2", "3"]);
+  const state = slow(t);
+  state.cost = 160_000;
+  state.slowRead = path => dirname(path) === join(tree, "target");
+  await call("apply", evidence, 1);
+  if (begun) await call("apply", evidence, 1);
+  state.slowRead = () => false;
+  const left = readdirSync(join(tree, "target"));
+  assert.equal(left.length, begun ? 2 : 3);
+  const changed = join(tree, "target", left.at(-1) ?? "");
+  // A write through a memory map can leave every time as it was.
+  const { ctimeNs, mtimeNs } = lstatSync(changed, { bigint: true });
+  writeFileSync(changed, "!");
+  const stat = fs.lstatSync;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    const found = stat(path, { bigint: true, throwIfNoEntry: false });
+    return found && path === changed ? Object.assign(found, { ctimeNs, mtimeNs }) : found;
+  });
+  syncBuiltinESMExports();
+  try {
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const result = await call("apply", evidence, 1);
+      assert.match(result.stderr, /changed output/);
+      assert.equal(readFileSync(changed, "utf8"), "!");
+    }
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+});
+
+test("a write during the last read of a file keeps it, also when its modification time is put back", async t => {
+  const setup = fixture();
+  const { tree, call } = setup;
+  const evidence = await sealed(setup);
+  const state = slow(t);
+  state.slowRead = path => path === join(tree, "target", "one");
+  await call("apply", evidence, 1);
+  let opened = "";
+  let changed = "";
+  state.slowRead = path => {
+    opened = path;
+    return false;
+  };
+  const read = fs.readSync;
+  const stub = t.mock.method(fs, "readSync", (fd: number, buffer: NodeJS.ArrayBufferView, offset?: number, length?: number, position?: number | null) => {
+    const count = offset === undefined || length === undefined ? read(fd, buffer) : read(fd, buffer, offset, length, position ?? null);
+    if (!count && !changed && dirname(opened) === join(tree, "target")) {
+      changed = opened;
+      writeFileSync(changed, "NEW");
+      utimesSync(changed, 1_700_000_000, 1_700_000_000);
+    }
+    return count;
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = await call("apply", evidence, 1);
+    assert.ok(changed);
+    assert.ok(result.stderr.includes("Output changed: " + changed), result.stderr);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(readFileSync(changed, "utf8"), "NEW");
+});
+
+test("saved file checks never cover a changed file, and damaged ones are not used", async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const evidence = await sealed(setup);
+  const [one, two] = [join(tree, "target", "one"), join(tree, "target", "two")];
+  const state = slow(t);
+  state.slowRead = path => path === one;
+  await call("apply", evidence, 1);
+  state.slowRead = () => false;
+  const before = lstatSync(two, { bigint: true });
+  const rewrite = (text: string) => {
+    writeFileSync(two, text);
+    utimesSync(two, 1_700_000_000, 1_700_000_000);
+    const after = lstatSync(two, { bigint: true });
+    assert.deepEqual([after.ino, after.size, after.mtimeNs], [before.ino, before.size, before.mtimeNs]);
+  };
+  rewrite("TWO");
+  state.events.length = 0;
+  const changed = await call("apply", evidence, 1);
+  assert.match(changed.stderr, /changed output/);
+  assert.deepEqual(state.reads(tree), [["two"], []]);
+  assert.equal(readFileSync(two, "utf8"), "TWO");
+  rewrite("two");
+  const saved = join(repo, ".git/upshot/cleanup", evidence.run + ".checked");
+  writeFileSync(saved, readFileSync(saved, "utf8").replace(/[0-9a-f]{64}/, "0".repeat(64)));
+  await call("apply", evidence);
+  assert.deepEqual(state.reads(tree), [["one", "two"], []]);
+});
+
+test("the message says how many file checks were saved", async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const evidence = await sealed(setup);
+  // By this clock both files changed after the call began.
+  const state = slow(t, -60_000);
+  let reads = 0;
+  const slowAt = (turn: number) => {
+    reads = 0;
+    state.slowRead = path => dirname(path) === join(tree, "target") && ++reads === turn;
+  };
+  slowAt(2);
+  const none = await call("apply", evidence, 1);
+  assert.match(none.stderr, /No file checks are saved/);
+  assert.ok(!existsSync(join(repo, ".git/upshot/cleanup", evidence.run + ".checked")));
+  state.wall = -60_000;
+  slowAt(1);
+  const some = await call("apply", evidence, 1);
+  assert.match(some.stderr, /Some file checks are saved/);
+  state.slowRead = () => false;
+  state.events.length = 0;
+  await call("apply", evidence);
+  assert.equal(state.reads(tree).flat().length, 2);
+});
+
+test("a clock set back while the files are read does not extend the window", async t => {
+  const setup = fixture();
+  const { tree, call } = setup;
+  const evidence = await sealed(setup);
+  const state = slow(t);
+  state.slowRead = path => {
+    if (path === join(tree, "target", "one")) state.elapsed += 301_000;
+    return false;
+  };
+  const result = await call("apply", evidence, 1);
+  assert.match(result.stderr, /Refresh local, host and process observations/);
+  assert.ok(existsSync(join(tree, "target", "one")));
+});
+
+for (const kind of ["checkout", "remnant"]) test("observations that expire after the outputs are gone keep the " + kind, async t => {
+  const setup = fixture();
+  const { tree, call, detach } = setup;
+  const evidence = await sealed(setup);
+  if (kind === "remnant") detach();
+  const state = slow(t);
+  const open = fs.opendirSync;
+  let expired = false;
+  const stub = t.mock.method(fs, "opendirSync", (path: string) => {
+    // The last look at the emptied checkout comes just before its removal.
+    if (path === tree && !expired && !existsSync(join(tree, "target"))) {
+      expired = true;
+      state.wall += 301_000;
+    }
+    return open(path);
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = await call("apply", evidence, 1);
+    assert.ok(expired);
+    assert.match(result.stderr, /Refresh local, host and process observations/);
+    assert.ok(existsSync(tree) && existsSync(join(tree, ".git")) === (kind === "checkout"));
+    await call("apply", evidence);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(!existsSync(tree));
+});
+
+/** Lets the observations expire at one chosen folder listing or metadata read. A test has one slow clock: a second would outlive it. */
+function expiring(t: TestContext, state = slow(t)) {
+  const { opendirSync: open, lstatSync: stat } = fs;
+  const at = { list: (path: string) => !path, stat: (path: string) => !path, expired: 0 };
+  const expire = (when: boolean) => {
+    if (!when) return;
+    at.expired++;
+    state.wall += 301_000;
+  };
+  const stubs = [
+    t.mock.method(fs, "opendirSync", (path: string) => {
+      expire(at.list(path));
+      return open(path);
+    }),
+    t.mock.method(fs, "lstatSync", (path: string) => {
+      expire(at.stat(path));
+      return stat(path, { bigint: true, throwIfNoEntry: false });
+    }),
+  ];
+  syncBuiltinESMExports();
+  t.after(() => {
+    for (const stub of stubs) stub.mock.restore();
+    syncBuiltinESMExports();
+  });
+  return at;
+}
+
+const successor = {
+  owner: "next", attempt: "second",
+  previous: { owner: "worker", attempt: "first", route: null, source: "session", childrenExited: true, state: "session-exited" },
+};
+
+for (const action of ["apply", "outputs"]) test("observations that expire in the last look before " + action + " record no intent or owner", async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const { treeReleased, ...evidence } = await sealed(setup);
+  const input = action === "apply" ? { ...evidence, treeReleased, ...successor } : { ...evidence, shellOnly: true, directSinceCreation: true };
+  const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
+  const before = readFileSync(journal, "utf8");
+  const at = expiring(t);
+  let looks = 0;
+  at.list = path => path === tree && ++looks === 2;
+  const result = await call(action, input, 1);
+  assert.equal(at.expired, 1);
+  assert.match(result.stderr, /Refresh local, host and process observations/);
+  assert.equal(readFileSync(journal, "utf8"), before);
+  assert.equal(readdirSync(join(tree, "target")).length, 2);
+  // The recorded owner is still the first one.
+  await call("apply", { ...evidence, treeReleased });
+  assert.ok(!existsSync(tree));
+});
+
+test("observations that expire in the last look after an output-only cleanup do not complete it", async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const { treeReleased, ...evidence } = await sealed(setup);
+  assert.ok(treeReleased);
+  const outputs = { ...evidence, shellOnly: true, directSinceCreation: true };
+  const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
+  const at = expiring(t);
+  let looks = 0;
+  at.list = path => path === tree && ++looks === 2;
+  assert.match((await call("outputs", outputs, 1)).stderr, /file checks are saved/);
+  at.list = path => path === tree && at.expired === 1 && !existsSync(join(tree, "target"));
+  // Neither the call that removes the last output nor a repeat has file checks left to save.
+  for (const expired of [2, 3]) {
+    const result = await call("outputs", outputs, 1);
+    assert.equal(at.expired, expired);
+    assert.doesNotMatch(result.stderr, /saved/);
+    assert.match(readFileSync(journal, "utf8"), /"phase":"outputs"/);
+    looks = 0;
+    at.list = path => path === tree && ++looks === 2;
+  }
+  at.list = () => false;
+  await call("outputs", outputs);
+  assert.match(readFileSync(journal, "utf8"), /"phase":"empty"/);
+});
+
+for (const action of ["apply", "outputs"]) test("records that " + action + " could not delete at the end are gone after a repeat, with no new file checks", async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const { treeReleased, ...evidence } = await sealed(setup);
+  const input = action === "apply" ? { ...evidence, treeReleased } : { ...evidence, shellOnly: true, directSinceCreation: true };
+  const state = slow(t);
+  const unlink = fs.unlinkSync;
+  const stub = t.mock.method(fs, "unlinkSync", (path: string) => {
+    if (!path.endsWith(".manifest")) { unlink(path); return; }
+    state.wall += 301_000;
+    throw Object.assign(new Error("busy"), { code: "EBUSY" });
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = await call(action, input, 1);
+    assert.match(result.stderr, /busy/);
+    assert.doesNotMatch(result.stderr, /saved/);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(!existsSync(join(tree, "target")));
+  const records = () => readdirSync(join(repo, ".git/upshot/cleanup")).filter(name => name.startsWith(evidence.run)).sort();
+  assert.deepEqual(records(), [evidence.run + ".json", evidence.run + ".manifest"]);
+  await call(action, input);
+  assert.deepEqual(records(), [evidence.run + ".json"]);
+});
+
+test("observations that expire while a missing checkout is searched for record no completion or owner", async t => {
+  const { tree, repo, call, evidence, state } = await stopped(t);
+  rmSync(tree, { recursive: true });
+  const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
+  const before = readFileSync(journal, "utf8");
+  const at = expiring(t, state);
+  at.list = path => path === dirname(tree) && !at.expired;
+  const result = await call("apply", { ...evidence, ...successor }, 1);
+  assert.equal(at.expired, 1);
+  assert.match(result.stderr, /Refresh local, host and process observations/);
+  assert.equal(readFileSync(journal, "utf8"), before);
+  await call("apply", evidence);
+  assert.match(readFileSync(journal, "utf8"), /"phase":"done"/);
+});
+
+test("observations that expire while the checkout is verified record nothing", async t => {
+  const { tree, repo, head, call } = fixture();
+  const at = expiring(t);
+  const folder = join(repo, ".git/upshot/cleanup");
+  const records = () => readdirSync(folder).filter(name => /\.(?:json|manifest)$/.test(name)).map(name => readFileSync(join(folder, name), "utf8"));
+  const late = async (action: string, extra: object) => {
+    const before = existsSync(folder) ? records() : [];
+    at.expired = 0;
+    at.stat = path => path === join(repo, ".git/worktrees/task/BISECT_START") && !at.expired;
+    const result = await call(action, extra, 1);
+    assert.equal(at.expired, 1, action);
+    assert.match(result.stderr, /Refresh local, host and process observations/, action);
+    assert.deepEqual(records(), before, action);
+    at.stat = () => false;
+    return call(action, extra);
+  };
+  const begin = { disposable: ["target"] };
+  const pending = late("begin", begin);
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse((await pending).stdout));
+  write(tree, { "target/out": "hello" });
+  await late("seal", { run, writersExited: true });
+  await late("reopen", { run, writersExited: true });
+  await call("seal", { run, writersExited: true });
+  await late("release", { run, pushedHead: head, pr: "fixture/1", writersExited: true });
+});
+
+/** A removal that stopped after its first unlink, with the registration gone as well. */
+async function stopped(t: TestContext, files?: string[]) {
+  const setup = fixture();
+  const { tree, repo, call, detach } = setup;
+  const evidence = await sealed(setup, files);
+  const state = slow(t);
+  let removed = 0;
+  state.slowUnlink = path => dirname(path) === join(tree, "target") && ++removed === 1;
+  await call("apply", evidence, 1);
+  detach();
+  const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
+  return { ...setup, evidence, state, phase: () => /"phase":"(\w+)"/.exec(readFileSync(journal, "utf8"))?.[1] };
+}
+
+test("a checkout moved aside after a stopped removal is named, not reported as done", async t => {
+  const { home, tree, repo, call, evidence, phase } = await stopped(t);
+  const moved = tree + ".removing-1";
+  renameSync(tree, moved);
+  const result = await call("apply", evidence, 1);
+  const id = /The checkout moved to (.+)\. Give the original path and that one in checked, and use ID ([0-9a-f]{64})\./.exec(result.stderr);
+  assert.equal(id?.[1], moved);
+  assert.equal(phase(), "removing");
+  assert.equal(readdirSync(join(moved, "target")).length, 1);
+  const candidate = inventory(repo, [], home).candidates.find(row => row.path === moved);
+  assert.ok(candidate);
+  assert.equal(candidate.id, id[2]);
+  // With its Git file back it is no plain remnant. A sweep names it, too.
+  write(moved, { ".git": "gitdir: " + join(repo, ".git/worktrees/task") });
+  const swept = inventory(repo, [], home);
+  assert.ok(!swept.candidates.some(row => row.path === moved));
+  assert.ok(swept.issues.some(issue => issue.includes(moved)));
+  unlinkSync(join(moved, ".git"));
+  const recovery = { ...evidence, checked: [tree, moved] };
+  await call("apply", recovery, 0, candidate.id);
+  assert.ok(!existsSync(moved));
+  await call("apply", recovery, 0, candidate.id);
+});
+
+/** A removal that stopped again inside the renamed remnant, so the journal holds that path. */
+async function stoppedTwice(t: TestContext) {
+  const setup = await stopped(t, ["one", "two", "three"]);
+  const { home, tree, repo, call, evidence, state } = setup;
+  const first = tree + ".removing-1";
+  const id = (path: string) => {
+    const found = inventory(repo, [], home).candidates.find(row => row.path === path);
+    assert.ok(found);
+    return found.id;
+  };
+  renameSync(tree, first);
+  const known = id(first);
+  let removed = 0;
+  state.slowUnlink = path => dirname(path) === join(first, "target") && ++removed === 1;
+  await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
+  state.slowUnlink = () => false;
+  assert.equal(readdirSync(join(first, "target")).length, 1);
+  return { ...setup, first, id, known };
+}
+
+test("a remnant renamed back to its original path is removed there, with only that path", async t => {
+  const { tree, call, evidence, first, known, phase } = await stoppedTwice(t);
+  renameSync(first, tree);
+  const named = await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
+  const expected = /The checkout is back at its original path\. Give only (.+) in checked, and use ID ([0-9a-f]{64})\./.exec(named.stderr);
+  assert.equal(expected?.[1], tree, named.stderr);
+  assert.equal(readdirSync(join(tree, "target")).length, 1);
+  await call("apply", { ...evidence, checked: [tree] }, 0, expected[2]);
+  assert.ok(!existsSync(tree));
+  assert.equal(phase(), "done");
+});
+
+for (const kind of ["link", "folder"]) test("a " + kind + " in place of the recorded parent is refused before anything in it is looked at", async t => {
+  const { home, tree, call, evidence, first, known, phase } = await stoppedTwice(t);
+  const parent = dirname(tree);
+  const elsewhere = join(home, "elsewhere");
+  renameSync(first, tree);
+  renameSync(parent, elsewhere);
+  if (kind === "link") symlinkSync(elsewhere, parent, "junction");
+  else {
+    mkdirSync(parent);
+    renameSync(join(elsewhere, basename(tree)), tree);
+  }
+  const touched: string[] = [];
+  const open = fs.opendirSync;
+  const stat = fs.lstatSync;
+  const stubs = [
+    t.mock.method(fs, "opendirSync", (path: string) => {
+      touched.push(path);
+      return open(path);
+    }),
+    t.mock.method(fs, "lstatSync", (path: string) => {
+      if (path !== parent) touched.push(path);
+      return stat(path, { bigint: true, throwIfNoEntry: false });
+    }),
+  ];
+  syncBuiltinESMExports();
+  try {
+    const result = await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
+    const reason = kind === "link" ? "Linked directory or another file system: " + parent : "Parent or repository changed.";
+    assert.ok(result.stderr.includes(reason), result.stderr);
+    assert.deepEqual(touched.filter(path => path === parent || path.startsWith(join(parent, "/"))), []);
+  } finally {
+    for (const stub of stubs) stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(phase(), "removing");
+  assert.equal(readdirSync(join(tree, "target")).length, 1);
+});
+
+test("a remnant renamed again after a second stop is removed only at its newest path", async t => {
+  const { home, tree, call, evidence, phase, first, id, known } = await stoppedTwice(t);
+  const second = tree + ".removing-2";
+  renameSync(first, second);
+  const named = await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
+  assert.ok(named.stderr.includes("The checkout moved to " + second + ". Give the original path and that one in checked, and use ID " + id(second) + "."));
+  const recovery = { ...evidence, checked: [tree, second] };
+  // Anything at the recorded path, or another folder at the new one, is no second rename.
+  mkdirSync(first);
+  const occupied = await call("apply", recovery, 1, id(second));
+  assert.ok(occupied.stderr.includes("Recovery location changed. The last recorded path is " + first + "."));
+  rmSync(first, { recursive: true });
+  const target = id(second);
+  renameSync(second, join(home, "remnant"));
+  mkdirSync(second);
+  assert.match((await call("apply", recovery, 1, target)).stderr, /Checkout identity changed/);
+  rmSync(second, { recursive: true });
+  assert.match((await call("apply", recovery, 1, target)).stderr, /Recovery location changed/);
+  renameSync(join(home, "remnant"), second);
+  assert.equal(phase(), "removing");
+  assert.equal(readdirSync(join(second, "target")).length, 1);
+  await call("apply", recovery, 0, target);
+  assert.ok(!existsSync(second));
+  assert.equal(phase(), "done");
+});
+
+test("a moved checkout is named only when one readable, unmounted folder can be it", async t => {
+  const { home, tree, repo, call, evidence, phase } = await stopped(t);
+  const moved = tree + ".removing-1";
+  renameSync(tree, moved);
+  const sibling = join(dirname(tree), "task.sibling");
+  mkdirSync(sibling);
+  const stat = fs.lstatSync;
+  let mounted = "";
+  let answer: (() => fs.BigIntStats | undefined) | undefined;
+  const mount = t.mock.method(Scan.prototype, "mounted", (path: string) => path === mounted);
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    return path === sibling && answer ? answer() : stat(path, { bigint: true, throwIfNoEntry: false });
+  });
+  syncBuiltinESMExports();
+  const refused = async (reason: RegExp) => {
+    const result = await call("apply", evidence, 1);
+    assert.match(result.stderr, /Cannot rule out that the checkout moved within its folder/);
+    assert.match(result.stderr, reason);
+    assert.equal(phase(), "removing");
+  };
+  try {
+    answer = () => stat(moved, { bigint: true });
+    await refused(/More than one folder has its identity/);
+    answer = () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); };
+    await refused(/denied/);
+    answer = () => {
+      const found = stat(sibling, { bigint: true });
+      return Object.assign(found, { dev: found.dev + 1n });
+    };
+    await refused(/Unreadable or mounted/);
+    answer = undefined;
+    assert.ok(inventory(repo, [], home).candidates.some(row => row.path === moved));
+    for (mounted of [moved, sibling]) {
+      await refused(/Unreadable or mounted/);
+      const swept = inventory(repo, [], home);
+      assert.ok(!swept.complete && swept.issues.some(issue => issue.includes(mounted)), mounted);
+    }
+    mounted = "";
+    assert.match((await call("apply", evidence, 1)).stderr, /The checkout moved to /);
+  } finally {
+    stub.mock.restore();
+    mount.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(readdirSync(join(moved, "target")).length, 1);
+});
+
+test("a missing checkout is done only when everything beside it can be told apart from it", async t => {
+  const { tree, call, evidence, phase } = await stopped(t);
+  const { ino } = lstatSync(tree, { bigint: true });
+  rmSync(tree, { recursive: true });
+  const sibling = join(dirname(tree), "sibling");
+  mkdirSync(sibling);
+  const stat = fs.lstatSync;
+  const known = stat(sibling, { bigint: true });
+  const answers = [
+    () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); },
+    () => undefined,
+    () => Object.assign(stat(sibling, { bigint: true }), { ino, birthtimeNs: 0n }),
+  ];
+  let answer: () => fs.BigIntStats | undefined = () => known;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => path === sibling ? answer() : stat(path, { bigint: true, throwIfNoEntry: false }));
+  syncBuiltinESMExports();
+  try {
+    for (answer of answers) {
+      const result = await call("apply", evidence, 1);
+      assert.match(result.stderr, /Cannot rule out that the checkout moved within its folder/);
+      assert.equal(phase(), "removing");
+    }
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  await call("apply", evidence);
+  assert.equal(phase(), "done");
+});
+
+test("removal stops when observations expire, then continues only with fresh ones", async t => {
+  const setup = fixture();
+  const { tree, call } = setup;
+  const { treeReleased, ...evidence } = await sealed(setup);
+  assert.ok(treeReleased);
+  const outputs = { ...evidence, shellOnly: true, directSinceCreation: true };
+  const state = slow(t);
+  let gone = "";
+  state.slowUnlink = path => {
+    if (gone || dirname(path) !== join(tree, "target")) return false;
+    gone = path;
+    return true;
+  };
+  const first = await call("outputs", outputs, 1);
+  assert.match(first.stderr, /Refresh local, host and process observations/);
+  assert.equal(readdirSync(join(tree, "target")).length, 1);
+  writeFileSync(gone, "operator");
+  await call("outputs", outputs, 1);
+  assert.equal(readFileSync(gone, "utf8"), "operator");
+  unlinkSync(gone);
+  await call("outputs", outputs);
+  assert.ok(!existsSync(join(tree, "target")));
+  await call("apply", { ...evidence, treeReleased });
+  assert.ok(!existsSync(tree));
+});
+
+test("saved file checks do not outlive a change of owner", async t => {
+  const { tree, repo, head, call, merge, identity } = fixture();
+  const { ledger, assignment, grant, live, route } = assign(repo, head, null);
+  const started = await call("begin", { route, disposable: ["target"] });
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
+  const one = join(tree, "target", "one");
+  write(tree, { "target/one": "first" });
+  await call("seal", { run, route, writersExited: true });
+  await call("release", { run, route, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const evidence = { run, route, ...merge() };
+  const state = slow(t);
+  state.slowRead = path => path === one;
+  await call("apply", evidence, 1);
+  state.slowRead = () => false;
+  const resumed = ledger.change({ operation: "resume", owner: "next", expected: route.token,
+    assignment: { ...assignment, state: "completed" }, authority: { ...grant, owner: "next", operation: "resume" },
+    live: { ...live, outgoing: { owner: "worker", attempt: "assigned", state: "stopped", source: "harness" } } });
+  const refused = await call("apply", evidence, 1);
+  assert.match(refused.stderr, /Reconcile the active assignment/);
+  assert.ok(existsSync(one));
   const previous = { ...identity, route, source: "harness", childrenExited: true, state: "reconciled" };
   await call("apply", { ...evidence, owner: "next", attempt: "second", route: { ...route, token: resumed.token }, previous });
   assert.ok(!existsSync(tree));
@@ -206,6 +989,142 @@ test("recorded parent finds a renamed remnant, refuses reuse and recovers only a
   await call("apply", recovery, 0, candidate.id);
   assert.ok(!existsSync(moved));
   await call("apply", recovery, 0, candidate.id);
+});
+
+test("a missing parent, an unreadable sibling and a damaged record leave other remnant searches working", async t => {
+  const { home, tree, repo, head, begin, call, detach } = fixture();
+  await begin();
+  const gone = join(home, "gone", "atlas");
+  const lost = join(gone, "lost");
+  git(repo, "worktree", "add", "-q", "-b", "lost", lost, head);
+  const other = inventory(repo, [], home).candidates.find(row => row.path === lost);
+  assert.ok(other);
+  await call("begin", { id: other.id, tree: lost, branch: "refs/heads/lost", task: "other", disposable: [] });
+  rmSync(gone, { recursive: true });
+  git(repo, "worktree", "prune");
+  detach();
+  const moved = tree + ".renamed";
+  renameSync(tree, moved);
+  const sibling = join(dirname(tree), "a sibling");
+  mkdirSync(sibling);
+  const damaged = join(repo, ".git/upshot/cleanup", "damaged.json");
+  writeFileSync(damaged, "{}");
+  const original = fs.lstatSync;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    if (path === sibling) throw Object.assign(new Error("denied"), { code: "EACCES" });
+    return original(path, { bigint: true, throwIfNoEntry: false });
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = inventory(repo, [], home);
+    assert.ok(result.candidates.some(row => row.path === moved && row.state === "unverified"));
+    assert.equal(result.complete, false);
+    assert.equal(result.issues.length, 3);
+    for (const path of [gone, sibling, damaged]) assert.ok(result.issues.some(issue => issue.includes(path)), path);
+    const bounded = inventory(repo, [], home, { entries: 5, milliseconds: 10_000 });
+    assert.match(bounded.issues.join("\n"), /limit/);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+/** A file system that reports no creation time and gives a new directory the inode of a removed one. */
+function reuse(t: TestContext, affected: (path: string) => boolean, inodes: ReadonlyMap<string, bigint> = new Map()) {
+  const original = fs.lstatSync;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    const stat = original(path, { bigint: true, throwIfNoEntry: false });
+    if (stat && affected(path)) {
+      stat.birthtimeNs = 0n;
+      stat.ino = inodes.get(path) ?? stat.ino;
+    }
+    return stat;
+  });
+  syncBuiltinESMExports();
+  const restore = () => {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  };
+  t.after(restore);
+  return restore;
+}
+
+test("a replacement that reuses an inode survives when the file system reports no creation time", async t => {
+  const { home, tree, repo, head, call, merge } = fixture();
+  const started = await call("begin", { disposable: [] });
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
+  await call("seal", { run, writersExited: true });
+  await call("release", { run, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const evidence = { run, ...merge() };
+  const admin = join(repo, ".git/worktrees/task");
+  const inodes = new Map([tree, admin].map(path => [path, lstatSync(path, { bigint: true }).ino]));
+  // An older version recorded these identities without a creation time.
+  const folder = join(repo, ".git/upshot/cleanup");
+  const file = join(folder, run + ".json");
+  const { data } = z.object({ data: z.looseObject({}) }).parse(JSON.parse(readFileSync(file, "utf8")));
+  for (const name of ["common", "parent", "checkout", "admin"]) data[name] = z.string().parse(data[name]).replace(/\/\d+$/, "/0");
+  const mac = createHmac("sha256", readFileSync(join(folder, "key"), "utf8")).update(JSON.stringify(data)).digest("hex");
+  const current = readFileSync(file, "utf8");
+  writeFileSync(file, JSON.stringify({ data, mac }));
+  git(repo, "worktree", "remove", tree);
+  git(repo, "worktree", "add", "-q", tree, "task");
+  const restore = reuse(t, path => path.startsWith(home), inodes);
+  const result = await call("apply", evidence, 1);
+  assert.match(result.stderr, /no reliable identity/);
+  assert.ok(existsSync(join(tree, "change")));
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  await call("begin", { disposable: ["target"] }, 1);
+  assert.ok(!existsSync(join(tree, "target")));
+  const inspected = inventory(repo, [], home);
+  assert.ok(inspected.complete && inspected.candidates.some(row => row.path === tree && row.git?.verified));
+  restore();
+  // The replacement has another creation time, and the older record has none.
+  await call("apply", evidence, 1);
+  writeFileSync(file, current);
+  await call("apply", evidence, 1);
+  assert.ok(existsSync(join(tree, "change")));
+});
+
+test("recording refuses folders without a creation time before it creates anything, and a sweep still works", async t => {
+  const { home, tree, repo, head, call } = fixture();
+  const admin = join(repo, ".git");
+  const without = async (path: string, action: string, extra: object) => {
+    const restore = reuse(t, each => each === path);
+    const result = await call(action, extra, 1);
+    assert.match(result.stderr, /no reliable identity/, path);
+    assert.ok(result.stderr.includes(path), path);
+    assert.ok(inventory(repo, [], home).complete, path);
+    restore();
+  };
+  for (const path of [admin, dirname(tree), tree]) {
+    await without(path, "begin", { disposable: ["target"] });
+    assert.ok(!existsSync(join(admin, "upshot")) && !existsSync(join(tree, "target")), path);
+  }
+  mkdirSync(join(admin, "upshot"));
+  await without(join(admin, "upshot"), "begin", { disposable: ["target"] });
+  assert.deepEqual(readdirSync(join(admin, "upshot")), []);
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse((await call("begin", { disposable: ["target"] })).stdout));
+  const release = { run, pushedHead: head, pr: "fixture/1", writersExited: true };
+  const folder = join(admin, "upshot", "cleanup");
+  await without(folder, "seal", { run, writersExited: true });
+  await call("seal", { run, writersExited: true });
+  await without(folder, "reopen", { run, writersExited: true });
+  await without(folder, "release", release);
+  await call("release", release);
+});
+
+test("an output without a creation time is refused and named", async t => {
+  const setup = fixture();
+  const { tree, call } = setup;
+  const evidence = await sealed(setup);
+  const two = join(tree, "target", "two");
+  const restore = reuse(t, path => path === two);
+  const result = await call("apply", evidence, 1);
+  assert.match(result.stderr, /no reliable identity[^"]*two/);
+  assert.equal(readFileSync(two, "utf8"), "two");
+  restore();
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
 });
 
 test("original path recovers and a newer run at that path survives replay", async () => {
@@ -260,6 +1179,87 @@ test("death during capture never publishes a seal", async () => {
   crash(request("seal", { ...run, writersExited: true }), 'const write = fs.writeFileSync; fs.writeFileSync = (fd,...args) => { if(typeof fd === "number") process.exit(73); return write(fd,...args); };');
   await call("release", { ...run, writersExited: true, pushedHead: head, pr: "fixture/1" }, 1);
   assert.ok(existsSync(join(tree, "target/output")));
+});
+
+for (const next of ["outputs", "apply"]) test("output-only cleanup stopped after its first unlink finishes with " + next, async () => {
+  const setup = fixture();
+  const { tree, repo, request, call } = setup;
+  const { treeReleased, ...evidence } = await sealed(setup);
+  assert.ok(treeReleased);
+  const outputs = { ...evidence, shellOnly: true, directSinceCreation: true };
+  crash(request("outputs", outputs), 'const unlink = fs.unlinkSync; fs.unlinkSync = path => { unlink(path); if(path.includes("target")) process.exit(73); };');
+  const [left, ...others] = readdirSync(join(tree, "target"));
+  assert.ok(left && !others.length && existsSync(join(tree, "change")));
+  const kept = join(tree, "target", left);
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  writeFileSync(kept, "edited");
+  await call("outputs", outputs, 1);
+  await call("apply", { ...evidence, treeReleased }, 1);
+  assert.equal(readFileSync(kept, "utf8"), "edited");
+  unlinkSync(kept);
+  if (next === "outputs") {
+    await call("outputs", outputs);
+    assert.ok(!existsSync(join(tree, "target")) && existsSync(join(tree, "change")));
+    await call("outputs", outputs);
+  }
+  await call("apply", { ...evidence, treeReleased });
+  assert.ok(!existsSync(tree));
+});
+
+test("a terminated process is matched by ID and start time, so a reused ID proves nothing", async () => {
+  const { tree, head, call, merge, request, identity } = fixture();
+  const process = { pid: 4242, started: "2026-12-24T10:00:00.000Z" };
+  const reused = { ...process, started: "2026-12-24T11:00:00.000Z" };
+  const started = await call("begin", { process, disposable: ["target"] });
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
+  write(tree, { "target/one": "first", "target/two": "second" });
+  await call("seal", { run, process: reused, writersExited: true }, 1);
+  await call("seal", { run, process, writersExited: true });
+  await call("release", { run, process, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const evidence = { run, ...merge() };
+  const previous = { ...identity, process, source: "process list", childrenExited: true, state: "process-terminated" };
+  const second = { owner: "second", attempt: "two", process: reused };
+  const others = [reused, { ...process, pid: 4243 }, undefined];
+  for (const wrong of others.map(other => ({ ...previous, process: other }))) {
+    await call("apply", { ...evidence, ...second, previous: wrong }, 1);
+  }
+  assert.ok(existsSync(join(tree, "target/one")));
+  crash(request("apply", { ...evidence, ...second, previous }), 'const unlink = fs.unlinkSync; fs.unlinkSync = path => { unlink(path); if(path.includes("target")) process.exit(73); };');
+  assert.equal(readdirSync(join(tree, "target")).length, 1);
+  const third = { owner: "third", attempt: "three" };
+  const outgoing = { ...previous, owner: "second", attempt: "two" };
+  await call("apply", { ...evidence, ...third, previous: outgoing }, 1);
+  assert.equal(readdirSync(join(tree, "target")).length, 1);
+  await call("apply", { ...evidence, ...third, previous: { ...outgoing, process: reused } });
+  assert.ok(!existsSync(tree));
+});
+
+test("a tracked symbolic link is named in the refusal, and it and its target survive", async () => {
+  const { home, tree, repo, begin, call, merge } = fixture();
+  write(home, { "outside": "keep" });
+  const link = join(tree, "link");
+  if (process.platform === "win32") {
+    // Without link support Git checks a tracked link out as a file that holds the target.
+    git(tree, "config", "core.symlinks", "false");
+    writeFileSync(link, "../../../outside");
+    const blob = git(tree, "hash-object", "-w", "link").trim();
+    git(tree, "update-index", "--add", "--cacheinfo", "120000," + blob + ",link");
+  } else {
+    symlinkSync("../../../outside", link);
+    git(tree, "add", "link");
+  }
+  git(tree, "commit", "-qm", "docs: link");
+  const head = git(tree, "rev-parse", "HEAD").trim();
+  assert.match(git(tree, "ls-files", "--stage", "link"), /^120000/);
+  assert.equal(git(tree, "status", "--porcelain"), "");
+  const run = { ...await begin(head), head };
+  await call("seal", { ...run, writersExited: true });
+  await call("release", { ...run, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const result = await call("apply", { ...run, ...merge(), mergedHead: head, pushedHead: head }, 1);
+  assert.match(result.stderr, /Tracked symbolic link: link\. This checkout needs manual inspection/);
+  assert.equal(readFileSync(link, "utf8"), process.platform === "win32" ? "../../../outside" : "keep");
+  assert.equal(readFileSync(join(home, "outside"), "utf8"), "keep");
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
 });
 
 test("crashed claimant releases the OS lock but only one proven successor can finish", async () => {

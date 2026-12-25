@@ -66,6 +66,8 @@ export function clean(data: Journal, tree: string, registered: boolean, outputsG
       /^(filter\.|diff\..*\.command$|core\.(?:sparsecheckout|worktree)$|submodule\.)/i.test(name)), "Unsupported Git configuration.");
     for (const entry of git(tree, "ls-files", "--stage", "-v", "-z").split("\0")) {
       if (!entry) continue;
+      const link = /^\S 120000 [^\t]+\t(.+)$/s.exec(entry);
+      check(!link, "Tracked symbolic link: " + String(link?.[1]) + ". This checkout needs manual inspection.");
       const match = /^H 100(?:644|755) [a-f0-9]+ 0\t(.+)$/s.exec(entry);
       const path = match?.[1];
       check(path && !outputs.has(key(path.split("/")[0] ?? "")), "Hidden, unmerged, linked or overlapping index entry: " + entry);

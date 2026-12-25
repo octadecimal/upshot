@@ -15,11 +15,22 @@ export function candidateId(primary: string, path: string) {
   return createHash("sha256").update(key(primary) + "\0" + key(path)).digest("hex");
 }
 
-export function directory(path: string, scan: Scan) {
+/** Without a creation time, a new file or directory that reuses an inode looks like the removed one. */
+export function reliable(path: string, stat: { ino: bigint; birthtimeNs: bigint }) {
+  check(stat.ino !== 0n && stat.birthtimeNs > 0n, "The file system reports no reliable identity for " + path + ". Inspect it yourself.");
+}
+
+export function identify(stat: { dev: bigint; ino: bigint; birthtimeNs: bigint }) {
+  return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
+}
+
+/** Reading what is there needs no creation time. Every step that leads to a removal does. */
+export function directory(path: string, scan: Scan, readOnly = false) {
   check(scan.directory(path) && realpathSync.native(path) === path, "Expected a canonical local directory: " + path);
   const stat = metadata(path);
   check(stat && stat.isDirectory() && stat.ino !== 0n && !scan.mounted(path), "Unreliable directory: " + path);
-  return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
+  if (!readOnly) reliable(path, stat);
+  return identify(stat);
 }
 
 const text = z.string().trim().min(1).max(512);
@@ -64,6 +75,7 @@ const journal = z.strictObject({
   seal: digest.nullable(), release: z.strictObject(push).nullable(), location: local,
 });
 export type Journal = z.infer<typeof journal>;
+export interface Receipt { path: string; sign: () => ReturnType<typeof createHmac> }
 
 function plain(path: string, scan: Scan) {
   const stat = scan.gitFile(path);
@@ -71,16 +83,16 @@ function plain(path: string, scan: Scan) {
   return stat;
 }
 
-export function store(primary: string, scan: Scan, create: boolean) {
+export function store(primary: string, scan: Scan, create: boolean, readOnly = false) {
   const common = join(primary, ".git");
-  const identity = directory(common, scan);
+  const identity = directory(common, scan, readOnly);
   const root = join(common, "upshot", "cleanup");
   for (const folder of [dirname(root), root]) {
     if (!metadata(folder)) {
       if (!create) return null;
       try { mkdirSync(folder, { mode: 0o700 }); } catch (error) { if (!metadata(folder)) throw error; }
     }
-    directory(folder, scan);
+    directory(folder, scan, readOnly);
   }
   const secret = join(root, "key");
   const signingKey = () => {
@@ -97,9 +109,10 @@ export function store(primary: string, scan: Scan, create: boolean) {
       && dirname(data.location) === dirname(data.tree) && sign(data) === mac, "Journal identity or signature changed.");
     return data;
   }
-  function *records() {
+  /** Names only. The caller decides what an unreadable record means. */
+  function *runs() {
     for (const name of scan.children(root)) {
-      if (name.endsWith(".json")) yield read(name.slice(0, -5));
+      if (name.endsWith(".json")) yield { run: name.slice(0, -5), path: join(root, name) };
     }
   }
   function save(value: Journal) {
@@ -133,5 +146,11 @@ export function store(primary: string, scan: Scan, create: boolean) {
     plain(path, scan);
     return path;
   }
-  return { identity, common, read, save, records, lock, manifest };
+  /** Contents that an apply already read, kept beside the manifest for the next one. Bound to this run and seal. */
+  function receipt(data: Journal): Receipt {
+    const path = join(root, z.uuid().parse(data.run) + ".checked");
+    plain(path, scan);
+    return { path, sign: () => createHmac("sha256", signingKey()).update(["checked", data.run, data.seal, ""].join("\0")) };
+  }
+  return { identity, common, read, save, runs, lock, manifest, receipt };
 }
