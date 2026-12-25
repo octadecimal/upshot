@@ -298,7 +298,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
         />
       )}
       {narrowed || (activity.length === 0 && threadRows.length === 0 && type === null) ? null : (
-        <HubTypeFilter activityCount={activity.length} byArea={byArea} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} threads={hasThreads || type === "thread" ? { rows: threadRows.length, isSure: hasThreads && !threads.isStale } : null} type={type} />
+        <HubTypeFilter activityCount={activity.length} byArea={byArea} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} threads={{ rows: threadRows.length, isSure: !threads.isStale && (hasThreads || threads.list?.state === "off"), isOffered: hasThreads || type === "thread" }} type={type} />
       )}
       {narrowed || hub.activity === undefined || type === "plan" || type === "thread" ? null : <HubActivityLimits activity={hub.activity} />}
 

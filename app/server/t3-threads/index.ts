@@ -12,6 +12,12 @@ const READ_DEADLINE = 6000;
 
 type Unread = Exclude<HubThreads["state"], "read">;
 
+/** One read that several requests can wait for. */
+interface Shared<Answer> {
+  readonly answer: Promise<Answer | { state: Unread }>;
+  readonly giveUp: () => void;
+}
+
 /**
  * The Hub's T3 threads, for this PC's own page only. T3 is asked when a page asks, and only while the person's switch is
  * on. Nothing that T3 says is stored or logged. A demo always has its invented T3, whatever `t3` is.
@@ -19,8 +25,8 @@ type Unread = Exclude<HubThreads["state"], "read">;
 export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
   const invented = data.isDemo ? new InventedT3(data.now) : null;
   const cli = invented?.ask ?? t3 ?? desktopCli(data.home);
-  const lists = new Map<string, Promise<HubThreads>>();
-  const reads = new Map<string, Promise<ThreadMessages>>();
+  const lists = new Map<string, Shared<HubThreads>>();
+  const reads = new Map<string, Shared<ThreadMessages>>();
   /** Every read that has not ended yet, also one that was given up. */
   const running = new Set<Promise<unknown>>();
   let current = new AbortController();
@@ -31,9 +37,13 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
     await Promise.allSettled(running);
   });
 
-  /** Ends the reads under way and forgets them, so that no later request joins one. */
+  /**
+   * Ends the reads under way and forgets them, so that no later request joins one. Who waits for one hears "off" at once,
+   * and nothing is asked again for them.
+   */
   function giveUpReads(): void {
     if (isStopping) return;
+    for (const { giveUp } of [...lists.values(), ...reads.values()]) giveUp();
     current.abort();
     current = new AbortController();
     lists.clear();
@@ -48,32 +58,28 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
     return folder;
   }
 
-  /**
-   * Two windows that ask the same at once share one read. A request whose read was given up asks again within its own
-   * deadline, unless the switch is off by then.
-   */
-  async function ask<Answer>(
-    shared: Map<string, Promise<Answer | { state: Unread }>>, key: string, work: (signal: AbortSignal) => Promise<Answer>,
-    deadline = AbortSignal.timeout(READ_DEADLINE),
-  ): Promise<Answer | { state: Unread }> {
-    if (!actionsAreOn(data.home)) return { state: "off" };
-    const asked = current;
-    let read = shared.get(key);
-    if (read === undefined) {
-      const own: Promise<Answer | { state: Unread }> = work(AbortSignal.any([asked.signal, deadline]))
-        .catch((error: unknown) => ({ state: error instanceof T3Unavailable ? error.reason : "unreadable" as const }))
-        .finally(() => {
-          running.delete(own);
-          // A read that was given up can end after a newer one took its place.
-          if (shared.get(key) === own) shared.delete(key);
-        });
-      shared.set(key, own);
-      running.add(own);
-      read = own;
-    }
-    const answer = await read;
-    if (asked !== current) return ask(shared, key, work, deadline);
-    return actionsAreOn(data.home) ? answer : { state: "off" };
+  /** Two windows that ask the same at once share one read. */
+  async function ask<Answer>(shared: Map<string, Shared<Answer>>, key: string, work: (signal: AbortSignal) => Promise<Answer>) {
+    if (!actionsAreOn(data.home)) return { state: "off" as const };
+    const answer = await (shared.get(key) ?? start(shared, key, work)).answer;
+    // The person may have turned the switch off meanwhile.
+    return actionsAreOn(data.home) ? answer : { state: "off" as const };
+  }
+
+  function start<Answer>(shared: Map<string, Shared<Answer>>, key: string, work: (signal: AbortSignal) => Promise<Answer>): Shared<Answer> {
+    const { promise, resolve } = Promise.withResolvers<Answer | { state: Unread }>();
+    const own: Shared<Answer> = { answer: promise, giveUp: () => { resolve({ state: "off" }); } };
+    const ended = work(AbortSignal.any([current.signal, AbortSignal.timeout(READ_DEADLINE)]))
+      .catch((error: unknown) => ({ state: error instanceof T3Unavailable ? error.reason : "unreadable" as const }))
+      .then((answer) => {
+        running.delete(ended);
+        // A read that was given up can end after a newer one took its place.
+        if (shared.get(key) === own) shared.delete(key);
+        resolve(answer);
+      });
+    running.add(ended);
+    shared.set(key, own);
+    return own;
   }
 
   const routes: Route[] = [
@@ -116,8 +122,7 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
       route({
         method: "PUT", path: `${THREADS_PATH}/demo`, body: demoT3Schema,
         handle: ({ body }) => {
-          invented.behavior = body.t3;
-          giveUpReads();
+          invented.behave(body.t3);
           return body;
         },
       }),

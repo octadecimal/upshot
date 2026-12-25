@@ -147,14 +147,17 @@ for (const asks of ["list", "messages"] as const) {
     assert.equal(first.signal.aborted, false);
     await ask("PUT", `${THREADS_PATH}/switch`, { isOn: false });
     assert.equal(first.signal.aborted, true, "the read ends at once, not at its deadline");
+    assert.deepEqual(await withheld, { state: "off" }, "the request does not wait for a program that is slow to end");
     first.settle.resolve(undefined);
-    assert.deepEqual(await withheld, { state: "off" });
 
     await ask("PUT", `${THREADS_PATH}/switch`, { isOn: true });
     const older = request();
     await started(2);
     await ask("PUT", `${THREADS_PATH}/switch`, { isOn: false });
     await ask("PUT", `${THREADS_PATH}/switch`, { isOn: true });
+    // It asks nothing again, so it neither outlives its own deadline nor starts a read that is short of time for others.
+    assert.deepEqual(await older, { state: "off" });
+    assert.equal(held.length, 2);
     const newer = request();
     await started(3);
     assert.deepEqual(held.slice(1).map(({ signal }) => signal.aborted), [true, false]);
@@ -166,8 +169,8 @@ for (const asks of ["list", "messages"] as const) {
     assert.equal(held.length, 3);
     isHolding = false;
     held[2]?.settle.resolve(undefined);
-    const answers = await Promise.all([older, newer, sharing]);
-    assert.deepEqual(answers.map(({ state }) => state), ["read", "read", "read"]);
+    const answers = await Promise.all([newer, sharing]);
+    assert.deepEqual(answers.map(({ state }) => state), ["read", "read"]);
   });
 }
 

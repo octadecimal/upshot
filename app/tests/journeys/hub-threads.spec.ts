@@ -142,13 +142,23 @@ test.describe("in the combined demo", () => {
   test("gives no number of threads that it does not know", async ({ page }) => {
     await turnOn(page, harbor);
     const threads = page.getByRole("navigation", { name: "Filter by type" }).getByRole("link", { name: /^Threads/ });
+    const types = page.getByRole("navigation", { name: "Filter by type" });
+    const all = types.getByRole("link", { name: /^All/ });
     await expect(threads).toHaveText("Threads6");
+    await expect(all).toHaveText("All17");
     await threads.click();
     const invented = page.getByRole("group", { name: "How the invented T3 Code behaves" });
     await invented.getByRole("button", { name: "is closed" }).click();
     await expect(actionsOf(page)).toContainText("T3 Code isn't running on this PC.");
     await expect(threads).toHaveText("Threads");
+    await expect(all).toHaveText("All");
     await expect(page.locator("[data-plan]")).toHaveCount(0);
+    // Without the filter there is no choice of threads, and the total is still not known.
+    await all.click();
+    await expect(threads).toHaveCount(0);
+    await expect(all).toHaveText("All");
+    await expect(types.getByRole("link", { name: /^Plans/ })).toHaveText("Plans7");
+    await expect(types.getByRole("link", { name: /^Recent activity/ })).toHaveText("Recent activity4");
     // From "goes quiet" the threads come back at once, without the end of the read that hangs.
     await invented.getByRole("button", { name: "goes quiet" }).click();
     await expect(invented.getByRole("button", { name: "goes quiet" })).toHaveAttribute("aria-pressed", "true");
@@ -162,6 +172,32 @@ test.describe("in the combined demo", () => {
     await expect(actionsOf(page)).toContainText("Your PC did not answer, so this is from an earlier read.");
     await expect(page.locator("[data-thread]")).toHaveCount(6);
     await expect(threads).toHaveText("Threads");
+    await expect(all).toHaveText("All");
+
+    await page.unroute("**/api/hub-threads?*");
+    await actionsOf(page).getByRole("button", { name: "Turn off" }).click();
+    await expect(all).toHaveText("All11");
+  });
+
+  test("a change of the invented T3 answers what hangs, and nothing older replaces it", async ({ page }) => {
+    await turnOn(page, harbor);
+    await expect(page.locator("[data-thread]")).toHaveCount(6);
+    const invented = page.getByRole("group", { name: "How the invented T3 Code behaves" });
+    await invented.getByRole("button", { name: "goes quiet" }).click();
+    await expect(invented.getByRole("button", { name: "goes quiet" })).toHaveAttribute("aria-pressed", "true");
+    // The rows are from before, so a thread can be opened while both of its reads hang.
+    const thread = rowOf(page, "Why does the receiver keep two copies of a feed?");
+    await thread.getByRole("button").click();
+    await expect(thread).toContainText("Reading the last messages");
+    const seen: string[] = [];
+    page.on("response", (response) => {
+      if (response.url().includes("/api/hub-threads") && response.request().method() === "GET") void response.text().then((text) => { seen.push(text); });
+    });
+    await invented.getByRole("button", { name: "answers" }).click();
+    await expect(thread.getByRole("list", { name: "Last messages" })).toBeVisible({ timeout: 3000 });
+    await expect(page.locator("[data-thread]")).toHaveCount(6);
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.filter((text) => !text.includes('"state":"read"'))).toEqual([]);
   });
 
   test("a leftover thread filter hides nothing when the first list fails or T3 actions are off", async ({ page }) => {
