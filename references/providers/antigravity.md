@@ -41,7 +41,8 @@ changes that worktree. Read the version from the manifest.
 A plain `agy plugin list --json` reads the default `~/.gemini`. A session
 started with `--gemini-dir`, as T3 Code starts its ACP sessions, reads that
 folder instead. The list can name a package the session never loaded. For such
-a session, or when you cannot tell:
+a session, or when you cannot tell, find a candidate as follows. It takes the
+listed package's place in the comparison above.
 
 - A loaded Upshot skill's folder is required. Without it the root is
   unresolved, even when the list shows one enabled entry.
@@ -56,8 +57,8 @@ a session, or when you cannot tell:
 
 Without `agy` on `PATH` there is no list. T3 Code can run a copy of `agy` that
 it manages, which is not on `PATH`. The root is then the package that holds the
-loaded skill's folder, when its manifest names `upshot`. With no loaded skill
-folder it is unresolved. Never assume the default staged path.
+loaded skill's folder, when that package is outside the session's project and
+its manifest names `upshot`. With no loaded skill folder it is unresolved. Never assume the default staged path.
 
 ## Refresh an installed plugin
 
