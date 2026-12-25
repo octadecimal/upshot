@@ -186,56 +186,46 @@ Rules:
 
 ### Slice 6: Let Git finish removing large checkouts
 
-- **Status:** authorized on Dec 24, 2026
+- **Status:** merged in #431
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 24, 2026.
+Removing a checkout has its own limit of one hour, so Git can finish a large checkout on a slow disk. Just before Git starts, the command records every tracked entry that it verified. When Git fails or is killed, or the command ends first, a repeat with fresh observations removes what is left and has Git remove the registration.
 
-[PR #283](https://github.com/octadecimal/upshot/pull/283) uses the same
-three-second deadline for Git removal as for dashboard reads. Killing Git
-midway can leave tracked files missing and the checkout registered.
+Rules:
 
-**Outcome** Give removal its own execution policy. Keep dashboard reads
-bounded. Slice 3 requires “run ordinary `git worktree remove`”.
-
-**Verify** Delay Git past three seconds in a fixture. Check that removal
-finishes and that an actual interruption still reports partial state.
+- Only `git worktree remove` has the one-hour deadline, which is for a Git that hangs.
+- Dashboard reads of Git and a plain sweep keep three seconds. Only commands that record or remove set `isCommand`, which allows a minute.
+- After a stopped Git removal, remove only entries that match the signed record of that run by identity, size, times and mode. Read each file just before its unlink: it must hold the committed content, as it is or with CRLF for LF. Anything else stops the repeat.
+- The record may exist only if Git began. No check may come between it and Git's start, and it is deleted when Git could not start.
+- A missing Git file or tracked file is accepted only with that record and the recorded intent. The registration must still have the recorded identity, branch, head and index.
+- Without an intact record everything is verified as before the first try, so a checkout that is not whole is refused.
+- Never force a removal or prune registrations.
 
 ### Slice 7: Handle checks that outlast the observation window
 
-- **Status:** authorized on Dec 24, 2026
+- **Status:** merged in #427
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 24, 2026.
+Cleanup stops when its observations expire, saves signed checks of the files it read, and finishes over later calls with fresh observations.
 
-[PR #283](https://github.com/octadecimal/upshot/pull/283) can spend the
-entire observation window hashing files. Repeating the scan on slow storage
-can fail every time. The [command guide](../worktree-cleanup.md) says
-“Observations expire in five minutes.”
+Rules:
 
-**Outcome** Allow fresh evidence at the point of removal without accepting
-stale authority or skipping checks for changed files.
-
-**Verify** Advance a test clock during inspection and output removal. Show
-safe progress with refreshed evidence and refusal after an ownership change.
+- Never unlink on expired observations. Check their age, by the wall clock and by elapsed time, before each unlink, before the checkout is removed, and before the journal takes an intent or an owner.
+- Saved file checks hold no authority and decide no deletion. Every call repeats all other checks, and reads each file itself before it unlinks it.
+- Completing a run, or repeating a completed one, deletes its manifest and saved file checks.
+- Keep the journal format and the command's input readable by older installed versions.
 
 ### Slice 8: Reject conflicting ownership records
 
-- **Status:** authorized on Dec 24, 2026
+- **Status:** merged in #427
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 24, 2026.
+Release, apply and output-only cleanup of a routed run compare the pull request and head in the assignment ledger with the evidence. The ownership identity file is opened once and read only at the size of one UUID. Checking an owner creates no ledger.
 
-[PR #283](https://github.com/octadecimal/upshot/pull/283) checks the
-assignment commit but can miss a conflicting PR or PR head. It also reads
-the ownership identity file without a size limit. Slice 3 requires
-“reconcile any previous routed owner”.
+Rules:
 
-**Outcome** Stop on contradictory PR evidence or an oversized identity
-file before changing the checkout.
-
-**Verify** Keep the commit fixed and vary the PR, its head and the identity
-file size. Distinguish absent optional evidence from a direct conflict.
+- A recorded pull request with another ID or head is a conflict and stops the command. A record without one is no conflict.
+- Check the size of an ownership file on the open file, and bound the read.
 
 ### Slice 9: Check file identity when opening output files
 
@@ -254,56 +244,42 @@ different undecodable targets. Preserve the checkout and external files.
 
 ### Slice 10: Keep independent remnant searches working
 
-- **Status:** authorized on Dec 24, 2026
+- **Status:** merged in #427
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 24, 2026.
+A sweep names each parent, sibling or record that it cannot inspect and goes on with the others. It also names a recorded checkout that has its Git file but no registration, and a mount that can hide one.
 
-[PR #283](https://github.com/octadecimal/upshot/pull/283) can stop searching
-all recorded parents after one disappears or a sibling is unreadable.
-Slice 2 says “Bound the scan” and “label missing or incomplete evidence.”
+Rules:
 
-**Outcome** Report the affected path and continue independent searches
-within the shared time and result limits.
-
-**Verify** Place a valid remnant after a missing parent and an inaccessible
-sibling. Check the result, warning and limit with many candidates.
+- One failed path never hides another. One time, entry and result limit covers all searches and ends them.
+- `record begin` still refuses when any run record is unreadable.
 
 ### Slice 11: Preserve trees when identity is unreliable
 
-- **Status:** authorized on Dec 24, 2026
+- **Status:** merged in #427
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 24, 2026.
+Every step that leads to a removal needs an inode and a creation time for each directory and output. `record begin` checks them before it creates anything. A sweep needs only the inode.
 
-[PR #283](https://github.com/octadecimal/upshot/pull/283) can accept a
-zero birth time. A replacement directory that reuses an inode can then
-look like the original. Slice 3 requires “stable filesystem identities”.
+Rules:
 
-**Outcome** Require reliable identity for removal. Explain any refusal
-while keeping read-only inspection available.
-
-**Verify** Simulate an unavailable birth time and inode reuse. Confirm a
-replacement survives and an unchanged tree with reliable identity passes.
+- A creation time of zero or less is no identity, also when an older record holds the same value.
+- Reading stays available where removal is refused.
 
 ### Slice 12: Cover interrupted recovery and explain refusals
 
-- **Status:** authorized on Dec 24, 2026
+- **Status:** merged in #427
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 24, 2026.
+Tests cover an output-only cleanup that stopped after its first unlink, recovery by process ID and start time, and a tracked symbolic link. A checkout that was renamed after its removal stopped is no longer reported as removed: the command names its new path and ID, also when it was renamed a second time or back to its original path. The guide explains the refusals.
 
-[PR #283](https://github.com/octadecimal/upshot/pull/283) lacks regression
-coverage for interrupted output-only cleanup and recovery by process
-identity. The guide also omits the refusal of tracked symbolic links.
-Slice 3 says “Interrupt capture and each removal phase”.
+Rules:
 
-**Outcome** Make these recovery cases repeatable and document when a
-checkout needs manual inspection.
-
-**Verify** Stop after the first unlink, then retry. Test matching and
-reused process IDs with different start times. Confirm a tracked link and
-its target survive refusal.
+- A process is the same one only when its ID and start time both match.
+- A checkout with a tracked symbolic link needs manual inspection.
+- A missing checkout counts as removed only when its recorded identity is not elsewhere in the folder that held it. If that folder cannot be read completely, holds a mount or a folder on another device, or holds two matches, refuse.
+- Verify the recorded parent folder before looking at a renamed path in it.
+- Recovery accepts a newer path only when nothing is left at the last recorded one and the newer one has the recorded identity.
 
 ## Considered and set aside
 
