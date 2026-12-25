@@ -161,7 +161,9 @@ export function inventory(checkout: string, folders: string[], userHome: string,
         const child = join(parent, name);
         attempt(child, () => {
           if (paths.has(key(child)) || scan.mounted(child) || !metadata(child)?.isDirectory()) return;
-          if (ids.has(directory(child, scan, true)) && !repositoryAt(child)) add(child);
+          if (!ids.has(directory(child, scan, true))) return;
+          if (repositoryAt(child)) throw new Error("A recorded checkout without its registration.");
+          add(child);
         });
       }
     });
