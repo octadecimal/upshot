@@ -66,8 +66,12 @@ function foreignDelegation(item: Row, local: string): boolean {
   return from !== undefined && from !== local;
 }
 
+/** A list holds the project's whole history, so a busy PC can need several seconds. The poll keeps its own limit. */
+const LIST_DEADLINE = 10_000;
+const SHOW_DEADLINE = 4_000;
+
 async function read(cli: Cli, command: ThreadCommand, signal: AbortSignal) {
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(4_000)]);
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout("list" in command ? LIST_DEADLINE : SHOW_DEADLINE)]);
   deadline.throwIfAborted();
   const { output, environmentId } = await cli(command, deadline);
   deadline.throwIfAborted();
@@ -110,13 +114,21 @@ function waitingOnWorkers(item: Row): boolean {
   return item.blockedOnThreadWait === true || item.pendingBackgroundTasks?.some(task => task.kind === "subagent") === true;
 }
 
+function idleWaitOnWorkers(item: Row): boolean {
+  return item.status === "waiting" && !item.activeRunId && waitingOnWorkers(item);
+}
+
 function monitorOnlyWait(item: Row): boolean {
   const tasks = item.pendingBackgroundTasks;
   return item.status === "waiting" && !item.activeRunId && item.blockedOnThreadWait !== true
     && tasks !== undefined && tasks.length > 0 && tasks.every(task => task.kind === "monitor");
 }
 
-export async function showThread(cli: Cli, target: Target, { item, local, parent, supervisor }: Candidate, signal: AbortSignal, now: () => number): Promise<Sample | null> {
+/** A thread that waits on workers has no run of its own, and the list may leave those workers out. */
+export const WAITS_ON_WORKERS = "waits-on-workers";
+
+export async function showThread(cli: Cli, target: Target, { item, local, parent, supervisor }: Candidate, signal: AbortSignal,
+  now: () => number): Promise<Sample | typeof WAITS_ON_WORKERS | null> {
   const result = await read(cli, { show: item.threadId }, signal);
   const { thread, environmentId = local } = detail.parse(result.data);
   const crossEnvironmentParent = foreignDelegation(item, local);
@@ -129,6 +141,8 @@ export async function showThread(cli: Cli, target: Target, { item, local, parent
   if (inactive.has(thread.status) && thread.activeRunId === null) return null;
   if (!parent && item.latestRunId !== null && item.latestRunId === thread.latestRunId
     && monitorOnlyWait(item) && monitorOnlyWait(thread)) return null;
+  if (item.latestRunId !== null && item.latestRunId === thread.latestRunId
+    && idleWaitOnWorkers(item) && idleWaitOnWorkers(thread)) return WAITS_ON_WORKERS;
   if (!active.has(thread.status) || !thread.activeRunId || thread.latestRunId !== thread.activeRunId ||
       (item.activeRunId && item.activeRunId !== thread.activeRunId) ||
       thread.latestRunId !== item.latestRunId) throw new Error("Unconfirmed run.");
