@@ -3,7 +3,7 @@ import childProcess, { type ExecFileSyncOptions, spawn, spawnSync } from "node:c
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import fs, {
-  chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
+  chmodSync, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
   utimesSync, writeFileSync,
 } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -1523,6 +1523,61 @@ test("a second command says that another one works in this repository", async t 
     assert.match(second.stderr, /Another cleanup command is working in this repository\. Wait until it ends, then repeat\./);
     return start(...launch);
   }, () => call("apply", evidence));
+  assert.ok(!existsSync(tree));
+});
+
+for (const point of ["the read", "the removal"]) test("observations that expire during " + point + " of a leftover file keep the rest, and a fresh repeat finishes", async t => {
+  const { tree, call, evidence } = await interrupted(t, [".git"]);
+  const state = slow(t);
+  const files = () => readdirSync(tree, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).length;
+  const before = files();
+  let expired = 0;
+  const once = (path: string) => path.startsWith(tree) && ++expired === 1;
+  if (point === "the read") state.slowRead = once;
+  else state.slowUnlink = once;
+  const result = await call("apply", evidence, 1);
+  assert.equal(expired, 1, "Nothing more is read or removed.");
+  assert.match(result.stderr, /Refresh local, host and process observations\./);
+  assert.equal(files(), point === "the read" ? before : before - 1);
+  const touched = state.events.filter(event => event.includes(tree));
+  assert.deepEqual(touched.map(event => event.split(" ")[0]), point === "the read" ? ["read"] : ["read", "unlink"]);
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
+});
+
+test("observations that expire just before the registration of a missing checkout is removed keep it", async t => {
+  const { tree, repo, call, evidence } = await interrupted(t, [""]);
+  const at = expiring(t);
+  at.list = path => path === dirname(tree) && !at.expired;
+  let removals = 0;
+  await removing(t, (start, ...launch) => { removals++; return start(...launch); }, async () => {
+    const result = await call("apply", evidence, 1);
+    assert.equal(at.expired, 1);
+    assert.match(result.stderr, /Refresh local, host and process observations\./);
+    assert.equal(removals, 0);
+    assert.ok(git(repo, "worktree", "list").includes("[task]"));
+    await call("apply", evidence);
+    assert.equal(removals, 1);
+  });
+  assert.ok(!git(repo, "worktree", "list").includes("[task]"));
+});
+
+for (const [what, gone] of [["leftover files", ".git"], ["a missing checkout", ""]] as const) test("a registration made again after a stopped Git removal is refused, with " + what, async t => {
+  const { home, tree, repo, call, evidence } = await interrupted(t, [gone]);
+  const admin = join(repo, ".git/worktrees/task");
+  // The same path, branch, head and index, but another folder.
+  cpSync(admin, join(home, "again"), { recursive: true });
+  renameSync(admin, join(home, "original"));
+  renameSync(join(home, "again"), admin);
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  const before = gone ? readdirSync(tree, { recursive: true }) : [];
+  const result = await call("apply", evidence, 1);
+  assert.match(result.stderr, /Registration changed\./);
+  assert.ok(existsSync(join(admin, "HEAD")));
+  assert.deepEqual(gone ? readdirSync(tree, { recursive: true }) : [], before);
+  renameSync(admin, join(home, "again"));
+  renameSync(join(home, "original"), admin);
+  await call("apply", evidence);
   assert.ok(!existsSync(tree));
 });
 
