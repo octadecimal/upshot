@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { check, digest as sha256, directory, reliable, type Journal, type Receipt } from "./journal.ts";
+import { check, digest as sha256, directory, identify, reliable, type Journal, type Receipt } from "./journal.ts";
 import { metadata, Scan } from "./paths.ts";
 
 const entry = z.tuple([z.string(), z.string(), z.string(), z.string()]);
@@ -77,7 +77,7 @@ function describe(path: string, scan: Scan, device: bigint) {
   reliable(path, stat);
   const kind = stat.isDirectory() ? "directory" : stat.isFile() ? "file" : stat.isSymbolicLink() ? "link" : null;
   check(kind, "Unexpected file type: " + path);
-  const id = [stat.dev, stat.ino, stat.birthtimeNs].join("/");
+  const id = identify(stat);
   const identity = [kind, id, stat.mode, stat.uid, stat.gid].join(":");
   const details = [stat.size, stat.mtimeNs, kind === "link" ? readlinkSync(path) : ""].join(":");
   // An ordinary write moves the change time even when the modification time is put back. A mapped one may not.

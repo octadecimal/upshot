@@ -166,6 +166,11 @@ get past one.
 - **"Unexpected or changed output" after an interruption.** A repeat, also of
   `--outputs-only`, accepts only sealed files that are unchanged or gone. Find
   out who wrote anything else before you move it.
+- **"The checkout moved to …"** or **"Cannot rule out that the checkout
+  moved."** Something renamed the checkout after a removal stopped. Repeat
+  with the named path in `checked`, as for a renamed remnant above. When a
+  folder beside it cannot be read, fix that first. The command looks only in
+  the folder that held the checkout.
 - **"Outgoing attempt changed."** `previous.process` must name the recorded
   PID and start time. The same PID with another start time is another process
   and proves nothing about the owner.

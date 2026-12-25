@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { openOwnershipLedger } from "../routing/index.ts";
-import { candidateId, check, directory, observations, store, type Apply, type Evidence, type Journal } from "./journal.ts";
+import { candidateId, check, directory, identify, observations, reliable, store, type Apply, type Evidence, type Journal } from "./journal.ts";
 import { inspect } from "./manifest.ts";
 import { local, metadata, same, Scan } from "./paths.ts";
 import { clean, git, isolated, live, merged, registry } from "./verify.ts";
@@ -90,6 +90,24 @@ function remaining(repo: string, home: string, data: Journal, input: Apply) {
   }
 }
 
+/** A missing path means a finished removal only when the checkout was not renamed beside it. */
+function moved(data: Journal) {
+  const parent = dirname(data.tree);
+  try {
+    for (const name of new Scan(100_000, 30_000).children(parent)) {
+      const path = join(parent, name);
+      const stat = metadata(path);
+      check(stat, "Unreadable: " + path);
+      if (!stat.isDirectory() || !data.checkout.startsWith([stat.dev, stat.ino, ""].join("/"))) continue;
+      reliable(path, stat);
+      if (identify(stat) === data.checkout) return path;
+    }
+    return null;
+  } catch (error) {
+    throw new Error("Cannot rule out that the checkout moved within its folder. " + (error instanceof Error ? error.message : ""), { cause: error });
+  }
+}
+
 /** Observations expire by the clock, or by how long this command has run. A clock set back extends neither. */
 function observed({ observedAt }: Evidence) {
   const start = performance.now();
@@ -154,6 +172,8 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
   if (!metadata(path)) {
     check(!registered && full && (data.phase === "removing" || data.phase === "finishing" || data.phase === "done") && path === data.location,
       "Missing checkout without matching removal intent.");
+    const aside = moved(data);
+    check(!aside, "The checkout moved to " + String(aside) + ". Add that path to checked and use its current ID.");
     finish();
     return { phase: data.phase };
   }

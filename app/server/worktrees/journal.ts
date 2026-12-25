@@ -20,13 +20,17 @@ export function reliable(path: string, stat: { ino: bigint; birthtimeNs: bigint 
   check(stat.ino !== 0n && stat.birthtimeNs > 0n, "The file system reports no reliable identity for " + path + ". Inspect it yourself.");
 }
 
+export function identify(stat: { dev: bigint; ino: bigint; birthtimeNs: bigint }) {
+  return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
+}
+
 /** Reading what is there needs no creation time. Every step that leads to a removal does. */
 export function directory(path: string, scan: Scan, readOnly = false) {
   check(scan.directory(path) && realpathSync.native(path) === path, "Expected a canonical local directory: " + path);
   const stat = metadata(path);
   check(stat && stat.isDirectory() && stat.ino !== 0n && !scan.mounted(path), "Unreliable directory: " + path);
   if (!readOnly) reliable(path, stat);
-  return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
+  return identify(stat);
 }
 
 const text = z.string().trim().min(1).max(512);

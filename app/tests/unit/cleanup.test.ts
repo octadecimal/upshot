@@ -509,6 +509,66 @@ for (const kind of ["checkout", "remnant"]) test("observations that expire after
   assert.ok(!existsSync(tree));
 });
 
+/** A removal that stopped after its first unlink, with the registration gone as well. */
+async function stopped(t: TestContext) {
+  const setup = fixture();
+  const { tree, repo, call, detach } = setup;
+  const evidence = await sealed(setup);
+  const state = slow(t);
+  let removed = 0;
+  state.slowUnlink = path => dirname(path) === join(tree, "target") && ++removed === 1;
+  await call("apply", evidence, 1);
+  detach();
+  const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
+  return { ...setup, evidence, phase: () => /"phase":"(\w+)"/.exec(readFileSync(journal, "utf8"))?.[1] };
+}
+
+test("a checkout moved aside after a stopped removal is named, not reported as done", async t => {
+  const { home, tree, repo, call, evidence, phase } = await stopped(t);
+  const moved = tree + ".removing-1";
+  renameSync(tree, moved);
+  const result = await call("apply", evidence, 1);
+  assert.ok(result.stderr.includes("The checkout moved to " + moved));
+  assert.equal(phase(), "removing");
+  assert.equal(readdirSync(join(moved, "target")).length, 1);
+  const candidate = inventory(repo, [], home).candidates.find(row => row.path === moved);
+  assert.ok(candidate);
+  const recovery = { ...evidence, checked: [tree, moved] };
+  await call("apply", recovery, 0, candidate.id);
+  assert.ok(!existsSync(moved));
+  await call("apply", recovery, 0, candidate.id);
+});
+
+test("a missing checkout is done only when everything beside it can be told apart from it", async t => {
+  const { tree, call, evidence, phase } = await stopped(t);
+  const { ino } = lstatSync(tree, { bigint: true });
+  rmSync(tree, { recursive: true });
+  const sibling = join(dirname(tree), "sibling");
+  mkdirSync(sibling);
+  const stat = fs.lstatSync;
+  const known = stat(sibling, { bigint: true });
+  const answers = [
+    () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); },
+    () => undefined,
+    () => Object.assign(stat(sibling, { bigint: true }), { ino, birthtimeNs: 0n }),
+  ];
+  let answer: () => fs.BigIntStats | undefined = () => known;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => path === sibling ? answer() : stat(path, { bigint: true, throwIfNoEntry: false }));
+  syncBuiltinESMExports();
+  try {
+    for (answer of answers) {
+      const result = await call("apply", evidence, 1);
+      assert.match(result.stderr, /Cannot rule out that the checkout moved within its folder/);
+      assert.equal(phase(), "removing");
+    }
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  await call("apply", evidence);
+  assert.equal(phase(), "done");
+});
+
 test("removal stops when observations expire, then continues only with fresh ones", async t => {
   const setup = fixture();
   const { tree, call } = setup;
