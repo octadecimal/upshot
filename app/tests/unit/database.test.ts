@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-import { type AreaMigrations, AREAS, changeExisting, type Database, DatabaseRefused, InUse, openDatabase } from "../../server/database/index.ts";
+import { type AreaMigrations, AREAS, changeExisting, type Database, DatabaseRefused, InUse, LeftOpen, openDatabase } from "../../server/database/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { temporaryFolder } from "./git-fixture.ts";
 
@@ -214,4 +214,37 @@ test("a change to a database that exists makes no file, keeps its versions, is u
   assert.throws(() => add(folder, "other"), InUse);
   holder.exec("ROLLBACK");
   holder.close();
+});
+
+test("a change is refused before it touches a file that is empty, was left open or is newer", () => {
+  const change = (folder: string) => changeExisting(folder, ["quota"], () => "changed");
+  const empty = newFolder();
+  writeFileSync(join(empty, "dashboard.sqlite"), "");
+  assert.throws(() => change(empty), refusal("unreadable"));
+  assert.deepEqual([readdirSync(empty), statSync(join(empty, "dashboard.sqlite")).size], [["dashboard.sqlite"], 0]);
+
+  // What a newer version leaves when it is ended by force, with and without the log's index.
+  const running = newFolder();
+  openDatabase(running).close();
+  const newer = openDatabase(running, [...AREAS, { area: "later", steps: ["CREATE TABLE later (x TEXT) STRICT"] }]);
+  for (const [suffixes, isExpected] of [
+    [["", "-wal"], (error: unknown) => error instanceof LeftOpen], [["", "-wal", "-shm"], refusal("newer")],
+  ] as const) {
+    const left = newFolder();
+    for (const suffix of suffixes) copyFileSync(join(running, `dashboard.sqlite${suffix}`), join(left, `dashboard.sqlite${suffix}`));
+    const bytes = () => ["", "-wal"].map((suffix) => readFileSync(join(left, `dashboard.sqlite${suffix}`), "latin1"));
+    const before = bytes();
+    assert.throws(() => change(left), isExpected);
+    assert.ok(bytes().every((text, index) => text === before[index]), "the refused files were changed");
+  }
+  newer.close();
+});
+
+test("each kind of busy database is in use", () => {
+  const folder = newFolder();
+  openDatabase(folder).close();
+  for (const [errcode, isInUse] of [[5, true], [261, true], [517, true], [6, false], [266, false]] as const) {
+    assert.throws(() => changeExisting(folder, [], () => { throw Object.assign(new Error("SQLite"), { errcode }); }),
+      (error) => error instanceof DatabaseRefused && error instanceof InUse === isInUse, String(errcode));
+  }
 });

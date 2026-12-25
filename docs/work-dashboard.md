@@ -95,7 +95,9 @@ themselves registered. The open page updates the list automatically.
 `dashboard remove` first deletes what the Hub kept of the project on this PC: its kept
 and archived items, the starts and the codes. So they do not come back when you register
 the project again. It works with the dashboard running or stopped. If the dashboard's data
-is in use, damaged or from a newer Upshot, it removes nothing and says why.
+is in use, damaged or from a newer Upshot, it removes nothing and says why. If a page added
+something during the removal that could not be deleted, the command says so and exits with
+code 1. A running dashboard deletes that when it next looks.
 
 ### Move or rename a registered folder
 

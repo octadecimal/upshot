@@ -23,7 +23,7 @@ import { CleanStop } from "../../server/stop/index.ts";
 import type { T3Cli } from "../../server/t3-sync/index.ts";
 import { Codes } from "../../server/t3-threads/codes.ts";
 import { StartRecords } from "../../server/t3-threads/records.ts";
-import type { HubActivityItem } from "../../shared/hub.ts";
+import { type HubActivityItem, hubSectionSchema } from "../../shared/hub.ts";
 import { type HubArchived, hubItemsSchema, ITEMS_PATH, keptAnswerSchema } from "../../shared/hub-items.ts";
 import { type HubThread, T3_APP, THREADS_PATH } from "../../shared/hub-threads.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
@@ -298,8 +298,44 @@ test("what a page keeps while its project is removed goes too", () => {
       else assert.equal(items.keep(project, activity("later"), () => registry.list().some((one) => one.id === project)), null);
     });
     assert.deepEqual([calls, items.list(id).items], [2, []]);
-    assert.equal(items.archive(id, { plan: "sync.md" }, () => false), false);
+    assert.equal(items.archive(id, { plan: "sync.md" }, () => false), null);
   });
+});
+
+test("a page hears that the project is gone when it is removed between the check and the write, also when it is back at once", async (t) => {
+  const id = "a".repeat(64);
+  const core = openDemoCore({ home: newHome(), ...BUILD_INFO });
+  core.sections.set({ name: `hub:${id}`, data: hubSectionSchema.parse({
+    id, name: "Atlas", status: "available", branch: "main", commit: "a".repeat(40), noPlans: false, history: "available",
+    plans: [], slices: [], problems: [], activity: { partial: false, items: [activity("one"), activity("two")] },
+  }) });
+  // What each question whether the project is registered hears. It is there once these are used up.
+  let answers: boolean[] = [];
+  const sessions = new PcSessions();
+  const server = createServer({ data: { ...core, isRegistered: () => answers.shift() ?? true }, sessions, folder: build });
+  t.after(async () => {
+    await server.close();
+    await core.close();
+  });
+  const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+  const headers = { host: new URL(origin).host, origin, authorization: `Bearer ${String(sessions.trade(sessions.createTicket()))}` };
+  const post = async (route: string, body: object, ...registered: boolean[]) => {
+    answers = registered;
+    const answer = await server.inject({ method: "POST", url: `${ITEMS_PATH}/${route}`, headers, payload: { project: id, ...body } });
+    return [answer.statusCode, /"code":"([^"]+)"/.exec(answer.body)?.[1]];
+  };
+  const items = new HubItems(core.database);
+  const gone = [404, "project-gone"];
+  assert.deepEqual(await post("keep", { id: "one" }, true, false), gone);
+  assert.deepEqual(items.list(id), NOTHING);
+  assert.deepEqual(await post("keep", { id: "one" }), [200, undefined]);
+  assert.deepEqual(await post("archive", { what: { item: "one" } }, true, false), gone);
+  assert.deepEqual(await post("archive", { what: { item: "two" } }), [409, "not-in-hub"]);
+  assert.deepEqual(await post("archive", { what: { item: "one" } }), [200, undefined]);
+  const before = items.list(id);
+  assert.deepEqual(await post("bring-back", { what: { item: "one" } }, false), gone);
+  assert.deepEqual(await post("forget", { id: "one" }, false), gone);
+  assert.deepEqual(items.list(id), before);
 });
 
 test("a project that an older version removed loses its records when a server next looks", async () => {
@@ -351,6 +387,9 @@ test("a database that is newer, damaged or locked stops the removal, which then 
   writeFileSync(join(appFolder(damaged.home), "dashboard.sqlite"), "Not a database, only some text.".repeat(50));
   const unread = await command(["dashboard", "remove", damaged.id], { home: damaged.home, folder: build });
   assert.match(unread.stderr, /cannot be read\..*nothing was removed\./);
+  writeFileSync(`${fileOf(damaged.home)}-wal`, "");
+  const leftOpen = await command(["dashboard", "remove", damaged.id], { home: damaged.home, folder: build });
+  assert.match(leftOpen.stderr, /nothing was removed\. Start the dashboard once, then try again\./);
   assert.equal(damaged.registry.list().length, 1);
 
   const { home, id, registry, remove } = withRecords();
@@ -377,6 +416,31 @@ test("a registration that cannot be deleted leaves a message that tells what is 
   assert.match(failed.stderr, /^What the Hub kept of this project is deleted, but its registration could not be removed\. Run the same command again\./);
   assert.deepEqual([countsOf(home, id), registry.list().length], [[0, 0, 0, 0], 2]);
   assert.equal((await remove(id)).code, 0);
+});
+
+test("records that a page wrote during the removal and that stay are reported, without what they are", async (t) => {
+  const { home, root, id, registry, remove } = withRecords();
+  t.after(() => { syncBuiltinESMExports(); });
+  const page = new DatabaseSync(fileOf(home));
+  const real = fs.unlinkSync;
+  const unlink = t.mock.method(fs, "unlinkSync", (path: string) => {
+    if (path.endsWith(`${id}.json`)) {
+      page.prepare("INSERT INTO hub_items (project, id, title, type, sessions) VALUES (?, 'quetzal', 'Quetzal work', 'Session', '[]')").run(id);
+      page.exec("BEGIN IMMEDIATE");
+    }
+    real(path);
+  });
+  syncBuiltinESMExports();
+  const partly = await remove(id);
+  unlink.mock.restore();
+  syncBuiltinESMExports();
+  page.exec("ROLLBACK");
+  page.close();
+  assert.deepEqual([partly.code, partly.stdout, registry.list().some((one) => one.id === id)], [1, "", false]);
+  assert.match(partly.stderr, /^The project's registration is removed, but .* could not be deleted\. They may come back if you register it again/);
+  assert.doesNotMatch(partly.stderr, /quetzal/i);
+  assert.ok(!partly.stderr.includes(root) && !partly.stderr.includes(home));
+  assert.equal(countOf(home, "hub_items", id), 1);
 });
 
 async function phone(t: TestContext) {
@@ -426,15 +490,19 @@ test("no section, feed, snapshot, file or log gets an item or a count of them", 
   report({ id: "quetzal", title: "Quetzal work" });
   const { running, keep, post } = await served(home, id);
   await keep("quetzal");
-  await post("archive", { what: { item: "quetzal" } });
-  await post("forget", { id: "quetzal" });
+  const archived = [{ item: "quetzal" }, { plan: "sync.md" }];
+  for (const what of archived) assert.equal((await post("archive", { what })).statusCode, 200);
+  assert.equal((await post("bring-back", { what: archived[0] })).statusCode, 200);
+  assert.equal((await post("forget", { id: "quetzal" })).statusCode, 200);
   await keep("quetzal");
+  assert.equal((await post("archive", { what: archived[0] })).statusCode, 200);
   loseSessions();
   await running.stop();
 
   const core = openDataCore({ home, build: BUILD_INFO.build, version: "5.2.0", workerFile: join(build, "worker.mjs") });
   try {
-    assert.equal(new HubItems(core.database).list(id).items[0]?.title, "Quetzal work");
+    const held = new HubItems(core.database).list(id);
+    assert.deepEqual([held.items[0]?.title, held.archived], ["Quetzal work", archived.toReversed()]);
     await core.refresh();
     const sections = core.sections.list("pc");
     assert.ok(sections.some(({ name }) => name === `hub:${id}`) && sections.some(({ name }) => name === `project:${id}`));

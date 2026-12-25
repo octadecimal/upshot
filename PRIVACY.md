@@ -431,7 +431,9 @@ selected provider. See
   and the log never says that something was kept or archived.
   `dashboard remove` deletes a project's kept and archived items, starts and codes from the
   database before it removes the registration, also while no server runs. It creates and
-  upgrades no database. If it cannot delete them, it removes nothing and says why.
+  upgrades no database. If it cannot delete them, it removes nothing and says why. If a
+  page wrote a record during the removal and that one stays, it says so without naming it,
+  and a server deletes it when it next looks.
 - **Cross-machine activity report.** A coordinator can record the verified
   execution environment ID and exact T3 thread/run digest in its private
   assignment observations. Verified child execution can also carry an opaque

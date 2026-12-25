@@ -79,10 +79,10 @@ export class HubItems {
     this.#database.write(AREA, (sql) => sql.prepare("DELETE FROM hub_items WHERE project = ? AND id = ?").run(project, id));
   }
 
-  /** Archives a plan or a kept item. False when the project is gone or has no such item. */
-  archive(project: string, what: HubArchived, isRegistered: () => boolean): boolean {
+  /** Archives a plan or a kept item. False when there is no such item, and null when the project is gone. */
+  archive(project: string, what: HubArchived, isRegistered: () => boolean): boolean | null {
     return this.#database.write(AREA, (sql) => {
-      if (!isRegistered()) return false;
+      if (!isRegistered()) return null;
       if ("item" in what && sql.prepare("SELECT 1 FROM hub_items WHERE project = ? AND id = ?").get(project, what.item) === undefined) return false;
       const [plan, item] = columnsOf(what);
       sql.prepare("INSERT INTO hub_archived (project, plan, item) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(project, plan, item);

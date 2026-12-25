@@ -69,7 +69,7 @@ export function openDatabase(folder: string, areas: readonly AreaMigrations[] = 
     return new SharedDatabase(sql);
   } catch (error) {
     sql.close();
-    throw error instanceof DatabaseRefused ? error : new DatabaseRefused("unreadable", error);
+    throw refusalOf(error);
   }
 }
 
@@ -90,12 +90,14 @@ export class InUse extends DatabaseRefused {
 /**
  * Changes a database that exists, whether or not a server has it open, and tells everyone who watches one of `areas`. It never
  * creates, migrates or upgrades it. Null when there is no file. An older file can lack an area, so `change` looks at `versions`
- * first. A file with anything from a newer version is refused, because this version does not know all that it holds.
+ * first. A file with anything from a newer version is refused, because this version does not know all that it holds. The look
+ * comes first, because SQLite can change a file as soon as it is opened for writing, and again when it is closed.
  */
 export function changeExisting<Result>(folder: string, areas: readonly string[], change: (looked: Looked) => Result): Result | null {
-  const file = join(folder, FILE);
-  if (entriesOf(file)[0] === undefined) return null;
-  const address = pathToFileURL(file);
+  const found = lookAt(folder, ({ sql }) => versionsIn(sql, AREAS));
+  if (found === null) return null;
+  if (found.size === 0) throw new DatabaseRefused("unreadable");
+  const address = pathToFileURL(join(folder, FILE));
   // Without this SQLite would make the file again when it goes in this moment.
   address.searchParams.set("mode", "rw");
   let sql: DatabaseSync | undefined;
@@ -110,11 +112,15 @@ export function changeExisting<Result>(folder: string, areas: readonly string[],
       return result;
     });
   } catch (error) {
-    if (busySchema.safeParse(error).success) throw new InUse(error);
-    throw error instanceof DatabaseRefused ? error : new DatabaseRefused("unreadable", error);
+    throw refusalOf(error);
   } finally {
     if (sql?.isOpen === true) sql.close();
   }
+}
+
+function refusalOf(error: unknown): DatabaseRefused {
+  if (error instanceof DatabaseRefused) return error;
+  return busySchema.safeParse(error).success ? new InUse(error) : new DatabaseRefused("unreadable", error);
 }
 
 /** A look found a log that a server left without closing. Only a start of the dashboard reads it, because that changes files. */
@@ -156,7 +162,7 @@ export function lookAt<Result>(folder: string, query: (looked: Looked) => Result
       return query({ sql: opened, versions: new Map(rows.map(({ area, version }) => [area, version])) });
     });
   } catch (error) {
-    throw error instanceof DatabaseRefused ? error : new DatabaseRefused("unreadable", error);
+    throw refusalOf(error);
   } finally {
     if (sql?.isOpen === true) sql.close();
   }
@@ -177,7 +183,8 @@ function turnOnLog(sql: DatabaseSync): void {
 }
 
 const PAUSE = new Int32Array(new SharedArrayBuffer(4));
-const busySchema = z.object({ errcode: z.literal(5) });
+/** The low byte is the kind of error, and the rest says more about it. */
+const busySchema = z.object({ errcode: z.int().refine((code) => (code & 0xff) === 5) });
 const versionSchema = z.object({ area: z.string(), version: z.int().positive() });
 
 function versionsIn(sql: DatabaseSync, areas: readonly AreaMigrations[]): Map<string, number> {

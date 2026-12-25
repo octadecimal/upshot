@@ -2,6 +2,7 @@ import type { z } from "zod";
 
 import type { AvailableHub } from "../../shared/hub.ts";
 import { archiveRequestSchema, type HubItems as Kept, itemRequestSchema, ITEMS_PATH, itemsQuerySchema, type keptAnswerSchema } from "../../shared/hub-items.ts";
+import { isHubSection } from "../../shared/sections.ts";
 import { type Area, type AreaContext, noBody, Problem, queryOf, route } from "../http/index.ts";
 import { codeOf } from "../log/index.ts";
 import { HubItems } from "./records.ts";
@@ -23,15 +24,17 @@ export function openHubItems({ data, log }: AreaContext): Area {
   forgetGone();
   data.sections.watch(({ name }) => { if (name === "overview") forgetGone(); });
 
+  const gone = () => new Problem(404, "project-gone", "This project is no longer registered.");
+
   function listOf(project: string): Kept {
-    if (!data.isRegistered(project)) throw new Problem(404, "project-gone", "This project is no longer registered.");
+    if (!data.isRegistered(project)) throw gone();
     return items.list(project);
   }
 
   /** The Hub that the page shows, which has the only activity that can be kept and the only plans that can be archived. */
   function hubOf(project: string): AvailableHub | null {
-    const hub = data.sections.get(`hub:${project}`)?.data;
-    return hub !== undefined && "status" in hub && hub.status === "available" ? hub : null;
+    const section = data.sections.get(`hub:${project}`);
+    return section !== undefined && isHubSection(section) && section.data.status === "available" ? section.data : null;
   }
 
   return {
@@ -49,12 +52,14 @@ export function openHubItems({ data, log }: AreaContext): Area {
           if (activity === undefined && before.items.some((item) => item.id === id)) return { ...before, kept: id };
           if (activity === undefined) throw new Problem(409, "activity-gone", "This work is not in the Hub's recent activity any more, so it was not kept.");
           const kept = items.keep(project, activity, () => data.isRegistered(project));
-          return { ...listOf(project), kept: kept ?? id };
+          if (kept === null) throw gone();
+          return { ...listOf(project), kept };
         },
       }),
       route({
         method: "POST", path: `${ITEMS_PATH}/forget`, body: itemRequestSchema,
         handle: ({ body: { project, id } }) => {
+          listOf(project);
           items.forget(project, id);
           return listOf(project);
         },
@@ -64,15 +69,16 @@ export function openHubItems({ data, log }: AreaContext): Area {
         handle: ({ body: { project, what } }) => {
           listOf(project);
           const isThere = !("plan" in what) || hubOf(project)?.plans.some(({ name }) => name === what.plan) === true;
-          if (!isThere || !items.archive(project, what, () => data.isRegistered(project))) {
-            throw new Problem(409, "not-in-hub", "The Hub does not have this any more, so it was not archived.");
-          }
+          const isArchived = isThere && items.archive(project, what, () => data.isRegistered(project));
+          if (isArchived === null) throw gone();
+          if (!isArchived) throw new Problem(409, "not-in-hub", "The Hub does not have this any more, so it was not archived.");
           return listOf(project);
         },
       }),
       route({
         method: "POST", path: `${ITEMS_PATH}/bring-back`, body: archiveRequestSchema,
         handle: ({ body: { project, what } }) => {
+          listOf(project);
           items.bringBack(project, what);
           return listOf(project);
         },
