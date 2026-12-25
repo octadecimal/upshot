@@ -238,7 +238,7 @@ export interface GitOptions {
   maxBuffer?: number;
   timeout?: number;
   repositoryOnly?: boolean;
-  /** A person waits for the command that needs this read, so a slow disk gets more time than on the dashboard. */
+  /** A person waits for this read of a command that records or removes, so a slow disk gets more time than elsewhere. */
   isCommand?: boolean;
 }
 
@@ -249,7 +249,7 @@ const OFFLINE_GIT = [
   "-c", "core.pager=cat",
 ];
 const GIT_BUFFER = 32 * 1024 * 1024;
-/** How long the dashboard waits for one read. */
+/** How long the dashboard waits for one read, and a command that only reads. */
 const GIT_DEADLINE = 3000;
 const GIT_COMMAND_DEADLINE = 60_000;
 

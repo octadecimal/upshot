@@ -134,8 +134,8 @@ fewer `--parent` folders.
 
 Once the outputs are gone, ordinary `git worktree remove` deletes the checkout.
 It has no deadline, so a large checkout or a slow disk takes the time it needs.
-Let it finish. Each Git read of these commands may take up to a minute, and the
-dashboard's reads keep their limit of three seconds.
+Let it finish. Each Git read of `record` and `sweep --apply` may take up to a
+minute. A plain sweep and the dashboard keep their limit of three seconds.
 
 Just before, the command records every tracked entry that it verified. When
 something stops Git, repeat the same command with fresh observations. The repeat

@@ -32,7 +32,7 @@ export function removeCheckout(repo: string, tree: string) {
 
 export function registry(repo: string, home: string) {
   const scan = new Scan(100_000, 30_000);
-  return { ...list(repo, home, scan), scan };
+  return { ...list(repo, home, scan, true), scan };
 }
 type Registry = ReturnType<typeof registry>;
 
