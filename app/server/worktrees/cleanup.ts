@@ -138,6 +138,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     data.phase !== "open" && data.phase !== "sealed", "Expected a completed release for this PR and revision.");
   check(full || (repo === state.primary && path === tree && ["released", "outputs", "empty"].includes(data.phase)),
     "Output-only cleanup requires the primary checkout and original owner.");
+  if (path !== tree) check(directory(dirname(tree), state.scan) === data.parent, "Parent or repository changed.");
   // A remnant can be renamed again. It counts only when the last recorded path is gone.
   check(data.location === tree || data.location === path || (metadata(path) && !metadata(data.location)),
     "Recovery location changed. The last recorded path is " + data.location + ".");
@@ -161,7 +162,6 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     if (metadata(path)) check(directory(path, now.scan) === data.checkout, "Checkout identity changed.");
   }
   if (path !== tree && !metadata(path) && metadata(tree)) {
-    check(directory(dirname(tree), state.scan) === data.parent, "Parent or repository changed.");
     check(moved(data) !== tree, "The checkout is back at its original path. Give only " + tree + " in checked, and use ID " + data.id + ".");
   }
   recheck();

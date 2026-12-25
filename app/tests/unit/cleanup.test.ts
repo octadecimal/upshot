@@ -762,7 +762,7 @@ test("a remnant renamed back to its original path is removed there, with only th
   assert.equal(phase(), "done");
 });
 
-for (const kind of ["link", "folder"]) test("a " + kind + " in place of the recorded parent is refused before anything in it is listed", async t => {
+for (const kind of ["link", "folder"]) test("a " + kind + " in place of the recorded parent is refused before anything in it is looked at", async t => {
   const { home, tree, call, evidence, first, known, phase } = await stoppedTwice(t);
   const parent = dirname(tree);
   const elsewhere = join(home, "elsewhere");
@@ -773,20 +773,27 @@ for (const kind of ["link", "folder"]) test("a " + kind + " in place of the reco
     mkdirSync(parent);
     renameSync(join(elsewhere, basename(tree)), tree);
   }
-  const listed: string[] = [];
+  const touched: string[] = [];
   const open = fs.opendirSync;
-  const stub = t.mock.method(fs, "opendirSync", (path: string) => {
-    listed.push(path);
-    return open(path);
-  });
+  const stat = fs.lstatSync;
+  const stubs = [
+    t.mock.method(fs, "opendirSync", (path: string) => {
+      touched.push(path);
+      return open(path);
+    }),
+    t.mock.method(fs, "lstatSync", (path: string) => {
+      if (path !== parent) touched.push(path);
+      return stat(path, { bigint: true, throwIfNoEntry: false });
+    }),
+  ];
   syncBuiltinESMExports();
   try {
     const result = await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
     const reason = kind === "link" ? "Linked directory or another file system: " + parent : "Parent or repository changed.";
     assert.ok(result.stderr.includes(reason), result.stderr);
-    assert.ok(!listed.some(path => path === parent || path.startsWith(join(parent, "/"))), listed.join("\n"));
+    assert.deepEqual(touched.filter(path => path === parent || path.startsWith(join(parent, "/"))), []);
   } finally {
-    stub.mock.restore();
+    for (const stub of stubs) stub.mock.restore();
     syncBuiltinESMExports();
   }
   assert.equal(phase(), "removing");
