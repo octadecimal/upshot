@@ -219,6 +219,56 @@ test("a reply without a confirmation keeps its text and is not sent again, and a
   expect(presses, "nothing sent a second time by itself").toHaveLength(2);
 });
 
+for (const stillWaits of [false, true]) {
+  test(`only the read that the page shows says what became of an answer, when its question ${stillWaits ? "still waits" : "is gone"}`, async ({ page }) => {
+    await turnOn(page);
+    await behave(page, "confirms no start");
+    const presses = pressesOf(page);
+    await toggleOf(page, DIGEST).click();
+    await fieldIn(page, DIGEST).fill("The third choice");
+    // The list that is read after the reply says that the thread changed, so a second read of it replaces the one after the reply.
+    const listed = page.waitForResponse("**/api/hub-threads?*");
+    await page.evaluate("dispatchEvent(new Event('focus'))");
+    const list = (await (await listed).text()).replace(/"changedAt":"[^"]+"/g, '"changedAt":"2026-12-25T00:00:00.000Z"');
+    await page.route("**/api/hub-threads?*", (route) => route.fulfill({ contentType: "application/json", body: list }));
+    const reads = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()] as const;
+    const gone = { state: "read", messages: [], waiting: { questions: 0, permissions: 0, digest: "0".repeat(64) } };
+    let asked = 0;
+    await page.route("**/api/hub-threads/messages?*", async (route) => {
+      asked += 1;
+      const isFirst = asked === 1;
+      await reads[isFirst ? 0 : 1].promise;
+      await (isFirst || stillWaits ? route.continue() : route.fulfill({ json: gone }));
+    });
+    await fieldIn(page, DIGEST).press("Enter");
+    await expect.poll(() => asked).toBe(2);
+    const reply = replyIn(page, DIGEST);
+    await expect(reply).toContainText("it may not have arrived");
+    const release = async (read: 0 | 1) => {
+      const response = page.waitForResponse("**/api/hub-threads/messages?*");
+      reads[read].resolve(undefined);
+      await (await response).finished();
+      // Long enough for the page to draw what it got.
+      await page.evaluate("new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))");
+    };
+    if (stillWaits) {
+      await release(0);
+      await expect(reply).toContainText("it may not have arrived");
+      await release(1);
+      await expect(reply).toContainText("The same question still waits, so your answer was not taken.");
+      return;
+    }
+    await release(1);
+    await expect(threadOf(page, DIGEST)).toContainText("This thread has no messages yet.");
+    await release(0);
+    await expect(reply).toContainText("it may not have arrived");
+    // Enter goes by the read on the screen, which the person was told to read.
+    await fieldIn(page, DIGEST).press("Enter");
+    await expect.poll(() => presses.length).toBe(2);
+    expect(presses[1]).toContain(`"shown":"${gone.waiting.digest}"`);
+  });
+}
+
 test("under a filter that hides threads, a row whose reply was sent stays until the person closes it or changes the filter", async ({ page }) => {
   await turnOn(page);
   const types = page.getByRole("navigation", { name: "Filter by type" });
