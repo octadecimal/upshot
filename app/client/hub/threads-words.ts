@@ -15,8 +15,13 @@ export const UNREAD_WORDS: Readonly<Record<Unread, string>> = {
   unreadable: "T3 Code gave no list that can be read. This repository may not be a project there, T3 Code may be slow, or the list may be too long.",
 };
 
-/** What an opened thread says about waiting on the person. Its own answer wins over the row, which can be older. */
+/**
+ * What an opened thread says about waiting on the person. Its own answer wins over the row, which can be older. The row
+ * still counts before that answer, and when the messages or what waits could not be read. It does not once the thread is
+ * gone, T3 is closed or not installed, or T3 actions are off, because nothing confirms it then.
+ */
 export function waitingWords(row: HubThread["state"], answer: ThreadMessages | null): string | null {
+  if (answer !== null && answer.state !== "read" && answer.state !== "unreadable") return null;
   if (answer?.state !== "read" || answer.waiting === null) {
     return row === "waiting" ? "This thread is waiting on you. Open it in T3 Code to see what it needs." : null;
   }
@@ -28,9 +33,12 @@ export function waitingWords(row: HubThread["state"], answer: ThreadMessages | n
   return `This thread is waiting on your answer${toQuestions}.${also} Open it in T3 Code to answer.`;
 }
 
-/** Whether something waits on the person in an opened thread, or null when its answer does not say. */
-export function waitsIn(answer: ThreadMessages | null): boolean | null {
-  return answer?.state !== "read" || answer.waiting === null ? null : answer.waiting.questions + answer.waiting.permissions > 0;
+/** Whether a list that is newer than an opened thread's answer shows that the answer is out of date. */
+export function contradicts(row: HubThread["state"], answer: ThreadMessages | null): boolean {
+  if (answer === null || answer.state === "unreadable") return false;
+  // The list has the thread, so it is not gone and T3 answers.
+  if (answer.state !== "read") return true;
+  return answer.waiting !== null && (answer.waiting.questions + answer.waiting.permissions > 0) !== (row === "waiting");
 }
 
 /** Why an opened thread shows no messages. */

@@ -11,19 +11,19 @@ interface HubTypeFilterProps {
   type: HubType | null;
   planCount: number;
   activityCount: number;
-  /** Null while the Hub has no threads to show, which leaves the choice out. */
-  threadCount?: number | null;
+  /** Null while the Hub has no threads to show, which leaves the choice out. Their number is left out while it is not sure. */
+  threads: { rows: number; isSure: boolean } | null;
   /** Set while color stands for area, so that no type keeps a color of its own. */
   byArea?: boolean;
 }
 
 /** Shows one type of item at a time. The choice is in the address. */
-export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, threadCount = null, byArea = false }: HubTypeFilterProps) {
+export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, threads, byArea = false }: HubTypeFilterProps) {
   const choices = [
-    { value: null, label: "All", count: planCount + activityCount + (threadCount ?? 0) },
+    { value: null, label: "All", count: planCount + activityCount + (threads?.rows ?? 0) },
     { value: "plan", label: "Plans", count: planCount },
     { value: "activity", label: "Recent activity", count: activityCount },
-    ...threadCount === null ? [] : [{ value: "thread", label: "Threads", count: threadCount } as const],
+    ...threads === null ? [] : [{ value: "thread", label: "Threads", count: threads.isSure ? threads.rows : null } as const],
   ] as const;
   return (
     <nav aria-label="Filter by type" className="flex flex-wrap gap-1.5">
@@ -36,7 +36,7 @@ export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activi
         >
           {choice.value === null ? null : <TypeMark byArea={byArea} type={choice.value} />}
           {choice.label}
-          <b className="font-mono font-semibold text-dim">{choice.count}</b>
+          {choice.count === null ? null : <b className="font-mono font-semibold text-dim">{choice.count}</b>}
         </Link>
       ))}
     </nav>

@@ -9,7 +9,7 @@ import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
-import { hubEntryWords, type HubEntry, hubTimeline, type HubType } from "./activity-model.ts";
+import { hubEntryWords, type HubEntry, hubTimeline, type HubType, shownType } from "./activity-model.ts";
 import { HubActivityLimits, HubActivityRow, HubTypeFilter } from "./activity.tsx";
 import { areaOf, type HubArea, readHubColor, writeHubColor } from "./area-model.ts";
 import { AreaName, ColorByChoice, PlanAncestry } from "./area.tsx";
@@ -125,10 +125,8 @@ export function HubScreen() {
 /** One project's Hub. Its T3 threads come from the server on request, and go when the person leaves the page. */
 function HubProject({ hub, type, ...rest }: Omit<HubTimelineProps, "threads" | "hub"> & { hub: HubSection }) {
   const threads = useHubThreads(hub.id);
-  // An address can still name a type that the switch has taken away.
-  const shownType = type === "thread" && threads.list?.state === "off" ? null : type;
   return hub.status === "available"
-    ? <HubTimeline {...rest} hub={hub} threads={threads} type={shownType} />
+    ? <HubTimeline {...rest} hub={hub} threads={threads} type={shownType(type, threads.list, threads.isStale)} />
     : <UnavailablePlans connection={rest.connection} hub={hub} now={rest.now} threads={threads} timeZone={rest.timeZone} />;
 }
 
@@ -300,7 +298,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
         />
       )}
       {narrowed || (activity.length === 0 && threadRows.length === 0 && type === null) ? null : (
-        <HubTypeFilter activityCount={activity.length} byArea={byArea} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} threadCount={hasThreads || type === "thread" ? threadRows.length : null} type={type} />
+        <HubTypeFilter activityCount={activity.length} byArea={byArea} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} threads={hasThreads || type === "thread" ? { rows: threadRows.length, isSure: hasThreads && !threads.isStale } : null} type={type} />
       )}
       {narrowed || hub.activity === undefined || type === "plan" || type === "thread" ? null : <HubActivityLimits activity={hub.activity} />}
 
@@ -315,7 +313,8 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
         </EmptyState>
       ) : days.length > 0 || undated.length > 0 ? null : type === "thread" ? (
         // Without a list, the line at the top of the timeline says why.
-        hasThreads ? <EmptyState icon="message" title="No threads yet">T3 Code has no thread in this project.</EmptyState> : null
+        hasThreads ? <EmptyState icon="message" title="No threads yet">T3 Code has no thread in this project.</EmptyState>
+          : threads.list === null ? <Loading>Reading the threads</Loading> : null
       ) : (
         <EmptyState icon="list" title="No recent activity">
           No record that Upshot still holds is without a plan of this commit.

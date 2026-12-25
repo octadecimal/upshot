@@ -19,13 +19,26 @@ type Unread = Exclude<HubThreads["state"], "read">;
 export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
   const invented = data.isDemo ? new InventedT3(data.now) : null;
   const cli = invented?.ask ?? t3 ?? desktopCli(data.home);
-  const leaving = new AbortController();
   const lists = new Map<string, Promise<HubThreads>>();
   const reads = new Map<string, Promise<ThreadMessages>>();
+  /** Every read that has not ended yet, also one that was given up. */
+  const running = new Set<Promise<unknown>>();
+  let current = new AbortController();
+  let isStopping = false;
   stop.add("streams", async () => {
-    leaving.abort();
-    await Promise.allSettled([...lists.values(), ...reads.values()]);
+    isStopping = true;
+    current.abort();
+    await Promise.allSettled(running);
   });
+
+  /** Ends the reads under way and forgets them, so that no later request joins one. */
+  function giveUpReads(): void {
+    if (isStopping) return;
+    current.abort();
+    current = new AbortController();
+    lists.clear();
+    reads.clear();
+  }
 
   /** The folder that T3 knows the project by. The invented T3 goes by the project's ID. */
   function folderOf(project: string): string {
@@ -35,16 +48,32 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
     return folder;
   }
 
-  /** Two windows that ask the same at once share one read. */
-  async function ask<Answer>(running: Map<string, Promise<Answer | { state: Unread }>>, key: string, work: (signal: AbortSignal) => Promise<Answer>) {
-    if (!actionsAreOn(data.home)) return { state: "off" as const };
-    const read = running.get(key) ?? work(AbortSignal.any([leaving.signal, AbortSignal.timeout(READ_DEADLINE)]))
-      .catch((error: unknown) => ({ state: error instanceof T3Unavailable ? error.reason : "unreadable" as const }))
-      .finally(() => { running.delete(key); });
-    running.set(key, read);
+  /**
+   * Two windows that ask the same at once share one read. A request whose read was given up asks again within its own
+   * deadline, unless the switch is off by then.
+   */
+  async function ask<Answer>(
+    shared: Map<string, Promise<Answer | { state: Unread }>>, key: string, work: (signal: AbortSignal) => Promise<Answer>,
+    deadline = AbortSignal.timeout(READ_DEADLINE),
+  ): Promise<Answer | { state: Unread }> {
+    if (!actionsAreOn(data.home)) return { state: "off" };
+    const asked = current;
+    let read = shared.get(key);
+    if (read === undefined) {
+      const own: Promise<Answer | { state: Unread }> = work(AbortSignal.any([asked.signal, deadline]))
+        .catch((error: unknown) => ({ state: error instanceof T3Unavailable ? error.reason : "unreadable" as const }))
+        .finally(() => {
+          running.delete(own);
+          // A read that was given up can end after a newer one took its place.
+          if (shared.get(key) === own) shared.delete(key);
+        });
+      shared.set(key, own);
+      running.add(own);
+      read = own;
+    }
     const answer = await read;
-    // The person may have turned the switch off meanwhile.
-    return actionsAreOn(data.home) ? answer : { state: "off" as const };
+    if (asked !== current) return ask(shared, key, work, deadline);
+    return actionsAreOn(data.home) ? answer : { state: "off" };
   }
 
   const routes: Route[] = [
@@ -75,6 +104,7 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
       method: "PUT", path: `${THREADS_PATH}/switch`, body: threadsSwitchSchema,
       handle: ({ body }) => {
         turnActions(data.home, body.isOn);
+        if (!body.isOn) giveUpReads();
         log(body.isOn ? "t3-actions-on" : "t3-actions-off");
         return body;
       },
@@ -87,6 +117,7 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
         method: "PUT", path: `${THREADS_PATH}/demo`, body: demoT3Schema,
         handle: ({ body }) => {
           invented.behavior = body.t3;
+          giveUpReads();
           return body;
         },
       }),

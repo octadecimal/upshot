@@ -4,9 +4,9 @@ import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { hubEntryWords, hubTimeline } from "../../client/hub/activity-model.ts";
+import { hubEntryWords, hubTimeline, shownType } from "../../client/hub/activity-model.ts";
 import { hiddenWords } from "../../client/hub/still-open-model.ts";
-import { moreWords, unreadMessagesWords, waitingWords } from "../../client/hub/threads-words.ts";
+import { contradicts, moreWords, unreadMessagesWords, waitingWords } from "../../client/hub/threads-words.ts";
 import { openDemoCore } from "../../server/data/index.ts";
 import { Pairing } from "../../server/devices/index.ts";
 import { Identity } from "../../server/identity/index.ts";
@@ -123,6 +123,54 @@ test("a switch that is turned off while T3 lists asks for no messages after it",
   assert.deepEqual(t3.asked.map((command) => Object.keys(command)), [["list"]]);
 });
 
+for (const asks of ["list", "messages"] as const) {
+  test(`turning the switch off ends a running read of the ${asks}, and a later one starts afresh`, async () => {
+    const held: { signal: AbortSignal; settle: PromiseWithResolvers<undefined> }[] = [];
+    const t3 = fakeT3(() => [row("one")]);
+    let isHolding = true;
+    const { ask, list, read } = await opened(async (command, signal) => {
+      // This T3 does not listen to the signal, so that a read that was given up settles late.
+      if (isHolding && ("list" in command) === (asks === "list")) {
+        const settle = Promise.withResolvers<undefined>();
+        held.push({ signal, settle });
+        await settle.promise;
+      }
+      return t3.cli(command, signal);
+    });
+    const request = () => asks === "list" ? list() : read("one");
+    const started = async (count: number) => { while (held.length < count) await new Promise((resolve) => { setTimeout(resolve, 5); }); };
+
+    const withheld = request();
+    await started(1);
+    const [first] = held;
+    assert.ok(first);
+    assert.equal(first.signal.aborted, false);
+    await ask("PUT", `${THREADS_PATH}/switch`, { isOn: false });
+    assert.equal(first.signal.aborted, true, "the read ends at once, not at its deadline");
+    first.settle.resolve(undefined);
+    assert.deepEqual(await withheld, { state: "off" });
+
+    await ask("PUT", `${THREADS_PATH}/switch`, { isOn: true });
+    const older = request();
+    await started(2);
+    await ask("PUT", `${THREADS_PATH}/switch`, { isOn: false });
+    await ask("PUT", `${THREADS_PATH}/switch`, { isOn: true });
+    const newer = request();
+    await started(3);
+    assert.deepEqual(held.slice(1).map(({ signal }) => signal.aborted), [true, false]);
+    // The one that was given up settles now. It leaves the newer one in its place, for others to share.
+    held[1]?.settle.resolve(undefined);
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    const sharing = request();
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+    assert.equal(held.length, 3);
+    isHolding = false;
+    held[2]?.settle.resolve(undefined);
+    const answers = await Promise.all([older, newer, sharing]);
+    assert.deepEqual(answers.map(({ state }) => state), ["read", "read", "read"]);
+  });
+}
+
 test("the list has each thread's title, state, start and link, and no ID of T3", async () => {
   const states = [
     ["completed", false, "answered"], ["running", false, "working"], ["queued", false, "working"], ["waiting", false, "working"],
@@ -212,10 +260,34 @@ test("the opened thread's own answer decides what it says about waiting", () => 
   assert.match(waitingWords("waiting", read({ questions: 2, permissions: 1 })) ?? "", /waiting on your answer to 2 questions\. A permission request also waits/);
   assert.match(waitingWords("working", read({ questions: 1, permissions: 0 })) ?? "", /waiting on your answer/, "an older row does not hide a question");
   assert.equal(waitingWords("waiting", read({ questions: 0, permissions: 0 })), null, "an older row does not keep one");
+  // The list was readable and nothing newer is known, so the row still counts.
   for (const unclear of [read(null), { state: "unreadable" as const }, null]) {
     assert.match(waitingWords("waiting", unclear) ?? "", /^This thread is waiting on you\./);
     assert.equal(waitingWords("working", unclear), null);
   }
+  // Each of these is newer than the row and takes away what it rests on.
+  for (const state of ["gone", "off", "closed", "unsupported"] as const) assert.equal(waitingWords("waiting", { state }), null, state);
+});
+
+test("an opened thread is read again when a newer list contradicts it", () => {
+  const read = (waiting: { questions: number; permissions: number } | null) => ({ state: "read" as const, messages: [], waiting });
+  assert.equal(contradicts("waiting", read({ questions: 0, permissions: 0 })), true);
+  assert.equal(contradicts("working", read({ questions: 0, permissions: 1 })), true);
+  assert.equal(contradicts("waiting", read({ questions: 1, permissions: 0 })), false);
+  assert.equal(contradicts("answered", read({ questions: 0, permissions: 0 })), false);
+  for (const state of ["gone", "off", "closed", "unsupported"] as const) assert.equal(contradicts("answered", { state }), true, "the list just gave this thread");
+  // Reading one of these again each time would only be slow again.
+  for (const unclear of [read(null), { state: "unreadable" as const }, null]) assert.equal(contradicts("waiting", unclear), false);
+});
+
+test("a thread filter from the address hides nothing while threads are off or the first list failed", () => {
+  const list = { state: "read" as const, threads: [], more: 0 };
+  assert.equal(shownType("thread", { state: "off" }, false), null);
+  assert.equal(shownType("thread", null, true), null);
+  assert.equal(shownType("thread", null, false), "thread", "the first list is on its way");
+  assert.equal(shownType("thread", list, true), "thread");
+  for (const state of ["closed", "unsupported", "unreadable"] as const) assert.equal(shownType("thread", { state }, false), "thread");
+  assert.equal(shownType("plan", null, true), "plan");
 });
 
 test("a thread that is not in the project's list is never asked for", async () => {
@@ -386,6 +458,16 @@ test("the demo shows every state of its invented T3 and starts no program", asyn
   assert.deepEqual(await list(), { state: "closed" });
   await ask("/demo", { t3: "quiet" });
   assert.deepEqual(await list(), { state: "unreadable" });
+  const key = first.threads[0]?.key ?? "";
+  const hanging = [list(), ask(`/messages?project=${projects[0] ?? ""}&thread=${key}`)] as const;
+  await new Promise((resolve) => { setTimeout(resolve, 100); });
+  const from = performance.now();
+  await ask("/demo", { t3: "answers" });
+  assert.equal((await list()).state, "read", "a new request does not join the hanging one");
+  assert.equal((await hanging[0]).state, "read");
+  assert.equal(threadMessagesSchema.parse((await hanging[1]).json()).state, "read");
+  assert.ok(performance.now() - from < 3000);
+  await ask("/demo", { t3: "quiet" });
   assert.deepEqual((await ask("/demo")).json(), { t3: "quiet" });
   await demo.stop();
   assert.deepEqual(started, []);

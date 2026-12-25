@@ -1,5 +1,5 @@
 import type { HubActivityItem, HubPlan } from "../../shared/hub.ts";
-import type { HubThread } from "../../shared/hub-threads.ts";
+import type { HubThread, HubThreads } from "../../shared/hub-threads.ts";
 import { groupByDay, type HubDay, orderHubPlans } from "./model.ts";
 
 export type HubType = "plan" | "activity" | "thread";
@@ -45,4 +45,13 @@ export function hubEntryWords(entries: readonly HubEntry[]): string {
     ...threads === 0 ? [] : [`${String(threads)} ${threads === 1 ? "thread" : "threads"}`],
     ...activity === 0 ? [] : [`${String(activity)} recent`],
   ].join(" · ");
+}
+
+/**
+ * The type filter that the page applies. An address can still name threads when T3 actions are off, or when the first list
+ * failed. Plans and activity then stay in view, beside the line that says why there are no threads.
+ */
+export function shownType(type: HubType | null, list: HubThreads | null, isStale: boolean): HubType | null {
+  const hasNone = list === null ? isStale : list.state === "off";
+  return type === "thread" && hasNone ? null : type;
 }

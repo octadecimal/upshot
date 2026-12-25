@@ -139,6 +139,63 @@ test.describe("in the combined demo", () => {
     await expect(page.locator("[data-thread]")).toHaveCount(50);
   });
 
+  test("gives no number of threads that it does not know", async ({ page }) => {
+    await turnOn(page, harbor);
+    const threads = page.getByRole("navigation", { name: "Filter by type" }).getByRole("link", { name: /^Threads/ });
+    await expect(threads).toHaveText("Threads6");
+    await threads.click();
+    const invented = page.getByRole("group", { name: "How the invented T3 Code behaves" });
+    await invented.getByRole("button", { name: "is closed" }).click();
+    await expect(actionsOf(page)).toContainText("T3 Code isn't running on this PC.");
+    await expect(threads).toHaveText("Threads");
+    await expect(page.locator("[data-plan]")).toHaveCount(0);
+    // From "goes quiet" the threads come back at once, without the end of the read that hangs.
+    await invented.getByRole("button", { name: "goes quiet" }).click();
+    await expect(invented.getByRole("button", { name: "goes quiet" })).toHaveAttribute("aria-pressed", "true");
+    await invented.getByRole("button", { name: "answers" }).click();
+    await expect(page.locator("[data-thread]")).toHaveCount(6, { timeout: 3000 });
+    await expect(threads).toHaveText("Threads6");
+
+    // An answer that this page cannot read counts as none. The rows stay, and their number is no longer sure.
+    await page.route("**/api/hub-threads?*", (route) => route.fulfill({ json: {} }));
+    await page.evaluate("dispatchEvent(new Event('focus'))");
+    await expect(actionsOf(page)).toContainText("Your PC did not answer, so this is from an earlier read.");
+    await expect(page.locator("[data-thread]")).toHaveCount(6);
+    await expect(threads).toHaveText("Threads");
+  });
+
+  test("a leftover thread filter hides nothing when the first list fails or T3 actions are off", async ({ page }) => {
+    const address = `/hub?project=${harbor}&type=thread`;
+    await page.goto(address);
+    await expect(actionsOf(page).getByRole("heading", { name: "T3 actions are off" })).toBeVisible();
+    await expect(page.locator("[data-plan]")).toHaveCount(7);
+    await actionsOf(page).getByRole("button", { name: "Turn on T3 actions" }).click();
+    await expect(page.locator("[data-thread]")).toHaveCount(6);
+    await expect(page.locator("[data-plan]")).toHaveCount(0);
+
+    await page.route("**/api/hub-threads?*", (route) => route.fulfill({ json: {} }));
+    await page.goto(address);
+    await expect(actionsOf(page)).toContainText("Your PC did not say whether T3 actions are on.");
+    await expect(page.locator("[data-plan]")).toHaveCount(7);
+    const types = page.getByRole("navigation", { name: "Filter by type" });
+    await expect(types.getByRole("link", { name: /^Threads/ })).toHaveCount(0);
+    await expect(types.getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", "true");
+    await expect(actionsOf(page).getByRole("button", { name: "Try again" })).toBeVisible();
+    // The browser can bring the page to the front by itself here, which also reads the list and takes that button away.
+    await page.unroute("**/api/hub-threads?*");
+    await page.evaluate("dispatchEvent(new Event('focus'))");
+    await expect(page.locator("[data-thread]")).toHaveCount(6);
+  });
+
+  test("says that a thread is gone without saying that it waits", async ({ page }) => {
+    await turnOn(page, harbor);
+    await page.route("**/api/hub-threads/messages?*", (route) => route.fulfill({ json: { state: "gone" } }), { times: 1 });
+    const digest = rowOf(page, "A weekly digest of what merged");
+    await digest.getByRole("button").click();
+    await expect(digest).toContainText("This thread is no longer in the project's list in T3 Code.");
+    await expect(digest).not.toContainText("This thread is waiting");
+  });
+
   test("reads the list again when the window comes to the front", async ({ page, demo }) => {
     await turnOn(page, harbor);
     await expect(page.locator("[data-thread]")).toHaveCount(6);
