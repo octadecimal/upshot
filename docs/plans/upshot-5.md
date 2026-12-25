@@ -152,7 +152,7 @@ Slice 33 measures these for the first large build under the released 5.x, and ad
 | Full CI runs per slice, median | 3 | 2 or fewer | 1, met. Draft runs beside them: a median of 7 |
 | `Validate package` on a ready slice, median | 18.9 min | 10 min or less | 10.4 min, missed by 0.4 |
 | Coordinator runs per slice | about 11 | 4 or fewer | 7, missed: 84 runs for 12 slices |
-| Bookkeeping share of pull requests | 33% | 15% or less | 17%, missed: 2 of 12. It is 25% with a plan pull request that the definition does not count |
+| Bookkeeping share of pull requests | 33% | 15% or less | 17%, missed: 2 of 12, which include one fix outside the build, [#425](https://github.com/octadecimal/upshot/pull/425). It is 25% with a plan pull request that the definition does not count |
 | What a coordinator must read | 311 KB | 150 KB or less | 155,485 bytes, missed by 5,485 |
 | Longest wait of an `on green` slice after its checks pass | 2 h 45 min | 10 min | 2.4 min, met |
 
