@@ -510,9 +510,8 @@ for (const kind of ["checkout", "remnant"]) test("observations that expire after
   assert.ok(!existsSync(tree));
 });
 
-/** Lets the observations expire at one chosen folder listing or metadata read. */
-function expiring(t: TestContext) {
-  const state = slow(t);
+/** Lets the observations expire at one chosen folder listing or metadata read. A test has one slow clock: a second would outlive it. */
+function expiring(t: TestContext, state = slow(t)) {
   const { opendirSync: open, lstatSync: stat } = fs;
   const at = { list: (path: string) => !path, stat: (path: string) => !path, expired: 0 };
   const expire = (when: boolean) => {
@@ -580,11 +579,11 @@ test("observations that expire in the last look after an output-only cleanup do 
 });
 
 test("observations that expire while a missing checkout is searched for record no completion or owner", async t => {
-  const { tree, repo, call, evidence } = await stopped(t);
+  const { tree, repo, call, evidence, state } = await stopped(t);
   rmSync(tree, { recursive: true });
   const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
   const before = readFileSync(journal, "utf8");
-  const at = expiring(t);
+  const at = expiring(t, state);
   at.list = path => path === dirname(tree) && !at.expired;
   const result = await call("apply", { ...evidence, ...successor }, 1);
   assert.equal(at.expired, 1);
