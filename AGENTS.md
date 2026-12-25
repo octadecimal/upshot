@@ -132,12 +132,14 @@ The other rules on this page stay true until the slice that changes them merges:
   `claude -p /usage --output-format json --safe-mode --no-session-persistence --settings '{"disableAllHooks":true}'`,
   and `agy usage --json`. With local T3 sync enabled, only the live server
   may run the Windows desktop installation's fixed thread list and
-  zero-message show commands against a verified local running target.
+  zero-message show commands against a verified local running target. With T3
+  actions on, it may run the same list, and a show with the last six messages of
+  a thread on that list, against the same target when a Hub page asks.
   On Windows the app may run the system folder's
   `taskkill.exe /PID <pid> /T /F` to end a reader's process tree. Slices 15 and 16
   add the login entry and Tailscale.
 - Every tracked file is under 256 KiB, apart from the list in `tests/size_budgets.json`, which the package test reads.
-  The same test caps `dist/` at 40 files. Only the user's review raises a limit.
+  The same file caps `dist/` at 40 files, and the app's build test checks that too. Only the user's review raises a limit.
 - Every built module sits directly in `dist/`, and nobody edits built files by
   hand. Only Slices 1, 7, 17, 19 and 20 and releases commit a build. A release
   rebuilds `dist/` after the version bump with `npm run build -- --dist` in `app/`.

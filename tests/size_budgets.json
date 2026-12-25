@@ -1,5 +1,6 @@
 {
   "limit": 262144,
+  "dist_files": 40,
   "own_limits": {
     "dist/machines.mjs": 276480
   },

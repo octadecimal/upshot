@@ -27,6 +27,14 @@ const MACHINES = {
   includeDependenciesRecursively: false,
 };
 
+/** What asks the local T3 Code, for the activity sync and for the Hub's threads. */
+const T3 = {
+  name: "t3",
+  test: /[\\/]server[\\/]t3-(?:sync|threads)[\\/]/,
+  priority: 100,
+  includeDependenciesRecursively: false,
+};
+
 /** Gives every built-in module its `node:` name, which is the form the package checks accept. */
 const builtIns: Plugin = {
   name: "upshot-built-ins",
@@ -138,11 +146,11 @@ export async function buildNode(out: string, plugins: Plugin[]): Promise<void> {
       ...OUTPUT,
       chunkFileNames: "[name].mjs",
       codeSplitting: {
-        groups: [LIBRARY, MACHINES, ...groupByPackage({
+        groups: [LIBRARY, MACHINES, T3, ...groupByPackage({
           zod: ["zod"],
-          uri: ["fast-uri"],
+          // Two small groups in one file, because the package may hold only 40. It comes before `ajv`, which would take in `fast-uri`.
+          "pino-uri": ["fast-uri", "pino", "sonic-boom", "pino-std-serializers", "safe-stable-stringify", "@pinojs/redact"],
           ajv: ["ajv"],
-          pino: ["pino", "sonic-boom", "pino-std-serializers", "safe-stable-stringify", "@pinojs/redact"],
           json: ["fast-json-stringify", "ajv-formats", "json-schema-ref-resolver", "@fastify/merge-json-schemas"],
           routing: ["find-my-way", "semver", "ret", "safe-regex2", "fast-querystring"],
           requests: ["fastify/lib/config-validator.js", "light-my-request", "cookie", "set-cookie-parser", "avvio", "ipaddr.js", "secure-json-parse", "toad-cache"],

@@ -614,18 +614,30 @@ test("the Windows desktop entry uses the archive, an isolated environment and on
     const signal = new AbortController().signal;
     await cli({ list: profile }, signal);
     await cli({ show: delegatedId }, signal);
+    await cli({ show: delegatedId, messages: 6 }, signal);
     const prefix = [join(install, "T3 Code (Beta).exe"), join(install, "resources/server.asar/apps/server/dist/bin.mjs"), "thread"];
-    assert.deepEqual(commands, [[...prefix, "list", "--project", profile, "--json"], [...prefix, "show", "--messages", "0", "--json", delegatedId]]);
+    assert.deepEqual(commands, [[...prefix, "list", "--project", profile, "--json"], [...prefix, "show", "--messages", "0", "--json", delegatedId],
+      [...prefix, "show", "--messages", "6", "--json", delegatedId]]);
     for (const show of unsafeIds) await assert.rejects(cli({ show }, signal));
     await assert.rejects(cli({ list: "//other/share" }, signal));
     write(home, { "userdata/server-runtime.json": JSON.stringify({ ...runtime, origin: "http://remote:1234" }) });
-    await assert.rejects(cli({ list: profile }, signal));
+    await assert.rejects(cli({ list: profile }, signal), { reason: "closed" });
     write(home, { "userdata/server-runtime.json": JSON.stringify(runtime) });
     symlinkSync(install, join(profile, "alias"), "junction");
     await assert.rejects(cli({ list: join(profile, "alias") }, signal));
+    let changing = false;
+    const restarted = desktopCli(profile, () => {
+      changing = true;
+      write(home, { "userdata/server-runtime.json": JSON.stringify({ ...runtime, startedAt: "later" }) });
+      return Promise.resolve({ ended: "exited", code: 0, output: "[]" });
+    }, env);
+    await assert.rejects(restarted({ list: profile }, signal), /Read failed/);
+    assert.ok(changing, "a T3 server that changes during a read is refused");
     rmSync(join(install, "resources/server.asar"));
-    await assert.rejects(cli({ list: profile }, signal));
-    assert.equal(commands.length, 2);
+    await assert.rejects(cli({ list: profile }, signal), { reason: "unsupported" });
+    rmSync(join(home, "userdata/server-runtime.json"));
+    await assert.rejects(cli({ list: profile }, signal), { reason: "unsupported" }, "nobody is told to open an app that is not installed");
+    assert.equal(commands.length, 3);
   });
 
 test("historical foreign delegations contribute neither samples nor parent links", async t => {

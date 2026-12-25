@@ -600,6 +600,38 @@ hook may appear alongside a T3 session because the two may share no identifier.
 Turning this off removes live samples without changing hooks, stored report
 ages, history or manual publication. The demo and CLI snapshots never poll.
 
+## Read T3 threads in the Hub
+
+On Windows the Hub can show a project's T3 Code threads in its timeline and the
+last six messages of a thread you open. This is off by default and separate from
+the sync above. Before turning it on, read what it uses in the
+[privacy policy](../PRIVACY.md).
+
+1. In T3 Code, add the repository's own folder as a project. The Hub asks T3 for
+   the threads of the folder you registered in Upshot. If that folder only lies
+   inside another T3 project, T3 gives the threads of that project, and the Hub
+   cannot tell.
+2. Open **Hub** on this PC, choose the project, and select **Turn on T3 actions**.
+   The switch counts for every registered project and survives a restart.
+   **Turn off** is at the same place.
+
+The timeline shows the 50 newest threads and any older one that works or waits.
+Each says whether it is working, answered or waiting on you. The filter
+**Threads** shows only them, and **Still open** hides them. The list is read when
+the Hub opens, when its window comes to the front, and every 30 seconds while it
+is visible.
+
+Open a thread to read its last messages as plain text. For one that waits on you,
+it also says whether T3 has a question for you, a permission request, or both. The
+row can't tell them apart, because T3's list doesn't. **Open in T3 Code** leads to
+the thread itself, where you answer it or stop it. This version starts no
+thread and sends nothing to one. T3 gives the same record for a message from you
+and one from another thread, so both say "Sent to the thread".
+
+Threads need the T3 Code desktop app, installed as described above and running.
+If its messages say "not readable here", they are too long or T3 took too long.
+Read them in T3 Code. Paired devices never get the switch, the list or a message.
+
 ## Pair machines and approve projects
 
 On each PC, open **Settings → Machines**. Choose **Standalone** for local

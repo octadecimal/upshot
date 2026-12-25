@@ -1,26 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
-import type { AvailableHub, HubHistoryStatus, HubPlan } from "../../shared/hub.ts";
+import type { AvailableHub, HubHistoryStatus, HubPlan, HubSection } from "../../shared/hub.ts";
+import type { HubThread } from "../../shared/hub-threads.ts";
 import type { PlanVersion } from "../../shared/plan.ts";
 import { type Connection, useConnection, useGeneral, useHub, useNow, useOverview, useProject } from "../data/index.ts";
 import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
-import { hubEntryWords, type HubEntry, hubTimeline, type HubType } from "./activity-model.ts";
+import { hubEntryWords, type HubEntry, hubTimeline, type HubType, shownType } from "./activity-model.ts";
 import { HubActivityLimits, HubActivityRow, HubTypeFilter } from "./activity.tsx";
 import { areaOf, type HubArea, readHubColor, writeHubColor } from "./area-model.ts";
 import { AreaName, ColorByChoice, PlanAncestry } from "./area.tsx";
 import { computeHubDependencyReach, type PlanDependencyReach } from "./dependency-reach.ts";
-import { countHubPlanSlices, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, unavailableHubMessage } from "./model.ts";
+import { countHubPlanSlices, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, type HubDay, unavailableHubMessage } from "./model.ts";
 import { PlanAffects, PlanReach } from "./plan-reach.tsx";
 import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
 import { ReplacementMarks } from "./replacement.tsx";
 import { stillOpenPlans } from "./still-open-model.ts";
 import { StillOpenChoice } from "./still-open.tsx";
+import { type ThreadsHandle, useHubThreads } from "./threads-model.ts";
+import { ThreadRow, ThreadsSwitch } from "./threads.tsx";
 
-/** Read-only Hub timeline for a single registered project on the PC. */
+/** The Hub of a single registered project, on the PC only. */
 export function HubScreen() {
   const { project: projectId, plan: selectedPlan, type, still } = useParameters();
   const isPhone = useIsPhone();
@@ -97,29 +100,14 @@ export function HubScreen() {
     );
   }
 
-  if (hubSection.data.status === "unavailable") {
-    return (
-      <Screen place={placeName} title="Hub">
-        <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-4">
-          <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h2 className="text-2xl font-semibold tracking-tight text-ink">{hubSection.data.name}</h2>
-          </header>
-          {trouble ? <ConnectionNotice connection={connection} hasSnapshot /> : null}
-          <EmptyState icon="warning" title="Plans unavailable">
-            {unavailableHubMessage(hubSection.data.reason)}
-          </EmptyState>
-        </div>
-      </Screen>
-    );
-  }
-
   const worktreeVersions = projectSection?.data.state === "available"
     ? projectSection.data.planVersions.filter((version) => version.source.kind === "worktree")
     : [];
 
   return (
     <Screen place={hubSection.data.name} title="Hub">
-      <HubTimeline
+      <HubProject
+        key={projectId}
         connection={connection}
         hub={hubSection.data}
         now={now}
@@ -134,6 +122,81 @@ export function HubScreen() {
   );
 }
 
+/** One project's Hub. Its T3 threads come from the server on request, and go when the person leaves the page. */
+function HubProject({ hub, type, ...rest }: Omit<HubTimelineProps, "threads" | "hub"> & { hub: HubSection }) {
+  const threads = useHubThreads(hub.id);
+  return hub.status === "available"
+    ? <HubTimeline {...rest} hub={hub} threads={threads} type={shownType(type, threads.list, threads.isStale)} />
+    : <UnavailablePlans connection={rest.connection} hub={hub} now={rest.now} threads={threads} timeZone={rest.timeZone} />;
+}
+
+/** Threads do not depend on plans, so they stay when a project's plans cannot be read. */
+function UnavailablePlans({ hub, connection, now, timeZone, threads }: Pick<HubTimelineProps, "connection" | "now" | "timeZone" | "threads"> & {
+  hub: Extract<HubSection, { status: "unavailable" }>;
+}) {
+  const { days } = hubTimeline([], [], "thread", timeZone, now, threadsOf(threads));
+  const { openThread, toggleThread } = useOpenThread();
+  return (
+    <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-4 py-2">
+      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h2 className="text-2xl font-semibold tracking-tight text-ink">{hub.name}</h2>
+      </header>
+      {isConnectionTrouble(connection) ? <ConnectionNotice connection={connection} hasSnapshot /> : null}
+      <Rail days={days} threads={threads} rowOf={(entry) => entry.kind !== "thread" ? null : (
+        <ThreadRow key={entry.key} byArea={false} isOpen={openThread === entry.thread.key} projectId={hub.id} thread={entry.thread} onToggle={() => { toggleThread(entry.thread.key); }} />
+      )} />
+      <EmptyState icon="warning" title="Plans unavailable">
+        {unavailableHubMessage(hub.reason)}
+      </EmptyState>
+    </div>
+  );
+}
+
+function threadsOf({ list }: ThreadsHandle): readonly HubThread[] {
+  return list?.state === "read" ? list.threads : [];
+}
+
+/** One thread is open at a time. Its messages go with it when it closes. */
+function useOpenThread() {
+  const [openThread, setOpenThread] = useState<string | null>(null);
+  return { openThread, toggleThread: (key: string) => { setOpenThread((open) => open === key ? null : key); } };
+}
+
+/** The vertical timeline: the T3 actions at its top, then each day, and what has no date at its end. */
+function Rail({ days, undated = [], threads, rowOf }: {
+  days: readonly HubDay<HubEntry>[];
+  undated?: readonly HubEntry[];
+  threads: ThreadsHandle;
+  rowOf: (entry: HubEntry) => ReactNode;
+}) {
+  return (
+    <div className="relative ml-1.5 border-l border-edge pl-6">
+      <ThreadsSwitch handle={threads} showsThreads={days.some(({ items }) => items.some(({ kind }) => kind === "thread"))} />
+      {days.map((group) => (
+        <section key={group.key} aria-label={group.label} className="mb-6 last:mb-0">
+          <div className="relative mb-1.5 flex items-center gap-3 px-2.5">
+            <span aria-hidden="true" className="absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim" />
+            <h3 className="label text-ink">{group.label}</h3>
+            <span className="text-xs text-dim">{hubEntryWords(group.items)}</span>
+          </div>
+          <ul className="flex flex-col gap-0.5">{group.items.map(rowOf)}</ul>
+        </section>
+      ))}
+
+      {undated.length > 0 ? (
+        <section aria-label="Start date unknown" className="mb-2">
+          <div className="relative mb-1.5 flex items-center gap-3 px-2.5">
+            <span aria-hidden="true" className="absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim" />
+            <h3 className="label text-sub">Start date unknown</h3>
+            <span className="text-xs text-dim">{hubEntryWords(undated)}</span>
+          </div>
+          <ul className="flex flex-col gap-0.5">{undated.map(rowOf)}</ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 interface HubTimelineProps {
   hub: AvailableHub;
   stale: { since: string; reason: "timeout" | "crash" | "error" } | null;
@@ -144,20 +207,25 @@ interface HubTimelineProps {
   stillOpen: boolean;
   type: HubType | null;
   worktreeVersions: readonly PlanVersion[];
+  threads: ThreadsHandle;
 }
 
-function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, type, worktreeVersions }: HubTimelineProps) {
+function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, type, worktreeVersions, threads }: HubTimelineProps) {
   const trouble = isConnectionTrouble(connection);
   const [color, setColor] = useState(() => readHubColor(localStorage));
   const areas = hub.areas ?? [];
   const byArea = color === "area" && areas.length > 0;
   const activity = hub.activity?.items ?? [];
+  const threadRows = threadsOf(threads);
+  const hasThreads = threads.list?.state === "read";
+  const { openThread, toggleThread } = useOpenThread();
   const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
   const openPlans = stillOpenPlans(hub.plans, countsByPlan);
-  // Activity has no slices to count, so "Still open" shows plans alone, whatever type the address names.
+  // Activity and threads have no slices to count, so "Still open" shows plans alone, whatever type the address names.
   const narrowed = stillOpen && hub.plans.length > 0;
   const { days, undated } = hubTimeline(
-    narrowed ? openPlans : hub.plans, narrowed ? [] : activity, narrowed ? null : type, timeZone, now);
+    narrowed ? openPlans : hub.plans, narrowed ? [] : activity, narrowed ? null : type, timeZone, now,
+    narrowed ? [] : threadRows);
   const openShown = [...days.flatMap((day) => day.items), ...undated]
     .some((entry) => entry.kind === "plan" && entry.plan.name === selectedPlan);
   const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
@@ -166,7 +234,16 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   const openSummary = projectOpen.open > 0 || projectOpen.atLeast
     ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} ${projectOpen.open === 1 ? "slice" : "slices"} still open`
     : planCount > 0 ? "none still open" : null;
-  const rowOf = (entry: HubEntry) => entry.kind === "activity" ? <HubActivityRow key={entry.key} item={entry.item} /> : (
+  const rowOf = (entry: HubEntry) => entry.kind === "activity" ? <HubActivityRow key={entry.key} item={entry.item} /> : entry.kind === "thread" ? (
+    <ThreadRow
+      key={entry.key}
+      byArea={byArea}
+      isOpen={openThread === entry.thread.key}
+      projectId={hub.id}
+      thread={entry.thread}
+      onToggle={() => { toggleThread(entry.thread.key); }}
+    />
+  ) : (
     <PlanRow
       key={entry.key}
       area={byArea ? areaOf(entry.plan, areas) : undefined}
@@ -211,6 +288,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
             <ColorByChoice color={color} onChoose={(next) => { setColor(next); writeHubColor(next, localStorage); }} />
           )}
           hiddenActivity={activity.length}
+          hiddenThreads={threadRows.length}
           hiddenPlans={planCount - openPlans.length}
           isOn={narrowed}
           openCount={openPlans.length}
@@ -219,47 +297,28 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
           type={type}
         />
       )}
-      {narrowed || (activity.length === 0 && type === null) ? null : (
-        <HubTypeFilter activityCount={activity.length} byArea={byArea} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} type={type} />
+      {narrowed || (activity.length === 0 && threadRows.length === 0 && type === null) ? null : (
+        <HubTypeFilter activityCount={activity.length} byArea={byArea} planCount={planCount} projectId={hub.id} selectedPlan={selectedPlan} threads={{ rows: threadRows.length, isSure: !threads.isStale && (hasThreads || threads.list?.state === "off"), isOffered: hasThreads || type === "thread" }} type={type} />
       )}
-      {narrowed || hub.activity === undefined || type === "plan" ? null : <HubActivityLimits activity={hub.activity} />}
+      {narrowed || hub.activity === undefined || type === "plan" || type === "thread" ? null : <HubActivityLimits activity={hub.activity} />}
 
+      <Rail days={days} rowOf={rowOf} threads={threads} undated={undated} />
       {narrowed && openPlans.length === 0 ? (
         <EmptyState icon="check" title="Nothing still open">
           No plan on <span className="font-mono">{hub.branch}</span> has a slice left to build.
         </EmptyState>
-      ) : planCount === 0 && (type === "plan" || (type === null && activity.length === 0)) ? (
+      ) : planCount === 0 && (type === "plan" || (type === null && activity.length === 0 && threadRows.length === 0)) ? (
         <EmptyState icon="document" title="This project has no plans">
           No plans were found on <span className="font-mono">{hub.branch}</span> as last fetched.
         </EmptyState>
-      ) : days.length === 0 && undated.length === 0 ? (
+      ) : days.length > 0 || undated.length > 0 ? null : type === "thread" ? (
+        // Without a list, the line at the top of the timeline says why.
+        hasThreads ? <EmptyState icon="message" title="No threads yet">T3 Code has no thread in this project.</EmptyState>
+          : threads.list === null ? <Loading>Reading the threads</Loading> : null
+      ) : (
         <EmptyState icon="list" title="No recent activity">
           No record that Upshot still holds is without a plan of this commit.
         </EmptyState>
-      ) : (
-        <div className="relative ml-1.5 border-l border-edge pl-6">
-          {days.map((group) => (
-            <section key={group.key} aria-label={group.label} className="mb-6 last:mb-0">
-              <div className="relative mb-1.5 flex items-center gap-3 px-2.5">
-                <span aria-hidden="true" className="absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim" />
-                <h3 className="label text-ink">{group.label}</h3>
-                <span className="text-xs text-dim">{hubEntryWords(group.items)}</span>
-              </div>
-              <ul className="flex flex-col gap-0.5">{group.items.map(rowOf)}</ul>
-            </section>
-          ))}
-
-          {undated.length > 0 ? (
-            <section aria-label="Start date unknown" className="mb-2">
-              <div className="relative mb-1.5 flex items-center gap-3 px-2.5">
-                <span aria-hidden="true" className="absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim" />
-                <h3 className="label text-sub">Start date unknown</h3>
-                <span className="text-xs text-dim">{hubEntryWords(undated)}</span>
-              </div>
-              <ul className="flex flex-col gap-0.5">{undated.map(rowOf)}</ul>
-            </section>
-          ) : null}
-        </div>
       )}
     </div>
   );

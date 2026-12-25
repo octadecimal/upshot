@@ -3,7 +3,18 @@ import { dirname, join, normalize, parse } from "node:path";
 
 import type { ProgramRun } from "./index.ts";
 
-export type ThreadCommand = { list: string } | { show: string };
+/** A thread comes without its messages, or with its last six. */
+export type ThreadCommand = { list: string } | { show: string; messages?: 6 };
+
+/** T3 Code cannot be asked at all: this PC has no supported installation of it, or it does not run. */
+export class T3Unavailable extends Error {
+  readonly reason: "unsupported" | "closed";
+
+  constructor(reason: T3Unavailable["reason"]) {
+    super(reason === "closed" ? "T3 Code is not running." : "Unsupported installation.");
+    this.reason = reason;
+  }
+}
 
 /** T3 embeds escaped command IDs in thread IDs and escapes them again in run IDs.
  * Keep the original bytes for both the CLI argument and the session and attempt hashes. */
@@ -30,17 +41,27 @@ export function localWindowsPath(path: string, file = false): string {
   return absolute;
 }
 
-/** Only Electron can open the member inside server.asar. Never look it up as an ordinary file. */
-export function t3Launch(home: string, query: ThreadCommand, signal: AbortSignal, env = process.env): ProgramRun {
-  const local = localWindowsPath(env["LOCALAPPDATA"] ?? "");
-  const install = join(local, "Programs", "t3code");
-  const executable = localWindowsPath(join(install, "T3 Code (Beta).exe"), true);
-  const archive = localWindowsPath(join(install, "resources", "server.asar"), true);
-  const entry = join(archive, "apps", "server", "dist", "bin.mjs");
+/** The desktop installation on this PC. Only Electron can open `entry` inside server.asar. Never look it up as an ordinary file. */
+export interface T3Installation {
+  readonly executable: string;
+  readonly entry: string;
+}
+
+export function t3Installation(env: NodeJS.ProcessEnv): T3Installation {
+  try {
+    const install = join(localWindowsPath(env["LOCALAPPDATA"] ?? ""), "Programs", "t3code");
+    const archive = localWindowsPath(join(install, "resources", "server.asar"), true);
+    return { executable: localWindowsPath(join(install, "T3 Code (Beta).exe"), true), entry: join(archive, "apps", "server", "dist", "bin.mjs") };
+  } catch {
+    throw new T3Unavailable("unsupported");
+  }
+}
+
+export function t3Launch({ executable, entry }: T3Installation, home: string, query: ThreadCommand, signal: AbortSignal, env = process.env): ProgramRun {
   const system = localWindowsPath(env["SystemRoot"] ?? "C:\\Windows");
   if ("show" in query && !isT3Id(query.show)) throw new Error("Invalid thread.");
   const args = "list" in query ? ["list", "--project", localWindowsPath(query.list), "--json"]
-    : ["show", "--messages", "0", "--json", query.show];
+    : ["show", "--messages", query.messages === 6 ? "6" : "0", "--json", query.show];
   return {
     command: [executable, entry, "thread", ...args], folder: dirname(executable), signal,
     env: { SystemRoot: system, ELECTRON_RUN_AS_NODE: "1", T3CODE_DESKTOP_CLI_LAUNCHER: "1", T3CODE_HOME: localWindowsPath(home) },

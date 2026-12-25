@@ -11,16 +11,19 @@ interface HubTypeFilterProps {
   type: HubType | null;
   planCount: number;
   activityCount: number;
+  /** The threads in the timeline. While their number is not sure, neither it nor the total is shown. */
+  threads: { rows: number; isSure: boolean; isOffered: boolean };
   /** Set while color stands for area, so that no type keeps a color of its own. */
   byArea?: boolean;
 }
 
 /** Shows one type of item at a time. The choice is in the address. */
-export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, byArea = false }: HubTypeFilterProps) {
+export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, threads, byArea = false }: HubTypeFilterProps) {
   const choices = [
-    { value: null, label: "All", count: planCount + activityCount },
+    { value: null, label: "All", count: threads.isSure ? planCount + activityCount + threads.rows : null },
     { value: "plan", label: "Plans", count: planCount },
     { value: "activity", label: "Recent activity", count: activityCount },
+    ...!threads.isOffered ? [] : [{ value: "thread", label: "Threads", count: threads.isSure ? threads.rows : null } as const],
   ] as const;
   return (
     <nav aria-label="Filter by type" className="flex flex-wrap gap-1.5">
@@ -33,16 +36,23 @@ export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activi
         >
           {choice.value === null ? null : <TypeMark byArea={byArea} type={choice.value} />}
           {choice.label}
-          <b className="font-mono font-semibold text-dim">{choice.count}</b>
+          {choice.count === null ? null : <b className="font-mono font-semibold text-dim">{choice.count}</b>}
         </Link>
       ))}
     </nav>
   );
 }
 
+/** A speech bubble, which no other type has. */
+export const THREAD_SHAPE = "block size-2.25 rounded-full rounded-bl-none";
+
 /** The shape of a type, so that color is never the only cue. */
 function TypeMark({ type, byArea }: { type: HubType; byArea: boolean }) {
-  return <i aria-hidden="true" className={type === "plan" ? `block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}` : "block h-1 w-2.75 rounded-xs bg-dim"} />;
+  switch (type) {
+    case "plan": return <i aria-hidden="true" className={`block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}`} />;
+    case "activity": return <i aria-hidden="true" className="block h-1 w-2.75 rounded-xs bg-dim" />;
+    case "thread": return <i aria-hidden="true" className={`${THREAD_SHAPE} ${byArea ? "bg-sub" : "bg-violet"}`} />;
+  }
 }
 
 /** One task or session that names no plan or slice of the commit. It suggests none. */
