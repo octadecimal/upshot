@@ -105,6 +105,23 @@ test("a switch that is turned off during a read withholds what the read found", 
   assert.deepEqual([await first, await second], [{ state: "off" }, { state: "off" }]);
 });
 
+test("a switch that is turned off while T3 lists asks for no messages after it", async () => {
+  const held = Promise.withResolvers<undefined>();
+  const listing = Promise.withResolvers<undefined>();
+  const t3 = fakeT3(() => [row("one")]);
+  const { ask, read } = await opened(async (command, signal) => {
+    listing.resolve(undefined);
+    await held.promise;
+    return t3.cli(command, signal);
+  });
+  const answer = read("one");
+  await listing.promise;
+  await ask("PUT", `${THREADS_PATH}/switch`, { isOn: false });
+  held.resolve(undefined);
+  assert.deepEqual(await answer, { state: "off" });
+  assert.deepEqual(t3.asked.map((command) => Object.keys(command)), [["list"]]);
+});
+
 test("the list has each thread's title, state, start and link, and no ID of T3", async () => {
   const states = [
     ["completed", false, "answered"], ["running", false, "working"], ["queued", false, "working"], ["waiting", false, "working"],

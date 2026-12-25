@@ -1,0 +1,165 @@
+import { expect, mergeTests, type Page } from "@playwright/test";
+
+import { idOf } from "../../demo/project.ts";
+import { opened } from "./built-server.ts";
+import { boxOf, expectSound, test as checked } from "./checks.ts";
+import { test as served } from "./demo-site.ts";
+
+const test = mergeTests(served, checked).extend({
+  baseURL: async ({ demo }, use) => { await use(demo.address); },
+  page: async ({ page, demo }, use) => {
+    await page.goto(demo.link());
+    await opened(page);
+    await use(page);
+  },
+});
+
+const harbor = idOf(0xa4);
+const grove = idOf(0xa2);
+
+const actionsOf = (page: Page) => page.getByRole("region", { name: "T3 actions" });
+const rowOf = (page: Page, title: string) => page.locator("[data-thread]").filter({ hasText: title });
+
+async function turnOn(page: Page, project: string): Promise<void> {
+  await page.goto(`/hub?project=${project}`);
+  await actionsOf(page).getByRole("button", { name: "Turn on T3 actions" }).click();
+  await expect(actionsOf(page)).toContainText("T3 actions are on. This version only reads threads.");
+}
+
+test.beforeEach(({}, { project }) => { test.skip(project.name !== "desktop", "The Hub opens on desktop widths."); });
+
+test.describe("in the combined demo", () => {
+  test.use({ scenario: "combined" });
+
+  test("turns T3 actions on, reads the end of a thread and turns them off @smoke", async ({ page }) => {
+    await page.goto(`/hub?project=${harbor}`);
+    const actions = actionsOf(page);
+    await expect(actions.getByRole("heading", { name: "T3 actions are off" })).toBeVisible();
+    await expect(actions).toContainText("Not built yet: starting threads, and sending replies and approvals.");
+    await expect(page.locator("[data-thread]")).toHaveCount(0);
+    const types = page.getByRole("navigation", { name: "Filter by type" });
+    await expect(types.getByRole("link", { name: /Threads/ })).toHaveCount(0);
+
+    await actions.getByRole("button", { name: "Turn on T3 actions" }).click();
+    await expect(page.locator("[data-thread]")).toHaveCount(5);
+    await expect(rowOf(page, "Why does the receiver keep two copies of a feed?")).toContainText("answered");
+    await expect(rowOf(page, "The Hub shows the wrong start date")).toContainText("working");
+    await expect(rowOf(page, "A weekly digest of what merged")).toContainText("waiting on you");
+
+    // Only the opened thread has messages, and closing it removes them.
+    const answered = rowOf(page, "Why does the receiver keep two copies of a feed?");
+    await answered.getByRole("button").focus();
+    await page.keyboard.press("Enter");
+    await expect(answered.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    const messages = answered.getByRole("list", { name: "Last messages" });
+    await expect(messages.getByRole("listitem")).toHaveCount(2);
+    await expect(messages.getByRole("listitem").first()).toContainText("Sent to the thread");
+    await expect(messages.getByRole("listitem").last()).toContainText("Agent");
+    const link = answered.getByRole("link", { name: /^Open in T3 Code/ });
+    await expect(link).toHaveAttribute("href", /^https:\/\/app\.t3\.codes\//);
+    await expect(link).toHaveAttribute("rel", "noreferrer");
+    await answered.getByRole("button").click();
+    await expect(messages).toHaveCount(0);
+
+    const waiting = rowOf(page, "A weekly digest of what merged");
+    await waiting.getByRole("button").click();
+    await expect(waiting).toContainText("This thread is waiting on you, with a question or a permission request. Open it in T3 Code to answer.");
+    const working = rowOf(page, "The Hub shows the wrong start date");
+    await working.getByRole("button").click();
+    await expect(working.getByRole("link", { name: /^Open in T3 Code, also to stop it/ })).toBeVisible();
+    const long = rowOf(page, "Read through a very long build log");
+    await long.getByRole("button").click();
+    await expect(long).toContainText("The messages are not readable here.");
+    await expect(long.getByRole("link", { name: /^Open in T3 Code/ })).toBeVisible();
+
+    // The switch is saved on the server and counts for every project.
+    await page.goto(`/hub?project=${idOf(0xa1)}`);
+    await expect(actionsOf(page).getByRole("button", { name: "Turn off" })).toBeVisible();
+    await actionsOf(page).getByRole("button", { name: "Turn off" }).click();
+    await expect(actionsOf(page).getByRole("heading", { name: "T3 actions are off" })).toBeVisible();
+    await expect(page.locator("[data-thread]")).toHaveCount(0);
+  });
+
+  test("filters by threads, and Still open hides them", async ({ page }) => {
+    await turnOn(page, harbor);
+    const types = page.getByRole("navigation", { name: "Filter by type" });
+    await types.getByRole("link", { name: /Threads/ }).click();
+    await expect(page).toHaveURL(`/hub?project=${harbor}&type=thread`);
+    await expect(page.locator("[data-thread]")).toHaveCount(5);
+    await expect(page.locator("[data-plan]")).toHaveCount(0);
+
+    await page.goto(`/hub?project=${harbor}`);
+    await page.getByRole("link", { name: /still open$/ }).click();
+    await expect(page.locator("[data-plan]").first()).toBeVisible();
+    await expect(page.locator("[data-thread]")).toHaveCount(0);
+  });
+
+  test("says when T3 is closed or gives nothing, and when there are more threads", async ({ page }) => {
+    await turnOn(page, grove);
+    await expect(actionsOf(page)).toContainText("These are the 50 newest threads, and any older one that works or waits. T3 Code has 13 more.");
+    await expect(page.locator("[data-thread]")).toHaveCount(50);
+
+    const invented = page.getByRole("group", { name: "How the invented T3 Code behaves" });
+    await invented.getByRole("button", { name: "is closed" }).click();
+    await expect(actionsOf(page)).toContainText("T3 Code isn't running on this PC.");
+    await expect(page.locator("[data-thread]")).toHaveCount(0);
+    await invented.getByRole("button", { name: "goes quiet" }).click();
+    await expect(actionsOf(page)).toContainText("T3 Code gave no list that can be read.", { timeout: 15_000 });
+    await invented.getByRole("button", { name: "answers" }).click();
+    await expect(page.locator("[data-thread]")).toHaveCount(50);
+  });
+
+  test("reads the list again when the window comes to the front", async ({ page, demo }) => {
+    await turnOn(page, harbor);
+    await expect(page.locator("[data-thread]")).toHaveCount(5);
+    // Another window closes the invented T3. This one learns it only by asking again.
+    const other = await page.context().newPage();
+    await other.goto(demo.link());
+    await opened(other);
+    await other.goto(`/hub?project=${harbor}`);
+    await other.getByRole("group", { name: "How the invented T3 Code behaves" }).getByRole("button", { name: "is closed" }).click();
+    await expect(actionsOf(other)).toContainText("T3 Code isn't running on this PC.");
+    await expect(page.locator("[data-thread]")).toHaveCount(5);
+    await page.evaluate("dispatchEvent(new Event('focus'))");
+    await expect(actionsOf(page)).toContainText("T3 Code isn't running on this PC.");
+  });
+
+  test("is accessible and fits, off and on, in both color schemes", async ({ page }, testInfo) => {
+    const capture = async (name: string) => {
+      await testInfo.attach(name, { body: await page.screenshot({ fullPage: false }), contentType: "image/png" });
+    };
+    await page.goto(`/hub?project=${harbor}`);
+    for (const width of [728, 1280]) {
+      await page.setViewportSize({ width, height: 1100 });
+      await expectSound(page, `T3 actions off at ${String(width)}px`);
+      await capture(`hub-threads-off-${String(width)}.png`);
+    }
+    await turnOn(page, harbor);
+    for (const title of ["Why does the receiver keep two copies of a feed?", "A weekly digest of what merged"]) {
+      await rowOf(page, title).getByRole("button").click();
+      await expect(rowOf(page, title).getByRole("list", { name: "Last messages" })).toBeVisible();
+    }
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      for (const width of [728, 1280]) {
+        await page.setViewportSize({ width, height: 1100 });
+        await expectSound(page, `T3 threads at ${String(width)}px (${colorScheme})`);
+        await capture(`hub-threads-${colorScheme}-${String(width)}.png`);
+      }
+    }
+    const turnOff = actionsOf(page).getByRole("button", { name: "Turn off" });
+    expect((await boxOf(turnOff, "Turn off")).height).toBeGreaterThanOrEqual(16);
+  });
+
+  test("shows the switch and the threads above the message that plans are unavailable", async ({ page, demo }) => {
+    demo.data.sections.set({ name: `hub:${harbor}`, data: { id: harbor, name: "Harbor", status: "unavailable", reason: "no-default-branch" } });
+    await turnOn(page, harbor);
+    const notice = page.getByRole("heading", { name: "Plans unavailable" });
+    await expect(page.locator("[data-thread]")).toHaveCount(5);
+    const last = page.locator("[data-thread]").last();
+    expect((await boxOf(last, "the last thread")).y).toBeLessThan((await boxOf(notice, "the message")).y);
+    await last.getByRole("button").click();
+    await expect(last.getByRole("list", { name: "Last messages" })).toBeVisible();
+    await expectSound(page, "threads of a project without readable plans");
+  });
+});

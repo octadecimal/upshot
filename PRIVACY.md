@@ -4,8 +4,8 @@ Last changed: December 25, 2026 (UTC). Local T3 waits on workers now count as
 incomplete coverage. The December 24 update added slice states
 read from Git history and pushed branches, the build planning and prompt commands
 and the local record files they read, remembered review answers, the `route`
-command and stored routing rules, `hub status`, and the path check that reads
-three Git settings. The same date documented the header statements, replacement statements,
+command and stored routing rules, `hub status`, the Hub's T3 actions, which read
+T3 threads and their last messages, and the path check that reads three Git settings. The same date documented the header statements, replacement statements,
 plan areas and lineage, plan registry checks, recent activity and color choice of
 the PC-only Hub section. The December 23 update covered that
 section's plan snapshot and bounded first-parent path-history date read, slice merges and draft
@@ -276,6 +276,25 @@ selected provider. See
   reports or history and send no model requests. A manually reconciled
   binding can carry an opaque attempt key to distinguish later turns.
   Disabling sync cancels sampling and removes live samples. The demo skips it.
+- **T3 actions in the Hub** are off by default and separate from local T3 sync.
+  On Windows, **Turn on T3 actions** in the Hub saves a private switch in
+  `~/.upshot-dashboard/app/t3-actions`. It counts for every registered project.
+  While it is on and a Hub page is open, the live server checks the same local
+  T3 files as the sync and asks the installed desktop CLI for the thread list of
+  that project's folder. When you open a thread, it asks for the list again and
+  for that thread's last six messages. It starts, messages and changes no thread.
+  The page gets each thread's title, state, start and last change, a hash in
+  place of its identifier, and its link on `https://app.t3.codes/`, which holds
+  T3's own identifiers. It gets the text of the messages and whether the agent,
+  T3 or someone else wrote each. Messages can hold anything that you or an agent
+  wrote, including paths and secrets, and they are shown as they are.
+  Titles and messages stay in memory. Upshot writes them to no file, database,
+  log or browser storage. The page drops the messages when you close the thread.
+  Only this PC's own page can use the switch, the list and the messages. Paired
+  devices, private receivers and the activity feeds never get them.
+  Opening the link sends your browser to T3's site. Upshot sends nothing there.
+  Turning the switch off ends the reads. The demo has invented threads and runs
+  no T3 command.
 - **Cross-machine activity report.** A coordinator can record the verified
   execution environment ID and exact T3 thread/run digest in its private
   assignment observations. Verified child execution can also carry an opaque
