@@ -109,7 +109,8 @@ function projectSessions(registry: Registry, id: string, ledger: Ledger, inbox: 
   const running = new Set<string>();
   const waiting: Waiting[] = [];
   const sessions = ledger.sessions.toSorted((a, b) => a.began - b.began).map((record): HubSession => {
-    const fresh = record.seen + SESSION_FRESH_MS > now;
+    // A record from the future, after a clock that was set back, says nothing about now.
+    const fresh = record.seen <= now && record.seen + SESSION_FRESH_MS > now;
     const own = pulls.filter((pull) => pull.run === record.run);
     const numberOf = (ref: string) => own.find((pull) => pull.refs.includes(ref))?.number ?? null;
     let slices: HubSlice[] = record.slices.map((ref) => ({
@@ -187,7 +188,9 @@ function buildSlices(run: Run | undefined, named: readonly string[], pulled: rea
     const own = workers.filter((one) => one.sliceRef === ref);
     const last = reports.filter((one) => one.sliceRef === ref).toSorted((a, b) => a.at - b.at).at(-1);
     const startedSince = last?.state === "queued" && own.some((one) => {
-      const stop = queuedStop(one.state, one.startedAt ?? null, one.endedAt ?? one.observedAt);
+      // A completed worker that was published without its start still ran.
+      const ended = one.endedAt ?? one.observedAt;
+      const stop = one.state === "completed" ? ended : queuedStop(one.state, one.startedAt ?? null, ended);
       return stop !== null && stop >= last.at;
     });
     const report = last === undefined || startedSince || last.state === "resumed" || last.state === "reset" || last.state === "cancelled" ? null : last.state;

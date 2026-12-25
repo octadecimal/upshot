@@ -246,6 +246,27 @@ void test("a queued report ends at the verified start after it", async () => {
   assert.deepEqual(status().sessions[0]?.slices.map((slice) => slice.ref), ["sync/2"]);
 });
 
+void test("a completed worker without a start time ends a queued report", async () => {
+  const { say, status, registry, id } = setUp();
+  await say(BUILD, "--kind", "build", "--state", "working");
+  const queued = Date.now() - 1_000;
+  const now = Date.now();
+  publishObservation(registry, {
+    version: 1, projectId: id, runId: BUILD, observedAt: now,
+    assignments: [{ id: "task", attemptId: "task-1", state: "completed", sliceRef: "sync/1", observedAt: now }],
+    reports: [{ sliceRef: "sync/1", at: queued, state: "queued" }],
+  }, now);
+  assert.deepEqual(status().sessions[0]?.slices, []);
+});
+
+void test("a record seen after now is unknown", async () => {
+  const { say, status } = setUp();
+  await say(BUILD, "--kind", "slice", "--state", "working", "--slice", "sync/1");
+  const found = status(Date.now() - HOUR);
+  assert.equal(found.sessions[0]?.state, "unknown");
+  assert.deepEqual(found.running, { slices: [], complete: false });
+});
+
 void test("only a fresh started attempt runs, and the strongest attempt gives a slice its state", async () => {
   const { say, status, registry, id } = setUp();
   await say(BUILD, "--kind", "build", "--state", "working");
