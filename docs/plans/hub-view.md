@@ -4,16 +4,19 @@
 **Area:** Dashboard
 **Follows:** [Restore Dashboard and enrich Companion](dashboard-restore.md)
 
-Proposed on Dec 23, 2026 from a design study of one page for each project. No slice is
-authorized. This is the Dashboard screen that [Upshot 5.0](upshot-5.md#considered-and-set-aside)
-left to a plan of its own. It settles nothing about
-[the 5.0 hub](upshot-5.md#the-hub) and removes none of its gates.
+Proposed on Dec 23, 2026 from a design study of one page for each project. Slices 1 to 9 built
+the page, which only reads. Merging the revision of Dec 24, 2026 authorizes Slices 14, 15, 16, 22
+and 23, which add starting, reading and answering threads. This is the Dashboard screen that
+[Upshot 5.0](upshot-5.md#considered-and-set-aside) left to a plan of its own. Of
+[the 5.0 hub](upshot-5.md#the-hub) it settles only the entry point (Decision 21). It removes
+none of the gates on scheduling.
 
 [Planning index](../plans.md)
 
 **Goal** A person opens one page for a project and sees everything that was started there,
-newest first: what it was, how far it came, what replaced it and what depends on it. Later,
-work that never became a plan is kept there too.
+newest first: what it was, how far it came, what replaced it and what depends on it. They start
+new work there and answer the threads that do it. Later, work that never became a plan is kept
+there too.
 
 ## Why
 
@@ -30,6 +33,8 @@ work that never became a plan is kept there too.
 - **Start dates are about to go missing.** On Dec 23, 2026 the plan history reader needed 317
   of its 500 commits and 11.1 of its 16 MiB of plan text for ten days of work. At that rate
   it passes its text limit within a week, and the oldest plans then lose their dates first.
+- **The built Hub only reads.** After trying it the owner said: "Seems like we're missing some
+  stuff, like starting a new thread via the hub?" and "It was in our mockups" (Dec 24, 2026).
 
 ## Decisions
 
@@ -46,19 +51,36 @@ work that never became a plan is kept there too.
 8. The Hub helps a person recognize old or outdated plans and far-reaching ones (user,
    Dec 23, 2026).
 9. Revision 9 of the Hub study is the selected direction, as reviewed at about 728 px wide.
-   No phone layout is confirmed (user, Dec 23, 2026).
+   No phone layout is confirmed (user, Dec 23, 2026). Decisions 12, 14 and 15 replace its
+   controls for steering, stopping and merging.
 10. How to recognize outdated and far-reaching plans is delegated to the planner: "Do what
     you think is the best, least-brittle, long-term solution" (user, Dec 23, 2026).
+11. Typing in the box and pressing Enter starts a thread. Threads started this way run with full
+    access (user, Dec 24, 2026).
+12. A person opens a thread to read its latest messages, to reply, or to answer its question
+    (user, Dec 24, 2026).
+13. "Build this slice" fills the box with a build request for that slice. The person presses
+    Enter (user, Dec 24, 2026).
+14. "Tested, merge" is sent as a reply to the thread that owns the pull request (user, Dec 24,
+    2026).
+15. Stopping is a link to T3 Code, because T3 has no command for it (user, Dec 24, 2026).
+16. The automatic build queue of 5.0 stays out of this (user, Dec 24, 2026).
+17. These actions come in one plan pull request. When the owner approves it, it merges and the
+    build starts (user, Dec 24, 2026).
+18. The Hub remembers only the threads it started: title, kind, time and result. That is not all
+    of Slice 11 (user, Dec 24, 2026).
+19. Last messages are shown on request and not stored. Permission requests stay in T3 (user,
+    Dec 24, 2026).
+20. The separate slices for stopping (17) and merging (18) are dropped. Stopping waits until T3
+    has a command for it (user, Dec 24, 2026).
+21. The 5.0 hub's entry point is settled: "durable state, a single entry point -- it doesn't
+    always have to lead into a plan. But I do like the idea of orphan threads being reconciled"
+    (user, Dec 22 and 23, 2026). Told that the 5.0 plan still called its design unsettled, the
+    owner said "It should be" (Dec 24, 2026). Scheduling is not settled.
 
 ## Proposed design
 
 Everything from here to the slices is proposed, not decided.
-
-### The first milestone
-
-Slices 1 to 3 give one registered project a read-only Hub with its real plans, and the demo
-an invented one. They add no sign-in, server route, outside program, network call or stored
-data. Slices 4, 5, 6 and 9 add to it independently.
 
 ### Where it lives
 
@@ -163,8 +185,8 @@ what is authorized, running or next. The build decides that, and later
 ### Type and area
 
 A type always has its name and color. A distinct shape for each type is a proposed extra cue,
-so that color never carries the meaning alone. Types start as Plan and Recent activity.
-One-off joins them once something records one.
+so that color never carries the meaning alone. Types start as Plan and Recent activity. Slice 14
+adds Threads. One-off joins them once Slice 11 records one.
 
 ### Work without a recorded plan
 
@@ -179,44 +201,135 @@ Today that is always so once a project has a session record.
 
 Today the server may run two fixed commands against the local T3 installation: a thread list,
 and one thread with no messages (`app/server/programs/t3.ts`). The tools an agent has in its own
-session give the Dashboard no authority. Reading, replying, starting, stopping and merging are
-therefore separate slices. Each waits for a narrow command that T3 supports in production and
-for the owner's decision on that action alone. Permission requests stay in T3.
+session give the Dashboard no authority.
+
+Slices 14, 15 and 16 were gated on a supported T3 command and on the owner's decision about each
+action. Both have come: Decisions 11 to 14, and the commands of T3 Code 0.1.17. The facts below
+come from its documentation, its help and its installed code. No thread was started to test them.
+
+| Command | What it does | What follows for the Hub |
+| --- | --- | --- |
+| `t3 thread list --project <root> --json` | Gives each thread's title, state, start, link and pull requests, but no branch | It is the source of the Hub's thread rows. It cannot tie a thread to a slice |
+| `t3 thread show --messages N --json` | Gives the last messages. It counts pending requests, and by its code also gives the ids of pending questions, but no question text or choices | The page cannot draw the question's buttons |
+| `t3 thread start <project> - --json` | Reads the message from stdin and prints the new thread's id. It always runs with full access, unless an administrator's policy caps it | It takes no request id, so a lost answer must never lead to a second start |
+| `t3 thread send <thread> - --json` | Queues the message for the next turn. If one question is pending, the message answers it. If several are, or the answer does not fit, it sends nothing | One field replies and answers. It never interrupts and cannot approve a permission request |
+
+Two more facts shape the slices:
+
+- A failure gives only an exit code. The reason is in the error output, which Upshot does not
+  read because it can hold anything. So a start is "not started" only when a check before the
+  launch failed.
+- T3 puts a line before each message that these commands send: it "came through T3 Code's tools,
+  not from the user typing in this chat". Upshot's rules accept a merge approval or a pick of a
+  slice only as the person's own words. A bare "Tested, merge" could therefore be refused.
+
+#### A choice that merging settles
+
+**A press in the Hub counts as the person's own words, when the thread can check it.** Without
+this, Decisions 13 and 14 would end in the thread asking again. So for "Build this slice" and
+"Tested, merge", Slice 23 has the server add a code to the message and keep a record that a command
+can look up. The rules then accept that record for the slice or pull request it names, and nothing
+else. This keeps an agent's message from passing as the person's. It does not stop a hostile
+program that runs as the same user, and neither does anything else in Upshot today. An inbox
+reply still approves no merge.
+
+#### One switch, off at first
+
+The actions get a switch of their own. Local T3 sync throws away titles and messages. The actions
+show both, and start agents that may change anything on the PC. Agreeing to one is not agreeing
+to the other, and either works alone.
+
+- It is off by default, because other members use this plugin too. The Hub shows it where the box
+  goes, and one press turns it on or off. With it off, no control for threads appears.
+- Its text names everything from the first slice, so that no later slice widens it: start threads
+  with full access, show the project's threads and their messages, and send replies and approvals.
+- It is kept in a private file on this PC, like the one for sync. Every route reads it each time.
+
+#### Rules for every action
+
+- **Only the PC's own page.** The routes serve only a signed-in session of the PC listener. The
+  checks in `app/server/http/checks.ts` apply unchanged. No phone, receiver or feed gets a route,
+  a record, a title or a message.
+- **Matched before each write.** The server checks the running T3 server and its environment as
+  `app/server/t3-sync/reader.ts` does, then lists the project's threads. A thread must be in that
+  list. The page names it by a hash, and never sends a command, a path or a T3 id.
+- **Text travels on stdin.** No shell is used, and no text of a person or thread reaches a log.
+  Only a new thread's title is an argument.
+- **One press, one write.** Each press has an id that never runs twice. A project starts one
+  thread at a time, and a thread takes one reply at a time. Another press meanwhile is refused at
+  once, and its text stays in the page.
+- **No long request.** The page gives up on a request after 10 seconds. A read ends within 8. A
+  start or a reply is accepted at once, runs in the server, and the page asks for its result by the
+  press's id. That also settles a lost acceptance. If the same run of the server does not know the
+  id, the press never arrived. The page says "not sent", and a new press can reuse the id safely.
+- **A stop leaves nothing open.** When the server stops, it ends a running start or reply and
+  records the result as unclear before the database closes. If it could not, the server marks a
+  start that was still running as unclear when it next opens.
+- **An unclear result is shown as unclear.** Nothing is sent or started again without a press.
+- **The demo pretends.** It uses an invented T3 behind the same interface, which can also be
+  closed or go quiet. It cannot reach the real one.
+
+#### The approved mockup
+
+Revision 10 is the approved mockup for the box and an opened thread. It is saved for Slices 14,
+15 and 16. [Revision 9](https://github.com/octadecimal/upshot/blob/aa600b1d/docs/plans/mockups/hub-view/3.html),
+at commit aa600b1d, still shows where "Build just this slice" sits. The build differs here:
+
+| In the mockup | Built instead | Reason |
+| --- | --- | --- |
+| Revision 9 steers a running thread | A message waits for the next turn | T3's command only queues |
+| Revision 9 stops a run | A link opens the thread in T3 | Decision 15 |
+| Revision 9 offers a merge in a slice, once checks pass | "Tested, merge" in the opened thread, with no claim about checks | Decision 14. The Hub knows neither the checks nor which thread works on an open slice |
+| Revision 10 shows a question with its choices as buttons | The last messages, a field for the answer, and a link to T3 | T3's command gives neither |
+| Revision 10 keeps the text of a failed start | The open page keeps it. After a reload only the title is left | The record holds no message (Decision 18) |
+
+#### How the owner tests it
+
+The demo shows every state but starts nothing. No slice commits `dist/`, so the installed
+Dashboard does not have the change either. For a real start before the merge:
+
+- Run a fresh build of the branch with a temporary home folder, and `T3CODE_HOME` set to the real
+  T3 folder. With the real home, the new database area would make the installed release refuse
+  its own data file.
+- Register a throwaway repository there that is also a project in T3 Code.
+- Open the page only on that PC. Never share this build over a network or through a relay,
+  because whoever opens it can start agents with full access.
 
 ### Order of the builds
 
+Slices 1 to 9 are merged. The next build is Slices 14, 15, 16, 22 and 23.
+
 | Can start | Slices |
 | --- | --- |
-| At once | 1 |
-| After one round | 2 (after 1) |
-| After two rounds, together | 3, 4, 5, 6, 9 (each after 2) |
-| After 5.0's areas | 8 (2, upshot-5/5), 7 (5, 6, upshot-5/5) |
-| Gated | 10, 11, 12 (11), 13 (11), 14, 15 (14), 16, 17, 18, 19, 20 |
+| At once | 14 |
+| After one round | 16 (after 14) |
+| After two rounds, together | 15 and 22 (each after 16) |
+| Last | 23 (after 15 and 22) |
+| Proposed, not authorized | 21 |
+| Gated | 10, 11, 12 (11), 13 (11), 19, 20 (19) |
+| Not built | 17, 18 |
 
-**Shared files.** The others add to these in modules of their own.
+**Shared files.** Slice 14 creates `app/server/t3-threads/` and `app/shared/hub-threads.ts` with
+the switch, the matching and the invented T3, and owns the opened thread in `app/client/hub/`.
+Slice 16 owns the box and the database area. The others add modules of their own.
 
-- `app/client/frame/links.ts` and `app/client/shell/`: Slice 2 owns the new address and tab.
-- `app/client/hub/`: Slice 2 creates it. Slices 3 to 6 and 9 each add a module.
-- `app/shared/hub.ts`: Slice 1 creates the section's contract. Slices 4, 5, 7 and 8 add fields.
-- `app/shared/sections.ts`: Slice 1 alone.
-- `app/server/library/plan-source.ts` and `plan-history.ts`: Slice 1, until upshot-5/13 moves
-  the readers.
-- `app/server/plan-tools/plan-status.ts`: 1, then 5, then 7. Slices 5, 10 and 22 of 5.0 also
-  change it.
-- `references/plan-format.md`: upshot-5/5 owns the header. Slice 7 adds to it afterwards.
+**Sizes.** A module must stay under 262,144 bytes, and `dist/` already holds its 40 files.
+`listener.mjs`, where the routes are registered, has 13,201 bytes left. A unit test fails a fresh
+build that passes the size limit, but none counts its files. So Slice 14 regroups first: it joins
+the `uri` and `pino` package modules (together 186,362 bytes) and uses the freed file for the T3
+actions. Beside the size test it adds a check of the file count, with one shared limit. Each later
+slice that changes the server reports the sizes of a fresh build. If one would pass the limit, it
+regroups in `app/build/node.ts` and never raises a limit, which only the owner can do.
 
-A slice that changes the server also updates `PRIVACY.md`. No slice commits `dist/`, so
-members get the Hub with the next release.
+A slice that changes the server also updates `PRIVACY.md`, and one that adds a T3 command updates
+the rule about them in `AGENTS.md`. Members get the actions with the next release.
 
 ### Still to be settled
 
 | Question | Needed by |
 | --- | --- |
-| How the page uses a wide window. Proposed: one centered column at the reviewed width | Slice 2, shown in its pull request |
-| How much history the first view shows once it covers many months. Proposed: all of it | Slice 2; revisit with real use |
 | Which keys work, and where | Slice 10 |
-| What is stored about a one-off, for how long, and which record owns a session | Slice 11 |
-| Which controls appear, and which thread details may be shown | Slices 14 to 18, each on its own |
+| What is stored about work the Hub did not start, for how long, and which record owns a session | Slice 11 |
 | A phone layout, and whether a paired phone may read the Hub section | Slice 19 |
 | What may leave the PC for the receiver | Slice 20 |
 
@@ -382,8 +495,10 @@ closing.
 
 It adds a type to the timeline and filter of Slice 4. Proposed, for the gate to confirm:
 
-- A new area in the app's existing database holds the item: a title, a kind, the project, its
-  start and a reference to the session. It holds no transcript or prompt.
+- An area in the app's existing database holds the item: a title, a kind, the project, its
+  start and a reference to the session. It holds no transcript or prompt. Slice 16 keeps such a
+  record, but only for threads that the Hub started. This slice extends it to other work and
+  does not add a second one.
 - [upshot-5/6](upshot-5.md#slice-6-session-ledger) proposes a session ledger in the run files.
   That ledger owns what a session is doing. This record owns that the work existed and where it
   belongs. Neither copies the other.
@@ -430,83 +545,167 @@ archived item.
 
 ### Slice 14: Read the end of a thread
 
-- **Status:** proposed
-- **Depends on:** Slice 2
-- **Gates:** T3 offers a supported production command that reads a bounded end of one local
-  thread; the owner decides that the Dashboard may show it and which details it includes
+- **Status:** authorized on Dec 24, 2026
+- **Depends on:** Slice 4
+- **Merge:** after testing
+- **Risk:** security, data
+- **Touches:** `app/server/t3-threads/**`, `app/server/t3-sync/**`, `app/server/programs/**`,
+  `app/server/listener/**`, `app/shared/hub-threads.ts`, `app/client/hub/**`,
+  `app/client/frame/links.ts`, `app/demo/**`, `app/build/**`, `app/tests/**`,
+  `tests/built_files.py`, `tests/size_budgets.json`, `tests/test_package.py`, `AGENTS.md`,
+  `PRIVACY.md`, `docs/work-dashboard.md`
 
-**Outcome** A person sees a thread's last messages beside the work it belongs to.
+Mockup: [Hub actions, revision 10](mockups/hub-view/14.html)
 
-It opens from a row of Slice 2. It reads one thread at a time, on request, after matching the
-environment, project and thread as local T3 sync does. Messages are not stored or shared with
-another device. `AGENTS.md` and `PRIVACY.md` name the new command.
+**Outcome** A person turns on T3 actions, sees the project's T3 threads in the Hub, opens one and
+reads its last messages (Decisions 12 and 19).
 
-**Verify** Tests cover a foreign, removed and very long thread, a changed server, a timeout and
-a message that contains a path or markup.
+**Changes for members** The Hub offers a switch for T3 actions, off at first. With it on, the
+timeline also shows the project's T3 threads.
+
+The slice covers:
+
+- The switch, the matching, the invented T3 and the regrouped build that the design above
+  describes. The switch's text says which actions are not built yet for as long as any is missing.
+- Thread rows, straight from T3's list and not from session records, which rarely name a thread.
+  They are the 50 newest, and any older one that works or waits. Each has its title, its state
+  (working, answered or waiting on you) and its place by start. The page says when there are more.
+- The list is read when the Hub opens, when its window comes to the front, after an action, and
+  every 30 seconds while it is visible. It is stored nowhere. The type filter gets **Threads**, and
+  **Still open** hides them.
+- The switch and the threads also appear in a project whose plans are unavailable, above that
+  message.
+- The opened thread: its last six messages as plain text, who wrote each, and **Open in T3 Code**.
+  The link comes from the list, so it is there even if the messages cannot be read. Only an address
+  on `https://app.t3.codes/` is used. While the thread works, the link says it is also the way to
+  stop it (Decision 15).
+- A waiting thread. If T3 gives the id of a pending question, the page says "waiting on your
+  answer". Otherwise it says that a permission request waits in T3 Code. The slice checks both
+  against real threads. If they cannot be told apart, it says only "waiting on you".
+- Messages that are too long or too slow to read. The page cannot tell these apart, so it says "not
+  readable here" and links to T3.
+- Messages stay in the open page's memory, and are gone when the thread is closed.
+
+**Verify** Tests cover the switch being off, a phone session, another origin, a foreign, removed
+and very long thread, a T3 server that changed during the read, a timeout, a message with markup or
+a path, a link to another host, and a project with no plans. A test proves that the demo starts no
+program and that no title or message is stored or logged.
 
 ### Slice 15: Reply in a thread
 
-- **Status:** proposed
-- **Depends on:** Slice 14
-- **Gates:** T3 offers a supported production command that sends one message to one local
-  thread; the owner decides separately that the Dashboard may write
+- **Status:** authorized on Dec 24, 2026
+- **Depends on:** Slice 14 and Slice 16
+- **Merge:** after testing
+- **Risk:** security, concurrency
+- **Touches:** `app/server/t3-threads/**`, `app/server/programs/**`, `app/shared/hub-threads.ts`,
+  `app/client/hub/**`, `app/demo/**`, `app/build/**`, `app/tests/**`, `AGENTS.md`, `PRIVACY.md`,
+  `docs/work-dashboard.md`
 
-**Outcome** A person answers a thread from the Hub.
+Mockup: [Hub actions, revision 10](mockups/hub-view/15.html)
 
-It needs the messages of Slice 14, so that the person sees what they answer. A question asked
-through the inbox keeps its existing path in Needs you, and the Hub links to it. A permission
-request is never answered here: the Hub links to T3. A message is sent once, and an uncertain
-result is shown as uncertain.
+**Outcome** A person replies to an opened thread or answers its question (Decision 12).
 
-**Verify** Tests cover a double press, a lost response, a thread that moved on, a permission
-request and a draft after a failure.
+The slice covers:
+
+- One field below the messages. The line under it says what Enter will do: send it for the next
+  turn without interrupting, start a new turn, or answer the question.
+- Answering without buttons. The person reads the question in the last messages, if the thread
+  wrote it there, and answers in their own words. The page says that it cannot show the choices and
+  links to T3 for them.
+- Limits that the page states. T3 tells the thread that the message was not typed in its chat, so
+  an approval may be asked for again there. A question asked through Upshot's inbox has no link to
+  its thread, so the page points to Needs you in general. A reply queues behind a permission
+  request and does not answer it.
+- A check just before the send. If the pending questions are not the ones the page showed, nothing
+  is sent and the person reads again. Otherwise a reply could answer a question that nobody saw. If
+  Slice 14 finds that questions and permission requests look alike, the same check uses the count
+  of pending requests, and the line says that Enter answers a question if one waits.
+- The result: sending, sent, answered, or "may not have arrived". The command gets 30 seconds. In
+  the last case the draft stays, the thread is read again, and the person decides. If the same
+  question still waits, the page says that the answer was not taken. The server keeps the ids of
+  replies only while it runs. So after a restart a reply without a result counts as unclear, and the
+  page does not send it again.
+
+**Verify** Tests cover a double press, a lost acceptance, a timeout, a stop and a restart during a
+send, a question that appears after the page was read, several questions, an answer that does
+not fit, a permission request, a removed thread, text with other scripts and line breaks, and a draft after a failure. The owner sends one
+real reply and one real answer.
 
 ### Slice 16: Start work from the Hub
 
-- **Status:** proposed
-- **Depends on:** Slice 11
-- **Gates:** T3 offers a supported production command that starts one thread in one project; the
-  5.0 hub design settles who may start work; the owner approves the control
+- **Status:** authorized on Dec 24, 2026
+- **Depends on:** Slice 14
+- **Merge:** after testing
+- **Risk:** security, data, migration, concurrency
+- **Touches:** `app/server/t3-threads/**`, `app/server/programs/**`, `app/server/database/**`,
+  `app/shared/hub-threads.ts`, `app/client/hub/**`, `app/demo/**`, `app/build/**`,
+  `app/tests/**`, `AGENTS.md`, `PRIVACY.md`, `docs/work-dashboard.md`
 
-**Outcome** A person starts an exploration, a fix or a plan from the project's Hub.
+Mockup: [Hub actions, revision 10](mockups/hub-view/16.html)
 
-It records the item with Slice 11 before it launches, so a failed start leaves a record and not
-an orphan. It grants no authority to build. Starting an authorized slice stays with the build
-and the queue that 5.0 settles.
+**Outcome** A person types an idea, a fix or a question in the project's Hub, presses Enter, and
+a thread starts (Decision 11).
 
-**Verify** Tests cover a double press, a failed launch, a launch with an unknown result, and a
-request for a slice that is not authorized.
+**Changes for members** With T3 actions on, a box stands at the top of the Hub's timeline.
+
+The slice covers:
+
+- The box. Enter starts the thread, and Shift with Enter adds a line. Enter does nothing while an
+  input method is composing. The Hub sends the message exactly as typed. Only Slice 23 adds a
+  line, to its own two texts.
+- The kind: Idea, Fix or Question. The page guesses it from the words, and the person can change
+  it. A fix runs in its own new worktree. An idea or a question runs in the project folder, also
+  when the project's plans are unavailable. Without a verified default branch a fix cannot start,
+  and the page says why. It does not use the project folder instead.
+- One line that says what Enter will do: where the thread runs, with the project's default model
+  and full access. No kind grants authority to build, and none means "read only".
+- The command: `thread start <registered folder> - --json --title=<title>`, and for a fix also
+  `--worktree=<base>`. The base is the default branch that the Hub verifies, `origin/main` for
+  example, or local `main` or `master` without a remote. The equals sign keeps a title that starts
+  with a dash from reading as an option. No other option is passed.
+- The start, in this order: write the record as **starting**, check the switch and T3 with a
+  thread list, launch. A failed check gives **not started**. After the launch only T3's answer with
+  a thread id gives **started**. Anything else gives **may have started**, and so does a stop of the
+  server. After a reload the page shows the record's state, so a start that still runs reads as
+  starting.
+- Input on stdin for a program that then runs on. Today `runProgram` ends a program two seconds
+  after its input closes. A start gets 60 seconds.
+- The row. A started thread is its row from Slice 14, with its kind. The other states have a row of
+  their own. **Not started** offers "Try again" while the page still has the text, which is
+  a new press that takes the row's place. "Remove" deletes the record and leaves the thread alone.
+
+The record is a new area in the app's existing database (Decision 18):
+
+- It holds the title, kind, project, time and result. To find the thread again it also holds the
+  press's id, T3's thread and environment ids, and the worktree's base. The title is the first
+  line, up to 80 characters. No other text is stored. The kind is open text in the database, so a
+  later kind needs no migration.
+- It is kept until the person removes it, up to 500 for a project, after which the oldest goes.
+  When the project is removed from Upshot, its records go too. The threads stay in T3.
+- It says only that the Hub started a thread. The session ledger of
+  [upshot-5/6](upshot-5.md#slice-6-session-ledger) would say what a session owns and does. Neither
+  copies the other.
+
+**Verify** Tests cover a double press, the same press from two windows, T3 closed, a failed
+launch, a launch that takes longer than a page request, a lost acceptance, a reload, a stop and a
+restart during a launch, a project removed during a launch, an older database, a title that
+starts with a dash, text with other scripts and line breaks, and a missing default branch. A test proves that nothing starts
+twice by itself. The owner starts one real idea and one real fix.
 
 ### Slice 17: Stop a run
 
-- **Status:** proposed
-- **Depends on:** Slice 2
-- **Gates:** T3 offers a supported production command that stops one exact run; the owner
-  approves the control
+- **Status:** not kept
 
-**Outcome** A person stops one run from the Hub, and sees whether it stopped.
-
-It acts from a row of Slice 2. It names the thread and run before it acts, and refuses when the
-run changed. Stopping deletes nothing and closes no pull request.
-
-**Verify** Tests cover a run that ended first, a new run in the same thread, and no answer.
+Dropped on Dec 24, 2026 (Decisions 15 and 20). T3 has no command that stops a run. The opened
+thread of Slice 14 links to T3 Code, where the person can stop it. A new slice can add this once
+T3 has a command that stops one exact run.
 
 ### Slice 18: Merge a pull request
 
-- **Status:** proposed
-- **Depends on:** Slice 3 and upshot-5/4
-- **Gates:** a supported host capability merges only at an exact commit; the owner decides that
-  the Dashboard may merge and which approval it needs
+- **Status:** superseded by [Slice 23](#slice-23-build-this-slice-and-tested-merge)
 
-**Outcome** A person merges an approved pull request from its slice.
-
-It acts from a slice of Slice 3 and follows the rules of
-[upshot-5/4](upshot-5.md#slice-4-merge-only-the-cleared-commit): only the cleared commit, with
-every check and hold read again. The button is not an approval of anything the person did not
-see named. If this repeats what the merge owner already does well, the slice is dropped.
-
-**Verify** Tests cover a push after clearance, a hold, a failed check, a lost response and a
-host that cannot enforce the commit.
+The Hub merges nothing itself (Decisions 14 and 20). It sends the person's words to the thread
+that owns the pull request, which already follows the merge rules.
 
 ### Slice 19: The Hub on a phone
 
@@ -560,6 +759,124 @@ slice and left unfixed.
 
 **Verify** A test covers each case, and replacements between active plans still resolve.
 
+### Slice 22: Find and recover threads
+
+- **Status:** authorized on Dec 24, 2026
+- **Depends on:** Slice 16
+- **Merge:** on green
+- **Touches:** `app/server/t3-threads/**`, `app/server/builder/hub-activity.ts`,
+  `app/shared/hub.ts`, `app/shared/hub-threads.ts`, `app/client/hub/**`, `app/demo/**`,
+  `app/build/**`, `app/tests/**`, `PRIVACY.md`, `docs/work-dashboard.md`
+
+**Outcome** The box shows what already exists, and a start with an unclear result can be settled.
+
+No risk is named: the slice adds no T3 command, and only the box of Slice 16 starts a thread.
+[Revision 10](mockups/hub-view/16.html) shows the first three items. The slice covers:
+
+- **Already here:** up to three plans or threads whose titles share words with the text, each a
+  link. It runs in the page and never holds back Enter.
+- **Look for it**, on a row that may have started. The server looks in T3's list for the record's
+  title among threads created since the press. One match is linked to the row. Several are listed
+  for the person to choose. None says that no such thread was found, not that nothing started.
+- **Start another anyway**, on the same row, while the page still has the text. It is a new press
+  with a row of its own, and the old row stays.
+- One row for one session. An activity item carries the hashes of its sessions, on the PC only. If
+  exactly one listed thread matches, the thread's row stands for both. Otherwise both stay.
+
+**Verify** Tests cover no match, one, several, and an older thread with the same title, a second
+press on "Look for it", and activity items with no hash, one and several.
+
+### Slice 23: Build this slice, and Tested, merge
+
+- **Status:** authorized on Dec 24, 2026
+- **Depends on:** Slice 15 and Slice 22
+- **Merge:** after testing
+- **Risk:** security, data, migration
+- **Touches:** `app/server/t3-threads/**`, `app/server/database/**`, `app/cli/**`,
+  `tools/upshot.mjs`, `app/shared/hub-threads.ts`, `app/client/hub/**`, `app/demo/**`,
+  `app/build/**`, `app/tests/**`, `references/hub-code.md`, `references/ci-completion.md`,
+  `references/threads.md`, `tests/**`, `PRIVACY.md`, `docs/work-dashboard.md`
+
+**Outcome** A person has a slice built, or approves a tested pull request, from the Hub
+(Decisions 13 and 14), and the thread can check that the person did it.
+
+**Changes for members** An open plan's slices offer **Build this slice**. An opened thread with an
+open pull request offers **Tested, merge**.
+
+**Build this slice** stands on a `proposed` or `authorized` slice of a plan that is not superseded:
+
+- It puts one sentence in the box, such as "Use upshot-build to build hub-view/22.", and moves the
+  focus there. It asks first if the box already holds text. It sends nothing.
+- The person's Enter is the pick, and the build's own
+  [authority rules](../../references/ci-completion.md#what-a-merged-plan-authorizes) still decide.
+  The line under the box says when the slice is only proposed, has a gate or waits for another
+  slice, and that the build will check this. It does not promise that work starts.
+- The server adds a code only if the text is exactly the sentence for that slice. After any edit it
+  is an ordinary message without a code, and the line under the box says so.
+- The kind **Build** goes with the unedited sentence. It runs in its own worktree, like a fix.
+
+**Tested, merge #N** stands below the last messages of an opened thread, so the person sees them
+first:
+
+- The pull request comes from T3's list, with the state T3 last saw. It must be open, which the
+  server checks again after the press. Each open one has its own button. The Hub does not ask GitHub.
+- The text it will send stands beside it: "Tested, merge #N in owner/repository. This approves the
+  revision I was last given for testing, and no later one. If another thread owns the merge, pass
+  this on to it with the code." The page says that a code is added. One press sends it through
+  Slice 15, and it cannot be edited.
+- It is refused while a question or a permission request waits in the thread, and the page says why.
+  Otherwise the approval could be sent as the answer to another question.
+- If other threads have the same pull request, the page names them and lets the person open them. It
+  chooses none.
+- It says that the Hub has not checked the commit or the checks. It never shows a green mark, a
+  head commit or "ready to merge". After the press it says "Sent", never "Merged".
+
+**The code** is long, random and made by the server for one press:
+
+- After its checks pass, the server makes the code and writes its record. Only then does it launch or
+  send. So a refused press has no code, and a thread can check its code at once. If the result of
+  the launch or send is unclear, the code still counts, because only a thread that got the message
+  knows it. If the program could not be run at all, the record is deleted.
+- The record holds a hash of the code, the action, the repository, the slice or pull request, the
+  time, and the thread's id once it is known. "Look for it" can fill that in later. The repository is
+  the pull request's, or for a slice the `origin` address without credentials and the registered
+  folder. No message is stored. It is kept for 30 days, or until the project is removed.
+- `dashboard hub-sent <code>` prints these facts. It opens the database read-only and never creates,
+  migrates or upgrades it. If the database, its area or the code is missing it says "no record". If
+  it cannot read them it says so. Neither counts.
+
+**The rules** go in a new page, `references/hub-code.md`, which a session reads only when a message
+carries a code. The message names the page. `references/ci-completion.md` and
+`references/threads.md` get one short line each that links it. Each role's
+[reading budget](../../tests/reading_budgets.py) has no room, so the slice trims as many bytes from
+the same sections, and raises no limit. The page says:
+
+- A code counts as the person's own words only if the record names the same repository and the same
+  slice or pull request. If anything does not match or cannot be established, ask the person.
+- A merge approval must be pressed after the person was given that pull request's full head commit
+  for testing. The head must be unchanged, and no hold or withdrawal may have come later. So an old
+  code cannot approve a later revision: that one has a later handoff. The rest of
+  [merging a slice](../../references/ci-completion.md#merging-a-slice) is unchanged.
+- A code may be passed on, to the merge owner or to the build's coordinator, which runs the command
+  itself. The thread it was sent to does not matter, because the record names the pull request or
+  slice. On another machine there is no record, so that thread asks the person.
+- A code approves one pull request. In a
+  [test session](../../skills/upshot-build/references/monitor-cases.md#one-test-session) for several,
+  the combination is approved only when each has a code pressed after that handoff. Until then the
+  session's own rule for a part of the group applies.
+- A build code is a pick of that one slice, for the build it started. It changes no gate, merge
+  policy or limit, and a later withdrawal wins.
+
+**Verify** Tests cover each slice state, a gate, a box that already holds text, an edited request, a
+thread with no pull request or two, one that closed before the press, a pending question and
+permission request, a double press, a refused press, an unclear result, a check that comes before
+the thread's id is known, and a wrong and an expired code. They run the command through
+`tools/upshot.mjs` with no database, an older and a newer one, and prove that it changes none. A
+test proves that "Build this slice" alone sends nothing, and that the page makes no claim about
+checks. [Scenarios](../../tests/scenarios.md) cover a valid code, none, one for another repository,
+one pressed before the handoff, a later hold, a moved head, one passed to a coordinator, and one
+code in a grouped test session. The owner tries both on a throwaway repository.
+
 ## Considered and set aside
 
 - **Replacing the Dashboard with the Hub.** Decision 7 keeps both.
@@ -580,6 +897,17 @@ slice and left unfixed.
 - **A page across all projects.** The entry point is one for each project (Decision 1). It can
   be planned once several Hubs are in use.
 - **Dependency lines in the grid.** Decision 5 leaves them out. Graph still draws them.
+- **T3's prompt link as the way to start.** It only opens a draft in T3, which adds a step to
+  every start.
+- **T3's route for outside agents.** It can stop a run. It needs a sign-in that lasts 30 days,
+  which the Dashboard would have to keep.
+- **Reading T3's error text to explain a failure.** It can hold anything, and its wording can
+  change with any version. The thread list before the launch settles most cases.
+- **A link from an open slice to its thread.** T3's list gives no branch. Session records hold the
+  hash of one run, which no longer matches after the next turn, and a thread's title can change.
+  The person opens the thread from its own row, which names its pull requests.
+- **A message that T3 does not mark.** T3 leaves its line out before a slash command. Using that to
+  look like the person would hide where a message came from.
 
 ## Risks
 
@@ -594,10 +922,24 @@ slice and left unfixed.
   Slice 7 asks when a plan is written, which is when somebody knows the answer.
 - **Recent activity could pass for a full history.** Slice 4 states its limits. Only Slice 11
   keeps one.
-- **Two records of one session could drift apart.** Slice 11 stays gated until 5.0 names one
-  owner.
-- **Built files are near their size limit.** `dist/library.mjs` is 255,865 of 262,144 bytes. A
-  slice that adds to the server library reports the size of a fresh build, so that a release is
-  not the first to find out.
+- **Two records of one session could drift apart.** Slice 16's record says only that the Hub
+  started a thread. Slice 11 stays gated until 5.0 names one owner.
+- **Whoever controls the signed-in page can start agents with full access.** That follows from
+  Decision 11. The PC-only routes and the existing checks limit who can. The switch is a consent,
+  not a second lock: a signed-in page can also turn it on.
+- **A start could happen twice.** T3 takes no request id. The Hub writes its record first, never
+  starts again by itself, and warns before a person does.
+- **T3 could pick a parent folder's project.** It uses the project whose folder holds the path,
+  and its commands do not say which folder that is. The Hub cannot notice this. The guide says to
+  add the repository itself as a project in T3 Code.
+- **A code proves a press, not a person.** Any program that runs as the same user could make one.
+- **A long list could become unreadable.** At today's size, T3's list passes the output limit at
+  roughly 600 threads in a project. The Hub then says that threads cannot be read.
+- **A question could appear between the last check and the send.** The reply would then answer it,
+  and T3's command offers no way to rule this out.
+- **T3's commands can change.** A result that does not have the expected form counts as unclear.
+  Only the Windows desktop installation is supported, as for sync, and elsewhere the page says so.
+- **A fix can start from an old default branch.** Upshot does not fetch. The line under the box
+  names the branch and says "as last fetched".
 - **The gated slices could go stale.** They cannot start, and a plan pull request updates each
   one before it removes the gate.
