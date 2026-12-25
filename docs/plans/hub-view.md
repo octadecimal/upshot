@@ -525,7 +525,7 @@ live update.
 - **Depends on:** Slice 24
 - **Merge:** after testing
 - **Risk:** data, migration
-- **Touches:** `app/server/hub-items/`, `app/server/database/`, `app/server/listener/`, `app/build/node.ts`, `app/server/library/cli.ts`, `app/cli/`, `tools/upshot.mjs`, `app/shared/hub-items.ts`, `app/tests/unit/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`, `tests/`
+- **Touches:** `app/server/hub-items/`, `app/server/database/`, `app/server/t3-threads/`, `app/server/listener/`, `app/build/node.ts`, `app/server/library/cli.ts`, `app/cli/`, `tools/upshot.mjs`, `app/shared/hub-items.ts`, `app/tests/unit/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`, `tests/`
 
 **Outcome** The server can keep a piece of work after its session record is gone, and remember
 what a person archived (Decisions 1 to 3, 23 and 25). Slices 25 and 13 put both on the page.
@@ -549,8 +549,14 @@ About 1,000 changed lines. Nothing on the page changes yet. The slice covers:
 - **Removing a project** deletes these records, and the Hub's records of starts and codes, also
   while the server is stopped. `dashboard remove` moves to `app/cli/`, where it can open the
   database. It deletes the records first and then the registration. If the first step fails, it
-  removes nothing and says why. It never creates or upgrades a database. Until a release rebuilds
-  `dist/`, `tools/upshot.mjs` falls back to the command of the committed build.
+  removes nothing and says why.
+- **The database module** gets a way to write to a database that exists, without creating or
+  upgrading it. Today it can only read that way. The removal uses it.
+- **The committed build** does not have the new `remove` until a release rebuilds `dist/`. The
+  slice adds it to the list of moved commands that
+  [upshot-5/6](upshot-5.md#slice-6-session-ledger) makes, or makes that list if it merges first.
+  While the committed build has no list, or `remove` is not in it,
+  `tools/upshot.mjs` runs the old `remove`, which stays until that release.
 - **Nothing expires.** An item stays until the person removes it or its project.
 
 **Verify** Tests cover a restart, a database from 5.2.0, a moved project, two windows, an item
@@ -846,8 +852,12 @@ covers this design (proposed):
   whose id does not match its path check only its form instead.
 - **T3 sync** names the checkout of a run by the hash of its folder, and the Dashboard and Timeline
   take a run for the project's own when that hash is the id. T3 sync now gives a run in the
-  project's main folder the project's id, in the one place where it reads the run. Nothing after
-  it changes.
+  project's main folder the project's id, in the one place where it reads the run.
+- **A linked worktree in the folder that a moved project left** has a hash that is the project's
+  id. Whether a run is in the main folder is decided by the folder and Git, never by that hash
+  alone, so such a worktree never passes as the main folder.
+- **The Git facts that the server remembers** for a project depend on its registered path too. Today
+  they go by the id and by file times, so a move could show the old path for up to a minute.
 - **Nothing is migrated.** The database, run files, inbox, sharing and Hub records all use the id,
   and it does not change.
 - **`dashboard move`** changes only the path in the registration, under the lock that registering
@@ -860,9 +870,9 @@ covers this design (proposed):
   last two it says to remove that registration first.
 - A separate clone cannot be told from a moved folder once the old one is gone. The command prints
   both folders and the `origin` of the new one.
-- **A folder that a moved project left cannot be registered** while that project is registered,
-  because its id is in use. The command says so and names the project. So a new project's id is
-  always the hash of its path, and only a moved project differs from that.
+- **A folder that a moved project left can be registered again.** `dashboard register` gives the
+  hash of the path as id, as today. Only when another registration has that id does it give a
+  random one of the same form.
 - Sharing with other devices goes on only while the repository's `origin` is the same, as today.
 - When a registered folder is missing, the Hub says so and names the command. Nothing guesses
   where the folder went.
@@ -875,8 +885,9 @@ covers this design (proposed):
 
 **Verify** Tests move a project that has a record of each kind and find them all. A run in the main
 folder of a moved project still shows as running and joins its Timeline history. They cover a copy,
-a change of case on Windows, a linked worktree, a second registration of one repository, a folder
-that is not a repository, a new project in the old folder, a move back, two commands at once, a
+a change of case on Windows, a linked worktree as the new folder and one in the old folder, a second
+registration of one repository, a folder that is not a repository, a new clone in the old folder, a
+move back, a running server that shows the new path at its next look, two commands at once, a
 crash, a registration from 5.2.0, and sharing before and after.
 
 ### Slice 25: Keep a one-off
@@ -888,8 +899,9 @@ crash, a registration from 5.2.0, and sharing before and after.
 
 **Outcome** Work that never became a plan keeps its place in the Hub (Decisions 1 to 3 and 23).
 
-**Changes for members** Recent activity gets **Keep**. A kept item is a **One-off** with a filter
-of its own, and stays in the timeline when its session record is gone.
+**Changes for members** Recent activity gets **Keep**, also from the row of its
+thread. A kept item is a **One-off** with a filter of its own, and stays in the timeline when its
+session record is gone.
 
 About 900 changed lines. It was split from Slice 11 for its size, and the owner's authorization
 covers both. No risk is named, because the slice changes only the page. It covers:
@@ -902,14 +914,16 @@ covers both. No risk is named, because the slice changes only the page. It cover
 - **Undo** follows each other choice in the line under the title, until the view changes. A choice
   that was not saved says so there, with **Try again**. A row that leaves the chosen filter stays
   until then too.
-- **Threads get no Keep.** A thread's work is also in recent activity when a session record of it
-  exists, and is kept there. In the view of everything the thread's row stands for a one-off that
-  matches it, as it does for recent activity today. The **One-offs** filter always shows the item.
+- **A thread's row** gets a row menu with **Keep as one-off** when it stands for recent activity that
+  can be kept, because it hides that activity in the view of everything. It keeps the activity,
+  not the thread. After that the row still stands for the one-off, and its menu has **Back to
+  recent activity**. The **One-offs** filter always shows the item. The mockup shows no menu there.
 - A one-off links to T3 Code when the record has T3's address. Otherwise it links nowhere.
 - A long list is cut in the page, with a count, and never in the records.
 
 **Verify** Tests and journeys cover keep, undo, back and remove, each filter, a one-off without a
-start, one whose session record or thread is gone, two windows, a save that fails, the T3 switch
+start, one whose session record or thread is gone, a thread's row with and without activity to
+keep, two windows, a save that fails, the T3 switch
 off, and a page without recent activity. The demo uses invented items and starts no thread.
 
 ### Slice 26: Suggest a plan for a one-off
@@ -1028,8 +1042,8 @@ and an unknown start date.
   a thread, and Slice 11's that the work existed. The 5.0 ledger owns what a session is doing.
   None copies another.
 - **An older Upshot beside a newer one stops reading every project after a move,** its hooks,
-  inbox and sharing included. `dashboard move` says so first, and only a moved project causes it
-  (Slice 24).
+  inbox and sharing included. `dashboard move` says so first. Only a moved project causes it, or a
+  new one in the folder that it left (Slice 24).
 - **A thread without any session record cannot be kept,** because it has no recent activity
   (Slice 25). It stays in T3 Code.
 - **Whoever controls the signed-in page can start agents with full access.** That follows from

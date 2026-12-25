@@ -357,8 +357,9 @@ No risk is named: the slice adds one small private file that nothing else depend
   for an hour is unknown, and so is a list that cannot be read. Neither is ever shown as none.
 - **Where the command lives:** `hub` moves from `app/cli/entry.ts` to the commands of
   `app/cli/index.ts`. So `dist/command.mjs`, which has 47 KB left, stays free of Dashboard and
-  database code. Until a release rebuilds `dist/`, `tools/upshot.mjs` falls back to the
-  `hub status` that the committed build has.
+  database code. `dist/command.mjs` exports a list of the commands that moved this way.
+  `tools/upshot.mjs` reads that list, never an exit code. When the committed build has no list, or
+  `hub` is not in it, the old `hub status` runs. The old one stays until a release rebuilds `dist/`.
 - **Reading budgets do not rise.** The instruction goes into
   [publishing observations](../../references/routing-fields.md#publish-dashboard-observations),
   `docs/work-dashboard.md` and the planning and brainstorming pages, which no role's budget counts.
@@ -377,7 +378,7 @@ scenario covers a planning session that waits for an answer.
 - **Depends on:** Slice 6
 - **Merge:** after testing
 - **Risk:** concurrency
-- **Touches:** `app/server/slots/`, `app/cli/`, `app/tests/unit/slots*`, `app/tests/unit/command*`, `skills/upshot-build/SKILL.md`, `skills/upshot-build/references/monitor-slices.md`, `skills/upshot-build/references/sequential-fallback.md`, `docs/work-dashboard.md`, `docs/adopting.md`, `PRIVACY.md`, `tests/`
+- **Touches:** `app/server/slots/`, `app/server/lock/`, `app/cli/`, `app/tests/unit/slots*`, `app/tests/unit/command*`, `skills/upshot-build/SKILL.md`, `skills/upshot-build/references/monitor-slices.md`, `skills/upshot-build/references/sequential-fallback.md`, `docs/work-dashboard.md`, `docs/adopting.md`, `PRIVACY.md`, `tests/`
 
 **Outcome** The builds on one machine together run no more slices than its owner allows.
 
@@ -398,21 +399,24 @@ the limit and its default:
 - **A slice that goes back to work** needs a slot again, like any other. If more come back at once
   than there are free slots, the rest wait. Nothing that runs is stopped, and a coordinator asks
   for the slices it already started before new ones.
-- **A slot that is not refreshed for four hours is free.** Every `hub slot` command of a build
-  refreshes all of that build's slots. So a crashed build blocks others for four hours at most, and
-  the owner can release a slot by hand. A slice that works longer without a word to its coordinator
-  can lose its slot. One more may then run than the limit, and the next command says so.
-- **A refusal** says who holds the slots and since when, and remembers who asked. **A release**
-  names who asked, once, and forgets them. The coordinator then sends that build a message where
-  the host can. That is a courtesy: a coordinator that was not woken asks again on its next turn.
-  Nothing polls, and those who wait have no order.
-- **The commands** are `hub limit [n]`, `hub slot take <plan>/<id> --run <id>` and
-  `hub slot release <plan>/<id> --run <id>`. Each prints what to do next. Taking a slot that the
-  run already has gives the same one. A lowered limit stops only new slots.
+- **A slot that is not refreshed for four hours is free.** Taking a slot again for the same slice
+  refreshes that slot and no other, so a forgotten slot ends too. The coordinator does it when it
+  hears from the slice. A crashed build blocks others for four hours at most, and the owner can
+  release a slot by hand. A slice that works longer without a word can lose its slot. One more may
+  then run than the limit, and the next command says so.
+- **A refusal** says who holds the slots and since when, and notes that the build waits. **Every
+  release** names all builds that wait. A build is named until it takes a slot, or until four hours
+  after it last asked. The coordinator that releases sends them a message where the host can. That
+  is a courtesy: a coordinator that was not woken asks again on its next turn. Nothing polls, and
+  those who wait have no order.
+- **The commands** are `hub limit [n]`, `hub slot take <plan>/<id> --run <id> [--thread <id>]` and
+  `hub slot release <plan>/<id> --run <id>`. Each prints what to do next. The thread is where a
+  message reaches the coordinator. It is stored only while that build waits. A lowered limit stops
+  only new slots.
 - **One private file** serves all projects on the machine, changed under a lock that a crash
-  releases. It holds slices, runs and times, and the name of a registered project. For any other
-  it says "an unregistered project". If the file cannot be used, no slot is given, and the command
-  says which file to delete.
+  releases. It holds slices, runs and times, a waiting build's thread, and the name of a registered
+  project. For any other it says "an unregistered project". If the file cannot be used, no slot is
+  given, and the command says which file to delete.
 - **Reading budgets do not rise.** The build coordinator's has one byte left. One line goes into
   Step 5 of `skills/upshot-build/SKILL.md` and one into `monitor-slices.md`, and each replaces at
   least as many bytes in the same page. `sequential-fallback.md` is not counted. No page of the
@@ -421,8 +425,9 @@ the limit and its default:
   one machine, and the command says so.
 
 **Verify** Tests race many claims for the last slot and expect one winner. They cover a repeated
-take, an expired slot, a release by hand, a refusal and the one time that a release names it, more
-slices coming back than there are slots, a lowered limit, an unusable file, and two projects, one
+take that refreshes only its own slot, an expired slot, a release by hand, two waiting builds that
+each release names until they take a slot, a thread that is forgotten with the wait, more slices
+coming back than there are slots, a lowered limit, an unusable file, and two projects, one
 of them unregistered. Scenarios cover three green slices behind one that needs changes, and a
 refused slot with and without thread messages.
 
