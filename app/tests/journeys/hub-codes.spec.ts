@@ -196,3 +196,49 @@ test("an approval that T3 does not confirm is not sent again by itself", async (
   await expect(approvals).toContainText("T3 Code didn't confirm this, so the approval may not have arrived. The Hub won't send it again by itself. Look at the thread before you press again.");
   expect(presses).toHaveLength(1);
 });
+
+test("is accessible and fits in every state", async ({ page }, testInfo) => {
+  test.slow();
+  const capture = async (name: string) => { await testInfo.attach(name, { body: await page.screenshot({ fullPage: false }), contentType: "image/png" }); };
+  await turnOn(page, PLAN);
+  const cell = cellOf(page, "platform-migration/10");
+  await cell.getByRole("button", { name: "Build this slice" }).click();
+  await expect(boxIn(page)).toContainText("platform-migration/10 is only proposed");
+  for (const width of [728, 1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await expectSound(page, `a build request at ${String(width)}px`);
+    await capture(`hub-codes-build-box-${String(width)}.png`);
+  }
+  // The question about a box that holds text stays inside its cell.
+  await fieldOf(page).fill("An idea of my own");
+  for (const width of [728, 1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await cell.getByRole("button", { name: "Build this slice" }).click();
+    await expect(cell).toContainText("Replace it?");
+    await cell.scrollIntoViewIfNeeded();
+    await expectSound(page, `the question in a cell at ${String(width)}px`);
+    await capture(`hub-codes-build-ask-${String(width)}.png`);
+    await cell.getByRole("button", { name: "Keep it" }).click();
+  }
+  await fieldOf(page).fill("");
+
+  await page.goto(HUB);
+  await threadOf(page, DATE).getByRole("button").first().click();
+  await expect(approvalsIn(page, DATE)).toBeVisible();
+  for (const width of [728, 1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await approvalsIn(page, DATE).scrollIntoViewIfNeeded();
+    await expectSound(page, `two approvals at ${String(width)}px`);
+    await capture(`hub-codes-approval-${String(width)}.png`);
+  }
+  await approvalsIn(page, DATE).getByRole("button", { name: "Tested, merge #43" }).click();
+  await expect(approvalsIn(page, DATE)).toContainText("Sent. What the thread does with it shows in T3 Code.");
+  await threadOf(page, DIGEST).getByRole("button").first().click();
+  await expect(approvalsIn(page, DIGEST)).toContainText("A question waits in this thread");
+  for (const width of [728, 1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await approvalsIn(page, DIGEST).scrollIntoViewIfNeeded();
+    await expectSound(page, `a held approval at ${String(width)}px`);
+    await capture(`hub-codes-approval-held-${String(width)}.png`);
+  }
+});
