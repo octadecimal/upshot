@@ -1,19 +1,20 @@
 import { randomBytes } from "node:crypto";
 
-import type { HubSection } from "../../shared/hub.ts";
+import type { HubSection, PhoneHubSection } from "../../shared/hub.ts";
 import { isSameSource, type PlanContent, type PlanDocument, type PlanSource } from "../../shared/plan.ts";
 import { type AvailableProject, overviewOf, type ProjectSection } from "../../shared/project.ts";
 import { isRunning } from "../../shared/timeline/index.ts";
 import type { QuotaPool, QuotaSection } from "../../shared/quota.ts";
-import { isHubSection, isProjectSection, type SectionName } from "../../shared/sections.ts";
+import { isHubSection, isPhoneHubSection, isProjectSection, type SectionName } from "../../shared/sections.ts";
 import type { ActivityLog } from "../activity/index.ts";
 import { HistorySamples, readLocalActivity, readLocalHistory, storeFolder } from "../builder/index.ts";
 import { versionKey } from "../plans/index.ts";
 import { type Cli, T3Sync } from "../t3-sync/index.ts";
-import { SAMPLE_FRESH_MS, type Report, type Sample, type Scan, type Target } from "../protocol/index.ts";
+import { type PhoneHubBuild, SAMPLE_FRESH_MS, type Report, type Sample, type Scan, type Target } from "../protocol/index.ts";
 import type { SectionStore } from "../sections/index.ts";
 import { NoAnswer, type NoAnswerReason, SnapshotClient } from "./client.ts";
 import { CombinedActivity } from "./combined.ts";
+import { phoneHubBeside } from "./phone-hub.ts";
 import { localWaits, type MachineActivity, sharedProject } from "./sharing.ts";
 import { type FolderWatcher, watchFolders } from "./watcher.ts";
 
@@ -35,6 +36,7 @@ interface Held {
   discoveryComplete?: boolean;
   stored?: ProjectSection;
   live?: ProjectSection;
+  phoneHub?: PhoneHubBuild;
   combined?: CombinedActivity;
   samples: Sample[];
   accepted: Sample[];
@@ -269,6 +271,17 @@ export class Snapshots {
     if (activityOnly && before?.stale) {
       sections.updateStale({ name, data });
     } else sections.set({ name, data });
+    this.#publishPhoneHub(id, held);
+  }
+
+  /** A phone's Hub follows each change of the project section, which decides what of the activity may be in it. */
+  #publishPhoneHub(id: string, { phoneHub }: Held): void {
+    if (phoneHub === undefined) return;
+    const { sections } = this.#options;
+    const content = { name: `phone-hub:${id}` as const, data: phoneHubBeside(phoneHub, this.#section(id)) };
+    // Its plans are as old as those of the PC's Hub.
+    if (sections.get(`hub:${id}`)?.stale) sections.updateStale(content);
+    else sections.set(content);
   }
 
   #currentProject(live: ProjectSection, held: Held, samples: Sample[]): ProjectSection {
@@ -432,9 +445,10 @@ export class Snapshots {
         activeCount: { coverage: "incomplete" as const, verified: tasks.filter(task => task.active && task.evidence === "current").length },
       } : section;
       held.live = data;
+      held.phoneHub = built.phoneHub;
       this.#scheduleSampleExpiry();
-      this.#publishProject(id, held);
       sections.set({ name: `hub:${id}`, data: built.hub });
+      this.#publishProject(id, held);
     } catch (error) {
       if (this.#isClosed() || held.samples !== samples) return;
       held.discoveryComplete = false;
@@ -446,6 +460,8 @@ export class Snapshots {
       }
       if (this.#hubSection(id)?.status === "available") sections.markStale(`hub:${id}`, reasonOf(error));
       else sections.set({ name: `hub:${id}`, data: { id, name, status: "unavailable", reason: "no-answer" } });
+      if (this.#phoneHubSection(id)?.status === "available") sections.markStale(`phone-hub:${id}`, reasonOf(error));
+      else sections.set({ name: `phone-hub:${id}`, data: { id, name, status: "unavailable", reason: "no-answer" } });
     }
   }
 
@@ -472,6 +488,7 @@ export class Snapshots {
       this.#projects.delete(id);
       this.#options.sections.remove(`project:${id}`);
       this.#options.sections.remove(`hub:${id}`);
+      this.#options.sections.remove(`phone-hub:${id}`);
     }
   }
 
@@ -491,6 +508,11 @@ export class Snapshots {
     return section !== undefined && isHubSection(section) ? section.data : undefined;
   }
 
+  #phoneHubSection(id: string): PhoneHubSection | undefined {
+    const section = this.#options.sections.get(`phone-hub:${id}`);
+    return section !== undefined && isPhoneHubSection(section) ? section.data : undefined;
+  }
+
   /** It may close while a run waits for the worker. */
   #isClosed(): boolean {
     return this.#closed;
@@ -498,7 +520,7 @@ export class Snapshots {
 
   #names(): SectionName[] {
     return [
-      ...[...this.#projects.keys()].flatMap((id): SectionName[] => [`project:${id}`, `hub:${id}`]),
+      ...[...this.#projects.keys()].flatMap((id): SectionName[] => [`project:${id}`, `hub:${id}`, `phone-hub:${id}`]),
       "overview",
       "quota",
     ];

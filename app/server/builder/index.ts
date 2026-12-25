@@ -10,8 +10,9 @@ import type { PlanSet } from "../../shared/project.ts";
 import { SNAPSHOT_DEADLINE_MS, type BuiltProject, type Request, type Sample, type SampleProofs, type Scan } from "../protocol/index.ts";
 import { sampleIsCurrent } from "./activity-report.ts";
 import { buildHubSection } from "./hub.ts";
-import { withHubActivity } from "./hub-activity.ts";
+import { phoneActivity, withHubActivity } from "./hub-activity.ts";
 import { inspectInputs } from "./inputs.ts";
+import { buildPhoneHub } from "./phone-hub.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
 import { byCheckout, verifySampleCheckouts } from "./sample-checkouts.ts";
@@ -106,9 +107,11 @@ export function readProject(request: ProjectRequest): BuiltProject {
     if (path === null) throw new Error("The registration cannot be read.");
     return buildProject(request, path);
   } catch {
+    const hub: HubSection = { id, name, status: "unavailable", reason: "invalid-data" };
     return {
       section: { id, name, state: "unavailable", reason: "invalid-data" },
-      hub: { id, name, status: "unavailable", reason: "invalid-data" },
+      hub,
+      phoneHub: buildPhoneHub(hub, []),
       reports: [],
       contents: [],
       pools: [],
@@ -164,6 +167,7 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   const root = facts.parts.root;
   // The plans are read once for each state of Git, and the activity from the records of this answer.
   const hub = withHubActivity(facts.hub ??= buildHubSection({ id, name, root: path, gitRoot: root }), projects[0], folders);
+  const phoneHub = buildPhoneHub(facts.hub, phoneActivity(facts.hub, projects[0], folders));
   const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : undefined;
   const display = byCheckout(facts.worktrees.map(tree => [tree.id, tree] as const), entry);
   // Sampled checkouts beyond the display are verified separately and reported by sampleIndexes.
@@ -201,7 +205,7 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   facts.contents = contents;
   remembered.set(id, facts);
   return {
-    section, hub, target, discoveryComplete, liveTasks,
+    section, hub, phoneHub, target, discoveryComplete, liveTasks,
     sampleIndexes: samples.flatMap((sample, index) => liveSamples.has(sample) ? [index] : []),
     sampleProofs: samples.flatMap((sample, index) => {
       const proof = proofs.get(sample);

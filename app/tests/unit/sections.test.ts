@@ -66,13 +66,14 @@ test("an unknown field never reaches a section, and data that breaks the contrac
   assert.deepEqual(store.get("overview")?.revision, 1);
 });
 
-test("only the PC sees the devices and hub sections", () => {
+test("only the PC sees the devices and hub sections, and only a phone sees its own part of the Hub", () => {
   const { store } = setUp();
   store.set({ name: "devices", data: { devices: [] } });
   store.set({ name: `hub:${ID}`, data: { id: ID, name: "Atlas", status: "unavailable", reason: "no-default-branch" } });
+  store.set({ name: `phone-hub:${ID}`, data: { id: ID, name: "Atlas", status: "unavailable", reason: "no-default-branch" } });
   store.set(overview(1));
   assert.deepEqual(store.list("pc").map(({ name }) => name), ["devices", `hub:${ID}`, "overview"]);
-  assert.deepEqual(store.list("phone").map(({ name }) => name), ["overview"]);
+  assert.deepEqual(store.list("phone").map(({ name }) => name), [`phone-hub:${ID}`, "overview"]);
 });
 
 test("a listener that left hears nothing more", () => {

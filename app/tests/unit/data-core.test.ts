@@ -114,7 +114,7 @@ test("a change that no file event reported is found by the next check", async (t
   await until(() => states(core, id).length === 1, "the new task is there");
   await core.refresh();
   assert.deepEqual(asked().slice(askedBefore, askedBefore + 2), ["scan", id], "only the changed project is built");
-  assert.deepEqual(sent.slice(sentBefore).map(({ name }) => name), [`project:${id}`, `hub:${id}`, "overview"], "nothing else is sent");
+  assert.deepEqual(sent.slice(sentBefore).map(({ name }) => name), [`hub:${id}`, `project:${id}`, `phone-hub:${id}`, "overview"], "nothing else is sent");
   assert.ok(asked().slice(askedBefore + 2).includes(other.id), "a refresh builds every project");
 });
 

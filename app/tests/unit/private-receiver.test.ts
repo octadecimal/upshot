@@ -480,6 +480,7 @@ test("a private receiver keeps viewer, sender and command access separate and me
     const { sections, ended, close } = await readStream(site, token);
     close();
     await ended;
+    assert.deepEqual(sections.filter(({ name }) => name.includes("hub:")), [], "no receiver has a part of a Hub");
     const overview = sections.find(section => section.name === "overview");
     assert.equal(overview?.name, "overview");
     const row = sections.find(section => section.name === `project:${project}`);

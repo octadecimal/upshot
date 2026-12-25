@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { detailIndex } from "./plan-detail.ts";
 
-import { hubSectionSchema } from "./hub.ts";
+import { hubSectionSchema, phoneHubSectionSchema } from "./hub.ts";
 import { inboxSectionSchema } from "./inbox.ts";
 import { overviewSectionSchema, projectSectionSchema } from "./project.ts";
 import { quotaSectionSchema } from "./quota.ts";
@@ -21,6 +21,7 @@ const envelope = {
 export const sectionSchema = z.union([
   z.object({ ...envelope, name: z.templateLiteral(["project:", z.string().regex(/^[0-9a-f]{64}$/)]), data: projectSectionSchema }),
   z.object({ ...envelope, name: z.templateLiteral(["hub:", z.string().regex(/^[0-9a-f]{64}$/)]), data: hubSectionSchema }),
+  z.object({ ...envelope, name: z.templateLiteral(["phone-hub:", z.string().regex(/^[0-9a-f]{64}$/)]), data: phoneHubSectionSchema }),
   z.object({ ...envelope, name: z.literal("overview"), data: overviewSectionSchema }),
   z.object({ ...envelope, name: z.literal("quota"), data: quotaSectionSchema }),
   z.object({ ...envelope, name: z.literal("inbox"), data: inboxSectionSchema }),
@@ -35,8 +36,9 @@ export type SectionContent = Section extends infer One ? One extends Section ? P
 
 export type Audience = "pc" | "phone";
 
-/** Whether a session of this kind may see a section. */
+/** Whether a session of this kind may see a section. A phone has a Hub section of its own, which the PC has no use for. */
 export function maySee(audience: Audience, name: SectionName): boolean {
+  if (name.startsWith("phone-hub:")) return audience === "phone";
   return audience === "pc" || (name !== "devices" && !name.startsWith("hub:"));
 }
 
@@ -46,6 +48,10 @@ export function isProjectSection<T extends SectionContent>(section: T): section 
 
 export function isHubSection<T extends SectionContent>(section: T): section is Extract<T, { name: `hub:${string}` }> {
   return section.name.startsWith("hub:");
+}
+
+export function isPhoneHubSection<T extends SectionContent>(section: T): section is Extract<T, { name: `phone-hub:${string}` }> {
+  return section.name.startsWith("phone-hub:");
 }
 
 /**

@@ -25,6 +25,7 @@ const overview = (revision: number, verified: number, ids: readonly string[] = [
   },
 });
 const project = (id: string, revision = 1): Section => ({ ...envelope(revision), name: `project:${id}`, data: { id, name: id.slice(0, 2), state: "unavailable", reason: "no-answer" } });
+const phoneHub = (id: string, revision = 1): Section => ({ ...envelope(revision), name: `phone-hub:${id}`, data: { id, name: id.slice(0, 2), status: "unavailable", reason: "no-default-branch" } });
 const hub = (id: string, revision = 1): Section => ({ ...envelope(revision), name: `hub:${id}`, data: { id, name: id.slice(0, 2), status: "unavailable", reason: "no-default-branch" } });
 const devices: Section = { ...envelope(1), name: "devices", data: { devices: [] } };
 const comment: Section = {
@@ -312,7 +313,7 @@ test("another run of the server starts its revisions over, and what it does not 
 test("a project that the overview no longer lists is gone, and it may come back", async (context) => {
   const page = openPage(context);
   page.live.start();
-  await goLive(page, [overview(1, 1, [ATLAS]), project(ATLAS, 1), hub(ATLAS, 1)]);
+  await goLive(page, [overview(1, 1, [ATLAS]), project(ATLAS, 1), hub(ATLAS, 1), phoneHub(ATLAS, 1)]);
   page.latest().send({ event: "section", section: overview(2, 1) });
   await page.settle();
   assert.deepEqual(Object.keys(currentData().sections), ["overview"]);
@@ -589,13 +590,13 @@ test("the first receiver clock sample governs snapshot expiry when the browser c
 test("the last data is there when the page opens without its server, with its time, for one day", async (context) => {
   const page = openPage(context);
   page.live.start();
-  await goLive(page, [overview(1, 3), devices, hub(ATLAS), comment]);
+  await goLive(page, [overview(1, 3), devices, hub(ATLAS), phoneHub(ATLAS), comment]);
   await page.pass(5 * SECOND);
   const text = page.memory.kept.get(KEY) ?? "";
   assert.ok(text.includes("my comment"));
   assert.ok(!text.includes("words of a plan"), "no plan text");
   assert.ok(!text.includes("devices"), "only list data");
-  assert.ok(!text.includes(`hub:${ATLAS}`), "no hub section saved in browser storage");
+  assert.ok(!text.includes(`hub:${ATLAS}`), "no hub section saved in browser storage, a phone's own neither");
   for (let beat = 0; beat < 3; beat += 1) {
     await page.pass(15 * SECOND);
     page.latest().send(heartbeat);
