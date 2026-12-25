@@ -1,6 +1,6 @@
 import { t as __commonJSMin } from "./rolldown-runtime.mjs";
 import { i as require_equal, o as require_codegen, r as require_ajv, t as require_standalone$1 } from "./ajv.mjs";
-import { t as require_fast_uri } from "./uri.mjs";
+import { t as require_fast_uri } from "./pino-uri.mjs";
 
 // node_modules/rfdc/index.js
 var require_rfdc = /* @__PURE__ */ __commonJSMin(((exports, module) => {

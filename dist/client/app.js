@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as Sheet, $n as cluster, $t as ask, A as useParameters, An as viewOf, At as useConnection, B as clockTime, Bn as MINUTE, Bt as useNow, C as ConnectionStatus, Cn as earliestIn, Ct as setHistoryProject, D as linkTo, Dn as previewLanes, Dt as unpackHistory, E as isReceiverPath, En as isInside, Er as poolState, F as startSignIn, Fn as phaseDuration, Ft as useHub, G as Tabs, Gn as providerOf, Gr as unsubscribeAlerts, Gt as useProjects, H as shortDuration, Hn as isSession, Ht as useOverview, In as phaseOf, It as useInbox, J as Loading, Jn as uniteSpans, Jt as useServer, K as EmptyState, Kn as spanOf, Kt as useQuota, L as QuestionCoverage, Ln as waitedFor, Lr as findVersion, Lt as useIsConnected, Mn as foldedTask, N as OpenCommand, Nn as isClosed, Nt as useGeneral, O as parentOf, On as runningNow, P as SignInGate, Pn as isLongWait, Pt as useHistorySources, Q as Dialog, Qt as ConnectionProblem, R as SnapshotReadAt, Rn as DAY, Rt as useIsDemo, S as ConnectionSheet, St as useReceiverQuestions, T as isCompanionPath, Tn as isAtWork, Tr as describeReaderProblem, U as Choice, Un as lastNote, Ur as PAGE, Ut as useProgress, V as longDuration, Vn as isRunning, Vt as useOldProjects, W as Tab, Wn as modelName, Wr as installWorker, Wt as useProject, X as SaveStatus, Xn as openQuestions, Xt as useTimelineHistory, Y as Notice$1, Yn as workSpansOf, Z as Popover, Zn as waitingLabel, Zt as shownZone, _ as Screen, _n as panned, _t as useReceiverPlans, a as alertSettings, an as replyBodySchema, ar as reportIsRecent, at as isLow, b as useFirstView, bn as zoomedTo, bt as questionCountLabel, c as subscription, cn as detailGraph, cr as actionLabel, ct as Field, dn as COMPANION_POSITION_PREFIX, dt as buttonClass, er as milestonesIn, et as LiveDot, fn as changePage, ft as iconButtonClass, gn as concurrencyIn, gt as useVerifiedChild, hn as taskMachineLabel, ht as useSliceSubagents, i as ALERT_PATH, in as hasNoResult, ir as questionSourceKey, it as StageMark, j as usePath, jn as workIn, jt as useDataTime, k as useIsPhone, kn as timelineOf, kr as windowName, kt as useActivityNow, l as needsYou, lr as isCurrentMemberBlocker, lt as Button, mn as receiverActivityCoverage, n as post, nn as closeRequestSchema, nt as ProviderMark, o as alertTarget, on as replySchema, or as snapshotViewKey, ot as providerName, pn as changeRead, pt as Icon, q as ErrorState, qn as timeOf, qt as useReceiverWorkspace, r as sendWords, rn as dismissRequestSchema, rt as ReplyMark, s as quietHours, sr as withoutActionCopies, t as isSame, tn as CLOSED_BY_PERSON, tt as Meter, un as COMPANION_CHANGES, ut as IconButton, v as OpenOnPC, vn as ticksIn, vt as excerptTitle, w as RECEIVER_PARENTS, wn as flatSlices, wr as bindingWindow, wt as HISTORY_AGE, x as ConnectionButton, xn as rightNow, xt as receiverQuestions, y as ProjectFilter, yn as windowOf, yt as receiverPlanRows, zt as useLastContact } from "./base.js";
+import { $ as startSignIn, $n as isClosed, $t as useHistorySources, An as COMPANION_CHANGES, At as iconButtonClass, B as ConnectionSheet, Bn as zoomedTo, Bt as useReceiverQuestions, C as alertSettings, Cn as hasNoResult, Ct as isLow, D as needsYou, Dr as withoutActionCopies, Dt as Button, E as subscription, En as buildableSlice, Er as snapshotViewKey, Et as Field, F as Screen, Fn as taskMachineLabel, Ft as useReceiverPlans, G as linkTo, Gn as isAtWork, Gr as describeReaderProblem, Gt as unpackHistory, H as RECEIVER_PARENTS, Ht as HISTORY_AGE, I as OpenOnPC, In as concurrencyIn, It as excerptTitle, J as useParameters, Jn as runningNow, Jt as useActivityNow, K as parentOf, Kn as isInside, Kr as poolState, Kt as useAnswer$1, L as ProjectFilter, Ln as panned, Lt as receiverPlanRows, Mn as changePage, Nn as changeRead, Nt as useSliceSubagents, On as detailGraph, Or as actionLabel, Ot as IconButton, Pn as receiverActivityCoverage, Pt as useVerifiedChild, Q as SignInGate, Qn as foldedTask, Qt as useGeneral, R as useFirstView, Rn as ticksIn, Rt as questionCountLabel, S as ALERT_PATH, Sn as dismissRequestSchema, St as StageMark, T as quietHours, Tn as replySchema, Tr as reportIsRecent, U as isCompanionPath, Un as earliestIn, V as ConnectionStatus, Vn as rightNow, Vt as setHistoryProject, W as isReceiverPath, Wn as flatSlices, Wr as bindingWindow, Xn as viewOf, Xt as useDataTime, Y as usePath, Yn as timelineOf, Yr as windowName, Yt as useConnection, Z as OpenCommand, Zn as workIn, _ as startAnswerSchema, _n as ConnectionProblem, _r as waitingLabel, _t as Sheet, a as approvalWords, an as useNow, at as longDuration, b as threadsSwitchSchema, bn as CLOSED_BY_PERSON, br as milestonesIn, bt as ProviderMark, c as LONGEST_TEXT, cn as useProgress, cr as isSession, ct as Tab, d as choiceKindSchema, di as unsubscribeAlerts, dn as useQuota, dr as providerOf, dt as ErrorState, en as useHub, er as isLongWait, f as demoT3Schema, fn as useReceiverWorkspace, fr as spanOf, ft as Loading, g as pressAnswerSchema, gn as shownZone, gr as openQuestions, gt as Dialog, h as lookAnswerSchema, hn as useTimelineHistory, hr as workSpansOf, ht as Popover, i as REPLIES_PATH, in as useLastContact, ir as DAY, it as clockTime, jn as COMPANION_POSITION_PREFIX, jt as Icon, kr as isCurrentMemberBlocker, kt as buttonClass, l as THREADS_PATH, li as PAGE, ln as useProject, lr as lastNote, lt as Tabs, m as hubThreadsSchema, mr as uniteSpans, mt as SaveStatus, n as post, nn as useIsConnected, nr as phaseOf, nt as SnapshotReadAt, o as replyAnswerSchema, on as useOldProjects, or as MINUTE, ot as shortDuration, p as hubStartsSchema, pn as useServer, pr as timeOf, pt as Notice$1, q as useIsPhone, qn as previewLanes, qt as onForget, r as sendWords, ri as findVersion, rn as useIsDemo, rr as waitedFor, s as replyPressSchema, sn as useOverview, sr as isRunning, st as Choice, t as isSame, tn as useInbox, tr as phaseDuration, tt as QuestionCoverage, u as buildSentence, ui as installWorker, un as useProjects, ur as modelName, ut as EmptyState, v as startKindSchema, vn as ask, vt as LiveDot, w as alertTarget, wn as replyBodySchema, wr as questionSourceKey, wt as providerName, x as titleOf$1, xn as closeRequestSchema, xt as ReplyMark, y as threadMessagesSchema, yr as cluster, yt as Meter, z as ConnectionButton, zn as windowOf, zt as receiverQuestions } from "./base.js";
 import { r as require_react, t as require_client } from "./react-dom.js";
 import { a as useSearchParams, c as RouterProvider, d as useNavigationType, f as Action, i as createBrowserRouter, l as useLocation, n as Link, o as Navigate, r as ScrollRestoration, s as Outlet, t as BrowserRouter, u as useNavigate } from "./router.js";
 import { a as subagentWords, c as SettingsScreen, i as useCachedTime, l as RetrieverLink, n as RunningScreen, o as useRunningSubagents, r as RunningTabs, s as ReceiverAdmin, t as RunningPanel } from "./settings.js";
@@ -2191,21 +2191,38 @@ function hubAffectsWords(affects) {
 	return [affects.areas.length > 0 ? `Affects ${affects.areas.join(", ")}` : null, affects.unknown.length > 0 ? `Not a declared area: ${affects.unknown.join(", ")}` : null].filter((part) => part !== null).join(" · ");
 }
 // client/hub/activity-model.ts
-function hubTimeline(plans, activity, type, timeZone, now) {
+function hubTimeline(plans, activity, type, timeZone, now, threads = [], starts = [], marked = new Map()) {
 	const { dated, undated } = orderHubPlans(plans);
-	const entries = [...type === "activity" ? [] : [...dated, ...undated].map((plan) => ({
-		kind: "plan",
-		key: `plan:${plan.name}`,
-		time: plan.firstSeenAt,
-		name: plan.name,
-		plan
-	})), ...type === "plan" ? [] : activity.map((item) => ({
-		kind: "activity",
-		key: `activity:${item.id}`,
-		time: item.startedAt,
-		name: item.title,
-		item
-	}))];
+	const entries = [
+		...type !== null && type !== "plan" ? [] : [...dated, ...undated].map((plan) => ({
+			kind: "plan",
+			key: `plan:${plan.name}`,
+			time: plan.firstSeenAt,
+			name: plan.name,
+			plan
+		})),
+		...type !== null && type !== "activity" ? [] : activity.map((item) => ({
+			kind: "activity",
+			key: `activity:${item.id}`,
+			time: item.startedAt,
+			name: item.title,
+			item
+		})),
+		...threads.filter(({ key }) => type === null || type === "thread" || marked.has(key)).map((thread) => ({
+			kind: "thread",
+			key: `thread:${thread.key}`,
+			time: thread.startedAt,
+			name: thread.title,
+			thread
+		})),
+		...starts.filter(({ state }) => type === null || type === "thread" || state !== "started").map((start) => ({
+			kind: "start",
+			key: `start:${start.press}`,
+			time: start.pressedAt,
+			name: start.title,
+			start
+		}))
+	];
 	const byName = (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 	return {
 		days: groupByDay(entries.filter((entry) => entry.time !== null).sort((a, b) => Date.parse(b.time ?? "") - Date.parse(a.time ?? "") || byName(a, b)), (entry) => entry.time, timeZone, now),
@@ -2214,16 +2231,25 @@ function hubTimeline(plans, activity, type, timeZone, now) {
 }
 function hubEntryWords(entries) {
 	const plans = entries.filter((entry) => entry.kind === "plan").length;
-	const activity = entries.length - plans;
-	return [...plans === 0 ? [] : [`${String(plans)} ${plans === 1 ? "plan" : "plans"}`], ...activity === 0 ? [] : [`${String(activity)} recent`]].join(" · ");
+	const threads = entries.filter((entry) => entry.kind === "thread" || entry.kind === "start").length;
+	const activity = entries.length - plans - threads;
+	return [
+		...plans === 0 ? [] : [`${String(plans)} ${plans === 1 ? "plan" : "plans"}`],
+		...threads === 0 ? [] : [`${String(threads)} ${threads === 1 ? "thread" : "threads"}`],
+		...activity === 0 ? [] : [`${String(activity)} recent`]
+	].join(" · ");
+}
+function shownType(type, list, isStale) {
+	const hasNone = list === null ? isStale : list.state === "off";
+	return type === "thread" && hasNone ? null : type;
 }
 // client/hub/activity.tsx
-function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, byArea = false }) {
+function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, mergedCount, threads, byArea = false }) {
 	const choices = [
 		{
 			value: null,
 			label: "All",
-			count: planCount + activityCount
+			count: threads.isSure ? planCount + activityCount - mergedCount + threads.rows : null
 		},
 		{
 			value: "plan",
@@ -2234,7 +2260,12 @@ function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount
 			value: "activity",
 			label: "Recent activity",
 			count: activityCount
-		}
+		},
+		...!threads.isOffered ? [] : [{
+			value: "thread",
+			label: "Threads",
+			count: threads.isSure ? threads.rows : null
+		}]
 	];
 	return import_jsx_runtime.jsx("nav", {
 		"aria-label": "Filter by type",
@@ -2253,7 +2284,7 @@ function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount
 					type: choice.value
 				}),
 				choice.label,
-				import_jsx_runtime.jsx("b", {
+				choice.count === null ? null : import_jsx_runtime.jsx("b", {
 					className: "font-mono font-semibold text-dim",
 					children: choice.count
 				})
@@ -2261,11 +2292,22 @@ function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount
 		}, choice.label))
 	});
 }
+var THREAD_SHAPE = "block size-2.25 rounded-full rounded-bl-none";
 function TypeMark({ type, byArea }) {
-	return import_jsx_runtime.jsx("i", {
-		"aria-hidden": "true",
-		className: type === "plan" ? `block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}` : "block h-1 w-2.75 rounded-xs bg-dim"
-	});
+	switch (type) {
+		case "plan": return import_jsx_runtime.jsx("i", {
+			"aria-hidden": "true",
+			className: `block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}`
+		});
+		case "activity": return import_jsx_runtime.jsx("i", {
+			"aria-hidden": "true",
+			className: "block h-1 w-2.75 rounded-xs bg-dim"
+		});
+		case "thread": return import_jsx_runtime.jsx("i", {
+			"aria-hidden": "true",
+			className: `${THREAD_SHAPE} ${byArea ? "bg-sub" : "bg-violet"}`
+		});
+	}
 }
 function HubActivityRow({ item }) {
 	return import_jsx_runtime.jsxs("li", {
@@ -2501,68 +2543,6 @@ function computeHubDependencyReach(plans, slices) {
 	}
 	return result;
 }
-// client/hub/plan-reach.tsx
-function PlanReach({ projectId, reach }) {
-	return import_jsx_runtime.jsxs("details", {
-		className: "pt-0.5 text-xs text-sub open:basis-full",
-		children: [import_jsx_runtime.jsx("summary", {
-			className: "cursor-pointer select-none rounded text-xs text-sub hover:text-ink",
-			children: reach.summary
-		}), import_jsx_runtime.jsxs("div", {
-			className: "mt-1.5 flex flex-col gap-1.5 border-l border-edge pl-3",
-			children: [reach.byPlan.length > 0 ? import_jsx_runtime.jsx("ul", {
-				className: "flex flex-col gap-1",
-				children: reach.byPlan.map((group) => import_jsx_runtime.jsxs("li", {
-					className: "flex flex-wrap items-baseline gap-x-2 gap-y-1",
-					children: [import_jsx_runtime.jsx(Link, {
-						className: "font-medium text-ink underline-offset-2 hover:underline",
-						state: { defaultOnly: true },
-						to: linkTo("/plan", {
-							project: projectId,
-							plan: group.plan
-						}),
-						children: group.planTitle
-					}), import_jsx_runtime.jsx("span", {
-						className: "flex flex-wrap items-center gap-1.5",
-						children: group.slices.map((slice) => import_jsx_runtime.jsxs(Link, {
-							className: "inline-flex items-center gap-1 rounded border border-edge px-1.5 py-px text-2xs text-sub hover:border-edge-strong hover:text-ink",
-							state: { defaultOnly: true },
-							to: linkTo("/plan", {
-								project: projectId,
-								plan: group.plan,
-								slice: slice.ref
-							}),
-							children: [
-								import_jsx_runtime.jsx("span", {
-									className: "font-mono",
-									children: slice.id
-								}),
-								import_jsx_runtime.jsx("span", { children: slice.title }),
-								import_jsx_runtime.jsxs("span", {
-									className: "text-dim",
-									children: [
-										"(",
-										slice.state,
-										")"
-									]
-								})
-							]
-						}, slice.ref))
-					})]
-				}, group.plan))
-			}) : null, import_jsx_runtime.jsxs("p", {
-				className: "text-2xs text-dim",
-				children: ["Only resolved links to a slice are counted; dependencies in plain text or missing targets are not counted.", reach.partialCoverage ? " Some slices could not be read, so these counts may be incomplete." : null]
-			})]
-		})]
-	});
-}
-function PlanAffects({ affects }) {
-	return import_jsx_runtime.jsx("span", {
-		className: "pt-0.5 text-xs text-sub wrap-anywhere",
-		children: hubAffectsWords(affects)
-	});
-}
 // client/hub/replacement-model.ts
 var CLOSED = new Set(["not kept", "superseded"]);
 function describeReplacement(plan, slices, replacements) {
@@ -2621,12 +2601,18 @@ function describeReplacement(plan, slices, replacements) {
 	};
 }
 // client/hub/replacement.tsx
-var outcomeOf = ({ hub, plan }) => describeReplacement(plan, hub.slices, hub.replacements ?? []);
+var outcomeOf$1 = ({ hub, plan }) => describeReplacement(plan, hub.slices, hub.replacements ?? []);
 var titleOf = (hub, name) => hub.plans.find((one) => one.name === name)?.title ?? name;
 var CHIP = "inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub";
 var LINKED = "underline-offset-2 hover:underline";
+function ReplacedMark() {
+	return import_jsx_runtime.jsx("span", {
+		className: CHIP,
+		children: "Replaced"
+	});
+}
 function ReplacementMarks({ hub, plan }) {
-	const { replaced, nothingBuilt, part, successors, unclear, header, headerUnclear, retired, unnamed } = outcomeOf({
+	const { replaced, nothingBuilt, part, successors, unclear, header, headerUnclear, retired, unnamed } = outcomeOf$1({
 		hub,
 		plan
 	});
@@ -2636,10 +2622,7 @@ function ReplacementMarks({ hub, plan }) {
 		className: "flex basis-full flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-sub",
 		"data-replacement": plan.name,
 		children: [
-			replaced ? import_jsx_runtime.jsx("span", {
-				className: CHIP,
-				children: "Replaced"
-			}) : null,
+			replaced ? import_jsx_runtime.jsx(ReplacedMark, {}) : null,
 			retired === null ? null : import_jsx_runtime.jsx("span", {
 				className: CHIP,
 				children: "Retired"
@@ -2698,7 +2681,7 @@ function TargetLinks({ hub, targets }) {
 	})] }, index));
 }
 function ReplacementDetails({ hub, plan }) {
-	const outcome = outcomeOf({
+	const outcome = outcomeOf$1({
 		hub,
 		plan
 	});
@@ -2843,6 +2826,268 @@ function SliceReplacement({ hub, slice }) {
 		] })
 	}) });
 }
+// client/hub/plan-reach.tsx
+function PlanReach({ projectId, reach }) {
+	return import_jsx_runtime.jsxs("details", {
+		className: "pt-0.5 text-xs text-sub open:basis-full",
+		children: [import_jsx_runtime.jsx("summary", {
+			className: "cursor-pointer select-none rounded text-xs text-sub hover:text-ink",
+			children: reach.summary
+		}), import_jsx_runtime.jsxs("div", {
+			className: "mt-1.5 flex flex-col gap-1.5 border-l border-edge pl-3",
+			children: [reach.byPlan.length > 0 ? import_jsx_runtime.jsx("ul", {
+				className: "flex flex-col gap-1",
+				children: reach.byPlan.map((group) => import_jsx_runtime.jsxs("li", {
+					className: "flex flex-wrap items-baseline gap-x-2 gap-y-1",
+					children: [
+						import_jsx_runtime.jsx(Link, {
+							className: "font-medium text-ink underline-offset-2 hover:underline",
+							state: { defaultOnly: true },
+							to: linkTo("/plan", {
+								project: projectId,
+								plan: group.plan
+							}),
+							children: group.planTitle
+						}),
+						group.planState === "superseded" ? import_jsx_runtime.jsx(ReplacedMark, {}) : null,
+						import_jsx_runtime.jsx("span", {
+							className: "flex flex-wrap items-center gap-1.5",
+							children: group.slices.map((slice) => import_jsx_runtime.jsxs(Link, {
+								className: "inline-flex items-center gap-1 rounded border border-edge px-1.5 py-px text-2xs text-sub hover:border-edge-strong hover:text-ink",
+								state: { defaultOnly: true },
+								to: linkTo("/plan", {
+									project: projectId,
+									plan: group.plan,
+									slice: slice.ref
+								}),
+								children: [
+									import_jsx_runtime.jsx("span", {
+										className: "font-mono",
+										children: slice.id
+									}),
+									import_jsx_runtime.jsx("span", { children: slice.title }),
+									import_jsx_runtime.jsxs("span", {
+										className: "text-dim",
+										children: [
+											"(",
+											slice.state,
+											")"
+										]
+									})
+								]
+							}, slice.ref))
+						})
+					]
+				}, group.plan))
+			}) : null, import_jsx_runtime.jsxs("p", {
+				className: "text-2xs text-dim",
+				children: ["Only resolved links to a slice are counted; dependencies in plain text or missing targets are not counted.", reach.partialCoverage ? " Some slices could not be read, so these counts may be incomplete." : null]
+			})]
+		})]
+	});
+}
+function PlanAffects({ affects }) {
+	return import_jsx_runtime.jsx("span", {
+		className: "pt-0.5 text-xs text-sub wrap-anywhere",
+		children: hubAffectsWords(affects)
+	});
+}
+// client/hub/threads-words.ts
+var STATE_WORDS = {
+	working: "working",
+	answered: "answered",
+	waiting: "waiting on you",
+	stopped: "not working",
+	unknown: "state not known"
+};
+var AUTHORS = {
+	sent: "Sent to the thread",
+	agent: "Agent",
+	t3: "T3 Code"
+};
+var UNREAD_WORDS = {
+	closed: "T3 Code isn't running on this PC. Open it, and the threads appear here.",
+	unsupported: "T3 actions work only with the T3 Code desktop app on Windows, and it was not found on this PC.",
+	unreadable: "T3 Code gave no list that can be read. This repository may not be a project there, T3 Code may be slow, or the list may be too long."
+};
+function waitingWords(row, answer) {
+	if (answer !== null && answer.state !== "read" && answer.state !== "unreadable") return null;
+	if (answer?.state !== "read" || answer.waiting === null) return row === "waiting" ? "This thread is waiting on you. Open it in T3 Code to see what it needs." : null;
+	const { questions, permissions } = answer.waiting;
+	const requests = permissions === 1 ? "A permission request" : `${String(permissions)} permission requests`;
+	if (questions === 0) return permissions === 0 ? null : `${requests} ${permissions === 1 ? "waits" : "wait"} in T3 Code. Open the thread there to decide.`;
+	const also = permissions === 0 ? "" : ` ${requests} also ${permissions === 1 ? "waits" : "wait"} there.`;
+	if (questions > 1) return `This thread is waiting on your answer to ${String(questions)} questions.${also} Read them in T3 Code.`;
+	return `This thread is waiting on your answer.${also} The Hub can't show the question's choices. If the messages below don't have it, read it in T3 Code.`;
+}
+function contradicts(row, answer) {
+	if (answer === null || answer.state === "unreadable") return false;
+	if (answer.state !== "read") return true;
+	return answer.waiting !== null && answer.waiting.questions + answer.waiting.permissions > 0 !== (row === "waiting");
+}
+function unreadMessagesWords(state) {
+	switch (state) {
+		case "gone": return "This thread is no longer in the project's list in T3 Code.";
+		case "off": return "T3 actions are off.";
+		case "closed": return "T3 Code isn't running on this PC, so its messages can't be read.";
+		case "unsupported": return UNREAD_WORDS.unsupported;
+		case "unreadable": return "The messages are not readable here. They may be too long, or T3 Code took too long.";
+	}
+}
+function moreWords(more) {
+	if (more === 0) return null;
+	return `These are the 50 newest threads, and any older one that works or waits. T3 Code has ${String(more)} more.`;
+}
+// client/hub/start-words.ts
+var KIND_WORDS = {
+	idea: "Idea",
+	fix: "Fix",
+	question: "Question",
+	build: "Build"
+};
+function kindOf(kind) {
+	return startKindSchema.safeParse(kind).data ?? null;
+}
+function guessKind(text) {
+	const words = text.trim();
+	if (/\?|^(?:why|how|what|where|when|does|is|can)\b/i.test(words)) return "question";
+	return /bug|fail|broken|crash|fix|error|wrong|flaky|stuck/i.test(words) ? "fix" : "idea";
+}
+function kindOfBox({ text, chosen, request }) {
+	return request !== null && text === buildSentence(request) ? "build" : chosen ?? guessKind(text);
+}
+function blockedWords(text, kind, hub, request = null) {
+	if (text.length > 8e3) return `This is ${text.length.toLocaleString("en-US")} characters long, and the Hub sends at most ${LONGEST_TEXT.toLocaleString("en-US")}. Shorten it to start a thread.`;
+	if (kind !== "fix" && kind !== "build") return null;
+	const what = kind === "fix" ? "A fix" : "A build";
+	if (hub.status !== "available") return hub.reason === "no-default-branch" ? `${what} can't start here. It needs its own worktree, and this project has no verified default branch to start it from.` : `${what} can't start now. It needs its own worktree, and the Hub could not read the default branch to start it from.`;
+	if (kind === "fix" || request === null || buildableSlice(hub, request) !== null) return null;
+	return `The Hub no longer shows ${request} as proposed or authorized, so this request can't be sent with a code. Change the text to send it as an ordinary message.`;
+}
+function buildCaution(hub, request) {
+	const slice = hub.status === "available" ? buildableSlice(hub, request) : null;
+	const facts = slice === null ? [] : [
+		...slice.state === "proposed" ? ["is only proposed"] : [],
+		...slice.gates === null ? [] : ["has a gate"],
+		...slice.dependsOn.some(({ resolved }) => !resolved) ? ["waits for another slice"] : []
+	];
+	return `${facts.length === 0 ? "" : `${request} ${facts.length === 3 ? `${facts[0] ?? ""}, ${facts[1] ?? ""} and ${facts[2] ?? ""}` : facts.join(" and ")}. `}The build checks by its own rules whether it may work on this slice, so this does not promise that work starts.`;
+}
+function editedWords(request) {
+	return `This is no longer the exact request to build ${request}, so it goes as an ordinary message, without a code.`;
+}
+function enterMeans(event) {
+	if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return "other";
+	return event.repeat ? "held" : "send";
+}
+var NOT_SENT = "This was not sent, and nothing started. Your text is still here, so you can try again.";
+var OFF = "T3 actions are off, so nothing started. Your text is still here.";
+var LOST = "Your PC did not say whether this started, so a thread may be running. Look for it in T3 Code before you send this again.";
+var ASKING = "Your PC did not answer. Checking whether it got your text…";
+function earlierWords(title) {
+	return `An earlier press had arrived after all, and that text was used: “${title}”. What is here now was not sent.`;
+}
+var START_WORDS = {
+	starting: "starting…",
+	"not-started": "not started",
+	started: "started",
+	unclear: "may have started"
+};
+function startNote({ state, reason }, isKept, isUnlisted = false) {
+	switch (state) {
+		case "starting": return null;
+		case "started": return !isUnlisted ? null : "The Hub started this thread. T3 Code does not list it for this project now.";
+		case "unclear": return "T3 Code didn't confirm the start. The thread may be running, so the Hub won't start it again by itself.";
+		case "not-started": return `${notStarted(reason)} ${isKept ? "Your text is kept in this page." : "This page has only its title, not the whole text."}`;
+	}
+}
+function notStarted(reason) {
+	switch (reason) {
+		case "closed": return "T3 Code isn't running, so nothing started.";
+		case "unsupported": return `${UNREAD_WORDS.unsupported} Nothing started.`;
+		case "unreadable": return "T3 Code gave no list for this project, so nothing started. This repository may not be a project there, or T3 Code may be slow.";
+		case "off": return "T3 actions were turned off first, so nothing started.";
+		case "stopped": return "The dashboard's server stopped first, so nothing started.";
+		case "failed": return "T3 Code's command could not be run, so nothing started.";
+		case "no-code": return "The Hub could not give this request its code just before the start, so nothing started. The slice may have changed, so look at its plan.";
+		case null: return "Nothing started.";
+	}
+}
+function ownStarts(starts, list) {
+	const listed = new Set(list?.state === "read" ? [...list.moreStarts ?? [], ...list.threads.flatMap(({ start }) => start === void 0 ? [] : [start.press])] : []);
+	return starts.filter(({ state, press }) => state !== "started" || list?.state === "read" && !listed.has(press));
+}
+// client/hub/start-parts.tsx
+var RAIL_PLUS = "absolute -left-[2.03125rem] grid size-4.25 place-items-center rounded-full border border-dim bg-bg text-xs leading-none text-sub";
+var QUIET_LINK = "cursor-pointer underline decoration-edge-strong underline-offset-4 hover:text-ink";
+function KindMark({ kind, byArea = false }) {
+	const color = byArea ? "text-sub" : {
+		idea: "text-amber",
+		fix: "text-rose",
+		question: "text-mint",
+		build: "text-sky"
+	}[kind];
+	const shape = {
+		idea: "size-2.25 rounded-full bg-current",
+		fix: "size-2 rotate-45 rounded-[1.5px] bg-current",
+		question: "size-2.25 rounded-full border-2 border-current bg-bg",
+		build: "size-2.25 rounded-[2.5px] border-2 border-current bg-bg"
+	}[kind];
+	return import_jsx_runtime.jsx("i", {
+		"aria-hidden": "true",
+		className: `block shrink-0 ${shape} ${color}`
+	});
+}
+function ThreadMark({ kind, byArea }) {
+	if (kind === null) return import_jsx_runtime.jsx("i", { className: `${THREAD_SHAPE} ring-[3px] ring-bg ${byArea ? "bg-sub" : "bg-violet"}` });
+	return import_jsx_runtime.jsx("span", {
+		className: "rounded-full bg-bg p-[3px]",
+		children: import_jsx_runtime.jsx(KindMark, {
+			byArea,
+			kind
+		})
+	});
+}
+function KindWord({ kind }) {
+	return import_jsx_runtime.jsx("span", {
+		className: "shrink-0 text-2xs font-medium text-sub",
+		children: KIND_WORDS[kind]
+	});
+}
+function RemoveStart({ starts, press, focusNext, children }) {
+	const [isRemoving, setRemoving] = import_react.useState(false);
+	const [problem, setProblem] = import_react.useState(null);
+	const remove = async () => {
+		setRemoving(true);
+		const why = await starts.remove(press);
+		setRemoving(false);
+		setProblem(why);
+		if (why === null) focusNext();
+	};
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex flex-wrap items-baseline gap-x-3 gap-y-1 px-2.5 pb-3 text-compact text-sub",
+		children: [
+			children === void 0 ? null : import_jsx_runtime.jsx("span", {
+				className: "max-w-[64ch]",
+				children
+			}),
+			import_jsx_runtime.jsx("button", {
+				"aria-disabled": isRemoving,
+				className: QUIET_LINK,
+				type: "button",
+				onClick: () => {
+					if (!isRemoving) remove();
+				},
+				children: "Remove"
+			}),
+			problem === null ? null : import_jsx_runtime.jsx("span", {
+				className: "text-rose",
+				role: "alert",
+				children: problem
+			})
+		]
+	});
+}
 // client/hub/waves.ts
 function planWaves(graph, slices) {
 	return [new Set([...graph.columns[0] ?? [], ...graph.independent]), ...graph.columns.slice(1).map((column) => new Set(column))].map((refs) => slices.filter(({ ref }) => refs.has(ref))).filter((wave) => wave.length > 0);
@@ -2908,7 +3153,7 @@ function usePlanToggle(projectId, plan, isOpen, anotherIsOpen) {
 		}
 	};
 }
-function PlanWaves({ hub, plan }) {
+function PlanWaves({ hub, plan, starts }) {
 	const slices = hub.slices.filter((slice) => slice.plan === plan.name);
 	const graph = dependencyGraph(hub, {
 		plan: plan.name,
@@ -2955,6 +3200,7 @@ function PlanWaves({ hub, plan }) {
 							section: hub,
 							own,
 							slice,
+							starts,
 							targets
 						}, slice.ref))
 					})]
@@ -2975,7 +3221,65 @@ function PlanWaves({ hub, plan }) {
 		]
 	});
 }
-function SliceCell({ section, slice, own, targets }) {
+function BuildThis({ slice, starts }) {
+	const { text, phase } = useHookstate(starts.box.state).get({ noproxy: true });
+	const [asked, setAsked] = import_react.useState(null);
+	if (asked !== null && asked !== text) setAsked(null);
+	const sentence = buildSentence(slice);
+	const isAsking = asked === text && titleOf$1(text) !== "" && text !== sentence;
+	const replace = import_react.useRef(null);
+	const button = import_react.useRef(null);
+	const next = import_react.useRef(null);
+	import_react.useEffect(() => {
+		(next.current === "question" ? replace : next.current === "button" ? button : null)?.current?.focus();
+		next.current = null;
+	}, [isAsking]);
+	const fill = () => {
+		setAsked(null);
+		if (!starts.box.fill(slice)) return;
+		starts.field.current?.focus();
+		starts.field.current?.scrollIntoView({ block: "center" });
+	};
+	if (isAsking) return import_jsx_runtime.jsxs("span", {
+		className: "relative z-10 flex flex-col items-start gap-1 text-2xs text-ink",
+		role: "group",
+		"aria-label": `Replace the text in the box with the request to build ${slice}?`,
+		children: ["The box already holds text. Replace it?", import_jsx_runtime.jsxs("span", {
+			className: "flex gap-2.5",
+			children: [import_jsx_runtime.jsx("button", {
+				ref: replace,
+				className: QUIET_LINK,
+				type: "button",
+				onClick: fill,
+				children: "Replace it"
+			}), import_jsx_runtime.jsx("button", {
+				className: QUIET_LINK,
+				type: "button",
+				onClick: () => {
+					next.current = "button";
+					setAsked(null);
+				},
+				children: "Keep it"
+			})]
+		})]
+	});
+	return import_jsx_runtime.jsx("button", {
+		ref: button,
+		"aria-disabled": phase !== "ready",
+		className: `relative z-10 self-start text-2xs text-mint aria-disabled:opacity-40 ${QUIET_LINK}`,
+		type: "button",
+		onClick: () => {
+			if (phase !== "ready") return;
+			if (titleOf$1(text) === "" || text === sentence) fill();
+			else {
+				next.current = "question";
+				setAsked(text);
+			}
+		},
+		children: "Build this slice"
+	});
+}
+function SliceCell({ section, slice, own, targets, starts }) {
 	const hub = section.id;
 	const waits = waitsElsewhere(slice, own);
 	const linkOf = (one) => linkTo("/plan", {
@@ -3011,6 +3315,10 @@ function SliceCell({ section, slice, own, targets }) {
 			import_jsx_runtime.jsx(SliceReplacement, {
 				hub: section,
 				slice
+			}),
+			starts === void 0 || buildableSlice(section, slice.ref) === null ? null : import_jsx_runtime.jsx(BuildThis, {
+				slice: slice.ref,
+				starts
 			}),
 			import_jsx_runtime.jsx("span", {
 				className: "flex flex-wrap gap-x-1.5 font-mono text-2xs text-sub",
@@ -3055,6 +3363,1439 @@ function cellTone(state) {
 		case "superseded": return "border-edge text-dim line-through";
 	}
 }
+// client/hub/reply-words.ts
+var MARK_WORDS = {
+	draft: "reply not sent yet",
+	sending: "sending a reply…",
+	other: "reply sent, please check",
+	"not-sent": "reply not sent",
+	unclear: "reply may not have arrived"
+};
+function enterWords(state, waiting) {
+	if (waiting.questions > 0) return `sends this as your answer.${waiting.permissions > 0 ? " It doesn't decide the permission request." : ""}`;
+	if (waiting.permissions > 0) return "sends it for the next turn. It doesn't decide the permission request.";
+	switch (state) {
+		case "working": return "sends it for the next turn. It doesn't interrupt the thread.";
+		case "answered":
+		case "stopped": return "starts a new turn.";
+		case "waiting":
+		case "unknown": return "sends it for the next turn, or starts one.";
+	}
+}
+function cannotReply(answer) {
+	switch (answer?.state) {
+		case void 0: return "The Hub sends nothing until it has read this thread.";
+		case "read":
+			if (answer.waiting === null) return "T3 Code did not say clearly what waits in this thread, so the Hub can't send a reply. Open it in T3 Code.";
+			return answer.waiting.questions > 1 ? "The Hub can answer only when one question waits. Open the thread in T3 Code to answer these." : null;
+		case "unreadable": return "Without them the Hub can't send a reply. Open the thread in T3 Code.";
+		case "gone": return "So the Hub can't send a reply.";
+		case "off":
+		case "closed":
+		case "unsupported": return "The Hub can't send a reply now.";
+	}
+}
+function tooLong(text) {
+	if (text.length <= 8e3) return null;
+	return `This is ${text.length.toLocaleString("en-US")} characters long, and the Hub sends at most ${LONGEST_TEXT.toLocaleString("en-US")}. Shorten it to send it.`;
+}
+var KEPT = "Your text is still here.";
+var CHANGED_MEANWHILE = `What waits in this thread changed while you wrote, so nothing was sent. ${KEPT} Read the thread again. Then Enter sends it.`;
+var UNREAD_BEFORE = `You began to write before the Hub knew what waits in this thread, and a question does. Nothing was sent. ${KEPT} Read the thread. Then Enter sends it as your answer.`;
+var REPLY_NOT_SENT = `This was not sent. ${KEPT} You can try again.`;
+var REPLY_LOST = `Your PC did not say what became of this, so it may not have arrived. ${KEPT} Look at the thread before you send it again.`;
+var NOT_TAKEN = `The same question still waits, so your answer was not taken. ${KEPT} The question may need one of its choices, or it may be more than one. Open the thread in T3 Code to answer.`;
+var REPLY_ASKING = "Your PC did not answer. Checking what became of your text…";
+var REPLY_OFF = `T3 actions are off, so nothing was sent. ${KEPT}`;
+function outcomeOf({ state, reason, isOther }, hadQuestion) {
+	switch (state) {
+		case "sending":
+		case "unclear": return {
+			kind: "unclear",
+			words: `T3 Code didn't confirm this, so it may not have arrived. ${KEPT} The Hub won't send it again by itself. Look at the thread before you do.`
+		};
+		case "not-sent": return {
+			kind: "not-sent",
+			words: `${notSent(reason)} ${KEPT}`
+		};
+		case "sent": return isOther ? {
+			kind: "other",
+			words: "The question was gone by then, so T3 Code took your text as a message."
+		} : {
+			kind: "sent",
+			words: "Sent."
+		};
+		case "answered":
+			if (!isOther) return {
+				kind: "sent",
+				words: "T3 Code took your answer."
+			};
+			return {
+				kind: "other",
+				words: `${hadQuestion ? "Another question took the place of the one here" : "A question came up in the last moment"}, and T3 Code took your text as its answer. Check it in T3 Code.`
+			};
+	}
+}
+function earlierOutcome(earlier) {
+	const end = {
+		sent: "and it was sent",
+		other: "and it was sent",
+		"not-sent": "but it was not sent",
+		unclear: "but T3 Code didn't confirm it"
+	}[earlier.kind];
+	return {
+		kind: earlier.kind === "unclear" ? "unclear" : "not-sent",
+		words: `An earlier press had arrived after all, with what you had written then, ${end}. What is here now was not sent.`
+	};
+}
+function notSent(reason) {
+	switch (reason) {
+		case "closed": return "T3 Code isn't running, so nothing was sent.";
+		case "unsupported": return `${UNREAD_WORDS.unsupported} Nothing was sent.`;
+		case "unreadable": return "T3 Code did not say clearly what waits in this thread, so nothing was sent. It may be slow.";
+		case "gone": return "This thread is no longer in the project's list in T3 Code, so nothing was sent.";
+		case "changed": return "Something else waits in this thread than this page showed, so nothing was sent. Read the thread again. Then Enter sends your text.";
+		case "several": return "More than one question waits in this thread, so nothing was sent. Open it in T3 Code to answer.";
+		case "off": return "T3 actions were turned off first, so nothing was sent.";
+		case "stopped": return "The dashboard's server stopped first, so nothing was sent.";
+		case "failed": return "T3 Code's command could not be run, so nothing was sent.";
+		case "not-open": return "T3 Code does not list this pull request as open for this thread now, so nothing was sent.";
+		case "waiting": return "A question or a permission request waits in this thread, so nothing was sent. Otherwise the approval could be taken as an answer to it.";
+		case "new-messages": return "This thread has newer messages than this page showed, so nothing was sent. Read them, and press again if it still holds.";
+		case "no-code": return "The Hub could not record the code for this, so nothing was sent.";
+		case null: return "Nothing was sent.";
+	}
+}
+function pullKey({ host, repository, number }) {
+	return `${host}/${repository}#${String(number)}`;
+}
+function cannotApprove(answer) {
+	if (answer === null) return "The Hub sends nothing until it has read this thread.";
+	if (answer.state !== "read") return "The Hub can't send an approval now.";
+	if (answer.waiting === null || answer.seen === void 0) return "T3 Code did not say clearly what waits in this thread, so the Hub can't send an approval. Open it in T3 Code.";
+	const { questions, permissions } = answer.waiting;
+	if (questions + permissions === 0) return null;
+	return `${questions > 0 && permissions > 0 ? "A question and a permission request wait" : questions > 0 ? "A question waits" : "A permission request waits"} in this thread, so the Hub sends no approval: it could be taken as an answer, or wait behind the request. Settle that first.`;
+}
+var APPROVAL_NOT_SENT = "This was not sent. You can press again.";
+var APPROVAL_LOST = "Your PC did not say what became of this, so it may not have arrived. Look at the thread before you press again.";
+var APPROVAL_OFF = "T3 actions are off, so nothing was sent.";
+function approvalOutcome({ state, reason }) {
+	switch (state) {
+		case "sending":
+		case "unclear": return {
+			kind: "unclear",
+			words: "T3 Code didn't confirm this, so the approval may not have arrived. The Hub won't send it again by itself. Look at the thread before you press again."
+		};
+		case "not-sent": return {
+			kind: "not-sent",
+			words: reason === "changed" ? "Something else waits in this thread than this page showed, so nothing was sent. Read the thread again before you press." : notSent(reason)
+		};
+		case "sent": return {
+			kind: "sent",
+			words: "Sent. What the thread does with it shows in T3 Code."
+		};
+		case "answered": return {
+			kind: "other",
+			words: "A question came up in the last moment, and this went to the thread as its answer. It does not count as an approval: the Hub deleted its code. Look at the thread in T3 Code."
+		};
+	}
+}
+// client/hub/reply-box.ts
+var PERIOD$1 = 1e3;
+var ASK_AGAIN$1 = 3e3;
+var UNREAD = "unread";
+function isApproving({ phase, approval }) {
+	return phase !== "ready" && approval?.outcome === null;
+}
+var ReplyBox = class {
+	state = hookstate({
+		text: "",
+		phase: "ready",
+		outcome: null,
+		approval: null,
+		ended: 0
+	});
+	thread;
+	#project;
+	#shared;
+	#seen = null;
+	#isToldToRead = false;
+	#question = null;
+	#unsent = null;
+	#unsentApprovals = new Map();
+	#changedAfter = 0;
+	#isForgotten = false;
+	#isOpen = false;
+	#isHeld = false;
+	constructor(project, thread, shared) {
+		this.#project = project;
+		this.thread = thread;
+		this.#shared = shared;
+	}
+	get now() {
+		return this.state.get({ noproxy: true });
+	}
+	get mark() {
+		const { text, phase, outcome, approval } = this.now;
+		if (phase !== "ready") return "sending";
+		if (outcome !== null && outcome.kind !== "sent") return outcome.kind;
+		if (approval?.outcome != null && approval.outcome.kind !== "sent") return approval.outcome.kind;
+		return titleOf$1(text) === "" ? null : "draft";
+	}
+	get isHeld() {
+		return this.#isHeld;
+	}
+	write(text, waiting) {
+		if (this.now.phase !== "ready") return;
+		this.#changedAfter = this.#unsent?.attempt ?? 0;
+		this.#seen = titleOf$1(text) === "" ? null : this.#seen ?? waiting?.digest ?? UNREAD;
+		this.#isToldToRead = false;
+		this.#change({
+			text,
+			outcome: null
+		});
+	}
+	async press(answer, run) {
+		const { phase, text } = this.now;
+		if (phase !== "ready" || titleOf$1(text) === "" || tooLong(text) !== null || cannotReply(answer) !== null) return;
+		if (answer?.state !== "read" || answer.waiting === null) return;
+		const { digest, questions } = answer.waiting;
+		const seen = this.#seen;
+		this.#seen = digest;
+		this.#isToldToRead = false;
+		if (seen === UNREAD ? questions > 0 : seen !== digest) {
+			this.#change({ outcome: {
+				kind: "not-sent",
+				words: seen === UNREAD ? UNREAD_BEFORE : CHANGED_MEANWHILE
+			} });
+			return;
+		}
+		const press = this.#unsent?.press ?? crypto.randomUUID();
+		const attempt = (this.#unsent?.attempt ?? 0) + 1;
+		this.#change({
+			phase: "sending",
+			outcome: null
+		});
+		const result = await this.#resultOf(REPLIES_PATH, {
+			project: this.#project,
+			thread: this.thread.key,
+			press,
+			run,
+			attempt,
+			shown: digest,
+			text
+		}, {
+			off: REPLY_OFF,
+			notSent: REPLY_NOT_SENT
+		});
+		if (this.#isForgotten) return;
+		if (result.state === "never") {
+			this.#unsent = {
+				press,
+				attempt
+			};
+			this.#change({
+				phase: "ready",
+				outcome: {
+					kind: "not-sent",
+					words: REPLY_NOT_SENT
+				}
+			});
+			return;
+		}
+		if (result.state === "refused") {
+			this.#change({
+				phase: "ready",
+				outcome: {
+					kind: "not-sent",
+					words: result.why
+				}
+			});
+			return;
+		}
+		const isEarlier = result.state === "known" && result.reply.attempt <= this.#changedAfter;
+		this.#unsent = null;
+		this.#changedAfter = 0;
+		const outcome = result.state === "known" ? outcomeOf(result.reply, questions === 1) : {
+			kind: "unclear",
+			words: REPLY_LOST
+		};
+		const isOwn = result.state === "known" && result.reply.attempt === attempt;
+		this.#question = isOwn && outcome.kind === "unclear" && questions === 1 ? {
+			digest,
+			unclear: outcome
+		} : null;
+		this.#isToldToRead = !isEarlier && (outcome.kind === "unclear" || result.state === "known" && result.reply.reason === "changed");
+		const isGone = !isEarlier && (outcome.kind === "sent" || outcome.kind === "other");
+		if (isGone) this.#seen = null;
+		this.#change({
+			phase: "ready",
+			outcome: isEarlier ? earlierOutcome(outcome) : outcome,
+			ended: this.now.ended + 1,
+			...isGone ? { text: "" } : {}
+		});
+		this.#shared.ended();
+	}
+	async approve(pull, answer, run) {
+		if (this.now.phase !== "ready" || cannotApprove(answer) !== null || answer?.state !== "read" || answer.waiting === null || answer.seen === void 0) return;
+		const key = pullKey(pull);
+		const unsent = this.#unsentApprovals.get(key);
+		const press = unsent?.press ?? crypto.randomUUID();
+		const attempt = (unsent?.attempt ?? 0) + 1;
+		this.#change({
+			phase: "sending",
+			approval: {
+				pull: key,
+				outcome: null
+			}
+		});
+		const { host, repository, number } = pull;
+		const request = {
+			project: this.#project,
+			thread: this.thread.key,
+			press,
+			run,
+			attempt,
+			shown: answer.waiting.digest,
+			seen: answer.seen,
+			host,
+			repository,
+			number
+		};
+		const result = await this.#resultOf(`${REPLIES_PATH}/approval`, request, {
+			off: APPROVAL_OFF,
+			notSent: APPROVAL_NOT_SENT
+		});
+		if (this.#isForgotten) return;
+		const end = (outcome, hasEnded) => {
+			this.#change({
+				phase: "ready",
+				approval: {
+					pull: key,
+					outcome
+				},
+				...hasEnded ? { ended: this.now.ended + 1 } : {}
+			});
+		};
+		if (result.state === "never") {
+			this.#unsentApprovals.set(key, {
+				press,
+				attempt
+			});
+			end({
+				kind: "not-sent",
+				words: APPROVAL_NOT_SENT
+			}, false);
+			return;
+		}
+		if (result.state === "refused") {
+			end({
+				kind: "not-sent",
+				words: result.why
+			}, false);
+			return;
+		}
+		this.#unsentApprovals.delete(key);
+		end(result.state === "known" ? approvalOutcome(result.reply) : {
+			kind: "unclear",
+			words: APPROVAL_LOST
+		}, true);
+		this.#shared.ended();
+	}
+	reread(ended, answer) {
+		const { phase, outcome, ended: newest } = this.now;
+		if (phase !== "ready" || ended !== newest || answer === null) return;
+		const digest = answer.state === "read" ? answer.waiting?.digest ?? null : null;
+		if (digest !== null) {
+			if (this.#isToldToRead) this.#seen = digest;
+			this.#isToldToRead = false;
+		}
+		if (this.#question === null || outcome?.kind !== "unclear" && outcome?.words !== "The same question still waits, so your answer was not taken. Your text is still here. The question may need one of its choices, or it may be more than one. Open the thread in T3 Code to answer.") return;
+		const next = digest === this.#question.digest ? {
+			kind: "not-sent",
+			words: NOT_TAKEN
+		} : this.#question.unclear;
+		if (next.kind !== outcome.kind) this.#change({ outcome: next });
+	}
+	open() {
+		this.#isOpen = true;
+		this.release();
+	}
+	leave() {
+		this.#isOpen = false;
+		const { outcome, approval } = this.now;
+		const isRead = (one) => one?.kind === "sent" || one?.kind === "other";
+		if (isRead(outcome) || isRead(approval?.outcome)) this.#change({
+			...isRead(outcome) ? { outcome: null } : {},
+			...isRead(approval?.outcome) ? { approval: null } : {}
+		});
+		this.release();
+	}
+	release() {
+		this.#isHeld = this.#isOpen && this.mark !== null;
+		this.#shared.changed();
+	}
+	forget() {
+		this.#isForgotten = true;
+		this.#unsent = null;
+		this.#unsentApprovals.clear();
+		this.#change({
+			text: "",
+			phase: "ready",
+			outcome: null,
+			approval: null
+		});
+	}
+	async #resultOf(path, request, words) {
+		const { project, thread, press, run } = request;
+		let reply = null;
+		try {
+			const answer = await this.#shared.ask("POST", path, replyAnswerSchema, request);
+			if (answer.state === "off") return {
+				state: "refused",
+				why: words.off
+			};
+			reply = answer.reply;
+		} catch (error) {
+			if (!(error instanceof ConnectionProblem)) throw error;
+			if (error.reason !== "unreachable" && error.reason !== "unreadable") return error.code === "press-used" ? { state: "lost" } : {
+				state: "refused",
+				why: error.reason === "refused" ? error.message : words.notSent
+			};
+			this.#change({ phase: "asking" });
+		}
+		const query = new URLSearchParams({
+			project,
+			thread,
+			press,
+			run
+		}).toString();
+		for (let isFirst = reply === null;; isFirst = false) {
+			if (reply !== null && reply.state !== "sending") return {
+				state: "known",
+				reply
+			};
+			if (!isFirst) await this.#shared.pause(this.now.phase === "asking" ? ASK_AGAIN$1 : PERIOD$1);
+			if (this.#isForgotten) return { state: "lost" };
+			try {
+				const known = await this.#shared.ask("GET", `${REPLIES_PATH}/press?${query}`, replyPressSchema);
+				if (known.state !== "known") return { state: known.state === "never" && reply === null ? "never" : "lost" };
+				reply = known.reply;
+				this.#change({ phase: "sending" });
+			} catch (error) {
+				if (!(error instanceof ConnectionProblem)) throw error;
+				if (error.reason !== "unreachable") return { state: "lost" };
+				this.#change({ phase: "asking" });
+			}
+		}
+	}
+	#change(changes) {
+		this.state.set({
+			...this.now,
+			...this.#isForgotten ? {
+				text: "",
+				phase: "ready",
+				outcome: null,
+				approval: null
+			} : changes
+		});
+		this.#isHeld ||= this.#isOpen && this.mark !== null;
+		this.#shared.changed();
+	}
+};
+function rowsWith(marked, list, isStale) {
+	const listed = list?.state === "read" ? list.threads : [];
+	if (list === null ? !isStale : list.state === "off") return [];
+	const others = marked.filter(({ thread }) => !listed.some(({ key }) => key === thread.key));
+	return [...listed, ...others.map(({ thread }) => ({
+		...thread,
+		state: "unknown"
+	}))];
+}
+var ReplyBoxes = class {
+	marked = hookstate([]);
+	ended = hookstate(0);
+	#project;
+	#shared;
+	#boxes = new Map();
+	constructor(project, askServer = ask, pause = (ms) => new Promise((resolve) => {
+		setTimeout(resolve, ms);
+	})) {
+		this.#project = project;
+		this.#shared = {
+			ask: askServer,
+			pause,
+			changed: () => {
+				this.#mark();
+			},
+			ended: () => {
+				this.ended.set((before) => before + 1);
+			}
+		};
+	}
+	of(thread) {
+		const box = this.#boxes.get(thread.key) ?? new ReplyBox(this.#project, thread, this.#shared);
+		this.#boxes.set(thread.key, box);
+		return box;
+	}
+	release() {
+		for (const box of this.#boxes.values()) box.release();
+	}
+	forget() {
+		const boxes = [...this.#boxes.values()];
+		this.#boxes.clear();
+		for (const box of boxes) box.forget();
+		this.#mark();
+	}
+	#mark() {
+		const marked = [...this.#boxes.values()].flatMap(({ thread, mark, isHeld }) => mark === null && !isHeld ? [] : [{
+			thread,
+			mark
+		}]);
+		const before = this.marked.get({ noproxy: true });
+		if (marked.length === before.length && marked.every(({ thread, mark }, index) => before[index]?.mark === mark && before[index].thread.key === thread.key)) return;
+		this.marked.set(marked);
+	}
+};
+// client/hub/replies-model.ts
+var projects = new Map();
+onForget(() => {
+	for (const boxes of projects.values()) boxes.forget();
+});
+function replyBoxesOf(project) {
+	const boxes = projects.get(project) ?? new ReplyBoxes(project);
+	projects.set(project, boxes);
+	return boxes;
+}
+function useReplies(project, { list, isStale, reload }) {
+	const boxes = replyBoxesOf(project);
+	const marked = useHookstate(boxes.marked).get({ noproxy: true });
+	const ended = useHookstate(boxes.ended).get();
+	const known = import_react.useRef(ended);
+	import_react.useEffect(() => {
+		if (known.current === ended) return;
+		known.current = ended;
+		reload();
+	}, [ended, reload]);
+	return import_react.useMemo(() => ({
+		boxes,
+		marks: new Map(marked.map(({ thread, mark }) => [thread.key, mark])),
+		rows: rowsWith(marked, list, isStale)
+	}), [
+		boxes,
+		marked,
+		list,
+		isStale
+	]);
+}
+function useReply(boxes, thread, { data, reload }) {
+	const box = boxes.of(thread);
+	const state = useHookstate(box.state).get({ noproxy: true });
+	const run = useServer()?.data.runId ?? "";
+	const { ended } = state;
+	const before = import_react.useRef({
+		ended: 0,
+		data: null
+	});
+	import_react.useLayoutEffect(() => {
+		if (before.current.ended !== ended) {
+			before.current = {
+				ended,
+				data
+			};
+			if (ended > 0) reload();
+		} else if (data !== before.current.data) box.reread(ended, data);
+	}, [
+		box,
+		ended,
+		data,
+		reload
+	]);
+	import_react.useEffect(() => {
+		box.open();
+		return () => {
+			box.leave();
+		};
+	}, [box]);
+	return {
+		box,
+		state,
+		press: () => {
+			box.press(data, run);
+		},
+		approve: (pull) => {
+			box.approve(pull, data, run);
+		}
+	};
+}
+// client/hub/same-session.ts
+function withoutThreadRows(activity, list, rows) {
+	if (list?.state !== "read") return activity;
+	const shown = new Set(rows.map(({ key }) => key));
+	const listed = new Set([...shown, ...list.moreThreads ?? []]);
+	return activity.filter(({ sessions = [] }) => {
+		const [only, ...others] = sessions.filter((session) => listed.has(session));
+		return only === void 0 || others.length > 0 || !shown.has(only);
+	});
+}
+// client/hub/already-here.ts
+var MOST$1 = 3;
+var COMMON = new Set([
+	"the",
+	"and",
+	"for",
+	"with",
+	"that",
+	"this",
+	"these",
+	"from",
+	"into",
+	"not",
+	"but",
+	"are",
+	"was",
+	"were",
+	"can",
+	"could",
+	"should",
+	"does",
+	"did",
+	"has",
+	"have",
+	"had",
+	"its",
+	"how",
+	"why",
+	"what",
+	"when",
+	"where",
+	"which",
+	"all",
+	"any",
+	"one",
+	"out",
+	"our",
+	"you",
+	"add",
+	"new",
+	"make",
+	"use",
+	"get",
+	"let"
+]);
+var segmenter = new Intl.Segmenter("en", { granularity: "word" });
+function wordsOf(text) {
+	const words = new Set();
+	for (const { segment, isWordLike } of segmenter.segment(text.toLowerCase())) if (isWordLike === true && Array.from(segment).length >= (/^[\p{ASCII}]+$/u.test(segment) ? 3 : 2) && !COMMON.has(segment)) words.add(segment);
+	return words;
+}
+function alreadyHere(text, known) {
+	const typed = wordsOf(text);
+	if (typed.size === 0) return [];
+	return known.map((one) => ({
+		one,
+		shared: [...wordsOf(one.title)].filter((word) => typed.has(word)).length
+	})).filter(({ shared }) => shared > 0).sort((a, b) => b.shared - a.shared || Date.parse(b.one.time ?? "1970-01-01") - Date.parse(a.one.time ?? "1970-01-01")).slice(0, MOST$1).map(({ one }) => one);
+}
+// client/hub/already-here-line.tsx
+function AlreadyHere({ projectId, text, known, onThread }) {
+	const found = alreadyHere(text, known);
+	if (found.length === 0) return null;
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex flex-wrap items-center gap-1.5",
+		children: [import_jsx_runtime.jsx("span", {
+			id: "hub-already-here",
+			children: "Already here:"
+		}), import_jsx_runtime.jsx("ul", {
+			"aria-labelledby": "hub-already-here",
+			className: "contents",
+			children: found.map(({ kind, key, title, time }) => import_jsx_runtime.jsx("li", {
+				className: "min-w-0",
+				children: import_jsx_runtime.jsxs(Link, {
+					className: "inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full border border-edge px-2.5 text-xs text-ink hover:bg-hover",
+					to: linkTo("/hub", {
+						project: projectId,
+						plan: kind === "plan" ? key : null
+					}),
+					onClick: kind === "thread" ? () => {
+						onThread(key);
+					} : void 0,
+					children: [
+						import_jsx_runtime.jsx("i", {
+							"aria-hidden": "true",
+							className: `block shrink-0 size-2.25 ${kind === "plan" ? "rounded-[2.5px] bg-sky" : "rounded-full rounded-bl-none bg-violet"}`
+						}),
+						import_jsx_runtime.jsx("span", {
+							className: "sr-only",
+							children: kind === "plan" ? "Plan:" : "Thread:"
+						}),
+						import_jsx_runtime.jsx("bdi", {
+							className: "min-w-0 wrap-anywhere",
+							children: title
+						}),
+						time === null ? null : import_jsx_runtime.jsx("small", {
+							className: "shrink-0 text-dim",
+							children: new Intl.DateTimeFormat("en-US", {
+								month: "short",
+								day: "numeric",
+								timeZone: shownZone()
+							}).format(new Date(time))
+						})
+					]
+				})
+			}, `${kind}:${key}`))
+		})]
+	});
+}
+// client/hub/look.tsx
+function LookFor({ press, handle, children }) {
+	const [looked, setLooked] = import_react.useState(null);
+	const [isLooking, setLooking] = import_react.useState(false);
+	const look = async (thread) => {
+		if (isLooking) return;
+		setLooking(true);
+		let answer;
+		try {
+			answer = await ask("POST", `${THREADS_PATH}/starts/look`, lookAnswerSchema, {
+				project: handle.project,
+				press,
+				...thread === void 0 ? {} : { thread }
+			});
+		} catch (error) {
+			if (!(error instanceof ConnectionProblem)) throw error;
+			answer = error.reason === "refused" ? {
+				state: "refused",
+				why: error.message
+			} : { state: "lost" };
+		}
+		setLooking(false);
+		setLooked(answer);
+		if (answer.state === "record") {
+			handle.found(answer.start);
+			if (answer.start.state === "started") {
+				handle.box.say("Found the thread, and linked it to that start.");
+				handle.field.current?.focus();
+			}
+		}
+		if (answer.state === "gone") {
+			handle.box.drop(press);
+			handle.refresh();
+		}
+	};
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		import_jsx_runtime.jsx(Button, {
+			className: "mb-3 ml-2.5",
+			pending: isLooking,
+			onClick: () => {
+				look();
+			},
+			children: "Look for it in T3 Code"
+		}),
+		children,
+		import_jsx_runtime.jsx("div", {
+			className: "flex basis-full flex-col gap-2 px-2.5 pb-3 empty:hidden",
+			role: "status",
+			children: looked === null || looked.state === "record" ? null : looked.state === "several" ? import_jsx_runtime.jsx(Choices, {
+				matches: looked.matches,
+				onChoose: (key) => {
+					look(key);
+				}
+			}) : import_jsx_runtime.jsx("p", {
+				className: "max-w-[64ch] text-amber",
+				children: looked.state === "refused" ? looked.why : words(looked.state)
+			})
+		})
+	] });
+}
+function words(state) {
+	switch (state) {
+		case "none": return "No such thread was found. T3 Code lists none for this project with this title, made since you pressed Enter, that another start doesn't have. That doesn't show that nothing started.";
+		case "gone": return "This start is no longer remembered.";
+		case "lost": return "Your PC did not answer. Look again.";
+		case "off": return "T3 actions are off, so the Hub didn't look.";
+		case "closed": return "T3 Code isn't running on this PC, so the Hub couldn't look.";
+		case "unsupported": return UNREAD_WORDS.unsupported;
+		case "unreadable": return "T3 Code gave no list that can be read, so the Hub couldn't look.";
+	}
+}
+function Choices({ matches, onChoose }) {
+	const now = useNow();
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("p", {
+		className: "max-w-[64ch]",
+		children: matches.length === 1 ? "This thread has the same title, but another start here could have made it. Choose it only if it is this one's." : "These threads could each be from this start. Choose the one that is."
+	}), import_jsx_runtime.jsx("ul", {
+		"aria-label": "Threads that could be from this start",
+		className: "flex flex-col gap-1.5",
+		children: matches.map(({ key, title, state, startedAt, link }) => import_jsx_runtime.jsxs("li", {
+			className: "flex flex-wrap items-baseline gap-x-3 gap-y-1",
+			children: [
+				import_jsx_runtime.jsx("bdi", {
+					className: "min-w-0 font-medium wrap-anywhere",
+					children: title
+				}),
+				import_jsx_runtime.jsxs("span", {
+					className: "text-xs text-sub",
+					children: [
+						"made ",
+						clockTime(Date.parse(startedAt), now),
+						" · ",
+						STATE_WORDS[state]
+					]
+				}),
+				link === null ? null : import_jsx_runtime.jsxs("a", {
+					className: `text-xs text-sub ${QUIET_LINK}`,
+					href: link,
+					rel: "noreferrer",
+					target: "_blank",
+					children: ["Open in T3 Code ", import_jsx_runtime.jsx("span", {
+						"aria-hidden": "true",
+						children: "↗"
+					})]
+				}),
+				import_jsx_runtime.jsx("button", {
+					className: `text-xs ${QUIET_LINK}`,
+					type: "button",
+					onClick: () => {
+						onChoose(key);
+					},
+					children: "This is it"
+				})
+			]
+		}, key))
+	})] });
+}
+// client/hub/start.tsx
+function StartField({ hub, handle, known, onThread }) {
+	const { box, field, press, starts } = handle;
+	const { text, chosen, request, phase, from, notice } = useHookstate(box.state).get({ noproxy: true });
+	const id = import_react.useId();
+	const kind = kindOfBox({
+		text,
+		chosen,
+		request
+	});
+	const isEmpty = titleOf$1(text) === "";
+	const blocked = isEmpty ? null : blockedWords(text, kind, hub, request);
+	const newest = starts?.[0];
+	return import_jsx_runtime.jsxs("section", {
+		"aria-label": "Start a thread",
+		className: "relative mb-6 px-2.5",
+		children: [
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: `top-1.5 ${RAIL_PLUS}`,
+				children: "+"
+			}),
+			import_jsx_runtime.jsx("textarea", {
+				ref: field,
+				"aria-describedby": `${id}-enter`,
+				"aria-label": "An idea, a fix or a question that starts a thread",
+				autoComplete: "off",
+				className: "peer block field-sizing-content max-h-80 min-h-8 w-full resize-none bg-transparent pb-2 text-xl leading-snug text-ink outline-none placeholder:text-dim read-only:text-sub",
+				placeholder: "Add an idea, a bug, a question…",
+				readOnly: phase !== "ready",
+				rows: 1,
+				value: text,
+				onChange: ({ currentTarget: { value } }) => {
+					box.write(value);
+				},
+				onKeyDown: (event) => {
+					const means = enterMeans(event.nativeEvent);
+					if (means === "other") return;
+					event.preventDefault();
+					if (means === "send" && blocked === null) press();
+				}
+			}),
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "block h-px bg-edge-strong"
+			}),
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "-mt-px block h-0.5 origin-left scale-x-0 bg-mint transition-transform duration-300 peer-focus:scale-x-100 motion-reduce:transition-none"
+			}),
+			import_jsx_runtime.jsxs("div", {
+				className: "mt-2.5 flex flex-col gap-2 text-compact text-sub",
+				children: [
+					isEmpty ? null : kind === "build" ? import_jsx_runtime.jsxs("p", {
+						className: "flex items-center gap-1.5 self-start rounded-full border border-sky bg-sky/14 px-2.5 text-xs leading-6 text-ink",
+						children: [import_jsx_runtime.jsx(KindMark, { kind: "build" }), KIND_WORDS.build]
+					}) : import_jsx_runtime.jsx(Kinds, {
+						kind,
+						onChoose: (next) => {
+							box.choose(next);
+							field.current?.focus();
+						}
+					}),
+					import_jsx_runtime.jsxs("p", {
+						className: blocked === null ? void 0 : "text-amber",
+						id: `${id}-enter`,
+						children: [blocked ?? (isEmpty ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(Key, {}), " starts a thread in this project."] }) : import_jsx_runtime.jsx(WhatEnterDoes, {
+							hub,
+							kind
+						})), blocked !== null || isEmpty || request === null ? null : kind === "build" ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+							" The Hub adds a code, so that the thread can check that you pressed this. ",
+							buildCaution(hub, request),
+							" Any change makes it an ordinary message, without a code."
+						] }) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" ", editedWords(request)] })]
+					}),
+					isEmpty ? null : import_jsx_runtime.jsx(AlreadyHere, {
+						known,
+						projectId: hub.id,
+						text,
+						onThread
+					}),
+					import_jsx_runtime.jsx("p", {
+						className: `-mt-2 not-empty:mt-0 ${phase === "ready" ? "text-amber" : ""}`,
+						role: "status",
+						children: from !== null ? null : phase === "sending" ? "Sending…" : phase === "asking" ? ASKING : notice
+					})
+				]
+			}),
+			import_jsx_runtime.jsx("p", {
+				className: "sr-only",
+				role: "status",
+				children: newest === void 0 ? null : `${newest.title}: ${START_WORDS[newest.state]}`
+			})
+		]
+	});
+}
+function Key() {
+	return import_jsx_runtime.jsx("kbd", {
+		className: "rounded border border-edge-strong px-1.5 font-mono text-2xs",
+		children: "Enter"
+	});
+}
+var CHOSEN = {
+	idea: "aria-pressed:border-amber aria-pressed:bg-amber/14",
+	fix: "aria-pressed:border-rose aria-pressed:bg-rose/14",
+	question: "aria-pressed:border-mint aria-pressed:bg-mint/14"
+};
+function Kinds({ kind, onChoose }) {
+	return import_jsx_runtime.jsx("div", {
+		"aria-label": "Kind",
+		className: "flex flex-wrap gap-1.5",
+		role: "group",
+		children: choiceKindSchema.options.map((one) => import_jsx_runtime.jsxs("button", {
+			"aria-pressed": one === kind,
+			className: `inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border border-edge px-2.5 text-xs hover:text-ink aria-pressed:text-ink ${CHOSEN[one]}`,
+			type: "button",
+			onClick: () => {
+				onChoose(one);
+			},
+			children: [import_jsx_runtime.jsx(KindMark, { kind: one }), KIND_WORDS[one]]
+		}, one))
+	});
+}
+function WhatEnterDoes({ hub, kind }) {
+	const strong = "font-medium text-ink";
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		import_jsx_runtime.jsx(Key, {}),
+		" starts it now in",
+		" ",
+		(kind === "fix" || kind === "build") && hub.status === "available" ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+			import_jsx_runtime.jsx("b", {
+				className: strong,
+				children: "its own worktree"
+			}),
+			" from ",
+			import_jsx_runtime.jsx("span", {
+				className: "font-mono text-xs",
+				children: hub.branch
+			}),
+			", as last fetched"
+		] }) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("b", {
+			className: strong,
+			children: "the project folder"
+		}), ", or in a new worktree if T3 Code is set to that"] }),
+		", with the project's default model and ",
+		import_jsx_runtime.jsx("b", {
+			className: strong,
+			children: "full access"
+		}),
+		"."
+	] });
+}
+function StartRow({ start, byArea, handle, list }) {
+	const { press, title, state } = start;
+	const { kept, phase, from, notice } = useHookstate(handle.box.state).get({ noproxy: true });
+	const kind = kindOf(start.kind);
+	const isKept = press in kept;
+	const isOwn = from === press;
+	const isHeld = isOwn && phase !== "ready" || handle.starts?.some((one) => one.state === "starting") === true;
+	const note = startNote(start, isKept, list?.state === "read" && list.unlisted?.includes(press) === true);
+	const isTrouble = state === "not-started" || state === "unclear";
+	const again = () => {
+		handle.again(press);
+	};
+	const choices = import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		state === "not-started" && isKept ? import_jsx_runtime.jsx(Button, {
+			className: "mb-3 ml-2.5",
+			pending: isOwn && phase !== "ready",
+			onClick: again,
+			children: "Try again"
+		}) : null,
+		state === "unclear" && isKept ? import_jsx_runtime.jsx("button", {
+			"aria-disabled": isHeld,
+			className: `mb-3 ml-2.5 text-compact text-sub aria-disabled:opacity-40 ${QUIET_LINK}`,
+			type: "button",
+			onClick: () => {
+				if (!isHeld) handle.another(press);
+			},
+			onKeyDown: (event) => {
+				if (event.repeat) event.preventDefault();
+			},
+			children: "Start another anyway"
+		}) : null,
+		import_jsx_runtime.jsx(RemoveStart, {
+			focusNext: () => {
+				handle.field.current?.focus();
+			},
+			press,
+			starts: handle
+		})
+	] });
+	return import_jsx_runtime.jsxs("li", {
+		className: `relative rounded-xl ${isTrouble ? "" : "transition-colors hover:bg-hover"}`,
+		"data-start": press,
+		children: [
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center",
+				children: import_jsx_runtime.jsx(ThreadMark, {
+					byArea,
+					kind
+				})
+			}),
+			import_jsx_runtime.jsxs("div", {
+				className: "flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2",
+				children: [
+					import_jsx_runtime.jsx("span", {
+						className: `inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`,
+						children: "Thread"
+					}),
+					kind === null ? null : import_jsx_runtime.jsx(KindWord, { kind }),
+					import_jsx_runtime.jsx("bdi", {
+						className: "min-w-0 text-sm font-medium wrap-anywhere text-ink",
+						children: title
+					}),
+					import_jsx_runtime.jsxs("span", {
+						className: `ml-auto inline-flex items-baseline gap-1.5 text-xs ${isTrouble ? "text-amber" : "text-sub"}`,
+						children: [state === "starting" ? import_jsx_runtime.jsx("i", {
+							"aria-hidden": "true",
+							className: "block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live"
+						}) : null, START_WORDS[state]]
+					})
+				]
+			}),
+			note === null ? null : isTrouble ? import_jsx_runtime.jsxs("div", {
+				className: "mx-2.5 mb-2.5 flex flex-col gap-2.5 rounded-lg bg-amber/8 pt-2.5 text-compact text-ink ring-1 ring-amber/40",
+				children: [
+					import_jsx_runtime.jsx("p", {
+						className: "max-w-[64ch] px-3.5",
+						children: note
+					}),
+					import_jsx_runtime.jsx("div", {
+						className: "flex flex-wrap items-baseline gap-x-1 px-1",
+						children: state === "unclear" ? import_jsx_runtime.jsx(LookFor, {
+							handle,
+							press,
+							children: choices
+						}) : choices
+					}),
+					isOwn && (phase === "asking" || notice !== null) ? import_jsx_runtime.jsx("p", {
+						className: "max-w-[64ch] px-3.5 pb-3 text-amber",
+						role: "status",
+						children: phase === "asking" ? ASKING : notice
+					}) : null
+				]
+			}) : import_jsx_runtime.jsx(RemoveStart, {
+				focusNext: () => {
+					handle.field.current?.focus();
+				},
+				press,
+				starts: handle,
+				children: note
+			})
+		]
+	});
+}
+// client/hub/start-box.ts
+var ASK_AGAIN = 3e3;
+var empty = () => ({
+	text: "",
+	chosen: null,
+	request: null,
+	phase: "ready",
+	from: null,
+	notice: null,
+	kept: {}
+});
+var StartBox = class {
+	state = hookstate(empty());
+	#project;
+	#ask;
+	#pause;
+	#unsent = new Map();
+	constructor(project, askServer = ask, pause = () => new Promise((resolve) => {
+		setTimeout(resolve, ASK_AGAIN);
+	})) {
+		this.#project = project;
+		this.#ask = askServer;
+		this.#pause = pause;
+	}
+	get now() {
+		return this.state.get({ noproxy: true });
+	}
+	write(text) {
+		const { phase, chosen, request, from, notice } = this.now;
+		if (phase !== "ready") return;
+		const isEmpty = titleOf$1(text) === "";
+		this.#change({
+			text,
+			chosen: isEmpty ? null : chosen,
+			request: isEmpty ? null : request,
+			notice: from === null ? null : notice
+		});
+	}
+	fill(slice) {
+		if (this.now.phase !== "ready") return false;
+		this.#change({
+			text: buildSentence(slice),
+			chosen: null,
+			request: slice,
+			...this.now.from === null ? { notice: null } : {}
+		});
+		return true;
+	}
+	choose(kind) {
+		if (this.now.phase === "ready") this.#change({ chosen: kind });
+	}
+	async press(page) {
+		const { text } = this.now;
+		if (titleOf$1(text) !== "") await this.#send({
+			text,
+			kind: kindOfBox(this.now)
+		}, null, page);
+	}
+	async again(failed, page) {
+		const words = this.now.kept[failed];
+		if (words !== void 0) await this.#send(words, failed, page);
+	}
+	async another(unclear, page) {
+		const words = this.now.kept[unclear];
+		if (words !== void 0) await this.#send(words, unclear, page, false);
+	}
+	say(notice) {
+		if (this.now.phase === "ready") this.#change({
+			from: null,
+			notice
+		});
+	}
+	drop(press) {
+		this.#unsent.delete(press);
+		if (press in this.now.kept) this.#change({ kept: this.#keptWithout(press) });
+	}
+	async settle(starts, readAgain) {
+		for (const { press, state } of starts) if (state === "started") this.drop(press);
+		const gone = Object.keys(this.now.kept).filter((kept) => !starts.some(({ press }) => press === kept));
+		if (gone.length === 0) return;
+		const newest = await readAgain();
+		if (newest?.state !== "read") return;
+		for (const kept of gone) if (!newest.starts.some(({ press }) => press === kept)) this.drop(kept);
+	}
+	async #send(words, from, { run, accepted }, isReplacing = from !== null) {
+		if (this.now.phase !== "ready") return;
+		const earlier = this.#unsent.get(from);
+		const press = earlier?.press ?? crypto.randomUUID();
+		this.#change({
+			phase: "sending",
+			from,
+			notice: null
+		});
+		const replaced = isReplacing ? from : null;
+		const result = await this.#resultOf({
+			project: this.#project,
+			press,
+			run,
+			...words,
+			...replaced === null ? {} : { replaces: replaced }
+		});
+		if (result.state === "never") {
+			if (from === null || from in this.now.kept) this.#unsent.set(from, {
+				press,
+				words
+			});
+			this.#change({
+				phase: "ready",
+				notice: NOT_SENT
+			});
+			return;
+		}
+		if (result.state !== "refused") this.#unsent.delete(from);
+		if (result.state !== "accepted") {
+			this.#change({
+				phase: "ready",
+				notice: result.why
+			});
+			return;
+		}
+		const { start, isNew } = result;
+		const keep = (sent) => start.state === "started" ? {} : { [press]: sent };
+		if (!isNew && earlier !== void 0 && (earlier.words.text !== words.text || earlier.words.kind !== words.kind)) {
+			this.#change({
+				phase: "ready",
+				notice: earlierWords(start.title),
+				kept: {
+					...this.now.kept,
+					...keep(earlier.words)
+				}
+			});
+			accepted(start, null);
+			return;
+		}
+		const kept = {
+			...replaced === null ? this.now.kept : this.#keptWithout(replaced),
+			...keep(words)
+		};
+		this.#change({
+			phase: "ready",
+			kept,
+			...from === null ? {
+				text: "",
+				chosen: null,
+				request: null
+			} : {}
+		});
+		accepted(start, replaced);
+	}
+	async #resultOf(request) {
+		try {
+			const answer = await this.#ask("POST", `${THREADS_PATH}/starts`, startAnswerSchema, request);
+			return answer.state === "off" ? {
+				state: "refused",
+				why: OFF
+			} : answer;
+		} catch (error) {
+			if (!(error instanceof ConnectionProblem)) throw error;
+			if (error.reason !== "unreachable" && error.reason !== "unreadable") return {
+				state: error.code === "press-used" ? "used" : "refused",
+				why: error.reason === "refused" ? error.message : NOT_SENT
+			};
+		}
+		this.#change({ phase: "asking" });
+		for (;;) {
+			try {
+				const known = await this.#ask("GET", `${THREADS_PATH}/starts/press?project=${request.project}&press=${request.press}&run=${encodeURIComponent(request.run)}`, pressAnswerSchema);
+				if (known.state === "known") return {
+					state: "accepted",
+					isNew: false,
+					start: known.start
+				};
+				return known.state === "never" ? { state: "never" } : {
+					state: "used",
+					why: LOST
+				};
+			} catch (error) {
+				if (!(error instanceof ConnectionProblem)) throw error;
+				if (error.reason !== "unreachable") return {
+					state: "used",
+					why: LOST
+				};
+			}
+			await this.#pause();
+		}
+	}
+	#keptWithout(press) {
+		return Object.fromEntries(Object.entries(this.now.kept).filter(([one]) => one !== press));
+	}
+	#change(changes) {
+		this.state.set({
+			...this.now,
+			...changes
+		});
+	}
+};
+// client/hub/threads-model.ts
+var PERIOD = 3e4;
+function useLook(reload) {
+	import_react.useEffect(() => {
+		const look = () => {
+			if (document.visibilityState === "visible") reload();
+		};
+		const timer = setInterval(look, PERIOD);
+		addEventListener("focus", look);
+		document.addEventListener("visibilitychange", look);
+		return () => {
+			clearInterval(timer);
+			removeEventListener("focus", look);
+			document.removeEventListener("visibilitychange", look);
+		};
+	}, [reload]);
+}
+function useHubThreads(project) {
+	const { data, problem, reload, accept } = useAnswer$1(`${THREADS_PATH}?project=${project}`, hubThreadsSchema, 0);
+	const [isSwitching, setSwitching] = import_react.useState(false);
+	const [switchProblem, setSwitchProblem] = import_react.useState(null);
+	useLook(reload);
+	const turn = async (isOn) => {
+		setSwitching(true);
+		setSwitchProblem(null);
+		try {
+			if ((await ask("PUT", `/api/hub-threads/switch`, threadsSwitchSchema, { isOn })).isOn) await reload();
+			else accept({ state: "off" });
+		} catch (error) {
+			if (!(error instanceof ConnectionProblem)) throw error;
+			setSwitchProblem(error.reason === "refused" ? error.message : "Your PC did not answer, so the switch may not have changed.");
+		}
+		setSwitching(false);
+	};
+	return {
+		list: data,
+		isStale: problem !== null,
+		isSwitching,
+		switchProblem,
+		turn: (isOn) => {
+			if (!isSwitching) turn(isOn);
+		},
+		reload: () => {
+			reload();
+		}
+	};
+}
+function useThreadMessages(project, thread) {
+	const answer = useAnswer$1(`${THREADS_PATH}/messages?project=${project}&thread=${thread.key}`, threadMessagesSchema, Date.parse(thread.changedAt));
+	const { data, reload } = answer;
+	const held = import_react.useRef(null);
+	import_react.useEffect(() => {
+		held.current = data;
+	}, [data]);
+	import_react.useEffect(() => {
+		if (contradicts(thread.state, held.current)) reload();
+	}, [thread, reload]);
+	return answer;
+}
+function useDemoT3(changed) {
+	const { data, accept } = useAnswer$1(`${THREADS_PATH}/demo`, demoT3Schema, 0);
+	const pressed = import_react.useRef(0);
+	return {
+		t3: data?.t3 ?? null,
+		behave: (t3) => {
+			pressed.current += 1;
+			const own = pressed.current;
+			ask("PUT", `${THREADS_PATH}/demo`, demoT3Schema, { t3 }).then((saved) => {
+				if (own !== pressed.current) return;
+				accept(saved);
+				changed();
+			}, () => void 0);
+		}
+	};
+}
+// client/hub/starts-model.ts
+var boxes = new Map();
+onForget(() => {
+	boxes.clear();
+});
+function startBoxOf(project) {
+	const box = boxes.get(project) ?? new StartBox(project);
+	boxes.set(project, box);
+	return box;
+}
+var STARTING_PERIOD = 1e3;
+function useHubStarts(project, { list, reload: reloadThreads }) {
+	const isOff = list?.state === "off";
+	const { data, reload, accept } = useAnswer$1(`${THREADS_PATH}/starts?project=${project}`, hubStartsSchema, isOff ? 0 : 1);
+	const run = useServer()?.data.runId ?? "";
+	const box = startBoxOf(project);
+	const field = import_react.useRef(null);
+	const starts = !isOff && data?.state === "read" ? data.starts : null;
+	const isStarting = starts?.some(({ state }) => state === "starting") === true;
+	useLook(reload);
+	import_react.useEffect(() => {
+		if (!isStarting) return;
+		let timer;
+		const askSoon = () => {
+			timer = setTimeout(() => {
+				reload().then(() => {
+					if (isWatching) askSoon();
+				});
+			}, STARTING_PERIOD);
+		};
+		let isWatching = true;
+		askSoon();
+		return () => {
+			isWatching = false;
+			clearTimeout(timer);
+		};
+	}, [isStarting, reload]);
+	const wasStarting = import_react.useRef(false);
+	import_react.useEffect(() => {
+		if (wasStarting.current && !isStarting) reloadThreads();
+		wasStarting.current = isStarting;
+	}, [isStarting, reloadThreads]);
+	import_react.useEffect(() => {
+		if (starts !== null) box.settle(starts, reload);
+	}, [
+		starts,
+		box,
+		reload
+	]);
+	const newest = import_react.useRef([]);
+	import_react.useEffect(() => {
+		newest.current = starts ?? [];
+	}, [starts]);
+	const page = {
+		run,
+		accepted: (start, replaced) => {
+			accept({
+				state: "read",
+				starts: [start, ...newest.current.filter(({ press }) => press !== start.press && press !== replaced)]
+			});
+			if (start.state !== "starting") reloadThreads();
+			if (replaced !== null) field.current?.focus();
+		}
+	};
+	return {
+		project,
+		starts,
+		box,
+		field,
+		refresh: () => {
+			reload();
+		},
+		press: () => {
+			box.press(page);
+		},
+		again: (press) => {
+			box.again(press, page);
+		},
+		another: (press) => {
+			box.another(press, page);
+		},
+		found: (start) => {
+			accept({
+				state: "read",
+				starts: newest.current.map((one) => one.press === start.press ? start : one)
+			});
+			reloadThreads();
+		},
+		remove: async (press) => {
+			try {
+				accept(await ask("POST", `${THREADS_PATH}/starts/remove`, hubStartsSchema, {
+					project,
+					press
+				}));
+				box.drop(press);
+				reloadThreads();
+				return null;
+			} catch (error) {
+				if (!(error instanceof ConnectionProblem)) throw error;
+				return error.reason === "refused" ? error.message : "Your PC did not answer, so this may not be removed.";
+			}
+		}
+	};
+}
 // client/hub/still-open-model.ts
 function stillOpenPlans(plans, counts) {
 	return plans.filter((plan) => {
@@ -3062,17 +4803,24 @@ function stillOpenPlans(plans, counts) {
 		return one !== void 0 && !one.isReplaced && (one.open > 0 || one.unreadable > 0);
 	});
 }
-function hiddenWords(plans, activity) {
-	const words = hiddenPlansWords(plans);
-	if (activity === 0) return words;
-	return `${words} ${activity === 1 ? "1 recent activity item is" : `${String(activity)} recent activity items are`} hidden too.`;
+function openPlanCount(open, counts) {
+	const openCount = open.filter((plan) => (counts.get(plan.name)?.open ?? 0) > 0).length;
+	return {
+		openCount,
+		atLeast: openCount < open.length
+	};
+}
+function hiddenWords(plans, activity, threads = 0) {
+	const others = [...activity === 0 ? [] : [activity === 1 ? "1 recent activity item" : `${String(activity)} recent activity items`], ...threads === 0 ? [] : [threads === 1 ? "1 thread" : `${String(threads)} threads`]];
+	if (others.length === 0) return hiddenPlansWords(plans);
+	return `${hiddenPlansWords(plans)} ${others.join(" and ")} ${activity + threads === 1 ? "is" : "are"} hidden too.`;
 }
 function hiddenPlansWords(hidden) {
 	if (hidden === 0) return "No plans are hidden.";
 	return hidden === 1 ? "1 plan is hidden: it has nothing still open, or it was replaced." : `${String(hidden)} plans are hidden: they have nothing still open, or were replaced.`;
 }
 // client/hub/still-open.tsx
-function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hiddenPlans, hiddenActivity, aside }) {
+function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLeast, hiddenPlans, hiddenActivity, hiddenThreads, aside }) {
 	const address = (still) => linkTo("/hub", {
 		project: projectId,
 		plan: selectedPlan,
@@ -3091,6 +4839,7 @@ function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hidde
 					className: "inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink",
 					to: address(isOn ? null : "open"),
 					children: [
+						atLeast ? "at least " : null,
 						import_jsx_runtime.jsx("b", {
 							className: "font-medium text-ink tabular-nums",
 							children: openCount
@@ -3102,7 +4851,7 @@ function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hidde
 			}), aside]
 		}), isOn ? import_jsx_runtime.jsxs("p", {
 			className: "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub",
-			children: [import_jsx_runtime.jsx("span", { children: hiddenWords(hiddenPlans, hiddenActivity) }), import_jsx_runtime.jsx(Link, {
+			children: [import_jsx_runtime.jsx("span", { children: hiddenWords(hiddenPlans, hiddenActivity, hiddenThreads) }), import_jsx_runtime.jsx(Link, {
 				className: "underline decoration-edge-strong underline-offset-4 hover:text-ink",
 				to: linkTo("/hub", {
 					project: projectId,
@@ -3111,6 +4860,458 @@ function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hidde
 				children: "Show everything"
 			})]
 		}) : null]
+	});
+}
+// client/hub/approval.tsx
+function Approvals({ projectId, thread, answer, handle, rows, hasMore, onOpen }) {
+	const open = (thread.pulls ?? []).filter(({ state }) => state === "open");
+	if (open.length === 0) return null;
+	const cannot = cannotApprove(answer);
+	return import_jsx_runtime.jsxs("section", {
+		"aria-label": "Approve a tested pull request",
+		className: "flex max-w-[64ch] flex-col gap-3 rounded-lg border border-edge px-3.5 py-3 text-compact text-sub",
+		children: [open.map((pull) => import_jsx_runtime.jsx(Approval, {
+			cannot,
+			handle,
+			hasMore,
+			projectId,
+			pull,
+			rows,
+			thread,
+			onOpen
+		}, pullKey(pull))), import_jsx_runtime.jsxs("p", {
+			className: "text-xs",
+			children: [
+				"T3 Code last saw ",
+				open.length === 1 ? "this pull request" : "these pull requests",
+				" as open. The Hub has not looked at the commit or at any check, and does not ask GitHub. Each press sends the text shown, with a code that the thread can check, as a reply to this thread."
+			]
+		})]
+	});
+}
+function Approval({ projectId, pull, thread, cannot, handle, rows, hasMore, onOpen }) {
+	const { state, approve } = handle;
+	const key = pullKey(pull);
+	const id = import_react.useId();
+	const isOwn = state.approval?.pull === key;
+	const isSending = isOwn && isApproving(state);
+	const outcome = isOwn ? state.approval?.outcome ?? null : null;
+	const isHeld = cannot !== null || state.phase !== "ready";
+	const others = rows.filter((one) => one.key !== thread.key && one.pulls?.some((theirs) => pullKey(theirs) === key) === true);
+	const name = `#${String(pull.number)}`;
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex flex-col items-start gap-2",
+		"data-pull": key,
+		children: [
+			import_jsx_runtime.jsxs("p", {
+				className: "text-ink",
+				dir: "auto",
+				children: [
+					"“",
+					approvalWords(pull.repository, pull.number),
+					"”"
+				]
+			}),
+			import_jsx_runtime.jsxs("button", {
+				"aria-busy": isSending,
+				"aria-describedby": cannot === null ? void 0 : id,
+				"aria-disabled": isHeld,
+				className: `relative ${buttonClass()} ${isHeld && !isSending ? "opacity-50" : ""}`,
+				type: "button",
+				onClick: () => {
+					if (!isHeld) approve(pull);
+				},
+				onKeyDown: (event) => {
+					if (event.repeat) event.preventDefault();
+				},
+				children: [import_jsx_runtime.jsxs("span", {
+					className: isSending ? "opacity-40" : "",
+					children: ["Tested, merge ", name]
+				}), isSending ? import_jsx_runtime.jsx("span", {
+					"aria-hidden": "true",
+					className: "absolute size-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"
+				}) : null]
+			}),
+			cannot === null ? null : import_jsx_runtime.jsx("p", {
+				className: "text-amber",
+				id,
+				children: cannot
+			}),
+			others.length === 0 && !hasMore ? null : import_jsx_runtime.jsxs("p", { children: [others.length === 0 ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+				others.length === 1 ? "Another thread listed here has" : "Other threads listed here have",
+				" ",
+				name,
+				" too:",
+				" ",
+				others.map((one, index) => import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", import_jsx_runtime.jsx(Link, {
+					className: QUIET_LINK,
+					to: linkTo("/hub", { project: projectId }),
+					onClick: () => {
+						onOpen(one.key);
+					},
+					children: import_jsx_runtime.jsx("bdi", { children: one.title === "" ? "Untitled thread" : one.title })
+				})] }, one.key)),
+				". The Hub chooses none of them: this button sends to the thread that is open here.",
+				" "
+			] }), hasMore ? `T3 Code has more threads than the Hub lists, and one of those may have ${name} too.` : null] }),
+			import_jsx_runtime.jsx("p", {
+				className: `-mt-2 not-empty:mt-0 ${outcome?.kind === "sent" ? "" : "text-amber"}`,
+				role: "status",
+				children: isSending ? state.phase === "asking" ? REPLY_ASKING.replace("your text", "this") : "Sending…" : outcome?.words
+			})
+		]
+	});
+}
+// client/hub/reply.tsx
+function ReplyField({ thread, answer, handle }) {
+	const { box, state, press } = handle;
+	const { text, outcome } = state;
+	const phase = isApproving(state) ? "ready" : state.phase;
+	const id = import_react.useId();
+	const isReady = state.phase === "ready";
+	const isEmpty = titleOf$1(text) === "";
+	const cannot = cannotReply(answer);
+	if (cannot !== null && isEmpty && phase === "ready" && outcome === null && !box.isHeld) return answer?.state === "read" || answer?.state === "unreadable" ? import_jsx_runtime.jsx("p", {
+		className: "max-w-[64ch] text-compact text-sub",
+		children: cannot
+	}) : null;
+	const waiting = answer?.state === "read" ? answer.waiting : null;
+	const isAnswer = waiting !== null && waiting.questions > 0;
+	const blocked = cannot ?? tooLong(text);
+	return import_jsx_runtime.jsxs("section", {
+		"aria-label": "Reply",
+		children: [
+			import_jsx_runtime.jsx("textarea", {
+				"aria-describedby": `${id}-enter`,
+				"aria-label": isAnswer ? "Your answer to this thread" : "Reply to this thread",
+				autoComplete: "off",
+				className: "peer block field-sizing-content max-h-80 min-h-7 w-full resize-none bg-transparent pb-1.5 text-[1.0625rem] leading-snug text-ink outline-none placeholder:text-dim read-only:text-sub",
+				placeholder: isAnswer ? "Answer in your own words…" : "Reply…",
+				readOnly: !isReady,
+				rows: 1,
+				value: text,
+				onChange: ({ currentTarget: { value } }) => {
+					box.write(value, waiting);
+				},
+				onKeyDown: (event) => {
+					const means = enterMeans(event.nativeEvent);
+					if (means === "other") return;
+					event.preventDefault();
+					if (means === "send" && blocked === null) press();
+				}
+			}),
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "block h-px bg-edge-strong"
+			}),
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "-mt-px block h-0.5 origin-left scale-x-0 bg-mint transition-transform duration-300 peer-focus:scale-x-100 motion-reduce:transition-none"
+			}),
+			import_jsx_runtime.jsxs("div", {
+				className: "mt-2 flex max-w-[64ch] flex-col gap-1.5 text-compact text-sub",
+				children: [
+					import_jsx_runtime.jsx("p", {
+						className: blocked === null ? void 0 : "text-amber",
+						id: `${id}-enter`,
+						children: blocked ?? (waiting === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+							import_jsx_runtime.jsx(Key, {}),
+							" ",
+							enterWords(thread.state, waiting)
+						] }))
+					}),
+					import_jsx_runtime.jsx("p", {
+						className: `-mt-1.5 not-empty:mt-0 ${phase === "ready" && outcome?.kind !== "sent" ? "text-amber" : ""}`,
+						role: "status",
+						children: phase === "sending" ? "Sending…" : phase === "asking" ? REPLY_ASKING : outcome?.words
+					}),
+					import_jsx_runtime.jsxs("p", {
+						className: "text-xs",
+						children: [
+							"T3 Code may tell the agent that this was not typed in its chat, so the agent may ask you there again for an approval. A question from Upshot's inbox is not here but in ",
+							import_jsx_runtime.jsx(Link, {
+								className: QUIET_LINK,
+								to: linkTo("/needs-you"),
+								children: "Needs you"
+							}),
+							"."
+						]
+					})
+				]
+			})
+		]
+	});
+}
+// client/hub/threads.tsx
+function ThreadsSwitch({ handle, showsThreads, isBelowBox }) {
+	const { list, isStale, isSwitching, switchProblem, turn, reload } = handle;
+	const isDemo = useIsDemo();
+	return import_jsx_runtime.jsxs("section", {
+		"aria-label": "T3 actions",
+		className: "relative mb-6 px-2.5 text-compact text-sub",
+		children: [
+			isBelowBox ? null : import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: `top-0.5 ${RAIL_PLUS}`,
+				children: "+"
+			}),
+			list === null ? import_jsx_runtime.jsx("p", {
+				className: "min-h-5",
+				children: isStale ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: ["Your PC did not say whether T3 actions are on. ", import_jsx_runtime.jsx("button", {
+					className: QUIET_LINK,
+					type: "button",
+					onClick: reload,
+					children: "Try again"
+				})] }) : null
+			}) : list.state === "off" ? import_jsx_runtime.jsxs("div", {
+				className: "flex flex-col items-start gap-2.5",
+				children: [
+					import_jsx_runtime.jsx("h3", {
+						className: "text-sm font-semibold text-ink",
+						children: "T3 actions are off"
+					}),
+					import_jsx_runtime.jsxs("p", {
+						className: "max-w-[64ch]",
+						children: [
+							"With them on, the Hub can show this PC's T3 Code threads and their messages, start threads with ",
+							import_jsx_runtime.jsx("b", {
+								className: "font-medium text-ink",
+								children: "full access"
+							}),
+							", and send replies and approvals to them. That is for every project here, and only on this PC's own page. It is separate from local T3 sync."
+						]
+					}),
+					import_jsx_runtime.jsx(Button, {
+						pending: isSwitching,
+						onClick: () => {
+							turn(true);
+						},
+						children: "Turn on T3 actions"
+					})
+				]
+			}) : import_jsx_runtime.jsxs("div", {
+				className: "flex flex-col gap-1.5",
+				children: [
+					import_jsx_runtime.jsxs("p", {
+						className: "flex flex-wrap gap-x-3 gap-y-1",
+						children: [import_jsx_runtime.jsx("span", { children: "T3 actions are on." }), import_jsx_runtime.jsx("button", {
+							"aria-disabled": isSwitching,
+							className: QUIET_LINK,
+							type: "button",
+							onClick: () => {
+								turn(false);
+							},
+							children: "Turn off"
+						})]
+					}),
+					list.state === "read" ? null : import_jsx_runtime.jsx("p", {
+						className: "max-w-[64ch] text-amber",
+						role: "status",
+						children: UNREAD_WORDS[list.state]
+					}),
+					showsThreads && list.state === "read" && moreWords(list.more) !== null ? import_jsx_runtime.jsx("p", {
+						className: "max-w-[64ch]",
+						children: moreWords(list.more)
+					}) : null,
+					isStale ? import_jsx_runtime.jsx("p", {
+						className: "text-amber",
+						role: "status",
+						children: "Your PC did not answer, so this is from an earlier read."
+					}) : null,
+					isDemo ? import_jsx_runtime.jsx(DemoBehavior, { changed: reload }) : null
+				]
+			}),
+			switchProblem === null ? null : import_jsx_runtime.jsx("p", {
+				className: "mt-2 text-rose",
+				role: "alert",
+				children: switchProblem
+			})
+		]
+	});
+}
+var BEHAVIORS = [
+	["answers", "answers"],
+	["closed", "is closed"],
+	["quiet", "goes quiet"],
+	["unsure", "confirms no start"],
+	["lost", "loses a start's answer"]
+];
+function DemoBehavior({ changed }) {
+	const { t3, behave } = useDemoT3(changed);
+	return import_jsx_runtime.jsxs("div", {
+		"aria-label": "How the invented T3 Code behaves",
+		className: "mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 self-start rounded-lg border border-dashed border-edge-strong px-2.5 py-1.5 text-xs",
+		role: "group",
+		children: [import_jsx_runtime.jsx("span", { children: "Demo. These threads are invented, and T3 Code" }), import_jsx_runtime.jsx("span", {
+			className: "inline-flex rounded-lg border border-edge p-0.5",
+			children: BEHAVIORS.map(([value, words]) => import_jsx_runtime.jsx("button", {
+				"aria-pressed": t3 === value,
+				className: "min-h-6 cursor-pointer rounded-md px-2.5 hover:text-ink aria-pressed:bg-elev aria-pressed:text-ink",
+				type: "button",
+				onClick: () => {
+					behave(value);
+				},
+				children: words
+			}, value))
+		})]
+	});
+}
+function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen }) {
+	const toggle = import_react.useRef(null);
+	import_react.useEffect(() => {
+		if (sought === null) return;
+		toggle.current?.focus();
+		onSought();
+	}, [sought, onSought]);
+	const kind = thread.start === void 0 ? null : kindOf(thread.start.kind);
+	const mark = isOpen ? null : replies.marks.get(thread.key) ?? null;
+	return import_jsx_runtime.jsxs("li", {
+		className: `relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`,
+		"data-thread": thread.key,
+		children: [
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center",
+				children: import_jsx_runtime.jsx(ThreadMark, {
+					byArea,
+					kind
+				})
+			}),
+			import_jsx_runtime.jsxs("button", {
+				ref: toggle,
+				"aria-expanded": isOpen,
+				className: "flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2 text-left",
+				type: "button",
+				onClick: onToggle,
+				children: [
+					import_jsx_runtime.jsx("span", {
+						className: `inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`,
+						children: "Thread"
+					}),
+					kind === null ? null : import_jsx_runtime.jsx(KindWord, { kind }),
+					import_jsx_runtime.jsx("bdi", {
+						className: "min-w-0 text-sm font-medium wrap-anywhere text-ink",
+						children: thread.title === "" ? "Untitled thread" : thread.title
+					}),
+					mark === null ? null : import_jsx_runtime.jsx("span", {
+						className: `text-xs ${mark === "draft" || mark === "sending" ? "text-sub" : "text-amber"}`,
+						children: MARK_WORDS[mark]
+					}),
+					import_jsx_runtime.jsxs("span", {
+						className: `ml-auto inline-flex items-baseline gap-1.5 text-xs ${thread.state === "waiting" ? "text-amber" : "text-sub"}`,
+						children: [thread.state === "working" ? import_jsx_runtime.jsx("i", {
+							"aria-hidden": "true",
+							className: "block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live"
+						}) : null, STATE_WORDS[thread.state]]
+					})
+				]
+			}),
+			isOpen ? import_jsx_runtime.jsx(OpenedThread, {
+				hasMore,
+				projectId,
+				replies,
+				thread,
+				onOpen
+			}) : null,
+			isOpen && thread.start !== void 0 ? import_jsx_runtime.jsx(RemoveStart, {
+				focusNext: () => {
+					toggle.current?.focus();
+				},
+				press: thread.start.press,
+				starts,
+				children: "The Hub started this thread and remembers that. Removing the record leaves the thread alone."
+			}) : null
+		]
+	});
+}
+function OpenedThread({ projectId, thread, replies, hasMore, onOpen }) {
+	const answer = useThreadMessages(projectId, thread);
+	const { data, problem, reload } = answer;
+	const reply = useReply(replies.boxes, thread, answer);
+	const waiting = waitingWords(thread.state, data);
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex flex-col gap-3 px-2.5 pt-1 pb-3.5 text-sm",
+		children: [
+			waiting === null ? null : import_jsx_runtime.jsx("p", {
+				className: "rounded-lg bg-amber/8 px-3.5 py-2.5 text-ink ring-1 ring-amber/40",
+				children: waiting
+			}),
+			data === null ? problem === null ? import_jsx_runtime.jsx(Loading, { children: "Reading the last messages" }) : null : data.state === "read" ? import_jsx_runtime.jsx(Messages, { messages: data.messages }) : import_jsx_runtime.jsx("p", {
+				className: "text-sub",
+				role: "status",
+				children: unreadMessagesWords(data.state)
+			}),
+			problem === null ? null : import_jsx_runtime.jsxs("p", {
+				className: "text-amber",
+				role: "status",
+				children: [
+					"Your PC did not answer",
+					data === null ? "" : ", so these are from an earlier read",
+					".",
+					" ",
+					import_jsx_runtime.jsx("button", {
+						className: QUIET_LINK,
+						type: "button",
+						onClick: () => {
+							reload();
+						},
+						children: "Try again"
+					})
+				]
+			}),
+			import_jsx_runtime.jsx(Approvals, {
+				answer: data,
+				handle: reply,
+				hasMore,
+				projectId,
+				rows: replies.rows,
+				thread,
+				onOpen
+			}),
+			import_jsx_runtime.jsx(ReplyField, {
+				answer: data,
+				handle: reply,
+				thread
+			}),
+			thread.link === null ? import_jsx_runtime.jsx("p", {
+				className: "text-compact text-sub",
+				children: "T3 Code gave no link for this thread that can be used here."
+			}) : import_jsx_runtime.jsxs("a", {
+				className: `inline-flex items-center gap-1.5 self-start text-compact text-sub ${QUIET_LINK}`,
+				href: thread.link,
+				rel: "noreferrer",
+				target: "_blank",
+				children: [
+					thread.state === "working" ? "Open in T3 Code, also to stop it" : "Open in T3 Code",
+					" ",
+					import_jsx_runtime.jsx("span", {
+						"aria-hidden": "true",
+						children: "↗"
+					})
+				]
+			})
+		]
+	});
+}
+function Messages({ messages }) {
+	if (messages.length === 0) return import_jsx_runtime.jsx("p", {
+		className: "text-sub",
+		children: "This thread has no messages yet."
+	});
+	return import_jsx_runtime.jsx("ol", {
+		"aria-label": "Last messages",
+		className: "flex flex-col gap-3",
+		children: messages.map(({ from, text }, index) => import_jsx_runtime.jsxs("li", {
+			className: `max-w-[64ch] border-l-2 pl-3 ${from === "sent" ? "border-violet" : "border-edge-strong"}`,
+			children: [import_jsx_runtime.jsx("p", {
+				className: "text-2xs text-sub",
+				children: AUTHORS[from]
+			}), import_jsx_runtime.jsx("p", {
+				className: "whitespace-pre-wrap wrap-anywhere text-ink",
+				dir: "auto",
+				children: text
+			})]
+		}, index))
 	});
 }
 // client/hub/hub-screen.tsx
@@ -3186,36 +5387,11 @@ function HubScreen() {
 			children: import_jsx_runtime.jsx(Loading, { children: "Loading this project" })
 		});
 	}
-	if (hubSection.data.status === "unavailable") return import_jsx_runtime.jsx(Screen, {
-		place: placeName,
-		title: "Hub",
-		children: import_jsx_runtime.jsxs("div", {
-			className: "mx-auto flex w-full max-w-[45rem] flex-col gap-4",
-			children: [
-				import_jsx_runtime.jsx("header", {
-					className: "flex flex-wrap items-baseline gap-x-4 gap-y-1",
-					children: import_jsx_runtime.jsx("h2", {
-						className: "text-2xl font-semibold tracking-tight text-ink",
-						children: hubSection.data.name
-					})
-				}),
-				trouble ? import_jsx_runtime.jsx(ConnectionNotice, {
-					connection,
-					hasSnapshot: true
-				}) : null,
-				import_jsx_runtime.jsx(EmptyState, {
-					icon: "warning",
-					title: "Plans unavailable",
-					children: unavailableHubMessage(hubSection.data.reason)
-				})
-			]
-		})
-	});
 	const worktreeVersions = projectSection?.data.state === "available" ? projectSection.data.planVersions.filter((version) => version.source.kind === "worktree") : [];
 	return import_jsx_runtime.jsx(Screen, {
 		place: hubSection.data.name,
 		title: "Hub",
-		children: import_jsx_runtime.jsx(HubTimeline, {
+		children: import_jsx_runtime.jsx(HubProject, {
 			connection,
 			hub: hubSection.data,
 			now,
@@ -3225,31 +5401,250 @@ function HubScreen() {
 			timeZone,
 			type,
 			worktreeVersions
-		})
+		}, projectId)
 	});
 }
-function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, type, worktreeVersions }) {
+function HubProject({ hub, type, ...rest }) {
+	const threads = useHubThreads(hub.id);
+	const starts = useHubStarts(hub.id, threads);
+	const replies = useReplies(hub.id, threads);
+	return hub.status === "available" ? import_jsx_runtime.jsx(HubTimeline, {
+		...rest,
+		hub,
+		replies,
+		starts,
+		threads,
+		type: shownType(type, threads.list, threads.isStale)
+	}) : import_jsx_runtime.jsx(UnavailablePlans, {
+		connection: rest.connection,
+		hub,
+		now: rest.now,
+		replies,
+		starts,
+		threads,
+		timeZone: rest.timeZone
+	});
+}
+function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, replies }) {
+	const { days } = hubTimeline([], [], "thread", timeZone, now, replies.rows, ownStarts(starts.starts ?? [], threads.list));
+	const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
+	return import_jsx_runtime.jsxs("div", {
+		className: "mx-auto flex w-full max-w-[45rem] flex-col gap-4 py-2",
+		children: [
+			import_jsx_runtime.jsx("header", {
+				className: "flex flex-wrap items-baseline gap-x-4 gap-y-1",
+				children: import_jsx_runtime.jsx("h2", {
+					className: "text-2xl font-semibold tracking-tight text-ink",
+					children: hub.name
+				})
+			}),
+			isConnectionTrouble(connection) ? import_jsx_runtime.jsx(ConnectionNotice, {
+				connection,
+				hasSnapshot: true
+			}) : null,
+			import_jsx_runtime.jsx(Rail, {
+				days,
+				hub,
+				showsThreads: true,
+				starts,
+				threads,
+				known: knownOf([], replies.rows),
+				onThread: showThread,
+				rowOf: (entry) => entry.kind === "start" ? import_jsx_runtime.jsx(StartRow, {
+					byArea: false,
+					handle: starts,
+					list: threads.list,
+					start: entry.start
+				}, entry.key) : entry.kind !== "thread" ? null : import_jsx_runtime.jsx(ThreadRow, {
+					byArea: false,
+					hasMore: hasMoreThreads(threads),
+					isOpen: openThread === entry.thread.key,
+					projectId: hub.id,
+					replies,
+					starts,
+					thread: entry.thread,
+					sought: sought?.key === entry.thread.key ? sought.time : null,
+					onOpen: showThread,
+					onSought: clearSought,
+					onToggle: () => {
+						toggleThread(entry.thread.key);
+					}
+				}, entry.key)
+			}),
+			import_jsx_runtime.jsx(EmptyState, {
+				icon: "warning",
+				title: "Plans unavailable",
+				children: unavailableHubMessage(hub.reason)
+			})
+		]
+	});
+}
+function useOpenThread() {
+	const [openThread, setOpenThread] = import_react.useState(null);
+	const [sought, setSought] = import_react.useState(null);
+	return {
+		openThread,
+		sought,
+		clearSought: import_react.useCallback(() => {
+			setSought(null);
+		}, []),
+		toggleThread: (key) => {
+			setSought(null);
+			setOpenThread((open) => open === key ? null : key);
+		},
+		showThread: (key) => {
+			setOpenThread(key);
+			setSought({
+				key,
+				time: performance.now()
+			});
+		}
+	};
+}
+function hasBoxOf(threads, starts) {
+	return starts.starts !== null && threads.list?.state !== "unsupported";
+}
+function hasMoreThreads({ list }) {
+	return list?.state === "read" && list.more > 0;
+}
+function knownOf(plans, threads) {
+	return [...plans.map(({ name, title, firstSeenAt }) => ({
+		kind: "plan",
+		key: name,
+		title,
+		time: firstSeenAt
+	})), ...threads.map(({ key, title, startedAt }) => ({
+		kind: "thread",
+		key,
+		title,
+		time: startedAt
+	}))];
+}
+function Rail({ hub, days, undated = [], threads, starts, known, onThread, showsThreads, rowOf }) {
+	const hasBox = hasBoxOf(threads, starts);
+	return import_jsx_runtime.jsxs("div", {
+		className: "relative ml-1.5 border-l border-edge pl-6",
+		children: [
+			hasBox ? import_jsx_runtime.jsx(StartField, {
+				handle: starts,
+				hub,
+				known,
+				onThread
+			}) : null,
+			import_jsx_runtime.jsx(ThreadsSwitch, {
+				handle: threads,
+				isBelowBox: hasBox,
+				showsThreads
+			}),
+			days.map((group) => import_jsx_runtime.jsxs("section", {
+				"aria-label": group.label,
+				className: "mb-6 last:mb-0",
+				children: [import_jsx_runtime.jsxs("div", {
+					className: "relative mb-1.5 flex items-center gap-3 px-2.5",
+					children: [
+						import_jsx_runtime.jsx("span", {
+							"aria-hidden": "true",
+							className: "absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim"
+						}),
+						import_jsx_runtime.jsx("h3", {
+							className: "label text-ink",
+							children: group.label
+						}),
+						import_jsx_runtime.jsx("span", {
+							className: "text-xs text-dim",
+							children: hubEntryWords(group.items)
+						})
+					]
+				}), import_jsx_runtime.jsx("ul", {
+					className: "flex flex-col gap-0.5",
+					children: group.items.map(rowOf)
+				})]
+			}, group.key)),
+			undated.length > 0 ? import_jsx_runtime.jsxs("section", {
+				"aria-label": "Start date unknown",
+				className: "mb-2",
+				children: [import_jsx_runtime.jsxs("div", {
+					className: "relative mb-1.5 flex items-center gap-3 px-2.5",
+					children: [
+						import_jsx_runtime.jsx("span", {
+							"aria-hidden": "true",
+							className: "absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim"
+						}),
+						import_jsx_runtime.jsx("h3", {
+							className: "label text-sub",
+							children: "Start date unknown"
+						}),
+						import_jsx_runtime.jsx("span", {
+							className: "text-xs text-dim",
+							children: hubEntryWords(undated)
+						})
+					]
+				}), import_jsx_runtime.jsx("ul", {
+					className: "flex flex-col gap-0.5",
+					children: undated.map(rowOf)
+				})]
+			}) : null
+		]
+	});
+}
+function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, type, worktreeVersions, threads, starts, replies }) {
 	const trouble = isConnectionTrouble(connection);
 	const [color, setColor] = import_react.useState(() => readHubColor(localStorage));
 	const areas = hub.areas ?? [];
 	const byArea = color === "area" && areas.length > 0;
 	const activity = hub.activity?.items ?? [];
+	const threadRows = replies.rows;
+	const startRows = ownStarts(starts.starts ?? [], threads.list);
+	const threadCount = threadRows.length + startRows.length;
+	const hasThreads = threads.list?.state === "read";
+	const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
+	const apart = withoutThreadRows(activity, threads.list, threadRows);
 	const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
 	const openPlans = stillOpenPlans(hub.plans, countsByPlan);
+	const openStarts = startRows.filter(({ state }) => state !== "started");
+	const markedRows = threadRows.filter(({ key }) => replies.marks.has(key));
 	const narrowed = stillOpen && hub.plans.length > 0;
-	const { days, undated } = hubTimeline(narrowed ? openPlans : hub.plans, narrowed ? [] : activity, narrowed ? null : type, timeZone, now);
+	const { boxes } = replies;
+	import_react.useLayoutEffect(() => () => {
+		boxes.release();
+	}, [
+		boxes,
+		narrowed,
+		type
+	]);
+	const { days, undated } = hubTimeline(narrowed ? openPlans : hub.plans, narrowed ? [] : type === null ? apart : activity, narrowed ? null : type, timeZone, now, narrowed ? markedRows : threadRows, narrowed ? openStarts : startRows, replies.marks);
 	const openShown = [...days.flatMap((day) => day.items), ...undated].some((entry) => entry.kind === "plan" && entry.plan.name === selectedPlan);
 	const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
 	const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
 	const planCount = hub.plans.length;
 	const openSummary = projectOpen.open > 0 || projectOpen.atLeast ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} ${projectOpen.open === 1 ? "slice" : "slices"} still open` : planCount > 0 ? "none still open" : null;
-	const rowOf = (entry) => entry.kind === "activity" ? import_jsx_runtime.jsx(HubActivityRow, { item: entry.item }, entry.key) : import_jsx_runtime.jsx(PlanRow, {
+	const rowOf = (entry) => entry.kind === "activity" ? import_jsx_runtime.jsx(HubActivityRow, { item: entry.item }, entry.key) : entry.kind === "start" ? import_jsx_runtime.jsx(StartRow, {
+		byArea,
+		handle: starts,
+		list: threads.list,
+		start: entry.start
+	}, entry.key) : entry.kind === "thread" ? import_jsx_runtime.jsx(ThreadRow, {
+		byArea,
+		hasMore: hasMoreThreads(threads),
+		isOpen: openThread === entry.thread.key,
+		projectId: hub.id,
+		replies,
+		starts,
+		sought: sought?.key === entry.thread.key ? sought.time : null,
+		onOpen: showThread,
+		onSought: clearSought,
+		thread: entry.thread,
+		onToggle: () => {
+			toggleThread(entry.thread.key);
+		}
+	}, entry.key) : import_jsx_runtime.jsx(PlanRow, {
 		area: byArea ? areaOf(entry.plan, areas) : void 0,
 		counts: countsByPlan.get(entry.plan.name) ?? countHubPlanSlices(entry.plan, hub.slices),
 		hub,
 		plan: entry.plan,
 		reach: reachByPlan.get(entry.plan.name),
 		selected: selectedPlan === entry.plan.name,
+		starts: hasBoxOf(threads, starts) ? starts : void 0,
 		anotherIsOpen: openShown && selectedPlan !== entry.plan.name,
 		worktrees: worktreeVersions.filter((version) => version.plan === entry.plan.name)
 	}, entry.key);
@@ -3312,23 +5707,41 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 						writeHubColor(next, localStorage);
 					}
 				}),
-				hiddenActivity: activity.length,
+				hiddenActivity: apart.length,
+				hiddenThreads: threadCount - openStarts.length - markedRows.length,
 				hiddenPlans: planCount - openPlans.length,
 				isOn: narrowed,
-				openCount: openPlans.length,
+				...openPlanCount(openPlans, countsByPlan),
 				projectId: hub.id,
 				selectedPlan,
 				type
 			}),
-			narrowed || activity.length === 0 && type === null ? null : import_jsx_runtime.jsx(HubTypeFilter, {
+			narrowed || activity.length === 0 && threadCount === 0 && type === null ? null : import_jsx_runtime.jsx(HubTypeFilter, {
 				activityCount: activity.length,
+				mergedCount: activity.length - apart.length,
 				byArea,
 				planCount,
 				projectId: hub.id,
 				selectedPlan,
+				threads: {
+					rows: threadCount,
+					isSure: !threads.isStale && (hasThreads || threads.list?.state === "off"),
+					isOffered: hasThreads || threadCount > 0 || type === "thread"
+				},
 				type
 			}),
-			narrowed || hub.activity === void 0 || type === "plan" ? null : import_jsx_runtime.jsx(HubActivityLimits, { activity: hub.activity }),
+			narrowed || hub.activity === void 0 || type === "plan" || type === "thread" ? null : import_jsx_runtime.jsx(HubActivityLimits, { activity: hub.activity }),
+			import_jsx_runtime.jsx(Rail, {
+				days,
+				hub,
+				known: knownOf(hub.plans, threadRows),
+				onThread: showThread,
+				rowOf,
+				showsThreads: !narrowed && (type === null || type === "thread"),
+				starts,
+				threads,
+				undated
+			}),
 			narrowed && openPlans.length === 0 ? import_jsx_runtime.jsxs(EmptyState, {
 				icon: "check",
 				title: "Nothing still open",
@@ -3340,7 +5753,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 					}),
 					" has a slice left to build."
 				]
-			}) : planCount === 0 && (type === "plan" || type === null && activity.length === 0) ? import_jsx_runtime.jsxs(EmptyState, {
+			}) : planCount === 0 && (type === "plan" || type === null && activity.length === 0 && threadCount === 0) ? import_jsx_runtime.jsxs(EmptyState, {
 				icon: "document",
 				title: "This project has no plans",
 				children: [
@@ -3351,64 +5764,19 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 					}),
 					" as last fetched."
 				]
-			}) : days.length === 0 && undated.length === 0 ? import_jsx_runtime.jsx(EmptyState, {
+			}) : days.length > 0 || undated.length > 0 ? null : type === "thread" ? hasThreads ? import_jsx_runtime.jsx(EmptyState, {
+				icon: "message",
+				title: "No threads yet",
+				children: "T3 Code has no thread in this project."
+			}) : threads.list === null ? import_jsx_runtime.jsx(Loading, { children: "Reading the threads" }) : null : import_jsx_runtime.jsx(EmptyState, {
 				icon: "list",
 				title: "No recent activity",
 				children: "No record that Upshot still holds is without a plan of this commit."
-			}) : import_jsx_runtime.jsxs("div", {
-				className: "relative ml-1.5 border-l border-edge pl-6",
-				children: [days.map((group) => import_jsx_runtime.jsxs("section", {
-					"aria-label": group.label,
-					className: "mb-6 last:mb-0",
-					children: [import_jsx_runtime.jsxs("div", {
-						className: "relative mb-1.5 flex items-center gap-3 px-2.5",
-						children: [
-							import_jsx_runtime.jsx("span", {
-								"aria-hidden": "true",
-								className: "absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim"
-							}),
-							import_jsx_runtime.jsx("h3", {
-								className: "label text-ink",
-								children: group.label
-							}),
-							import_jsx_runtime.jsx("span", {
-								className: "text-xs text-dim",
-								children: hubEntryWords(group.items)
-							})
-						]
-					}), import_jsx_runtime.jsx("ul", {
-						className: "flex flex-col gap-0.5",
-						children: group.items.map(rowOf)
-					})]
-				}, group.key)), undated.length > 0 ? import_jsx_runtime.jsxs("section", {
-					"aria-label": "Start date unknown",
-					className: "mb-2",
-					children: [import_jsx_runtime.jsxs("div", {
-						className: "relative mb-1.5 flex items-center gap-3 px-2.5",
-						children: [
-							import_jsx_runtime.jsx("span", {
-								"aria-hidden": "true",
-								className: "absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim"
-							}),
-							import_jsx_runtime.jsx("h3", {
-								className: "label text-sub",
-								children: "Start date unknown"
-							}),
-							import_jsx_runtime.jsx("span", {
-								className: "text-xs text-dim",
-								children: hubEntryWords(undated)
-							})
-						]
-					}), import_jsx_runtime.jsx("ul", {
-						className: "flex flex-col gap-0.5",
-						children: undated.map(rowOf)
-					})]
-				}) : null]
 			})
 		]
 	});
 }
-function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, worktrees }) {
+function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, worktrees, starts }) {
 	const projectId = hub.id;
 	const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
 	const rowRef = import_react.useRef(null);
@@ -3486,7 +5854,8 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
 				plan
 			}), import_jsx_runtime.jsx(PlanWaves, {
 				hub,
-				plan
+				plan,
+				starts
 			})] }) : null
 		]
 	});

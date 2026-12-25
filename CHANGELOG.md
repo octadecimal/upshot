@@ -2,6 +2,31 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [5.2.0] - 2026-12-25
+
+### Added
+
+- **Work with T3 threads from the Hub (#424, #428, #429, #430, #433).** The Hub has a switch for T3 actions, off at first. It needs the T3 Code desktop app on Windows and works only on this PC's own page.
+  - **Read (#424).** The timeline also shows the project's T3 threads. Open one to read its last six messages.
+  - **Start (#428).** Type an idea, a fix or a question in the box above the timeline and press Enter to start one thread.
+  - **Reply (#429).** Write below an opened thread to reply, or to answer the one question that waits.
+  - **Find and recover (#430).** The box points to plans and threads you already have. A start that "may have started" offers **Look for it in T3 Code** and **Start another anyway**.
+  - **Build and approve (#433).** An open plan's slices offer **Build this slice**. An opened thread with an open pull request offers **Tested, merge**. A code in the message lets the thread check that you pressed it, with `dashboard hub-sent`.
+
+### Changed
+
+- **Cleanup of large checkouts (#427, #431).** `worktrees sweep --apply` no longer stops Git after three seconds while it removes a checkout. When reading the files takes longer than five minutes, it saves its checks. In both cases, repeat the command with fresh observations to finish.
+- **Stricter cleanup (#427).** Cleanup refuses when the assignment ledger names another pull request or head, and on a file system that reports no creation time. A sweep names each path that it could not inspect and still lists the leftovers elsewhere. The [cleanup guide](docs/worktree-cleanup.md) explains each refusal.
+
+### Fixed
+
+- **T3 read failures (#425).** Projects no longer show "T3 read failed" because a coordinator waits on workers, or because a busy PC takes more than four seconds to list a long thread history.
+- **Hub readings (#432).** A slice that names its own active plan as its replacement no longer makes other plans' links unclear. **Relied on by** marks replaced plans, and the count of open plans says "at least" when a slice could not be read.
+
+### Maintenance
+
+- **Planning and build records (#423, #426, #434).** Planned the Hub's thread actions and recorded the slices that this release builds.
+
 ## [5.1.0] - 2026-12-24
 
 ### Added

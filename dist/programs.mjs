@@ -16,6 +16,14 @@ function readEnding(printed) {
 }
 
 // server/programs/t3.ts
+var NotLaunched = class extends Error {};
+var T3Unavailable = class extends NotLaunched {
+	reason;
+	constructor(reason) {
+		super(reason === "closed" ? "T3 Code is not running." : "Unsupported installation.");
+		this.reason = reason;
+	}
+};
 function isT3Id(value) {
 	return value.length <= 1024 && /^[a-zA-Z0-9](?:[a-zA-Z0-9_.:-]|%[a-fA-F0-9]{2})*$/.test(value);
 }
@@ -32,20 +40,33 @@ function localWindowsPath(path, file = false) {
 	}
 	return absolute;
 }
-function t3Launch(home, query, signal, env = process.env) {
-	const local = localWindowsPath(env["LOCALAPPDATA"] ?? "");
-	const install = join(local, "Programs", "t3code");
-	const executable = localWindowsPath(join(install, "T3 Code (Beta).exe"), true);
-	const archive = localWindowsPath(join(install, "resources", "server.asar"), true);
-	const entry = join(archive, "apps", "server", "dist", "bin.mjs");
+function t3Installation(env) {
+	try {
+		const install = join(localWindowsPath(env["LOCALAPPDATA"] ?? ""), "Programs", "t3code");
+		const archive = localWindowsPath(join(install, "resources", "server.asar"), true);
+		return {
+			executable: localWindowsPath(join(install, "T3 Code (Beta).exe"), true),
+			entry: join(archive, "apps", "server", "dist", "bin.mjs")
+		};
+	} catch {
+		throw new T3Unavailable("unsupported");
+	}
+}
+function t3Launch({ executable, entry }, home, query, signal, env = process.env) {
 	const system = localWindowsPath(env["SystemRoot"] ?? "C:\\Windows");
-	if ("show" in query && !isT3Id(query.show)) throw new Error("Invalid thread.");
+	const thread = "show" in query ? query.show : "send" in query ? query.send : null;
+	if (thread !== null && !isT3Id(thread)) throw new Error("Invalid thread.");
 	return {
 		command: [
 			executable,
 			entry,
 			"thread",
-			..."list" in query ? [
+			..."start" in query ? startArguments(query) : "send" in query ? [
+				"send",
+				query.send,
+				"-",
+				"--json"
+			] : "list" in query ? [
 				"list",
 				"--project",
 				localWindowsPath(query.list),
@@ -53,7 +74,7 @@ function t3Launch(home, query, signal, env = process.env) {
 			] : [
 				"show",
 				"--messages",
-				"0",
+				query.messages === 6 ? "6" : "0",
 				"--json",
 				query.show
 			]
@@ -65,8 +86,19 @@ function t3Launch(home, query, signal, env = process.env) {
 			ELECTRON_RUN_AS_NODE: "1",
 			T3CODE_DESKTOP_CLI_LAUNCHER: "1",
 			T3CODE_HOME: localWindowsPath(home)
-		}
+		},
+		..."text" in query ? { input: query.text } : {}
 	};
+}
+function startArguments({ start, title, worktree }) {
+	return [
+		"start",
+		localWindowsPath(start),
+		"-",
+		"--json",
+		`--title=${title}`,
+		...worktree === void 0 ? [] : [`--worktree=${worktree}`]
+	];
 }
 
 // server/programs/find.ts
@@ -287,13 +319,13 @@ function browserOpener(platform, env) {
 function windowsProgram(name, env = process.env) {
 	return join(env["SystemRoot"] ?? "C:\\Windows", "System32", name);
 }
-async function runProgram({ command: [program, ...args], env, folder, signal, conversation }) {
+async function runProgram({ command: [program, ...args], env, folder, signal, input: text, conversation }) {
 	if (signal.aborted) return {
 		ended: "cut-off",
 		code: null,
 		output: ""
 	};
-	const child = spawn(program, args, {
+	const launch = () => spawn(program, args, {
 		cwd: folder,
 		env,
 		detached: !isWindows,
@@ -304,6 +336,16 @@ async function runProgram({ command: [program, ...args], env, folder, signal, co
 		],
 		windowsHide: true
 	});
+	let child;
+	try {
+		child = launch();
+	} catch {
+		return {
+			ended: "not-started",
+			code: null,
+			output: ""
+		};
+	}
 	const { stdin, stdout } = child;
 	const result = Promise.withResolvers();
 	const timers = [];
@@ -348,8 +390,10 @@ async function runProgram({ command: [program, ...args], env, folder, signal, co
 		stdin.end();
 		timers.push(setTimeout(cut, LEAVE_DEADLINE));
 	};
-	if (conversation === void 0) stdin.end();
-	else {
+	if (conversation === void 0) {
+		if (text === void 0) stdin.end();
+		else stdin.end(text, "utf8");
+	} else {
 		const input = {
 			send: (text) => {
 				stdin.write(text);
@@ -405,6 +449,8 @@ const OFFLINE_GIT = [
 ];
 const GIT_BUFFER = 33554432;
 const GIT_DEADLINE = 3e3;
+const GIT_COMMAND_DEADLINE = 6e4;
+const GIT_REMOVAL_DEADLINE = 36e5;
 function gitEnvironment(repositoryOnly = false) {
 	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
 	env["GIT_NO_LAZY_FETCH"] = "1";
@@ -419,6 +465,7 @@ function gitEnvironment(repositoryOnly = false) {
 }
 function gitOptions(input, options) {
 	const { maxBuffer = GIT_BUFFER, timeout } = options;
+	const limit = options.isCommand === true ? GIT_COMMAND_DEADLINE : GIT_DEADLINE;
 	return {
 		env: gitEnvironment(options.repositoryOnly),
 		...input === void 0 ? {} : { input },
@@ -430,7 +477,7 @@ function gitOptions(input, options) {
 		windowsHide: true,
 		maxBuffer,
 		killSignal: "SIGKILL",
-		timeout: timeout !== void 0 && Number.isFinite(timeout) && timeout > 0 ? Math.min(timeout, GIT_DEADLINE) : GIT_DEADLINE
+		timeout: timeout !== void 0 && Number.isFinite(timeout) && timeout > 0 ? Math.min(timeout, limit) : limit
 	};
 }
 function runGitText(root, args, config = [], options = {}) {
@@ -443,6 +490,30 @@ function runGitText(root, args, config = [], options = {}) {
 	], {
 		...gitOptions(void 0, options),
 		encoding: "utf8"
+	});
+}
+function runGitWorktreeRemoval(root, checkout, config = []) {
+	execFileSync("git", [
+		...OFFLINE_GIT,
+		...config,
+		"-C",
+		root,
+		"worktree",
+		"remove",
+		"--",
+		checkout
+	], {
+		env: gitEnvironment(true),
+		stdio: [
+			"ignore",
+			"ignore",
+			"pipe"
+		],
+		windowsHide: true,
+		encoding: "utf8",
+		maxBuffer: GIT_BUFFER,
+		killSignal: "SIGKILL",
+		timeout: GIT_REMOVAL_DEADLINE
 	});
 }
 const execFileAsync = promisify(execFile);
@@ -479,4 +550,4 @@ function gitRegistrationRoot(path) {
 	return runGitText(path, ["rev-parse", "--show-toplevel"], [], { maxBuffer: 1048576 });
 }
 
-export { browserOpener, findProgram, gitRegistrationRoot, isT3Id, localWindowsPath, openBrowser, runGitBuffer, runGitText, runGitTextAsync, runProgram, runPython, runRegistryTool, runServer, startServerProcess, t3Launch };
+export { NotLaunched, T3Unavailable, browserOpener, findProgram, gitRegistrationRoot, isT3Id, localWindowsPath, openBrowser, runGitBuffer, runGitText, runGitTextAsync, runGitWorktreeRemoval, runProgram, runPython, runRegistryTool, runServer, startServerProcess, t3Installation, t3Launch };
