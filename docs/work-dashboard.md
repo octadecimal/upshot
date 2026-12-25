@@ -737,6 +737,15 @@ Threads need the T3 Code desktop app, installed as described above and running.
 If its messages say "not readable here", they are too long or T3 took too long.
 Read them in T3 Code. Paired devices never get the switch, the list or a message.
 
+### What a paired phone gets of the Hub
+
+The PC sends a paired phone a part of the Hub to read. No phone page shows it yet.
+It has the plans and slices of the default branch, and the recent activity whose
+title the phone shows already. Work that T3 recorded any part of is left out, and
+so is everything about T3 threads. The part says that older activity may be
+missing, and never how much. A private receiver gets none of it. The
+[privacy policy](../PRIVACY.md) lists each fact.
+
 ### Start a thread from the Hub
 
 With T3 actions on, a box stands at the top of the timeline. Type an idea, a fix or

@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { setImmediate as turn } from "node:timers/promises";
 
 import { readProject } from "../../server/builder/index.ts";
 import { openDataCore } from "../../server/data/index.ts";
@@ -12,6 +13,8 @@ import { Identity } from "../../server/identity/index.ts";
 import { openRegistry, publishObservation, publishT3Sessions, t3SessionKey } from "../../server/library/index.ts";
 import { createServer, routesOf } from "../../server/listener/index.ts";
 import { noLog } from "../../server/log/index.ts";
+import { T3Unavailable } from "../../server/programs/index.ts";
+import { SAMPLE_FRESH_MS } from "../../server/protocol/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
 import { CleanStop } from "../../server/stop/index.ts";
 import { consent, type T3Cli } from "../../server/t3-sync/index.ts";
@@ -401,6 +404,38 @@ test("a phone's Hub is the same with T3 sync and the T3 switch on and off", asyn
 
   assertNothingFromT3(JSON.stringify(device.hubs()), ["one", "topic"].map(hash).concat(T3_KEY));
   for (const secret of [THREAD.title, THREAD.threadId, THREAD.latestRunId]) assert.ok(!device.text().includes(secret), "no section has it");
+});
+
+test("a phone's Hub follows its project section when T3's session there runs out of time", async (t) => {
+  const { home, root, id, now, report } = fixture();
+  const linked = join(home, "linked");
+  git(root, "worktree", "add", "-q", "-b", "topic", linked);
+  t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now });
+  report([hook("claude-one", "one", { title: "Claude one", worktreeKey: hash(linked) })]);
+  let isOpen = true;
+  const thread = { ...THREAD, worktreePath: linked };
+  const cli: T3Cli = (command) => isOpen
+    ? Promise.resolve({ environmentId: "this-pc", output: JSON.stringify("list" in command ? [thread] : { thread, messages: [] }) })
+    : Promise.reject(new T3Unavailable("closed"));
+  const core = openDataCore({ home, ...BUILD_INFO, workerFile: join(import.meta.dirname, "fake-worker.ts"), cli,
+    watchFolders: () => ({ follow: () => undefined, close: () => undefined }) });
+  t.after(core.close);
+  const titles = () => {
+    const section = core.sections.get(`phone-hub:${id}`);
+    return section !== undefined && isPhoneHubSection(section) ? titlesOf(section.data) : null;
+  };
+  await core.refresh();
+  assert.deepEqual(titles(), ["Claude one"]);
+  consent(home, true);
+  core.sync?.status();
+  const limit = performance.now() + 15_000;
+  while (titles()?.length !== 0) {
+    assert.ok(performance.now() < limit, "T3's session stands for the checkout");
+    await turn();
+  }
+  isOpen = false;
+  t.mock.timers.tick(SAMPLE_FRESH_MS + 1);
+  assert.deepEqual(titles(), ["Claude one"], "at the same moment as in the project section");
 });
 
 test("what T3's own report stored stays out", () => {
