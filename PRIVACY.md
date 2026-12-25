@@ -3,7 +3,10 @@
 Last changed: December 25, 2026 (UTC). Local T3 waits on workers now count as
 incomplete coverage. The Hub's T3 actions can read a project's T3 threads and
 their last messages, start a thread from what you type, look in T3's list for a
-start that T3 did not confirm, and send your reply to a thread. The Hub's recent
+start that T3 did not confirm, and send your reply to a thread. It can also
+start a build of one slice and send "Tested, merge" for a pull request that T3
+lists for a thread, each with a code whose hash it records, and
+`dashboard hub-sent` reads that record. The Hub's recent
 activity carries the hashes of its sessions, and the box points to plans and
 threads with words from your text. The December 24 update added slice states
 read from Git history and pushed branches, the build planning and prompt commands
@@ -300,7 +303,8 @@ selected provider. See
   a thread.
   The page gets each thread's title, state, start and last change, a hash in
   place of its identifier, and its link on `https://app.t3.codes/`, which holds
-  T3's own identifiers. It gets the text of the messages and whether the agent,
+  T3's own identifiers, and the host, repository, number and state of each pull
+  request that T3 lists for the thread. It gets the text of the messages and whether the agent,
   T3 or someone else wrote each, with the number of questions and permission
   requests that wait on you, and a hash of T3's identifiers for them. Messages can hold anything that you or an agent
   wrote, including paths and secrets, and they are shown as they are.
@@ -314,7 +318,7 @@ selected provider. See
   provider as T3 Code does. The text goes to the CLI as its input. Its first
   line, up to 80 characters, is the thread's title and one of the CLI's
   arguments, so other programs of your user can see it there while the CLI runs.
-  A fix also names the default branch that the Hub verified, and T3 Code makes a
+  A fix or a build also names the default branch that the Hub verified, and T3 Code makes a
   worktree from it. An idea or a question names no place, so T3 Code's own setting
   for new threads decides between the project folder and a new worktree. Nothing
   starts without such a press.
@@ -348,7 +352,31 @@ selected provider. See
   reply ended and how. The open page holds your text in memory until T3 Code
   confirms that it has it, or until you clear it, reload, or sign out in any tab
   of this browser. Closing the thread or turning T3 actions off keeps it.
-  Only this PC's own page can use the switch, the list, the messages, the box and the replies. Paired
+  **Build this slice** only writes one sentence into the box. When you press
+  Enter on that unchanged sentence, the server checks that the Hub still shows
+  the slice as proposed or authorized, and reads the folder's `origin` address
+  from Git's settings. **Tested, merge** sends a fixed text that names one pull
+  request, as a reply to the opened thread. The server first asks T3 for the
+  list and for what waits in the thread again, and sends nothing unless T3
+  still lists that pull request as open for the thread and nothing waits there.
+  The Hub asks GitHub nothing for either.
+  For both, the server makes a random code after those checks, and adds it to
+  the end of the message with the name of the page that has its rules. So the
+  code goes where the message goes: to T3 Code, the thread's agent and its
+  provider. `~/.upshot-dashboard/app/dashboard.sqlite` keeps a hash of the code
+  and never the code, with the action, the project, the slice or the pull
+  request's number, the time and random ID of the press, and T3's thread and
+  environment identifiers once they are known. For a build it also keeps the
+  registered folder and the `origin` address, without a user name, a password
+  or a query. For an approval it keeps the pull request's host and repository.
+  It keeps no message. A record is deleted after 30 days, when its project is
+  removed from Upshot, or at once when T3's command could not be run. The log
+  never has a code. Where a message that the Hub shows has a code, the page gets
+  "(not shown here)" in its place.
+  `dashboard hub-sent CODE` prints such a record on this PC, to whoever runs
+  it with the code. It opens the database only for reading, and creates and
+  changes no file.
+  Only this PC's own page can use the switch, the list, the messages, the box, the replies and the approvals. Paired
   devices, private receivers and the activity feeds never get them.
   Opening the link sends your browser to T3's site. Upshot sends nothing there.
   Turning the switch off ends the reads and any start or reply that T3 Code does

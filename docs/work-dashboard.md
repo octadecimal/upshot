@@ -656,10 +656,11 @@ words, and you can choose another:
 | --- | --- |
 | Idea or question | In the project folder, or in a new worktree if T3 Code is set to start new threads in one |
 | Fix | In a new worktree of its own, from the project's default branch as last fetched |
+| Build | The same as a fix. Only [Build this slice](#build-a-slice-from-the-hub) gives this kind |
 
 Every thread runs with the project's default model in T3 Code and **full access**, so
 it may change anything on this PC. The kind is not part of the message, and none of
-them means "read only". Without a verified default branch a fix cannot start. The box
+them means "read only". Without a verified default branch a fix or a build cannot start. The box
 then says why, and never uses the project folder instead.
 
 A project starts one thread at a time. A row shows how it went:
@@ -727,6 +728,65 @@ A reload or a sign-out deletes the text.
 T3 Code may tell the agent that your text was not typed in its chat, so the agent may
 ask you there again for an approval. A question that an agent asked through Upshot's
 inbox is in **Needs you**, and the Hub can't tell which thread it belongs to.
+
+### Build a slice from the Hub
+
+With T3 actions on, an opened plan shows **Build this slice** on each slice that is
+proposed or authorized, unless the plan is superseded. It writes one sentence into the
+box, such as "Use upshot-build to build sync/2.", and moves you there. If the box
+already holds text, it asks before it replaces it. It sends nothing.
+
+Enter starts the thread, in a worktree of its own like a fix. The build that starts
+still decides by its own rules whether it may work on the slice. The line under the box
+says when the slice is only proposed, has a gate or waits for another slice. Nothing
+there promises that work starts.
+
+The Hub adds a code to the unchanged sentence, so that the thread can check that you
+pressed for it. After any change it is an ordinary message without a code, and the line
+under the box says so. Write the sentence back to send it with a code.
+
+### Approve a tested pull request from the Hub
+
+An opened thread shows **Tested, merge #N** below its last messages, for each pull
+request that T3 Code lists as open for that thread. Read the messages first. The text
+that will be sent stands above the button, and you cannot change it:
+
+> Tested, merge #N in owner/repository. This approves the revision I was last given for
+> testing, and no later one. If another thread owns the merge, pass this on to it with
+> the code.
+
+One press sends it as a reply to that thread, with a code. Under the button you see
+**Sent**, that nothing was sent and why, or that it may not have arrived. The Hub never
+sends it again by itself.
+
+- The Hub knows the pull request only from T3 Code's list, with the state T3 last saw.
+  It asks T3 again after your press, and sends nothing unless the pull request is still
+  listed as open for that thread. It never asks GitHub.
+- The Hub has not looked at the commit or at any check. "Sent" does not mean that
+  anything merged. The thread and the repository's rules decide that, and the thread
+  shows what it did.
+- While a question or a permission request waits in the thread, the button is held and
+  says why. Otherwise your approval could be taken as the answer to that question.
+- If other threads listed here have the same pull request, the Hub names them so that
+  you can open them. It chooses none: the button sends to the thread that is open.
+
+### The code in a message
+
+For a build request and an approval, the server makes a long random code after its
+checks have passed, records it, and adds it to the end of the message with the name of
+the page that has [the rules for it](../references/hub-code.md). A press that is
+refused gets no code. The thread that gets the message can check it on this PC:
+
+```text
+upshot dashboard hub-sent CODE [--json]
+```
+
+It prints the action, the slice or the pull request, the repository, the time of your
+press, and the thread once that is known. It only reads, and it says "no record" for a
+wrong code, for one older than 30 days and on any other machine. Upshot keeps a hash of
+the code and never the code, so the Hub's pages show "(not shown here)" in its place.
+A code proves only that you pressed for that slice or pull request. What it approves is
+on that page.
 
 ## Pair machines and approve projects
 

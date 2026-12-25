@@ -623,25 +623,25 @@ A [merge queue](#merging-through-a-merge-queue) has its own procedure. For
 **direct merges**:
 
 - The host must enforce the full cleared head SHA. Never enable native
-  auto-merge or bypass protection. Confirm auto-merge is off; if it is already
-  armed, stop and alert the user immediately.
-- Keep the repository's merge method and compatible options, drop `--auto` and
+  auto-merge or bypass protection. Confirm auto-merge is off. If it is
+  armed, stop and alert the user at once.
+- Keep the repository's merge method and options, drop `--auto` and
   add the head condition, as in
-  `gh pr merge <number> --squash --match-head-commit <sha>`. In T3 Code set
-  `expectedHeadSha` to the cleared SHA and `auto` to `false` on
-  `pull_request_merge`.
-- If policy forbids a safe direct merge or the host cannot enforce the SHA, stop,
-  explain, and leave the merge to the user. Otherwise submit once. On mismatch,
-  stop and check the new revision from the beginning, never substituting the
-  latest head in a retry.
+  `gh pr merge <number> --squash --match-head-commit <sha>`. In T3 Code,
+  `pull_request_merge` takes it as `expectedHeadSha`, with `auto: false`.
+- If policy forbids a safe direct merge or the host cannot enforce the SHA, stop
+  and leave the merge to the user, with the reason. Otherwise submit once. On mismatch,
+  stop and check the new revision from the start. Never retry with the
+  latest head.
 
-Any session hearing a hold, pause or withdrawal of permission stops its own
+Any session hearing a hold, pause or withdrawal of permission stops its
 submission, alerts the merge owner at once and follows
-[a hold on a direct merge](#a-hold-on-a-direct-merge).
+[a hold on a direct merge](#a-hold-on-a-direct-merge). For a
+`Hub code:` line, read [the Hub's code](hub-code.md).
 
 After an uncertain submission, establish the outcome on the host before any
 retry, and stop while it is unknown. Confirm the merged PR and its merge commit on
-the freshly fetched default branch before advancing.
+the freshly fetched default branch first.
 
 ### Plan pull request merge and watch
 
