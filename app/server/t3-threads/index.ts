@@ -123,8 +123,9 @@ export function openThreads(context: AreaContext, t3?: T3Cli): Area {
           if (listed === undefined) return { state: "gone" };
           // Turning the switch off also stops a read between its two commands.
           if (!actionsAreOn(data.home)) return { state: "off" };
-          const { messages, waiting } = await lastMessages(cli, listed, signal);
-          return { state: "read", messages, waiting: shownWaiting(listed, waiting) };
+          const { messages, waiting, seen } = await lastMessages(cli, listed, signal);
+          // The page never gets a code, also not back from the thread that the server sent it to.
+          return { state: "read", messages: messages.map(({ from, text }) => ({ from, text: codes.hide(text) })), waiting: shownWaiting(listed, waiting), seen };
         });
       },
     }),

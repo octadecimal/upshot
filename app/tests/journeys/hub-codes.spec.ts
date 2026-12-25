@@ -76,8 +76,19 @@ test("Build this slice writes the request, and only Enter on the unchanged sente
   const other = cellOf(page, "platform-migration/9");
   await other.getByRole("button", { name: "Build this slice" }).click();
   await expect(other).toContainText("The box already holds text. Replace it?");
-  await other.getByRole("button", { name: "Keep it" }).click();
+  // The focus goes into the question, and back to the button when the text is kept.
+  await expect(other.getByRole("button", { name: "Replace it" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(other.getByRole("button", { name: "Build this slice" })).toBeFocused();
   await expect(field).toHaveValue("An idea of my own");
+  // The question is about the text that was there. Once the box was emptied it is gone, also when the box holds text again.
+  await page.keyboard.press("Enter");
+  await expect(other).toContainText("Replace it?");
+  await field.fill("");
+  await expect(other.getByRole("button", { name: "Build this slice" })).toBeVisible();
+  await field.fill("An idea of my own");
+  await expect(other).not.toContainText("Replace it?");
   await other.getByRole("button", { name: "Build this slice" }).click();
   await other.getByRole("button", { name: "Replace it" }).click();
   await expect(field).toHaveValue(buildSentence("platform-migration/9"));
@@ -155,7 +166,7 @@ test("Tested, merge sends one approval for an open pull request, and claims noth
   const own = approvals.locator('[data-pull="github.com/example/demo#43"]');
   await expect(own).toContainText("Sent. What the thread does with it shows in T3 Code.");
   expect(presses).toHaveLength(1);
-  expect(Object.keys(z.record(z.string(), z.unknown()).parse(read(presses[0] ?? "{}"))).sort()).toEqual(["attempt", "host", "number", "press", "project", "repository", "run", "shown", "thread"]);
+  expect(Object.keys(z.record(z.string(), z.unknown()).parse(read(presses[0] ?? "{}"))).sort()).toEqual(["attempt", "host", "number", "press", "project", "repository", "run", "seen", "shown", "thread"]);
   const sent = messagesIn(page, DATE).filter({ hasText: "Tested, merge #43 in example/demo." });
   await expect(sent).toHaveCount(1);
   await expect(sent).toContainText("Hub code: (not shown here)");
@@ -163,10 +174,59 @@ test("Tested, merge sends one approval for an open pull request, and claims noth
   expect(await page.locator("body").innerText()).not.toMatch(CODE);
 
   // The page names the other thread with the same pull request and opens it, and chooses none.
-  await approvals.locator('[data-pull="github.com/example/demo#41"]').getByRole("button", { name: FEEDS }).click();
+  await approvals.locator('[data-pull="github.com/example/demo#41"]').getByRole("link", { name: FEEDS }).click();
   await expect(threadOf(page, FEEDS).getByRole("button").first()).toHaveAttribute("aria-expanded", "true");
   await expect(approvalsIn(page, FEEDS).getByRole("button", { name: "Tested, merge #41" })).toBeVisible();
   expect(presses).toHaveLength(1);
+});
+
+test("the name of another thread with the same pull request opens it, also under a filter that hid it", async ({ page }) => {
+  await turnOn(page);
+  await threadOf(page, DATE).getByRole("button").first().click();
+  // A draft keeps this thread under any filter, and the other one goes.
+  await threadOf(page, DATE).getByRole("region", { name: "Reply" }).getByRole("textbox").fill("A draft");
+  const types = page.getByRole("navigation", { name: "Filter by type" });
+  await types.getByRole("link", { name: /^Plans/ }).click();
+  await expect(types.getByRole("link", { name: /^Plans/ })).toHaveAttribute("aria-current", /./);
+  // The row of the other thread, and not the open row that names it.
+  const row = page.locator("[data-thread]").getByRole("button", { name: `Thread ${FEEDS}` });
+  await expect(page.locator("[data-thread]")).toHaveCount(1);
+  await expect(row).toHaveCount(0);
+  await approvalsIn(page, DATE).locator('[data-pull="github.com/example/demo#41"]').getByRole("link", { name: FEEDS }).click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(row).toBeFocused();
+  await expect(types.getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", /./);
+  await expect(approvalsIn(page, FEEDS).getByRole("button", { name: "Tested, merge #41" })).toBeVisible();
+});
+
+test("an approval is not sent when the thread got a message that the page had not shown", async ({ page }) => {
+  await turnOn(page);
+  const link = page.url();
+  await threadOf(page, FEEDS).getByRole("button").first().click();
+  const approvals = approvalsIn(page, FEEDS);
+  const button = approvals.getByRole("button", { name: "Tested, merge #41" });
+  await expect(button).toHaveAttribute("aria-disabled", "false");
+  await expect(messagesIn(page, FEEDS).filter({ hasText: "It is at another revision now" })).toHaveCount(0);
+  // Another window adds a message after this page read the thread, before the press arrives.
+  await page.route("**/api/hub-threads/replies/approval", async (route) => {
+    const other = await page.context().newPage();
+    await other.goto(link);
+    await threadOf(other, FEEDS).getByRole("button").first().click();
+    const field = threadOf(other, FEEDS).getByRole("region", { name: "Reply" }).getByRole("textbox");
+    await field.fill("It is at another revision now");
+    await field.press("Enter");
+    await expect(threadOf(other, FEEDS).getByRole("region", { name: "Reply" })).toContainText("Sent.");
+    await other.close();
+    await route.continue();
+  });
+  await button.click();
+  await expect(approvals).toContainText("This thread has newer messages than this page showed, so nothing was sent. Read them, and press again if it still holds.", { timeout: 30_000 });
+  await expect(messagesIn(page, FEEDS).filter({ hasText: "It is at another revision now" })).toHaveCount(1);
+  await expect(messagesIn(page, FEEDS).filter({ hasText: "Tested, merge #41" })).toHaveCount(0);
+  await page.unroute("**/api/hub-threads/replies/approval");
+  await button.click();
+  await expect(approvals).toContainText("Sent. What the thread does with it shows in T3 Code.");
+  await expect(messagesIn(page, FEEDS).filter({ hasText: "Tested, merge #41" })).toHaveCount(1);
 });
 
 test("an approval is held while a question waits, and says why", async ({ page }) => {

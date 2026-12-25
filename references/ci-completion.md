@@ -625,12 +625,12 @@ A [merge queue](#merging-through-a-merge-queue) has its own procedure. For
 - The host must enforce the full cleared head SHA. Never enable native
   auto-merge or bypass protection. Confirm auto-merge is off. If it is
   armed, stop and alert the user at once.
-- Keep the repository's merge method and options, drop `--auto` and
+- Keep the repository's merge method and compatible options, drop `--auto` and
   add the head condition, as in
   `gh pr merge <number> --squash --match-head-commit <sha>`. In T3 Code,
   `pull_request_merge` takes it as `expectedHeadSha`, with `auto: false`.
-- If policy forbids a safe direct merge or the host cannot enforce the SHA, stop
-  and leave the merge to the user, with the reason. Otherwise submit once. On mismatch,
+- If policy forbids a safe direct merge or the host cannot enforce the SHA, stop,
+  explain, and leave the merge to the user. Otherwise submit once. On mismatch,
   stop and check the new revision from the start. Never retry with the
   latest head.
 

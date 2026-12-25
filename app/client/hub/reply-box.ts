@@ -161,14 +161,14 @@ export class ReplyBox {
    */
   async approve(pull: Pick<ThreadPull, "host" | "repository" | "number">, answer: ThreadMessages | null, run: string): Promise<void> {
     // `sending` is set before anything waits, so a second press in the same moment finds it.
-    if (this.now.phase !== "ready" || cannotApprove(answer) !== null || answer?.state !== "read" || answer.waiting === null) return;
+    if (this.now.phase !== "ready" || cannotApprove(answer) !== null || answer?.state !== "read" || answer.waiting === null || answer.seen === undefined) return;
     const key = pullKey(pull);
     const unsent = this.#unsentApprovals.get(key);
     const press = unsent?.press ?? crypto.randomUUID();
     const attempt = (unsent?.attempt ?? 0) + 1;
     this.#change({ phase: "sending", approval: { pull: key, outcome: null } });
     const { host, repository, number } = pull;
-    const request: ApprovalRequest = { project: this.#project, thread: this.thread.key, press, run, attempt, shown: answer.waiting.digest, host, repository, number };
+    const request: ApprovalRequest = { project: this.#project, thread: this.thread.key, press, run, attempt, shown: answer.waiting.digest, seen: answer.seen, host, repository, number };
     const result = await this.#resultOf(`${REPLIES_PATH}/approval`, request, { off: APPROVAL_OFF, notSent: APPROVAL_NOT_SENT });
     if (this.#isForgotten) return;
     const end = (outcome: Outcome, hasEnded: boolean) => { this.#change({ phase: "ready", approval: { pull: key, outcome }, ...(hasEnded ? { ended: this.now.ended + 1 } : {}) }); };

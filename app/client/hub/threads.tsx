@@ -148,7 +148,7 @@ function OpenedThread({ projectId, thread, replies, hasMore, onOpen }: Pick<Thre
           <button className={QUIET_LINK} type="button" onClick={() => { void reload(); }}>Try again</button>
         </p>
       )}
-      <Approvals answer={data} handle={reply} hasMore={hasMore} rows={replies.rows} thread={thread} onOpen={onOpen} />
+      <Approvals answer={data} handle={reply} hasMore={hasMore} projectId={projectId} rows={replies.rows} thread={thread} onOpen={onOpen} />
       <ReplyField answer={data} handle={reply} thread={thread} />
       {thread.link === null ? <p className="text-compact text-sub">T3 Code gave no link for this thread that can be used here.</p> : (
         <a className={`inline-flex items-center gap-1.5 self-start text-compact text-sub ${QUIET_LINK}`} href={thread.link} rel="noreferrer" target="_blank">

@@ -14,9 +14,14 @@ const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 /** 32 random bytes. Their form never reads as an option of a command. */
 const CODE = /^[0-9a-f]{64}$/;
 const LONGEST_ADDRESS = 2000;
+/** A clock that was set back can leave a press this far ahead. One further ahead says nothing about when it was. */
+const CLOCK_STEP_MS = 5 * 60 * 1000;
+const HIDDEN = "(not shown here)";
+/** How many places of one text are looked up as a code. No message that a person reads has more. */
+const MOST_TRIED = 20_000;
 
 const rowSchema = z.object({
-  action: z.enum(["build", "merge"]), repository: z.string().nullable(), folder: z.string().nullable(), subject: z.string(),
+  action: z.enum(["build", "merge"]), project: z.string(), repository: z.string().nullable(), folder: z.string().nullable(), subject: z.string(),
   pressed_at: timeSchema, thread: z.string().nullable(),
 });
 
@@ -67,6 +72,26 @@ export class Codes {
     return { lines: linesWith(code), takeBack: () => { this.#database.write(AREA, (sql) => sql.prepare("DELETE FROM hub_codes WHERE hash = ?").run(hash)); } };
   }
 
+  /**
+   * A text without the codes in it. Whatever follows "Hub code:" is hidden, and so is every run of 64 characters that is a code
+   * of the records, wherever it stands: in a command, between marks or quoted alone. Any other value of that form stays.
+   */
+  hide(text: string): string {
+    const marked = text.replace(/(Hub code: )[0-9a-f]{64}/g, `$1${HIDDEN}`);
+    // A code can stand anywhere in a longer run of such characters.
+    const found = new Set<string>();
+    let tried = 0;
+    for (const [run] of marked.matchAll(/[0-9a-f]{64,}/g)) {
+      for (let at = 0; at + 64 <= run.length && tried < MOST_TRIED; at += 1, tried += 1) found.add(run.slice(at, at + 64));
+    }
+    if (found.size === 0) return marked;
+    const known = this.#database.read((sql) => {
+      const has = sql.prepare("SELECT 1 FROM hub_codes WHERE hash = ?");
+      return [...found].filter((one) => has.get(hashOf(one)) !== undefined);
+    });
+    return known.reduce((shown, code) => shown.replaceAll(code, HIDDEN), marked);
+  }
+
   /** Forgets the codes that are older than 30 days, and those of a project that is not registered any more. */
   tidy(now: number, isRegistered: (project: string) => boolean): void {
     const rows = this.#database.read((sql) => sql.prepare("SELECT DISTINCT project FROM hub_codes").all()).map(({ project }) => String(project));
@@ -89,19 +114,23 @@ export const FOLLOW_STARTS = `UPDATE hub_codes SET (thread, environment) = (SELE
   WHERE action = 'build' AND EXISTS (SELECT 1 FROM hub_starts WHERE hub_starts.press = hub_codes.press)`;
 
 /**
- * The record of a code, read without changing the database. Null when there is no database, no such area, no such code, or the
- * code is older than 30 days. It throws when the file cannot be read, or when a newer version wrote the area.
+ * The record of a code, read without changing the database. Null when there is no database, no such area, no such code, when the
+ * code is older than 30 days or from a time that has not come, or when its project is not registered now. It throws when the
+ * file cannot be read, or when a newer version wrote the area.
  */
-export function sentWith(folder: string, code: string, now: number): Sent | null {
+export function sentWith(folder: string, code: string, now: number, isRegistered: (project: string) => boolean): Sent | null {
   if (!CODE.test(code)) return null;
   return lookAt(folder, ({ sql, versions }) => {
     const step = versions.get(AREA) ?? 0;
     if (step > KNOWN_STEP) throw new DatabaseRefused("newer");
     if (step === 0) return null;
-    const row = sql.prepare("SELECT action, repository, folder, subject, pressed_at, thread FROM hub_codes WHERE hash = ?").get(hashOf(code));
+    const row = sql.prepare("SELECT action, project, repository, folder, subject, pressed_at, thread FROM hub_codes WHERE hash = ?").get(hashOf(code));
     if (row === undefined) return null;
-    const { action, repository, folder: registered, subject, pressed_at: pressedAt, thread } = rowSchema.parse(row);
-    if (!(Date.parse(pressedAt) > now - KEPT_MS)) return null;
+    const { action, project, repository, folder: registered, subject, pressed_at: pressedAt, thread } = rowSchema.parse(row);
+    const pressed = Date.parse(pressedAt);
+    if (!(pressed > now - KEPT_MS) || pressed > now + CLOCK_STEP_MS) return null;
+    // A server deletes the records of a project that was removed, but none may have run since.
+    if (!isRegistered(project)) return null;
     const shared = { repository, pressedAt, thread };
     return action === "build" ? { action, slice: subject, folder: registered, ...shared } : { action, pullRequest: subject, ...shared };
   });
@@ -122,17 +151,30 @@ export async function originOf(folder: string): Promise<string | null> {
   return address === undefined || end !== "" || more.length > 0 ? null : withoutCredentials(address);
 }
 
+/** The schemes of an address that Git takes as a URL. */
+const SCHEMES = new Set(["https:", "http:", "ssh:", "git:", "git+ssh:", "ssh+git:", "ftp:", "ftps:", "file:"]);
+
+/**
+ * An address in one of three forms that are known to hold no secret afterwards: a URL with one of Git's schemes, without its name,
+ * password, query and fragment; `host:path`, without a name before it; or a path on this PC. Null for anything else, such as a
+ * remote helper's `name::address`, because nobody knows where such a form keeps a secret.
+ */
 export function withoutCredentials(address: string): string | null {
-  if (address === "" || address.length > LONGEST_ADDRESS || /\p{Cc}/u.test(address)) return null;
+  if (address === "" || address.length > LONGEST_ADDRESS || /[\p{Cc}\s]/u.test(address)) return null;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) {
     const parsed = URL.parse(address);
-    if (parsed === null) return null;
+    if (parsed === null || !SCHEMES.has(parsed.protocol)) return null;
     parsed.username = "";
     parsed.password = "";
     parsed.search = "";
     parsed.hash = "";
     return parsed.href;
   }
-  // The short form of an SSH address, such as `git@host:owner/name`. A path on this PC has no name before an `@`.
-  return address.replace(/^[^@/\\:]+@(?=[^@/\\:]+:)/, "");
+  // A path on this PC: from the root, from a drive, or beside the folder.
+  if (/^(?:[/\\]|[A-Za-z]:[/\\]|\.\.?[/\\])/.test(address)) return address;
+  // The short form of an SSH address, such as `git@host:owner/name`. Whatever stands before the host can hold a password.
+  const slash = address.search(/[/\\]/);
+  const at = (slash === -1 ? address : address.slice(0, slash)).lastIndexOf("@");
+  const short = address.slice(at + 1);
+  return /^[A-Za-z0-9][A-Za-z0-9.-]+:[^:@?#]+$/.test(short) ? short : null;
 }

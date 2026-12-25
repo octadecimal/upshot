@@ -225,7 +225,11 @@ test("an opened thread gives its last messages as they are, with who wrote each"
   const text = "<img src=x onerror=alert(1)> **bold** C:\\Users\\someone\\notes.txt\n\nשלום";
   const t3 = fakeT3(() => [row("one")], [{ role: "user", text }, { role: "assistant", text: "Done" }, { role: "system", text: "Ended" }]);
   const { read } = await opened(t3.cli);
-  assert.deepEqual(await read("one"), { state: "read", messages: [{ from: "sent", text }, { from: "agent", text: "Done" }, { from: "t3", text: "Ended" }], waiting: null });
+  const first = await read("one");
+  assert.ok(first.state === "read");
+  // `seen` stands for these messages. An approval sends it back.
+  assert.match(first.seen ?? "", /^[0-9a-f]{64}$/);
+  assert.deepEqual(first, { state: "read", messages: [{ from: "sent", text }, { from: "agent", text: "Done" }, { from: "t3", text: "Ended" }], waiting: null, seen: first.seen });
   assert.deepEqual(t3.asked.at(-1), { show: "one", messages: 6 });
 });
 

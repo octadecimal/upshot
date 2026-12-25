@@ -357,8 +357,11 @@ selected provider. See
   the slice as proposed or authorized, and reads the folder's `origin` address
   from Git's settings. **Tested, merge** sends a fixed text that names one pull
   request, as a reply to the opened thread. The server first asks T3 for the
-  list and for what waits in the thread again, and sends nothing unless T3
-  still lists that pull request as open for the thread and nothing waits there.
+  list, and for what waits in the thread with its last six messages again. It
+  sends nothing unless T3 still lists that pull request as open for the thread,
+  nothing waits there, and those messages are the ones that the page showed. For
+  that the page gets a hash of the messages and sends it back. Neither the
+  messages nor the hash are stored.
   The Hub asks GitHub nothing for either.
   For both, the server makes a random code after those checks, and adds it to
   the end of the message with the name of the page that has its rules. So the
@@ -368,14 +371,23 @@ selected provider. See
   request's number, the time and random ID of the press, and T3's thread and
   environment identifiers once they are known. For a build it also keeps the
   registered folder and the `origin` address, without a user name, a password
-  or a query. For an approval it keeps the pull request's host and repository.
-  It keeps no message. A record is deleted after 30 days, when its project is
-  removed from Upshot, or at once when T3's command could not be run. The log
-  never has a code. Where a message that the Hub shows has a code, the page gets
-  "(not shown here)" in its place.
+  or a query. An address in a form that Upshot does not know is not kept. For
+  an approval it keeps the pull request's host and repository.
+  It keeps no message. A record is deleted after 30 days, or at once when T3's
+  command could not be run or T3 Code took an approval as the answer to a
+  question. The server also deletes the records of a project that was removed
+  from Upshot, when it next looks. A project that was removed and registered
+  again before a server ran keeps its earlier records. The log never has a
+  code. Where a message that the Hub shows has one of these codes, in any
+  place, the page gets "(not shown here)" instead. For that the server hashes
+  each run of 64 such characters in the message and looks the hash up.
   `dashboard hub-sent CODE` prints such a record on this PC, to whoever runs
-  it with the code. It opens the database only for reading, and creates and
-  changes no file.
+  it with the code. It reads the database and the list of registered projects,
+  and shows nothing for a project that is not registered. It opens the database
+  only for reading, and makes no file that was not there. If a server left the
+  database's log without closing it, the command reads nothing. If a server
+  closes in the very moment of the read, SQLite can make its two empty helper
+  files beside the database again.
   Only this PC's own page can use the switch, the list, the messages, the box, the replies and the approvals. Paired
   devices, private receivers and the activity feeds never get them.
   Opening the link sends your browser to T3's site. Upshot sends nothing there.

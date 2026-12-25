@@ -108,7 +108,7 @@ test("a build is held when its slice is no longer one to build, and the page nev
 
 const thread: HubThread = { key: "b".repeat(64), title: "Thread", state: "working", startedAt: at, changedAt: at, link: null };
 const pull = { host: "github.com", repository: "acme/atlas", number: 7 };
-const read = (questions = 0, permissions = 0): ThreadMessages => ({ state: "read", messages: [], waiting: { questions, permissions, digest: "7".repeat(64) } });
+const read = (questions = 0, permissions = 0): ThreadMessages => ({ state: "read", messages: [], waiting: { questions, permissions, digest: "7".repeat(64) }, seen: "5".repeat(64) });
 const replyOf = (changes: Partial<HubReply> = {}): HubReply => ({ attempt: 1, state: "sent", reason: null, isOther: false, ...changes });
 
 function approvals(answer: (request: ApprovalRequest) => unknown, about: () => unknown = () => ({ state: "known", reply: replyOf() })) {
@@ -134,7 +134,7 @@ test("one press sends one approval that names the pull request and what the page
   const { box, sent } = approvals(accepted);
   box.write("A draft", read().state === "read" ? { questions: 0, permissions: 0, digest: "7".repeat(64) } : null);
   await Promise.all([box.approve(pull, read(), run), box.approve(pull, read(), run), box.approve({ ...pull, number: 8 }, read(), run)]);
-  assert.deepEqual(sent, [{ project, thread: thread.key, press: sent[0]?.press, run, attempt: 1, shown: "7".repeat(64), ...pull }]);
+  assert.deepEqual(sent, [{ project, thread: thread.key, press: sent[0]?.press, run, attempt: 1, shown: "7".repeat(64), seen: "5".repeat(64), ...pull }]);
   assert.deepEqual([box.now.text, box.now.phase, box.now.approval], ["A draft", "ready", { pull: "github.com/acme/atlas#7", outcome: { kind: "sent", words: "Sent. What the thread does with it shows in T3 Code." } }]);
   await box.approve(pull, read(), run);
   assert.notEqual(sent[1]?.press, sent[0]?.press, "a later press is a new one");
@@ -143,7 +143,9 @@ test("one press sends one approval that names the pull request and what the page
 test("nothing is sent while a question or a permission request waits, or before the thread was read", async () => {
   const { box, sent } = approvals(accepted);
   const unclear: ThreadMessages = { state: "read", messages: [], waiting: null };
-  for (const answer of [null, read(1), read(0, 1), read(1, 1), unclear, { state: "closed" } as const]) {
+  // A server that did not say which messages it gave: the page cannot say what the person saw.
+  const unseen: ThreadMessages = { state: "read", messages: [], waiting: { questions: 0, permissions: 0, digest: "7".repeat(64) } };
+  for (const answer of [null, read(1), read(0, 1), read(1, 1), unclear, unseen, { state: "closed" } as const]) {
     await box.approve(pull, answer, run);
     assert.notEqual(cannotApprove(answer), null);
   }
@@ -190,6 +192,11 @@ test("what the page says about an approval never claims a check, a commit or a m
   assert.match(approvalOutcome(replyOf({ state: "not-sent", reason: "waiting" })).words, /question or a permission request waits/);
   assert.match(approvalOutcome(replyOf({ state: "not-sent", reason: "not-open" })).words, /does not list this pull request as open/);
   assert.match(approvalOutcome(replyOf({ state: "not-sent", reason: "changed" })).words, /before you press\.$/);
+  assert.equal(approvalOutcome(replyOf({ state: "not-sent", reason: "new-messages" })).words, "This thread has newer messages than this page showed, so nothing was sent. Read them, and press again if it still holds.");
+  // An approval that T3 took as an answer is no approval, and the page says so.
+  assert.deepEqual(approvalOutcome(replyOf({ state: "answered" })), {
+    kind: "other", words: "A question came up in the last moment, and this went to the thread as its answer. It does not count as an approval: the Hub deleted its code. Look at the thread in T3 Code.",
+  });
   // The text that is sent says which revision, and that another thread may own the merge.
   assert.equal(approvalWords("acme/atlas", 7), "Tested, merge #7 in acme/atlas. This approves the revision I was last given for testing, and no later one. If another thread owns the merge, pass this on to it with the code.");
 });

@@ -79,12 +79,14 @@ export function shownThreads(listed: readonly ListedThread[]): Extract<HubThread
  * The last messages of a thread that the same T3 server just listed, and what waits on the person there. `waiting` is null
  * when T3 does not say so clearly.
  */
-export async function lastMessages(cli: Cli, listed: ListedThread, signal: AbortSignal): Promise<{ messages: ThreadMessage[]; waiting: Waiting | null }> {
+export async function lastMessages(cli: Cli, listed: ListedThread, signal: AbortSignal): Promise<{ messages: ThreadMessage[]; waiting: Waiting | null; seen: string }> {
   const { messages, thread } = await show(cli, listed, { show: listed.id, messages: LAST_MESSAGES }, signal);
   return {
-    // The page never gets a code, also not back from the thread that the server sent it to.
-    messages: messages.map(({ role, text }) => ({ from: role === "assistant" ? "agent" : role === "user" ? "sent" : "t3", text: text.replace(/(Hub code: )[0-9a-f]{64}/g, "$1(not shown here)") })),
+    // As T3 gave them. Whoever passes them to a page hides the codes in them first.
+    messages: messages.map(({ role, text }) => ({ from: role === "assistant" ? "agent" : role === "user" ? "sent" : "t3", text })),
     waiting: waitingOf(thread.pendingRequestCount, thread.pendingQuestionRequestIds),
+    // Another one as soon as a message is added, or one of them changes.
+    seen: createHash("sha256").update(JSON.stringify(["messages", listed.environmentId, listed.id, messages.map(({ role, text }) => [role, text])])).digest("hex"),
   };
 }
 

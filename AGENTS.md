@@ -137,7 +137,8 @@ The other rules on this page stay true until the slice that changes them merges:
   a thread on that list, against the same target when a Hub page asks.
   When a person presses Enter or **Try again** in the Hub's box, it may also run `thread start` there once for that press, with fixed
   arguments, the title as one `--title=` argument and the message only as input. Nothing else starts a thread, and no test or demo starts a real one.
-  When a person presses Enter below an opened thread, or **Tested, merge** there, it may run that list, a zero-message show of the thread, and `thread send` to it once
+  When a person presses Enter below an opened thread, or **Tested, merge** there, it may run that list, a zero-message show of the thread
+  (for **Tested, merge** a show with its last six messages), and `thread send` to it once
   for that press, with fixed arguments and the message only as input. Nothing else sends to a thread, and no test or demo sends to a real one.
   The server makes the Hub's code for a press after its checks, stores only its hash, and gives the code to no page, log or file.
   `dashboard hub-sent` only reads the database, and never creates, migrates or upgrades it.

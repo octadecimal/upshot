@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect } from "@playwright/test";
 
 import { type AreaMigrations, AREAS, openDatabase } from "../../server/database/index.ts";
+import { openRegistry, runGitText } from "../../server/library/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { BUILD, start, test } from "./built-server.ts";
 
@@ -24,15 +25,19 @@ test("dashboard hub-sent, run as an installed plugin runs it, only looks at the 
   cpSync(BUILD, join(plugin, "dist"), { recursive: true });
   const code = "c".repeat(64);
   const hash = createHash("sha256").update(code).digest("hex");
-  /** A person's home folder with a database that has these areas, and one code in it when it can hold one. */
+  /** A person's home folder with a database that has these areas, and one code of a registered project in it when it can hold one. */
   const homeWith = (name: string, areas: readonly AreaMigrations[] | null) => {
     const folder = join(home, name);
     mkdirSync(folder);
     if (areas === null) return folder;
+    const project = join(folder, "atlas");
+    mkdirSync(project);
+    runGitText(project, ["init", "-b", "main"]);
+    const { id } = openRegistry(folder).register(project);
     const database = openDatabase(openPrivateFolder(folder, { create: true }).path, areas);
     if (areas.some(({ area }) => area === "hub-codes")) {
-      database.write("hub-codes", (sql) => sql.prepare("INSERT INTO hub_codes (hash, action, project, repository, subject, pressed_at, press, thread) VALUES (?, 'merge', 'p', 'github.com/acme/atlas', '7', ?, 'press', 'one')")
-        .run(hash, new Date().toISOString()));
+      database.write("hub-codes", (sql) => sql.prepare("INSERT INTO hub_codes (hash, action, project, repository, subject, pressed_at, press, thread) VALUES (?, 'merge', ?, 'github.com/acme/atlas', '7', ?, 'press', 'one')")
+        .run(hash, id, new Date().toISOString()));
     }
     database.close();
     return folder;

@@ -92,6 +92,7 @@ function notSent(reason: ReplyReason | null): string {
     case "failed": return "T3 Code's command could not be run, so nothing was sent.";
     case "not-open": return "T3 Code does not list this pull request as open for this thread now, so nothing was sent.";
     case "waiting": return "A question or a permission request waits in this thread, so nothing was sent. Otherwise the approval could be taken as an answer to it.";
+    case "new-messages": return "This thread has newer messages than this page showed, so nothing was sent. Read them, and press again if it still holds.";
     case "no-code": return "The Hub could not record the code for this, so nothing was sent.";
     case null: return "Nothing was sent.";
   }
@@ -106,7 +107,7 @@ export function pullKey({ host, repository, number }: Pick<ThreadPull, "host" | 
 export function cannotApprove(answer: ThreadMessages | null): string | null {
   if (answer === null) return "The Hub sends nothing until it has read this thread.";
   if (answer.state !== "read") return "The Hub can't send an approval now.";
-  if (answer.waiting === null) return "T3 Code did not say clearly what waits in this thread, so the Hub can't send an approval. Open it in T3 Code.";
+  if (answer.waiting === null || answer.seen === undefined) return "T3 Code did not say clearly what waits in this thread, so the Hub can't send an approval. Open it in T3 Code.";
   const { questions, permissions } = answer.waiting;
   if (questions + permissions === 0) return null;
   const what = questions > 0 && permissions > 0 ? "A question and a permission request wait" : questions > 0 ? "A question waits" : "A permission request waits";
@@ -124,6 +125,6 @@ export function approvalOutcome({ state, reason }: HubReply): Outcome {
     case "unclear": return { kind: "unclear", words: "T3 Code didn't confirm this, so the approval may not have arrived. The Hub won't send it again by itself. Look at the thread before you press again." };
     case "not-sent": return { kind: "not-sent", words: reason === "changed" ? "Something else waits in this thread than this page showed, so nothing was sent. Read the thread again before you press." : notSent(reason) };
     case "sent": return { kind: "sent", words: "Sent. What the thread does with it shows in T3 Code." };
-    case "answered": return { kind: "other", words: "A question came up in the last moment, and T3 Code took the approval as its answer. Check it in T3 Code." };
+    case "answered": return { kind: "other", words: "A question came up in the last moment, and this went to the thread as its answer. It does not count as an approval: the Hub deleted its code. Look at the thread in T3 Code." };
   }
 }

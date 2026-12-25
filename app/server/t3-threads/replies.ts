@@ -12,7 +12,7 @@ import { NotLaunched, T3Unavailable } from "../programs/index.ts";
 import { type T3Cli, t3Id } from "../t3-sync/index.ts";
 import type { Codes } from "./codes.ts";
 import { queryOf } from "./query.ts";
-import { type ListedThread, listProject, shownWaiting, type Waiting, waitingIn } from "./reader.ts";
+import { lastMessages, type ListedThread, listProject, shownWaiting, type Waiting, waitingIn } from "./reader.ts";
 import { actionsAreOn } from "./switch.ts";
 
 /** How long the look at the thread just before the send may take. What it leaves behind needs up to two seconds more to end. */
@@ -37,13 +37,15 @@ interface Options {
 type Ended = Pick<HubReply, "state" | "reason" | "isOther">;
 
 /** What a press sends: the person's text, or the approval of one pull request, whose text the server writes. */
-type Message = { text: string } | { pull: Pick<ThreadPull, "host" | "repository" | "number"> };
+type Message = { text: string } | { pull: Pick<ThreadPull, "host" | "repository" | "number">; seen: string };
 
 /** One press, for as long as this server runs. It holds none of the text. */
 interface Press {
   readonly project: string;
   readonly thread: string;
   readonly attempt: number;
+  /** When the press arrived. The checks that follow take time, and a handoff that comes during them is later than the press. */
+  readonly pressedAt: string;
   readonly end: AbortController;
   /** Until this is set the server only checks. */
   isLaunched: boolean;
@@ -88,8 +90,8 @@ export class Replies {
    * Accepts a press on "Tested, merge" like a reply. Its text is the server's, with a code that is made once every check has
    * passed.
    */
-  approve({ host, repository, number, ...press }: ApprovalRequest): z.infer<typeof replyAnswerSchema> {
-    return this.#accept(press, { pull: { host, repository, number } });
+  approve({ host, repository, number, seen, ...press }: ApprovalRequest): z.infer<typeof replyAnswerSchema> {
+    return this.#accept(press, { pull: { host, repository, number }, seen });
   }
 
   #accept({ project, thread, press, run, shown, attempt }: Omit<ReplyRequest, "text">, message: Message): z.infer<typeof replyAnswerSchema> {
@@ -109,7 +111,7 @@ export class Replies {
       throw new Problem(409, "busy", "Another reply is on its way to this thread, so nothing was sent. Your text is still here. Try again in a moment.");
     }
     const own: Press = {
-      project, thread, attempt, end: new AbortController(), isLaunched: false,
+      project, thread, attempt, pressedAt: new Date(this.#context.now()).toISOString(), end: new AbortController(), isLaunched: false,
       result: { state: "sending", reason: null, isOther: false }, ended: Promise.resolve(),
     };
     this.#presses.set(press, own);
@@ -152,13 +154,16 @@ export class Replies {
     const { signal: end } = own.end;
     let listed: ListedThread | undefined;
     let waiting: Waiting | null;
+    let seen: string | null = null;
     try {
       const signal = AbortSignal.any([end, AbortSignal.timeout(CHECK_DEADLINE)]);
       listed = (await listProject(this.#options.cli, folder, signal)).find((one) => one.thread.key === own.thread);
       if (listed === undefined) return notSent("gone");
       // Turning the switch off also stops the look between its two commands.
       if (!this.#mayGoOn(own)) return notSent("off");
-      waiting = await waitingIn(this.#options.cli, listed, signal);
+      // An approval counts for the messages that the person saw, so T3 gives them again with what waits.
+      if ("pull" in message) ({ waiting, seen } = await lastMessages(this.#options.cli, listed, signal));
+      else waiting = await waitingIn(this.#options.cli, listed, signal);
       if (!this.#context.data.isRegistered(own.project)) throw new Error("The project is gone.");
     } catch (error) {
       return notSent(error instanceof T3Unavailable ? error.reason : "unreadable");
@@ -171,6 +176,8 @@ export class Replies {
     // The list was read after the press, so this is the state that T3 has of the pull request now.
     const isOpen = ({ host, repository, number, state }: ThreadPull) => state === "open" && host === pull?.host && repository === pull.repository && number === pull.number;
     if (pull !== null && listed.thread.pulls?.some(isOpen) !== true) return notSent("not-open");
+    // A message that came since the page's read can be a handoff of a later revision, which the person did not see.
+    if ("pull" in message && seen !== message.seen) return notSent("new-messages");
     // T3 refuses these itself, but by then its failure would look like any other.
     if (waiting.questions.length > 1) return notSent("several");
     if (!this.#mayGoOn(own)) return notSent("off");
@@ -182,7 +189,7 @@ export class Replies {
     else {
       try {
         code = this.#options.codes.make({
-          action: "merge", project: own.project, press, pressedAt: new Date(this.#context.now()).toISOString(),
+          action: "merge", project: own.project, press, pressedAt: own.pressedAt,
           repository: `${pull.host}/${pull.repository}`, number: pull.number, thread: listed.id, environment: listed.environmentId,
         });
       } catch (error) {
@@ -198,18 +205,25 @@ export class Replies {
       const taken = takenSchema.parse(answer);
       if (taken.threadId !== listed.id || environmentId !== listed.environmentId) return UNCLEAR;
       const [question] = waiting.questions;
+      // A question came up between the check and the send, and T3 took the approval as its answer. That approves nothing, so the
+      // code must show nothing.
+      if (taken.delivery === "answered") this.#forget(code);
       return taken.delivery === "answered"
         ? { state: "answered", reason: null, isOther: taken.requestId !== question }
         : { state: "sent", reason: null, isOther: question !== undefined };
     } catch (error) {
       if (!(error instanceof NotLaunched)) return UNCLEAR;
       // No thread got the code, so nothing can show it.
-      try {
-        code?.takeBack();
-      } catch (problem) {
-        this.#context.log("hub-code-not-removed", { code: codeOf(problem) });
-      }
+      this.#forget(code);
       return notSent(error instanceof T3Unavailable ? error.reason : "failed");
+    }
+  }
+
+  #forget(code: ReturnType<Codes["make"]> | null): void {
+    try {
+      code?.takeBack();
+    } catch (problem) {
+      this.#context.log("hub-code-not-removed", { code: codeOf(problem) });
     }
   }
 

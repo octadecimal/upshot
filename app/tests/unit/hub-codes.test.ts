@@ -141,10 +141,11 @@ async function opened(t3 = new FakeT3()) {
       await wait(5);
     }
   };
+  /** What a page that read the thread sends back with an approval. */
   const shown = async (threadId = "one") => {
     const read = threadMessagesSchema.parse((await ask("GET", `${THREADS_PATH}/messages?project=${id}&thread=${t3SessionKey(threadId)}`)).json());
-    assert.ok(read.state === "read" && read.waiting !== null);
-    return read.waiting.digest;
+    assert.ok(read.state === "read" && read.waiting !== null && read.seen !== undefined);
+    return { shown: read.waiting.digest, seen: read.seen };
   };
   const approval = (body: object = {}) => ask("POST", `${REPLIES_PATH}/approval`, {
     project: id, thread: t3SessionKey("one"), press: randomUUID(), run, attempt: 1, host: "github.com", repository: "acme/atlas", number: 7, ...body,
@@ -160,7 +161,7 @@ async function opened(t3 = new FakeT3()) {
   /** Reads the thread as a page does, presses "Tested, merge" and waits for the result. */
   const approve = async (body: object = {}) => {
     const own = randomUUID();
-    const answer = await approval({ press: own, shown: await shown(), ...body });
+    const answer = await approval({ press: own, ...(await shown()), ...body });
     assert.equal(replyAnswerSchema.parse(answer.json()).state, "accepted", answer.body);
     return reply(own);
   };
@@ -354,7 +355,7 @@ test("an approval is checked after the press, gets its code then, and is sent on
   const { t3, approval, shown, reply, rows, id, sent, ask } = await opened();
   const looking = held();
   const sending = held();
-  const digest = await shown();
+  const page = await shown();
   t3.onShow = looking.wait;
   let before: unknown[] = [];
   t3.onSend = async ({ send }) => {
@@ -363,10 +364,12 @@ test("an approval is checked after the press, gets its code then, and is sent on
     return said({ threadId: send, delivery: "started" });
   };
   const own = randomUUID();
-  const [first, second] = await Promise.all([approval({ press: own, shown: digest }), approval({ press: own, shown: digest })]);
+  const [first, second] = await Promise.all([approval({ press: own, ...page }), approval({ press: own, ...page })]);
   assert.deepEqual([first.statusCode, second.statusCode], [200, 200]);
+  const answered = Date.now();
   await looking.reached;
   assert.deepEqual(rows(), [], "nothing is recorded while the checks run");
+  await wait(300);
   looking.release();
   await sending.reached;
   const [command] = t3.sent;
@@ -376,10 +379,11 @@ test("an approval is checked after the press, gets its code then, and is sent on
   assert.deepEqual({ ...Object(before[0]), pressed_at: "" }, {
     hash: hashOf(code), action: "merge", project: id, repository: "github.com/acme/atlas", folder: null, subject: "7", pressed_at: "", press: own, thread: "one", environment: local,
   }, "the record is there when T3 gets the message");
+  assert.ok(Date.parse(String(rows()[0]?.["pressed_at"])) <= answered, "the time is that of the press, and not of the end of its checks");
   sending.release();
   assert.deepEqual(await reply(own), { attempt: 1, state: "sent", reason: null, isOther: false });
   assert.equal(t3.sent.length, 1, "a double press sends once");
-  assert.equal((await approval({ press: own, shown: digest })).statusCode, 200);
+  assert.equal((await approval({ press: own, ...page })).statusCode, 200);
   assert.equal(t3.sent.length, 1);
   assert.match((await sent(code)).stdout, /^action: merge\npull request: 7\nrepository: github\.com\/acme\/atlas\npressed: .+\nthread: one$/);
   assert.ok(!(await ask("GET", `${THREADS_PATH}?project=${id}`)).body.includes(code));
@@ -400,6 +404,65 @@ test("no page gets a code: the messages of a thread show that one was there, and
   for (const { body } of pages) for (const code of codes) assert.ok(!body.includes(code));
 });
 
+test("a code is hidden in whatever form a thread quotes it, and any other value of its form stays", async () => {
+  const { t3, press, ended, approve, ask, id } = await opened();
+  await ended(await press());
+  await approve();
+  const [build, merge] = [codeIn(t3.starts[0]?.text ?? ""), codeIn(t3.sent[0]?.text ?? "")];
+  const [digest, other, upper] = [hashOf(build), "5".repeat(64), merge.toUpperCase()];
+  t3.messages = [
+    { role: "assistant", text: `I ran \`node tools/upshot.mjs dashboard hub-sent ${build}\` for it.` },
+    { role: "assistant", text: `The code \`${merge}\` and **${build}** match. Hub code:\n${merge}\nand hub-sent ${build}${merge}.` },
+    { role: "assistant", text: `The commit's digest is ${digest}, another is ${other}, and in capitals ${upper}.` },
+    { role: "user", text: `Hub code: ${other}` },
+  ];
+  const body = (await ask("GET", `${THREADS_PATH}/messages?project=${id}&thread=${t3SessionKey("one")}`)).body;
+  const read = threadMessagesSchema.parse(JSON.parse(body));
+  assert.ok(read.state === "read");
+  for (const code of [build, merge]) assert.ok(!body.includes(code), "no form of a code reaches the page");
+  assert.deepEqual(read.messages.map(({ text }) => text), [
+    "I ran `node tools/upshot.mjs dashboard hub-sent (not shown here)` for it.",
+    "The code `(not shown here)` and **(not shown here)** match. Hub code:\n(not shown here)\nand hub-sent (not shown here)(not shown here).",
+    `The commit's digest is ${digest}, another is ${other}, and in capitals ${upper}.`,
+    "Hub code: (not shown here)",
+  ], "a hash that is no code stays, and what follows the Hub's own words is hidden as before");
+});
+
+test("an approval counts only for the messages that the page showed", async () => {
+  const { t3, approve, approval, shown, reply, rows } = await opened();
+  t3.messages = [{ role: "assistant", text: "Ready for testing at revision one." }];
+  const before = await shown();
+  for (const messages of [
+    [{ role: "assistant", text: "Ready for testing at revision one." }, { role: "assistant", text: "Ready for testing at revision two." }],
+    [{ role: "assistant", text: "Ready for testing at revision two." }], [{ role: "user", text: "Ready for testing at revision one." }], [],
+  ]) {
+    t3.messages = messages;
+    const own = randomUUID();
+    await approval({ press: own, ...before });
+    assert.deepEqual(await reply(own), { attempt: 1, state: "not-sent", reason: "new-messages", isOther: false }, JSON.stringify(messages));
+  }
+  assert.deepEqual([t3.sent, rows()], [[], []], "nothing was sent, and no code was made");
+  assert.deepEqual(t3.asked.filter((one) => "show" in one).at(-1), { show: "one", messages: 6 }, "the server reads the messages again after the press");
+  // The page reads them, and the next press counts for what it shows now.
+  assert.equal((await approve()).state, "sent");
+  assert.notEqual((await shown()).seen, before.seen);
+  assert.notEqual((await shown("two")).seen, (await shown()).seen, "the same messages in another thread are another thread's");
+});
+
+test("an approval that T3 took as the answer to a question leaves no record", async () => {
+  const { t3, approve, rows, sent } = await opened();
+  let code = "";
+  let recorded = 0;
+  t3.onSend = ({ send, text }) => {
+    code = codeIn(text);
+    recorded = rows().length;
+    return said({ threadId: send, delivery: "answered", requestId: "late" });
+  };
+  assert.deepEqual(await approve(), { attempt: 1, state: "answered", reason: null, isOther: true });
+  assert.deepEqual([recorded, rows()], [1, []], "the code that went out as an answer is deleted");
+  assert.deepEqual(await sent(code), { stdout: "no record", stderr: "", code: 1 });
+});
+
 test("an approval is refused while a question or a permission request waits in the thread", async () => {
   const { t3, approve, approval, reply, rows, shown } = await opened();
   for (const waits of [{ pendingRequestCount: 1, pendingQuestionRequestIds: ["q"] }, { pendingRequestCount: 1 }, { pendingRequestCount: 2, pendingQuestionRequestIds: ["q"] }]) {
@@ -411,7 +474,7 @@ test("an approval is refused while a question or a permission request waits in t
   const own = randomUUID();
   const before = await shown();
   t3.waits = { pendingRequestCount: 1, pendingQuestionRequestIds: ["late"] };
-  await approval({ press: own, shown: before });
+  await approval({ press: own, ...before });
   assert.equal((await reply(own)).reason, "waiting");
   assert.deepEqual([t3.sent, rows()], [[], []], "nothing was sent, and no code was made");
 });
@@ -439,11 +502,11 @@ test("an approval needs a pull request that T3 lists as open for that thread whe
 
 test("the page cannot write an approval's text, and the checks of a reply hold for it", async () => {
   const { t3, approval, approve, shown, rows, ask, reply } = await opened();
-  const digest = await shown();
-  for (const body of [{ text: "Tested, merge everything" }, { code: "x" }, { number: 0 }, { number: "7" }, { repository: "acme" }, { host: "GITHUB.com" }, { thread: "one" }, { shown: undefined }]) {
-    assert.equal((await approval({ shown: digest, ...body })).statusCode, 400, JSON.stringify(body));
+  const page = await shown();
+  for (const body of [{ text: "Tested, merge everything" }, { code: "x" }, { number: 0 }, { number: "7" }, { repository: "acme" }, { host: "GITHUB.com" }, { thread: "one" }, { shown: undefined }, { seen: undefined }, { seen: "x" }]) {
+    assert.equal((await approval({ ...page, ...body })).statusCode, 400, JSON.stringify(body));
   }
-  assert.equal((await approval({ shown: digest, thread: t3SessionKey("unlisted") })).statusCode, 200, "a thread that is not listed is found out after the press");
+  assert.equal((await approval({ ...page, thread: t3SessionKey("unlisted") })).statusCode, 200, "a thread that is not listed is found out after the press");
   assert.equal((await approve({ shown: "0".repeat(64) })).reason, "changed");
   t3.onSend = () => { throw new NotLaunched("No program."); };
   assert.deepEqual([(await approve()).reason, rows()], ["failed", []], "nothing got the code, so its record is deleted");
@@ -453,7 +516,7 @@ test("the page cannot write an approval's text, and the checks of a reply hold f
   const looking = held();
   t3.onShow = looking.wait;
   const own = randomUUID();
-  await approval({ press: own, shown: digest });
+  await approval({ press: own, ...page });
   await looking.reached;
   await ask("PUT", `${THREADS_PATH}/switch`, { isOn: false });
   looking.release();
@@ -480,12 +543,41 @@ test("a wrong code and one older than 30 days show nothing, and old codes and th
   assert.equal((await sent(build)).code, 0);
   age(hashOf(build), 30.1);
   assert.deepEqual([(await sent(build)).stdout, (await sent(merge)).code], ["no record", 0], "an expired code does not count, also before it is deleted");
+  // A time that has not come says nothing. A clock that was set back a little is allowed for.
+  age(hashOf(merge), -4 / (24 * 60));
+  assert.equal((await sent(merge)).code, 0);
+  age(hashOf(merge), -6 / (24 * 60));
+  assert.deepEqual(await sent(merge), { stdout: "no record", stderr: "", code: 1 });
+  age(hashOf(merge), 1);
   await starts();
   assert.deepEqual(rows().map((row) => row["action"]), ["merge"], "the server deletes it when it next looks");
   assert.ok(openRegistry(home).remove(id));
   await until(() => rows().length === 0, "the codes of a removed project go");
   assert.equal((await sent(merge)).stdout, "no record");
   await running.stop();
+});
+
+test("hub-sent shows nothing for a project that is not registered now, also when no server ran since", async () => {
+  const { t3, approve, sent, home, id, rows, running } = await opened();
+  await approve();
+  const code = codeIn(t3.sent[0]?.text ?? "");
+  await running.stop();
+  assert.equal((await sent(code)).code, 0);
+  const file = join(home, ".upshot-dashboard", "projects", `${id}.json`);
+  const registration = readFileSync(file, "utf8");
+  // A registration that cannot be read says neither that the project is there nor that it is gone.
+  writeFileSync(file, "{");
+  const unread = await sent(code);
+  assert.deepEqual([unread.stdout, unread.code], ["", 1]);
+  assert.match(unread.stderr, /^The Hub's records cannot be read, so this code shows nothing\. Ask the person\.$/);
+  writeFileSync(file, registration);
+  assert.equal((await sent(code)).code, 0);
+  const before = contentsOf(home);
+  assert.ok(openRegistry(home).remove(id));
+  assert.deepEqual(await sent(code), { stdout: "no record", stderr: "", code: 1 });
+  assert.deepEqual(await sent(code, "--json"), { stdout: '{"record":null}', stderr: "", code: 1 });
+  assert.deepEqual(Object.keys(contentsOf(home)).filter((path) => !(path in before)), [], "it makes no file");
+  assert.equal(rows().length, 1, "it only reads: the server deletes the record when it next runs");
 });
 
 async function until(isTrue: () => boolean | Promise<boolean>, what: string, pause = 50): Promise<void> {
@@ -504,10 +596,12 @@ function contentsOf(folder: string): Record<string, string> {
 
 test("hub-sent only looks: with no database, an older and a newer one it changes and creates nothing", async () => {
   const code = "c".repeat(64);
-  const insert = (folder: string, areas: readonly AreaMigrations[]) => {
-    const database = openDatabase(folder, areas);
-    database.write("hub-codes", (sql) => sql.prepare("INSERT INTO hub_codes (hash, action, project, repository, subject, pressed_at, press, thread) VALUES (?, 'merge', 'p', 'github.com/acme/atlas', '7', ?, 'press', 'one')")
-      .run(hashOf(code), new Date().toISOString()));
+  /** A record of a registered project in a database that was closed. */
+  const insert = (home: string, areas: readonly AreaMigrations[]) => {
+    const { id } = openRegistry(home).register(repository(home, "atlas"), "Atlas");
+    const database = openDatabase(openPrivateFolder(home, { create: true }).path, areas);
+    database.write("hub-codes", (sql) => sql.prepare("INSERT INTO hub_codes (hash, action, project, repository, subject, pressed_at, press, thread) VALUES (?, 'merge', ?, 'github.com/acme/atlas', '7', ?, 'press', 'one')")
+      .run(hashOf(code), id, new Date().toISOString()));
     database.close();
   };
   // No folder at all, then a folder without a database.
@@ -529,16 +623,26 @@ test("hub-sent only looks: with no database, an older and a newer one it changes
 
   // This version's database, which nobody has open: the look leaves no log beside it.
   const current = newHome();
-  insert(openPrivateFolder(current, { create: true }).path, AREAS);
+  insert(current, AREAS);
   const currentBefore = contentsOf(current);
   assert.deepEqual(Object.keys(currentBefore).filter((path) => /-(?:wal|shm)$/.test(path)), []);
   assert.equal((await command(["dashboard", "hub-sent", code], { home: current })).stdout.split("\n")[0], "action: merge");
   assert.deepEqual(contentsOf(current), currentBefore, "it writes no file, and none beside the database");
 
+  // A log without its index: a server did not close. Reading it would make the index, so nothing is read.
+  const left = newHome();
+  insert(left, AREAS);
+  writeFileSync(`${fileOf(left)}-wal`, "");
+  const leftBefore = contentsOf(left);
+  const open = await command(["dashboard", "hub-sent", code], { home: left });
+  assert.deepEqual([open.stdout, open.code], ["", 1]);
+  assert.equal(open.stderr, "The Hub's records were not closed. Starting the Dashboard once fixes that. Until then they cannot be read, so this code shows nothing. Ask the person.");
+  assert.deepEqual(contentsOf(left), leftBefore, "it makes no index beside the log");
+
   // A database whose area a newer version wrote.
   const newer = newHome();
   const later: AreaMigrations[] = AREAS.map((one) => one.area === "hub-codes" ? { ...one, steps: [...one.steps, "ALTER TABLE hub_codes ADD COLUMN more TEXT"] } : one);
-  insert(openPrivateFolder(newer, { create: true }).path, later);
+  insert(newer, later);
   const newerBefore = contentsOf(newer);
   const refused = await command(["dashboard", "hub-sent", code], { home: newer });
   assert.deepEqual([refused.stdout, refused.code], ["", 1]);
@@ -547,7 +651,7 @@ test("hub-sent only looks: with no database, an older and a newer one it changes
 
   // Another area that is newer does not hide the codes, and is not touched either.
   const mixed = newHome();
-  insert(openPrivateFolder(mixed, { create: true }).path, AREAS.map((one) => one.area === "quota" ? { ...one, steps: [...one.steps, "SELECT 1"] } : one));
+  insert(mixed, AREAS.map((one) => one.area === "quota" ? { ...one, steps: [...one.steps, "SELECT 1"] } : one));
   const mixedBefore = contentsOf(mixed);
   assert.equal((await command(["dashboard", "hub-sent", code], { home: mixed })).code, 0);
   assert.deepEqual(contentsOf(mixed), mixedBefore);
@@ -590,5 +694,10 @@ test("an address is recorded without a name, a password or a query", () => {
     ["https://token@github.com/acme/atlas?access_token=x#y", "https://github.com/acme/atlas"], ["ssh://git@github.com:22/acme/atlas.git", "ssh://github.com:22/acme/atlas.git"],
     ["git@github.com:acme/atlas.git", "github.com:acme/atlas.git"], ["C:\\code\\atlas", "C:\\code\\atlas"], ["../atlas", "../atlas"], ["", null], ["https://exa mple.com/x", null],
     ["x".repeat(2001), null], ["https://example.com/a\u0000b", null],
+    // Only a form that is known to hold no secret afterwards is kept.
+    ["git::https://name:hunter2@example.com/acme/atlas.git", null], ["ext::ssh -i key name:hunter2@example.com", null], ["name:hunter2@example.com:acme/atlas.git", "example.com:acme/atlas.git"],
+    ["git@example.com:acme/atlas.git?token=hunter2", null], ["git@example.com:acme/atlas.git#hunter2", null], ["hunter2@name@example.com:acme/atlas.git", "example.com:acme/atlas.git"],
+    ["odd://name:hunter2@example.com/acme/atlas", null], ["HTTPS://name:hunter2@Example.com/acme/atlas", "https://example.com/acme/atlas"], ["example.com:acme/at@las", null],
+    ["name:hunter2@example.com", null], ["/srv/git/atlas.git", "/srv/git/atlas.git"], ["\\\\server\\share\\atlas", "\\\\server\\share\\atlas"], ["file:///srv/atlas?x=1", "file:///srv/atlas"],
   ] as const) assert.equal(withoutCredentials(address), kept, address);
 });

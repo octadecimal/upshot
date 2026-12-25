@@ -759,6 +759,11 @@ One press sends it as a reply to that thread, with a code. Under the button you 
 **Sent**, that nothing was sent and why, or that it may not have arrived. The Hub never
 sends it again by itself.
 
+- An approval counts for the messages that your page showed. The Hub reads the thread's
+  last six messages again after your press. If one was added or changed, nothing is
+  sent, and the page shows them. Read them and press again if it still holds. While an
+  agent is writing, this can take more than one press.
+
 - The Hub knows the pull request only from T3 Code's list, with the state T3 last saw.
   It asks T3 again after your press, and sends nothing unless the pull request is still
   listed as open for that thread. It never asks GitHub.
@@ -766,9 +771,13 @@ sends it again by itself.
   anything merged. The thread and the repository's rules decide that, and the thread
   shows what it did.
 - While a question or a permission request waits in the thread, the button is held and
-  says why. Otherwise your approval could be taken as the answer to that question.
+  says why. Otherwise your approval could be taken as the answer to that question. If
+  a question comes up in the very moment of the send and T3 Code takes the approval as
+  its answer, the Hub deletes the code and says so. That approves nothing.
 - If other threads listed here have the same pull request, the Hub names them so that
-  you can open them. It chooses none: the button sends to the thread that is open.
+  you can open them. It chooses none: the button sends to the thread that is open. The
+  code's record names that thread. If you were given the pull request for testing in
+  more than one thread, press in the one that gave you the revision you tested.
 
 ### The code in a message
 
@@ -783,8 +792,13 @@ upshot dashboard hub-sent CODE [--json]
 
 It prints the action, the slice or the pull request, the repository, the time of your
 press, and the thread once that is known. It only reads, and it says "no record" for a
-wrong code, for one older than 30 days and on any other machine. Upshot keeps a hash of
-the code and never the code, so the Hub's pages show "(not shown here)" in its place.
+wrong code, for one older than 30 days, for a project that is not registered now, and
+on any other machine. If the Dashboard's server did not close its records the last time,
+the command says that it cannot read them, and starting the Dashboard once fixes that.
+A project that you removed and registered again before any server ran can still have
+its earlier records. Upshot keeps a hash of the code and never the code. Where a
+message that the Hub shows has one of its codes, in any place, the page shows
+"(not shown here)" instead.
 A code proves only that you pressed for that slice or pull request. What it approves is
 on that page.
 

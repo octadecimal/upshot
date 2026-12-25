@@ -114,33 +114,54 @@ interface SliceCellProps {
  */
 function BuildThis({ slice, starts }: { slice: string; starts: StartsHandle }) {
   const { text, phase } = useHookstate(starts.box.state).get({ noproxy: true });
-  const [isAsking, setAsking] = useState(false);
+  // The text that the question is about. After any change to the box the question is gone, also when the box holds that text again.
+  const [asked, setAsked] = useState<string | null>(null);
+  if (asked !== null && asked !== text) setAsked(null);
   const sentence = buildSentence(slice);
-  const holdsOther = titleOf(text) !== "" && text !== sentence;
+  const isAsking = asked === text && titleOf(text) !== "" && text !== sentence;
+  const replace = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  /** Where the focus goes once the question has come or gone. The element that had it is no longer there by then. */
+  const next = useRef<"question" | "button" | null>(null);
+  useEffect(() => {
+    (next.current === "question" ? replace : next.current === "button" ? button : null)?.current?.focus();
+    next.current = null;
+  }, [isAsking]);
   const fill = () => {
-    setAsking(false);
+    setAsked(null);
     if (!starts.box.fill(slice)) return;
     starts.field.current?.focus();
     starts.field.current?.scrollIntoView({ block: "center" });
   };
-  if (isAsking && holdsOther) {
+  if (isAsking) {
     return (
       <span className="relative z-10 flex flex-col items-start gap-1 text-2xs text-ink" role="group" aria-label={`Replace the text in the box with the request to build ${slice}?`}>
         The box already holds text. Replace it?
         <span className="flex gap-2.5">
-          <button className={QUIET_LINK} type="button" onClick={fill}>Replace it</button>
-          <button className={QUIET_LINK} type="button" onClick={() => { setAsking(false); }}>Keep it</button>
+          <button ref={replace} className={QUIET_LINK} type="button" onClick={fill}>Replace it</button>
+          <button
+            className={QUIET_LINK} type="button"
+            onClick={() => {
+              next.current = "button";
+              setAsked(null);
+            }}
+          >
+            Keep it
+          </button>
         </span>
       </span>
     );
   }
   return (
     <button
-      aria-disabled={phase !== "ready"} className={`relative z-10 self-start text-2xs text-mint aria-disabled:opacity-40 ${QUIET_LINK}`} type="button"
+      ref={button} aria-disabled={phase !== "ready"} className={`relative z-10 self-start text-2xs text-mint aria-disabled:opacity-40 ${QUIET_LINK}`} type="button"
       onClick={() => {
         if (phase !== "ready") return;
-        if (holdsOther) setAsking(true);
-        else fill();
+        if (titleOf(text) === "" || text === sentence) fill();
+        else {
+          next.current = "question";
+          setAsked(text);
+        }
       }}
     >
       Build this slice

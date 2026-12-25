@@ -74,6 +74,13 @@ export function openDatabase(folder: string, areas: readonly AreaMigrations[] = 
   }
 }
 
+/** A look found a log that a server left without closing. Only a start of the dashboard reads it, because that changes files. */
+export class LeftOpen extends DatabaseRefused {
+  constructor() {
+    super("unreadable");
+  }
+}
+
 /** What a look at the database found: `versions` has the step that each area of the file is at. */
 export interface Looked {
   sql: DatabaseSync;
@@ -81,16 +88,20 @@ export interface Looked {
 }
 
 /**
- * Looks at the database as it is. It never creates, migrates or upgrades it, and writes no file beside it. Null when there is no
- * file. A file that a newer version wrote is read too, so `query` checks the step of the area that it reads.
+ * Looks at the database as it is. It never creates, migrates or upgrades it, and makes no file that was not there when it looked.
+ * Null when there is no file. A file that a newer version wrote is read too, so `query` checks the step of the area that it reads.
+ * One case is left to SQLite: if a server closes between this look and the open, it has just deleted the log and its index, and
+ * SQLite makes them again, empty.
  */
 export function lookAt<Result>(folder: string, query: (looked: Looked) => Result): Result | null {
   const file = join(folder, FILE);
   const entries = ["", "-wal", "-shm"].map((suffix) => lstatSync(file + suffix, { throwIfNoEntry: false }));
   if (entries.some((entry) => entry !== undefined && (!entry.isFile() || entry.nlink > 1))) throw new DatabaseRefused("unsafe");
   if (entries[0] === undefined) return null;
-  // While a server has the file open, it has a log beside it, and reading through that log changes neither. Without a log nobody has
-  // it open, and only an immutable look keeps SQLite from creating one.
+  // A log without its index was left by a server that did not close. Reading it would make the index, so only a start reads it.
+  if (entries[1] !== undefined && entries[2] === undefined) throw new LeftOpen();
+  // While a server has the file open, it has a log and its index beside it, and reading through them changes neither. Without a
+  // log nobody has it open, and only an immutable look keeps SQLite from creating one.
   const address = pathToFileURL(file);
   if (entries[1] === undefined) address.searchParams.set("immutable", "1");
   let sql: DatabaseSync | undefined;

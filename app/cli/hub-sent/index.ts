@@ -1,4 +1,5 @@
-import { DatabaseRefused } from "../../server/database/index.ts";
+import { readRegistrations } from "../../server/builder/index.ts";
+import { DatabaseRefused, LeftOpen } from "../../server/database/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { type Sent, sentWith } from "../../server/t3-threads/index.ts";
 import { type Command, type CommandResult, failed } from "../command/index.ts";
@@ -20,9 +21,16 @@ function answer(home: string, code: string, asJson: boolean): CommandResult {
   let sent: Sent | null;
   try {
     const folder = openPrivateFolder(home, { create: false });
-    sent = folder === null ? null : sentWith(folder.path, code, Date.now());
+    sent = folder === null ? null : sentWith(folder.path, code, Date.now(), (project) => {
+      // A record of a project that was removed counts for nothing. Only the registrations say so while no server has run since.
+      const known = readRegistrations(home).find(({ id }) => id === project);
+      if (known?.path === null) throw new Error("The registration cannot be read.");
+      return known !== undefined;
+    });
   } catch (error) {
-    const why = error instanceof DatabaseRefused && error.reason === "newer" ? "A newer version of Upshot wrote the Hub's records" : "The Hub's records cannot be read";
+    const why = error instanceof DatabaseRefused && error.reason === "newer" ? "A newer version of Upshot wrote the Hub's records"
+      : error instanceof LeftOpen ? "The Hub's records were not closed. Starting the Dashboard once fixes that. Until then they cannot be read"
+        : "The Hub's records cannot be read";
     return failed(`${why}, so this code shows nothing. Ask the person.`);
   }
   if (sent === null) return { stdout: asJson ? JSON.stringify({ record: null }) : "no record", stderr: "", code: 1 };

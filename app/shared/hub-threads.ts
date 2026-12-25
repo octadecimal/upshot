@@ -73,7 +73,8 @@ export type ThreadWaiting = z.infer<typeof waitingSchema>;
 
 /** `gone` is a thread that is not in the project's list, or not any more. */
 export const threadMessagesSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("read"), messages: z.array(threadMessageSchema).max(LAST_MESSAGES), waiting: waitingSchema }),
+  // `seen` is a digest of these messages as T3 gave them. The page sends it back with an approval, which counts only for them.
+  z.object({ state: z.literal("read"), messages: z.array(threadMessageSchema).max(LAST_MESSAGES), waiting: waitingSchema, seen: hashSchema.optional() }),
   z.object({ state: z.enum([...UNREAD, "gone"]) }),
 ]);
 export type ThreadMessages = z.infer<typeof threadMessagesSchema>;
