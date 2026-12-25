@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { openOwnershipLedger } from "../routing/index.ts";
-import { candidateId, check, directory, identify, observations, reliable, store, type Apply, type Evidence, type Journal } from "./journal.ts";
+import { candidateId, directory, observations, reliable, store, type Apply, type Evidence, type Journal } from "./journal.ts";
 import { inspect } from "./manifest.ts";
-import { local, metadata, same, Scan } from "./paths.ts";
+import { check, identify, local, metadata, same, Scan } from "./paths.ts";
 import { leftovers, readTracked, saveTracked } from "./tracked.ts";
 import { clean, GitNotStarted, isolated, live, merged, registry, remains, removeCheckout } from "./verify.ts";
 

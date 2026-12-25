@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, parse } from "node:path";
 import { after } from "node:test";
 
 /** A folder that is removed after the tests of the file. */
@@ -22,6 +22,21 @@ export function write(folder: string, files: Readonly<Record<string, string>>): 
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   }
+}
+
+export const onlyWindows = { skip: process.platform !== "win32" && "Only Windows has junctions." };
+
+/** A junction that names its volume by ID instead of by drive letter. Windows then shows it as the folder that it leads to. */
+export function volumeJunction(target: string, link: string): void {
+  const { root } = parse(target);
+  const volume = execFileSync("mountvol", [root, "/L"], { encoding: "utf8" }).trim();
+  execFileSync("cmd", ["/d", "/c", "mklink", "/J", link, volume + target.slice(root.length)], { stdio: "ignore" });
+}
+
+/** The path with the short names that Windows gives long ones, such as LONGUS~1. A volume can be set to have none. */
+export function shortNames(path: string): string {
+  const command = `"for %I in ("${path}") do @echo %~sI"`;
+  return spawnSync("cmd", ["/d", "/s", "/c", command], { encoding: "utf8", windowsVerbatimArguments: true }).stdout.trim();
 }
 
 export function commit(folder: string, files: Readonly<Record<string, string>>, message = "docs: change"): void {

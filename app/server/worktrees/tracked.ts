@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { closeSync, openSync, readSync, rmdirSync, unlinkSync } from "node:fs";
+import { rmdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
-import { check, directory, type Journal, type Receipt } from "./journal.ts";
-import { describe, signedRows, writeSigned } from "./manifest.ts";
-import { metadata, Scan } from "./paths.ts";
+import { directory, type Journal, type Receipt } from "./journal.ts";
+import { contents, describe, signedRows, writeSigned } from "./manifest.ts";
+import { check, inPlace, metadata, Scan } from "./paths.ts";
 
 /** What identifies an entry and shows most later changes, and Git's ID of a file's committed content. A folder has none. */
 export interface TrackedEntry { mark: string; blob: string }
@@ -18,7 +18,7 @@ const row = z.tuple([z.string(), z.string(), z.string()]);
 /** Deleting entries changes the times of the folder that held them, so a folder counts by its identity alone. */
 export function mark(path: string, scan: Scan, device: bigint) {
   const { kind, id, stamp, size, mode, links } = describe(path, scan, device);
-  return { kind, size, links, mark: kind === "directory" ? id : stamp + ":" + String(mode) };
+  return { kind, id, size, links, mark: kind === "directory" ? id : stamp + ":" + String(mode) };
 }
 
 /** The list explains missing files only because Git began. `confirm` is the last check before it does. */
@@ -47,23 +47,13 @@ export function blobHash(size: bigint, length: number) {
   return createHash(length === 64 ? "sha256" : "sha1").update("blob " + String(size) + "\0");
 }
 
-/** The bytes of a file. Each part is valid until the next one. */
-function *parts(path: string) {
-  const buffer = Buffer.alloc(1024 * 1024);
-  const file = openSync(path, "r");
-  try {
-    for (let count = readSync(file, buffer); count; count = readSync(file, buffer)) yield buffer.subarray(0, count);
-  } finally {
-    closeSync(file);
-  }
-}
-
 /** Whether a file holds the committed content, as it is or with each CRLF as LF. Other conversions do not count. */
-function holds(path: string, size: bigint, blob: string) {
+function holds(path: string, file: ReturnType<typeof mark>, folder: string, blob: string) {
+  const { size } = file;
   const raw = blobHash(size, blob.length);
   let pairs = 0n;
   let last: number | undefined;
-  for (const part of parts(path)) {
+  for (const part of contents(path, file, folder)) {
     raw.update(part);
     for (let at = part.indexOf("\n"); at >= 0; at = part.indexOf("\n", at + 1)) if ((at ? part[at - 1] : last) === 13) pairs++;
     last = part.at(-1);
@@ -72,7 +62,7 @@ function holds(path: string, size: bigint, blob: string) {
   if (!pairs) return false;
   const converted = blobHash(size - pairs, blob.length);
   let isHeld = false;
-  for (const part of parts(path)) {
+  for (const part of contents(path, file, folder)) {
     // A return at the end of a part waits for the character after it.
     if (isHeld && part[0] !== 10) converted.update("\r");
     isHeld = part.at(-1) === 13;
@@ -104,24 +94,25 @@ export function leftovers(data: Journal, tree: string, recorded: Tracked, guard?
     const found = mark(path, scan, device);
     const entry = recorded.get(name);
     check(entry?.mark === found.mark && (found.kind === "directory" || found.links === 1n), "Unexpected or changed entry: " + path);
-    return { isFolder: found.kind === "directory", size: found.size, blob: entry.blob };
+    return { found, isFolder: found.kind === "directory", blob: entry.blob };
   };
-  const visit = (folder: string, prefix: string) => {
-    for (const child of scan.children(folder)) {
+  const visit = (folder: string, prefix: string, identity: string) => {
+    for (const child of scan.children(folder, identity)) {
       const path = join(folder, child);
       const name = prefix + child;
-      const { isFolder, size, blob } = verify(path, name);
+      const { found, isFolder, blob } = verify(path, name);
       count++;
-      if (isFolder) visit(path, name + "/");
+      if (isFolder) visit(path, name + "/", found.id);
       if (!guard) continue;
       guard();
-      check(isFolder || holds(path, size, blob), "Not the committed content, or converted by Git in a way that this command cannot check: " + path);
+      check(isFolder || holds(path, found, identity, blob), "Not the committed content, or converted by Git in a way that this command cannot check: " + path);
       verify(path, name);
       guard();
+      inPlace(folder, identity);
       if (isFolder) rmdirSync(path);
       else unlinkSync(path);
     }
   };
-  visit(tree, "");
+  visit(tree, "", data.checkout);
   return count;
 }

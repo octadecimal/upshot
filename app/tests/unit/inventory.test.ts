@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import fs, { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
 import { test } from "node:test";
 
@@ -11,7 +11,7 @@ import { inventory } from "../../server/worktrees/index.ts";
 import { registrations } from "../../server/worktrees/git.ts";
 import { Scan } from "../../server/worktrees/paths.ts";
 import { build } from "./fixtures.ts";
-import { git, repository, temporaryFolder, write } from "./git-fixture.ts";
+import { git, onlyWindows, repository, shortNames, temporaryFolder, volumeJunction, write } from "./git-fixture.ts";
 
 function snapshot(home: string) {
   return readdirSync(home, { recursive: true, encoding: "utf8" }).sort().map((name) => {
@@ -187,6 +187,55 @@ test("a duplicate parent costs one traversal and returns the same candidate iden
   const second = inventory(repo, [parent, alias], home, { entries: 2, milliseconds: 10_000 });
   assert.equal(second.complete, true);
   assert.deepEqual(second.candidates.map((row) => row.id), first.candidates.map((row) => row.id));
+});
+
+test("a sweep looks at nothing through a junction to a volume name, and letter case is no such junction", onlyWindows, () => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  const parent = join(home, "runs", "atlas");
+  write(parent, { "old.removing-1/target/item": "one" });
+  write(home, { "outside/large": "large", "elsewhere/new.removing-1/target/item": "one" });
+  volumeJunction(join(home, "outside"), join(parent, "old.removing-1/target/link"));
+  const [, remnant] = inventory(repo, [parent.toUpperCase()], home).candidates;
+  assert.equal(remnant?.logicalBytes, 3);
+  assert.match(remnant.issues.join(), /Skipped link/);
+  mkdirSync(join(home, "other"));
+  volumeJunction(join(home, "elsewhere"), join(home, "other/atlas"));
+  const result = inventory(repo, [join(home, "other/atlas")], home);
+  assert.equal(result.candidates.length, 1);
+  assert.match(result.issues.join(), /Not inspected: .+other/);
+  volumeJunction(repo, join(home, "alias"));
+  assert.throws(() => inventory(join(home, "alias"), [], home), /Linked directory/);
+  assert.equal(inventory(repo.toUpperCase(), [], home).candidates.length, 1);
+});
+
+test("a sweep takes a path with short names, but no junction to a volume name in it", onlyWindows, t => {
+  const home = temporaryFolder();
+  const folder = join(home, "a long folder name");
+  const repo = repository(folder);
+  const parent = join(folder, "runs", "atlas");
+  write(parent, { "old.removing-1/target/item": "one" });
+  const short = shortNames(folder);
+  if (!/~\d/.test(basename(short))) {
+    t.skip("This volume gives no short names.");
+    return;
+  }
+  const result = inventory(repo, [join(short, "runs", "atlas")], home);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.candidates.map(row => [row.state, row.logicalBytes]), [["primary", 0], ["unverified", 3]]);
+  const refused = (path: string) => {
+    const { issues, candidates } = inventory(repo, [path], home);
+    assert.deepEqual(issues.map(issue => issue.startsWith("Not inspected: " + path)), [true]);
+    assert.equal(candidates.length, 1, path);
+  };
+  mkdirSync(join(folder, "links"));
+  volumeJunction(parent, join(folder, "links", "atlas"));
+  refused(join(short, "links", "atlas"));
+  // The short name of a junction resolves to a folder elsewhere.
+  volumeJunction(join(folder, "runs"), join(folder, "links", "a long junction name"));
+  const link = shortNames(join(folder, "links", "a long junction name"));
+  assert.match(link, /~\d$/);
+  refused(join(link, "atlas"));
 });
 
 test("a case variant of a prunable registration never becomes a second candidate", { skip: process.platform !== "win32" }, () => {
