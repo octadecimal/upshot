@@ -16,7 +16,7 @@ import { noLog } from "../../server/log/index.ts";
 import { runProgram, T3Unavailable } from "../../server/programs/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
 import { CleanStop } from "../../server/stop/index.ts";
-import type { Cli } from "../../server/t3-sync/index.ts";
+import type { T3Cli } from "../../server/t3-sync/index.ts";
 import { lastMessages, listProject } from "../../server/t3-threads/reader.ts";
 import { hubThreadsSchema, threadMessagesSchema, THREADS_PATH } from "../../shared/hub-threads.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
@@ -37,12 +37,12 @@ const row = (threadId: string, more: Record<string, unknown> = {}): Row => ({
 });
 
 interface FakeT3 {
-  asked: Parameters<Cli>[0][];
+  asked: Parameters<T3Cli>[0][];
   /** The environment that answers for a thread. The list always comes from `local`. */
   environment: string;
   /** What differs in the thread that T3 shows. */
   detail: Record<string, unknown>;
-  cli: Cli;
+  cli: T3Cli;
 }
 
 /** A T3 that lists `rows` and gives `messages`, and remembers what it was asked. */
@@ -52,6 +52,7 @@ function fakeT3(rows: () => unknown, messages: unknown = [{ role: "user", text: 
     cli: (command) => {
       t3.asked.push(command);
       if ("list" in command) return Promise.resolve({ environmentId: local, output: JSON.stringify(rows()) });
+      if ("start" in command) return Promise.reject(new Error("Nothing starts here."));
       return Promise.resolve({
         environmentId: t3.environment,
         output: JSON.stringify({ thread: { threadId: command.show, projectId: "project", ...t3.detail }, messages }),
@@ -61,7 +62,7 @@ function fakeT3(rows: () => unknown, messages: unknown = [{ role: "user", text: 
   return t3;
 }
 
-async function opened(cli: Cli, isOn = true) {
+async function opened(cli: T3Cli, isOn = true) {
   const home = newHome();
   const { id, path } = openRegistry(home).register(repository(home, "atlas"), "Atlas");
   const running = await start({ home, t3: cli });
@@ -417,10 +418,11 @@ test("a paired phone has no route for threads", async (t) => {
   const { routes, server, headers } = await phone(t);
   const own = routes.filter(({ path }) => path.startsWith(THREADS_PATH));
   assert.deepEqual(own.map(({ method, path, audience, access }) => [method, path.slice(THREADS_PATH.length), audience, access]), [
-    ["GET", "", "pc", "session"], ["GET", "/messages", "pc", "session"], ["PUT", "/switch", "pc", "session"], ["GET", "/demo", "pc", "session"], ["PUT", "/demo", "pc", "session"],
+    ["GET", "", "pc", "session"], ["GET", "/messages", "pc", "session"], ["PUT", "/switch", "pc", "session"], ["GET", "/starts", "pc", "session"], ["POST", "/starts", "pc", "session"], ["GET", "/starts/press", "pc", "session"], ["POST", "/starts/remove", "pc", "session"],
+    ["GET", "/demo", "pc", "session"], ["PUT", "/demo", "pc", "session"],
   ]);
   for (const { method, path } of own) {
-    const answer = await server.inject({ method, url: path, headers, ...(method === "PUT" ? { payload: {} } : {}) });
+    const answer = await server.inject({ method, url: path, headers, ...(method === "GET" ? {} : { payload: {} }) });
     assert.equal(answer.statusCode, 404, path);
   }
 });

@@ -30,7 +30,7 @@ import { PcSessions } from "../sessions/index.ts";
 import { openSettings } from "../settings/index.ts";
 import { openStartup } from "../startup/index.ts";
 import { CleanStop } from "../stop/index.ts";
-import type { Cli } from "../t3-sync/index.ts";
+import type { T3Cli } from "../t3-sync/index.ts";
 import { openThreads } from "../t3-threads/index.ts";
 import { addReceiverDemo } from "./demo.ts";
 
@@ -51,7 +51,7 @@ interface Parts extends AreaContext {
   listener: "pc" | "phone" | "receiver-admin";
   network?: Network;
   /** What asks the local T3 Code for the Hub. Only a test gives one. */
-  t3?: Cli;
+  t3?: T3Cli;
 }
 
 type RouteParts = AreaContext & Pick<Parts, "identity" | "sessions" | "run" | "network" | "t3">;
@@ -219,7 +219,7 @@ export interface StartOptions {
   launched?: boolean;
   login?: LoginEntry;
   network?: Network;
-  t3?: Cli;
+  t3?: T3Cli;
 }
 
 export interface RunningServer {

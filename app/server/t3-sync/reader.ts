@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { tokenSchema } from "../../shared/values.ts";
 import { canonicalPath, explicitChildParent, isLocalPath, supervisesChild, t3AttemptId, t3SessionKey } from "../library/index.ts";
-import { isT3Id, localWindowsPath, runProgram, t3Installation, t3Launch, T3Unavailable, type ThreadCommand } from "../programs/index.ts";
+import { isT3Id, localWindowsPath, NotLaunched, type ProgramRun, runProgram, type T3Command, t3Installation, t3Launch, T3Unavailable, type ThreadCommand } from "../programs/index.ts";
 import type { Sample, Target } from "../protocol/index.ts";
 
 export const t3Id = z.string().refine(isT3Id);
@@ -38,20 +38,36 @@ function running(folder: string) {
   }
 }
 
-export type Cli = (command: ThreadCommand, signal: AbortSignal) => Promise<{ environmentId: string; output: string }>;
+type Asked<Command> = (command: Command, signal: AbortSignal) => Promise<{ environmentId: string; output: string }>;
+/** What only reads from T3. The activity sync has no more than this. */
+export type Cli = Asked<ThreadCommand>;
+/**
+ * The one way to ask T3, which can also start a thread. A command that was certainly not run fails with `NotLaunched`. Any other
+ * failure of a start leaves open whether a thread runs.
+ */
+export type T3Cli = Asked<T3Command>;
 
-export function desktopCli(profile: string, execute = runProgram, env = process.env): Cli {
+export function desktopCli(profile: string, execute = runProgram, env = process.env): T3Cli {
   return async (command, signal) => {
     if (process.platform !== "win32") throw new T3Unavailable("unsupported");
     // First, so that nobody is told to open an app that this PC does not have.
     const installed = t3Installation(env);
     const { home, before } = running(env["T3CODE_HOME"] ?? join(profile, ".t3"));
-    const result = await execute(t3Launch(installed, home, command, signal, env));
+    const result = await execute(prepared(() => t3Launch(installed, home, command, signal, env)));
+    if (result.ended === "not-started") throw new NotLaunched("T3 could not be run.");
     if (result.ended !== "exited" || result.code !== 0 || JSON.stringify(localTarget(home)) !== JSON.stringify(before)) {
       throw new Error("Read failed.");
     }
     return { environmentId: before.environmentId, output: result.output };
   };
+}
+
+function prepared(launch: () => ProgramRun): ProgramRun {
+  try {
+    return launch();
+  } catch (error) {
+    throw new NotLaunched("The command was refused.", { cause: error });
+  }
 }
 
 const row = z.object({

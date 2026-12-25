@@ -135,6 +135,8 @@ The other rules on this page stay true until the slice that changes them merges:
   zero-message show commands against a verified local running target. With T3
   actions on, it may run the same list, and a show with the last six messages of
   a thread on that list, against the same target when a Hub page asks.
+  When a person presses Enter or **Try again** in the Hub's box, it may also run `thread start` there once for that press, with fixed
+  arguments, the title as one `--title=` argument and the message only as input. Nothing else starts a thread, and no test or demo starts a real one.
   On Windows the app may run the system folder's
   `taskkill.exe /PID <pid> /T /F` to end a reader's process tree. Slices 15 and 16
   add the login entry and Tailscale.

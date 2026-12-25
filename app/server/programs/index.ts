@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 import { type Ending, LAUNCHED, readEnding } from "../ending/index.ts";
 
-export { isT3Id, localWindowsPath, t3Installation, t3Launch, T3Unavailable, type ThreadCommand } from "./t3.ts";
+export { isT3Id, localWindowsPath, NotLaunched, type StartCommand, type T3Command, t3Installation, t3Launch, T3Unavailable, type ThreadCommand } from "./t3.ts";
 export { findProgram, type FoundProgram, type MissingProgram } from "./find.ts";
 
 /** How long the browser opener has to report a failure. It may then live as long as the browser it became. */
@@ -142,7 +142,9 @@ export interface ProgramRun {
   folder: string;
   /** Ends the program together with everything that it started. The caller keeps its deadline here. */
   signal: AbortSignal;
-  /** What to write first, and what to do with each line that the program prints. Without it the program gets no input. */
+  /** The program's whole input. It then runs on for as long as `signal` lets it. Without it or a conversation the program gets no input. */
+  input?: string;
+  /** What to write first, and what to do with each line that the program prints. */
   conversation?: { opening: string; hear: (line: string, input: ProgramInput) => void };
 }
 
@@ -160,10 +162,17 @@ export interface ProgramResult {
 }
 
 /** Runs a program without a shell until it ends by itself or is cut off. */
-export async function runProgram({ command: [program, ...args], env, folder, signal, conversation }: ProgramRun): Promise<ProgramResult> {
+export async function runProgram({ command: [program, ...args], env, folder, signal, input: text, conversation }: ProgramRun): Promise<ProgramResult> {
   if (signal.aborted) return { ended: "cut-off", code: null, output: "" };
   // Elsewhere than on Windows, a group of its own lets one signal reach everything that the program starts.
-  const child = spawn(program, args, { cwd: folder, env, detached: !isWindows, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+  const launch = () => spawn(program, args, { cwd: folder, env, detached: !isWindows, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+  let child: ReturnType<typeof launch>;
+  try {
+    child = launch();
+  } catch {
+    // Node throws some refusals of the system, such as that of a file that is no program, instead of reporting them.
+    return { ended: "not-started", code: null, output: "" };
+  }
   const { stdin, stdout } = child;
   const result = Promise.withResolvers<ProgramResult>();
   const timers: NodeJS.Timeout[] = [];
@@ -195,7 +204,8 @@ export async function runProgram({ command: [program, ...args], env, folder, sig
     timers.push(setTimeout(cut, LEAVE_DEADLINE));
   };
   if (conversation === undefined) {
-    stdin.end();
+    if (text === undefined) stdin.end();
+    else stdin.end(text, "utf8");
   } else {
     const input: ProgramInput = { send: (text) => { stdin.write(text); }, end };
     createInterface({ input: stdout }).on("line", (line) => { if (!isCut) conversation.hear(line, input); });

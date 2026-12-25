@@ -2,9 +2,11 @@ import { demoT3Schema, type HubThreads, messagesQuerySchema, type ThreadMessages
 import { readRegistrations } from "../builder/index.ts";
 import { type Area, type AreaContext, noBody, Problem, type Route, route } from "../http/index.ts";
 import { T3Unavailable } from "../programs/index.ts";
-import { type Cli, desktopCli } from "../t3-sync/index.ts";
+import { desktopCli, type T3Cli } from "../t3-sync/index.ts";
 import { InventedT3 } from "./demo.ts";
+import { queryOf } from "./query.ts";
 import { lastMessages, listProject, shownThreads } from "./reader.ts";
+import { Starts } from "./starts.ts";
 import { actionsAreOn, turnActions } from "./switch.ts";
 
 /** A read must end within eight seconds, before the page gives up. What it leaves behind needs up to two of them to end. */
@@ -20,11 +22,14 @@ interface Shared<Answer> {
 
 /**
  * The Hub's T3 threads, for this PC's own page only. T3 is asked when a page asks, and only while the person's switch is
- * on. Nothing that T3 says is stored or logged. A demo always has its invented T3, whatever `t3` is.
+ * on. Nothing that T3 says is stored or logged, but for the IDs of a thread that the Hub started. A demo always has its
+ * invented T3, whatever `t3` is.
  */
-export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
+export function openThreads(context: AreaContext, t3?: T3Cli): Area {
+  const { data, log, stop } = context;
   const invented = data.isDemo ? new InventedT3(data.now) : null;
   const cli = invented?.ask ?? t3 ?? desktopCli(data.home);
+  const starts = new Starts(context, { cli, folderOf });
   const lists = new Map<string, Shared<HubThreads>>();
   const reads = new Map<string, Shared<ThreadMessages>>();
   /** Every read that has not ended yet, also one that was given up. */
@@ -88,7 +93,11 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
       handle: ({ request }) => {
         const { project } = queryOf(threadsQuerySchema, request.query);
         const folder = folderOf(project);
-        return ask(lists, project, async (signal) => shownThreads(await listProject(cli, folder, signal)));
+        return ask(lists, project, async (signal) => {
+          const before = starts.started(project);
+          const listed = await listProject(cli, folder, signal);
+          return starts.mark(project, shownThreads(listed), listed, before);
+        });
       },
     }),
     route({
@@ -110,11 +119,15 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
       method: "PUT", path: `${THREADS_PATH}/switch`, body: threadsSwitchSchema,
       handle: ({ body }) => {
         turnActions(data.home, body.isOn);
-        if (!body.isOn) giveUpReads();
+        if (!body.isOn) {
+          giveUpReads();
+          starts.giveUp("off");
+        }
         log(body.isOn ? "t3-actions-on" : "t3-actions-off");
         return body;
       },
     }),
+    ...starts.routes,
   ];
   if (invented !== null) {
     routes.push(
@@ -129,10 +142,4 @@ export function openThreads({ data, log, stop }: AreaContext, t3?: Cli): Area {
     );
   }
   return { routes };
-}
-
-function queryOf<Query>(schema: { safeParse: (query: unknown) => { success: true; data: Query } | { success: false } }, query: unknown): Query {
-  const checked = schema.safeParse(query);
-  if (!checked.success) throw new Problem(400, "invalid-request", "The request is not in the form this server accepts.");
-  return checked.data;
 }

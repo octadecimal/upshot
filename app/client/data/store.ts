@@ -85,8 +85,16 @@ export function currentSections(): Section[] {
   return Object.values(currentData().sections).filter((section) => section !== undefined);
 }
 
+const forgetting = new Set<() => void>();
+
+/** Calls back when the page forgets everything, for text that a screen keeps outside of this copy. */
+export function onForget(forget: () => void): void {
+  forgetting.add(forget);
+}
+
 /** Forgets everything, as after a sign-out. Only whether it was the demo stays, because the page says how to open it again. */
 export function clear(stream: StreamState): void {
+  for (const forget of forgetting) forget();
   held.set({ ...nothing(stream), isDemo: currentData().isDemo });
 }
 
