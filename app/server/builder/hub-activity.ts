@@ -24,11 +24,16 @@ function hubActivity(stored: Stored | undefined, commit: Commit, folders: readon
 
 /**
  * The recent activity that no record from T3 is a part of. T3 fills in a record that names a run of T3, so that one counts too.
- * Work without a title is left out, because a phone's project section has no title for it either.
+ * It asks every stored record, because the grouping below may put one of the same task or session elsewhere. Work without a
+ * title is left out, because a phone's project section has no title for it either.
  */
 export function phoneActivity(hub: HubSection, stored: Stored | undefined, folders: readonly string[]): PhoneHubBuild["activity"] {
-  return hub.status === "unavailable" ? [] : unlinkedWork(stored, hub, folders).flatMap(({ id, title, role, startedAt, notFound, records }) =>
-    title === undefined || records.some(({ source, t3AttemptId }) => source === "t3" || t3AttemptId !== undefined) ? []
+  if (hub.status === "unavailable") return [];
+  const fromT3 = (stored?.assignments ?? []).filter(({ source, t3AttemptId }) => source === "t3" || t3AttemptId !== undefined);
+  const ids = new Set(fromT3.map((record) => record.id));
+  const sessions = new Set(fromT3.flatMap(({ sessionKey }) => sessionKey === undefined ? [] : [sessionKey]));
+  return unlinkedWork(stored, hub, folders).flatMap(({ id, title, role, startedAt, notFound, records }) =>
+    title === undefined || ids.has(id) || records.some((record) => ids.has(record.id) || (record.sessionKey !== undefined && sessions.has(record.sessionKey))) ? []
       : [{ task: id, item: { title, role, startedAt, notFound } }]);
 }
 

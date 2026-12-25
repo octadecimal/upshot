@@ -453,15 +453,18 @@ export class Snapshots {
       if (this.#isClosed() || held.samples !== samples) return;
       held.discoveryComplete = false;
       if (samples.length) held.fingerprint = "";
+      const unavailable = { id, name, status: "unavailable", reason: "no-answer" } as const;
+      if (this.#hubSection(id)?.status === "available") sections.markStale(`hub:${id}`, reasonOf(error));
+      else sections.set({ name: `hub:${id}`, data: unavailable });
+      if (this.#phoneHubSection(id)?.status === "available") sections.markStale(`phone-hub:${id}`, reasonOf(error));
+      // Each later change of the project section sends this again, so it may not keep an older reason.
+      else held.phoneHub = { section: unavailable, activity: [] };
       if (this.#section(id)?.state === "available") sections.markStale(`project:${id}`, reasonOf(error));
       else {
         held.live = { id, name, state: "unavailable", reason: "no-answer" };
         this.#publishProject(id, held);
       }
-      if (this.#hubSection(id)?.status === "available") sections.markStale(`hub:${id}`, reasonOf(error));
-      else sections.set({ name: `hub:${id}`, data: { id, name, status: "unavailable", reason: "no-answer" } });
-      if (this.#phoneHubSection(id)?.status === "available") sections.markStale(`phone-hub:${id}`, reasonOf(error));
-      else sections.set({ name: `phone-hub:${id}`, data: { id, name, status: "unavailable", reason: "no-answer" } });
+      this.#publishPhoneHub(id, held);
     }
   }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -43,6 +43,7 @@ const INDEX = `# Plans
 | --- | --- |
 | [Sync](plans/sync.md) | Always |
 | [Old](plans/old.md) | Never |
+| [Gone](plans/gone.md) | Never |
 `;
 const SYNC = `# Offline sync
 
@@ -84,6 +85,13 @@ const OLD = `# Polling
 **Outcome** Nothing polls.
 `;
 
+const GONE = `# Fax
+
+**Status:** complete
+**Area:** Search
+**Retired:** Its page was removed.
+`;
+
 /** A thread of the invented T3. Nothing of it may reach a phone's Hub. */
 interface Thread { [field: string]: unknown; title: string; threadId: string; latestRunId: string; projectId: string; worktreePath: string | null }
 const THREAD: Thread = {
@@ -93,14 +101,14 @@ const THREAD: Thread = {
 };
 const T3_KEY = t3SessionKey(THREAD.threadId);
 
-/** A registered repository whose `main` has two plans, and a way to report work in it. */
+/** A registered repository whose `main` has three plans, and a way to report work in it. */
 function fixture() {
   count += 1;
   const home = join(parent, String(count));
   mkdirSync(home);
   const root = join(home, "atlas");
   git(home, "init", "-q", "-b", "main", root);
-  commit(root, { "docs/plans.md": INDEX, "docs/plans/sync.md": SYNC, "docs/plans/old.md": OLD });
+  commit(root, { "docs/plans.md": INDEX, "docs/plans/sync.md": SYNC, "docs/plans/old.md": OLD, "docs/plans/gone.md": GONE });
   const registry = openRegistry(home);
   const registration = registry.register(root, "Atlas");
   const { id } = registration;
@@ -233,6 +241,7 @@ test("a phone gets the Hub's plans, each fact by its name", async (t) => {
   assert.deepEqual({ ...hub, plans: hub.plans.map((plan) => ({ ...plan, firstSeenAt: null })) }, {
     id: one.id, name: "Atlas", status: "available", branch: "main", commit: git(one.root, "rev-parse", "HEAD").trim(), noPlans: false, history: "available",
     plans: [
+      { name: "gone.md", title: "Fax", state: "complete", firstSeenAt: null, unreadableSlices: 0, area: "Search", retired: "Its page was removed." },
       { name: "old.md", title: "Polling", state: "superseded", firstSeenAt: null, unreadableSlices: 0, area: "Search", replacedBy: { text: "[Sync](sync.md#slice-1-first)", targets: [target] } },
       { name: "sync.md", title: "Offline sync", state: "active", firstSeenAt: null, unreadableSlices: 0, area: "Search", follows: "old.md", affects: { areas: ["Search"], unknown: ["Serach"] } },
     ],
@@ -302,6 +311,27 @@ test("a phone's activity has no item with a record from T3, and only titles that
   ]));
   assertNothingFromT3(JSON.stringify(hub), ["hook alone", "both", "does a task"].map(hash).concat(T3_KEY));
   assert.ok(!device.events.some((event) => event.event === "section" && isHubSection(event.section)), "the PC's section goes to no phone");
+});
+
+test("work is left out when a record from T3 shares its ID or its session, wherever that record is", () => {
+  const { home, registration, now, report } = fixture();
+  const bound = { t3AttemptId: `t3-${"d".repeat(24)}` };
+  report([
+    task("loose", { title: "Loose work" }),
+    task("bound", { title: "Bound", sessionKey: hash("shared"), ...bound }),
+    task("beside", { title: "In the session of a bound task", sessionKey: hash("shared") }),
+    task("same", { title: "Bound under a session's ID", t3AttemptId: `t3-${"e".repeat(24)}` }),
+    task("same", { attemptId: "same-2", kind: "session", source: "claude-hook", sessionKey: hash("same"), title: "Session under a bound task's ID" }),
+    hook("moved", "first", { title: "Session with two keys" }),
+    hook("moved", "second", { attemptId: "moved-2", title: "Session with two keys" }),
+    task("t3-first", { kind: "session", source: "t3", title: "T3 · first", sessionKey: hash("first") }),
+  ]);
+  const { hub, phoneHub } = readProject({ home, registration, now, fresh: true, known: [] });
+  assert.ok(hub.status === "available");
+  assert.deepEqual(hub.activity?.items.map(({ title }) => title).sort(), [
+    "Bound", "In the session of a bound task", "Loose work", "Session under a bound task's ID", "Session with two keys", "T3 · first",
+  ], "the PC keeps each apart");
+  assert.deepEqual(phoneHub.activity.map(({ item }) => item.title), ["Loose work"]);
 });
 
 test("two sessions with one title are not one, so a hidden one does not pass under the other's name", async (t) => {
@@ -469,6 +499,35 @@ test("a phone gets nothing more once its pairing ends or it signs out, and canno
     assert.equal(device.text(), got);
     assert.equal((await phone.inject({ method: "GET", url: "/api/events", headers: as })).statusCode, 401);
   }
+});
+
+for (const [what, spoil, reason] of [
+  ["has no default branch", (root: string) => { git(root, "branch", "-m", "trunk"); }, "no-default-branch"],
+  ["has a broken registration", (_: string, file: string) => { writeFileSync(file, "{}"); }, "invalid-data"],
+] as const) test(`one failed look after a project ${what} is one change, whatever T3 or the next looks do`, async (t) => {
+  const one = fixture();
+  spoil(one.root, join(one.home, ".upshot-dashboard", "projects", `${one.id}.json`));
+  const { core, pair, follow, caughtUp } = await site(t, one, { ...THREAD, worktreePath: one.root });
+  const device = await follow(await pair());
+  const reasons = () => device.hubs().map((section) => isPhoneHubSection(section) && section.data.status === "unavailable" ? section.data.reason : null);
+  assert.deepEqual(reasons(), [reason]);
+  writeFileSync(join(one.home, "behavior"), `${one.id} fail`);
+  await core.refresh();
+  await core.refresh();
+  // T3 finds the running thread, and then it is gone.
+  for (const isOn of [true, false]) {
+    const asked = readFileSync(join(one.home, "asked"), "utf8").length;
+    consent(one.home, isOn);
+    core.sync?.status();
+    const limit = performance.now() + 15_000;
+    while (reason === "no-default-branch" && readFileSync(join(one.home, "asked"), "utf8").length === asked) {
+      assert.ok(performance.now() < limit, "T3's change leads to a look");
+      await turn();
+    }
+    await core.refresh();
+  }
+  await caughtUp(device);
+  assert.deepEqual(reasons(), [reason, "no-answer"]);
 });
 
 test("a PC page gets no phone section, and one that cannot be read again says since when", async (t) => {
