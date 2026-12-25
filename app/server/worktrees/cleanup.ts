@@ -8,7 +8,7 @@ import { candidateId, check, directory, identify, observations, reliable, store,
 import { inspect } from "./manifest.ts";
 import { local, metadata, same, Scan } from "./paths.ts";
 import { leftovers, readTracked, saveTracked } from "./tracked.ts";
-import { clean, isolated, live, merged, registry, remains, removeCheckout } from "./verify.ts";
+import { clean, GitNotStarted, isolated, live, merged, registry, remains, removeCheckout } from "./verify.ts";
 
 type Store = NonNullable<ReturnType<typeof store>>;
 
@@ -232,9 +232,14 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
       retire();
     } else {
       if (registered && entries) {
-        saveTracked(tracked, entries);
-        fresh(current);
-        removeCheckout(repo, tree);
+        saveTracked(tracked, entries, () => { fresh(current); });
+        // Nothing may come between the list and Git: the list says that Git began.
+        try {
+          removeCheckout(repo, tree);
+        } catch (error) {
+          if (error instanceof GitNotStarted) unlinkSync(tracked.path);
+          throw error;
+        }
       } else {
         check(directory(path, new Scan(100, LOOK_LIMIT)) === data.checkout, "Remnant changed.");
         rmdirSync(path);

@@ -182,18 +182,20 @@ test("Git reads enforce offline arguments and bounded deadlines, and only a comm
   }
 });
 
-test("nothing cuts off a Git removal, which has the same offline arguments", t => {
+test("a Git removal has an hour, room for many warnings and the same offline arguments", t => {
   const start = t.mock.method(childProcess, "execFileSync", () => "");
   syncBuiltinESMExports();
   t.after(() => { start.mock.restore(); syncBuiltinESMExports(); });
   runGitWorktreeRemoval("repo", "checkout", ["-c", "core.hooksPath=/dev/null"]);
-  const [program, args, options] = z.tuple([z.string(), z.array(z.string()), z.looseObject({ env: z.record(z.string(), z.string()) })])
+  const [program, args, options] = z.tuple([z.string(), z.array(z.string()), z.object({
+    env: z.record(z.string(), z.string()), timeout: z.number(), killSignal: z.string(), maxBuffer: z.number(),
+  })])
     .parse(start.mock.calls[0]?.arguments);
   assert.equal(program, "git");
   assert.deepEqual(args.slice(-6), ["-C", "repo", "worktree", "remove", "--", "checkout"]);
   assert.ok(args.includes("protocol.allow=never") && args.includes("core.hooksPath=/dev/null") && !args.includes("--force"));
   assert.equal(options.env["GIT_CONFIG_GLOBAL"], "/dev/null");
-  for (const name of ["timeout", "signal", "killSignal"]) assert.ok(!(name in options), name);
+  assert.deepEqual([options.timeout, options.killSignal, options.maxBuffer], [3_600_000, "SIGKILL", 32 * 1024 * 1024]);
 });
 
 test("the offline runner terminates a stalled Git executable that ignores SIGTERM", { skip: process.platform === "win32" }, t => {

@@ -50,22 +50,29 @@ export function *signedRows({ path, sign }: Receipt) {
   check(last === JSON.stringify(mac.digest("hex")), "Changed record.");
 }
 
-export function writeSigned({ path, sign }: Receipt, rows: Iterable<readonly unknown[]>) {
+/** `confirm` runs when the record is complete, just before it counts. When it throws, no record is left. */
+export function writeSigned({ path, sign }: Receipt, rows: Iterable<readonly unknown[]>, confirm?: () => void) {
   const mac = sign();
   const temporary = path + "." + randomUUID() + ".tmp";
   const out = openSync(temporary, "wx", 0o600);
   try {
-    for (const row of rows) {
-      const line = JSON.stringify(row) + "\n";
-      mac.update(line);
-      writeFileSync(out, line);
+    try {
+      for (const row of rows) {
+        const line = JSON.stringify(row) + "\n";
+        mac.update(line);
+        writeFileSync(out, line);
+      }
+      writeFileSync(out, JSON.stringify(mac.digest("hex")) + "\n");
+      fsyncSync(out);
+    } finally {
+      closeSync(out);
     }
-    writeFileSync(out, JSON.stringify(mac.digest("hex")) + "\n");
-    fsyncSync(out);
-  } finally {
-    closeSync(out);
+    confirm?.();
+    renameSync(temporary, path);
+  } catch (error) {
+    unlinkSync(temporary);
+    throw error;
   }
-  renameSync(temporary, path);
 }
 
 /** Treat manifest names as lookup keys only. Never open a path supplied by a manifest. */
@@ -104,7 +111,7 @@ export function describe(path: string, scan: Scan, device: bigint) {
   const details = [stat.size, stat.mtimeNs, kind === "link" ? readlinkSync(path) : ""].join(":");
   // An ordinary write moves the change time even when the modification time is put back. A mapped one may not.
   const stamp = [id, stat.ctimeNs, stat.size, stat.mtimeNs].join(":");
-  return { kind, id, identity, details, stamp, changed: stat.ctimeNs };
+  return { kind, id, identity, details, stamp, changed: stat.ctimeNs, size: stat.size, mode: stat.mode, links: stat.nlink };
 }
 
 /** A temporary SQLite file holds the join and hard-link cache, independent of tree size. */

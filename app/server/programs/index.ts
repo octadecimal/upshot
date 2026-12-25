@@ -252,6 +252,8 @@ const GIT_BUFFER = 32 * 1024 * 1024;
 /** How long the dashboard waits for one read, and a command that only reads. */
 const GIT_DEADLINE = 3000;
 const GIT_COMMAND_DEADLINE = 60_000;
+/** For a Git that hangs, not for a slow one: ending a removal midway leaves half a checkout. */
+const GIT_REMOVAL_DEADLINE = 3_600_000;
 
 function gitEnvironment(repositoryOnly = false): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
@@ -286,12 +288,13 @@ export function runGitText(root: string, args: readonly string[], config: readon
 }
 
 /**
- * Runs ordinary `git worktree remove`. It has no deadline, because ending Git midway leaves half a checkout.
- * Its error holds what Git said.
+ * Runs ordinary `git worktree remove`, with a long deadline of its own. Its error holds what Git said, and has
+ * neither an exit status nor a signal when Git never began.
  */
 export function runGitWorktreeRemoval(root: string, checkout: string, config: readonly string[] = []): void {
   execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, "worktree", "remove", "--", checkout], {
     env: gitEnvironment(true), stdio: ["ignore", "ignore", "pipe"], windowsHide: true, encoding: "utf8",
+    maxBuffer: GIT_BUFFER, killSignal: "SIGKILL", timeout: GIT_REMOVAL_DEADLINE,
   });
 }
 

@@ -115,9 +115,11 @@ selected provider. See
   `<run>.checked` file there keeps the identity, size, times and content hash
   of files already read. It holds no path or file content, and completing
   the output cleanup or removal deletes it. Before Git removes a checkout, a
-  signed `<run>.tracked` file there takes the relative path, identity, size and
-  times of each tracked file and folder, so that a repeat can finish a stopped
-  removal. It holds no file content, and completing the removal deletes it.
+  signed `<run>.tracked` file there takes the relative path, identity, size,
+  times and mode of each tracked file and folder and Git's ID of each file's
+  content, so that a repeat can finish a stopped removal. A repeat reads the
+  files that are left and compares them with those IDs. The list holds no file
+  content, and completing the removal deletes it.
   Interrupted work can leave temporary files.
   Recording creates new output directories. Explicit apply can unlink sealed
   outputs and remove one verified checkout or remnant. Completion retains

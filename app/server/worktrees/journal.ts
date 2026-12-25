@@ -138,6 +138,8 @@ export function store(primary: string, scan: Scan, create: boolean, readOnly = f
       return () => { db.close(); };
     } catch (error) {
       db.close();
+      const isBusy = z.object({ errcode: z.int().refine(code => (code & 0xff) === 5) }).safeParse(error).success;
+      check(!isBusy, "Another cleanup command is working in this repository. Wait until it ends, then repeat.");
       throw error;
     }
   }

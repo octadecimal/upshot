@@ -133,24 +133,28 @@ fewer `--parent` folders.
 ### When Git does not finish
 
 Once the outputs are gone, ordinary `git worktree remove` deletes the checkout.
-It has no deadline, so a large checkout or a slow disk takes the time it needs.
-Let it finish. Each Git read of `record` and `sweep --apply` may take up to a
+It has a limit of one hour, which only a Git that hangs should reach, so let a
+large checkout or a slow disk take its time. Each Git read of `record` and `sweep --apply` may take up to a
 minute. A plain sweep and the dashboard keep their limit of three seconds.
 
-Just before, the command records every tracked entry that it verified. When
-something stops Git, repeat the same command with fresh observations. The repeat
-removes what is left only if each entry is unchanged since that record and
-nothing was added, and then has Git remove the registration. Otherwise it
-refuses and names the entry.
+Just before, the command records every tracked entry that it verified, with
+Git's ID of each file's content. When something stops Git, repeat the same
+command with fresh observations. The repeat removes what is left only if each
+entry is unchanged since that record and nothing was added, and then has Git
+remove the registration. It reads each file just before it removes it. The
+content must be the committed one, as it is or with other line endings.
+Otherwise the command refuses and names the entry.
 
 - **Git fails.** Often another program holds a file open, or a shell stands in
   the folder. The command gives Git's message and the paths, entries and
   registration that are left. Git can have removed the registration already.
   Close the program, then repeat. Until then a repeat stops at the same file.
-- **Git is killed.** The report is the same.
+- **Git is killed, or reaches the hour.** The report is the same, and says so for
+  the hour.
 - **The command ends first,** by Ctrl+C, a closed window or a killed process. It
   reports nothing. Git can end with it or go on alone. Check that no Git process
-  works on the checkout, then repeat. If Git finished, the repeat says `done`.
+  works on the checkout, then repeat. If Git finished, the repeat says `done`. A
+  repeat that meets a working Git stops, and the next one finishes.
 - **Git is killed while it removes the registration,** its last and very short
   step. A half-removed folder in `.git/worktrees` makes every command here
   refuse. Inspect it yourself.
@@ -195,6 +199,12 @@ get past one.
 - **"Unexpected or changed entry" after Git was stopped.** Something wrote
   in the rest of the checkout. A tracked file that came back counts as well. Find
   out whose work it is before you move it.
+- **"Not the committed content" after Git was stopped.** The file was written
+  without a trace in its times, or Git converts it in a way that the command
+  cannot check, such as `ident` or `working-tree-encoding`. Compare it with the
+  branch. Delete it yourself if nothing in it is needed, then repeat.
+- **"Another cleanup command is working in this repository."** One runs at a
+  time. Wait until it ends, then repeat with fresh observations.
 - **"The checkout moved to …"** Something renamed the checkout after a
   removal stopped. Repeat with the original path and the named path in
   `checked`, and with the given ID. If Git still has the checkout at its
