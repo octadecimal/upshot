@@ -9,8 +9,6 @@ import type { StartsHandle } from "./starts-model.ts";
 import { type ThreadsHandle, useDemoT3, useThreadMessages } from "./threads-model.ts";
 import { AUTHORS, moreWords, STATE_WORDS, UNREAD_WORDS, unreadMessagesWords, waitingWords } from "./threads-words.ts";
 
-
-
 /**
  * The switch for T3 actions, at the top of the timeline, and what it says about T3 while it is on. `showsThreads` is false
  * while a filter hides every thread, when words about the rows would describe nothing. `isBelowBox` is set while the box has the

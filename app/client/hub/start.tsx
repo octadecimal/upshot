@@ -58,6 +58,10 @@ function Key() {
   return <kbd className="rounded border border-edge-strong px-1.5 font-mono text-2xs">Enter</kbd>;
 }
 
+const CHOSEN: Readonly<Record<StartKind, string>> = {
+  idea: "aria-pressed:border-amber aria-pressed:bg-amber/14", fix: "aria-pressed:border-rose aria-pressed:bg-rose/14", question: "aria-pressed:border-mint aria-pressed:bg-mint/14",
+};
+
 function Kinds({ kind, onChoose }: { kind: StartKind; onChoose: (kind: StartKind) => void }) {
   return (
     <div aria-label="Kind" className="flex flex-wrap gap-1.5" role="group">
@@ -65,7 +69,7 @@ function Kinds({ kind, onChoose }: { kind: StartKind; onChoose: (kind: StartKind
         <button
           key={one}
           aria-pressed={one === kind}
-          className="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border border-edge px-2.5 text-xs hover:text-ink aria-pressed:border-edge-strong aria-pressed:bg-elev aria-pressed:text-ink"
+          className={`inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border border-edge px-2.5 text-xs hover:text-ink aria-pressed:text-ink ${CHOSEN[one]}`}
           type="button"
           onClick={() => { onChoose(one); }}
         >
