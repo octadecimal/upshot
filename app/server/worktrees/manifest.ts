@@ -173,7 +173,9 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
         report();
         if (folder) for (const child of scan.children(path)) visit(join(name, child), volume, depth + 1);
         const current = describe(path, scan, volume);
-        check(current.identity === identity && (remove && folder || current.details === details), "Output changed: " + path);
+        // Before an unlink the change time counts too: it shows a write during the read whose modification time was put back.
+        check(current.identity === identity && (remove && folder || current.details === details)
+          && (!remove || folder || current.stamp === stamp), "Output changed: " + path);
         if (guard) {
           guard();
           if (folder) rmdirSync(path);

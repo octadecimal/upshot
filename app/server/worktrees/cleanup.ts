@@ -170,11 +170,10 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
       "Checkout or registration remains.");
     // What this call removed on fresh observations is a fact. Any other completion also records who claims it.
     if (!removed) fresh(current);
-    const sealed = data.seal !== null;
     data.phase = "done";
     data.seal = null;
     journal.save(data);
-    if (sealed) retire();
+    retire();
   };
   if (!metadata(path)) {
     check(!registered && full && (data.phase === "removing" || data.phase === "finishing" || data.phase === "done") && path === data.location,
@@ -189,6 +188,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
   check(data.phase !== "done", "Completed checkout path reused.");
   clean(data, path, registered, empty);
   const pass = empty ? null : inspect(data, path, file, false, retry, receipt);
+  let unfinished = pass?.entries ? pass : null;
   try {
     fresh(current);
     recheck();
@@ -198,6 +198,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     data.phase = full ? (empty ? "finishing" : "removing") : (empty ? "empty" : "outputs");
     journal.save(data);
     pass?.remove(() => { fresh(current); });
+    unfinished = null;
     recheck();
     clean(data, path, registered, true);
     fresh(current);
@@ -216,9 +217,9 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     }
     return { phase: data.phase, bytes: pass?.bytes ?? 0, files: pass?.files ?? 0, entries: pass?.entries ?? 0 };
   } catch (error) {
-    if (!pass || current()) throw error;
+    if (!unfinished || current()) throw error;
     // Reading the files can take longer than observations last. Keep that work, never the observations.
-    const kept = pass.keep(receipt);
+    const kept = unfinished.keep(receipt);
     throw new Error((error instanceof Error ? error.message : "Verification failed.") + kept, { cause: error });
   } finally {
     pass?.close();

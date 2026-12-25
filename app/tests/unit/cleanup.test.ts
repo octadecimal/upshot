@@ -412,6 +412,41 @@ for (const begun of [false, true]) test("a write that no file time shows is foun
   assert.ok(git(repo, "worktree", "list").includes("[task]"));
 });
 
+test("a write during the last read of a file keeps it, also when its modification time is put back", async t => {
+  const setup = fixture();
+  const { tree, call } = setup;
+  const evidence = await sealed(setup);
+  const state = slow(t);
+  state.slowRead = path => path === join(tree, "target", "one");
+  await call("apply", evidence, 1);
+  let opened = "";
+  let changed = "";
+  state.slowRead = path => {
+    opened = path;
+    return false;
+  };
+  const read = fs.readSync;
+  const stub = t.mock.method(fs, "readSync", (fd: number, buffer: NodeJS.ArrayBufferView, offset?: number, length?: number, position?: number | null) => {
+    const count = offset === undefined || length === undefined ? read(fd, buffer) : read(fd, buffer, offset, length, position ?? null);
+    if (!count && !changed && dirname(opened) === join(tree, "target")) {
+      changed = opened;
+      writeFileSync(changed, "NEW");
+      utimesSync(changed, 1_700_000_000, 1_700_000_000);
+    }
+    return count;
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = await call("apply", evidence, 1);
+    assert.ok(changed);
+    assert.ok(result.stderr.includes("Output changed: " + changed), result.stderr);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(readFileSync(changed, "utf8"), "NEW");
+});
+
 test("saved file checks never cover a changed file, and damaged ones are not used", async t => {
   const setup = fixture();
   const { tree, repo, call } = setup;
@@ -570,12 +605,50 @@ test("observations that expire in the last look after an output-only cleanup do 
   const outputs = { ...evidence, shellOnly: true, directSinceCreation: true };
   const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
   const at = expiring(t);
-  at.list = path => path === tree && !at.expired && !existsSync(join(tree, "target"));
-  await call("outputs", outputs, 1);
-  assert.equal(at.expired, 1);
-  assert.match(readFileSync(journal, "utf8"), /"phase":"outputs"/);
+  let looks = 0;
+  at.list = path => path === tree && ++looks === 2;
+  assert.match((await call("outputs", outputs, 1)).stderr, /file checks are saved/);
+  at.list = path => path === tree && at.expired === 1 && !existsSync(join(tree, "target"));
+  // Neither the call that removes the last output nor a repeat has file checks left to save.
+  for (const expired of [2, 3]) {
+    const result = await call("outputs", outputs, 1);
+    assert.equal(at.expired, expired);
+    assert.doesNotMatch(result.stderr, /saved/);
+    assert.match(readFileSync(journal, "utf8"), /"phase":"outputs"/);
+    looks = 0;
+    at.list = path => path === tree && ++looks === 2;
+  }
+  at.list = () => false;
   await call("outputs", outputs);
   assert.match(readFileSync(journal, "utf8"), /"phase":"empty"/);
+});
+
+for (const action of ["apply", "outputs"]) test("records that " + action + " could not delete at the end are gone after a repeat, with no new file checks", async t => {
+  const setup = fixture();
+  const { tree, repo, call } = setup;
+  const { treeReleased, ...evidence } = await sealed(setup);
+  const input = action === "apply" ? { ...evidence, treeReleased } : { ...evidence, shellOnly: true, directSinceCreation: true };
+  const state = slow(t);
+  const unlink = fs.unlinkSync;
+  const stub = t.mock.method(fs, "unlinkSync", (path: string) => {
+    if (!path.endsWith(".manifest")) { unlink(path); return; }
+    state.wall += 301_000;
+    throw Object.assign(new Error("busy"), { code: "EBUSY" });
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = await call(action, input, 1);
+    assert.match(result.stderr, /busy/);
+    assert.doesNotMatch(result.stderr, /saved/);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(!existsSync(join(tree, "target")));
+  const records = () => readdirSync(join(repo, ".git/upshot/cleanup")).filter(name => name.startsWith(evidence.run)).sort();
+  assert.deepEqual(records(), [evidence.run + ".json", evidence.run + ".manifest"]);
+  await call(action, input);
+  assert.deepEqual(records(), [evidence.run + ".json"]);
 });
 
 test("observations that expire while a missing checkout is searched for record no completion or owner", async t => {
