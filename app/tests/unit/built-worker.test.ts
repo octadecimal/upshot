@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
@@ -70,6 +70,10 @@ test("a fresh build is within the limits of size and count that it would have as
   });
   assert.deepEqual(over, []);
   assert.ok(names.length <= budgets.dist_files, `${String(names.length)} files, and the limit is ${String(budgets.dist_files)}`);
+  // The rules for built modules, which CI otherwise applies only to the committed dist/.
+  const python = process.platform === "win32" ? "python" : "python3";
+  const check = spawnSync(python, [join(import.meta.dirname, "../../../tests/built_files.py"), "check", out], { encoding: "utf8" });
+  assert.equal(check.status, 0, check.error?.message ?? check.stdout + check.stderr);
 });
 
 test("only the programs area and the launcher can start a program", () => {
