@@ -654,7 +654,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   with filters and textconv disabled, reading blobs only when a commit has a
   possible non-exact rename, to derive each plan's `firstSeenAt` date. For each
   superseded slice the section also holds the plan text after `superseded by` and
-  the plan or slice of that commit that it names. The section also holds the
+  the plan or slice of that commit that it names. It names none for a replacement
+  that is in a loop or leads into one. The section also holds the
   areas the commit's planning index declares, and each plan's stated area and
   the file name of the plan it follows. For each plan it also holds what the
   header states: the `Replaced by` line's text and targets, the `Retired` reason

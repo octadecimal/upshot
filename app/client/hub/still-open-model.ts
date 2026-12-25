@@ -12,6 +12,15 @@ export function stillOpenPlans(plans: readonly HubPlan[], counts: ReadonlyMap<st
   });
 }
 
+/**
+ * How many of the still open plans are open for certain. One with no open slice that could be read, and a slice that
+ * could not, may be done, so the count then says "at least".
+ */
+export function openPlanCount(open: readonly HubPlan[], counts: ReadonlyMap<string, HubSliceCounts>): { openCount: number; atLeast: boolean } {
+  const openCount = open.filter((plan) => (counts.get(plan.name)?.open ?? 0) > 0).length;
+  return { openCount, atLeast: openCount < open.length };
+}
+
 /** Says what the choice hides, so that nothing disappears unseen. */
 export function hiddenWords(plans: number, activity: number, threads = 0): string {
   const others = [

@@ -4,6 +4,7 @@ import type { HubPlan } from "../../shared/hub.ts";
 import { linkTo } from "../frame/index.ts";
 import { hubAffectsWords } from "./model.ts";
 import type { PlanDependencyReach } from "./dependency-reach.ts";
+import { ReplacedMark } from "./replacement.tsx";
 
 interface PlanReachProps {
   projectId: string;
@@ -29,6 +30,7 @@ export function PlanReach({ projectId, reach }: PlanReachProps) {
                 >
                   {group.planTitle}
                 </Link>
+                {group.planState === "superseded" ? <ReplacedMark /> : null}
                 <span className="flex flex-wrap items-center gap-1.5">
                   {group.slices.map((slice) => (
                     <Link

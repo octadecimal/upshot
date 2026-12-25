@@ -530,9 +530,9 @@ function hasMovedOn({ state, slices, unreadableSlices }: PlanInfo) {
 /**
  * What each `Replaced by` line and each superseded slice names, resolved together so that one graph finds
  * the loops. A slice leads to its targets, and a header line to what it names. A plan leads on to where its
- * slices went only when it is superseded or nothing was built from it. A target that is part of a loop, or
- * that sends work to another plan that is, is no answer. A line loops when what it names leads back to its
- * plan or to one of that plan's slices.
+ * slices went only when it is superseded or nothing was built from it. A target that is part of a loop or
+ * leads into one, or that sends work to another plan that does, is no answer. A line loops when what it names
+ * leads back to its plan or to one of that plan's slices.
  */
 export function planReplacements(plans: readonly PlanInfo[]) {
   const byName = new Map(plans.map((plan) => [plan.name, plan]));
@@ -562,14 +562,14 @@ export function planReplacements(plans: readonly PlanInfo[]) {
   const movedOn = new Set(plans.filter(hasMovedOn).map((plan) => plan.name));
   for (const { slice, plan, targets } of slices) {
     for (const target of targets) {
-      const node = target.slice ?? target.plan;
+      // A slice that names its own plan loops on itself, so a plan that still stands is not drawn into the loop.
+      const node = target.slice ?? (target.plan === plan ? slice : target.plan);
       lead(slice, node);
       if (target.slice !== null && target.plan !== plan) lead(slice, target.plan);
       if (movedOn.has(plan)) {
         lead(plan, node);
         if (target.slice !== null && target.plan !== plan) lead(plan, target.plan);
       }
-      if (target.slice === null && target.plan === plan) lead(plan, slice);
     }
   }
   const nodesOf = (targets: readonly Successor[]) => targets.flatMap((target) => target.slice === null ? [target.plan] : [target.slice, target.plan]);
@@ -586,17 +586,21 @@ export function planReplacements(plans: readonly PlanInfo[]) {
     return seen;
   };
   const looping = new Set([...next.keys()].filter((start) => reached(next.get(start) ?? []).has(start)));
+  // What is in a loop or leads into one, however many steps away.
+  const astray = new Set([...next.keys()].filter((start) => [...reached([start])].some((node) => looping.has(node))));
   return {
     headers: headers.map(({ plan, text, targets }): PlanSuccessors => {
       if (targets.length === 0) return { plan, text, targets, problem: "unresolved" };
       const own = `${plan.replace(/\.md$/, "")}/`;
       const back = [...reached(nodesOf(targets))].some((node) => node === plan || node.startsWith(own));
-      return back ? { plan, text, targets: [], problem: "loop" } : { plan, text, targets };
+      if (back) return { plan, text, targets: [], problem: "loop" };
+      return { plan, text, targets: nodesOf(targets).some((node) => astray.has(node)) ? [] : targets };
     }),
-    slices: slices.map(({ slice, plan, text, targets }) => ({
+    slices: slices.map(({ slice, text, targets }) => ({
       slice,
       text,
-      targets: targets.some((target) => looping.has(target.slice ?? target.plan) || (target.plan !== plan && looping.has(target.plan))) ? [] : targets,
+      // A slice leads to all it names, so it is astray when any of that is.
+      targets: astray.has(slice) ? [] : targets,
     })),
   };
 }

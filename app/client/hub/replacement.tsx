@@ -16,6 +16,10 @@ const titleOf = (hub: AvailableHub, name: string) => hub.plans.find((one) => one
 const CHIP = "inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub";
 const LINKED = "underline-offset-2 hover:underline";
 
+export function ReplacedMark() {
+  return <span className={CHIP}>Replaced</span>;
+}
+
 /** A plan row's marks for being replaced or never built, with the plans that its slices name. */
 export function ReplacementMarks({ hub, plan }: PlanProps) {
   const outcome = outcomeOf({ hub, plan });
@@ -24,7 +28,7 @@ export function ReplacementMarks({ hub, plan }: PlanProps) {
   const derived = successors.map((one) => one.plan);
   return (
     <div className="flex basis-full flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-sub" data-replacement={plan.name}>
-      {replaced ? <span className={CHIP}>Replaced</span> : null}
+      {replaced ? <ReplacedMark /> : null}
       {retired === null ? null : <span className={CHIP}>Retired</span>}
       {nothingBuilt ? <span className={CHIP}>Nothing built</span> : null}
       {part === null ? null : <span className={CHIP}>{part}</span>}

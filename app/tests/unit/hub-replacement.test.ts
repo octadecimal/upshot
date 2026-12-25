@@ -75,6 +75,51 @@ test("a loop through slices and plans is unclear, and so is a target inside one"
   for (const ref of ["a/1", "b/1", "c/1", "d/1", "e/1", "e/2", "e/3", "f/1", "g/1"]) assert.deepEqual(project.targets(ref), [], ref);
 });
 
+test("a slice that names its own active plan is unclear alone, and other links into that plan still resolve", () => {
+  const project = read([
+    doc("a", [to("[a](a.md)"), "proposed", to("[b](b.md) and [a](a.md)")]),
+    doc("b", [to("[a](a.md)"), to("a/2")], "superseded"),
+    doc("c", [to("a/1")]),
+  ]);
+  assert.deepEqual(project.targets("a/1"), []);
+  assert.deepEqual(project.targets("a/3"), []);
+  assert.deepEqual(project.targets("b/1"), ["a.md"]);
+  assert.deepEqual(project.targets("b/2"), ["a/2"]);
+  // A link to the broken slice itself is still no answer.
+  assert.deepEqual(project.targets("c/1"), []);
+});
+
+test("a link that leads into a loop is unclear, however many steps away, and one to the standing plan resolves", () => {
+  const project = read([
+    doc("a", [to("Slice 2"), to("[a](a.md)"), "proposed", to("Slice 1")]),
+    doc("c", [to("a/1"), to("a/4"), to("[a](a.md)"), to("a/3")]),
+  ]);
+  for (const ref of ["a/1", "a/2", "a/4", "c/1", "c/2"]) assert.deepEqual(project.targets(ref), [], ref);
+  assert.deepEqual(project.targets("c/3"), ["a.md"]);
+  assert.deepEqual(project.targets("c/4"), ["a/3"]);
+});
+
+test("a header that names a slice or plan in, or leading into, a loop is unclear without failing the check", () => {
+  const loop = doc("b", [to("Slice 2"), to("[b](b.md)"), "proposed"]);
+  for (const value of ["[x](b.md#slice-1-step-1)", "[x](b.md#slice-2-step-2)", "[x](d.md)"]) {
+    const project = read([replaced("a", value), loop, doc("d", [to("b/1")], "superseded")]);
+    assert.deepEqual(project.headers.map((one) => [one.problem, one.targets]), [[undefined, []]], value);
+    assert.doesNotMatch(project.problems, /Replaced by/);
+  }
+  const standing = read([replaced("a", "[x](b.md#slice-3-step-3)"), loop]);
+  assert.deepEqual(standing.headers[0]?.targets, [{ plan: "b.md", slice: "b/3" }]);
+});
+
+test("links into a plan that moved on and has a slice naming that plan are unclear", () => {
+  for (const state of ["superseded", "active"]) {
+    const project = read([
+      doc("p", [to("[p](p.md)"), to("Slice 1"), "not kept"], state),
+      doc("q", [to("[p](p.md)"), to("p/2"), to("p/3")]),
+    ]);
+    for (const ref of ["p/1", "p/2", "q/1", "q/2", "q/3"]) assert.deepEqual(project.targets(ref), [], `${state} ${ref}`);
+  }
+});
+
 test("plans that hand their work to each other through slices are unclear", () => {
   const whole = read([
     doc("a", [to("[b](b.md)"), "not kept"], "superseded"),

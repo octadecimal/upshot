@@ -12,6 +12,8 @@ interface StillOpenProps {
   type: HubType | null;
   isOn: boolean;
   openCount: number;
+  /** Whether a plan that is shown may or may not be open, so that the count is not certain. */
+  atLeast: boolean;
   hiddenPlans: number;
   hiddenActivity: number;
   hiddenThreads: number;
@@ -20,7 +22,7 @@ interface StillOpenProps {
 }
 
 /** The Hub's "Still open" choice, held in the address, and what it hides while it is on. */
-export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, hiddenPlans, hiddenActivity, hiddenThreads, aside }: StillOpenProps) {
+export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLeast, hiddenPlans, hiddenActivity, hiddenThreads, aside }: StillOpenProps) {
   const address = (still: "open" | null) => linkTo("/hub", { project: projectId, plan: selectedPlan, type, still });
   return (
     <div className="flex flex-col gap-3">
@@ -31,6 +33,7 @@ export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount
             className="inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink"
             to={address(isOn ? null : "open")}
           >
+            {atLeast ? "at least " : null}
             <b className="font-medium text-ink tabular-nums">{openCount}</b>{" "}
             {openCount === 1 ? "plan still open" : "plans still open"}
           </Link>
