@@ -607,9 +607,10 @@ last six messages of a thread you open. This is off by default and separate from
 the sync above. Before turning it on, read what it uses in the
 [privacy policy](../PRIVACY.md).
 
-1. In T3 Code, add the repository's own folder as a project. The Hub finds
-   threads by the folder you registered in Upshot, so a parent folder does not
-   match.
+1. In T3 Code, add the repository's own folder as a project. The Hub asks T3 for
+   the threads of the folder you registered in Upshot. If that folder only lies
+   inside another T3 project, T3 gives the threads of that project, and the Hub
+   cannot tell.
 2. Open **Hub** on this PC, choose the project, and select **Turn on T3 actions**.
    The switch counts for every registered project and survives a restart.
    **Turn off** is at the same place.

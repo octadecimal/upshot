@@ -7,7 +7,7 @@ import { InventedT3 } from "./demo.ts";
 import { lastMessages, listProject, shownThreads } from "./reader.ts";
 import { actionsAreOn, turnActions } from "./switch.ts";
 
-/** A page gives up after ten seconds. What a read leaves behind needs up to two to end. */
+/** A read must end within eight seconds, before the page gives up. What it leaves behind needs up to two of them to end. */
 const READ_DEADLINE = 6000;
 
 type Unread = Exclude<HubThreads["state"], "read">;

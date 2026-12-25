@@ -86,8 +86,8 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea }: Threa
       <button aria-expanded={isOpen} className="flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2 text-left" type="button" onClick={onToggle}>
         <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`}>Thread</span>
         <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{thread.title === "" ? "Untitled thread" : thread.title}</bdi>
-        <span className={`ml-auto inline-flex items-center gap-1.5 text-xs ${thread.state === "waiting" ? "text-amber" : "text-sub"}`}>
-          {thread.state === "working" ? <i aria-hidden="true" className="block size-1.5 rounded-full bg-sky motion-safe:animate-live" /> : null}
+        <span className={`ml-auto inline-flex items-baseline gap-1.5 text-xs ${thread.state === "waiting" ? "text-amber" : "text-sub"}`}>
+          {thread.state === "working" ? <i aria-hidden="true" className="block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live" /> : null}
           {STATE_WORDS[thread.state]}
         </span>
       </button>
