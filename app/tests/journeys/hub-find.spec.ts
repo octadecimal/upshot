@@ -85,7 +85,7 @@ test("a start whose answer was lost is found, or said not to be found, and nothi
   await newest.getByRole("button", { name: "This is it" }).click();
   await expect(startOf(page, "Pin a plan")).toHaveCount(1);
   await expect(threadOf(page, "Pin a plan")).toContainText("Idea");
-  await expect(boxIn(page)).toContainText("Found the thread.");
+  await expect(boxIn(page)).toContainText("Found the thread, and linked it to that start.");
   await expect(fieldOf(page)).toBeFocused();
   expect(presses).toHaveLength(2);
 });
