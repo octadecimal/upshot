@@ -124,3 +124,16 @@ fully released Git-managed checkout, use ordinary `git worktree remove`
 from another checkout only after verifying exact path, branch, integration
 and absence of staged, unstaged, untracked and ignored contents. Defer removal of generated
 outputs and remnant recovery.
+
+### What a refusal means
+
+A refusal keeps the files that are left and names the reason. Fix the
+evidence or inspect the path. Never edit the journal, ledger or manifest to
+get past one.
+
+- **A different pull request.** For a routed owner, a pull request in the
+  assignment's recorded revision must have the same ID as `pr` and the same
+  head as `pushedHead`. Use one identifier in both places, and checkpoint the
+  ledger after a push. A revision without a pull request is no conflict.
+- **The ownership identity file.** It holds one UUID. A file of any other
+  size is refused without being read.

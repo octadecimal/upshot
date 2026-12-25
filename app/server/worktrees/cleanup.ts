@@ -19,7 +19,10 @@ function verifyOwner(common: string, input: Evidence, data?: Journal) {
   if (metadata(task)) directory(task, scan);
   check(input.route !== null || !metadata(task), "Reconcile the recorded assignment first.");
   if (input.route) {
-    check(scan.gitFile(join(ownership, "identity"))?.isFile() && metadata(task), "Missing ownership history.");
+    const identity = scan.gitFile(join(ownership, "identity"));
+    check(identity?.isFile() && metadata(task), "Missing ownership history.");
+    // The ledger reads the whole file and accepts exactly one UUID.
+    check(identity.size === 36n, "Unexpected size of the ownership identity file.");
     for (const name of scan.children(task)) {
       const stat = scan.gitFile(join(task, name));
       check(stat && stat.isFile() && stat.size <= 1024n * 1024n, "Invalid ownership history.");
@@ -29,6 +32,11 @@ function verifyOwner(common: string, input: Evidence, data?: Journal) {
       record.attempt === input.route.attempt && record.owner === input.owner && record.grant.source === input.authority &&
       record.revision.commit === input.head && record.revision.branch === input.branch && record.revision.dirty === null,
     "Reconcile the active assignment, revision and authority first.");
+    const recorded = record.revision.pr;
+    if (recorded && "pr" in input) {
+      check(recorded.id === input.pr && recorded.head === input.pushedHead, "The assignment records pull request " +
+        recorded.id + " at " + recorded.head + ", not " + input.pr + " at " + input.pushedHead + ". Reconcile them first.");
+    }
   }
   if (!data) return;
   check(data.task === input.task && data.authority === input.authority && data.tree === input.tree &&

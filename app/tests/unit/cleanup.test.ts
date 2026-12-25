@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import fs, {
+  copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -145,30 +149,97 @@ test("pre-existing roots, unsealed runs, drift and substitution never authorize 
   assert.ok(existsSync(join(tree, "change")));
 });
 
-test("routed cleanup requires the reconciled ledger owner, grant and token", async () => {
-  const { tree, repo, head, call, merge, identity } = fixture();
+/** A ledger assignment on the fixture's commit, and a way to record other revisions of it. */
+function assign(repo: string, head: string, pr: { id: string; head: string } | null) {
   const ledger = openOwnershipLedger(join(repo, ".git"));
-  const revision = { commit: head, branch: "refs/heads/task", dirty: null, pr: { id: "fixture/1", head }, design: null };
+  const revision = { commit: head, branch: "refs/heads/task", dirty: null, pr, design: null };
   const assignment = { id: "build", attemptId: "assigned", kind: "work", state: "started" } as const;
   const grant = { source: "original assignment", task: "build", kind: "work", scope: null, revision, constraints: [] } as const;
   const live = { revision, processesReconciled: true };
   const initial = ledger.change({ operation: "begin", owner: "worker", expected: null, assignment,
     authority: { ...grant, owner: "worker", operation: "begin" },
     live: { ...live, initialOwner: { owner: "worker", attempt: "assigned", source: "dispatch" } } });
-  const route = { token: initial.token, attempt: "assigned" };
+  let route = { token: initial.token, attempt: "assigned" };
+  const checkpoint = (next: typeof pr) => {
+    const changed = { ...revision, pr: next };
+    const { token } = ledger.change({ operation: "checkpoint", owner: "worker", expected: route.token, assignment,
+      authority: { ...grant, revision: changed, owner: "worker", operation: "checkpoint" }, live: { ...live, revision: changed } });
+    route = { ...route, token };
+    return { route };
+  };
+  return { ledger, assignment, grant, live, route, checkpoint };
+}
+
+test("routed cleanup requires the reconciled ledger owner, grant and token", async () => {
+  const { tree, repo, head, call, merge, identity } = fixture();
+  const { ledger, assignment, grant, live, route } = assign(repo, head, { id: "fixture/1", head });
   await call("begin", { disposable: [] }, 1);
   const started = await call("begin", { route, disposable: [] });
   const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
   await call("seal", { run, route, writersExited: true });
   await call("release", { run, route, pushedHead: head, pr: "fixture/1", writersExited: true });
   const evidence = { run, ...merge() };
-  const resumed = ledger.change({ operation: "resume", owner: "next", expected: initial.token,
+  const resumed = ledger.change({ operation: "resume", owner: "next", expected: route.token,
     assignment: { ...assignment, state: "completed" }, authority: { ...grant, owner: "next", operation: "resume" },
     live: { ...live, outgoing: { owner: "worker", attempt: "assigned", state: "stopped", source: "harness" } } });
   await call("apply", { ...evidence, route }, 1);
   const previous = { ...identity, route, source: "harness", childrenExited: true, state: "reconciled" };
   await call("apply", { ...evidence, owner: "next", attempt: "second", route: { ...route, token: resumed.token }, previous });
   assert.ok(!existsSync(tree));
+});
+
+test("a recorded pull request or head that differs stops release and cleanup, and an absent one does not", async () => {
+  const { tree, repo, head, call, merge } = fixture();
+  const { route, checkpoint } = assign(repo, head, null);
+  const started = await call("begin", { route, disposable: ["target"] });
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
+  write(tree, { "target/out": "keep" });
+  await call("seal", { run, route, writersExited: true });
+  const release = { run, pushedHead: head, pr: "fixture/1", writersExited: true };
+  const evidence = { run, ...merge() };
+  const { treeReleased, ...outputs } = { ...evidence, shellOnly: true, directSinceCreation: true };
+  assert.ok(treeReleased);
+  const conflicts = [{ id: "fixture/2", head }, { id: "fixture/1", head: "a".repeat(40) }];
+  const refused = async (action: string, extra: object) => {
+    for (const pr of conflicts) {
+      const result = await call(action, { ...extra, ...checkpoint(pr) }, 1);
+      assert.match(result.stderr, /records pull request/);
+      assert.ok(result.stderr.includes(pr.id) && result.stderr.includes(pr.head));
+    }
+  };
+  await refused("release", release);
+  await call("release", { ...release, ...checkpoint(null) });
+  await refused("outputs", outputs);
+  await refused("apply", evidence);
+  assert.equal(readFileSync(join(tree, "target/out"), "utf8"), "keep");
+  await call("outputs", { ...outputs, ...checkpoint({ id: "fixture/1", head }) });
+  await call("apply", { ...evidence, ...checkpoint(null) });
+  assert.ok(!existsSync(tree));
+});
+
+test("an ownership identity file of another size is refused without being read", async t => {
+  const { tree, repo, head, call } = fixture();
+  const { route } = assign(repo, head, null);
+  const file = join(repo, ".git/upshot/ownership/identity");
+  const original = readFileSync(file, "utf8");
+  const read = fs.readFileSync;
+  const reads: unknown[] = [];
+  const stub = t.mock.method(fs, "readFileSync", (path: string, options: "utf8") => { reads.push(path); return read(path, options); });
+  syncBuiltinESMExports();
+  try {
+    for (const text of [original + " ".repeat(2 ** 21), ""]) {
+      writeFileSync(file, text);
+      const result = await call("begin", { route, disposable: ["target"] }, 1);
+      assert.match(result.stderr, /Unexpected size of the ownership identity file/);
+    }
+    assert.ok(!reads.includes(file));
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(!existsSync(join(tree, "target")));
+  writeFileSync(file, original);
+  await call("begin", { route, disposable: ["target"] });
 });
 
 test("output-only retains Git, then full retry requires complete tracked content and registration", async () => {
