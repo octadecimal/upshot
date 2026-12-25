@@ -79,7 +79,11 @@ on. This is the result for:
 - a marketplace that is remote only, or a scope other than the user's;
 - a source that is dirty, divergent, or not proven canonical;
 - a stale copy whose source is already past the release commit;
-- a provider whose guide has no verified refresh procedure;
+- a provider whose command is missing, or whose guide has no verified refresh
+  procedure;
+- an installed copy without an independently verified local source;
+- a source behind the release commit that the provider's guide does not let this
+  preflight move, because another provider loads that checkout in place;
 - a limit that forbids the refresh.
 
 ## 3. Refresh a stale installation
@@ -87,7 +91,8 @@ on. This is the result for:
 Refresh against the recorded commit, with Update's checks immediately before
 and after each write. Then verify the complete artifact again. The provider
 guide has the refresh ([claude-code.md](providers/claude-code.md#refresh-an-installed-plugin),
-[codex.md](providers/codex.md#refresh-an-installed-plugin)).
+[codex.md](providers/codex.md#refresh-an-installed-plugin),
+[antigravity.md](providers/antigravity.md#refresh-an-installed-plugin)).
 
 The provider copies whatever its source holds, so run its refresh only while
 the source is at exactly the recorded commit. A source already there is not

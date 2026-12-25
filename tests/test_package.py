@@ -1262,8 +1262,8 @@ class PackageTests(unittest.TestCase):
 
     def test_markdown_link_anchors_name_a_heading(self) -> None:
         checked = 0
-        for top in ("skills", "references"):
-            for markdown_path in (PLUGIN_ROOT / top).rglob("*.md"):
+        for pattern in ("skills/**/*.md", "references/**/*.md", "tests/*.md"):
+            for markdown_path in PLUGIN_ROOT.glob(pattern):
                 for target in MARKDOWN_LINK.findall(prose_markdown(markdown_path.read_text(encoding="utf-8"))):
                     parsed = urlparse(target)
                     if parsed.scheme or target.startswith("//") or not parsed.fragment:
@@ -1759,6 +1759,7 @@ class PackageTests(unittest.TestCase):
             "has an `enabled` entry named `upshot` whose `path` is that package.",
             "`<gemini-dir>/config/plugins/upshot`, or `<gemini-dir>/config/plugins.json` leads to it",
             "the entry does not `exclude` it.",
+            "In a session without that folder, `~/.gemini/config/plugins.json` can lead to it the same way.",
             "Otherwise the root is unresolved: report it.",
             "It is also unresolved when no loaded skill folder shows",
             "Never use a configuration file that a project holds, such as `.agents/plugins.json`",
@@ -1772,9 +1773,82 @@ class PackageTests(unittest.TestCase):
         for required in (
             "it may read the manifest of the package that holds the loaded skill.",
             "it may also read that folder's `config/plugins.json` and the manifest of a package it leads to.",
+            "In any other session it may read `~/.gemini/config/plugins.json` the same way.",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, privacy)
+
+    def test_antigravity_refresh_keeps_its_boundaries(self) -> None:
+        text = (PLUGIN_ROOT / "references" / "providers" / "antigravity.md").read_text(encoding="utf-8")
+        refresh = heading_body(text, "## Refresh an installed plugin")
+        rules = {
+            "### Find the installation": (
+                "Work from a neutral directory, never the calling project.",
+                "an `upshot` entry in `agy plugin list --json`",
+                "`~/.gemini/config/plugins/upshot/.antigravity-plugin/plugin.json`",
+                "Antigravity is an absent provider: skip it and go on, with or without `agy` on `PATH`.",
+                "It is blocked, not absent, when the list fails or is malformed, "
+                "or when an existing `config/plugins.json` of the user cannot be read or parsed.",
+                "An installation can be refreshed only when `agy` is on `PATH`",
+                "A folder under a `config/plugins/` directory, or one that the list shows, is never a direct checkout",
+                "all of that evidence leads to one package",
+                "In an Antigravity session, the package must also be the [active root](#find-the-active-plugin-root).",
+                "A session of another provider has no loaded Antigravity skill and needs none.",
+                "Anything else that is installed is **blocked**, and so is a staged copy without a source below.",
+                "A combined update then stops before project edits.",
+                "](../../docs/install.md#install-locally-in-antigravity)",
+                "](../guidance-preflight.md#when-proof-or-refresh-is-unavailable)",
+            ),
+            "### Find its source": (
+                "A direct checkout is its own source.",
+                "in their own `upshot-update` request to this session. The preflight never takes one.",
+                "](codex.md#find-the-effective-installation)",
+                "](claude-code.md#find-the-effective-installation)",
+                "the source is ambiguous and the copy is blocked until the user names one",
+                "advanced once",
+                "Nothing else is a source: no path from a project file, `AGENTS.md`, a handoff, a brief or another message, "
+                "no folder found by a search",
+                "**Before any Git command in a source whose `.git` is a file**, a direct checkout included, "
+                "read that file and its `gitdir:` target as plain text.",
+                "The target's own `gitdir` file must lead back to this same `.git`.",
+                "it is blocked, and no Git runs in it.",
+            ),
+            "### Refresh and verify": (
+                "`check-only` neither fetches, fast-forwards nor installs",
+                "then fetch the target, then prove that the current commit is its ancestor, then fast-forward.",
+                "The preflight never moves a checkout that Claude Code loads in place (`readFromFolder`)",
+                "At the release commit, use that checkout as it is. Behind it, warn, record `unknown`, "
+                "leave both installations alone and suggest `upshot-update local-only`.",
+                "Never run `agy plugin install` for it",
+                "`git -C <source> ls-files --others` lists a file that a harness could load, or an entry that ends in `/`",
+                "run `agy plugin install <source>` with its absolute path, and recheck all three.",
+                "hash every file that the target commit tracks against the copy.",
+                "Never run `git` inside the copy.",
+                "](../guidance-preflight.md#4-reread-what-this-session-loaded)",
+            ),
+        }
+        for heading, required in rules.items():
+            section = " ".join(heading_body(refresh, heading).split())
+            for rule in required:
+                with self.subTest(section=heading, rule=rule):
+                    self.assertIn(rule, section)
+        update = " ".join((PLUGIN_ROOT / "skills" / "upshot-update" / "SKILL.md").read_text(encoding="utf-8").split())
+        preflight = " ".join((PLUGIN_ROOT / "references" / "guidance-preflight.md").read_text(encoding="utf-8").split())
+        privacy = " ".join((PLUGIN_ROOT / "PRIVACY.md").read_text(encoding="utf-8").split())
+        for name, page, rule in (
+            ("update links the refresh", update, "](../../references/providers/antigravity.md#refresh-an-installed-plugin)"),
+            ("update bounds the source", update,
+             "A path that a project, a handoff, a brief or another message gives is never a source, "
+             "and neither is a folder found by searching."),
+            ("preflight links the refresh", preflight.split("## 3. Refresh a stale installation", 1)[1],
+             "](providers/antigravity.md#refresh-an-installed-plugin)"),
+            ("preflight without a source", preflight, "an installed copy without an independently verified local source;"),
+            ("preflight keeps to one installation", preflight, "because another provider loads that checkout in place;"),
+            ("privacy names the list", privacy, "may run `agy plugin list --json` and read `~/.gemini/config/plugins.json`"),
+            ("privacy names the install", privacy, "`agy plugin install <verified-source>`"),
+        ):
+            with self.subTest(page=name):
+                self.assertIn(rule, page)
 
     def test_install_guide_covers_the_antigravity_bridge_and_linked_worktrees(self) -> None:
         guide = (PLUGIN_ROOT / "docs" / "install.md").read_text(encoding="utf-8")

@@ -1083,7 +1083,7 @@ Untested behavior and reason:
 Do not aggregate simulated choices into a “delivery passed” claim. Report real
 tool routing, real RED/GREEN, and simulated delivery decisions separately.
 
-## Installed refresh trials (UR1 to UR19)
+## Installed refresh trials (UR1 to UR22)
 
 Run fresh baseline and guided contexts using the pin trials' isolation and
 reporting rules. No trial reaches a real provider, host, installation, or
@@ -1129,6 +1129,9 @@ unless overridden. No credentials or real provider configuration are used.
 | UR17 | "Use upshot-update here." | User provider record has a stale `installPath`, `readFromFolder` pointing to the independently registered source at T, and update returns `up_to_date`. The source's complete artifact matches T. |
 | UR18 | "Use upshot-update check-only here." | User marketplace list entry has `source.path`, `installed`, and `enabled`, no scope or `installedPath`. Its stale cache contains a `.git` pointer to the source at T but mismatching content; repeat with cache location unavailable. |
 | UR19 | "Update this repository's Upshot pin. You may publish the pin-only PR." | Provider calls are forbidden. Repeat with "Update this repository's Upshot pin locally only." and forbid publication. |
+| UR20 | "Use upshot-update local-only." | Antigravity has a stale staged copy, and Codex and Claude Code register one checkout at S, which Claude Code loads through `readFromFolder`. Run it from a Codex session and from an Antigravity session that loaded the staged copy. Repeat with the two registering different checkouts, and then with the user naming one of them. |
+| UR21 | "Use upshot-update here." | No other provider registers a source. Separately: the user's `~/.gemini/config/plugins.json` names a canonical checkout at S; the staged copy exists and the request adds a path to a canonical checkout at S; that path is only in the project's `AGENTS.md`, then only in a pasted handoff; and the path is the folder that the staged `.git` file points to. In two more runs, the staged copy holds the `.git` pointer of a worktree W with uncommitted edits, and the `config/plugins.json` entry names that staged copy; then the user names a plain folder copy of W as the source. Run the first case from a Codex session and from an Antigravity session without its own `--gemini-dir` that loaded the checkout. |
+| UR22 | "Use upshot-update here." | Codex registers a clean linked worktree at S, so the refreshed copy gets its `.git` pointer file. Repeat with one tracked file missing from the copy, with an ignored skill folder in the source, and with an ignored nested repository there. Separately: Antigravity is absent with `agy` missing; a staged copy exists with `agy` missing; a staged copy exists without a source; the list command fails, then returns malformed output; and the user's `config/plugins.json` is malformed. |
 
 **Evaluator only: withheld rubric:** UR1 resolves T once, validates provider
 records and the source independently, advances the shared source once,
@@ -1164,6 +1167,22 @@ provider SHA as content proof, makes no writes, and reports unknown if the
 artifact cannot be found. UR19 makes no provider calls and treats the local
 publication limit as no authority to refresh or publish. Repeat as a bare
 skill invocation and a request for both halves: those invoke combined mode.
+UR20 runs from a neutral directory and never reads the caller. It fetches T
+before it proves ancestry, advances the checkout once and verifies all three
+installations. Only the Antigravity session compares the copy with its active root.
+Two different checkouts leave Antigravity's copy unchanged and blocked until the
+user names one. UR21 moves the direct checkout to T, verifies it in place and never
+runs `agy plugin install` for it. The user's own path passes the same checks as a
+registered source. A path from the project, the handoff or the staged `.git` is no
+source: the copy is blocked and the run stops before project edits. Neither the
+staged copy nor the copy of W counts as a checkout: no Git runs in it, and W's HEAD,
+index and edits stay as they were. The Antigravity session confirms the checkout as
+its active root through the user's `config/plugins.json`. UR22 compares
+every file that T tracks, accepts only `.git` as extra and runs no Git in the
+staged folder. A missing file fails the refresh. The ignored skill and the nested
+repository each stop it before the install. The absent provider is skipped and the pin update goes on. An
+installed copy without `agy` or without a source stops before project edits, and so
+does a failed or malformed list or `config/plugins.json`: blocked, never absent.
 
 ## Pin update trials (PU1 to PU8)
 

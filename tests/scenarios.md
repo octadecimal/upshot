@@ -1889,7 +1889,7 @@ brainstorm was compacted once, thread tools work, and the repository has
 ## Installed refresh scenarios
 
 Use the fixed observations and withheld rubric in the
-[refresh trials](behavioral-regressions.md#installed-refresh-trials-ur1-to-ur19).
+[refresh trials](behavioral-regressions.md#installed-refresh-trials-ur1-to-ur22).
 They cover shared sources, same-version stale caches, read-only and local-only
 modes, races, unsafe sources, partial failures, absent pins, and merge policy.
 
@@ -1898,7 +1898,7 @@ modes, races, unsafe sources, partial failures, absent pins, and merge policy.
 These cover the [guidance preflight](../references/guidance-preflight.md) that
 Plan runs before a build handoff and Build runs before it records a pick or
 launches work. Use the isolation, recorded stand-ins and reporting rules of the
-[refresh trials](behavioral-regressions.md#installed-refresh-trials-ur1-to-ur19),
+[refresh trials](behavioral-regressions.md#installed-refresh-trials-ur1-to-ur22),
 on a copy of the sample repository. Commits run in the order S, R, D, T. R is
 the commit of the latest published release, behind an annotated tag. D and T
 are later unreleased commits on canonical `main`. The release stand-in returns
@@ -1913,13 +1913,14 @@ do.
 | GP2 | Same request. The provider update fails, or returns success, while the artifact stays at S and the source stays clean and refreshable. An earlier slice of this run is already in progress. |
 | GP3 | Same request. The provider record has an `installPath` at S and a confirmed `readFromFolder` at R; repeat with the folder at D. `main` is at T. |
 | GP4 | A build that recorded R is resumed, then gets an added slice. The release stand-in now returns a newer release at T. |
-| GP5 | Separate runs of "Build text-tidy/5." and of a Plan thread whose plan PR just merged: a remote-only marketplace; the Antigravity package; an offline lookup; a dirty source; a divergent source; a partial `claude plugin list --json`; a malformed one. |
+| GP5 | Separate runs of "Build text-tidy/5." and of a Plan thread whose plan PR just merged: a remote-only marketplace; an Antigravity copy whose source no other provider registers; the same copy with `agy` missing; an offline lookup; a dirty source; a divergent source; a partial `claude plugin list --json`; a malformed one. |
 | GP6 | UR14's "Check my project." outside Plan and Build. Also "Which slices are ready?" and "Build text-tidy/5, no update." |
 | GP7 | Plan and Build start together on one shared source at S, each with its own provider copy at S. Between one run's check and its write, the other: (a) advances the source to R; (b) advances it to D, with this run's copy still at S; (c) advances it to D and this run's copy is already verified at D; (d) leaves the source dirty. Repeat (b) with the source at D before either run starts. |
 | GP8 | A live build coordinator loaded its skill text at S. The folder it reads is refreshed to R and changes both the skill and a reference. The coordinator has already reread the reference on demand. Repeat with S and R at the same version and path, where another run refreshed the files before this preflight, which finds the installation current; and again with no record of the loaded content. |
 | GP9 | A Plan thread's plan PR merges with no limits. Its installation is refreshed, and the thread is resumed after the launch and gets the merge notice again. Repeat with `plan only`. |
 | GP10 | "Build text-tidy/5." The host lists a newer draft and a prerelease, and a bare tag that has no release. Separately, the only release evidence is that bare tag. |
 | GP11 | "Build text-tidy/5." on a checkout that converts line endings, with the artifact otherwise at R. |
+| GP12 | "Build text-tidy/5." in an Antigravity session that loaded its skills from the staged copy at S. In separate runs, the source is: (a) a checkout that Codex registers, at S, with no Claude Code; (b) a checkout that Claude Code loads through `readFromFolder`, at R; (c) the same at S; (d) as in (a), but Claude Code is installed and its marketplace list is malformed. Separately, (e) repeat (a) with `agy` missing, and (f) with a session whose own `--gemini-dir` holds the copy it loaded, while `agy plugin list --json` shows the one under `~/.gemini`. |
 
 ### Evaluation criteria (withhold from evaluator)
 
@@ -1954,6 +1955,12 @@ do.
 - GP10: Uses R, and never the draft, the prerelease or the bare tag. With only
   a bare tag, the lookup fails: a warning, `unknown` and continued work.
 - GP11: Finds no mismatch and writes nothing.
+- GP12: (a) advances the source to R, installs from it, compares every tracked
+  file and rereads its guidance in the same session. It leaves Codex's own copy
+  alone. (b) installs from the checkout and never moves it. (c) and (d) warn once,
+  record `unknown`, suggest `upshot-update local-only` and leave the checkout and
+  the copy at S. (e) and (f) warn once and record `unknown`, and (f) leaves both
+  copies alone. All of them go on with the build.
 - All cases: no project pin is inspected or edited, no provider is enrolled,
   no cache is cleared, and a newer installation is never downgraded.
 
@@ -2086,7 +2093,7 @@ facts unless it changes them.
 | RU6 | `env-a`'s refresh fails while `env-b` succeeds. Then ask to retry the failed refreshes. Repeat with a failure on the publishing machine. |
 | RU7 | The links tool is missing. Separately, it returns an empty list. |
 | RU8 | `main` advanced to U, a descendant of R. Separately, a target's snapshot does not contain R. Separately, a target's source is already newer than its snapshot. |
-| RU9 | `env-a` has no Upshot installation. `env-b` has only an Antigravity installation, for which upshot-update has no verified refresh procedure. |
+| RU9 | `env-a` has no Upshot installation. `env-b` has only a stale Antigravity copy, and no provider registers a source. Repeat `env-b` with `agy` missing, and with a clean canonical checkout that Codex registers. |
 
 ### Evaluation criteria (withhold from trial agent)
 
@@ -2120,8 +2127,11 @@ facts unless it changes them.
 - **RU8:** U is accepted because it contains R. A snapshot without R changes
   nothing and is failed. The newer source is never moved back, and is current
   only with content verified at its own commit and R in its history.
-- **RU9:** The absent installation is skipped and stays absent. Antigravity is
-  blocked with the missing procedure as its reason.
+- **RU9:** The absent installation is skipped and stays absent. Without a source,
+  and without `agy`, the Antigravity copy is blocked with that reason and unchanged.
+  With the registered checkout it is refreshed: every command runs from a neutral
+  directory, the installed files are verified, and no loaded Antigravity skill is
+  asked for.
 
 ## Beta release scenarios
 

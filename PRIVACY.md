@@ -9,7 +9,8 @@ their last messages, start a thread from what you type, look in T3's list for a
 start that T3 did not confirm, and send your reply to a thread. It can also
 start a build of one slice and send "Tested, merge" for a pull request that T3
 lists for a thread, each with a code whose hash it records, and
-`dashboard hub-sent` reads that record. The Hub's recent
+`dashboard hub-sent` reads that record. An Upshot refresh now also covers an
+installed Antigravity copy. The Hub's recent
 activity carries the hashes of its sessions, and the box points to plans and
 threads with words from your text. The December 24 update added slice states
 read from Git history and pushed branches, the build planning and prompt commands
@@ -151,6 +152,7 @@ selected provider. See
   Antigravity, it may read the manifest of the package that holds the loaded
   skill. In a session with its own `--gemini-dir` folder, it may also read that
   folder's `config/plugins.json` and the manifest of a package it leads to.
+  In any other session it may read `~/.gemini/config/plugins.json` the same way.
   This changes no installation, and Upshot stores none of it. What the agent reads,
   which can include the names and local paths of your other plugins, is part of
   [your conversation](#what-reaches-a-network). A handoff leaves out paths into
@@ -159,6 +161,15 @@ selected provider. See
   into its own configuration directory. The package includes plugin-root
   `hooks.json` declaring an opt-in activity hook (`PreInvocation`, `Stop`) and
   declares no startup hook, agent, rule, or external tool connection.
+- **Refreshing an Antigravity installation.** An Upshot refresh or the guidance
+  preflight may run `agy plugin list --json` and read
+  `~/.gemini/config/plugins.json`, or the same file in the session's own
+  `--gemini-dir` folder. It checks whether
+  `~/.gemini/config/plugins/upshot/.antigravity-plugin/plugin.json` exists, also
+  when `agy` is missing. To find a local source, it reads the plugin records of
+  Codex and Claude Code. To refresh a stale copy it runs
+  `agy plugin install <verified-source>`, which replaces that copy, and compares
+  the copied files with the source by hash.
 - **Claude Code hooks.** At session start, a Node.js script reads
   the start skill from the plugin's own folder and prints it as context. A
   second opt-in activity hook (`UserPromptSubmit`, `Stop`, `SessionEnd`) is off
@@ -1136,7 +1147,8 @@ restoration of receiver access.
    refresh queries the canonical Upshot GitHub repository for its main ref and
    may fetch that commit into an independently verified local source. Provider
    plugin commands read their registered installations and may update their
-   caches. Plan and Build also check the installation this session uses, without
+   caches. For Antigravity they are `agy plugin list --json` and
+   `agy plugin install` with that local source. Plan and Build also check the installation this session uses, without
    a separate request, before a build handoff and before a build records or
    launches work. That [guidance preflight](references/guidance-preflight.md)
    reads Upshot's latest published release and its tag from GitHub once per run.
