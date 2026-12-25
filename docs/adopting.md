@@ -129,9 +129,9 @@ and names your branch and how far it is behind the default branch as last
 fetched. It also lists each plan's
 [sessions](work-dashboard.md#session-records) on this computer, everything that
 waits for you in one list, how many slices run, and who holds a
-[slot](work-dashboard.md#slots). What it cannot tell, it calls unknown. Unlike the `plans` commands, it exits 0 when the
-plans have problems, and counts them in its output. It exits 2 on a usage
-error or without plans.
+[slot](work-dashboard.md#slots). What it cannot tell, it calls unknown. Unlike
+the `plans` commands, it exits 0 when the plans have problems, and counts them in
+its output. It exits 2 on a usage error or without plans.
 
 ## Adopt plans in a repository
 

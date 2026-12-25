@@ -261,9 +261,9 @@ the slice's owner rebases, never the coordinator.
 Before the first launch, read [launching](references/launch.md).
 
 **Recheck immediately before every launch**: fetch the default branch and read the
-slice. Launch only when its `Status` is still `authorized on <date>` or `in progress` and
-it is in this run's pick or queue; it has no `Gates` item and no free-text
-dependency; and every slice it depends on has merged, as the plan records or
+slice. Launch only when its `Status` is still `authorized on <date>` or `in
+progress` and it is in this run's pick or queue; it has no `Gates` item and no
+free-text dependency; and every slice it depends on has merged, as the plan records or
 [the summary of a merged slice](../../references/ci-completion.md#the-summary-of-a-merged-slice)
 confirms. Otherwise wait when only a merge of this run is missing, else hold
 the slice, tell the user what changed, and keep the others moving. Then, with its
