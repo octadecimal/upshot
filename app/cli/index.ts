@@ -5,6 +5,8 @@ import { describeBuild } from "../shared/build-info.ts";
 import { type Command, type CommandContext, type CommandResult, failed, succeeded } from "./command/index.ts";
 import { demoCommand } from "./demo/index.ts";
 import { hubSentCommand } from "./hub-sent/index.ts";
+import { hubCommand } from "./hub/index.ts";
+import { sessionCommand } from "./session/index.ts";
 import { devicesCommand } from "./devices/index.ts";
 import { inboxCommand } from "./inbox/index.ts";
 import { machinesCommand } from "./machines/index.ts";
@@ -57,7 +59,9 @@ const COMMANDS: readonly (readonly [words: string, command: Command])[] = [
   ["dashboard receiver", privateReceiver],
   ["dashboard phone", devicesCommand],
   ["dashboard machines", machinesCommand],
+  ["dashboard session", sessionCommand],
   ["dashboard", dashboard],
+  ["hub", hubCommand],
   ["inbox", inboxCommand],
   ["quota", quotaCommand],
   ["review-answer", reviewAnswerCommand],

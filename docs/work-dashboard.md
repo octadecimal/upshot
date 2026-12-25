@@ -395,6 +395,41 @@ never derive a number from titles, waits or milestones. Publication trouble is
 advisory: continue the
 [current revision check](../references/ci-completion.md#observe-the-current-revision).
 
+### Session records
+
+Each brainstorm, plan, build and slice session says what it is doing and whether
+it waits, so that `upshot hub status` can list it:
+
+```sh
+node <plugin-root>/tools/upshot.mjs dashboard session --run <runId> --kind build --state waiting --for testing --plan <plan>
+node <plugin-root>/tools/upshot.mjs dashboard session --run <runId> --end
+```
+
+- `--run` is the session's run UUID. A session without one makes one and keeps
+  it. `--kind` is `brainstorm`, `plan`, `build` or `slice`.
+- `--state` is `working` or `waiting`. A waiting session says what for with
+  `--for answer|testing|approval|checks|merge|slot`. Of these, `answer`,
+  `testing` and `approval` wait for you.
+- Each line states the whole record: `--plan <plan>`,
+  `--slice <plan>/<id>[,<plan>/<id>]`, `--branch <name>` and
+  `--pull-request <number>` are left empty when they are left out. Only the time
+  it began stays. It holds no title, free text or thread id.
+- Write it when the session publishes to the Dashboard anyway, and when it
+  starts or stops waiting. A planning session that asks a question writes
+  `--state waiting --for answer` before it ends its turn, and `working` when it
+  continues. A session that ends removes its record. One not seen for seven days
+  goes at the next write.
+- A build writes one record for itself, with the run UUID it publishes under,
+  and none for the slices it launches. `hub status` reads those from the build's
+  run file and from its pull requests.
+- An unregistered project keeps no record. A copy of Upshot that says it does
+  not have the command keeps none either: go on without it.
+
+`upshot hub status` shows a record not seen for an hour as unknown, and also a
+list that it cannot read. It reads the [inbox](../references/dashboard-inbox.md)
+for open questions and never creates or upgrades it. No feed to a phone or
+another machine carries the records, and neither does the Hub page.
+
 ## Opt-in Claude Code activity hook
 
 Installing Upshot keeps ad-hoc session activity hook tracking off by default.

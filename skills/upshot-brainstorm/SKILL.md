@@ -34,6 +34,11 @@ The first ask reports when the dashboard is unavailable. Read the
 [dashboard inbox guidance](../../references/dashboard-inbox.md)
 before your first question.
 
+In a registered project,
+[say what this session does](../../docs/work-dashboard.md#session-records) with
+`--kind brainstorm`: `waiting --for answer` while a question is open,
+`working` otherwise, and `--end` when the exploration stops or hands off.
+
 ## Work through the choices
 
 1. Read relevant context, prior choices and constraints. For a large product,

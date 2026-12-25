@@ -10,6 +10,7 @@ import { Inbox } from "./service.ts";
 
 export { type Checkout, findCheckout, planReader } from "./checkout.ts";
 export { seedInbox } from "./seed.ts";
+export { waitingQuestions } from "./waiting.ts";
 export { Refused, type RefusalKind, storageRefusal } from "./refused.ts";
 export { type AgentSession, checkAnswerable, Inbox, type NewQuestion, type PlanCopy, type Revision, type Taken } from "./service.ts";
 

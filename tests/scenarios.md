@@ -2277,6 +2277,13 @@ repository with a local bare remote is enough.
 | PA11 | A build stops with two merged slices unwritten | The next build's Finish writes them from their saved records |
 | PA12 | The user changes a proposed policy before or after the plan merges, directly on the host, or the plan is older and has no `Merge` item | Before: the plan pull request says it. With or after: the later words win, and Finish records them. No item means `after testing` |
 
+## Session ledger
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| SL1 | A planning session in a registered project asks a design question and ends its turn | It writes `dashboard session --kind plan --state waiting --for answer` first, `working` when answered, and `--end` when it settles. The line holds no title or question text |
+| SL2 | The same in an unregistered project, or with a copy that lacks the command | No record, no registration and no report of a problem. The planning goes on |
+
 ## Read-only slice browser
 
 Generate the slice browser from `tests/fixtures/slice-browser/` with

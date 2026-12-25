@@ -12,7 +12,7 @@ process.exitCode = result.code;
 function isBuilt([command, subcommand]) {
   if (command !== "dashboard") return ["inbox", "quota", "review-answer", "route", "worktrees"].includes(command);
   return subcommand === undefined || subcommand.startsWith("-") ||
-    ["serve", "status", "stop", "startup", "sign-out", "phone", "receiver", "machines", "quota", "t3-sync", "hub-sent", "next"].includes(subcommand);
+    ["serve", "status", "stop", "startup", "sign-out", "phone", "receiver", "machines", "quota", "t3-sync", "hub-sent", "session", "next"].includes(subcommand);
 }
 
 async function run(args) {
@@ -25,12 +25,15 @@ async function run(args) {
     return typeof runBuildCommand === "function" ? runBuildCommand(args.slice(1))
       : { stdout: "", stderr: "This build does not include upshot build. In a source checkout, use node app/cli/entry.ts build.", code: 2 };
   }
+  const built = await import("../dist/command.mjs");
+  const moved = Array.isArray(built.movedCommands) ? built.movedCommands : [];
+  if (moved.some((words) => words.split(" ").every((word, index) => args[index] === word))) return built.run(args);
   if (command === "hub") {
     const { runHubCommand } = await import("../dist/command.mjs");
     return typeof runHubCommand === "function" ? runHubCommand(args.slice(1))
       : { stdout: "", stderr: "This build does not include upshot hub. In a source checkout, use node app/cli/entry.ts hub.", code: 2 };
   }
-  if (isBuilt(args)) return (await import("../dist/command.mjs")).run(args);
+  if (isBuilt(args)) return built.run(args);
   if (command === "learning") return (await import("./routing/learning-cli.mjs")).runLearning(args.slice(1));
   if (command === "dashboard") {
     return subcommand === "slices"

@@ -11,6 +11,8 @@ import { planMap } from "../../../server/plan-tools/index.ts";
 import { runGitText } from "../../../server/programs/index.ts";
 import { commit, git, temporaryFolder, write } from "../git-fixture.ts";
 
+/** A home without a registration, so the sessions are unknown. */
+const home = temporaryFolder();
 const slice = z.strictObject({ id: z.string(), ref: z.string(), title: z.string(), state: z.string(), source: z.string() });
 const plan = z.strictObject({
   name: z.string(), path: z.string(), title: z.string(), state: z.string(), area: z.string().nullable(),
@@ -27,16 +29,17 @@ const report = z.strictObject({
   }),
   problems: z.number(),
   areas: z.array(z.strictObject({ area: z.string().nullable(), declared: z.boolean(), plans: z.array(plan) })),
+  sessions: z.looseObject({}),
 });
 
 function json(root: string) {
-  const result = runHubCommand(["status", "--json"], root);
+  const result = runHubCommand(["status", "--json"], home, root);
   assert.equal(result.code, 0, result.stderr);
   const data: unknown = JSON.parse(result.stdout);
   return report.parse(data);
 }
 
-const text = (root: string) => runHubCommand(["status"], root).stdout;
+const text = (root: string) => runHubCommand(["status"], home, root).stdout;
 const all = (root: string) => json(root).areas.flatMap((group) => group.plans);
 function named(root: string, name: string) {
   const found = all(root).find((one) => one.name === name);
@@ -260,21 +263,21 @@ void describe("hub status", () => {
     assert.deepEqual([json(root).source.branch, json(root).source.commit, json(root).source.behind], [null, null, null]);
   });
 
-  void it("says in text and JSON that it shows plans only, and writes nothing", () => {
+  void it("says in text and JSON which sessions it shows, and writes nothing", () => {
     const root = repo(simple());
     const before = git(root, "status", "--porcelain", "--ignored") + readdirSync(join(root, "docs", "plans")).join();
-    assert.match(json(root).note, /^Plans only:/);
-    assert.equal(text(root).split("\n").filter((line) => line.startsWith("Plans only:")).length, 1);
+    assert.match(json(root).note, /^Sessions are the ones recorded on this computer\./);
+    assert.equal(text(root).split("\n").filter((line) => line.startsWith("Sessions are the ones recorded")).length, 1);
     assert.equal(git(root, "status", "--porcelain", "--ignored") + readdirSync(join(root, "docs", "plans")).join(), before);
   });
 
   void it("refuses a repository without plans and wrong usage like the other plan commands", () => {
     const empty = temporaryFolder();
-    const result = runHubCommand(["status"], empty);
+    const result = runHubCommand(["status"], home, empty);
     assert.equal(result.code, 2);
     assert.match(result.stderr, /No plans found/);
     for (const args of [[], ["next"], ["status", "sync"], ["status", "--all"]]) {
-      const wrong = runHubCommand(args, repo(simple()));
+      const wrong = runHubCommand(args, home, repo(simple()));
       assert.equal(wrong.code, 2, args.join(" "));
       assert.match(wrong.stderr, /upshot hub status \[--json\]/);
     }

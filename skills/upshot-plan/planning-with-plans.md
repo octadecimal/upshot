@@ -268,6 +268,11 @@ filesystem paths:
 node <plugin-root>/tools/upshot.mjs dashboard publish --project <id> --run <runId> --id plan-<slug> --attempt <attemptId> --kind plan --state started --title '<title>' --model <model> --harness <harness> [--worktree <path>]
 ```
 
+- **The session record.** In a registered project,
+  [say what this session does](../../docs/work-dashboard.md#session-records)
+  with `--kind plan`: `waiting --for answer` or `--for approval` before a turn
+  that ends on a question, `working` when it continues, and `--end` when it
+  settles.
 - **The format.** Follow [the plan format](../../references/plan-format.md)
   and start a new plan from its
   [template](../../references/plan-format.md#template). A new plan adds one
