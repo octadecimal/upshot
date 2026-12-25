@@ -93,16 +93,19 @@ function remaining(repo: string, home: string, data: Journal, input: Apply) {
 /** A missing path means a finished removal only when the checkout was not renamed beside it. */
 function moved(data: Journal) {
   const parent = dirname(data.tree);
+  const found: string[] = [];
   try {
-    for (const name of new Scan(100_000, 30_000).children(parent)) {
+    const scan = new Scan(100_000, 30_000);
+    for (const name of scan.children(parent)) {
       const path = join(parent, name);
       const stat = metadata(path);
-      check(stat, "Unreadable: " + path);
+      check(stat && !scan.mounted(path), "Unreadable or mounted: " + path);
       if (!stat.isDirectory() || !data.checkout.startsWith([stat.dev, stat.ino, ""].join("/"))) continue;
       reliable(path, stat);
-      if (identify(stat) === data.checkout) return path;
+      if (identify(stat) === data.checkout) found.push(path);
     }
-    return null;
+    check(found.length < 2, "More than one folder has its identity: " + found.join(", "));
+    return found[0];
   } catch (error) {
     throw new Error("Cannot rule out that the checkout moved within its folder. " + (error instanceof Error ? error.message : ""), { cause: error });
   }
@@ -134,7 +137,9 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     data.phase !== "open" && data.phase !== "sealed", "Expected a completed release for this PR and revision.");
   check(full || (repo === state.primary && path === tree && ["released", "outputs", "empty"].includes(data.phase)),
     "Output-only cleanup requires the primary checkout and original owner.");
-  check(data.location === tree || data.location === path, "Recovery location changed.");
+  // A remnant can be renamed again. It counts only when the last recorded path is gone.
+  check(data.location === tree || data.location === path || (metadata(path) && !metadata(data.location)),
+    "Recovery location changed. The last recorded path is " + data.location + ".");
   const registered = state.rows.some(row => same(row.path, path));
   const retry = data.phase === "removing" || data.phase === "outputs";
   const empty = data.phase === "empty" || data.phase === "finishing";
@@ -176,7 +181,7 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
       "Missing checkout without matching removal intent.");
     const aside = moved(data);
     if (aside) {
-      throw new Error("The checkout moved to " + aside + ". Add that path to checked and use ID " + candidateId(state.primary, aside) + ".");
+      throw new Error("The checkout moved to " + aside + ". Give the original path and that one in checked, and use ID " + candidateId(state.primary, aside) + ".");
     }
     finish(false);
     return { phase: data.phase };

@@ -167,12 +167,18 @@ get past one.
 - **"Unexpected or changed output" after an interruption.** A repeat, also of
   `--outputs-only`, accepts only sealed files that are unchanged or gone. Find
   out who wrote anything else before you move it.
-- **"The checkout moved to …"** or **"Cannot rule out that the checkout
-  moved."** Something renamed the checkout after a removal stopped. Repeat
-  with the named path in `checked` and the given ID, as for a renamed remnant
-  above. When a
-  folder beside it cannot be read, fix that first. The command looks only in
-  the folder that held the checkout.
+- **"The checkout moved to …"** Something renamed the checkout after a
+  removal stopped. Repeat with the original path and the named path in
+  `checked`, and with the given ID. Do the same when a renamed remnant was
+  renamed again: replace the second path, because `checked` holds at most two.
+  If the remnant is back at its original path, give only that one.
+- **"Recovery location changed."** The message names the last recorded path.
+  A newer path is accepted only when nothing is left at that one. If something
+  is there, find out what it is. When both are gone, repeat with the recorded
+  path and its ID, and the command names a renamed remnant.
+- **"Cannot rule out that the checkout moved."** The command looks only in the
+  folder that held the checkout. A folder there cannot be read, is a mount, or
+  has the same identity as another one. Fix that first.
 - **"Outgoing attempt changed."** `previous.process` must name the recorded
   PID and start time. The same PID with another start time is another process
   and proves nothing about the owner.

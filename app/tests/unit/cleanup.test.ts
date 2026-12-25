@@ -17,6 +17,7 @@ import { z } from "zod";
 import { run } from "../../cli/index.ts";
 import { openOwnershipLedger } from "../../server/routing/index.ts";
 import { inventory } from "../../server/worktrees/index.ts";
+import { Scan } from "../../server/worktrees/paths.ts";
 import { commit, git, repository, temporaryFolder, write } from "./git-fixture.ts";
 
 function fixture() {
@@ -620,17 +621,17 @@ test("observations that expire while the checkout is verified record nothing", a
 });
 
 /** A removal that stopped after its first unlink, with the registration gone as well. */
-async function stopped(t: TestContext) {
+async function stopped(t: TestContext, files?: string[]) {
   const setup = fixture();
   const { tree, repo, call, detach } = setup;
-  const evidence = await sealed(setup);
+  const evidence = await sealed(setup, files);
   const state = slow(t);
   let removed = 0;
   state.slowUnlink = path => dirname(path) === join(tree, "target") && ++removed === 1;
   await call("apply", evidence, 1);
   detach();
   const journal = join(repo, ".git/upshot/cleanup", evidence.run + ".json");
-  return { ...setup, evidence, phase: () => /"phase":"(\w+)"/.exec(readFileSync(journal, "utf8"))?.[1] };
+  return { ...setup, evidence, state, phase: () => /"phase":"(\w+)"/.exec(readFileSync(journal, "utf8"))?.[1] };
 }
 
 test("a checkout moved aside after a stopped removal is named, not reported as done", async t => {
@@ -638,7 +639,7 @@ test("a checkout moved aside after a stopped removal is named, not reported as d
   const moved = tree + ".removing-1";
   renameSync(tree, moved);
   const result = await call("apply", evidence, 1);
-  const id = /The checkout moved to (.+)\. Add that path to checked and use ID ([0-9a-f]{64})\./.exec(result.stderr);
+  const id = /The checkout moved to (.+)\. Give the original path and that one in checked, and use ID ([0-9a-f]{64})\./.exec(result.stderr);
   assert.equal(id?.[1], moved);
   assert.equal(phase(), "removing");
   assert.equal(readdirSync(join(moved, "target")).length, 1);
@@ -655,6 +656,81 @@ test("a checkout moved aside after a stopped removal is named, not reported as d
   await call("apply", recovery, 0, candidate.id);
   assert.ok(!existsSync(moved));
   await call("apply", recovery, 0, candidate.id);
+});
+
+test("a remnant renamed again after a second stop is removed only at its newest path", async t => {
+  const { home, tree, repo, call, evidence, state, phase } = await stopped(t, ["one", "two", "three"]);
+  const [first, second] = [tree + ".removing-1", tree + ".removing-2"];
+  const id = (path: string) => {
+    const found = inventory(repo, [], home).candidates.find(row => row.path === path);
+    assert.ok(found);
+    return found.id;
+  };
+  renameSync(tree, first);
+  const known = id(first);
+  let removed = 0;
+  state.slowUnlink = path => dirname(path) === join(first, "target") && ++removed === 1;
+  await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
+  state.slowUnlink = () => false;
+  assert.equal(readdirSync(join(first, "target")).length, 1);
+  renameSync(first, second);
+  const named = await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
+  assert.ok(named.stderr.includes("The checkout moved to " + second + ". Give the original path and that one in checked, and use ID " + id(second) + "."));
+  const recovery = { ...evidence, checked: [tree, second] };
+  // Anything at the recorded path, or another folder at the new one, is no second rename.
+  mkdirSync(first);
+  const occupied = await call("apply", recovery, 1, id(second));
+  assert.ok(occupied.stderr.includes("Recovery location changed. The last recorded path is " + first + "."));
+  rmSync(first, { recursive: true });
+  const target = id(second);
+  renameSync(second, join(home, "remnant"));
+  mkdirSync(second);
+  assert.match((await call("apply", recovery, 1, target)).stderr, /Checkout identity changed/);
+  rmSync(second, { recursive: true });
+  assert.match((await call("apply", recovery, 1, target)).stderr, /Recovery location changed/);
+  renameSync(join(home, "remnant"), second);
+  assert.equal(phase(), "removing");
+  assert.equal(readdirSync(join(second, "target")).length, 1);
+  await call("apply", recovery, 0, target);
+  assert.ok(!existsSync(second));
+  assert.equal(phase(), "done");
+});
+
+test("a moved checkout is named only when one readable, unmounted folder can be it", async t => {
+  const { tree, call, evidence, phase } = await stopped(t);
+  const moved = tree + ".removing-1";
+  renameSync(tree, moved);
+  const sibling = join(dirname(tree), "task.sibling");
+  mkdirSync(sibling);
+  const stat = fs.lstatSync;
+  let mounted = "";
+  let answer: (() => fs.BigIntStats | undefined) | undefined;
+  const mount = t.mock.method(Scan.prototype, "mounted", (path: string) => path === mounted);
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    return path === sibling && answer ? answer() : stat(path, { bigint: true, throwIfNoEntry: false });
+  });
+  syncBuiltinESMExports();
+  const refused = async (reason: RegExp) => {
+    const result = await call("apply", evidence, 1);
+    assert.match(result.stderr, /Cannot rule out that the checkout moved within its folder/);
+    assert.match(result.stderr, reason);
+    assert.equal(phase(), "removing");
+  };
+  try {
+    answer = () => stat(moved, { bigint: true });
+    await refused(/More than one folder has its identity/);
+    answer = () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); };
+    await refused(/denied/);
+    answer = undefined;
+    for (mounted of [moved, sibling]) await refused(/Unreadable or mounted/);
+    mounted = "";
+    assert.match((await call("apply", evidence, 1)).stderr, /The checkout moved to /);
+  } finally {
+    stub.mock.restore();
+    mount.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(readdirSync(join(moved, "target")).length, 1);
 });
 
 test("a missing checkout is done only when everything beside it can be told apart from it", async t => {
