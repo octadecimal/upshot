@@ -81,12 +81,12 @@
               <span class="chrome-label">Dashboard · All projects</span>
               <span class="chrome-pill">Local loopback</span>
             </div>
-            <button class="shot-zoom-trigger" type="button" data-zoom-src="assets/readme/atlas-overview.png" data-zoom-caption="Three registered projects have seven running tasks. Relay needs a test of its key permissions." aria-label="Expand All-projects Overview screenshot">
-              <img src="assets/readme/atlas-overview.png" alt="All projects in the demo. Three registered projects have seven running tasks. Relay needs a test of its key permissions." width="1440" height="900">
+            <button class="shot-zoom-trigger" type="button" data-zoom-src="assets/readme/atlas-overview.png" data-zoom-caption="Four registered projects have at least eight running tasks. Relay needs a test of its key scopes." aria-label="Expand All-projects Overview screenshot">
+              <img src="assets/readme/atlas-overview.png" alt="All projects in the demo. Four registered projects have at least eight running tasks. Relay needs a test of its key scopes." width="1440" height="900">
             </button>
             <figcaption class="shot-bar">
               <span><strong>Live dashboard.</strong> Track plans, answer questions and inspect routing decisions.</span>
-              <a class="jump-link" href="#dashboard">Explore all 6 views ↓</a>
+              <a class="jump-link" href="#dashboard">Explore all 7 views ↓</a>
             </figcaption>
           </figure>
         </div>
@@ -453,7 +453,12 @@
               <button class="dash-resume" id="dash-resume" type="button" hidden>Resume cycle</button>
             </div>
             <div class="dash-rail" role="tablist" aria-label="Dashboard views">
-              <button class="rail-btn is-active" type="button" role="tab" aria-selected="true" data-dash-view="timeline">
+              <button class="rail-btn is-active" type="button" role="tab" aria-selected="true" data-dash-view="hub">
+                <span class="rail-title">Hub</span>
+                <span class="rail-sub">Plans, threads and waves by day</span>
+                <span class="rail-progress" aria-hidden="true"></span>
+              </button>
+              <button class="rail-btn" type="button" role="tab" aria-selected="false" data-dash-view="timeline">
                 <span class="rail-title">Timeline</span>
                 <span class="rail-sub">Work, waits and open questions</span>
                 <span class="rail-progress" aria-hidden="true"></span>
@@ -489,20 +494,21 @@
           <figure class="shot-frame dash-stage">
             <div class="shot-chrome" aria-hidden="true">
               <span class="chrome-dots"><i></i><i></i><i></i></span>
-              <span class="chrome-label" id="dash-chrome-title">Dashboard · Timeline</span>
+              <span class="chrome-label" id="dash-chrome-title">Dashboard · Hub</span>
               <span class="chrome-pill">Click image to zoom</span>
             </div>
             <div class="dash-viewport" id="dash-viewport">
-              <img class="dash-img is-active" data-dash-img="timeline" src="assets/readme/atlas-project.png" alt="Timeline in the demo. Atlas is waiting for a decision on conflicting edits. The inspector shows the question beside the work that led to it." width="1440" height="900">
+              <img class="dash-img is-active" data-dash-img="hub" src="assets/readme/atlas-hub.png" alt="Hub in the demo. With T3 actions on, Atlas lists its threads beside its plans. The open sync plan shows five slices in four waves, and two threads are waiting on you." width="1440" height="900">
+              <img class="dash-img" data-dash-img="timeline" src="assets/readme/atlas-project.png" alt="Timeline in the demo. Atlas is waiting for a decision on conflicting edits. The inspector shows the question beside the work that led to it." width="1440" height="900">
               <img class="dash-img" data-dash-img="board" src="assets/readme/atlas-board.png" alt="Board in the demo. Atlas has three slices in progress. One needs an answer before the blocked retry work can proceed." width="1440" height="900">
-              <img class="dash-img" data-dash-img="graph" src="assets/readme/atlas-graph.png" alt="Dependency Graph in the demo. Follow the merged prerequisite in purple and unfinished dependencies in dashed amber." width="1440" height="900">
+              <img class="dash-img" data-dash-img="graph" src="assets/readme/atlas-graph.png" alt="Dependency Graph in the demo. Follow the merged prerequisite in green and unfinished dependencies in dashed amber." width="1440" height="900">
               <img class="dash-img" data-dash-img="insights" src="assets/readme/atlas-insights.png" alt="Insights in the demo. Compare first-try acceptance within each kind of work and see which routing rules apply." width="1440" height="900">
               <img class="dash-img" data-dash-img="settings" src="assets/readme/atlas-settings.png" alt="Settings in the demo. Choose the default project view, whether to show merged slices and which time zone to use." width="1440" height="900">
-              <img class="dash-img" data-dash-img="overview" src="assets/readme/atlas-overview.png" alt="All projects in the demo. Three registered projects have seven running tasks. Relay needs a test of its key permissions." width="1440" height="900">
+              <img class="dash-img" data-dash-img="overview" src="assets/readme/atlas-overview.png" alt="All projects in the demo. Four registered projects have at least eight running tasks. Relay needs a test of its key scopes." width="1440" height="900">
               <button class="stage-zoom-btn" id="dash-zoom-btn" type="button" aria-label="Zoom current dashboard screenshot">Expand ⤢</button>
             </div>
             <figcaption class="shot-bar">
-              <span id="dash-caption"><strong>Timeline.</strong> Atlas is waiting for a decision on conflicting edits. The inspector shows the question beside the work that led to it.</span>
+              <span id="dash-caption"><strong>Hub.</strong> With T3 actions on, Atlas lists its threads beside its plans. The open sync plan shows five slices in four waves, and two threads are waiting on you.</span>
             </figcaption>
           </figure>
         </div>

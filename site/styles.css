@@ -1278,6 +1278,9 @@ code, pre {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .rail-btn:first-child {
+    grid-column: 1 / -1;
+  }
   .dash-viewport {
     aspect-ratio: 16 / 10;
   }

@@ -36,7 +36,7 @@ EXPECTED_VERSION = "5.2.0"
 README_HEADING = (
     '<h1 align="center"><picture>'
     '<source media="(prefers-color-scheme: dark)" srcset="assets/readme/upshot-dark.png">'
-    '<img src="assets/readme/upshot-light.png" width="219" alt="Upshot 3.0"></picture></h1>'
+    '<img src="assets/readme/upshot-light.png" width="181" alt="Upshot"></picture></h1>'
 )
 ROOT_PAGES = ("PRIVACY.md", "TERMS.md")
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
@@ -1973,8 +1973,8 @@ class PackageTests(unittest.TestCase):
             (EXPECTED_VERSION, installed | {"upshot-extra"}, current),
             (EXPECTED_VERSION, installed, current.replace(brainstorm, "`upshot-brainstorm`")),
             (EXPECTED_VERSION, installed, current.replace("All 16 skills", "All 15 skills")),
-            (EXPECTED_VERSION, installed, current.replace('alt="Upshot 3.0"', 'alt="Upshot 2.0"')),
-            (EXPECTED_VERSION, installed, current.replace(README_HEADING, '<img src="assets/icon.svg">\n\n# Upshot 3.0')),
+            (EXPECTED_VERSION, installed, current.replace('alt="Upshot"', 'alt="Upshot 3.0"')),
+            (EXPECTED_VERSION, installed, current.replace(README_HEADING, '<img src="assets/icon.svg">\n\n# Upshot')),
             (EXPECTED_VERSION, installed, current.replace('<h1 align="center">', '<h1>')),
             (EXPECTED_VERSION, installed, current.replace("prefers-color-scheme: dark", "prefers-color-scheme: light")),
             (EXPECTED_VERSION, installed, current.replace("upshot-light.png", "upshot-dark.png")),

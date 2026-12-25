@@ -76,6 +76,10 @@
 
   /* 4. Dashboard Tour: 3s auto-cycle with cross-fade, stops on user click */
   const DASH_META = {
+    hub: {
+      title: "Dashboard · Hub",
+      caption: "<strong>Hub.</strong> With T3 actions on, Atlas lists its threads beside its plans. The open sync plan shows five slices in four waves, and two threads are waiting on you."
+    },
     timeline: {
       title: "Dashboard · Timeline",
       caption: "<strong>Timeline.</strong> Atlas is waiting for a decision on conflicting edits. The inspector shows the question beside the work that led to it."
@@ -86,7 +90,7 @@
     },
     graph: {
       title: "Dashboard · Dependency Graph",
-      caption: "<strong>Dependency Graph.</strong> Follow the merged prerequisite in purple and unfinished dependencies in dashed amber."
+      caption: "<strong>Dependency Graph.</strong> Follow the merged prerequisite in green and unfinished dependencies in dashed amber."
     },
     insights: {
       title: "Dashboard · Insights",
@@ -98,7 +102,7 @@
     },
     overview: {
       title: "Dashboard · All projects",
-      caption: "<strong>All projects.</strong> Three registered projects have seven running tasks. Relay needs a test of its key permissions."
+      caption: "<strong>All projects.</strong> Four registered projects have at least eight running tasks. Relay needs a test of its key scopes."
     }
   };
 
