@@ -260,6 +260,8 @@ export function cleanup(root: string, userHome: string, action: string, target: 
   const { primary, scan } = registry(repo, home);
   check(input.action === action && input.id === candidateId(primary, input.tree) && !same(repo, input.tree), "Wrong candidate or operation.");
   fresh(current);
+  // A run without reliable identities could never be applied. Say so before creating its records or outputs.
+  if (input.action === "begin") for (const path of [dirname(input.tree), input.tree]) directory(path, scan);
   const journal = store(primary, scan, input.action === "begin");
   check(journal, "Missing cleanup journal.");
   const unlock = journal.lock();

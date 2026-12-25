@@ -142,7 +142,7 @@ export function inventory(checkout: string, folders: string[], userHome: string,
     remnants.push(path);
   };
   const recorded = () => {
-    const journal = store(primary, scan, false);
+    const journal = store(primary, scan, false, true);
     if (!journal) return;
     const byParent = new Map<string, Set<string>>();
     for (const { run, path } of journal.runs()) attempt(path, () => {

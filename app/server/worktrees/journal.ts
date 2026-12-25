@@ -79,16 +79,16 @@ function plain(path: string, scan: Scan) {
   return stat;
 }
 
-export function store(primary: string, scan: Scan, create: boolean) {
+export function store(primary: string, scan: Scan, create: boolean, readOnly = false) {
   const common = join(primary, ".git");
-  const identity = directory(common, scan, true);
+  const identity = directory(common, scan, readOnly);
   const root = join(common, "upshot", "cleanup");
   for (const folder of [dirname(root), root]) {
     if (!metadata(folder)) {
       if (!create) return null;
       try { mkdirSync(folder, { mode: 0o700 }); } catch (error) { if (!metadata(folder)) throw error; }
     }
-    directory(folder, scan, true);
+    directory(folder, scan, readOnly);
   }
   const secret = join(root, "key");
   const signingKey = () => {

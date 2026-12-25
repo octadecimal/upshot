@@ -636,11 +636,11 @@ test("a missing parent, an unreadable sibling and a damaged record leave other r
 });
 
 /** A file system that reports no creation time and gives a new directory the inode of a removed one. */
-function reuse(t: TestContext, home: string, inodes: ReadonlyMap<string, bigint>) {
+function reuse(t: TestContext, affected: (path: string) => boolean, inodes: ReadonlyMap<string, bigint> = new Map()) {
   const original = fs.lstatSync;
   const stub = t.mock.method(fs, "lstatSync", (path: string) => {
     const stat = original(path, { bigint: true, throwIfNoEntry: false });
-    if (stat && path.startsWith(home)) {
+    if (stat && affected(path)) {
       stat.birthtimeNs = 0n;
       stat.ino = inodes.get(path) ?? stat.ino;
     }
@@ -674,7 +674,7 @@ test("a replacement that reuses an inode survives when the file system reports n
   writeFileSync(file, JSON.stringify({ data, mac }));
   git(repo, "worktree", "remove", tree);
   git(repo, "worktree", "add", "-q", tree, "task");
-  const restore = reuse(t, home, inodes);
+  const restore = reuse(t, path => path.startsWith(home), inodes);
   const result = await call("apply", evidence, 1);
   assert.match(result.stderr, /no reliable identity/);
   assert.ok(existsSync(join(tree, "change")));
@@ -691,12 +691,40 @@ test("a replacement that reuses an inode survives when the file system reports n
   assert.ok(existsSync(join(tree, "change")));
 });
 
+test("recording refuses folders without a creation time before it creates anything, and a sweep still works", async t => {
+  const { home, tree, repo, head, call } = fixture();
+  const admin = join(repo, ".git");
+  const without = async (path: string, action: string, extra: object) => {
+    const restore = reuse(t, each => each === path);
+    const result = await call(action, extra, 1);
+    assert.match(result.stderr, /no reliable identity/, path);
+    assert.ok(result.stderr.includes(path), path);
+    assert.ok(inventory(repo, [], home).complete, path);
+    restore();
+  };
+  for (const path of [admin, dirname(tree), tree]) {
+    await without(path, "begin", { disposable: ["target"] });
+    assert.ok(!existsSync(join(admin, "upshot")) && !existsSync(join(tree, "target")), path);
+  }
+  mkdirSync(join(admin, "upshot"));
+  await without(join(admin, "upshot"), "begin", { disposable: ["target"] });
+  assert.deepEqual(readdirSync(join(admin, "upshot")), []);
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse((await call("begin", { disposable: ["target"] })).stdout));
+  const release = { run, pushedHead: head, pr: "fixture/1", writersExited: true };
+  const folder = join(admin, "upshot", "cleanup");
+  await without(folder, "seal", { run, writersExited: true });
+  await call("seal", { run, writersExited: true });
+  await without(folder, "reopen", { run, writersExited: true });
+  await without(folder, "release", release);
+  await call("release", release);
+});
+
 test("an output without a creation time is refused and named", async t => {
   const setup = fixture();
   const { tree, call } = setup;
   const evidence = await sealed(setup);
   const two = join(tree, "target", "two");
-  const restore = reuse(t, two, new Map());
+  const restore = reuse(t, path => path === two);
   const result = await call("apply", evidence, 1);
   assert.match(result.stderr, /no reliable identity[^"]*two/);
   assert.equal(readFileSync(two, "utf8"), "two");
