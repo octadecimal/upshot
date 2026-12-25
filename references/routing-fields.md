@@ -323,6 +323,11 @@ Use `--slice` with the original exact reference, or `--kind plan --plan KEY`
 (the plan's lowercase filename stem). Omit fields the host cannot verify: the
 coordinator's environment, a worktree, branch or title cannot fill a gap.
 
+**Session ledger.** A brainstorm, plan, build or slice session of a registered
+project also says what it is doing, with one line when it publishes anyway and
+when it starts or stops waiting:
+[session records](../docs/work-dashboard.md#session-records).
+
 **Coordinator reports.** On a registered build, report selection before
 reserving, with the worker assignments' run and slice:
 

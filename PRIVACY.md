@@ -49,6 +49,8 @@ local administration in Settings → Machines, the private VPS receiver,
 its optional systemd setup and optional private plan summaries. It also
 covers Retriever Settings and feasibility evidence in plan handoffs,
 review briefs and delivery verification.
+Sessions can now record what they do in a private file for each project, which
+`hub status` reads with the open questions of the inbox.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -496,7 +498,15 @@ selected provider. See
   history as the queries below, and also reads the checked-out branch name, the
   commit at `HEAD`, whether there is a remote and whether the clone is shallow,
   and counts the commits of the fetched default branch that the checkout
-  lacks. It only prints, writes no files and makes no network requests.
+  lacks. It also reads this computer's session records for the project, the
+  run files of the builds among them, the pull requests linked to the project
+  and, without creating or upgrading the database, the open questions of the
+  Dashboard's inbox, whose text it prints. It only prints, writes no files and
+  makes no network requests.
+- **`dashboard session`** writes the session record that
+  [Files on your machine](#files-on-your-machine) describes, for a registered
+  project. It runs read-only Git commands to find that project and makes no
+  network request.
 - **Plan status and readiness queries** also read local default-branch commit
   messages, parent IDs, committer times, and planned file changes to identify
   deliveries, reverts and first and last change dates. They read committed
@@ -1249,6 +1259,14 @@ Upshot writes these, and the developer never receives them:
   owner-only (0700 and 0600 on Unix, profile permissions on Windows).
   Ask to forget an answer or delete the folder when the commands are idle
   to clear all review choices.
+
+- `~/.upshot-dashboard/app/sessions-<project-id>.json` holds one record for
+  each live session of a registered project: its run ID, kind, plan and slices,
+  branch and pull request number, whether it works or waits, what it waits for
+  as one fixed word, and when it began and was last seen. It holds no title,
+  free text or thread ID. A session that ends removes its record, and one not
+  seen for seven days goes at the next write. No feed to a phone or another
+  machine carries it, and neither does the Dashboard's Hub page.
 
 - `~/.upshot-learning/outcomes.sqlite` holds your learning choice once you
   make one. With explicit opt-in, it also holds a versioned local record of

@@ -1,6 +1,6 @@
 // `upshot hub status`: every plan once, by the index's areas, in the order the plans follow each other.
 // It reads the plan files of this checkout, as `plans status` does, and takes states and dates from the
-// same default-branch history. It only reads.
+// same default-branch history. It only reads. The sessions beside it are in `server/library/hub-sessions.ts`.
 import { stripVTControlCharacters } from "node:util";
 import { runGitText } from "../programs/index.ts";
 import { loadPlans } from "./cli.ts";
@@ -8,7 +8,7 @@ import { readDefaultPlanHistory, resolveDeliveryDefaultBranch } from "./plan-his
 import { statusSlices } from "./plan-queries.ts";
 import { checkPlanDocs, declaredAreas, parsePlans, planGoal, planTitle, sliceFields, type PlanInfo } from "./plan-status.ts";
 
-const NOTE = "Plans only: sessions, running work and what waits for you are not shown.";
+const NOTE = "Sessions are the ones recorded on this computer. Sessions elsewhere are not shown.";
 const OPEN = ["proposed", "authorized", "in progress", "merged, unconfirmed", "reverted"];
 /** How much of a goal the text output shows. JSON has all of it. */
 const GOAL_WIDTH = 110;
@@ -193,9 +193,18 @@ function short(goal: string) {
   return `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : GOAL_WIDTH)}…`;
 }
 
-function planText(plan: MappedPlan) {
+/** What `hub status` adds to the plans: lines before the areas, under each plan and after them. */
+export interface PlanMapExtra {
+  before: readonly string[];
+  plan: (name: string) => readonly string[];
+  after: readonly string[];
+}
+
+const NOTHING_MORE: PlanMapExtra = { before: [], plan: () => [], after: [] };
+
+function planText(plan: MappedPlan, extra: PlanMapExtra) {
   const heading = `  ${plan.title === plan.name ? plan.name : `${plan.title} (${plan.name})`}  ${plan.state}`;
-  if (plan.state === "unreadable") return [heading];
+  if (plan.state === "unreadable") return [heading, ...extra.plan(plan.name)];
   const dates = plan.firstChangedAt === null || plan.lastChangedAt === null
     ? "dates unknown"
     : `first changed ${plan.firstChangedAt.slice(0, 10)}, last changed ${plan.lastChangedAt.slice(0, 10)}`;
@@ -210,20 +219,23 @@ function planText(plan: MappedPlan) {
     ...(plan.follows === null ? [] : [`    follows ${plan.follows}${problem}`]),
     `    ${plan.goal === null ? "no goal line" : `goal: ${short(plan.goal)}`}`,
     ...(slices.length === 0 ? ["    no open slices"] : slices),
+    ...extra.plan(plan.name),
   ];
 }
 
-export function planMapText(map: PlanMap) {
+export function planMapText(map: PlanMap, extra: PlanMapExtra = NOTHING_MORE) {
   const grouped = map.areas.some((group) => group.area !== null);
   return [
     map.note,
     ...sourceText(map.source),
     ...(map.problems === 0 ? [] : [`${count(map.problems, "plan problem")}. Run upshot plans check.`]),
+    ...extra.before,
     ...map.areas.flatMap((group) => [
       "",
       ...(!grouped ? [] : [group.area === null ? "No area" : `${group.area}${group.declared ? "" : " (not declared in the index)"}`]),
-      ...group.plans.flatMap(planText),
+      ...group.plans.flatMap((plan) => planText(plan, extra)),
     ]),
     ...(map.areas.length === 0 ? ["", "No plans."] : []),
+    ...extra.after,
   ].map(printable).join("\n");
 }

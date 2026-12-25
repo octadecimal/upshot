@@ -1,7 +1,6 @@
 import { run as runMeasureCommand } from "../server/measure/index.ts";
 import { run as runPlanCommand } from "../server/plan-tools/index.ts";
 import { runBuildCommand } from "./build/index.ts";
-import { runHubCommand } from "./hub/index.ts";
 import type { CommandContext, CommandResult } from "./command/index.ts";
 
 export {
@@ -9,7 +8,13 @@ export {
   readySlices, runQuery, sliceFields, statusSlices, USAGE, usage,
 } from "../server/plan-tools/index.ts";
 
-export { runBuildCommand, runHubCommand, runMeasureCommand, runPlanCommand };
+export { runBuildCommand, runMeasureCommand, runPlanCommand };
+
+/**
+ * The commands that left this small file for `./index.ts`, by their words. `tools/upshot.mjs` reads this list, so
+ * that a committed build without it, or without a command in it, still answers the old way.
+ */
+export const movedCommands: readonly string[] = ["hub", "dashboard session"];
 
 /** Runs the dashboard command only after a caller requests it. */
 export async function run(args: readonly string[], changes?: Partial<CommandContext>): Promise<CommandResult> {
@@ -20,8 +25,8 @@ const entry = process.argv[1];
 if (entry !== undefined && pathToFileURL(entry).href === import.meta.url) {
   const cliArgs = process.argv.slice(2);
   const { stdout, stderr, code } = cliArgs[0] === "build" ? runBuildCommand(cliArgs.slice(1))
-    : cliArgs[0] === "hub" ? runHubCommand(cliArgs.slice(1))
-    : cliArgs[0] === "route" || cliArgs[0] === "review-answer" ? await run(cliArgs)
+    : cliArgs[0] === "route" || cliArgs[0] === "review-answer" || movedCommands.some((words) => words.split(" ").every((word, index) => cliArgs[index] === word))
+      ? await run(cliArgs)
     : cliArgs[0] === "measure" ? runMeasureCommand(cliArgs) : runPlanCommand(cliArgs);
   if (stdout !== "") console.log(stdout);
   if (stderr !== "") console.error(stderr);
