@@ -426,7 +426,7 @@ function runMove(registry: Registry, project: string, to: string, confirmed: boo
   if (confirmed) return { code: 0, stdout: JSON.stringify(result, null, 2), stderr: '' };
   return {
     code: 2,
-    stdout: JSON.stringify({ ...result, notice: MOVE_NOTICE }, null, 2),
+    stdout: JSON.stringify({ notice: MOVE_NOTICE, ...result }, null, 2),
     stderr: 'Nothing was changed. Check both folders and the notice, then run the same command with --confirm.',
   };
 }
