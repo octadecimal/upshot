@@ -17,7 +17,7 @@ const LONGEST_ADDRESS = 2000;
 /** A clock that was set back can leave a press this far ahead. One further ahead says nothing about when it was. */
 const CLOCK_STEP_MS = 5 * 60 * 1000;
 const HIDDEN = "(not shown here)";
-/** How many places of one text are looked up as a code. No message that a person reads has more. */
+/** How many places of one text are looked up as a code. A run that would go past this is hidden without a look. */
 const MOST_TRIED = 20_000;
 
 const rowSchema = z.object({
@@ -74,22 +74,39 @@ export class Codes {
 
   /**
    * A text without the codes in it. Whatever follows "Hub code:" is hidden, and so is every run of 64 characters that is a code
-   * of the records, wherever it stands: in a command, between marks or quoted alone. Any other value of that form stays.
+   * of the records, wherever it stands and in capitals too: in a command, between marks or quoted alone. Any other value of
+   * that form stays. A run that is too long to look up is hidden whole, because a code could stand in it.
    */
   hide(text: string): string {
-    const marked = text.replace(/(Hub code: )[0-9a-f]{64}/g, `$1${HIDDEN}`);
+    const RUN = /[0-9a-f]{64,}/gi;
+    const marked = text.replace(/(Hub code: )[0-9a-f]{64}/gi, `$1${HIDDEN}`);
     // A code can stand anywhere in a longer run of such characters.
-    const found = new Set<string>();
-    let tried = 0;
-    for (const [run] of marked.matchAll(/[0-9a-f]{64,}/g)) {
-      for (let at = 0; at + 64 <= run.length && tried < MOST_TRIED; at += 1, tried += 1) found.add(run.slice(at, at + 64));
+    const [tried, unchecked] = [new Set<string>(), new Set<string>()];
+    let places = 0;
+    for (const [run] of marked.matchAll(RUN)) {
+      const more = run.length - 63;
+      if (places + more > MOST_TRIED) {
+        unchecked.add(run);
+        continue;
+      }
+      places += more;
+      const lower = run.toLowerCase();
+      for (let at = 0; at < more; at += 1) tried.add(lower.slice(at, at + 64));
     }
-    if (found.size === 0) return marked;
+    if (tried.size + unchecked.size === 0) return marked;
     const known = this.#database.read((sql) => {
       const has = sql.prepare("SELECT 1 FROM hub_codes WHERE hash = ?");
-      return [...found].filter((one) => has.get(hashOf(one)) !== undefined);
+      return [...tried].filter((one) => has.get(hashOf(one)) !== undefined);
     });
-    return known.reduce((shown, code) => shown.replaceAll(code, HIDDEN), marked);
+    return marked.replace(RUN, (run) => {
+      if (unchecked.has(run)) return HIDDEN;
+      let shown = run;
+      // The words that take a code's place are as long in small letters, so a place found there is the place here.
+      for (const code of known) {
+        for (let at = shown.toLowerCase().indexOf(code); at !== -1; at = shown.toLowerCase().indexOf(code)) shown = `${shown.slice(0, at)}${HIDDEN}${shown.slice(at + 64)}`;
+      }
+      return shown;
+    });
   }
 
   /** Forgets the codes that are older than 30 days, and those of a project that is not registered any more. */

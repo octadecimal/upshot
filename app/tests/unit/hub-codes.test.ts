@@ -415,17 +415,20 @@ test("a code is hidden in whatever form a thread quotes it, and any other value 
     { role: "assistant", text: `The code \`${merge}\` and **${build}** match. Hub code:\n${merge}\nand hub-sent ${build}${merge}.` },
     { role: "assistant", text: `The commit's digest is ${digest}, another is ${other}, and in capitals ${upper}.` },
     { role: "user", text: `Hub code: ${other}` },
+    // More places than the server looks up in one message, and then a code.
+    { role: "assistant", text: `${"0123456789abcdef".repeat(1600)} then ${merge} and ${digest}` },
   ];
   const body = (await ask("GET", `${THREADS_PATH}/messages?project=${id}&thread=${t3SessionKey("one")}`)).body;
   const read = threadMessagesSchema.parse(JSON.parse(body));
   assert.ok(read.state === "read");
-  for (const code of [build, merge]) assert.ok(!body.includes(code), "no form of a code reaches the page");
+  for (const code of [build, merge]) assert.ok(!body.toLowerCase().includes(code), "no form of a code reaches the page");
   assert.deepEqual(read.messages.map(({ text }) => text), [
     "I ran `node tools/upshot.mjs dashboard hub-sent (not shown here)` for it.",
     "The code `(not shown here)` and **(not shown here)** match. Hub code:\n(not shown here)\nand hub-sent (not shown here)(not shown here).",
-    `The commit's digest is ${digest}, another is ${other}, and in capitals ${upper}.`,
+    `The commit's digest is ${digest}, another is ${other}, and in capitals (not shown here).`,
     "Hub code: (not shown here)",
-  ], "a hash that is no code stays, and what follows the Hub's own words is hidden as before");
+    `(not shown here) then (not shown here) and ${digest}`,
+  ], "a hash that is no code stays, a run too long to look up is hidden whole, and what follows the Hub's own words is hidden as before");
 });
 
 test("an approval counts only for the messages that the page showed", async () => {
