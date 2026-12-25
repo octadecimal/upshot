@@ -127,8 +127,8 @@ outputs and remnant recovery.
 
 A sweep names each path that it could not inspect in `issues` and goes on
 with the others: a missing or replaced parent, an unreadable folder beside a
-remnant, a damaged record, or a recorded checkout that still has its Git file
-but no registration. One time, entry and result limit covers all
+remnant, a mount beside a recorded checkout, a damaged record, or a recorded
+checkout that still has its Git file but no registration. One time, entry and result limit covers all
 searches. When `issues` says that a limit ended the search, sweep again with
 fewer `--parent` folders.
 
@@ -171,7 +171,8 @@ get past one.
   removal stopped. Repeat with the original path and the named path in
   `checked`, and with the given ID. Do the same when a renamed remnant was
   renamed again: replace the second path, because `checked` holds at most two.
-  If the remnant is back at its original path, give only that one.
+- **"The checkout is back at its original path."** Repeat with only that path
+  in `checked`, and with the given ID.
 - **"Recovery location changed."** The message names the last recorded path.
   A newer path is accepted only when nothing is left at that one. If something
   is there, find out what it is. When both are gone, repeat with the recorded

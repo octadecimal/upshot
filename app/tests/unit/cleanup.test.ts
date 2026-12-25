@@ -730,9 +730,11 @@ test("a checkout moved aside after a stopped removal is named, not reported as d
   await call("apply", recovery, 0, candidate.id);
 });
 
-test("a remnant renamed again after a second stop is removed only at its newest path", async t => {
-  const { home, tree, repo, call, evidence, state, phase } = await stopped(t, ["one", "two", "three"]);
-  const [first, second] = [tree + ".removing-1", tree + ".removing-2"];
+/** A removal that stopped again inside the renamed remnant, so the journal holds that path. */
+async function stoppedTwice(t: TestContext) {
+  const setup = await stopped(t, ["one", "two", "three"]);
+  const { home, tree, repo, call, evidence, state } = setup;
+  const first = tree + ".removing-1";
   const id = (path: string) => {
     const found = inventory(repo, [], home).candidates.find(row => row.path === path);
     assert.ok(found);
@@ -745,6 +747,24 @@ test("a remnant renamed again after a second stop is removed only at its newest 
   await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
   state.slowUnlink = () => false;
   assert.equal(readdirSync(join(first, "target")).length, 1);
+  return { ...setup, first, id, known };
+}
+
+test("a remnant renamed back to its original path is removed there, with only that path", async t => {
+  const { tree, call, evidence, first, known, phase } = await stoppedTwice(t);
+  renameSync(first, tree);
+  const named = await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
+  const expected = /The checkout is back at its original path\. Give only (.+) in checked, and use ID ([0-9a-f]{64})\./.exec(named.stderr);
+  assert.equal(expected?.[1], tree, named.stderr);
+  assert.equal(readdirSync(join(tree, "target")).length, 1);
+  await call("apply", { ...evidence, checked: [tree] }, 0, expected[2]);
+  assert.ok(!existsSync(tree));
+  assert.equal(phase(), "done");
+});
+
+test("a remnant renamed again after a second stop is removed only at its newest path", async t => {
+  const { home, tree, call, evidence, phase, first, id, known } = await stoppedTwice(t);
+  const second = tree + ".removing-2";
   renameSync(first, second);
   const named = await call("apply", { ...evidence, checked: [tree, first] }, 1, known);
   assert.ok(named.stderr.includes("The checkout moved to " + second + ". Give the original path and that one in checked, and use ID " + id(second) + "."));
@@ -769,7 +789,7 @@ test("a remnant renamed again after a second stop is removed only at its newest 
 });
 
 test("a moved checkout is named only when one readable, unmounted folder can be it", async t => {
-  const { tree, call, evidence, phase } = await stopped(t);
+  const { home, tree, repo, call, evidence, phase } = await stopped(t);
   const moved = tree + ".removing-1";
   renameSync(tree, moved);
   const sibling = join(dirname(tree), "task.sibling");
@@ -793,8 +813,18 @@ test("a moved checkout is named only when one readable, unmounted folder can be 
     await refused(/More than one folder has its identity/);
     answer = () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); };
     await refused(/denied/);
+    answer = () => {
+      const found = stat(sibling, { bigint: true });
+      return Object.assign(found, { dev: found.dev + 1n });
+    };
+    await refused(/Unreadable or mounted/);
     answer = undefined;
-    for (mounted of [moved, sibling]) await refused(/Unreadable or mounted/);
+    assert.ok(inventory(repo, [], home).candidates.some(row => row.path === moved));
+    for (mounted of [moved, sibling]) {
+      await refused(/Unreadable or mounted/);
+      const swept = inventory(repo, [], home);
+      assert.ok(!swept.complete && swept.issues.some(issue => issue.includes(mounted)), mounted);
+    }
     mounted = "";
     assert.match((await call("apply", evidence, 1)).stderr, /The checkout moved to /);
   } finally {

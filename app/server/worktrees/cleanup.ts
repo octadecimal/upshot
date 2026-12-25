@@ -96,10 +96,11 @@ function moved(data: Journal) {
   const found: string[] = [];
   try {
     const scan = new Scan(100_000, 30_000);
+    const device = metadata(parent)?.dev;
     for (const name of scan.children(parent)) {
       const path = join(parent, name);
       const stat = metadata(path);
-      check(stat && !scan.mounted(path), "Unreadable or mounted: " + path);
+      check(stat && stat.dev === device && !scan.mounted(path), "Unreadable or mounted: " + path);
       if (!stat.isDirectory() || !data.checkout.startsWith([stat.dev, stat.ino, ""].join("/"))) continue;
       reliable(path, stat);
       if (identify(stat) === data.checkout) found.push(path);
@@ -158,6 +159,9 @@ function apply(repo: string, home: string, input: Apply, data: Journal, journal:
     verifyOwner(journal.common, input);
     fresh(current);
     if (metadata(path)) check(directory(path, now.scan) === data.checkout, "Checkout identity changed.");
+  }
+  if (path !== tree && !metadata(path) && metadata(tree)) {
+    check(moved(data) !== tree, "The checkout is back at its original path. Give only " + tree + " in checked, and use ID " + data.id + ".");
   }
   recheck();
   const file = journal.manifest(data.run);
