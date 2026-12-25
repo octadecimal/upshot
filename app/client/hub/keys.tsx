@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
-import { type HubKey, keyMeans } from "./keys-model.ts";
+import { type HubKey, keyMeans, readHubKeys, writeHubKeys } from "./keys-model.ts";
+import { QUIET_LINK } from "./start-parts.tsx";
 
 /** Where a person types, or where a control takes letters and arrows as its own. */
 const TYPING = "input, textarea, select, [role=textbox], [role=combobox], [role=listbox], [role=menu]";
@@ -11,10 +12,10 @@ const OVER_THE_PAGE = "dialog[open], :popover-open";
  * The Hub's keys: one handler for the whole page. It reads the page as it stands: what `J` and `K` stop at carries
  * `data-hub-stop`, in the order of the page, and what `Esc` closes is a stop that says it is expanded.
  */
-export function useHubKeys(): void {
+function useHubKeys(lettersOn: boolean): void {
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      const means = keyMeans(event);
+      const means = keyMeans(event, lettersOn);
       if (means === null || document.querySelector(OVER_THE_PAGE) !== null) return;
       const { target } = event;
       if (!(target instanceof HTMLElement) || target.isContentEditable || target.closest(TYPING) !== null) return;
@@ -22,7 +23,7 @@ export function useHubKeys(): void {
     };
     document.addEventListener("keydown", press);
     return () => { document.removeEventListener("keydown", press); };
-  }, []);
+  }, [lettersOn]);
 }
 
 /** Does what the key means from where the focus is, and says whether there was anything to do. */
@@ -67,15 +68,34 @@ const stops = () => [...document.querySelectorAll<HTMLElement>("main [data-hub-s
 /** Whether `stop` comes after `from` in the page, which includes what `from` holds. */
 const follows = (from: Node, stop: Node) => (from.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-/** The line at the end of the page that names the keys. `/` and `N` are named only where there is something for them to reach. */
+/**
+ * The line at the end of the page that names the keys, and turns the letter keys off and on. The page's one key handler lives
+ * with it, so that both follow the same choice. `/` and `N` are named only where there is something for them to reach.
+ */
 export function KeyLine({ hasFilters, hasBox }: { hasFilters: boolean; hasBox: boolean }) {
+  const [isOn, setOn] = useState(() => readHubKeys(localStorage));
+  useHubKeys(isOn);
   return (
     <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-dim" data-hub-keys>
-      <span><Kbd>J</Kbd> and <Kbd>K</Kbd> move</span>
-      <span><Kbd>Enter</Kbd> opens</span>
-      <span><Kbd>Esc</Kbd> closes</span>
-      {hasFilters ? <span><Kbd>/</Kbd> goes to the filters</span> : null}
-      {hasBox ? <span><Kbd>N</Kbd> goes to the box</span> : null}
+      {isOn ? (
+        <>
+          <span><Kbd>J</Kbd> and <Kbd>K</Kbd> move</span>
+          <span><Kbd>Enter</Kbd> opens</span>
+          <span><Kbd>Esc</Kbd> closes</span>
+          {hasFilters ? <span><Kbd>/</Kbd> goes to the filters</span> : null}
+          {hasBox ? <span><Kbd>N</Kbd> goes to the box</span> : null}
+        </>
+      ) : <span>Keyboard keys are off.</span>}
+      {/* One button for both, so that the focus stays on it. */}
+      <button
+        className={QUIET_LINK} type="button"
+        onClick={() => {
+          setOn(!isOn);
+          writeHubKeys(!isOn, localStorage);
+        }}
+      >
+        {isOn ? "Turn keys off" : "Turn on"}
+      </button>
     </p>
   );
 }

@@ -15,7 +15,7 @@ import { HubActivityLimits, HubActivityRow, HubTypeFilter } from "./activity.tsx
 import { areaOf, type HubArea, readHubColor, writeHubColor } from "./area-model.ts";
 import { AreaName, ColorByChoice, PlanAncestry } from "./area.tsx";
 import { computeHubDependencyReach, type PlanDependencyReach } from "./dependency-reach.ts";
-import { KeyLine, useHubKeys } from "./keys.tsx";
+import { KeyLine } from "./keys.tsx";
 import { countHubPlanSlices, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, type HubDay, unavailableHubMessage } from "./model.ts";
 import { PlanAffects, PlanReach } from "./plan-reach.tsx";
 import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
@@ -134,7 +134,6 @@ function HubProject({ hub, type, ...rest }: Omit<HubTimelineProps, "threads" | "
   const threads = useHubThreads(hub.id);
   const starts = useHubStarts(hub.id, threads);
   const replies = useReplies(hub.id, threads);
-  useHubKeys();
   return hub.status === "available"
     ? <HubTimeline {...rest} hub={hub} replies={replies} starts={starts} threads={threads} type={shownType(type, threads.list, threads.isStale)} />
     : <UnavailablePlans connection={rest.connection} hub={hub} now={rest.now} replies={replies} starts={starts} threads={threads} timeZone={rest.timeZone} />;

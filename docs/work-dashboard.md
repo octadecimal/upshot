@@ -603,7 +603,8 @@ ages, history or manual publication. The demo and CLI snapshots never poll.
 ## Move through the Hub with the keyboard
 
 The Hub opens on the PC in a wider window, and every action on it can be reached
-with Tab. These keys are quicker. A line at the end of the page names them.
+with Tab. These keys are quicker. A line at the end of the page names them. **Turn keys off** there stops `J`, `K`, `/` and `N`
+for every project in this browser, and **Turn on** brings them back.
 
 | Key | What it does |
 | --- | --- |

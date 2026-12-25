@@ -102,6 +102,28 @@ test("J and K move through the rows and an open plan's slices, Enter opens and E
   expect(await taken(page, "Escape")).toBe(false);
   await page.goBack();
   await expect(page).not.toHaveURL(/plan=/);
+
+  // The letter keys can be turned off, by keyboard too. The choice stays after a reload, and Esc and Enter go on.
+  await page.goto(HUB);
+  await page.getByRole("button", { name: "Turn keys off" }).focus();
+  await page.keyboard.press("Enter");
+  const turnOn = keysOf(page).getByRole("button", { name: "Turn on" });
+  await focused(turnOn);
+  await expect(keysOf(page)).toHaveText(/^Keyboard keys are off\.\s*Turn on$/);
+  for (const key of ["j", "k", "/", "n"]) expect(await taken(page, key), key).toBe(false);
+  await page.reload();
+  await expect(turnOn).toBeVisible();
+  expect(await taken(page, "j")).toBe(false);
+  await titleOf(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(titleOf(page)).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(titleOf(page)).toHaveAttribute("aria-expanded", "false");
+  await turnOn.click();
+  await expect(page.getByRole("button", { name: "Turn keys off" })).toBeFocused();
+  // The button stands after every row, so K is the way back from it.
+  await page.keyboard.press("k");
+  await focused(stopsOf(page).last());
 });
 
 test("the keys stay quiet for typing, modifiers and questions, and each goes where it says", async ({ page }) => {
