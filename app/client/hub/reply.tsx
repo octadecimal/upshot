@@ -26,7 +26,7 @@ export function ReplyField({ thread, answer, handle }: { thread: HubThread; answ
   const isAnswer = waiting !== null && waiting.questions > 0;
   const blocked = cannot ?? tooLong(text);
   return (
-    <section aria-label="Reply" className="max-w-[64ch]">
+    <section aria-label="Reply">
       <textarea
         aria-describedby={`${id}-enter`}
         aria-label={isAnswer ? "Your answer to this thread" : "Reply to this thread"}
@@ -46,7 +46,7 @@ export function ReplyField({ thread, answer, handle }: { thread: HubThread; answ
       />
       <span aria-hidden="true" className="block h-px bg-edge-strong" />
       <span aria-hidden="true" className="-mt-px block h-0.5 origin-left scale-x-0 bg-mint transition-transform duration-300 peer-focus:scale-x-100 motion-reduce:transition-none" />
-      <div className="mt-2 flex flex-col gap-1.5 text-compact text-sub">
+      <div className="mt-2 flex max-w-[64ch] flex-col gap-1.5 text-compact text-sub">
         <p className={blocked === null ? undefined : "text-amber"} id={`${id}-enter`}>
           {blocked ?? (waiting === null ? null : <><Key /> {enterWords(thread.state, waiting)}</>)}
         </p>
@@ -54,8 +54,8 @@ export function ReplyField({ thread, answer, handle }: { thread: HubThread; answ
           {phase === "sending" ? "Sending…" : phase === "asking" ? REPLY_ASKING : outcome?.words}
         </p>
         <p className="text-xs">
-          T3 Code may tell the thread that this was not typed in its chat, so it may ask you there again for an approval. A question
-          from Upshot&apos;s inbox is not here but in <Link className={QUIET_LINK} to={linkTo("/needs-you")}>Needs you</Link>.
+          T3 Code may tell the agent that this was not typed in its chat, so the agent may ask you there again for an approval. A
+          question from Upshot&apos;s inbox is not here but in <Link className={QUIET_LINK} to={linkTo("/needs-you")}>Needs you</Link>.
         </p>
       </div>
     </section>

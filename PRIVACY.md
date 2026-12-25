@@ -2,10 +2,10 @@
 
 Last changed: December 25, 2026 (UTC). Local T3 waits on workers now count as
 incomplete coverage. The Hub's T3 actions can read a project's T3 threads and
-their last messages, start a thread from what you type, and look in T3's list
-for a start that T3 did not confirm. The Hub's recent activity carries the
-hashes of its sessions, and the box points to plans and threads with words from
-your text. The December 24 update added slice states
+their last messages, start a thread from what you type, look in T3's list for a
+start that T3 did not confirm, and send your reply to a thread. The Hub's recent
+activity carries the hashes of its sessions, and the box points to plans and
+threads with words from your text. The December 24 update added slice states
 read from Git history and pushed branches, the build planning and prompt commands
 and the local record files they read, remembered review answers, the `route`
 command and stored routing rules, `hub status`, and the path check that reads
@@ -291,13 +291,13 @@ selected provider. See
   T3 files as the sync and asks the installed desktop CLI for the thread list of
   that project's folder. If the folder only lies inside another T3 project, T3
   gives that project's threads. When you open a thread, the server asks for the
-  list again and for that thread's last six messages. It sends nothing to a
-  thread that exists, and changes none.
+  list again and for that thread's last six messages. Reading changes nothing in
+  a thread.
   The page gets each thread's title, state, start and last change, a hash in
   place of its identifier, and its link on `https://app.t3.codes/`, which holds
   T3's own identifiers. It gets the text of the messages and whether the agent,
   T3 or someone else wrote each, with the number of questions and permission
-  requests that wait on you. Messages can hold anything that you or an agent
+  requests that wait on you, and a hash of T3's identifiers for them. Messages can hold anything that you or an agent
   wrote, including paths and secrets, and they are shown as they are.
   Those titles and messages stay in memory. Upshot writes them to no file,
   database, log or browser storage. The page drops the messages when you close
@@ -330,11 +330,24 @@ selected provider. See
   of this browser. **Remove** deletes the record and leaves the thread alone. Upshot keeps up to 500 records for a project and deletes the oldest
   beyond that, and all of them once the project is removed from Upshot. The log
   says only that a start ended and how.
-  Only this PC's own page can use the switch, the list, the messages and the box. Paired
+  When you write in the field below an opened thread and press Enter, the server
+  asks for the list and for what waits in that thread once more. If that is what
+  the page showed, it runs the desktop CLI's `thread send` for the thread, once.
+  Your text goes to the CLI only as its input, and T3 Code gives it to the
+  thread's agent, whose provider gets it as with any message there. When one
+  question waits, T3 Code takes the text as its answer. The Hub never answers a
+  permission request. No reply goes out without such a press.
+  Upshot writes a reply to no file, database, log or browser storage. Until it
+  stops, the server remembers each press in memory: its random ID, the project,
+  the thread's hash and the result, without the text. The log says only that a
+  reply ended and how. The open page holds your text in memory until T3 Code
+  confirms that it has it, or until you clear it, reload, or sign out in any tab
+  of this browser. Closing the thread or turning T3 actions off keeps it.
+  Only this PC's own page can use the switch, the list, the messages, the box and the replies. Paired
   devices, private receivers and the activity feeds never get them.
   Opening the link sends your browser to T3's site. Upshot sends nothing there.
-  Turning the switch off ends the reads and any start that T3 Code does not have
-  yet, for good. A start that T3 Code already has goes on, and so do the threads. The demo has invented threads
+  Turning the switch off ends the reads and any start or reply that T3 Code does
+  not have yet, for good. What T3 Code already has goes on, and so do the threads. The demo has invented threads
   and runs no T3 command.
 - **Cross-machine activity report.** A coordinator can record the verified
   execution environment ID and exact T3 thread/run digest in its private
