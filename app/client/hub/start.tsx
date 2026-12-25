@@ -117,6 +117,22 @@ export function StartRow({ start, byArea, handle, list }: { start: HubStart; byA
   const note = startNote(start, isKept, list?.state === "read" && list.unlisted?.includes(press) === true);
   const isTrouble = state === "not-started" || state === "unclear";
   const again = () => { handle.again(press); };
+  const choices = (
+    <>
+      {state === "not-started" && isKept ? <Button className="mb-3 ml-2.5" pending={isOwn && phase !== "ready"} onClick={again}>Try again</Button> : null}
+      {state === "unclear" && isKept ? (
+        <button
+          aria-disabled={isHeld} className={`mb-3 ml-2.5 text-compact text-sub aria-disabled:opacity-40 ${QUIET_LINK}`} type="button"
+          onClick={() => { if (!isHeld) handle.another(press); }}
+          // A held Enter repeats its click, which must not start one after another.
+          onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }}
+        >
+          Start another anyway
+        </button>
+      ) : null}
+      <RemoveStart focusNext={() => { handle.field.current?.focus(); }} press={press} starts={handle} />
+    </>
+  );
   return (
     <li className={`relative rounded-xl ${isTrouble ? "" : "transition-colors hover:bg-hover"}`} data-start={press}>
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
@@ -135,19 +151,7 @@ export function StartRow({ start, byArea, handle, list }: { start: HubStart; byA
         <div className="mx-2.5 mb-2.5 flex flex-col gap-2.5 rounded-lg bg-amber/8 pt-2.5 text-compact text-ink ring-1 ring-amber/40">
           <p className="max-w-[64ch] px-3.5">{note}</p>
           <div className="flex flex-wrap items-baseline gap-x-1 px-1">
-            {state === "unclear" ? <LookFor handle={handle} press={press} /> : null}
-            {state === "not-started" && isKept ? <Button className="mb-3 ml-2.5" pending={isOwn && phase !== "ready"} onClick={again}>Try again</Button> : null}
-            {state === "unclear" && isKept ? (
-              <button
-                aria-disabled={isHeld} className={`mb-3 ml-2.5 text-compact text-sub aria-disabled:opacity-40 ${QUIET_LINK}`} type="button"
-                onClick={() => { if (!isHeld) handle.another(press); }}
-                // A held Enter repeats its click, which must not start one after another.
-                onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }}
-              >
-                Start another anyway
-              </button>
-            ) : null}
-            <RemoveStart focusNext={() => { handle.field.current?.focus(); }} press={press} starts={handle} />
+            {state === "unclear" ? <LookFor handle={handle} press={press}>{choices}</LookFor> : choices}
           </div>
           {isOwn && (phase === "asking" || notice !== null) ? <p className="max-w-[64ch] px-3.5 pb-3 text-amber" role="status">{phase === "asking" ? ASKING : notice}</p> : null}
         </div>

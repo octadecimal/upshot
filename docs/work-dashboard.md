@@ -672,7 +672,8 @@ A project starts one thread at a time. A row shows how it went:
   stopped before it did. The Hub never starts it again by itself.
   **Look for it in T3 Code** looks in T3's list for a thread with this title that was
   made since you pressed Enter. One thread is linked to the row, and among several you
-  choose. "No such thread was found" does not mean that nothing started. A renamed
+  choose. If T3 Code then answers that another start made that thread, this row goes
+  back to "may have started". "No such thread was found" does not mean that nothing started. A renamed
   thread is not found, and T3 Code may still be making it. **Start another anyway**
   is there while the page has your text. It starts a new thread with a row of its own,
   and the old row stays.

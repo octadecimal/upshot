@@ -4,7 +4,7 @@ import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { z } from "zod";
 
@@ -178,6 +178,8 @@ test("a project starts one thread at a time, and a refused press leaves nothing 
   await launching.reached;
   launching.release();
   await settled(first);
+  // T3 makes a new thread for each start.
+  t3.onStart = () => answer({ threadId: "two", projectId: "project", runId: null });
   assert.equal((await press({ press: second })).state, "accepted");
   await settled(second);
   assert.equal(t3.starts.length, 2);
@@ -795,4 +797,70 @@ test("the demo can lose the answer to a start, and the look then finds its inven
   }
   const found = lookAnswerSchema.parse(await ask("POST", "/starts/look", { project, press }));
   assert.ok(found.state === "record" && found.start.state === "started");
+});
+
+/** An unclear start, then a second one with the same title that is still on its way while the person looks for the first. */
+async function rivals(threadId = "only") {
+  const all = await unclear();
+  const first = await all.lost();
+  const holding = holdStarts(all.t3, threadId);
+  const second = randomUUID();
+  await all.press({ press: second, text: "An idea" });
+  await holding.reached;
+  all.t3.rows = [made(threadId)];
+  const rows = async () => {
+    const starts = await all.list();
+    assert.ok(starts !== "off");
+    return new Map(starts.map(({ press, state, thread }) => [press, [state, thread]]));
+  };
+  return { ...all, first, second, holding, rows };
+}
+
+test("a thread that was linked by hand goes back to unclear when T3 answers that another start made it", async () => {
+  const { first, second, holding, rows, look, settled } = await rivals();
+  assert.equal((await look(first, t3SessionKey("only"))).state, "record");
+  holding.release();
+  await settled(second);
+  assert.deepEqual(await rows(), new Map([[first, ["unclear", null]], [second, ["started", t3SessionKey("only")]]]));
+  assert.deepEqual(await look(first), { state: "none" });
+});
+
+test("a thread that T3 answered first cannot be linked by hand to another start", async () => {
+  const { first, second, holding, rows, look, settled } = await rivals();
+  holding.release();
+  await settled(second);
+  assert.deepEqual(await look(first, t3SessionKey("only")), { state: "none" });
+  assert.deepEqual(await rows(), new Map([[first, ["unclear", null]], [second, ["started", t3SessionKey("only")]]]));
+});
+
+/** Changes the records between a look's choice and its write, as another writer would. */
+function beforeLink(t: TestContext, change: (records: StartRecords) => void): void {
+  const link: unknown = Reflect.get(StartRecords.prototype, "link");
+  t.mock.method(StartRecords.prototype, "link", function (this: StartRecords, ...args: Parameters<StartRecords["link"]>): unknown {
+    change(this);
+    assert.ok(typeof link === "function");
+    return Reflect.apply(link, this, args);
+  });
+}
+
+test("a link that is refused is answered from what is true then, never from the old matches", async (t) => {
+  for (const [change, state] of [
+    [(records: StartRecords, press: string, id: string) => { records.remove(id, press); }, "gone"],
+    [(records: StartRecords, _press: string, id: string) => {
+      const taker = randomUUID();
+      records.begin({ press: taker, project: id, title: "Another", kind: "idea", pressedAt: new Date().toISOString(), base: null }, undefined);
+      records.end(taker, { state: "started", thread: "new", environment: local });
+    }, "none"],
+    [(records: StartRecords, _press: string, id: string) => {
+      records.begin({ press: randomUUID(), project: id, title: "An idea", kind: "idea", pressedAt: new Date().toISOString(), base: null }, undefined);
+    }, "several"],
+  ] as const) {
+    await t.test(state, async (inner) => {
+      const { t3, id, lost, look } = await unclear();
+      const press = await lost();
+      t3.rows = [made("new")];
+      beforeLink(inner, (records) => { change(records, press, id); });
+      assert.equal((await look(press)).state, state);
+    });
+  }
 });

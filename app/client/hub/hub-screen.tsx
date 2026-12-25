@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import type { AvailableHub, HubHistoryStatus, HubPlan, HubSection } from "../../shared/hub.ts";
@@ -141,7 +141,7 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts }: P
   hub: Extract<HubSection, { status: "unavailable" }>;
 }) {
   const { days } = hubTimeline([], [], "thread", timeZone, now, threadsOf(threads), ownStarts(starts.starts ?? [], threads.list));
-  const { openThread, toggleThread, showThread, sought } = useOpenThread();
+  const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
   return (
     <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-4 py-2">
       <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -154,6 +154,7 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts }: P
           <ThreadRow
             key={entry.key} byArea={false} isOpen={openThread === entry.thread.key} projectId={hub.id} starts={starts} thread={entry.thread}
             sought={sought?.key === entry.thread.key ? sought.time : null}
+            onSought={clearSought}
             onToggle={() => { toggleThread(entry.thread.key); }}
           />
         )}
@@ -173,8 +174,9 @@ function threadsOf({ list }: ThreadsHandle): readonly HubThread[] {
 function useOpenThread() {
   const [openThread, setOpenThread] = useState<string | null>(null);
   const [sought, setSought] = useState<{ key: string; time: number } | null>(null);
+  const clearSought = useCallback(() => { setSought(null); }, []);
   return {
-    openThread, sought,
+    openThread, sought, clearSought,
     toggleThread: (key: string) => {
       setSought(null);
       setOpenThread((open) => open === key ? null : key);
@@ -259,7 +261,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   const startRows = ownStarts(starts.starts ?? [], threads.list);
   const threadCount = threadRows.length + startRows.length;
   const hasThreads = threads.list?.state === "read";
-  const { openThread, toggleThread, showThread, sought } = useOpenThread();
+  const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
   // In the timeline of everything, one row stands for a session. Under "Recent activity" alone no thread row could stand for one.
   const apart = withoutThreadRows(activity, threads.list);
   const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
@@ -289,6 +291,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
       projectId={hub.id}
       starts={starts}
       sought={sought?.key === entry.thread.key ? sought.time : null}
+      onSought={clearSought}
       thread={entry.thread}
       onToggle={() => { toggleThread(entry.thread.key); }}
     />
@@ -336,7 +339,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
           aside={areas.length === 0 ? null : (
             <ColorByChoice color={color} onChoose={(next) => { setColor(next); writeHubColor(next, localStorage); }} />
           )}
-          hiddenActivity={(type === "activity" ? activity : apart).length}
+          hiddenActivity={apart.length}
           hiddenThreads={threadCount - openStarts.length}
           hiddenPlans={planCount - openPlans.length}
           isOn={narrowed}

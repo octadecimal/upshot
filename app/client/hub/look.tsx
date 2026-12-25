@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { type HubThread, type LookAnswer, lookAnswerSchema, THREADS_PATH } from "../../shared/hub-threads.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
@@ -11,8 +11,11 @@ import { STATE_WORDS, UNREAD_WORDS } from "./threads-words.ts";
 /** `lost` is a look whose answer did not arrive. */
 type Looked = LookAnswer | { state: "lost" } | { state: "refused"; why: string };
 
-/** Looks in T3 for the thread of a start that may have started. It only reads T3, and starts nothing. */
-export function LookFor({ press, handle }: { press: string; handle: StartsHandle }) {
+/**
+ * Looks in T3 for the thread of a start that may have started. It only reads T3, and starts nothing. `children` are the row's other
+ * choices, which stand between the button and what the look found.
+ */
+export function LookFor({ press, handle, children }: { press: string; handle: StartsHandle; children: ReactNode }) {
   const [looked, setLooked] = useState<Looked | null>(null);
   const [isLooking, setLooking] = useState(false);
   const look = async (thread?: string) => {
@@ -34,13 +37,16 @@ export function LookFor({ press, handle }: { press: string; handle: StartsHandle
         handle.field.current?.focus();
       }
     }
-    if (answer.state === "gone") handle.refresh();
+    if (answer.state === "gone") {
+      handle.box.drop(press);
+      handle.refresh();
+    }
   };
   return (
     <>
       <Button className="mb-3 ml-2.5" pending={isLooking} onClick={() => { void look(); }}>Look for it in T3 Code</Button>
-      {/* What it found goes under the row's other choices. */}
-      <div className="order-last flex basis-full flex-col gap-2 px-2.5 pb-3 empty:hidden" role="status">
+      {children}
+      <div className="flex basis-full flex-col gap-2 px-2.5 pb-3 empty:hidden" role="status">
         {looked === null || looked.state === "record" ? null
           : looked.state === "several" ? <Choices matches={looked.matches} onChoose={(key) => { void look(key); }} />
           : <p className="max-w-[64ch] text-amber">{looked.state === "refused" ? looked.why : words(looked.state)}</p>}

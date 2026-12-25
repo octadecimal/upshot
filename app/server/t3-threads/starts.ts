@@ -12,7 +12,7 @@ import { type T3Cli, t3Id } from "../t3-sync/index.ts";
 import { isRival, threadsSince } from "./find.ts";
 import { queryOf } from "./query.ts";
 import { type ListedThread, listProject } from "./reader.ts";
-import { type Ended, shownStart, StartRecords } from "./records.ts";
+import { type Ended, shownStart, type StartRecord, StartRecords } from "./records.ts";
 import { actionsAreOn } from "./switch.ts";
 
 /** How long the list just before the launch may take. What it leaves behind needs up to two seconds more to end. */
@@ -142,18 +142,28 @@ export class Starts {
     // The record can have gone or changed while T3 was asked.
     const known = this.settled(request);
     if (known !== null) return known;
-    const { project, press, thread: chosen } = request;
+    const { press, thread: chosen } = request;
     const record = this.#records.find(press);
     if (record === null) return { state: "gone" };
-    const taken = this.#records.threads();
-    const fitting = threadsSince(record, listed).filter(({ id, environmentId }) => !taken.has(`${environmentId}/${id}`));
-    const pick = chosen !== undefined ? fitting.find(({ thread }) => thread.key === chosen)
-      : fitting.length === 1 && !this.#records.list(project).some((other) => isRival(other, record, fitting[0])) ? fitting[0] : undefined;
-    if (pick !== undefined && this.#records.link(press, pick.id, pick.environmentId)) {
+    const offered = this.#fitting(record, listed);
+    const pick = chosen !== undefined ? offered.find(({ thread }) => thread.key === chosen) : offered.length === 1 ? offered[0] : undefined;
+    // A thread that the person did not choose is linked only when no other start could have made it.
+    const mayBeOf = (other: StartRecord, own: StartRecord) => chosen === undefined && isRival(other, own, pick);
+    if (pick !== undefined && this.#records.link(press, pick.id, pick.environmentId, mayBeOf)) {
       this.#context.log("hub-start-found");
       return this.settled(request) ?? { state: "gone" };
     }
+    // Nothing was linked. The answer is from the records as they are now.
+    const now = this.settled(request);
+    if (now !== null) return now;
+    const fitting = this.#fitting(record, listed);
     return fitting.length === 0 ? { state: "none" } : { state: "several", matches: fitting.map(({ thread }) => thread) };
+  }
+
+  /** The listed threads that could be the start's and that no record has. */
+  #fitting(record: StartRecord, listed: readonly ListedThread[]): ListedThread[] {
+    const taken = this.#records.threads();
+    return threadsSince(record, listed).filter(({ id, environmentId }) => !taken.has(`${environmentId}/${id}`));
   }
 
   /** The starts that have a thread, by its IDs. */

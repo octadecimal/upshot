@@ -93,6 +93,28 @@ test("the attempts of one session are one item at the earliest start, and a sess
   ]);
 });
 
+test("an item carries the hash of each of its sessions once, also of the sessions that did its task", () => {
+  const { report, activity } = fixture();
+  const hook = { kind: "session", source: "claude-hook" };
+  report([
+    task("loose", { title: "No session known" }),
+    task("one", { ...hook, title: "One session", attemptId: "turn-1", sessionKey: session("a") }),
+    task("one", { ...hook, title: "One session", attemptId: "turn-2", sessionKey: session("a") }),
+    task("twice", { title: "Run twice", attemptId: "run-1", sessionKey: session("b") }),
+    task("twice", { title: "Run twice", attemptId: "run-2", sessionKey: session("c") }),
+    task("twice", { title: "Run twice", attemptId: "run-3", sessionKey: session("b") }),
+    task("done", { title: "Done by sessions" , sessionKey: session("d") }),
+    task("doer", { ...hook, title: "Its session", sessionKey: session("d") }),
+    task("seen", { kind: "session", source: "t3", title: "The same session", sessionKey: session("d") }),
+  ]);
+  assert.deepEqual(new Map(activity().items.map(({ title, sessions }) => [title, sessions?.toSorted()])), new Map([
+    ["No session known", undefined],
+    ["One session", [session("a")]],
+    ["Run twice", [session("b"), session("c")].sort()],
+    ["Done by sessions", [session("d")]],
+  ]));
+});
+
 test("a slice of a plan that could not all be read is not called missing", () => {
   const { root, report, activity } = fixture();
   writeFileSync(join(root, "docs", "plans", "sync.md"), "# Sync\n\n**Status:** active\n\n## Slices\n\n### Slice 1: First\n\n- **Status:** proposed\n\n**Outcome** Ship it.\n\n### Slice 2: Second\n\nNo field list.\n");

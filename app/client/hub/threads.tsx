@@ -83,16 +83,19 @@ interface ThreadRowProps {
   onToggle: () => void;
   byArea: boolean;
   starts: StartsHandle;
-  /** Changes each time the box points to this row, which then takes the focus. */
+  /** Set when the box points to this row, which then takes the focus and calls `onSought`, so that it happens once. */
   sought: number | null;
+  onSought: () => void;
 }
 
 /** One T3 thread. Opening it asks for its last messages. */
-export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought }: ThreadRowProps) {
+export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought }: ThreadRowProps) {
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (sought !== null) toggle.current?.focus();
-  }, [sought]);
+    if (sought === null) return;
+    toggle.current?.focus();
+    onSought();
+  }, [sought, onSought]);
   const kind = thread.start === undefined ? null : kindOf(thread.start.kind);
   return (
     <li className={`relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`} data-thread={thread.key}>

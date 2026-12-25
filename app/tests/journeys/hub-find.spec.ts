@@ -56,6 +56,14 @@ test("the box points to what is already here, and Enter still starts a thread @s
   await expect(thread.getByRole("button").first()).toBeFocused();
   await expect(thread.getByRole("button").first()).toHaveAttribute("aria-expanded", "true");
   await expect(fieldOf(page)).toHaveValue("The Hub shows the wrong start date");
+  // The row takes the focus once, and not again when it comes back.
+  const types = page.getByRole("navigation", { name: "Filter by type" });
+  await types.getByRole("link", { name: /^Plans/ }).click();
+  await expect(thread).toHaveCount(0);
+  await types.getByRole("link", { name: /^All/ }).click();
+  await expect(thread).toBeVisible();
+  await expect(types.getByRole("link", { name: /^All/ })).toBeFocused();
+  await fieldOf(page).focus();
   await fieldOf(page).press("Enter");
   await expect(threadOf(page, "The Hub shows the wrong start date")).toHaveCount(2);
 });
@@ -90,6 +98,20 @@ test("a start whose answer was lost is found, or said not to be found, and nothi
   expect(presses).toHaveLength(2);
 });
 
+test("a look that finds no record lets go of the text at once", async ({ page }) => {
+  await turnOn(page);
+  await behave(page, "confirms no start");
+  await send(page, "Pin a plan");
+  const row = startOf(page, "Pin a plan");
+  await expect(row.getByRole("button", { name: "Start another anyway" })).toBeVisible();
+  // The list that would be read next does not answer, so only the look can tell the page.
+  await page.route("**/api/hub-threads/starts?*", () => undefined);
+  await page.route("**/api/hub-threads/starts/look", (route) => route.fulfill({ json: { state: "gone" } }));
+  await row.getByRole("button", { name: "Look for it in T3 Code" }).click();
+  await expect(row).toContainText("This start is no longer remembered.");
+  await expect(row.getByRole("button", { name: "Start another anyway" })).toHaveCount(0);
+});
+
 test("a session that is a listed thread has one row, and every filter still shows its own", async ({ page }) => {
   await page.goto(`/hub?project=${harbor}`);
   const activity = page.locator("[data-activity]");
@@ -102,6 +124,9 @@ test("a session that is a listed thread has one row, and every filter still show
   await expect(types.getByRole("link", { name: /^Recent activity/ })).toContainText("4");
   await types.getByRole("link", { name: /^Recent activity/ }).click();
   await expect(activity).toHaveCount(4);
+  // What "Still open" hides counts each session once, whatever type the address names.
+  await page.getByRole("link", { name: /still open$/ }).click();
+  await expect(page.getByText("3 recent activity items and 6 threads are hidden too.")).toBeVisible();
 });
 
 test("an unclear start with its choices is accessible and fits", async ({ page }, testInfo) => {
@@ -115,6 +140,12 @@ test("an unclear start with its choices is accessible and fits", async ({ page }
   const older = startOf(page, "Pin a plan to the top").last();
   await older.getByRole("button", { name: "Look for it in T3 Code" }).click();
   await expect(older.getByRole("list", { name: "Threads that could be from this start" })).toBeVisible();
+  // The keyboard goes through the row in the order that it is seen.
+  await older.getByRole("button", { name: "Look for it in T3 Code" }).focus();
+  for (const next of [older.getByRole("button", { name: "Start another anyway" }), older.getByRole("button", { name: "Remove" }), older.getByRole("link", { name: /^Open in T3 Code/ }).first()]) {
+    await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+  }
   for (const width of [728, 1280]) {
     await page.setViewportSize({ width, height: 1100 });
     await fieldOf(page).fill("The Hub shows the wrong start date on a plan");

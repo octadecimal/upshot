@@ -312,8 +312,9 @@ selected provider. See
   **Look for it in T3 Code**, on a start that may have started, asks for the same
   thread list and looks there for the record's title among threads created since
   your press. One that fits is linked to the record, which then keeps its
-  identifiers, and among several you choose. It runs no other command and starts
-  nothing. **Start another anyway** is a new press, which starts another thread
+  identifiers, and among several you choose. If T3 Code then answers that another
+  start made that thread, the identifiers are removed from this record. It runs no
+  other command and starts nothing. **Start another anyway** is a new press, which starts another thread
   as above. While you type, the page compares your words with the titles of the
   plans and threads that it shows, in the browser. It sends and stores nothing
   for that.
