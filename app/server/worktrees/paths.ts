@@ -1,4 +1,4 @@
-import { closeSync, lstatSync, openSync, opendirSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readSync, realpathSync } from "node:fs";
 import { dirname, join, parse, relative, resolve, sep } from "node:path";
 
 import { z } from "zod";
@@ -7,6 +7,10 @@ import { isLocalPath } from "../library/index.ts";
 
 export const local = z.string().refine((path) => isLocalPath(path) && !path.includes("\0")
   && !path.includes("\ufffd") && (process.platform !== "win32" || /^[a-z]:[\\/]/i.test(path))).transform((path) => resolve(path));
+
+export function check(condition: unknown, reason: string): asserts condition {
+  if (!condition) throw new Error(reason);
+}
 
 export function key(path: string) {
   return process.platform === "win32" ? path.toLowerCase() : path;
@@ -20,9 +24,65 @@ export function metadata(path: string) {
   return lstatSync(path, { bigint: true, throwIfNoEntry: false });
 }
 
-/** Only administrative metadata is read. Refuse oversized, redirected or partial records. */
-function readText(path: string, limit: number) {
-  const fd = openSync(path, "r");
+export function identify(stat: { dev: bigint; ino: bigint; birthtimeNs: bigint }) {
+  return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
+}
+
+/**
+ * Whether nothing leads elsewhere on the way to a path that was built from a canonical one. Windows shows a junction to
+ * a volume or device name as the folder behind it, and only this tells.
+ */
+export function canonical(path: string) {
+  return realpathSync.native(path) === path;
+}
+
+/** The same for a path that a person or Git gave. Letter case does not count, and a substituted drive is no junction. */
+function redirected(path: string) {
+  const { root } = parse(path);
+  return process.platform === "win32" && !same(realpathSync.native(path), join(realpathSync.native(root), relative(root, path)));
+}
+
+/** A path can lead to another folder than before. Without `openat`, look just before each step that relies on it. */
+export function sameFolder(path: string, identity: string) {
+  const stat = metadata(path);
+  check(stat?.isDirectory() && identify(stat) === identity, "Folder replaced: " + path);
+}
+
+/** A folder that was moved away and linked keeps its identity, so a listing or removal needs its place as well. */
+export function inPlace(path: string, identity: string) {
+  check(canonical(path), "Folder replaced: " + path);
+  sameFolder(path, identity);
+}
+
+/** Do not follow a link or wait for the other end of a pipe. Windows has neither flag, so there only the open file tells. */
+const openFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+/** What opening a link or a socket gives. */
+const special = z.object({ code: z.enum(["ELOOP", "ENXIO", "EOPNOTSUPP"]) });
+
+export function replaced(path: string) {
+  return "Replaced or changed before it could be read: " + path;
+}
+
+/** Open a file for reading only as the one that was inspected. The path can lead elsewhere by now. */
+export function openInspected(path: string, inspected: { id: string; size: bigint }) {
+  let file: number;
+  try {
+    file = openSync(path, openFlags);
+  } catch (error) {
+    throw special.safeParse(error).success ? new Error(replaced(path), { cause: error }) : error;
+  }
+  try {
+    const opened = fstatSync(file, { bigint: true });
+    check(opened.isFile() && identify(opened) === inspected.id && opened.size === inspected.size, replaced(path));
+    return file;
+  } catch (error) {
+    closeSync(file);
+    throw error;
+  }
+}
+
+/** Only administrative metadata is read. Refuse oversized or partial records. Closes the file. */
+function readText(fd: number, limit: number) {
   try {
     const buffer = Buffer.alloc(limit + 1);
     let size = 0;
@@ -40,7 +100,7 @@ function readText(path: string, limit: number) {
 export function administrativeFile(path: string) {
   const stat = metadata(path);
   if (!stat?.isFile() || stat.size > 65536n) throw new Error("Unsafe Git metadata.");
-  const text = readText(path, 65536);
+  const text = readText(openInspected(path, { id: identify(stat), size: stat.size }), 65536);
   if (BigInt(Buffer.byteLength(text)) !== stat.size) throw new Error("Incomplete Git metadata.");
   return text;
 }
@@ -54,7 +114,7 @@ function mounts() {
   if (process.platform === "linux") {
     const mountPath = z.string().startsWith("/");
     const filesystem = z.string().min(1);
-    for (const line of readText("/proc/self/mountinfo", 2 ** 20).trimEnd().split("\n")) {
+    for (const line of readText(openSync("/proc/self/mountinfo", "r"), 2 ** 20).trimEnd().split("\n")) {
       const path = mountPath.parse(line.split(" ", 5)[4]);
       const kind = filesystem.parse(line.split(" - ")[1]?.split(" ")[0]);
       paths.set(path.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(parseInt(code, 8))), kind);
@@ -90,11 +150,13 @@ export class Scan {
     return left;
   }
 
-  *children(path: string) {
+  /** With the identity of the folder, nothing is listed unless that folder is what was opened. */
+  *children(path: string, identity?: string) {
     this.timeLeft();
     if (this.remaining < 0) throw new LimitReached("Entry limit reached.");
     const dir = opendirSync(path);
     try {
+      if (identity !== undefined) inPlace(path, identity);
       for (;;) {
         this.timeLeft();
         const entry = dir.readSync();
@@ -115,13 +177,14 @@ export class Scan {
     if (this.mounted(path)) throw new Error("Mounted Git metadata.");
     const stat = metadata(path);
     if (stat && (stat.isSymbolicLink() || stat.dev !== metadata(dirname(path))?.dev)) throw new Error("Redirected Git metadata.");
+    if (stat?.isDirectory() && redirected(path)) throw new Error("Redirected Git metadata.");
     return stat;
   }
 
   crossing(path: string, device: bigint) {
     if (this.mounts.has(path)) return true;
     const stat = metadata(path);
-    return stat?.dev !== device || stat.isSymbolicLink();
+    return stat?.dev !== device || stat.isSymbolicLink() || (stat.isDirectory() && redirected(path));
   }
 
   /** Check every component before opening anything beneath it, including .git pointers. */
@@ -149,6 +212,7 @@ export class Scan {
       if (same(current, boundary)) inside = true;
     }
     if (!inside) throw new Error("Directory outside the expected root.");
+    if (redirected(path)) throw new Error("Linked directory: " + path);
     return true;
   }
 }

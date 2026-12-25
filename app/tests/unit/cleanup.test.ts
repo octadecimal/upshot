@@ -18,7 +18,7 @@ import { run } from "../../cli/index.ts";
 import { openOwnershipLedger } from "../../server/routing/index.ts";
 import { inventory } from "../../server/worktrees/index.ts";
 import { Scan } from "../../server/worktrees/paths.ts";
-import { commit, git, repository, temporaryFolder, write } from "./git-fixture.ts";
+import { commit, git, onlyWindows, repository, temporaryFolder, volumeJunction, write } from "./git-fixture.ts";
 
 function fixture(files: Readonly<Record<string, string>> = {}) {
   assert.ok(!Object.keys(process.env).some(name => /^GIT_(DIR|INDEX_FILE|WORK_TREE|COMMON_DIR|OBJECT_DIRECTORY)$/i.test(name)));
@@ -1032,18 +1032,29 @@ test("a missing parent, an unreadable sibling and a damaged record leave other r
 
 /** A file system that reports no creation time and gives a new directory the inode of a removed one. */
 function reuse(t: TestContext, affected: (path: string) => boolean, inodes: ReadonlyMap<string, bigint> = new Map()) {
-  const original = fs.lstatSync;
-  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
-    const stat = original(path, { bigint: true, throwIfNoEntry: false });
-    if (stat && affected(path)) {
-      stat.birthtimeNs = 0n;
-      stat.ino = inodes.get(path) ?? stat.ino;
-    }
-    return stat;
-  });
+  const { lstatSync: original, fstatSync: opened } = fs;
+  // An open file reports the same as its path.
+  const known = new Map<bigint, bigint>();
+  const stubs = [
+    t.mock.method(fs, "lstatSync", (path: string) => {
+      const stat = original(path, { bigint: true, throwIfNoEntry: false });
+      if (stat && affected(path)) {
+        const ino = inodes.get(path) ?? stat.ino;
+        known.set(stat.ino, ino);
+        stat.birthtimeNs = 0n;
+        stat.ino = ino;
+      }
+      return stat;
+    }),
+    t.mock.method(fs, "fstatSync", (file: number) => {
+      const stat = opened(file, { bigint: true });
+      const ino = known.get(stat.ino);
+      return ino === undefined ? stat : Object.assign(stat, { ino, birthtimeNs: 0n });
+    }),
+  ];
   syncBuiltinESMExports();
   const restore = () => {
-    stub.mock.restore();
+    for (const stub of stubs) stub.mock.restore();
     syncBuiltinESMExports();
   };
   t.after(restore);
@@ -1466,6 +1477,7 @@ test("a file read through a link that took the place of its folder is not sealed
   await swapped(t, one, folder, () => { symlinkSync(join(home, "outside"), folder, "junction"); },
     async () => { assert.match((await call("seal", { run, writersExited: true }, 1)).stderr, replacedReason); });
   assert.match(readFileSync(join(repo, ".git/upshot/cleanup", run + ".json"), "utf8"), /"phase":"capturing"/);
+  assert.deepEqual(readdirSync(join(repo, ".git/upshot/cleanup")).filter(name => name.endsWith(".tmp")), []);
   assert.equal(readFileSync(one, "utf8"), "mine");
   assert.equal(readFileSync(join(home, "outside/one"), "utf8"), "none");
 });
@@ -1513,7 +1525,9 @@ test("a symbolic link that takes the place of an output is not followed", async 
     t.skip("This Windows account may not create symbolic links.");
     return;
   }
-  await swapped(t, one, one, () => { symlinkSync(join(home, "outside"), one, "file"); },
+  // Elsewhere the link leads to the very file that it replaced, so only the refusal to follow it can tell.
+  const lead = process.platform === "win32" ? join(home, "outside") : join(tree, "one-aside");
+  await swapped(t, one, one, () => { symlinkSync(lead, one, "file"); },
     async () => { assert.match((await call("seal", { run, writersExited: true }, 1)).stderr, replacedReason); });
   assert.equal(readFileSync(one, "utf8"), "mine");
   assert.equal(readFileSync(join(home, "outside"), "utf8"), "none");
@@ -1530,7 +1544,7 @@ function pipe(file: string) {
     const open = fs.openSync;
     fs.openSync = (path, ...rest) => {
       if (path !== file) return open(path, ...rest);
-      if (!server.listening) {
+      if (!server.listening && !fs.existsSync(file + "-aside")) {
         fs.renameSync(file, file + "-aside");
         cp.execFileSync("mkfifo", [file]);
       }
@@ -1549,6 +1563,175 @@ test("a pipe that takes the place of an output is refused without waiting for it
   assert.match(result.stderr, replacedReason);
   assert.equal(readFileSync(process.platform === "win32" ? one : one + "-aside", "utf8"), "sub/one");
   assert.ok(git(repo, "worktree", "list").includes("[task]"));
+});
+
+test("a pipe or another file in place of the checkout's Git file is neither waited for nor read", async t => {
+  const setup = fixture();
+  const { home, tree, repo, call, request } = setup;
+  const evidence = await sealed(setup);
+  const file = join(tree, ".git");
+  const pointer = readFileSync(file, "utf8");
+  copyFileSync(file, join(home, "outside"));
+  await swapped(t, file, file, () => { linkSync(join(home, "outside"), file); }, () => call("apply", evidence, 1));
+  assert.equal(readFileSync(file, "utf8"), pointer);
+  const result = spawnSync(process.execPath, child(request("apply", evidence), pipe(file)), { encoding: "utf8", windowsHide: true, timeout: 30_000 });
+  assert.equal(result.error, undefined, "The command waited for the pipe.");
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(readFileSync(process.platform === "win32" ? file : file + "-aside", "utf8"), pointer);
+  assert.ok(existsSync(join(tree, "target/one")) && git(repo, "worktree", "list").includes("[task]"));
+});
+
+for (const change of ["grows", "shrinks"]) test("a file that " + change + " while it is read is refused without reading on", async t => {
+  const { tree, begin, call } = fixture();
+  const { run } = await begin();
+  write(tree, { "target/one": "mine" });
+  const one = join(tree, "target/one");
+  const { openSync: open, readSync: read } = fs;
+  let opened = -1;
+  let reads = 0;
+  const stubs = [
+    t.mock.method(fs, "openSync", (path: string, flags: string | number, mode?: number) => {
+      const file = open(path, flags, mode);
+      if (path === one) opened = file;
+      return file;
+    }),
+    t.mock.method(fs, "readSync", (file: number, buffer: Buffer, offset?: number, length?: number, position?: number | null) => {
+      if (offset !== undefined) return read(file, buffer, offset, length ?? buffer.length, position ?? null);
+      // Without a bound the growing file would never end.
+      if (file === opened && ++reads < 50) fs.writeFileSync(one, change === "grows" ? "x" : "m", { flag: change === "grows" ? "a" : "w" });
+      return read(file, buffer);
+    }),
+  ];
+  syncBuiltinESMExports();
+  try {
+    assert.match((await call("seal", { run, writersExited: true }, 1)).stderr, replacedReason);
+  } finally {
+    for (const stub of stubs) stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(reads > 0 && reads < 3, String(reads));
+});
+
+/** Put a link in place of a folder at one moment and leave it there. The folder itself stays beside its parent. */
+async function relinked(t: TestContext, folder: string, outside: string, method: "lstatSync" | "opendirSync", at: string, call: number, run: () => Promise<unknown>) {
+  const aside = join(dirname(dirname(folder)), basename(folder) + "-aside");
+  const { lstatSync: stat, opendirSync: list } = fs;
+  let calls = 0;
+  const swap = () => {
+    renameSync(folder, aside);
+    symlinkSync(outside, folder, "junction");
+  };
+  const stub = method === "opendirSync"
+    ? t.mock.method(fs, method, (path: string) => {
+      if (path === at && ++calls === call) swap();
+      return list(path);
+    })
+    : t.mock.method(fs, method, (path: string) => {
+      const found = stat(path, { bigint: true, throwIfNoEntry: false });
+      if (path === at && ++calls === call) swap();
+      return found;
+    });
+  syncBuiltinESMExports();
+  try {
+    await run();
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(calls >= call, "The folder was never swapped.");
+  return aside;
+}
+
+test("a folder that a link replaces before its listing is sealed without reading anything through the link", async t => {
+  const { home, tree, begin, call } = fixture();
+  const { run } = await begin();
+  write(tree, { "target/sub/one": "mine" });
+  write(home, { "outside/one": "none" });
+  const folder = join(tree, "target/sub");
+  const open = fs.openSync;
+  const opened: string[] = [];
+  const stub = t.mock.method(fs, "openSync", (path: string, flags: string | number, mode?: number) => {
+    opened.push(path);
+    return open(path, flags, mode);
+  });
+  try {
+    await relinked(t, folder, join(home, "outside"), "opendirSync", folder, 1,
+      async () => { assert.match((await call("seal", { run, writersExited: true }, 1)).stderr, /Folder replaced: .+sub/); });
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(opened.filter(path => path.startsWith(folder)), []);
+  assert.equal(readFileSync(join(home, "outside/one"), "utf8"), "none");
+});
+
+test("a folder that a link replaces just before an unlink loses nothing, in it or behind the link", async t => {
+  const setup = fixture();
+  const { home, tree, repo, call } = setup;
+  const evidence = await sealed(setup, ["sub/one"]);
+  write(home, { "outside/one": "none" });
+  const folder = join(tree, "target/sub");
+  // The first pass and the removal each look at the file before and after they read it.
+  let message = "";
+  const aside = await relinked(t, folder, join(home, "outside"), "lstatSync", join(folder, "one"), 4,
+    async () => { message = (await call("apply", evidence, 1)).stderr; });
+  assert.ok(existsSync(join(home, "outside/one")), "The file behind the link is gone.");
+  assert.equal(readFileSync(join(aside, "one"), "utf8"), "sub/one");
+  assert.match(message, /Folder replaced: .+sub/);
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+});
+
+test("a tracked folder that a link replaces just before an unlink loses nothing after a stopped Git removal", async t => {
+  const { home, tree, call, evidence } = await interrupted(t, [".git"], { "sub/one": "one" });
+  write(home, { "outside/one": "none" });
+  const folder = join(tree, "sub");
+  // Two counts of what is left check the file once each, the removal checks it before and after its read, and each check looks twice.
+  let message = "";
+  const aside = await relinked(t, folder, join(home, "outside"), "lstatSync", join(folder, "one"), 8,
+    async () => { message = (await call("apply", evidence, 1)).stderr; });
+  assert.ok(existsSync(join(home, "outside/one")), "The file behind the link is gone.");
+  assert.equal(readFileSync(join(aside, "one"), "utf8"), "one");
+  assert.match(message, /Folder replaced: .+sub/);
+});
+
+test("a junction to a volume name is no folder of the outputs, when sealing or removing", onlyWindows, async () => {
+  const setup = fixture();
+  const { home, tree, repo, begin, call } = setup;
+  const { run } = await begin();
+  write(home, { "outside/one": "none" });
+  const link = join(tree, "target/link");
+  volumeJunction(join(home, "outside"), link);
+  assert.ok(lstatSync(link).isDirectory(), "Windows shows it as a folder.");
+  assert.match((await call("seal", { run, writersExited: true }, 1)).stderr, /Linked directory: .+link/);
+  assert.equal(readFileSync(join(home, "outside/one"), "utf8"), "none");
+
+  const other = fixture();
+  const evidence = await sealed(other, ["sub/one"]);
+  // Somebody moved the sealed folder out. Through the junction it still has its identity.
+  const folder = join(other.tree, "target/sub");
+  renameSync(folder, join(other.home, "saved"));
+  volumeJunction(join(other.home, "saved"), folder);
+  utimesSync(join(other.tree, "target"), 1_700_000_000, 1_700_000_000);
+  assert.match((await other.call("apply", evidence, 1)).stderr, /Linked directory: .+sub/);
+  assert.equal(readFileSync(join(other.home, "saved/one"), "utf8"), "sub/one");
+  assert.ok(git(repo, "worktree", "list").includes("[task]") && existsSync(other.tree));
+});
+
+test("a junction to a volume name is no tracked folder, before or after a stopped Git removal", onlyWindows, async t => {
+  const move = (home: string, tree: string) => {
+    renameSync(join(tree, "sub"), join(home, "saved"));
+    volumeJunction(join(home, "saved"), join(tree, "sub"));
+  };
+  const whole = fixture({ "sub/one": "one" });
+  const released = await whole.ready();
+  move(whole.home, whole.tree);
+  await whole.call("apply", released, 1);
+  assert.equal(readFileSync(join(whole.home, "saved/one"), "utf8"), "one");
+
+  const { home, tree, call, evidence } = await interrupted(t, [".git"], { "sub/one": "one" });
+  move(home, tree);
+  assert.match((await call("apply", evidence, 1)).stderr, /Linked directory: .+sub/);
+  assert.equal(readFileSync(join(home, "saved/one"), "utf8"), "one");
 });
 
 test("link targets that are not UTF-8 are told apart", { skip: process.platform === "win32" && "Node.js cannot create such a link on Windows." }, async t => {

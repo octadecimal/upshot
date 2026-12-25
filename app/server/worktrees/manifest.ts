@@ -1,22 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  closeSync, constants, fstatSync, fsyncSync, openSync, readlinkSync, readSync, renameSync, rmdirSync, unlinkSync, writeFileSync,
+  closeSync, fsyncSync, openSync, readlinkSync, readSync, renameSync, rmdirSync, unlinkSync, writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { check, digest as sha256, directory, identify, reliable, type Journal, type Receipt } from "./journal.ts";
-import { metadata, Scan } from "./paths.ts";
+import { digest as sha256, directory, reliable, type Journal, type Receipt } from "./journal.ts";
+import { canonical, check, identify, inPlace, metadata, openInspected, replaced, sameFolder, Scan } from "./paths.ts";
 
 const entry = z.tuple([z.string(), z.string(), z.string(), z.string()]);
 const known = z.tuple([z.string(), sha256]);
 const bufferSize = 1024 * 1024;
-/** Do not follow a link or wait for the other end of a pipe. Windows has neither flag, so there only the open file tells. */
-const openFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
-/** What opening a link or a socket gives. */
-const special = z.object({ code: z.enum(["ELOOP", "ENXIO"]) });
 
 /** The complete lines of a private record file. */
 function *lines(file: string) {
@@ -112,21 +108,21 @@ function linkTarget(path: string) {
 }
 
 /**
- * The bytes of a file that `describe` inspected. The path can lead elsewhere by now, so nothing is read before the open
- * file proves to be that one. Each part is valid until the next one.
+ * The bytes of a file that `describe` inspected in a folder of this identity, and no more than its size.
+ * Each part is valid until the next one.
  */
-export function *contents(path: string, inspected: { id: string; size: bigint }, buffer = Buffer.alloc(bufferSize)) {
-  const reason = "Replaced or changed before it could be read: " + path;
-  let file: number;
+export function *contents(path: string, inspected: { id: string; size: bigint }, folder: string, buffer = Buffer.alloc(bufferSize)) {
+  const file = openInspected(path, inspected);
   try {
-    file = openSync(path, openFlags);
-  } catch (error) {
-    throw special.safeParse(error).success ? new Error(reason, { cause: error }) : error;
-  }
-  try {
-    const opened = fstatSync(file, { bigint: true });
-    check(opened.isFile() && identify(opened) === inspected.id && opened.size === inspected.size, reason);
-    for (let count = readSync(file, buffer); count; count = readSync(file, buffer)) yield buffer.subarray(0, count);
+    // The inspection itself could have gone through another folder.
+    sameFolder(dirname(path), folder);
+    let left = inspected.size;
+    for (let count = readSync(file, buffer); count; count = readSync(file, buffer)) {
+      left -= BigInt(count);
+      check(left >= 0n, replaced(path));
+      yield buffer.subarray(0, count);
+    }
+    check(!left, replaced(path));
   } finally {
     closeSync(file);
   }
@@ -138,6 +134,7 @@ export function describe(path: string, scan: Scan, device: bigint) {
   reliable(path, stat);
   const kind = stat.isDirectory() ? "directory" : stat.isFile() ? "file" : stat.isSymbolicLink() ? "link" : null;
   check(kind, "Unexpected file type: " + path);
+  check(kind !== "directory" || canonical(path), "Linked directory: " + path);
   const id = identify(stat);
   const identity = [kind, id, stat.mode, stat.uid, stat.gid].join(":");
   const details = [stat.size, stat.mtimeNs, kind === "link" ? linkTarget(path) : ""].join(":");
@@ -176,22 +173,22 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
     const readNow = db.prepare("SELECT 1 FROM hashes WHERE stamp=? AND recalled=0");
     const approved = db.prepare("SELECT digest FROM approved WHERE path=?");
     type Entry = ReturnType<typeof describe>;
-    function read(path: string, file: Entry) {
+    function read(path: string, file: Entry, parent: string) {
       const content = createHash("sha256");
-      for (const part of contents(path, file, buffer)) {
+      for (const part of contents(path, file, parent, buffer)) {
         bytes += part.length;
         content.update(part);
         report();
       }
       return content.digest("hex");
     }
-    function digest(path: string, file: Entry) {
+    function digest(path: string, file: Entry, parent: string) {
       const { stamp, changed } = file;
       const prior = lookup.get(stamp);
       if (prior) return z.string().parse(prior["digest"]);
       // A second write within one tick of a coarse file clock would leave the change time as it was.
       const settled = changed > 0n && changed < BigInt(Date.now() - 2000) * 1_000_000n;
-      const result = read(path, file);
+      const result = read(path, file, parent);
       files++;
       remember.run(stamp, result, Number(settled));
       return result;
@@ -202,7 +199,7 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
       check(directory(tree, scan) === data.checkout, "Checkout changed.");
       const device = metadata(tree)?.dev;
       check(device !== undefined, "Missing checkout.");
-      function visit(name: string, volume: bigint, depth: number) {
+      function visit(name: string, volume: bigint, depth: number, parent: string) {
         const path = join(tree, name);
         check(depth < 192 && !name.includes("\ufffd"), "Unrepresentable output: " + path);
         const found = describe(path, scan, volume);
@@ -212,7 +209,7 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
           check(!metadata(join(path, ".git")) && !(metadata(join(path, "objects")) && metadata(join(path, "HEAD"))),
             "Nested repository: " + path);
         }
-        const content = !remove && kind === "file" ? digest(path, found) : "";
+        const content = !remove && kind === "file" ? digest(path, found, parent) : "";
         if (fd !== undefined) {
           const line = JSON.stringify([name, identity, details, content]) + "\n";
           check(line.length <= 65536, "Manifest entry too long.");
@@ -224,17 +221,18 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
         }
         if (guard && kind === "file" && !readNow.get(stamp)) {
           guard();
-          check(approved.get(name)?.["digest"] === read(path, found), "Unexpected or changed output: " + path);
+          check(approved.get(name)?.["digest"] === read(path, found, parent), "Unexpected or changed output: " + path);
         }
         if (!remove) entries++;
         report();
-        if (folder) for (const child of scan.children(path)) visit(join(name, child), volume, depth + 1);
+        if (folder) for (const child of scan.children(path, found.id)) visit(join(name, child), volume, depth + 1, found.id);
         const current = describe(path, scan, volume);
         // Before an unlink the change time counts too: it shows a write during the read whose modification time was put back.
         check(current.identity === identity && (remove && folder || current.details === details)
           && (!remove || folder || current.stamp === stamp), "Output changed: " + path);
         if (guard) {
           guard();
+          inPlace(dirname(path), parent);
           if (folder) rmdirSync(path);
           else unlinkSync(path);
         }
@@ -243,7 +241,7 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
         const path = join(tree, name);
         if (partial && !metadata(path)) continue;
         check(directory(path, scan) === identity, "Output root changed: " + path);
-        visit(name, device, 0);
+        visit(name, device, 0, data.checkout);
       }
     }
     walk();
@@ -273,8 +271,11 @@ export function inspect(data: Journal, tree: string, file: string, capture: bool
     }
     return { seal, bytes, files, entries, remove, keep, close: () => { db.close(); } };
   } catch (error) {
-    if (fd !== undefined) closeSync(fd);
     db.close();
+    if (fd !== undefined) {
+      closeSync(fd);
+      unlinkSync(pending);
+    }
     throw error;
   }
 }

@@ -4,8 +4,8 @@ import { z } from "zod";
 
 import { runGitText, runGitWorktreeRemoval } from "../library/index.ts";
 import { adminPointer, list } from "./git.ts";
-import { check, directory, type Apply, type Journal } from "./journal.ts";
-import { administrativeFile, key, local, metadata, protectedRoot, same, Scan } from "./paths.ts";
+import { directory, type Apply, type Journal } from "./journal.ts";
+import { administrativeFile, check, key, local, metadata, protectedRoot, same, Scan } from "./paths.ts";
 import { blobHash, mark, type Tracked, type TrackedEntry } from "./tracked.ts";
 
 const SETTINGS = ["--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c",
@@ -126,8 +126,8 @@ export function clean(data: Journal, tree: string, registered: boolean, outputsG
     const pointer = Buffer.from(administrativeFile(join(tree, ".git")));
     allowed.set(".git", blobHash(BigInt(pointer.length), data.head.length).update(pointer).digest("hex"));
   }
-  const walk = (folder: string, prefix: string) => {
-    for (const child of scan.children(folder)) {
+  const walk = (folder: string, prefix: string, identity: string) => {
+    for (const child of scan.children(folder, identity)) {
       const name = prefix + child;
       if (!prefix && !outputsGone && data.roots.some(root => root.name === child)) continue;
       const path = join(folder, child);
@@ -135,12 +135,13 @@ export function clean(data: Journal, tree: string, registered: boolean, outputsG
       check(blob !== undefined, "Unaccounted entry: " + path);
       allowed.delete(name);
       const stat = scan.gitFile(path);
-      entries.set(name, { mark: mark(path, scan, device).mark, blob });
-      if (stat?.isDirectory()) walk(path, name + "/");
+      const found = mark(path, scan, device);
+      entries.set(name, { mark: found.mark, blob });
+      if (stat?.isDirectory()) walk(path, name + "/", found.id);
       else check(stat?.isFile() && stat.nlink === 1n, "Unsafe tracked file: " + path);
     }
   };
-  walk(tree, "");
+  walk(tree, "", data.checkout);
   check(!allowed.size, "Missing tracked entry: " + String(allowed.keys().next().value));
   return entries;
 }

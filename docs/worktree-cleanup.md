@@ -102,7 +102,10 @@ changed contents, hidden index entries, unsupported Git filters or uncertain
 identity require owner review. Use local filesystems with stable identities, atomic rename and
 SQLite locks. Keep the Git common directory private. The local signing
 key detects record corruption but cannot defend against someone controlling
-that directory or a writer racing the filesystem checks.
+that directory or a writer racing the filesystem checks. A program that swaps
+a file or folder in the instant between the last check and the deletion can
+still win, so something outside the checkout could be deleted. That is why
+`writersExited` and `processesExited` are required.
 
 For a renamed remnant, append its current path to `checked` and use its
 current ID on the command line. Keep the original `id` and `tree` in
@@ -197,14 +200,19 @@ get past one.
   `--outputs-only`, accepts only sealed files that are unchanged or gone. Find
   out who wrote anything else before you move it.
 - **"Unexpected or changed output" for a link.** A target that is not valid
-  Unicode counts by its bytes. A run that Upshot 5.2.0 or earlier sealed with
-  such a link stays refused. Inspect it, then follow the rules above for an
-  installed command that lacks apply.
+  Unicode, or that holds the replacement character U+FFFD, counts by its bytes.
+  A run that Upshot 5.2.0 or earlier sealed with such a link stays refused.
+  Inspect it, then follow the rules above for an installed command that lacks
+  apply.
 - **"Replaced or changed before it could be read."** A link, a pipe or another
   file took the place of a file after its check, or the file changed its size.
-  The command read nothing from it. Windows opens what a link leads to before
+  Nothing in its place is read. Windows opens what a link leads to before
   the command can tell, and the command then closes it. Find out what writes
   there, then repeat. If this stopped a seal, the run needs manual inspection.
+- **"Folder replaced" or "Linked directory."** Something else, such as a link,
+  is in the place of a folder, or a junction names a volume or device instead
+  of a drive letter. The command removes nothing through it. Find out who made
+  it, then do as for a replaced file.
 - **"Unexpected or changed entry" after Git was stopped.** Something wrote
   in the rest of the checkout. A tracked file that came back counts as well. Find
   out whose work it is before you move it.

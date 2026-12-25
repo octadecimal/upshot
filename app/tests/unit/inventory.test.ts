@@ -11,7 +11,7 @@ import { inventory } from "../../server/worktrees/index.ts";
 import { registrations } from "../../server/worktrees/git.ts";
 import { Scan } from "../../server/worktrees/paths.ts";
 import { build } from "./fixtures.ts";
-import { git, repository, temporaryFolder, write } from "./git-fixture.ts";
+import { git, onlyWindows, repository, temporaryFolder, volumeJunction, write } from "./git-fixture.ts";
 
 function snapshot(home: string) {
   return readdirSync(home, { recursive: true, encoding: "utf8" }).sort().map((name) => {
@@ -187,6 +187,26 @@ test("a duplicate parent costs one traversal and returns the same candidate iden
   const second = inventory(repo, [parent, alias], home, { entries: 2, milliseconds: 10_000 });
   assert.equal(second.complete, true);
   assert.deepEqual(second.candidates.map((row) => row.id), first.candidates.map((row) => row.id));
+});
+
+test("a sweep looks at nothing through a junction to a volume name, and letter case is no such junction", onlyWindows, () => {
+  const home = temporaryFolder();
+  const repo = repository(home);
+  const parent = join(home, "runs", "atlas");
+  write(parent, { "old.removing-1/target/item": "one" });
+  write(home, { "outside/large": "large", "elsewhere/new.removing-1/target/item": "one" });
+  volumeJunction(join(home, "outside"), join(parent, "old.removing-1/target/link"));
+  const [, remnant] = inventory(repo, [parent.toUpperCase()], home).candidates;
+  assert.equal(remnant?.logicalBytes, 3);
+  assert.match(remnant.issues.join(), /Skipped link/);
+  mkdirSync(join(home, "other"));
+  volumeJunction(join(home, "elsewhere"), join(home, "other/atlas"));
+  const result = inventory(repo, [join(home, "other/atlas")], home);
+  assert.equal(result.candidates.length, 1);
+  assert.match(result.issues.join(), /Not inspected: .+other/);
+  volumeJunction(repo, join(home, "alias"));
+  assert.throws(() => inventory(join(home, "alias"), [], home), /Linked directory/);
+  assert.equal(inventory(repo.toUpperCase(), [], home).candidates.length, 1);
 });
 
 test("a case variant of a prunable registration never becomes a second candidate", { skip: process.platform !== "win32" }, () => {

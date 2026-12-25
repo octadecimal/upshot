@@ -1,15 +1,11 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { administrativeFile, key, local, metadata, Scan } from "./paths.ts";
-
-export function check(condition: unknown, reason: string): asserts condition {
-  if (!condition) throw new Error(reason);
-}
+import { administrativeFile, canonical, check, identify, key, local, metadata, Scan } from "./paths.ts";
 
 export function candidateId(primary: string, path: string) {
   return createHash("sha256").update(key(primary) + "\0" + key(path)).digest("hex");
@@ -20,13 +16,9 @@ export function reliable(path: string, stat: { ino: bigint; birthtimeNs: bigint 
   check(stat.ino !== 0n && stat.birthtimeNs > 0n, "The file system reports no reliable identity for " + path + ". Inspect it yourself.");
 }
 
-export function identify(stat: { dev: bigint; ino: bigint; birthtimeNs: bigint }) {
-  return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
-}
-
 /** Reading what is there needs no creation time. Every step that leads to a removal does. */
 export function directory(path: string, scan: Scan, readOnly = false) {
-  check(scan.directory(path) && realpathSync.native(path) === path, "Expected a canonical local directory: " + path);
+  check(scan.directory(path) && canonical(path), "Expected a canonical local directory: " + path);
   const stat = metadata(path);
   check(stat && stat.isDirectory() && stat.ino !== 0n && !scan.mounted(path), "Unreliable directory: " + path);
   if (!readOnly) reliable(path, stat);
