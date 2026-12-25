@@ -196,6 +196,15 @@ get past one.
 - **"Unexpected or changed output" after an interruption.** A repeat, also of
   `--outputs-only`, accepts only sealed files that are unchanged or gone. Find
   out who wrote anything else before you move it.
+- **"Unexpected or changed output" for a link.** A target that is not valid
+  Unicode counts by its bytes. A run that Upshot 5.2.0 or earlier sealed with
+  such a link stays refused. Inspect it, then follow the rules above for an
+  installed command that lacks apply.
+- **"Replaced or changed before it could be read."** A link, a pipe or another
+  file took the place of a file after its check, or the file changed its size.
+  The command read nothing from it. Windows opens what a link leads to before
+  the command can tell, and the command then closes it. Find out what writes
+  there, then repeat. If this stopped a seal, the run needs manual inspection.
 - **"Unexpected or changed entry" after Git was stopped.** Something wrote
   in the rest of the checkout. A tracked file that came back counts as well. Find
   out whose work it is before you move it.
