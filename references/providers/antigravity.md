@@ -120,8 +120,9 @@ evidence cannot prove.
    and go to step 5. Never run `agy plugin install` for it, which would add a
    second copy.
 3. **A staged copy** takes every file in the source, ignored ones too. Stop when
-   `git -C <source> ls-files --others` lists a file that a harness could load. Recheck the source's identity, clean tree and exact target HEAD,
-   run `agy plugin install <source>` with its absolute path, and recheck all three.
+   `git -C <source> ls-files --others` lists a file that a harness could load.
+   Recheck the source's identity, clean tree and exact target HEAD, run
+   `agy plugin install <source>` with its absolute path, and recheck all three.
 4. **Verify the copy.** The list entry still meets the conditions above. The
    install replaces the whole package and leaves out no tracked file, so hash
    every file that the target commit tracks against the copy. Only `.git` and the
