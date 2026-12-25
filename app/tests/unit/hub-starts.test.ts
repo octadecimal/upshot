@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -496,7 +496,8 @@ else if (text === "fail") process.exitCode = 1;
 else console.log(JSON.stringify({ threadId: "started", projectId: "project", runId: "run" }));`;
 
 test("the desktop program gets a start as fixed arguments, the title as one of them and the text as its input", { skip: process.platform !== "win32" }, async () => {
-  const profile = newHome();
+  // The temporary folder can have a short name, which the check of the path refuses.
+  const profile = realpathSync.native(newHome());
   const install = join(profile, "Programs", "t3code");
   const runtime = { version: 1, pid: process.pid, startedAt: "today", origin: "http://127.0.0.1:1234", port: 1234 };
   write(join(profile, ".t3"), { "userdata/server-runtime.json": JSON.stringify(runtime), "userdata/environment-id": local });
