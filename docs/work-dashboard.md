@@ -585,11 +585,17 @@ of this server run and flags a failed read without showing its output.
 For failures check that T3 Code (Beta) is installed under
 `%LOCALAPPDATA%/Programs/t3code` and running on IPv4 loopback with the
 same local `T3CODE_HOME` (default `~/.t3`). Linked machines are excluded.
+Each registered folder must also be the folder of a T3 project, or lie inside
+it. After you move a repository or register a fresh clone, that project shows
+“T3 read failed” until its T3 project uses the same folder.
 
 Running shows a safe checkout label or “T3 session”. Coverage stays incomplete.
 Large lists rotate through a bounded sample. Unconfirmed activity expires
 within a minute. A missing session does not establish an outcome. A waiting
-parent can be omitted when child activity is uncertain. A primary checkout
+parent can be omitted when child activity is uncertain. T3’s list can leave out
+the workers that a coordinator waits on. When the coordinator has no active run
+of its own and every read succeeds, the project shows “incomplete report”.
+A primary checkout
 hook may appear alongside a T3 session because the two may share no identifier.
 Turning this off removes live samples without changing hooks, stored report
 ages, history or manual publication. The demo and CLI snapshots never poll.

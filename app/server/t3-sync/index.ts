@@ -4,13 +4,15 @@ import type { ActivityReport } from "../../shared/activity-report.ts";
 import { t3AttemptId } from "../library/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
 import { MAX_T3_SHOWS, type Sample, type Target } from "../protocol/index.ts";
-import { type Cli, desktopCli, listThreads, RejectedCheckout, showThread } from "./reader.ts";
+import { type Cli, desktopCli, listThreads, RejectedCheckout, showThread, WAITS_ON_WORKERS } from "./reader.ts";
 
 export { desktopCli, type Cli } from "./reader.ts";
 
 const FILE = "t3-sync";
 const PERIOD = 30_000;
 const MAX_ROOTS = 4;
+/** No detail starts later than this after its root did, so the first root of a poll always finishes in time. */
+const LAST_DETAIL = 16_000;
 
 export function consent(home: string, change?: boolean): boolean {
   const folder = openPrivateFolder(home, { create: change !== undefined });
@@ -48,9 +50,11 @@ export class T3Sync {
   readonly #offsets = new Map<string, number>();
   readonly #health = new Map<string, { at: number; ok: boolean; deferred: boolean }>();
   #deferredRoots = new Set<string>();
+  /** The order in which roots last had a read that the poll's limit did not cut short. */
+  readonly #finished = new Map<string, number>();
+  #reads = 0;
   #roots = new Map<string, Target>();
   #ready = false;
-  #offset = 0;
   #enabled = false;
   #lastSuccess: number | null = null;
   #failed = false;
@@ -82,6 +86,7 @@ export class T3Sync {
         this.#offsets.delete(id);
         this.#health.delete(id);
         this.#deferredRoots.delete(id);
+        this.#finished.delete(id);
       } else {
         // Preserve registration identity across scans, never across removal and re-registration.
         roots.set(id, before);
@@ -113,6 +118,7 @@ export class T3Sync {
         this.#offsets.clear();
         this.#health.clear();
         this.#deferredRoots.clear();
+        this.#finished.clear();
       }
     }
     return { enabled, lastSuccess: this.#lastSuccess, failed: this.#failed };
@@ -178,9 +184,19 @@ export class T3Sync {
     return signal.aborted || !this.status().enabled;
   }
 
+  /** The longest wait goes first, so every root gets its turn however slow the others are. Active roots come next. */
+  #select(): Map<string, Target> {
+    const age = (id: string) => this.#samples.get(id)?.[0]?.observedAt ?? Infinity;
+    const [longest, ...others] = [...this.#roots].sort(([a], [b]) => (this.#finished.get(a) ?? 0) - (this.#finished.get(b) ?? 0));
+    if (!longest) return new Map();
+    // Two roots without samples keep their order.
+    others.sort(([a], [b]) => age(a) === age(b) ? 0 : age(a) - age(b));
+    return new Map([longest, ...others.slice(0, MAX_ROOTS - 1)]);
+  }
+
   async #poll(signal: AbortSignal, stopped: AbortSignal): Promise<boolean> {
     let success = true;
-    const selected = new Map(select([...this.#roots], ([id]) => this.#samples.get(id)?.[0]?.observedAt, this.#offset++, MAX_ROOTS));
+    const selected = this.#select();
     for (const id of this.#roots.keys()) if (!selected.has(id)) this.#deferredRoots.add(id);
     for (const [id, target] of selected) {
       if (this.#cancelled(signal)) {
@@ -192,6 +208,7 @@ export class T3Sync {
       selected.delete(id);
       if (this.#roots.get(id) !== target) continue;
       let complete = true;
+      const started = this.#options.now();
       try {
         const rows = await listThreads(this.#cli, target, signal);
         if (this.#roots.get(id) !== target) continue;
@@ -212,14 +229,16 @@ export class T3Sync {
         const candidates = select(eligible, row => before.get(row.key)?.observedAt, offset, MAX_T3_SHOWS);
         this.#offsets.set(id, offset + 1);
         let attempted = 0;
+        let unseenWorkers = false;
         for (const candidate of candidates) {
           if (this.#cancelled(signal)) break;
-          if (this.#roots.get(id) !== target) break;
+          if (this.#roots.get(id) !== target || this.#options.now() - started > LAST_DETAIL) break;
           attempted++;
           try {
             const sample = await showThread(this.#cli, target, candidate, signal, this.#options.now);
-            if (sample) before.set(sample.sessionKey, sample);
-            else before.delete(candidate.key);
+            if (sample === WAITS_ON_WORKERS) unseenWorkers = true;
+            if (sample === WAITS_ON_WORKERS || sample === null) before.delete(candidate.key);
+            else before.set(sample.sessionKey, sample);
           } catch (error) {
             if (error instanceof RejectedCheckout) before.delete(candidate.key);
             if (this.#roots.get(id) === target) complete = false;
@@ -230,7 +249,7 @@ export class T3Sync {
         const now = this.#options.now();
         complete &&= !signal.aborted;
         this.#deferredRoots.delete(id);
-        this.#health.set(id, { at: now, ok: complete, deferred: attempted < eligible.length });
+        this.#health.set(id, { at: now, ok: complete, deferred: attempted < eligible.length || unseenWorkers });
         this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2)
           .sort((a, b) => a.observedAt - b.observedAt));
       } catch {
@@ -240,6 +259,7 @@ export class T3Sync {
           this.#health.set(id, { at: this.#options.now(), ok: false, deferred: false });
         }
       }
+      if (!signal.aborted && this.#roots.get(id) === target) this.#finished.set(id, ++this.#reads);
       success &&= complete;
     }
     return success;

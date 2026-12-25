@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 24, 2026 (UTC). This release's work added slice states
+Last changed: December 25, 2026 (UTC). Local T3 waits on workers now count as
+incomplete coverage. The December 24 update added slice states
 read from Git history and pushed branches, the build planning and prompt commands
 and the local record files they read, remembered review answers, the `route`
 command and stored routing rules, `hub status`, and the path check that reads
@@ -260,7 +261,9 @@ selected provider. See
   Output can include titles, errors, paths and raw identifiers. Upshot discards
   it after matching the environment, project, checkout, thread and active run.
   A verified list and detail that agree on a monitor-only wait with no active
-  run and the same latest run produce no activity sample.
+  run and the same latest run produce no activity sample. When they agree on
+  a wait on workers instead, there is no sample either, and the project's
+  coverage is partial because T3's list can leave those workers out.
   The snapshot worker uses the local Git worktree list and checkout identity
   to verify sampled checkouts beyond the display limit. These checks are
   bounded and leave the extra checkout paths in the worker. Shared reports

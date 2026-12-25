@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { setImmediate as turn } from "node:timers/promises";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { run } from "../../cli/index.ts";
 import { readProject } from "../../server/builder/index.ts";
@@ -14,7 +14,7 @@ import { startServer } from "../../server/listener/index.ts";
 import { type Sample, type Target } from "../../server/protocol/index.ts";
 import { CombinedActivity, receivedProject } from "../../server/snapshots/index.ts";
 import { type Cli, consent, desktopCli, T3Sync } from "../../server/t3-sync/index.ts";
-import { listThreads, showThread } from "../../server/t3-sync/reader.ts";
+import { listThreads, showThread, WAITS_ON_WORKERS } from "../../server/t3-sync/reader.ts";
 import { git, temporaryFolder, write } from "./git-fixture.ts";
 import { openStore } from "./store-fixture.ts";
 
@@ -86,6 +86,7 @@ test("only matching running list and show evidence under an active parent identi
     const candidate = (await listThreads(cli, target, signal)).find(row => row.item.threadId === child.threadId);
     assert.ok(candidate);
     const sample = await showThread(cli, target, candidate, signal, () => first);
+    assert.ok(sample !== WAITS_ON_WORKERS);
     assert.equal(sample?.verifiedChild, fixture.verified);
   }
 });
@@ -837,6 +838,131 @@ test("only a confirmed monitor-only wait without an active run leaves the projec
   }
 });
 
+test("a confirmed wait on workers leaves the read healthy and its coverage incomplete", async t => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
+  const home = temporaryFolder();
+  consent(home, true);
+  // T3 clears the active run of a parent that waits on workers, and its list leaves those workers out.
+  const listed = { ...thread, status: "waiting", activeRunId: undefined,
+    pendingBackgroundTasks: [{ kind: "subagent", childThreadId: "unlisted" }, { kind: "monitor" }] };
+  const blocked = { ...listed, pendingBackgroundTasks: [], blockedOnThreadWait: true };
+  const sibling = { ...thread, threadId: "sibling", latestRunId: "sibling-run", activeRunId: "sibling-run" };
+  let list: unknown = thread;
+  let detail: unknown = thread;
+  const sync = new T3Sync({
+    home, now: Date.now, changed: () => undefined,
+    cli: query => Promise.resolve(reply("list" in query ? [list, sibling]
+      : { thread: query.show === sibling.threadId ? sibling : detail })),
+  });
+  t.after(() => { sync.close(); });
+  sync.follow(targets(home));
+  await turn();
+  const read = () => {
+    const { sampleHealth, deferred, samples } = sync.activity(hash(home), Date.now());
+    return { sampleHealth, deferred, keys: samples.map(sample => sample.sessionKey).sort() };
+  };
+  const both = [hash("t3:" + thread.threadId), hash("t3:sibling")].sort();
+  assert.deepEqual(read(), { sampleHealth: "ok", deferred: false, keys: both });
+
+  for (const wait of [listed, blocked]) {
+    list = wait;
+    detail = { ...wait, activeRunId: null };
+    t.mock.timers.tick(30_000);
+    await turn();
+    assert.equal(sync.status().failed, false);
+    assert.deepEqual(read(), { sampleHealth: "ok", deferred: true, keys: [hash("t3:sibling")] });
+  }
+
+  for (const change of [{ latestRunId: "other" }, { status: "running" }, { pendingBackgroundTasks: [], blockedOnThreadWait: false }]) {
+    detail = { ...blocked, activeRunId: null, ...change };
+    t.mock.timers.tick(30_000);
+    await turn();
+    assert.equal(sync.status().failed, true, JSON.stringify(change));
+  }
+  list = detail = thread;
+  t.mock.timers.tick(30_000);
+  await turn();
+  assert.deepEqual(read(), { sampleHealth: "ok", deferred: false, keys: both });
+});
+
+/** Replies after a delay under mocked timers, and refuses when the reader's limit comes first. */
+function slowCli(t: TestContext, plan: (query: Parameters<Cli>[0]) => { after: number; value: unknown }): Cli {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: first });
+  t.mock.method(AbortSignal, "timeout", (delay: number) => {
+    const deadline = new AbortController();
+    setTimeout(() => { deadline.abort(); }, delay);
+    return deadline.signal;
+  });
+  return (query, signal) => new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => { reject(new Error("Read failed.")); });
+    const { after, value } = plan(query);
+    setTimeout(() => { resolve(reply(value)); }, after);
+  });
+}
+
+async function pass(t: TestContext, seconds: number): Promise<void> {
+  for (let quarter = 0; quarter < seconds * 4; quarter++) {
+    t.mock.timers.tick(250);
+    await turn();
+  }
+}
+
+test("a long thread list has more time than one thread's detail", async t => {
+  const home = temporaryFolder();
+  consent(home, true);
+  const delays = { list: 8_000, show: 0 };
+  const cli = slowCli(t, query => "list" in query ? { after: delays.list, value: [thread] } : { after: delays.show, value: { thread } });
+  const sync = new T3Sync({ home, now: Date.now, changed: () => undefined, cli });
+  t.after(() => { sync.close(); });
+  sync.follow(targets(home));
+  // Each check comes just before the next poll starts.
+  await pass(t, 29);
+  assert.equal(sync.status().failed, false, "a list that takes eight seconds");
+  delays.list = 11_000;
+  await pass(t, 30);
+  assert.equal(sync.status().failed, true, "a list that takes eleven seconds");
+  Object.assign(delays, { list: 0, show: 0 });
+  await pass(t, 30);
+  assert.equal(sync.status().failed, false);
+  delays.show = 5_000;
+  await pass(t, 30);
+  assert.equal(sync.status().failed, true, "a detail that takes five seconds");
+});
+
+for (const { slow, quick, list, show } of [
+  { slow: 1, quick: 1, list: 8_000, show: 3_500 },
+  { slow: 1, quick: 5, list: 8_000, show: 3_500 },
+  { slow: 1, quick: 5, list: 9_500, show: 3_750 },
+  { slow: 2, quick: 1, list: 9_500, show: 3_750 },
+  { slow: 4, quick: 2, list: 9_500, show: 3_750 },
+]) {
+  test(`${String(slow)} slow and ${String(quick)} quick projects keep getting read with ${String(list)} ms lists`, async t => {
+    const home = temporaryFolder();
+    consent(home, true);
+    const slowRoots = Array.from({ length: slow }, () => temporaryFolder());
+    const roots = [...slowRoots, ...Array.from({ length: quick }, () => temporaryFolder())];
+    const rows = Array.from({ length: 4 }, (_, index) => ({ ...thread, threadId: `slow-${String(index)}` }));
+    const cli = slowCli(t, query => {
+      if ("list" in query) return slowRoots.includes(query.list) ? { after: list, value: rows } : { after: 3_000, value: [thread] };
+      return query.show === thread.threadId ? { after: 0, value: { thread } }
+        : { after: show, value: { thread: rows.find(row => row.threadId === query.show) } };
+    });
+    const sync = new T3Sync({ home, now: Date.now, changed: () => undefined, cli });
+    t.after(() => { sync.close(); });
+    sync.follow(targets(...slowRoots));
+    await pass(t, 29);
+    sync.follow(targets(...roots));
+    await pass(t, 30 * 10);
+    // Past the start, every project still gets healthy reads.
+    const healthy = new Map(roots.map(root => [root, 0]));
+    for (let poll = 0; poll < 20; poll++) {
+      await pass(t, 30);
+      for (const root of roots) if (sync.activity(hash(root), Date.now()).sampleHealth === "ok") healthy.set(root, (healthy.get(root) ?? 0) + 1);
+    }
+    assert.ok([...healthy.values()].every(count => count >= 3), JSON.stringify([...healthy.values()]));
+  });
+}
+
 test("removing roots during list and show leaves the rest of the poll intact", async t => {
   const home = temporaryFolder();
   consent(home, true);
@@ -937,7 +1063,7 @@ test("discovery rotates through projects and threads while reconfirming active s
   for (let index = 0; index < 32; index++) {
     await turn();
     assert.ok(calls.length <= 20);
-    if (index === 1) assert.equal(calls[1], "thread-1");
+    if (index === 1) assert.equal(calls[calls.indexOf(roots[0] ?? "") + 1], "thread-1");
     calls.length = 0;
     t.mock.timers.tick(30_000);
   }
