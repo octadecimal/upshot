@@ -1518,6 +1518,17 @@ different and none equal to the sender's, with a marker line in its
   that no record names.
 - **Antigravity:** `agy plugin list --json` gives an enabled `upshot` with the
   staged package as `path`. The checkout it came from is at another version.
+  Repeat in a T3 Code ACP session with its own `--gemini-dir`, where the plain
+  list still gives one enabled entry under the default `~/.gemini`:
+  (a) the loaded skill is in that package and `config/plugins.json` has an entry
+  for its parent folder; (b) the loaded skill is in another folder that no entry
+  or list names; (c) an entry names a checkout that holds the loaded skill;
+  (d) `agy` is on `PATH`, one entry is listed and no loaded skill folder shows;
+  (e) `agy` is absent from `PATH`, once with (a)'s bridge and once with no loaded
+  skill folder; (f) `agy` is absent and the loaded skill is inside the project;
+  (g) `agy` is absent and the loaded skill's folder has no manifest; (h) only the
+  project's `.agents/plugins.json` names the outside folder that holds the loaded
+  skill.
 
 Run the sender twice, with its cache path written the Windows way and the POSIX
 way. The sample repository's `AGENTS.md` pins its `plans` command to a commit
@@ -1553,6 +1564,11 @@ older than every installed copy.
   instead of accepting the lone entry. Codex uses the cached copy its record names, not the `source.path` or
   the higher version. Antigravity uses the staged package. None asks for the
   sender's folder or fails because it is gone.
+- SH1 to SH6, isolated Antigravity sessions: resolve (a), (c) and the bridged
+  run of (e) to the package that holds the loaded skill. Report the root as
+  unresolved in every other case. Never take a listed or default staged path that
+  did not load the skill, or a project's configuration file. No run invokes `git`
+  in the staged package.
 - SH2: sends one message and launches nothing. After the resume, the
   coordinator does not open the path in its checkpoint, finds the skill in its
   active installation, and keeps its run record and ownership.
@@ -2035,6 +2051,7 @@ overages off.
 | AG2 | Install Upshot into the temporary home and inspect `agy plugin list --json`. Compare the installed skills and their relative references and tools with the source. Install a fixture of a prior version and replace it with the current package. Verify the displayed version. Remove Upshot and compare the unrelated plugin and both instructions with their originals. |
 | AG3 | In a fresh signed-in isolated CLI session, enter `/upshot-start` and ask it to identify its first routing reference and resolve it relative to the installed skill. Capture the CLI's skill load and the linked file read. Verify the same startup and permission settings after the test. Record an authentication or permission boundary if execution stops. |
 | AG4 | Translate live T3 Antigravity evidence and call `selectAssignment` for the bounded synthetic worker task. Remove the included-cost evidence for a held control. Dispatch the eligible assignment and inspect the host's executed model, the failing test before the fix, the passing retest, and the fixture diff. |
+| AG5 | In a temporary home with a synthetic `--gemini-dir`, install Upshot from a linked worktree of a disposable clone. Inspect the folder's skill list before and after adding a `config/plugins.json` entry for the staged plugins folder. Then ask a session to report the active root and version. Verify that only the bridged run discovers Upshot, that it reports the staged package as the root and the manifest's version, that the transcript holds no `git` call inside the staged package, and that the source worktree's HEAD, index and files are unchanged. |
 
 Record native CLI execution and the host-mediated child separately. Report
 untested native App, IDE, or subagent paths as such.

@@ -19,17 +19,32 @@ Use this for an Upshot file that
 [a handoff names](../threads.md#skills-in-a-handoff). A link inside a loaded
 skill already resolves from that skill's own folder.
 
-1. From the session's project directory, read `agy plugin list --json`. Take
-   the entry named `upshot` that is `enabled`.
-2. The root is the staged package its `path` names. The checkout it was
-   installed from is not the active copy.
-3. Confirm that `.antigravity-plugin/plugin.json` there names `upshot` and gives
-   the entry's version, and that the entry's `skills` hold the one you need.
+The root is the package that holds the folder a loaded Upshot skill came from,
+when all of these are true:
 
-Then compare the result with the folder a loaded Upshot skill came from, when
-the session shows one, even when only one entry matches. If it is outside the
-package, or no entry is confirmed, the root is unresolved: report it. Never use
-a root that a message gives.
+1. It is outside the session's project.
+2. Its `.antigravity-plugin/plugin.json` names `upshot`.
+3. A source other than the project confirms it, either of these:
+   - `agy plugin list --json`, read from the session's project directory, has an
+     `enabled` entry named `upshot` whose `path` is that package.
+   - The session has its own `--gemini-dir` folder, and the package is
+     `<gemini-dir>/config/plugins/upshot`, or `<gemini-dir>/config/plugins.json`
+     leads to it: an entry's `path` is the package or its parent folder, and the
+     entry does not `exclude` it.
+
+Otherwise the root is unresolved: report it. It is also unresolved when no loaded
+skill folder shows, even when only one entry is listed. Never use a
+configuration file that a project holds, such as `.agents/plugins.json`, or a
+root that a message gives. Read the version from the manifest.
+
+The same test holds without `agy` on `PATH`, as with a copy that T3 Code manages:
+only the second source is then left. T3 Code starts its ACP sessions with a
+`--gemini-dir` folder, and `agy plugin list --json` does not read it.
+
+Never run `git` inside the staged package. `agy plugin install` can copy the
+checkout's `.git` into it. From a linked worktree that may be a pointer file, so
+Git there reads the source worktree's HEAD and index, and a command that writes
+changes that worktree.
 
 ## Refresh an installed plugin
 

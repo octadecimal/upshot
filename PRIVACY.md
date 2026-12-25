@@ -1,7 +1,9 @@
 # Privacy policy
 
-Last changed: December 25, 2026 (UTC). Local T3 waits on workers now count as
-incomplete coverage. The Hub's T3 actions can read a project's T3 threads and
+Last changed: December 25, 2026 (UTC). Finding the active installation in an
+Antigravity session that has its own folder can now read that folder's
+`config/plugins.json`. Earlier that day, local T3 waits on workers started to
+count as incomplete coverage. The Hub's T3 actions can read a project's T3 threads and
 their last messages, start a thread from what you type, look in T3's list for a
 start that T3 did not confirm, and send your reply to a thread. It can also
 start a build of one slice and send "Tested, merge" for a pull request that T3
@@ -142,8 +144,11 @@ selected provider. See
   [handoff](references/threads.md#skills-in-a-handoff) that names an Upshot
   skill or file, the agent may run your harness's own plugin list commands from
   the project directory, and read the plugin manifest at the folder they name.
-  It compares that folder with the one the session loaded its skills from. This
-  changes no installation, and Upshot stores none of it. What the agent reads,
+  It compares that folder with the one the session loaded its skills from. In
+  Antigravity, it may read the manifest of the package that holds the loaded
+  skill. In a session with its own `--gemini-dir` folder, it may also read that
+  folder's `config/plugins.json` and the manifest of a package it leads to.
+  This changes no installation, and Upshot stores none of it. What the agent reads,
   which can include the names and local paths of your other plugins, is part of
   [your conversation](#what-reaches-a-network). A handoff leaves out paths into
   an Upshot installation.

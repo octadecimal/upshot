@@ -132,6 +132,11 @@ skill list includes `upshot-start` and `upshot-brainstorm`. Antigravity stages a
 the newer checkout and check the displayed version again. This replaces the
 installed Upshot copy. To remove it, use `agy plugin uninstall upshot`.
 
+The staged copy may hold the checkout's `.git`. In a linked worktree that is a
+file that points back to the source repository, so never run `git` inside
+`~/.gemini/config/plugins/upshot/`: it could read the source worktree's HEAD and
+index, and change them.
+
 The native manifest is `.antigravity-plugin/plugin.json`. It uses the same
 root `skills/`, references and tools as the other packages. The package includes
 a plugin-root `hooks.json` declaring an opt-in activity hook (`PreInvocation`,
@@ -151,6 +156,38 @@ updating to check discovery and the 24,000-byte skill body limit. Desktop App,
 IDE and native subagent behavior need separate verification.
 See [Antigravity plugins](https://antigravity.google/docs/plugins/) and
 [custom subagents](https://antigravity.google/docs/subagents/).
+
+### T3 Code Antigravity ACP
+
+T3 Code starts Antigravity ACP with its own `--gemini-dir` folder. It carries
+your skills over to it, but not `~/.gemini/config/plugins`, so an installed
+Upshot is not discovered there until you add a bridge. This describes what was
+checked with T3 Code 0.1.16 and 0.1.17 on December 25, 2026. Another version may
+differ.
+
+1. Install Upshot with the commands above. They need `agy` on your `PATH`, or
+   its full path: a copy that T3 Code manages for itself is not on `PATH`.
+2. Find the `--gemini-dir` folder. T3 Code keeps it under
+   `userdata/providers/antigravity/` in its data folder, usually `~/.t3`, and a
+   running `agy acp` process shows it on its command line.
+3. In that folder, create `config/plugins.json`, or add the entry to the
+   `entries` it already has:
+
+   ```json
+   {
+     "entries": [{ "path": "~/.gemini/config/plugins" }]
+   }
+   ```
+
+   An absolute path to that folder works too.
+
+4. Start a new Antigravity session in T3 Code and check that `/upshot-start`
+   resolves.
+
+The entry exposes every plugin in that folder to these sessions.
+`agy plugin list --json` always reads the default `~/.gemini/config/plugins`,
+takes no folder and ignores `config/plugins.json`, so it never shows what an
+isolated session loaded.
 
 ## Return to 3.5
 
