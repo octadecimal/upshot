@@ -407,6 +407,7 @@ node <plugin-root>/tools/upshot.mjs dashboard session --run <runId> --end
 
 - `--run` is the session's run UUID. A session without one makes one and keeps
   it. `--kind` is `brainstorm`, `plan`, `build` or `slice`.
+- A `slice` session names its slice with `--slice`.
 - `--state` is `working` or `waiting`. A waiting session says what for with
   `--for answer|testing|approval|checks|merge|slot`. Of these, `answer`,
   `testing` and `approval` wait for you.
@@ -421,7 +422,10 @@ node <plugin-root>/tools/upshot.mjs dashboard session --run <runId> --end
   goes at the next write.
 - A build writes one record for itself, with the run UUID it publishes under,
   and none for the slices it launches. `hub status` reads those from the build's
-  run file and from its pull requests.
+  run file and from its pull requests. A slice that a build launched writes
+  none: it has the build's run UUID, and its line would replace or end the
+  build's record. A write that would change the kind of a run's record is
+  refused.
 - An unregistered project keeps no record. A copy of Upshot that says it does
   not have the command keeps none either: go on without it.
 

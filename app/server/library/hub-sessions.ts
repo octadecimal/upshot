@@ -3,6 +3,8 @@
 // its caller, the inbox. What it cannot tell it calls unknown, never none. It changes nothing.
 import { stripVTControlCharacters } from "node:util";
 
+import { queuedStop } from "../../shared/queued.ts";
+
 import { ASSIGNMENT_FRESH_MS, compareAttempts, readObservationRuns } from "./observations.ts";
 import { openRegistry, type Registry } from "./registry.ts";
 import { type Ledger, readSessions, SESSION_FRESH_MS, type SessionRecord } from "./session-ledger.ts";
@@ -123,7 +125,8 @@ function projectSessions(registry: Registry, id: string, ledger: Ledger, inbox: 
         .map((slice) => ({ ...slice, state: fresh || slice.state === "not running" ? slice.state : "unknown", pullRequest: numberOf(slice.ref) }));
     }
     if (record.kind === "build" || record.kind === "slice") {
-      if (!fresh) complete = false;
+      // A slice session without a slice may run one that nobody can name.
+      if (!fresh || (record.kind === "slice" && record.slices.length === 0)) complete = false;
       for (const slice of slices) {
         if (slice.state === "running") running.add(slice.ref);
         if (slice.state === "unknown") complete = false;
@@ -163,18 +166,32 @@ function projectSessions(registry: Registry, id: string, ledger: Ledger, inbox: 
 
 type Run = ReturnType<typeof readObservationRuns>["runs"][number];
 
+/** How much each state of a worker says about its slice. */
+const STRENGTH = { running: 3, unknown: 2, reserved: 1, "not running": 0 } as const;
+
+/** Only a fresh `started` worker runs. What a stale one that had not ended does now cannot be told. */
+function workerState(attempt: Run["assignments"][number], now: number): HubSlice["state"] {
+  if (attempt.state !== "started" && attempt.state !== "pending" && attempt.state !== "reserved") return "not running";
+  if (attempt.observedAt + ASSIGNMENT_FRESH_MS <= now) return "unknown";
+  return attempt.state === "started" ? "running" : "reserved";
+}
+
 /** The slices of a build that are not over: those with a worker, a report or a pull request. */
 function buildSlices(run: Run | undefined, named: readonly string[], pulled: readonly string[], now: number) {
-  const workers = (run?.assignments ?? []).filter((attempt) => attempt.kind === undefined);
+  // The latest attempt of each task, as the Dashboard takes them: an earlier one no longer owns its task.
+  const tasks = (run?.assignments ?? []).filter((attempt) => attempt.kind === undefined).toSorted(compareAttempts);
+  const workers = [...new Map(tasks.map((attempt) => [attempt.id, attempt])).values()];
   const reports = run?.reports ?? [];
   const refs = new Set([...workers.flatMap((attempt) => attempt.sliceRef ?? []), ...reports.map((report) => report.sliceRef), ...named, ...pulled]);
   return [...refs].toSorted().flatMap((ref): Omit<HubSlice, "pullRequest">[] => {
-    const attempt = workers.filter((one) => one.sliceRef === ref).toSorted(compareAttempts).at(-1);
-    const last = reports.filter((one) => one.sliceRef === ref).toSorted((a, b) => a.at - b.at).at(-1)?.state;
-    const report = last === undefined || last === "resumed" || last === "reset" || last === "cancelled" ? null : last;
-    const state = attempt?.state === "started" || attempt?.state === "pending"
-      ? attempt.observedAt + ASSIGNMENT_FRESH_MS > now ? "running" : "unknown"
-      : attempt?.state === "reserved" ? "reserved" : "not running";
+    const own = workers.filter((one) => one.sliceRef === ref);
+    const last = reports.filter((one) => one.sliceRef === ref).toSorted((a, b) => a.at - b.at).at(-1);
+    const startedSince = last?.state === "queued" && own.some((one) => {
+      const stop = queuedStop(one.state, one.startedAt ?? null, one.endedAt ?? one.observedAt);
+      return stop !== null && stop >= last.at;
+    });
+    const report = last === undefined || startedSince || last.state === "resumed" || last.state === "reset" || last.state === "cancelled" ? null : last.state;
+    const state = own.map((one) => workerState(one, now)).reduce<HubSlice["state"]>((best, one) => STRENGTH[one] > STRENGTH[best] ? one : best, "not running");
     return state === "not running" && report === null && !pulled.includes(ref) ? [] : [{ ref, state, report }];
   });
 }

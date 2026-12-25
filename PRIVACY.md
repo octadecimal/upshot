@@ -48,6 +48,8 @@ local administration in Settings → Machines, the private VPS receiver,
 its optional systemd setup and optional private plan summaries. It also
 covers Retriever Settings and feasibility evidence in plan handoffs,
 review briefs and delivery verification.
+Sessions can now record what they do in a private file for each project, which
+`hub status` reads with the open questions of the inbox.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at

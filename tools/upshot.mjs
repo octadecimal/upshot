@@ -12,7 +12,7 @@ process.exitCode = result.code;
 function isBuilt([command, subcommand]) {
   if (command !== "dashboard") return ["inbox", "quota", "review-answer", "route", "worktrees"].includes(command);
   return subcommand === undefined || subcommand.startsWith("-") ||
-    ["serve", "status", "stop", "startup", "sign-out", "phone", "receiver", "machines", "quota", "t3-sync", "hub-sent", "session", "next"].includes(subcommand);
+    ["serve", "status", "stop", "startup", "sign-out", "phone", "receiver", "machines", "quota", "t3-sync", "hub-sent", "next"].includes(subcommand);
 }
 
 async function run(args) {
@@ -28,6 +28,9 @@ async function run(args) {
   const built = await import("../dist/command.mjs");
   const moved = Array.isArray(built.movedCommands) ? built.movedCommands : [];
   if (moved.some((words) => words.split(" ").every((word, index) => args[index] === word))) return built.run(args);
+  if (command === "dashboard" && subcommand === "session") {
+    return { stdout: "", stderr: "This build does not include upshot dashboard session. In a source checkout, use node app/cli/entry.ts dashboard session.", code: 2 };
+  }
   if (command === "hub") {
     const { runHubCommand } = await import("../dist/command.mjs");
     return typeof runHubCommand === "function" ? runHubCommand(args.slice(1))

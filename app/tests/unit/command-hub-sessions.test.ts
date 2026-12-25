@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -58,7 +58,7 @@ function setUp({ register = true } = {}) {
     const now = Date.now();
     publishObservation(registry, {
       version: 1, projectId: id, runId, observedAt: now,
-      assignments: refs.map((sliceRef, number) => ({ id: `task-${String(number)}`, attemptId: `${runId}-${String(number)}`, state: "started", sliceRef, observedAt: now })),
+      assignments: refs.map((sliceRef, number) => ({ id: `task-${String(number)}`, attemptId: `${runId}-${String(number)}`, state: "started", sliceRef, observedAt: now, startedAt: now })),
     }, now);
   };
   return { home, root, registry, id, session, say, status, text, started };
@@ -227,19 +227,95 @@ void test("the small file lists the commands that moved", () => {
   assert.deepEqual(movedCommands, ["hub", "dashboard session"]);
 });
 
+void test("a queued report ends at the verified start after it", async () => {
+  const { say, status, registry, id, started } = setUp();
+  await say(BUILD, "--kind", "build", "--state", "working");
+  const queued = Date.now() - 1_000;
+  publishObservation(registry, {
+    version: 1, projectId: id, runId: BUILD, observedAt: queued, assignments: [],
+    reports: [{ sliceRef: "sync/1", at: queued, state: "queued" }, { sliceRef: "sync/2", at: queued, state: "queued" }],
+  }, Date.now());
+  started(BUILD, "sync/1");
+  assert.deepEqual(status().sessions[0]?.slices.map(({ ref, state, report }) => [ref, state, report]), [["sync/1", "running", null], ["sync/2", "not running", "queued"]]);
+
+  const now = Date.now();
+  publishObservation(registry, {
+    version: 1, projectId: id, runId: BUILD, observedAt: now,
+    assignments: [{ id: "task-0", attemptId: `${BUILD}-0`, state: "completed", sliceRef: "sync/1", observedAt: now, endedAt: now }],
+  }, now);
+  assert.deepEqual(status().sessions[0]?.slices.map((slice) => slice.ref), ["sync/2"]);
+});
+
+void test("only a fresh started attempt runs, and the strongest attempt gives a slice its state", async () => {
+  const { say, status, registry, id } = setUp();
+  await say(BUILD, "--kind", "build", "--state", "working");
+  const now = Date.now();
+  const old = now - 2 * HOUR;
+  const attempt = (task: string, sliceRef: string, state: string, at: number, number = 0) =>
+    ({ id: task, attemptId: `${task}-${String(number)}`, state, sliceRef, observedAt: at });
+  const publish = (at: number, ...assignments: ReturnType<typeof attempt>[]) => {
+    publishObservation(registry, { version: 1, projectId: id, runId: BUILD, observedAt: at, assignments }, at);
+  };
+  publish(old, attempt("stale-pending", "sync/1", "pending", old), attempt("stale-reserved", "sync/2", "reserved", old),
+    attempt("replaced", "sync/6", "started", old));
+  publish(now - 1_000, attempt("live", "sync/5", "started", now - 1_000));
+  publish(now, attempt("pending", "sync/3", "pending", now), attempt("live", "sync/5", "started", now),
+    attempt("other", "sync/5", "cancelled", now), attempt("replaced", "sync/6", "cancelled", now, 1),
+    attempt("waits", "sync/6", "reserved", now));
+  const found = status();
+  assert.deepEqual(found.sessions[0]?.slices.map(({ ref, state }) => [ref, state]),
+    [["sync/1", "unknown"], ["sync/2", "unknown"], ["sync/3", "reserved"], ["sync/5", "running"], ["sync/6", "reserved"]]);
+  assert.deepEqual(found.running, { slices: ["sync/5"], complete: false });
+});
+
+void test("a time that no date can hold makes a record damaged", async () => {
+  const { home, id, say, status } = setUp();
+  await say(BUILD, "--kind", "slice", "--state", "working", "--slice", "sync/1");
+  const [record] = readSessions(home, id).sessions;
+  for (const field of ["began", "seen"]) {
+    writeFileSync(ledgerFile({ home, id }), JSON.stringify({ version: 1, sessions: [{ ...record, [field]: 8.7e15 }] }));
+    assert.deepEqual(status().unknown, ["1 session record cannot be read"], field);
+  }
+});
+
+void test("a slice session names its slice", async () => {
+  const { home, id, say, session, status } = setUp();
+  const refused = await session("--run", BUILD, "--kind", "slice", "--state", "working");
+  assert.equal(refused.code, 2);
+  assert.match(refused.stderr, /names its slice/);
+  await say(BUILD, "--kind", "slice", "--state", "working", "--slice", "sync/1");
+  const [record] = readSessions(home, id).sessions;
+  writeFileSync(ledgerFile({ home, id }), JSON.stringify({ version: 1, sessions: [{ ...record, slices: [] }] }));
+  assert.deepEqual(status().running, { slices: [], complete: false });
+});
+
+void test("a write cannot change the kind of a run's record", async () => {
+  const { home, id, say, session } = setUp();
+  await say(BUILD, "--kind", "build", "--state", "working");
+  const refused = await session("--run", BUILD, "--kind", "slice", "--state", "working", "--slice", "sync/1");
+  assert.equal(refused.code, 2);
+  assert.match(refused.stderr, /already records a build session/);
+  assert.equal(readSessions(home, id).sessions[0]?.kind, "build");
+});
+
 /** `tools/upshot.mjs` beside a stand-in for the committed build. */
 void test("a committed build without the list, or without the command in it, answers hub status the old way", () => {
   const plugin = temporaryFolder();
   mkdirSync(join(plugin, "tools"));
   mkdirSync(join(plugin, "dist"));
   copyFileSync(join(import.meta.dirname, "..", "..", "..", "tools", "upshot.mjs"), join(plugin, "tools", "upshot.mjs"));
-  const said = (dist: string) => {
+  const ran = (dist: string, ...args: string[]) => {
     writeFileSync(join(plugin, "dist", "command.mjs"), dist);
-    return execFileSync(process.execPath, [join(plugin, "tools", "upshot.mjs"), "hub", "status"], { encoding: "utf8" }).trim();
+    return spawnSync(process.execPath, [join(plugin, "tools", "upshot.mjs"), ...args], { encoding: "utf8" });
   };
+  const said = (dist: string) => ran(dist, "hub", "status").stdout.trim();
   const old = "export const runHubCommand = () => ({ stdout: 'old', stderr: '', code: 0 });\n";
   const moved = "export const run = async () => ({ stdout: 'new', stderr: '', code: 0 });\n";
   assert.equal(said(old), "old");
   assert.equal(said(`${old}export const movedCommands = ["dashboard session"];\n${moved}`), "old");
   assert.equal(said(`${old}export const movedCommands = ["hub"];\n${moved}`), "new");
+  const lacks = ran(`${old}${moved}`, "dashboard", "session", "--project", "x");
+  assert.equal(lacks.status, 2);
+  assert.match(lacks.stderr, /does not include upshot dashboard session/);
+  assert.equal(lacks.stdout, "");
 });

@@ -1,5 +1,6 @@
 import type { InboxSection } from "../inbox.ts";
 import type { Slice, SliceReport, Task } from "../project.ts";
+import { queuedStop } from "../queued.ts";
 import { answeredBy } from "./questions.ts";
 import { before, isRunning, isSession, MINUTE, modelName, type Provider, providerOf, type Span, timeOf, workSpansOf } from "./work.ts";
 
@@ -96,9 +97,8 @@ export function sliceSegments(slice: Slice, linked: readonly Task[], waits: read
     let to = reports[i + 1]?.at ?? Infinity;
     if (state === "queued") {
       for (const task of tasks) {
-        if (task.evidence === "unverified" || task.state === "reserved" || task.state === "pending") continue;
-        const stop = timeOf(task.startedAt) ?? (task.state === "started" || task.state === "failed" || task.state === "cancelled"
-          ? timeOf(task.endedAt ?? task.reportedAt) : null);
+        if (task.evidence === "unverified") continue;
+        const stop = queuedStop(task.state, timeOf(task.startedAt), timeOf(task.endedAt ?? task.reportedAt));
         if (stop !== null && stop >= from) to = Math.min(to, stop);
       }
     }

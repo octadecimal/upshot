@@ -15,7 +15,8 @@ export const SESSION_KEPT_MS = 7 * 24 * 60 * 60_000;
 const MOST_RECORDS = 100;
 const LOCK_LIMIT = 5_000;
 
-const time = z.int().nonnegative();
+// No later than a date can hold.
+const time = z.int().nonnegative().max(8.64e15);
 const sessionSchema = z.strictObject({
   run: z.uuid(),
   kind: z.enum(SESSION_KINDS),
@@ -82,6 +83,13 @@ export async function writeSession(home: string, projectId: string, run: string,
       }
     }
     const before = rows.flatMap((row) => sessionSchema.safeParse(row).data ?? []).find((record) => record.run === run);
+    if (report !== null) {
+      if (report.kind === "slice" && report.slices.length === 0) throw new Error("A slice session names its slice with --slice.");
+      // A slice that a build launched has the build's run UUID, and would take over its record.
+      if (before !== undefined && before.kind !== report.kind) {
+        throw new Error(`This run already records a ${before.kind} session. Use a run UUID of its own, or end that session first if it is yours.`);
+      }
+    }
     // A record of a newer version stays as it is until it is as old as any other.
     const kept = rows.filter((row) => {
       const seen = seenOf.safeParse(row).data?.seen;
