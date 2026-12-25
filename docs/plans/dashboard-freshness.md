@@ -1,10 +1,10 @@
 # Dashboard freshness and build observations
 
-**Status:** active
+**Status:** complete
 **Area:** Dashboard
 **Follows:** [Dashboard redesign](dashboard-redesign.md)
 
-Proposed on Dec 17, 2026 after diagnosing why the work dashboard showed only one plan and one assignment during parallel worktree builds. Slices 1 and 3 merged on Dec 17, 2026; Slice 2 remains proposed and unblocked.
+Proposed on Dec 17, 2026 after diagnosing why the work dashboard showed only one plan and one assignment during parallel worktree builds. Slices 1 and 3 merged on Dec 17, 2026. Slice 2 was not built, and was closed on Dec 25, 2026.
 
 [Planning index](../plans.md)
 
@@ -23,11 +23,12 @@ During four concurrent worktree builds in a registered repository (Emotiona), th
 
 1. Address both dashboard plan freshness when a registered checkout lags its remote-tracking default branch and build/review observation publishing in one plan (user, Dec 17, 2026).
 2. Run an independent cross-provider review of the draft plan before the handoff question (user, Dec 17, 2026).
+3. Close Slice 2 as superseded by the merged `hub status`. The owner accepted this recommendation (Dec 25, 2026).
 
 ## Parallel start and integration
 
 - **Can start together:** Slice 1 and Slice 3 have no start prerequisite between them. Slice 1 owns local Git plan reading (`tools/dashboard/plan-source.mjs`, `tools/dashboard/snapshot.mjs`) and its tests; Slice 3 owns worktree project resolution (`tools/dashboard/registry.mjs`, `tools/dashboard/cli.mjs`), the build/review skill and reference updates, and behavior scenarios. Both add independent entries to `docs/work-dashboard.md` and `PRIVACY.md`, which Build orders at merge time.
-- **Depends on Slice 1:** Slice 2 consumes the `sources.plansRef`, `sources.plansCheckoutBehind`, `sources.plansBehindRef`, and preserved `task.sliceRef` snapshot fields introduced by Slice 1.
+- **Depends on Slice 1:** Slice 2, before it was closed, was to use the `sources.plansRef`, `sources.plansCheckoutBehind`, `sources.plansBehindRef`, and preserved `task.sliceRef` snapshot fields introduced by Slice 1.
 
 ## Slices
 
@@ -46,32 +47,14 @@ Rules:
 
 ### Slice 2: Surface plan freshness and safe slice navigation in the Command Center UI
 
-- **Status:** proposed
+- **Status:** superseded by [Upshot 5.0 Slice 8](upshot-5.md#slice-8-hub-status)
 - **Depends on:** Slice 1
 
-**Outcome** The Command Center coverage popover and All-projects overview clearly tell members when fresh plans are read from a remote-tracking ref or when a behind local checkout is kept due to local edits or divergence, and Timeline/Inspector slice jumps never cross into another project or select an unrelated slice when a task's `sliceRef` is not loaded in the current project.
-
-**Changes for members** The Source & coverage status popover and Overview project rows show when the dashboard is reading fresh plans from `origin/main` while the local checkout is behind, flag an amber warning when local edits or divergence keep the dashboard on a behind working tree, and only offer slice jump buttons in Timeline when that slice exists in the active project's loaded plans.
-
-The slice covers:
-
-- Updating `summarizeCoverage()` in `assets/work-dashboard/work-model.js` to consume `sources.plansRef`, `sources.plansCheckoutBehind`, and `sources.plansBehindRef` (introduced by Slice 1):
-  - When `sources.plansRef` is set: add an informational `Plans source` row (e.g. `origin/main (checkout 20 behind)`) without downgrading coverage pill health.
-  - When `sources.plansRef` is absent and `sources.plansCheckoutBehind > 0`: add an amber `Plans checkout` row (e.g. `20 behind origin/main (working tree)`) and surface an amber `Checkout behind` coverage pill state when coverage is not already `Sources unavailable` or `Stale evidence`.
-  - In All-projects overview (`!sources`): include behind working-tree project counts in the `Projects` coverage summary row.
-- Updating `renderOverview()` in `assets/work-dashboard/work-view.js`:
-  - Show a non-warning subtitle note (`Plans from <plansRef> · checkout <N> behind`) when fresh plans were read from a remote-tracking ref.
-  - Show a warning indicator (`Checkout <N> behind <plansBehindRef>`) in the project row when the working tree was kept while behind the remote default ref.
-- Keeping slice navigation scoped to the active project when a task carries a preserved `sliceRef` that is not in the active project's loaded slices:
-  - In `assets/work-dashboard/timeline-view.js`, render the slice jump button (`↳ <sliceRef>`) only when `task.sliceRef` exists in the active project's loaded `slices` (matching the existing check in `assets/work-dashboard/work-view.js`'s task inspector).
-  - In `selectSlice(ref)` in `assets/work-dashboard/work-view.js`, when `state.project` is already selected, do not switch to a different project that happens to share the same `sliceRef` and do not jump to an unrelated fallback slice when `ref` is absent from `state.project.slices`.
-- Keeping all `assets/work-dashboard/*.js` edits free of DOM HTML sinks and inline style attributes (`Dashboard redesign` Decision 8).
-
-**Verify** Unit tests in `tests/work-dashboard.test.mjs` and `tests/timeline-view.test.mjs` verify:
-
-- `summarizeCoverage()` and rendered Overview/Topbar DOM across all three checkout states (up-to-date, clean behind reading `origin/main`, and dirty/diverged behind showing working tree) in both project view and All-projects overview.
-- Project A holding a task with unloaded `sliceRef: "search/2"` while Project B holds `"search/2"` renders no jump button in Project A's Timeline, and calling `selectSlice("search/2")` while Project A is active keeps Project A selected with no unrelated slice opened.
-- All checks in `docs/contributing.md#validate` pass.
+This slice would have shown in the Command Center where a project's plans were read from, and
+how far behind a checkout was. The page files it named are gone since the 4.0 dashboard.
+`hub status` now names the branch it read and how far behind that is, but only as a command. The
+warning on the Dashboard's own pages was dropped, not replaced: the server still sends these facts,
+and no page shows them. Jumps to a slice that is not loaded were made safe in 4.0.
 
 ### Slice 3: Worktree project resolution and complete build/review observation publishing
 

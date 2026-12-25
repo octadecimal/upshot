@@ -6,7 +6,8 @@
 
 Proposed on Dec 19, 2026 after a Windows cleanup exposed how much disk space
 finished work can retain. The original five slices merged by Dec 20, 2026.
-Slices 6–12 are proposals from the review of Slice 3.
+Slices 6–12 come from the review of Slice 3. All but Slice 9 merged on Dec 25, 2026,
+and Slice 9 is authorized.
 
 [Planning index](../plans.md)
 
