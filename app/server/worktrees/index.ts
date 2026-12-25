@@ -150,7 +150,7 @@ export function inventory(checkout: string, folders: string[], userHome: string,
       if (data.phase === "done") return;
       const parent = dirname(data.tree);
       attempt(parent, () => {
-        if (directory(parent, scan) !== data.parent) throw new Error("Changed parent.");
+        if (directory(parent, scan, true) !== data.parent) throw new Error("Changed parent.");
         const ids = byParent.get(parent) ?? new Set<string>();
         ids.add(data.checkout);
         byParent.set(parent, ids);
@@ -161,7 +161,7 @@ export function inventory(checkout: string, folders: string[], userHome: string,
         const child = join(parent, name);
         attempt(child, () => {
           if (paths.has(key(child)) || scan.mounted(child) || !metadata(child)?.isDirectory()) return;
-          if (ids.has(directory(child, scan)) && !repositoryAt(child)) add(child);
+          if (ids.has(directory(child, scan, true)) && !repositoryAt(child)) add(child);
         });
       }
     });

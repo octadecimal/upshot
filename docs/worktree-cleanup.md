@@ -151,3 +151,9 @@ get past one.
   Only file contents read earlier in this run are skipped, and only while the
   file's identity, size, modification time and change time are the same. Give
   a large tree time to finish, because a stopped command saves nothing.
+- **"The file system reports no reliable identity."** Recording and removal
+  need an inode and a creation time for the checkout, its parent, its Git
+  records and every output. Without them a new folder can look like the old
+  one. A sweep still works there. Move new work to a file system that has
+  both. An existing checkout follows the rules above for an installed command
+  that lacks apply.

@@ -15,10 +15,17 @@ export function candidateId(primary: string, path: string) {
   return createHash("sha256").update(key(primary) + "\0" + key(path)).digest("hex");
 }
 
-export function directory(path: string, scan: Scan) {
+/** Without a creation time, a new file or directory that reuses an inode looks like the removed one. */
+export function reliable(path: string, stat: { ino: bigint; birthtimeNs: bigint }) {
+  check(stat.ino !== 0n && stat.birthtimeNs > 0n, "The file system reports no reliable identity for " + path + ". Inspect it yourself.");
+}
+
+/** Reading what is there needs no creation time. Every step that leads to a removal does. */
+export function directory(path: string, scan: Scan, readOnly = false) {
   check(scan.directory(path) && realpathSync.native(path) === path, "Expected a canonical local directory: " + path);
   const stat = metadata(path);
   check(stat && stat.isDirectory() && stat.ino !== 0n && !scan.mounted(path), "Unreliable directory: " + path);
+  if (!readOnly) reliable(path, stat);
   return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
 }
 
@@ -74,14 +81,14 @@ function plain(path: string, scan: Scan) {
 
 export function store(primary: string, scan: Scan, create: boolean) {
   const common = join(primary, ".git");
-  const identity = directory(common, scan);
+  const identity = directory(common, scan, true);
   const root = join(common, "upshot", "cleanup");
   for (const folder of [dirname(root), root]) {
     if (!metadata(folder)) {
       if (!create) return null;
       try { mkdirSync(folder, { mode: 0o700 }); } catch (error) { if (!metadata(folder)) throw error; }
     }
-    directory(folder, scan);
+    directory(folder, scan, true);
   }
   const secret = join(root, "key");
   const signingKey = () => {

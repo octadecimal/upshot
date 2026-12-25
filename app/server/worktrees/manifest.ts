@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { check, digest as sha256, directory, type Journal, type Receipt } from "./journal.ts";
+import { check, digest as sha256, directory, reliable, type Journal, type Receipt } from "./journal.ts";
 import { metadata, Scan } from "./paths.ts";
 
 const entry = z.tuple([z.string(), z.string(), z.string(), z.string()]);
@@ -70,7 +70,8 @@ function recall(db: DatabaseSync, { path, sign }: Receipt) {
 
 function describe(path: string, scan: Scan, device: bigint) {
   const stat = metadata(path);
-  check(stat?.dev === device && stat.ino !== 0n && !scan.mounted(path), "Unreliable output identity: " + path);
+  check(stat?.dev === device && !scan.mounted(path), "Output on another file system: " + path);
+  reliable(path, stat);
   const kind = stat.isDirectory() ? "directory" : stat.isFile() ? "file" : stat.isSymbolicLink() ? "link" : null;
   check(kind, "Unexpected file type: " + path);
   const id = [stat.dev, stat.ino, stat.birthtimeNs].join("/");

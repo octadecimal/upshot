@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import fs, {
   copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync,
@@ -450,6 +451,76 @@ test("a missing parent, an unreadable sibling and a damaged record leave other r
     stub.mock.restore();
     syncBuiltinESMExports();
   }
+});
+
+/** A file system that reports no creation time and gives a new directory the inode of a removed one. */
+function reuse(t: TestContext, home: string, inodes: ReadonlyMap<string, bigint>) {
+  const original = fs.lstatSync;
+  const stub = t.mock.method(fs, "lstatSync", (path: string) => {
+    const stat = original(path, { bigint: true, throwIfNoEntry: false });
+    if (stat && path.startsWith(home)) {
+      stat.birthtimeNs = 0n;
+      stat.ino = inodes.get(path) ?? stat.ino;
+    }
+    return stat;
+  });
+  syncBuiltinESMExports();
+  const restore = () => {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  };
+  t.after(restore);
+  return restore;
+}
+
+test("a replacement that reuses an inode survives when the file system reports no creation time", async t => {
+  const { home, tree, repo, head, call, merge } = fixture();
+  const started = await call("begin", { disposable: [] });
+  const { run } = z.object({ run: z.uuid() }).parse(JSON.parse(started.stdout));
+  await call("seal", { run, writersExited: true });
+  await call("release", { run, pushedHead: head, pr: "fixture/1", writersExited: true });
+  const evidence = { run, ...merge() };
+  const admin = join(repo, ".git/worktrees/task");
+  const inodes = new Map([tree, admin].map(path => [path, lstatSync(path, { bigint: true }).ino]));
+  // An older version recorded these identities without a creation time.
+  const folder = join(repo, ".git/upshot/cleanup");
+  const file = join(folder, run + ".json");
+  const { data } = z.object({ data: z.looseObject({}) }).parse(JSON.parse(readFileSync(file, "utf8")));
+  for (const name of ["common", "parent", "checkout", "admin"]) data[name] = z.string().parse(data[name]).replace(/\/\d+$/, "/0");
+  const mac = createHmac("sha256", readFileSync(join(folder, "key"), "utf8")).update(JSON.stringify(data)).digest("hex");
+  const current = readFileSync(file, "utf8");
+  writeFileSync(file, JSON.stringify({ data, mac }));
+  git(repo, "worktree", "remove", tree);
+  git(repo, "worktree", "add", "-q", tree, "task");
+  const restore = reuse(t, home, inodes);
+  const result = await call("apply", evidence, 1);
+  assert.match(result.stderr, /no reliable identity/);
+  assert.ok(existsSync(join(tree, "change")));
+  assert.ok(git(repo, "worktree", "list").includes("[task]"));
+  await call("begin", { disposable: ["target"] }, 1);
+  assert.ok(!existsSync(join(tree, "target")));
+  const inspected = inventory(repo, [], home);
+  assert.ok(inspected.complete && inspected.candidates.some(row => row.path === tree && row.git?.verified));
+  restore();
+  // The replacement has another creation time, and the older record has none.
+  await call("apply", evidence, 1);
+  writeFileSync(file, current);
+  await call("apply", evidence, 1);
+  assert.ok(existsSync(join(tree, "change")));
+});
+
+test("an output without a creation time is refused and named", async t => {
+  const setup = fixture();
+  const { tree, call } = setup;
+  const evidence = await sealed(setup);
+  const two = join(tree, "target", "two");
+  const restore = reuse(t, two, new Map());
+  const result = await call("apply", evidence, 1);
+  assert.match(result.stderr, /no reliable identity[^"]*two/);
+  assert.equal(readFileSync(two, "utf8"), "second");
+  restore();
+  await call("apply", evidence);
+  assert.ok(!existsSync(tree));
 });
 
 test("original path recovers and a newer run at that path survives replay", async () => {

@@ -72,12 +72,12 @@ function remaining(repo: string, home: string, data: Journal, input: Apply) {
     const entries = [];
     try {
       const scan = new Scan(100, 1000);
-      check(directory(dirname(path), scan) === data.parent, "Changed parent.");
+      check(directory(dirname(path), scan, true) === data.parent, "Changed parent.");
       if (!metadata(path)) {
         details.push({ path, absent: true });
         continue;
       }
-      check(directory(path, scan) === data.checkout, "Reused.");
+      check(directory(path, scan, true) === data.checkout, "Reused.");
       for (const name of scan.children(path)) entries.push(name);
       details.push({ path, entries });
     } catch {
