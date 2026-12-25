@@ -345,6 +345,43 @@ test("a sent reply is told until the thread is closed, and trouble until the per
   }
 });
 
+test("an open row that loses its mark is held until the person closes it or changes the filter", async () => {
+  const { boxes, box, write, marks } = opened(accept);
+  const send = async () => {
+    write("Hello");
+    await box.press(read(), run);
+    assert.equal(box.now.outcome?.kind, "sent");
+  };
+  const rows = () => rowsWith(boxes.marked.get({ noproxy: true }), { state: "read", threads: [], more: 0 }, false).length;
+  box.open();
+  assert.deepEqual(marks(), [], "an open row without a mark is in view for another reason");
+  await send();
+  assert.deepEqual([marks(), rows()], [[null], 1], "also when T3's list does not have the thread");
+  box.leave();
+  assert.deepEqual([marks(), rows()], [[], 0]);
+
+  box.open();
+  await send();
+  boxes.release();
+  assert.deepEqual([marks(), box.now.outcome?.kind], [[], "sent"], "the row can still be open where the new filter shows it");
+  write("A draft");
+  boxes.release();
+  assert.deepEqual(marks(), ["draft"]);
+  write("");
+  assert.deepEqual(marks(), [null], "the field stays under the hands of who clears it");
+  boxes.forget();
+  assert.deepEqual(marks(), []);
+
+  const later = opened(accept);
+  later.box.open();
+  later.write("Hello");
+  const ended = later.box.press(read(), run);
+  later.box.leave();
+  assert.deepEqual(later.marks(), ["sending"]);
+  await ended;
+  assert.deepEqual(later.marks(), [], "a reply that ends after its thread was closed holds nothing");
+});
+
 test("a sign-out takes all text, also of a reply that is on its way", async () => {
   const answered = Promise.withResolvers<undefined>();
   const { boxes, box, write, asked, marks } = opened(async (request) => {

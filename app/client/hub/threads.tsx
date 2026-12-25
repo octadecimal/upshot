@@ -102,7 +102,7 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
   }, [sought, onSought]);
   const kind = thread.start === undefined ? null : kindOf(thread.start.kind);
   // An opened thread shows the text and its result itself.
-  const mark = isOpen ? undefined : replies.marks.get(thread.key);
+  const mark = isOpen ? null : replies.marks.get(thread.key) ?? null;
   return (
     <li className={`relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`} data-thread={thread.key}>
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
@@ -112,7 +112,7 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
         <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`}>Thread</span>
         {kind === null ? null : <KindWord kind={kind} />}
         <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{thread.title === "" ? "Untitled thread" : thread.title}</bdi>
-        {mark === undefined ? null : <span className={`text-xs ${mark === "draft" || mark === "sending" ? "text-sub" : "text-amber"}`}>{MARK_WORDS[mark]}</span>}
+        {mark === null ? null : <span className={`text-xs ${mark === "draft" || mark === "sending" ? "text-sub" : "text-amber"}`}>{MARK_WORDS[mark]}</span>}
         <span className={`ml-auto inline-flex items-baseline gap-1.5 text-xs ${thread.state === "waiting" ? "text-amber" : "text-sub"}`}>
           {thread.state === "working" ? <i aria-hidden="true" className="block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live" /> : null}
           {STATE_WORDS[thread.state]}

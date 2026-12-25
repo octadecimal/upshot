@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import type { AvailableHub, HubHistoryStatus, HubPlan, HubSection } from "../../shared/hub.ts";
@@ -264,7 +264,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   const hasThreads = threads.list?.state === "read";
   const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
   // In the timeline of everything, one row stands for a session. Under "Recent activity" alone no thread row could stand for one.
-  const apart = withoutThreadRows(activity, threads.list);
+  const apart = withoutThreadRows(activity, threads.list, threadRows);
   const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
   const openPlans = stillOpenPlans(hub.plans, countsByPlan);
   // Activity and threads have no slices to count, so "Still open" shows plans alone, whatever type the address names. Only a start
@@ -272,6 +272,9 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   const openStarts = startRows.filter(({ state }) => state !== "started");
   const markedRows = threadRows.filter(({ key }) => replies.marks.has(key));
   const narrowed = stillOpen && hub.plans.length > 0;
+  const { boxes } = replies;
+  // Before the browser draws the next view, a row that was only held in this one goes.
+  useLayoutEffect(() => () => { boxes.release(); }, [boxes, narrowed, type]);
   const { days, undated } = hubTimeline(
     narrowed ? openPlans : hub.plans, narrowed ? [] : type === null ? apart : activity, narrowed ? null : type, timeZone, now,
     narrowed ? markedRows : threadRows, narrowed ? openStarts : startRows, replies.marks);

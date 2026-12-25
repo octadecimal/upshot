@@ -61,6 +61,9 @@ export class ReplyBox {
   /** The last attempt before the text changed. What arrived with this one or an earlier one is another text. */
   #changedAfter = 0;
   #isForgotten = false;
+  #isOpen = false;
+  /** Whether the open row had a mark, so that it may be in view only for that and stays when the mark goes. */
+  #isHeld = false;
 
   constructor(project: string, thread: HubThread, shared: Shared) {
     this.#project = project;
@@ -77,6 +80,10 @@ export class ReplyBox {
     if (phase !== "ready") return "sending";
     if (outcome !== null && outcome.kind !== "sent") return outcome.kind;
     return titleOf(text) === "" ? null : "draft";
+  }
+
+  get isHeld(): boolean {
+    return this.#isHeld;
   }
 
   write(text: string, waiting: ThreadWaiting): void {
@@ -139,10 +146,23 @@ export class ReplyBox {
     if (outcome?.kind === "unclear" && digest === this.#question) this.#change({ outcome: { kind: "not-sent", words: NOT_TAKEN } });
   }
 
+  open(): void {
+    this.#isOpen = true;
+    this.release();
+  }
+
   /** The person closed the thread, so they have read what became of a reply that was sent. */
   leave(): void {
+    this.#isOpen = false;
     const { outcome } = this.now;
     if (outcome?.kind === "sent" || outcome?.kind === "other") this.#change({ outcome: null });
+    this.release();
+  }
+
+  /** The person changed the filter or opened or closed the thread. An open row is held from now on only for a mark that it has now. */
+  release(): void {
+    this.#isHeld = this.#isOpen && this.mark !== null;
+    this.#shared.changed();
   }
 
   /** Lets go of everything, for the next person who signs in. */
@@ -189,14 +209,15 @@ export class ReplyBox {
 
   #change(changes: Partial<ReplyState>): void {
     this.state.set({ ...this.now, ...(this.#isForgotten ? { text: "", phase: "ready", outcome: null } : changes) });
+    this.#isHeld ||= this.#isOpen && this.mark !== null;
     this.#shared.changed();
   }
 }
 
-/** A thread whose row stays in view, because the person wrote to it and has to know of that. */
+/** A thread whose row stays in view, because the person wrote to it and has to know of that. Without a mark it is open and held. */
 export interface MarkedThread {
   thread: HubThread;
-  mark: ReplyMark;
+  mark: ReplyMark | null;
 }
 
 /** A thread with a draft or an unclear reply stays when T3 is closed or lists it no longer, but not when T3 actions are off. */
@@ -231,6 +252,11 @@ export class ReplyBoxes {
     return box;
   }
 
+  /** The person changed the filter, which may hide an open row now that nothing marks it any more. */
+  release(): void {
+    for (const box of this.#boxes.values()) box.release();
+  }
+
   forget(): void {
     const boxes = [...this.#boxes.values()];
     this.#boxes.clear();
@@ -240,7 +266,7 @@ export class ReplyBoxes {
 
   /** Typing changes the marks only when a draft begins or ends, so the timeline is not drawn again for each letter. */
   #mark(): void {
-    const marked = [...this.#boxes.values()].flatMap(({ thread, mark }) => mark === null ? [] : [{ thread, mark }]);
+    const marked = [...this.#boxes.values()].flatMap(({ thread, mark, isHeld }) => mark === null && !isHeld ? [] : [{ thread, mark }]);
     const before = this.marked.get({ noproxy: true });
     if (marked.length === before.length && marked.every(({ thread, mark }, index) => before[index]?.mark === mark && before[index].thread.key === thread.key)) return;
     this.marked.set(marked);

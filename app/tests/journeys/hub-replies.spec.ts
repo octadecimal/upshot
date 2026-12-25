@@ -211,10 +211,52 @@ test("a reply without a confirmation keeps its text and is not sent again, and a
   await expect(replyIn(page, FEEDS)).toContainText("The Hub can't send a reply now.");
   expect(presses).toHaveLength(2);
   await fieldIn(page, FEEDS).fill("");
+  await expect(fieldIn(page, FEEDS), "a field stays under the hands of who clears it").toBeFocused();
+  await toggleOf(page, FEEDS).click();
   await expect(threadOf(page, FEEDS)).toHaveCount(0);
   await behave(page, "answers");
   await expect(page.locator("[data-thread]")).toHaveCount(6);
   expect(presses, "nothing sent a second time by itself").toHaveLength(2);
+});
+
+test("under a filter that hides threads, a row whose reply was sent stays until the person closes it or changes the filter", async ({ page }) => {
+  await turnOn(page);
+  const types = page.getByRole("navigation", { name: "Filter by type" });
+  const filters = [
+    { title: DIGEST, filter: types.getByRole("link", { name: /^Plans/ }), result: "T3 Code took your answer." },
+    { title: FEEDS, filter: types.getByRole("link", { name: /^Recent activity/ }), result: "Sent." },
+    { title: DATE, filter: page.getByRole("link", { name: /still open$/ }), result: "Sent." },
+  ];
+  for (const { title, filter, result } of filters) {
+    for (const end of ["closes", "changes the filter"]) {
+      await toggleOf(page, title).click();
+      await fieldIn(page, title).fill("Go on with it");
+      await filter.click();
+      await expect(page.locator("[data-thread]")).toHaveCount(1);
+      const list = page.waitForResponse(/\/api\/hub-threads\?/);
+      await fieldIn(page, title).press("Enter");
+      await expect(replyIn(page, title)).toContainText(end === "closes" ? result : "Sent.");
+      // The list that is read after the reply marks the row no longer, and takes nothing away.
+      await list;
+      await expect(threadOf(page, title)).toContainText("working");
+      await expect(replyIn(page, title)).toContainText(end === "closes" ? result : "Sent.");
+      await expect(fieldIn(page, title)).toBeFocused();
+      if (end === "closes") {
+        await toggleOf(page, title).click();
+        await expect(page.locator("[data-thread]")).toHaveCount(0);
+      } else {
+        const other = filters.find((one) => one.title !== title && one.title !== DATE)?.filter;
+        if (title === DATE) await page.getByRole("link", { name: "Show everything" }).click();
+        await other?.click();
+        await expect(page.locator("[data-thread]")).toHaveCount(0);
+      }
+      const all = page.getByRole("link", { name: "Show everything" }).or(types.getByRole("link", { name: /^All/ }));
+      await all.click();
+      await expect(page.locator("[data-thread]")).toHaveCount(6);
+      // The thread is still the open one after a filter hid it.
+      if (end !== "closes") await toggleOf(page, title).click();
+    }
+  }
 });
 
 test("a lost answer is asked for, and only a press that never arrived can be sent again", async ({ page, problems }) => {

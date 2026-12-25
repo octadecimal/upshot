@@ -19,7 +19,8 @@ export function ReplyField({ thread, answer, handle }: { thread: HubThread; answ
   const isReady = phase === "ready";
   const isEmpty = titleOf(text) === "";
   const cannot = cannotReply(answer);
-  if (cannot !== null && isEmpty && isReady && outcome === null) {
+  // Who clears a text here keeps the field, and can go on in it.
+  if (cannot !== null && isEmpty && isReady && outcome === null && !box.isHeld) {
     return answer?.state === "read" || answer?.state === "unreadable" ? <p className="max-w-[64ch] text-compact text-sub">{cannot}</p> : null;
   }
   const waiting = answer?.state === "read" ? answer.waiting : null;

@@ -20,7 +20,8 @@ function replyBoxesOf(project: string): ReplyBoxes {
 
 export interface RepliesHandle {
   boxes: ReplyBoxes;
-  marks: ReadonlyMap<string, ReplyMark>;
+  /** The threads that stay under every filter. The one without a mark is open, and had one. */
+  marks: ReadonlyMap<string, ReplyMark | null>;
   /** The listed threads, and after them the marked ones that T3's list does not have now. */
   rows: readonly HubThread[];
 }
@@ -57,6 +58,9 @@ export function useReply(boxes: ReplyBoxes, thread: HubThread, { data, reload }:
   useEffect(() => {
     if (ended > 0) void reload().then((read) => { box.reread(ended, read); });
   }, [box, ended, reload]);
-  useEffect(() => () => { box.leave(); }, [box]);
+  useEffect(() => {
+    box.open();
+    return () => { box.leave(); };
+  }, [box]);
   return { box, state, press: () => { void box.press(data, run); } };
 }

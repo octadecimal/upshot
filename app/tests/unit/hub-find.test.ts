@@ -30,15 +30,17 @@ test("what is already here shares words with the text: at most three, the closes
 const key = (name: string) => t3SessionKey(name);
 const thread = (name: string): HubThread => ({ key: key(name), title: name, state: "answered", startedAt: "2026-12-20T12:00:00.000Z", changedAt: "2026-12-20T12:00:00.000Z", link: null });
 const item = (id: string, sessions?: string[]): HubActivityItem => ({ id, title: id, role: "Session", startedAt: null, notFound: null, ...(sessions === undefined ? {} : { sessions: sessions.map(key) }) });
-const list: HubThreads = { state: "read", threads: [thread("one"), thread("two")], more: 1, moreThreads: [key("old")] };
+const list: Extract<HubThreads, { state: "read" }> = { state: "read", threads: [thread("one"), thread("two")], more: 1, moreThreads: [key("old")] };
 
 test("a thread's row stands for an activity item only when exactly one listed thread matches it", () => {
   const items = [
     item("no hash"), item("no match", ["elsewhere"]), item("one", ["one"]), item("one of two hashes", ["elsewhere", "two"]),
     item("several", ["one", "two"]), item("one shown and one older", ["one", "old"]), item("only an older one", ["old"]),
   ];
-  assert.deepEqual(withoutThreadRows(items, list).map(({ id }) => id), ["no hash", "no match", "several", "one shown and one older", "only an older one"]);
-  for (const none of [null, { state: "off" }, { state: "closed" }] as const) assert.equal(withoutThreadRows(items, none), items);
+  assert.deepEqual(withoutThreadRows(items, list, list.threads).map(({ id }) => id), ["no hash", "no match", "several", "one shown and one older", "only an older one"]);
+  assert.deepEqual(withoutThreadRows(items, list, [...list.threads, thread("old"), thread("elsewhere")]).map(({ id }) => id),
+    ["no hash", "one of two hashes", "several", "one shown and one older"], "an older thread with a draft has a row too");
+  for (const none of [null, { state: "off" }, { state: "closed" }] as const) assert.equal(withoutThreadRows(items, none, []), items);
 });
 
 test("the list names the threads that it does not show, so that a session with one of them keeps its row", () => {

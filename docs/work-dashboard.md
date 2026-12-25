@@ -707,19 +707,21 @@ several questions, or when T3 Code does not say clearly what waits, the Hub send
 nothing.
 
 Just before it sends, the Hub looks at the thread again. If something else waits there
-than your page showed, nothing is sent. Read the thread again, and then Enter sends
-your text. Under the field you see the result:
+than your page showed, nothing is sent. The same holds when a question comes up while
+your text stands in the field, or before the page could read the thread. Read the
+thread again, and then Enter sends your text. Under the field you see the result:
 
 - **Sent**, or **T3 Code took your answer**.
 - **Nothing was sent**, with the reason. Your text stays.
 - **It may not have arrived.** T3 Code did not confirm it within 30 seconds, or the
   server stopped meanwhile. Your text stays, and the Hub reads the thread again but
-  never sends again by itself. If the same question still waits, it says that your
-  answer was not taken.
+  never sends again by itself. If the server saw the reply end and the same question
+  still waits, it says that your answer was not taken.
 
 A thread takes one reply at a time. Your text stays in the open page when you close the
 thread or look at another screen, and the thread's row then says so under every filter.
-A reload or a sign-out deletes it.
+Once the reply is sent, an open row stays until you close it or change the filter.
+A reload or a sign-out deletes the text.
 
 T3 Code may tell the agent that your text was not typed in its chat, so the agent may
 ask you there again for an approval. A question that an agent asked through Upshot's
