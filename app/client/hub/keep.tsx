@@ -4,7 +4,7 @@ import type { HubActivityItem } from "../../shared/hub.ts";
 import { Button, Dialog } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
 import { archiveChoice, ArchivedChip, BringBack } from "./archive.tsx";
-import { AttachedTo, attachChoices, AttachField } from "./attach.tsx";
+import { AttachedTo, attachChoices, AttachField, PlanLink } from "./attach.tsx";
 import type { AttachHandle } from "./attach-state.ts";
 import { CHOICE_WORDS, choiceOf, isAbout, type KeptHandle, type Line, neighbourStop } from "./keep-model.ts";
 import { menuHints, type OneOff, type ThreadWork, threadRow, workRow } from "./keep-work.ts";
@@ -27,8 +27,8 @@ function keep(kept: KeptHandle, item: HubActivityItem, row: string): void {
 }
 
 /** The look of a row: with its field open, right after a link pointed to it, and otherwise, which is `rest`. */
-export function rowLook(attach: AttachHandle, row: string, rest = "hover:bg-hover"): string {
-  const look = attach.picking?.row === row ? "my-1 bg-hover ring-1 ring-edge-strong"
+export function rowLook(attach: AttachHandle, row: string, rest = "hover:bg-hover", suggesting = false): string {
+  const look = suggesting || attach.picking?.row === row ? "my-1 bg-hover ring-1 ring-edge-strong"
     : attach.found?.row === row && attach.found.isLit ? "bg-sky/10 ring-1 ring-sky/40" : rest;
   return `relative rounded-xl transition-colors ${look}`;
 }
@@ -70,7 +70,7 @@ export function OneOffRow({ oneOff, kept, attach, byArea }: { oneOff: OneOff; ke
   const what = { item: item.id };
   const isArchived = kept.archived.has(row);
   return (
-    <li className={rowLook(attach, row)} data-hub-row={row} data-oneoff={item.id}>
+    <li className={rowLook(attach, row, undefined, oneOff.suggestion !== undefined)} data-hub-row={row} data-oneoff={item.id}>
       <span aria-hidden="true" className={MARK_PLACE}>
         <span className="rounded-sm bg-bg p-[3px]"><OneOffMark byArea={byArea} /></span>
       </span>
@@ -92,8 +92,45 @@ export function OneOffRow({ oneOff, kept, attach, byArea }: { oneOff: OneOff; ke
         {item.plan !== null && line?.kind === "done" ? null : <ResultLine kept={kept} row={row} />}
       </div>
       {isArchived ? null : <OneOffMenu after={[archiveChoice(kept, what, item.title)]} attach={attach} kept={kept} name={item.title} oneOffs={[oneOff]} row={row} />}
+      <Suggestion attach={attach} kept={kept} oneOff={oneOff} row={row} />
       <AttachField attach={attach} row={row} />
     </li>
+  );
+}
+
+/** A question about a kept item. Its Attach takes the same path as choosing a plan in the field. */
+function Suggestion({ oneOff: { item, suggestion }, row, attach, kept, named = false }: {
+  oneOff: OneOff; row: string; attach: AttachHandle; kept: KeptHandle; named?: boolean;
+}) {
+  if (suggestion === undefined || attach.picking?.row === row || kept.archived.has(workRow(item.id))) return null;
+  const { plan, reasons } = suggestion;
+  const { id, title, declined } = item;
+  const answer = (after: typeof declined, words: string, to: string | null = null) => {
+    kept.choose({ action: "attach", id, title, row, plan: to, was: null, suggestions: { before: declined, after }, words });
+  };
+  return (
+    <section aria-label={`Suggested plan for ${title}`} className="flex flex-col gap-2 px-2.5 pt-0.5 pb-3 text-compact wrap-anywhere text-sub">
+      <p>
+        {named ? <span className="block font-medium text-ink">{title}</span> : null}
+        <span className="block pb-0.5">Part of this plan?</span>
+        <PlanLink attach={attach} plan={plan} />
+      </p>
+      <ul aria-label="Why" className="flex max-w-[84ch] list-disc flex-col gap-0.5 pl-4 marker:text-dim">
+        {reasons.map((reason) => "branch" in reason ? (
+          <li key={`branch:${reason.branch}`}>It ran on branch <span className="font-mono text-xs">{reason.branch}</span>, which is named after slice {reason.slice} of this plan.</li>
+        ) : (
+          <li key={`pull:${reason.slice}`}>T3 Code lists pull request #{reason.pull} for this work. Slice {reason.slice} of this plan names it.</li>
+        ))}
+        <li>Every session record of this project could be read, and none of this work names a plan.</li>
+      </ul>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <Button onClick={() => { answer(declined, `Attached to ${plan.title}.`, plan.name); }}>Attach</Button>
+        <Button onClick={() => { answer("all", "Kept as a one-off. The Hub won’t suggest a plan for it."); }}>Keep as one-off</Button>
+        <Button tone="quiet" onClick={() => { answer([...(Array.isArray(declined) ? declined : []), plan.name], "The Hub won’t suggest that plan for this again."); }}>
+          <span className="text-sub hover:text-ink">Not this plan</span>
+        </Button>
+      </div>
+    </section>
   );
 }
 
@@ -121,6 +158,7 @@ export function ThreadLines({ thread, work, kept, attach }: { thread: string; wo
   const isSaid = line?.kind === "done" && attached.some(({ item }) => isAbout(line, item.id));
   return (
     <>
+      {work?.oneOffs.map((oneOff) => <Suggestion key={oneOff.item.id} named attach={attach} kept={kept} oneOff={oneOff} row={row} />)}
       {attached.map(({ item }) => <AttachedLine key={item.id} named attach={attach} className="px-2.5 pb-2" item={item} kept={kept} row={row} />)}
       {isSaid ? null : <ResultLine named className="px-2.5 pb-2" kept={kept} row={row} />}
     </>
@@ -149,7 +187,7 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach,
     if (activity !== undefined) {
       return item.plan !== null ? plans : [...plans, {
         id: `back:${item.id}`, label: "Back to recent activity", hint,
-        choose: () => { kept.choose({ action: "forget", id: item.id, from: activity.id, title: item.title, row, words: CHOICE_WORDS.back }); },
+        choose: () => { kept.choose({ action: "forget", id: item.id, declined: item.declined, from: activity.id, title: item.title, row, words: CHOICE_WORDS.back }); },
       }];
     }
     return kept.canRemove ? [...plans, { id: `remove:${item.id}`, label: "Remove\u2026", hint, choose: () => { setRemoving(item); } }] : plans;
@@ -166,7 +204,7 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach,
                 tone="danger"
                 onClick={() => {
                   setRemoving(null);
-                  kept.choose({ action: "forget", id: removing.id, was: removing.plan, isRemoval: true, title: removing.title, row, next: neighbourStop(row) });
+                  kept.choose({ action: "forget", id: removing.id, declined: removing.declined, was: removing.plan, isRemoval: true, title: removing.title, row, next: neighbourStop(row) });
                 }}
               >
                 Remove

@@ -21,7 +21,7 @@ import { PcSessions } from "../../server/sessions/index.ts";
 import { CleanStop } from "../../server/stop/index.ts";
 import { StartRecords } from "../../server/t3-threads/records.ts";
 import { type HubActivityItem, hubSectionSchema } from "../../shared/hub.ts";
-import { hubItemsSchema, ITEMS_PATH } from "../../shared/hub-items.ts";
+import { attachAnswerSchema, hubItemsSchema, ITEMS_PATH } from "../../shared/hub-items.ts";
 import { type HubThread, T3_APP, THREADS_PATH } from "../../shared/hub-threads.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { startDemoServer } from "./demo-server.ts";
@@ -34,8 +34,8 @@ test("kept work stays after its session record is gone, a restart, and with T3 a
   const first = await served(home, id);
   const kept = await first.keep("one");
   assert.equal(kept.kept, "one");
-  const one = { id: "one", title: "Pin a plan", type: "Session", startedAt, sessions: [threadKey], link: null, plan: null };
-  const bare = { id: "bare", title: "No start", type: "Session", startedAt: null, sessions: [], link: null, plan: null };
+  const one = { id: "one", title: "Pin a plan", type: "Session", startedAt, sessions: [threadKey], link: null, declined: null, plan: null };
+  const bare = { id: "bare", title: "No start", type: "Session", startedAt: null, sessions: [], link: null, declined: null, plan: null };
   assert.deepEqual(kept.items, [one]);
   assert.deepEqual((await first.keep("bare")).items, [one, bare]);
   assert.equal((await first.eventually("archive", { what: { plan: "sync.md" } })).statusCode, 200);
@@ -409,6 +409,11 @@ test("no section, feed, snapshot, file or log gets an item or a count of them", 
   assert.equal((await post("bring-back", { what: archived[0] })).statusCode, 200);
   assert.equal((await post("forget", { id: "quetzal" })).statusCode, 200);
   await keep("quetzal");
+  const decline = { id: "quetzal", plan: null, was: null, suggestions: { before: null, after: ["private-plan.md"] } };
+  assert.equal((await post("attach", decline)).statusCode, 200);
+  assert.equal(attachAnswerSchema.parse((await post("attach", decline)).json()).changed, false);
+  assert.equal((await post("attach", { ...decline, suggestions: { before: null, after: "all" } })).statusCode, 409);
+  assert.equal((await post("attach", { ...decline, suggestions: { before: ["private-plan.md"], after: null } })).statusCode, 200);
   assert.equal((await post("attach", { id: "quetzal", plan: "sync.md", was: null })).statusCode, 200);
   assert.equal((await post("attach", { id: "quetzal", plan: "sync.md", was: "gone.md" })).statusCode, 200);
   assert.equal((await post("attach", { id: "quetzal", plan: null, was: "gone.md" })).statusCode, 409);
@@ -427,14 +432,14 @@ test("no section, feed, snapshot, file or log gets an item or a count of them", 
     assert.ok(feed !== undefined);
     const snapshot = buildDashboardSnapshot(registry.list(), readObservations(registry.store, registry.list(), Date.now()), undefined, Date.now());
     const said = JSON.stringify([sections, core.sections.list("phone"), feed, snapshot]);
-    assert.doesNotMatch(said, /quetzal|kept|archived|attach/i);
+    assert.doesNotMatch(said, /quetzal|kept|archived|attach|private-plan/i);
   } finally {
     await core.close();
   }
   const files = readdirSync(home, { recursive: true, encoding: "utf8" }).map((name) => join(home, name)).filter((path) => statSync(path).isFile());
   const holding = files.filter((path) => /quetzal/i.test(readFileSync(path, "latin1")));
   assert.ok(holding.length > 0 && holding.every((path) => /dashboard\.sqlite(?:-wal)?$/.test(path)), holding.join());
-  assert.doesNotMatch(readFileSync(files.find((path) => path.endsWith("server.log")) ?? "", "utf8"), /item|kept|archive|attach|sync\.md/);
+  assert.doesNotMatch(readFileSync(files.find((path) => path.endsWith("server.log")) ?? "", "utf8"), /item|kept|archive|attach|sync\.md|private-plan/);
 });
 
 /** `tools/upshot.mjs` beside a stand-in for the committed build. */

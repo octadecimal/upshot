@@ -19,14 +19,18 @@ import { QUIET_LINK } from "./start-parts.tsx";
 const LINKED = "text-left font-medium text-ink underline-offset-2 hover:underline";
 
 /** The menu's choices about the plan of an item, or of activity, which has none. */
-export function attachChoices(attach: AttachHandle, kept: KeptHandle, { id, title, plan }: Pick<HubItem, "id" | "title" | "plan">, row: string, hint?: string): RowChoice[] {
+export function attachChoices(attach: AttachHandle, kept: KeptHandle, { id, title, plan, declined = null }: Pick<HubItem, "id" | "title" | "plan"> & Partial<Pick<HubItem, "declined">>, row: string, hint?: string): RowChoice[] {
   return [
     ...attach.plans?.some(({ name }) => name !== plan) !== true ? [] : [{
       id: `attach:${id}`, label: plan === null ? "Attach to a plan\u2026" : "Attach to another plan\u2026", hint, choose: () => { attach.open(row, id, plan); },
     }],
+    ...plan !== null || declined === null ? [] : [{
+      id: `again:${id}`, label: "Suggest a plan again", hint,
+      choose: () => { kept.choose({ action: "attach", id, title, row, suggestions: { before: declined, after: null }, words: "The Hub can suggest a plan for this again." }); },
+    }],
     ...plan === null ? [] : [{
       id: `detach:${id}`, label: "Detach", hint,
-      choose: () => { kept.choose({ action: "attach", id, plan: null, was: plan, title, row, words: CHOICE_WORDS.detach }); },
+      choose: () => { kept.choose({ action: "attach", id, plan: null, was: plan, title, row, suggestions: { before: declined, after: "all" }, words: CHOICE_WORDS.detach }); },
     }],
   ];
 }
@@ -141,7 +145,7 @@ export function AttachedTo({ attach, name }: { attach: AttachHandle; name: strin
 }
 
 /** Opens the plan in the timeline, with the list of what is attached to it. */
-function PlanLink({ attach, plan }: { attach: AttachHandle; plan: HubPlan }) {
+export function PlanLink({ attach, plan }: { attach: AttachHandle; plan: HubPlan }) {
   const location = useLocation();
   const state: unknown = location.state;
   const { projectId, type, selectedPlan, areas, goToPlan } = attach;

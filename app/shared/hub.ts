@@ -36,6 +36,8 @@ export const hubActivityItemSchema = z.object({
   notFound: z.string().nullable(),
   /** The hashes of the sessions that did it, which the page compares with its T3 threads. Absent when none is known. */
   sessions: z.array(hashSchema).optional(),
+  /** Slice branches of this work's verified, still present worktrees. Only the PC gets them. */
+  branches: z.array(z.string().min(1).max(120)).max(32).optional(),
 });
 export type HubActivityItem = z.infer<typeof hubActivityItemSchema>;
 

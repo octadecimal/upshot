@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
 import type { HubActivityItem } from "../../shared/hub.ts";
-import { type HubArchived, type HubItem, hubItemSchema, type HubItems as Kept } from "../../shared/hub-items.ts";
+import { type HubArchived, type HubItem, hubItemSchema, type HubItems as Kept, type SuggestionChange } from "../../shared/hub-items.ts";
 import type { HubThread } from "../../shared/hub-threads.ts";
 import type { Database, Looked } from "../database/index.ts";
 
@@ -13,6 +13,13 @@ export const AREA = "hub-items";
 const rowSchema = z.object({
   id: z.string(), title: z.string(), type: z.string(), started_at: hubItemSchema.shape.startedAt.catch(null),
   sessions: z.string().transform(sessionsOf),
+  declined: z.string().transform((text) => {
+    try {
+      return hubItemSchema.shape.declined.parse(JSON.parse(text));
+    } catch {
+      return null;
+    }
+  }).catch(null),
   link: hubItemSchema.shape.link.catch(null), plan: hubItemSchema.shape.plan.catch(null),
 }).transform(({ started_at: startedAt, ...row }): HubItem => ({ ...row, startedAt }));
 
@@ -65,6 +72,7 @@ export class HubItems {
    */
   keep(
     project: string, { id, title, role, startedAt, sessions = [] }: HubActivityItem, isRegistered: () => boolean, plan: string | null = null,
+    restore: HubItem["declined"] = null,
   ): { id: string; did: "kept" | "attached" | "nothing" } | "gone" | "changed" {
     return this.#database.write(AREA, (sql) => {
       if (!isRegistered()) return "gone";
@@ -74,8 +82,8 @@ export class HubItems {
         const did = plan === null ? "nothing" : setPlan(sql, project, earlier.id, { plan, was: null });
         return did === "changed" ? did : { id: earlier.id, did };
       }
-      sql.prepare("INSERT INTO hub_items (project, id, title, type, started_at, sessions, plan) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(project, id, title, role, startedAt, JSON.stringify(sessions), plan);
+      sql.prepare("INSERT INTO hub_items (project, id, title, type, started_at, sessions, plan, declined) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(project, id, title, role, startedAt, JSON.stringify(sessions), plan, restore === null ? null : JSON.stringify(restore));
       return { id, did: "kept" };
     });
   }
@@ -85,11 +93,11 @@ export class HubItems {
     return this.#database.write(AREA, (sql) => isRegistered() ? setPlan(sql, project, id, change) : "gone");
   }
 
-  /** Forgets an item, and with it that it was archived. False when it is there and not at the plan `was`, and then it stays. */
-  forget(project: string, id: string, was: string | null): boolean {
+  /** Forgets an item, and with it that it was archived. A different plan or answer leaves it alone. */
+  forget(project: string, id: string, was: string | null, declined: HubItem["declined"] = null): boolean {
     return this.#database.write(AREA, (sql) => {
       const item = itemsOf(sql, project).find((one) => one.id === id);
-      if (item !== undefined && item.plan !== was) return false;
+      if (item !== undefined && (item.plan !== was || JSON.stringify(item.declined) !== JSON.stringify(declined))) return false;
       sql.prepare("DELETE FROM hub_items WHERE project = ? AND id = ?").run(project, id);
       return true;
     });
@@ -141,17 +149,25 @@ interface PlanChange {
   plan: string | null;
   /** The plan that the person saw. */
   was: string | null;
+  suggestions?: SuggestionChange | undefined;
+  isUndo?: boolean;
 }
 
 /**
  * Changes an item's plan only from what the person saw, which is the item as it is read here and not the raw value: one that cannot be
  * read shows as none. The same choice made twice is one, so for an item that is at the plan already there is nothing to do.
  */
-function setPlan(sql: DatabaseSync, project: string, id: string, { plan, was }: PlanChange): "attached" | "nothing" | "changed" {
+function setPlan(sql: DatabaseSync, project: string, id: string, { plan, was, suggestions, isUndo }: PlanChange): "attached" | "nothing" | "changed" {
   const item = itemsOf(sql, project).find((one) => one.id === id);
-  if (item === undefined || (item.plan !== was && item.plan !== plan)) return "changed";
-  if (item.plan === plan) return "nothing";
-  sql.prepare("UPDATE hub_items SET plan = ? WHERE project = ? AND id = ?").run(plan, project, id);
+  if (item === undefined) return "changed";
+  const before = suggestions === undefined ? item.declined : suggestions.before;
+  const after = plan === null && was !== null && isUndo !== true ? "all" : suggestions === undefined ? before : suggestions.after;
+  const same = (answer: HubItem["declined"]) => JSON.stringify(answer) === JSON.stringify(item.declined);
+  if (item.plan === plan && same(after)) return "nothing";
+  if (item.plan !== was || !same(before)) return "changed";
+  if (suggestions !== undefined && sql.prepare("SELECT 1 FROM hub_archived WHERE project = ? AND item = ?").get(project, id)) return "changed";
+  sql.prepare("UPDATE hub_items SET plan = ?, declined = ? WHERE project = ? AND id = ?")
+    .run(plan, after === null ? null : JSON.stringify(after), project, id);
   return "attached";
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -124,6 +124,21 @@ test("a slice of a plan that could not all be read is not called missing", () =>
   assert.deepEqual(titles(activity().items), ["Missing plan"]);
 });
 
+test("only the PC sees a slice branch, and only while the session's verified worktree exists", () => {
+  const { home, root, registration, report, activity } = fixture();
+  const tree = join(home, "topic");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, windowsHide: true });
+  git("worktree", "add", "-q", "-b", "dev/sync-1", tree);
+  const worktreeKey = session(realpathSync.native(tree));
+  report([task("loose", { kind: "session", source: "claude-hook", title: "Check this", worktreeKey })]);
+  const { hub, phoneHub } = readProject({ home, registration, now: Date.now(), fresh: true, known: [] });
+  assert.ok(hub.status === "available");
+  assert.deepEqual(hub.activity?.items[0]?.branches, ["dev/sync-1"]);
+  assert.doesNotMatch(JSON.stringify(phoneHub), /dev\/sync-1|branches/);
+  git("worktree", "remove", tree);
+  assert.equal(activity().items[0]?.branches, undefined);
+});
+
 test("a title keeps no path of this computer", () => {
   const { root, report, activity } = fixture();
   report([task("path", { title: `Look at ${join(root, "notes.txt")}` })]);
@@ -194,7 +209,7 @@ test("a live change of activity reaches no phone stream, and no project section 
     id, name: "Atlas", status: "available", branch: "main", commit: "a".repeat(40), noPlans: false, history: "available",
     plans: [], slices: [], problems: [], activity: { partial: false, items },
   });
-  const unlinked: HubActivityItem = { id: "loose", title: "Loose work", role: "Session", startedAt: null, notFound: null };
+  const unlinked: HubActivityItem = { branches: ["dev/sync-1"], id: "loose", title: "Loose work", role: "Session", startedAt: null, notFound: null };
   const streams = await Promise.all([pc, phone].map(async (server) => {
     server.data.sections.set({ name: `hub:${id}`, data: hub([]) });
     const token = server.sessions.trade(server.sessions.createTicket());

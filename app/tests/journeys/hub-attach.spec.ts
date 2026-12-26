@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 
 import { expect, type Locator, mergeTests, type Page } from "@playwright/test";
 
@@ -438,7 +439,13 @@ test("the same choice in two windows is one, and another one is never overwritte
   await expect(oneOffOf(other, disk)).toContainText(`Attached to${telemetry}`);
   await page.keyboard.press("Enter");
   await expect(oneOffOf(page, disk)).toContainText(`Attached to${telemetry}`);
+  // Only the first press changed the item. Make a move here before testing a stale Undo.
+  await expect(undoOf(oneOffOf(page, disk), disk)).toHaveCount(0);
+  await expect(titleOf(oneOffOf(page, disk))).toBeFocused();
+  await attach(page, disk, "legacy");
   await expect(undoOf(oneOffOf(page, disk), disk)).toBeFocused();
+  await lookAgain(other);
+  await expect(oneOffOf(other, disk)).toContainText(legacy);
 
   // The other window moves it on. This one still shows the Undo, which then does nothing.
   await attach(other, disk, "early");
@@ -710,4 +717,121 @@ test("a long plan name, and text at 200% with wide letters, stay readable inside
     .map((one) => one.outerHTML.slice(0, 120))`);
   expect(outside).toEqual([]);
   expect(await cramped(page)).toEqual([]);
+});
+
+test("a plan suggestion fits the approved widths and large text", async ({ page }, testInfo) => {
+  await page.goto(HUB);
+  await activityOf(page, cold).getByRole("button", { name: `Keep ${cold} as a one-off` }).click();
+  await expect(oneOffOf(page, cold)).toContainText("Part of this plan?");
+  await page.reload();
+  const panel = page.getByRole("region", { name: `Suggested plan for ${cold}` });
+  await expect(panel).toBeVisible();
+  // Finish removes the approved mockup. Include its captures beside the result while it is here.
+  const source = new URL("../../../docs/plans/mockups/hub-view/26.html", import.meta.url);
+  const mockup = existsSync(source) ? await page.context().newPage() : null;
+  await mockup?.emulateMedia({ colorScheme: "dark" });
+  await mockup?.goto(source.href);
+  if (mockup !== null) await expect(mockup.locator("html")).toHaveAttribute("data-theme", "dark");
+  for (const width of [1280, 728, 390]) {
+    for (const view of [page, mockup]) {
+      if (view === null) continue;
+      await view.setViewportSize({ width, height: 1650 });
+      if (view === page && width === 390) await expect(page.getByText("Open the Hub on your PC")).toBeVisible();
+      else await expect(view.getByText("Part of this plan?")).toBeVisible();
+      await view.evaluate("scrollTo(0, 0)");
+      await testInfo.attach(`hub-suggest-${view === page ? "result" : "mockup"}-${String(width)}.png`, { body: await view.screenshot(), contentType: "image/png" });
+    }
+  }
+  await mockup?.close();
+  await page.setViewportSize({ width: 701, height: 900 });
+  await expect(panel).toBeVisible();
+  await page.evaluate("document.documentElement.style.fontSize = '200%'");
+  await expectSound(page, "a suggested plan with large text");
+  await page.evaluate("document.documentElement.style.letterSpacing = '0.12em'");
+  expect(await page.evaluate(`[...document.querySelectorAll("main *:not(.sr-only)")]
+    .filter((one) => one.getBoundingClientRect().right > document.documentElement.clientWidth)
+    .map((one) => one.outerHTML.slice(0, 120))`)).toEqual([]);
+});
+
+test("the suggestion explains the branch and each answer has Undo @smoke", async ({ page, demo }) => {
+  await page.goto(HUB);
+  const row = oneOffOf(page, cold);
+  const panel = page.getByRole("region", { name: `Suggested plan for ${cold}` });
+  const undo = undoOf(row, cold);
+  const again = async () => { await (await menuOf(page, cold)).getByRole("button", { name: "Suggest a plan again" }).click(); };
+  await expect(panel).toHaveCount(0);
+  await activityOf(page, cold).getByRole("button", { name: `Keep ${cold} as a one-off` }).click();
+  await expect(panel).toContainText("platform-migration-6");
+  await expect(panel.getByRole("link")).toHaveText(migration);
+  await expect(panel.getByRole("button")).toHaveText(["Attach", "Keep as one-off", "Not this plan"]);
+  await expectSound(page, "suggested plan");
+  for (const name of ["Not this plan", "Keep as one-off"]) {
+    await panel.getByRole("button", { name }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(undo).toBeFocused();
+    await undo.click();
+    await expect(panel).toBeVisible();
+  }
+  await panel.getByRole("button", { name: "Attach" }).click();
+  await expect(row).toContainText(`Attached to${migration}`);
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect(panel).toBeVisible();
+  await attach(page, cold, "early");
+  await (await menuOf(page, cold)).getByRole("button", { name: "Detach" }).click();
+  await expect(undo).toBeFocused();
+  await expect(panel).toHaveCount(0);
+  await again();
+  await expect(panel).toBeVisible();
+  await undo.click();
+  await expect(panel).toHaveCount(0);
+  await (await menuOf(page, cold)).getByRole("button", { name: "Back to recent activity" }).click();
+  await undoOf(activityOf(page, cold), cold).click();
+  await expect(row).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await page.reload();
+  await again();
+  await expect(panel).toBeVisible();
+  await filterOf(page, /^One-offs/).click();
+  editHub(demo, ({ activity }) => ({ activity: { partial: true, items: activity?.items ?? [] } }));
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByText(/the Hub suggests no plans/)).toBeVisible();
+});
+
+test("answering on the thread row survives a filter change, an archive and a second window", async ({ page, demo, problems }) => {
+  await page.goto(HUB);
+  await page.getByRole("region", { name: "T3 actions" }).getByRole("button", { name: "Turn on T3 actions" }).click();
+  const title = "The Hub shows the wrong start date";
+  await (await menuOf(page, title)).getByRole("button", { name: "Keep as one-off" }).click();
+  const thread = page.locator("[data-thread]").filter({ hasText: title });
+  const panel = thread.getByRole("region", { name: `Suggested plan for ${cold}` });
+  await expect(panel).toBeVisible();
+  await page.route("**/api/hub-items/attach", (route) => route.abort());
+  await panel.getByRole("button", { name: "Not this plan" }).click();
+  const retry = thread.getByRole("button", { name: /Try again for/ });
+  await expect(retry).toBeFocused();
+  expect(problems.shift()).toContain("net::ERR_FAILED");
+  await filterOf(page, /^Plans/).click();
+  await filterOf(page, /^All/).click();
+  await page.unroute("**/api/hub-items/attach");
+  await retry.click();
+  await expect(panel).toHaveCount(0);
+  await undoOf(thread, cold).click();
+  await expect(panel).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto(demo.link());
+  await opened(other);
+  await other.goto(HUB);
+  await other.getByRole("button", { name: "Not this plan" }).click();
+  await expect(other.getByRole("button", { name: `Undo for ${cold}` })).toBeFocused();
+  await lookAgain(page);
+  await expect(panel).toHaveCount(0);
+  await expect(undoOf(thread, cold)).toHaveCount(0);
+  await (await menuOf(page, title)).getByRole("button", { name: "Suggest a plan again" }).click();
+  await expect(panel).toBeVisible();
+  await filterOf(page, /^One-offs/).click();
+  await archive(page, cold);
+  await expect(page.getByText("Part of this plan?")).toHaveCount(0);
+  await undoOf(lineOf(page, cold), cold).click();
+  await expect(oneOffOf(page, cold)).toContainText("Part of this plan?");
 });

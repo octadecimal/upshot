@@ -803,6 +803,22 @@ keeps it.
 - When another window changed the same one-off first, a choice made here changes
   nothing, and the row shows what that window chose.
 
+### When the Hub suggests a plan
+
+**Part of this plan?** gives the reasons under a one-off. Its worktree is still
+there on a branch named for a slice, or the one matching T3 thread lists a pull
+request that a slice names. The title never counts. The Hub asks only when the
+records it still has show work without a stated plan or slice and the evidence
+points to just one plan. If a session record could not be read, the Hub says so
+and asks nothing. You can still attach work yourself.
+
+- **Attach** links the item to the plan. Nothing is attached until you choose.
+- **Not this plan** rules out that plan for this item.
+- **Keep as one-off** and **Detach** stop all suggestions for it.
+- **Suggest a plan again** in the row menu clears those answers.
+
+Each choice has **Undo**. The PC remembers your answer with the item.
+
 ## Archive a plan or a one-off in the Hub
 
 **Archive** in the row menu of a plan or a one-off puts it out of the way. It

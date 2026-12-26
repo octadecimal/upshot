@@ -339,7 +339,10 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   const threadCount = threadRows.length + startRows.length;
   const hasThreads = threads.list?.state === "read";
   const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
-  const { oneOffs, rest } = keptWork(kept.items ?? [], activity);
+  const { oneOffs, rest } = keptWork(kept.items ?? [], activity, {
+    plans: hub.plans, slices: hub.slices, partial: hub.activity?.partial !== false || isArchive || stale !== null || trouble,
+    list: threads.isStale ? null : threads.list,
+  });
   // Until the kept items are known, the page cannot say which activity is a one-off, so those rows and counts wait.
   const waits = kept.items === null && !kept.isUnread && !trouble;
   const recent = waits ? [] : rest;
@@ -472,7 +475,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
       {!showsTypes ? null : (
         <HubTypeFilter activityCount={waits ? null : rest.length} oneOffCount={kept.items === null ? null : oneOffSides.here.length} mergedCount={recent.length - apart.length + oneOffSides.here.length - apartOneOffs.length} byArea={byArea} planCount={active.length} projectId={hub.id} selectedPlan={selectedPlan} threads={{ rows: threadCount, isSure: !threads.isStale && (hasThreads || threads.list?.state === "off"), isOffered: hasThreads || threadCount > 0 || type === "thread" }} type={type} />
       )}
-      {narrowed || hub.activity === undefined || (type !== null && type !== "activity") ? null : <HubActivityLimits activity={hub.activity} />}
+      {narrowed || hub.activity === undefined || type === "plan" || type === "thread" ? null : <HubActivityLimits activity={hub.activity} showRecent={type !== "oneoff"} />}
       <KeptUnread kept={kept} />
       <KeptStatus kept={kept} />
 

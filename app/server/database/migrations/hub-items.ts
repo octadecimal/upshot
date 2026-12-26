@@ -31,5 +31,7 @@ export const hubItems: AreaMigrations = {
     ) STRICT`,
     // The file name of the plan that the person attached the item to. The plan can be gone since, so it names none that has to be there.
     "ALTER TABLE hub_items ADD COLUMN plan TEXT",
+    // The person's answer, as JSON: "all" or the names of plans declined. Null before any answer.
+    "ALTER TABLE hub_items ADD COLUMN declined TEXT",
   ],
 };
