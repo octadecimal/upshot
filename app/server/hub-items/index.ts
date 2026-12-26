@@ -3,7 +3,7 @@ import type { z } from "zod";
 import type { AvailableHub } from "../../shared/hub.ts";
 import {
   archiveRequestSchema, attachRequestSchema, forgetRequestSchema, type HubItems as Kept, ITEM_CHANGED, ITEMS_PATH, itemsQuerySchema,
-  keepRequestSchema, type keptAnswerSchema,
+  keepRequestSchema, type keptAnswerSchema, PLAN_GONE,
 } from "../../shared/hub-items.ts";
 import { isHubSection } from "../../shared/sections.ts";
 import { type Area, type AreaContext, noBody, Problem, queryOf, route } from "../http/index.ts";
@@ -43,7 +43,7 @@ export function openHubItems({ data, log }: AreaContext): Area {
 
   function mustHavePlan(project: string, plan: string): void {
     if (hubOf(project)?.plans.some(({ name }) => name === plan) !== true) {
-      throw new Problem(409, "plan-not-in-hub", "The Hub does not have this plan any more, so nothing was attached to it.");
+      throw new Problem(409, PLAN_GONE, "The Hub does not have this plan any more, so nothing was attached to it.");
     }
   }
 
@@ -59,13 +59,15 @@ export function openHubItems({ data, log }: AreaContext): Area {
           const before = listOf(project);
           const activity = hubOf(project)?.activity?.items.find((item) => item.id === id);
           // Another window can have kept it before its session record went.
-          if (activity === undefined && plan === undefined && before.items.some((item) => item.id === id)) return { ...before, kept: id, isNew: false };
-          if (activity === undefined) throw new Problem(409, "activity-gone", "This work is not in the Hub's recent activity any more, so it was not kept.");
+          const isKept = activity === undefined && before.items.some((item) => item.id === id);
+          if (isKept && plan === undefined) return { ...before, kept: id, did: "nothing" };
+          if (activity === undefined && !isKept) throw new Problem(409, "activity-gone", "This work is not in the Hub's recent activity any more, so it was not kept.");
           if (plan !== undefined) mustHavePlan(project, plan);
-          const kept = items.keep(project, activity, () => data.isRegistered(project), plan);
-          if (kept === "gone") throw gone();
-          if (kept === "changed") throw changed();
-          return { ...listOf(project), kept: kept.id, isNew: kept.isNew };
+          const isRegistered = () => data.isRegistered(project);
+          const did = activity !== undefined ? items.keep(project, activity, isRegistered, plan) : items.attach(project, id, { plan: plan ?? null, was: null }, isRegistered);
+          if (did === "gone") throw gone();
+          if (did === "changed") throw changed();
+          return { ...listOf(project), ...typeof did === "string" ? { kept: id, did } : { kept: did.id, did: did.did } };
         },
       }),
       route({

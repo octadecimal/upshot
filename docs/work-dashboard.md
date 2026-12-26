@@ -781,6 +781,27 @@ choice. It keeps the activity, not the thread.
 - One-offs and **Keep** are on the PC's own page. A paired phone's Hub has
   neither.
 
+### Attach a one-off to a plan
+
+**Attach to a plan…** in the row's menu opens a field in the row. Type words of the
+plan's name, choose with the arrow keys and press `Enter`, or click a plan. `Esc` or
+**Cancel** closes the field. The list gives each plan's state and start date, says
+which are archived, and puts replaced plans last. Attaching recent activity also
+keeps it.
+
+- The one-off stays at its place and links to its plan. The plan's row says how many
+  one-offs are attached and lists them with links back, without archived ones. The
+  plan, its slice counts and **Relied on by** stay as they are.
+- An attached one-off's menu has **Attach to another plan…** and **Detach**. To take
+  it back to recent activity, detach it first. **Undo** gives back what was there
+  before.
+- A plan that the Hub's commit no longer has, such as a renamed one, shows as
+  **Plan not found** with its name. The one-off stays, and you can attach it again.
+- Archiving a one-off or its plan does not detach it. A link to an archived plan opens
+  the plan where the archived items are.
+- When another window changed the same one-off first, a choice made here changes
+  nothing, and the row shows what that window chose.
+
 ## Archive a plan or a one-off in the Hub
 
 **Archive** in the row menu of a plan or a one-off puts it out of the way. It

@@ -36,22 +36,33 @@ function heldBy(item: HubItem, items: readonly HubItem[], activity: readonly Hub
 
 /** A choice about kept work. A removal is a forget that the person confirmed. */
 export interface WorkChoice {
-  action: "keep" | "forget";
-  /** The activity's ID to keep, or the item's to forget. */
+  action: "keep" | "forget" | "attach";
+  /** The activity's ID to keep, or the item's to forget or to attach. */
   id: string;
+  /** The plan to attach it to. Null detaches it. A keep without one attaches it to nothing. */
+  plan?: string | null;
+  /** The plan that the item was attached to when the choice was offered. Without one, none. */
+  was?: string | null;
+  /** An Undo, which looks again at what is kept before it does anything. */
+  isUndo?: boolean;
   isRemoval?: boolean;
 }
 
 /**
  * Whether a choice still does what it says. A keep needs the activity there and not kept. A forget needs the item kept, with
  * its activity still held, so that nothing is deleted for good without being asked. A removal needs session records that
- * could all be read.
+ * could all be read. A forget and an attach need the item at the plan where the person saw it, or, for an attach, at the plan
+ * that it names already.
  */
 export function stillApplies(choice: WorkChoice, items: readonly HubItem[], activity: readonly HubActivityItem[], canRemove: boolean): boolean {
   const { oneOffs, rest } = keptWork(items, activity);
   if (choice.action === "keep") return rest.some(({ id }) => id === choice.id);
   const found = oneOffs.find(({ item }) => item.id === choice.id);
   if (found === undefined) return false;
+  const { plan } = found.item;
+  const isWhereSeen = plan === (choice.was ?? null);
+  if (choice.action === "attach") return isWhereSeen || (choice.isUndo !== true && plan === (choice.plan ?? null));
+  if (!isWhereSeen) return false;
   return choice.isRemoval === true ? canRemove : found.held.length > 0;
 }
 

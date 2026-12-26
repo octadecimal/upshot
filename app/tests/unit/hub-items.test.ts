@@ -208,7 +208,7 @@ test("what a page keeps while its project is removed goes too", () => {
       calls += 1;
       for (const item of items.list(project).items) items.forget(project, item.id, null);
       // The registration is still there after the first time, so a page can keep something.
-      if (calls === 1) assert.deepEqual(items.keep(project, activity("late"), () => registry.list().some((one) => one.id === project)), { id: "late", isNew: true });
+      if (calls === 1) assert.deepEqual(items.keep(project, activity("late"), () => registry.list().some((one) => one.id === project)), { id: "late", did: "kept" });
       else assert.equal(items.keep(project, activity("later"), () => registry.list().some((one) => one.id === project)), "gone");
     });
     assert.deepEqual([calls, items.list(id).items], [2, []]);

@@ -4,9 +4,11 @@ import { type DemoT3, type HubThread, type ThreadMessage } from "../../shared/hu
 import { useIsDemo } from "../data/index.ts";
 import { Button, Loading } from "../ui/index.ts";
 import { Approvals } from "./approval.tsx";
+import { AttachField } from "./attach.tsx";
+import type { AttachHandle } from "./attach-state.ts";
 import type { KeptHandle } from "./keep-model.ts";
 import { type ThreadWork, threadRow } from "./keep-work.ts";
-import { ResultLine, ThreadMenu } from "./keep.tsx";
+import { rowLook, ThreadLines, ThreadMenu } from "./keep.tsx";
 import { type RepliesHandle, useReply } from "./replies-model.ts";
 import { MARK_WORDS } from "./reply-words.ts";
 import { ReplyField } from "./reply.tsx";
@@ -98,12 +100,13 @@ interface ThreadRowProps {
   /** Opens another thread's row, and moves the focus to it. */
   onOpen: (key: string) => void;
   kept: KeptHandle;
+  attach: AttachHandle;
   /** The activity and one-offs that this row stands for. */
   work?: ThreadWork | undefined;
 }
 
 /** One T3 thread. Opening it asks for its last messages. */
-export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, work }: ThreadRowProps) {
+export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, attach, work }: ThreadRowProps) {
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (sought === null) return;
@@ -115,7 +118,7 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
   const mark = isOpen ? null : replies.marks.get(thread.key) ?? null;
   const title = thread.title === "" ? "Untitled thread" : thread.title;
   return (
-    <li className={`relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`} data-hub-row={threadRow(thread.key)} data-thread={thread.key}>
+    <li className={rowLook(attach, threadRow(thread.key), isOpen ? "bg-violet/5 ring-1 ring-violet/40" : undefined)} data-hub-row={threadRow(thread.key)} data-thread={thread.key}>
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
         <ThreadMark byArea={byArea} kind={kind} />
       </span>
@@ -129,8 +132,9 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
           {STATE_WORDS[thread.state]}
         </span>
       </button>
-      {work === undefined ? null : <ThreadMenu kept={kept} name={title} thread={thread.key} work={work} />}
-      <ResultLine className="px-2.5 pb-2" kept={kept} named row={threadRow(thread.key)} />
+      {work === undefined ? null : <ThreadMenu attach={attach} kept={kept} name={title} thread={thread.key} work={work} />}
+      <ThreadLines attach={attach} kept={kept} thread={thread.key} work={work} />
+      <AttachField attach={attach} row={threadRow(thread.key)} />
       {isOpen ? <OpenedThread hasMore={hasMore} projectId={projectId} replies={replies} thread={thread} onOpen={onOpen} /> : null}
       {isOpen && thread.start !== undefined ? (
         <RemoveStart focusNext={() => { toggle.current?.focus(); }} press={thread.start.press} starts={starts}>

@@ -9,7 +9,8 @@ import { pathToFileURL } from "node:url";
 
 import { AREAS, type Database, openDatabase } from "../../server/database/index.ts";
 import { HubItems } from "../../server/hub-items/index.ts";
-import { keptAnswerSchema } from "../../shared/hub-items.ts";
+import { ITEM_CHANGED, keptAnswerSchema, PLAN_GONE } from "../../shared/hub-items.ts";
+import { problemSchema } from "../../shared/sign-in.ts";
 import { newHome } from "./fixtures.ts";
 import { activity, appFolder, before, countOf, fileOf, inDatabase, itemOf, registered, served, startedAt, withRecords, yes } from "./hub-items-fixture.ts";
 
@@ -118,16 +119,61 @@ test("attaching recent activity keeps it in the same write, and says whether it 
   const { eventually, post, list } = await served(home, id);
   const kept = (answer: { json: () => unknown }) => keptAnswerSchema.parse(answer.json());
   const first = kept(await eventually("keep", { id: "one", plan: "sync.md" }));
-  assert.deepEqual([first.kept, first.isNew, first.items[0]?.plan], ["one", true, "sync.md"]);
+  assert.deepEqual([first.kept, first.did, first.items[0]?.plan], ["one", "kept", "sync.md"]);
   // The same choice in another window, which still shows the activity.
   const again = kept(await post("keep", { id: "one", plan: "sync.md" }));
-  assert.deepEqual([again.isNew, again.items[0]?.plan], [false, "sync.md"]);
+  assert.deepEqual([again.did, again.items[0]?.plan], ["nothing", "sync.md"]);
   // A window that only keeps it does not take it off its plan.
   assert.equal(kept(await post("keep", { id: "one" })).items[0]?.plan, "sync.md");
   assert.equal((await post("keep", { id: "two", plan: "gone.md" })).statusCode, 409);
   assert.deepEqual((await list()).items.map(({ id: item }) => item), ["one"], "nothing is kept without its plan");
   await post("keep", { id: "two" });
-  assert.deepEqual(kept(await post("keep", { id: "two", plan: "sync.md" })).items.map(({ plan }) => plan), ["sync.md", "sync.md"]);
+  const later = kept(await post("keep", { id: "two", plan: "sync.md" }));
+  assert.deepEqual([later.did, ...later.items.map(({ plan }) => plan)], ["attached", "sync.md", "sync.md"]);
+});
+
+test("a window that still shows ended activity attaches the item that another window kept of it", async () => {
+  const { home, id, report, loseSessions } = registered();
+  report({ id: "one", title: "Pin a plan" });
+  const first = await served(home, id);
+  await first.keep("one");
+  loseSessions();
+  await first.running.stop();
+
+  const { eventually, post, list } = await served(home, id);
+  const answer = await eventually("keep", { id: "one", plan: "sync.md" });
+  assert.equal(answer.statusCode, 200, answer.body);
+  const attached = keptAnswerSchema.parse(answer.json());
+  assert.deepEqual([attached.kept, attached.did, attached.items[0]?.plan], ["one", "attached", "sync.md"]);
+  assert.equal(keptAnswerSchema.parse((await post("keep", { id: "one", plan: "sync.md" })).json()).did, "nothing");
+  const codeOf = async (body: object) => problemSchema.parse((await post("keep", body)).json()).error.code;
+  assert.equal(await codeOf({ id: "one", plan: "gone.md" }), PLAN_GONE);
+  await post("attach", { id: "one", plan: "gone.md", was: "sync.md", isUndo: true });
+  assert.equal(await codeOf({ id: "one", plan: "sync.md" }), ITEM_CHANGED, "it is at another plan, so the window reads again");
+  assert.equal(await codeOf({ id: "never", plan: "sync.md" }), "activity-gone");
+  assert.deepEqual((await list()).items.map(({ plan }) => plan), ["gone.md"]);
+});
+
+test("a stored plan that cannot be read shows as none, and the item can still be attached, detached and forgotten", () => {
+  inDatabase(newHome(), (items, database) => {
+    const spoil = () => { database.write("hub-items", (sql) => sql.prepare("UPDATE hub_items SET plan = ? WHERE project = 'a'").run("no such / plan")); };
+    const planOf = () => items.list("a").items[0]?.plan;
+    items.keep("a", activity("one"), yes);
+    items.keep("b", activity("one"), yes, "y.md");
+    spoil();
+    assert.equal(planOf(), null);
+    assert.equal(items.attach("a", "one", { plan: "x.md", was: "z.md" }, yes), "changed");
+    assert.equal(items.attach("a", "one", { plan: "x.md", was: null }, yes), "attached");
+    assert.equal(planOf(), "x.md");
+    spoil();
+    assert.deepEqual(items.keep("a", activity("one"), yes, "x.md"), { id: "one", did: "attached" });
+    spoil();
+    assert.equal(items.attach("a", "one", { plan: null, was: null }, yes), "nothing");
+    spoil();
+    assert.equal(items.forget("a", "one", "x.md"), false);
+    assert.equal(items.forget("a", "one", null), true);
+    assert.deepEqual([items.list("a").items, items.list("b").items[0]?.plan], [[], "y.md"]);
+  });
 });
 
 test("a choice from a window that shows an earlier state changes nothing, and the same choice twice is one", () => {
@@ -137,7 +183,7 @@ test("a choice from a window that shows an earlier state changes nothing, and th
     items.keep("b", activity("one"), yes);
     const planOf = (project = "a") => items.list(project).items[0]?.plan;
     assert.equal(items.attach("a", "one", { plan: "x.md", was: null }, yes), "attached");
-    assert.equal(other.attach("a", "one", { plan: "x.md", was: null }, yes), "attached", "the same choice");
+    assert.equal(other.attach("a", "one", { plan: "x.md", was: null }, yes), "nothing", "the same choice");
     assert.equal(other.attach("a", "one", { plan: "y.md", was: null }, yes), "changed");
     assert.equal(other.attach("a", "one", { plan: null, was: "y.md" }, yes), "changed");
     assert.equal(other.keep("a", activity("one"), yes, "y.md"), "changed");

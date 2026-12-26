@@ -100,6 +100,6 @@ export function KeyLine({ hasFilters, hasBox }: { hasFilters: boolean; hasBox: b
   );
 }
 
-function Kbd({ children }: { children: string }) {
+export function Kbd({ children }: { children: string }) {
   return <kbd className="rounded border border-edge-strong px-1.5 font-mono text-2xs">{children}</kbd>;
 }

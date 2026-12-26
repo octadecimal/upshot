@@ -65,30 +65,33 @@ export class HubItems {
    */
   keep(
     project: string, { id, title, role, startedAt, sessions = [] }: HubActivityItem, isRegistered: () => boolean, plan: string | null = null,
-  ): { id: string; isNew: boolean } | "gone" | "changed" {
+  ): { id: string; did: "kept" | "attached" | "nothing" } | "gone" | "changed" {
     return this.#database.write(AREA, (sql) => {
       if (!isRegistered()) return "gone";
       const earlier = itemsOf(sql, project).find((item) => item.id === id
         || (role === "Session" && item.type === role && item.sessions.some((session) => sessions.includes(session))));
       if (earlier !== undefined) {
-        return plan === null || setPlan(sql, project, earlier.id, { plan, was: null }) ? { id: earlier.id, isNew: false } : "changed";
+        const did = plan === null ? "nothing" : setPlan(sql, project, earlier.id, { plan, was: null });
+        return did === "changed" ? did : { id: earlier.id, did };
       }
       sql.prepare("INSERT INTO hub_items (project, id, title, type, started_at, sessions, plan) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(project, id, title, role, startedAt, JSON.stringify(sessions), plan);
-      return { id, isNew: true };
+      return { id, did: "kept" };
     });
   }
 
   /** Attaches an item to a plan, or detaches it. `changed` means that it is gone, or not at the plan that the page showed. */
-  attach(project: string, id: string, change: PlanChange, isRegistered: () => boolean): "attached" | "gone" | "changed" {
-    return this.#database.write(AREA, (sql) => !isRegistered() ? "gone" : setPlan(sql, project, id, change) ? "attached" : "changed");
+  attach(project: string, id: string, change: PlanChange, isRegistered: () => boolean): "attached" | "nothing" | "gone" | "changed" {
+    return this.#database.write(AREA, (sql) => isRegistered() ? setPlan(sql, project, id, change) : "gone");
   }
 
   /** Forgets an item, and with it that it was archived. False when it is there and not at the plan `was`, and then it stays. */
   forget(project: string, id: string, was: string | null): boolean {
     return this.#database.write(AREA, (sql) => {
-      sql.prepare("DELETE FROM hub_items WHERE project = ? AND id = ? AND plan IS ?").run(project, id, was);
-      return sql.prepare("SELECT 1 FROM hub_items WHERE project = ? AND id = ?").get(project, id) === undefined;
+      const item = itemsOf(sql, project).find((one) => one.id === id);
+      if (item !== undefined && item.plan !== was) return false;
+      sql.prepare("DELETE FROM hub_items WHERE project = ? AND id = ?").run(project, id);
+      return true;
     });
   }
 
@@ -140,9 +143,16 @@ interface PlanChange {
   was: string | null;
 }
 
-/** Changes an item's plan only from what the person saw. The same choice made twice is one, so an item that is there already counts. */
-function setPlan(sql: DatabaseSync, project: string, id: string, { plan, was }: PlanChange): boolean {
-  return sql.prepare("UPDATE hub_items SET plan = ?1 WHERE project = ?2 AND id = ?3 AND (plan IS ?4 OR plan IS ?1)").run(plan, project, id, was).changes > 0;
+/**
+ * Changes an item's plan only from what the person saw, which is the item as it is read here and not the raw value: one that cannot be
+ * read shows as none. The same choice made twice is one, so for an item that is at the plan already there is nothing to do.
+ */
+function setPlan(sql: DatabaseSync, project: string, id: string, { plan, was }: PlanChange): "attached" | "nothing" | "changed" {
+  const item = itemsOf(sql, project).find((one) => one.id === id);
+  if (item === undefined || (item.plan !== was && item.plan !== plan)) return "changed";
+  if (item.plan === plan) return "nothing";
+  sql.prepare("UPDATE hub_items SET plan = ? WHERE project = ? AND id = ?").run(plan, project, id);
+  return "attached";
 }
 
 /** Gives a demo's database what its invented person has kept. */

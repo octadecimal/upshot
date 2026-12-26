@@ -18,6 +18,8 @@ import { HubActivityLimits, HubTypeFilter } from "./activity.tsx";
 import { areaOf, type HubArea, readHubColor, writeHubColor } from "./area-model.ts";
 import { AreaName, ColorByChoice, PlanAncestry } from "./area.tsx";
 import { computeHubDependencyReach, type PlanDependencyReach } from "./dependency-reach.ts";
+import { AttachedList } from "./attach.tsx";
+import { type AttachHandle, useAttach } from "./attach-state.ts";
 import { useFirstWait, useShowAgain } from "./keep-late.ts";
 import { type KeptHandle, useKept } from "./keep-model.ts";
 import { keptWork, type OneOff, threadWork, workRow } from "./keep-work.ts";
@@ -142,7 +144,8 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, rep
   const { oneOffs } = keptWork(kept.items ?? [], []);
   const sides = ofView(oneOffs, oneOffRow, kept.archived, isArchive, kept.left);
   const work = threadWork(sides.here, [], threads.list, replies.rows);
-  const oneOffList = useListedOneOffs(isArchive ? sides.shown : withoutWorkOfThreads(sides.shown, threadWork(sides.shown, [], threads.list, replies.rows)), kept);
+  const attach = useAttach({ projectId: hub.id, kept, plans: null, areas: null, recent: [], work, type: null, isNarrowed: isArchive, selectedPlan: null });
+  const oneOffList = useListedOneOffs(isArchive ? sides.shown : withoutWorkOfThreads(sides.shown, threadWork(sides.shown, [], threads.list, replies.rows)), kept, attach);
   const { days, undated } = isArchive ? hubTimeline([], [], null, timeZone, now, [], [], new Map(), oneOffList.shown)
     : hubTimeline([], [], null, timeZone, now, replies.rows, ownStarts(starts.starts ?? [], threads.list), replies.marks, oneOffList.shown);
   const isEmpty = days.length === 0 && undated.length === 0;
@@ -162,11 +165,11 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, rep
       {isArchive && isEmpty ? <NothingArchived hidesPlans={hidesPlans} kept={kept} /> : <Rail
         days={days} hub={hub} isBare={isArchive} left={kept.left} showsThreads starts={starts} threads={threads} known={knownOf([], replies.rows)} onThread={showThread} undated={undated}
         rowOf={(entry) => kept.left.has(entry.key) ? <LeftRow key={entry.key} isSelected={false} kept={kept} row={entry.key} /> : entry.kind === "start" ? <StartRow key={entry.key} byArea={false} handle={starts} list={threads.list} start={entry.start} />
-          : entry.kind === "oneoff" ? <OneOffRow key={entry.key} byArea={false} kept={kept} oneOff={entry.oneOff} /> : entry.kind !== "thread" ? null : (
+          : entry.kind === "oneoff" ? <OneOffRow key={entry.key} attach={attach} byArea={false} kept={kept} oneOff={entry.oneOff} /> : entry.kind !== "thread" ? null : (
           <ThreadRow
             key={entry.key} byArea={false} hasMore={hasMoreThreads(threads)} isOpen={openThread === entry.thread.key} projectId={hub.id} replies={replies} starts={starts} thread={entry.thread}
             sought={sought?.key === entry.thread.key ? sought.time : null}
-            kept={kept} work={work.get(entry.thread.key)}
+            attach={attach} kept={kept} work={work.get(entry.thread.key)}
             onOpen={showThread}
             onSought={clearSought}
             onToggle={() => { toggleThread(entry.thread.key); }}
@@ -201,12 +204,12 @@ function KeptUnread({ kept }: { kept: KeptHandle }) {
 /** How many one-offs the page lists until the person asks for the rest. Nothing is cut in the records. */
 const ONE_OFFS_AT_ONCE = 50;
 
-/** The newest of the one-offs that a view lists, those with a line, and how many are left out. */
-function useListedOneOffs(listed: readonly OneOff[], kept: KeptHandle): { shown: readonly OneOff[]; older: number; showAll: () => void } {
+/** The newest of the one-offs that a view lists, those with a line or that a link pointed to, and how many are left out. */
+function useListedOneOffs(listed: readonly OneOff[], kept: KeptHandle, attach: AttachHandle): { shown: readonly OneOff[]; older: number; showAll: () => void } {
   const [showsAll, setShowsAll] = useState(false);
   const time = ({ item }: OneOff) => Date.parse(item.startedAt ?? "1970-01-01");
   const newest = new Set([...listed].sort((a, b) => time(b) - time(a)).slice(0, ONE_OFFS_AT_ONCE));
-  const shown = showsAll ? listed : listed.filter((one) => newest.has(one) || kept.lines.has(workRow(one.item.id)));
+  const shown = showsAll ? listed : listed.filter((one) => newest.has(one) || kept.lines.has(workRow(one.item.id)) || attach.found?.row === workRow(one.item.id));
   return { shown, older: listed.length - shown.length, showAll: () => { setShowsAll(true); } };
 }
 
@@ -348,11 +351,12 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   const isStill = stillOpen && !isArchive && hub.plans.length > 0;
   const narrowed = isStill || isArchive;
   const menuWork = type === null && !narrowed ? work : undefined;
+  const attach = useAttach({ projectId: hub.id, kept, plans: hub.plans, areas: byArea ? areas : null, recent, work, type, isNarrowed: narrowed, selectedPlan });
   // In the timeline of everything, one row stands for a session. Under one type alone no thread row could stand for one.
   const apart = withoutThreadRows(recent, threads.list, threadRows);
   const apartOneOffs = withoutWorkOfThreads(oneOffSides.here, work);
   const oneOffList = useListedOneOffs(isArchive || type !== null ? oneOffSides.shown
-    : withoutWorkOfThreads(oneOffSides.shown, threadWork(oneOffSides.shown, recent, threads.list, threadRows)), kept);
+    : withoutWorkOfThreads(oneOffSides.shown, threadWork(oneOffSides.shown, recent, threads.list, threadRows)), kept, attach);
   const olderOneOffs = isArchive ? oneOffList.older : isStill || (type !== null && type !== "oneoff") ? 0 : oneOffList.older;
   const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
   const active = isArchive ? hub.plans.filter(({ name }) => !kept.archived.has(planRow(name))) : planSides.here;
@@ -381,8 +385,8 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
     : planCount > 0 ? "none still open" : null;
   const rowOf = (entry: HubEntry) => kept.left.has(entry.key) ? (
     <LeftRow key={entry.key} isSelected={entry.kind === "plan" && entry.plan.name === selectedPlan} kept={kept} row={entry.key} />
-  ) : entry.kind === "activity" ? <ActivityRow key={entry.key} item={entry.item} kept={kept} /> : entry.kind === "oneoff" ? (
-    <OneOffRow key={entry.key} byArea={byArea} kept={kept} oneOff={entry.oneOff} />
+  ) : entry.kind === "activity" ? <ActivityRow key={entry.key} attach={attach} item={entry.item} kept={kept} /> : entry.kind === "oneoff" ? (
+    <OneOffRow key={entry.key} attach={attach} byArea={byArea} kept={kept} oneOff={entry.oneOff} />
   ) : entry.kind === "start" ? (
     <StartRow key={entry.key} byArea={byArea} handle={starts} list={threads.list} start={entry.start} />
   ) : entry.kind === "thread" ? (
@@ -395,6 +399,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
       replies={replies}
       starts={starts}
       sought={sought?.key === entry.thread.key ? sought.time : null}
+      attach={attach}
       kept={kept}
       work={menuWork?.get(entry.thread.key)}
       onOpen={showThread}
@@ -406,6 +411,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
     <PlanRow
       key={entry.key}
       area={byArea ? areaOf(entry.plan, areas) : undefined}
+      attach={attach}
       counts={countsByPlan.get(entry.plan.name) ?? countHubPlanSlices(entry.plan, hub.slices)}
       hub={hub}
       plan={entry.plan}
@@ -511,6 +517,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 
 interface PlanRowProps {
   hub: AvailableHub;
+  attach: AttachHandle;
   /** The plan's area, only while color stands for area. */
   area?: HubArea | undefined;
   plan: HubPlan;
@@ -526,7 +533,7 @@ interface PlanRowProps {
   kept: KeptHandle;
 }
 
-function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, isPending, worktrees, starts, kept }: PlanRowProps) {
+function PlanRow({ hub, attach, area, plan, counts, reach, selected, anotherIsOpen, isPending, worktrees, starts, kept }: PlanRowProps) {
   const projectId = hub.id;
   const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -591,9 +598,10 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, isPe
 
         <ReplacementMarks hub={hub} plan={plan} />
 
-        <div className="flex basis-full flex-wrap items-baseline gap-x-4">
+        <div className="flex basis-full flex-wrap items-baseline gap-x-4 gap-y-1.5">
           {reach === undefined ? null : <PlanReach projectId={projectId} reach={reach} />}
           <PlanAffects affects={plan.affects} />
+          <AttachedList attach={attach} plan={plan.name} />
         </div>
 
         {worktrees.length > 0 ? (

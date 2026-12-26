@@ -41,7 +41,7 @@ test("keeps recent activity, undoes it and goes back @smoke", async ({ page }, t
   await expect(filter.getByRole("link", { name: "All 13" })).toBeVisible();
   await expect(page.getByText("Keep an item to make it stay.")).toBeVisible();
   await expect(oneOffOf(page, "Sketch a quieter status page").getByRole("link", { name: /^Open in T3 Code/ })).toHaveAttribute("href", /^https:\/\/app\.t3\.codes\//);
-  await expect(oneOffOf(page, "Measure cache warm-up").getByRole("link")).toHaveCount(0);
+  await expect(oneOffOf(page, "Measure cache warm-up").getByRole("link", { name: /^Open in T3 Code/ })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Start date unknown" })).toContainText("Sketch a quieter status page");
 
   const cold = "Look into slow cold starts";
@@ -112,7 +112,7 @@ test("removes a one-off without a session record only after asking", async ({ pa
   await page.goto(`/hub?project=${harbor}&type=oneoff`);
   const title = "Measure cache warm-up on a cold disk";
   const menu = await menuOf(page, title);
-  await expect(menu.getByRole("button")).toHaveText(["Remove…", /^Archive/]);
+  await expect(menu.getByRole("button")).toHaveText(["Attach to another plan…", "Detach", "Remove…", /^Archive/]);
   await menu.getByRole("button", { name: "Remove…" }).click();
   const dialog = page.getByRole("dialog", { name: "Remove this one-off?" });
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -243,15 +243,17 @@ test("without all session records nothing can be removed, and an open menu does 
   await page.goto(`/hub?project=${harbor}`);
   await keepOn(page, cold);
   const menu = await menuOf(page, cold);
-  await expect(menu.getByRole("button", { name: "Back to recent activity" })).toBeFocused();
+  await menu.getByRole("button", { name: "Back to recent activity" }).focus();
   forgetRecord(demo, cold);
   await expect(menu).toBeHidden();
   await expect(page.getByRole("button", { name: `Choices for ${cold}` })).toBeFocused();
 
-  await expect(page.getByRole("button", { name: `Choices for ${disk}` })).toBeVisible();
+  await expect((await menuOf(page, disk)).getByRole("button", { name: "Remove…" })).toBeVisible();
+  await page.keyboard.press("Escape");
   editActivity(demo, () => ({ partial: true }));
-  for (const title of [disk, cold]) {
-    await expect((await menuOf(page, title)).getByRole("button")).toHaveText([/^Archive/]);
+  await expect(page.getByRole("heading", { name: "Some activity could not be read" })).toBeVisible();
+  for (const [title, choices] of [[disk, ["Attach to another plan…", "Detach", /^Archive/]], [cold, ["Attach to a plan…", /^Archive/]]] as const) {
+    await expect((await menuOf(page, title)).getByRole("button")).toHaveText(choices);
     await page.keyboard.press("Escape");
   }
 });
@@ -303,12 +305,14 @@ test("a thread's row with several pieces of work tells them apart and names what
   await page.getByRole("region", { name: "T3 actions" }).getByRole("button", { name: "Turn on T3 actions" }).click();
   const thread = "The Hub shows the wrong start date";
   const menu = await menuOf(page, thread);
-  await expect(menu.getByRole("button")).toHaveText([`Keep as one-off${cold} · Session`, `Keep as one-off${second} · Review`]);
+  await expect(menu.getByRole("button")).toHaveText([
+    `Keep as one-off${cold} · Session`, `Attach to a plan…${cold} · Session`, `Keep as one-off${second} · Review`, `Attach to a plan…${second} · Review`,
+  ]);
   const first = await held(page, "**/api/hub-items/keep");
-  await menu.getByRole("button", { name: cold }).click();
+  await menu.getByRole("button", { name: `Keep as one-off ${cold}` }).click();
   await first.asked;
   // A second item of the same row is kept while the first is still on its way.
-  await (await menuOf(page, thread)).getByRole("button", { name: second }).click();
+  await (await menuOf(page, thread)).getByRole("button", { name: `Keep as one-off ${second}` }).click();
   await expect(threadOf(page, thread)).toContainText(`${second}${KEPT}`);
   await expect(threadOf(page, thread).getByRole("button", { name: `Undo for ${second}` })).toBeVisible();
   first.release();
@@ -389,11 +393,12 @@ test("a menu that was closed does not take the focus later", async ({ page, demo
   await page.goto(`/hub?project=${harbor}`);
   await keepOn(page, cold);
   const menu = await menuOf(page, cold);
-  await expect(menu.getByRole("button", { name: "Back to recent activity" })).toBeFocused();
+  await menu.getByRole("button", { name: "Back to recent activity" }).focus();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await page.getByRole("heading", { level: 2, name: "Harbor" }).click();
   editActivity(demo, (items) => ({ partial: true, items: items.filter((one) => one.title !== cold) }));
+  await expect(page.getByRole("heading", { name: "Some activity could not be read" })).toBeVisible();
   // The line's Undo goes with the choice that the menu had.
   await expect(page.getByRole("button", { name: `Undo for ${cold}` })).toHaveCount(0);
   await expect(oneOffOf(page, cold).locator(":focus")).toHaveCount(0);

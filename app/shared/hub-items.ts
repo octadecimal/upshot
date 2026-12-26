@@ -7,6 +7,8 @@ import { hashSchema, planNameSchema, timeSchema } from "./values.ts";
 export const ITEMS_PATH = "/api/hub-items";
 /** The code of a refusal because another window changed the item. The page then reads the items again. */
 export const ITEM_CHANGED = "item-changed";
+/** The code of a refusal because the Hub has no plan with this name any more. The same request can only be refused again. */
+export const PLAN_GONE = "plan-not-in-hub";
 
 /** The ID of the recent activity that an item came from. It is unique in its project only. */
 const itemIdSchema = z.string().min(1).max(300);
@@ -49,7 +51,7 @@ export const attachRequestSchema = z.strictObject({
 export const archiveRequestSchema = z.strictObject({ project: hashSchema, what: hubArchivedSchema });
 
 /**
- * `kept` is the item's ID. It is an earlier one when the same session was kept under another ID before. `isNew` says whether this
- * request kept it.
+ * `kept` is the item's ID. It is an earlier one when the same session was kept under another ID before. `did` is what
+ * this request changed: with a plan, a kept item that had none is `attached`, and for one that was at that plan already it did nothing.
  */
-export const keptAnswerSchema = hubItemsSchema.extend({ kept: itemIdSchema, isNew: z.boolean() });
+export const keptAnswerSchema = hubItemsSchema.extend({ kept: itemIdSchema, did: z.enum(["kept", "attached", "nothing"]) });

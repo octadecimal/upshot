@@ -106,7 +106,7 @@
   inset: auto;
   margin-block: 0.5rem;
   position-area: bottom span-left;
-  position-try-fallbacks: bottom span-right, bottom;
+  position-try-fallbacks: bottom span-right, bottom, top span-left, top;
   @supports not (position-area: bottom) {
     top: 3rem;
     right: 0.875rem;
