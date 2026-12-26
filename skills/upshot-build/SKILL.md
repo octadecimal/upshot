@@ -6,10 +6,9 @@ description: Use when the user asks to build planned slices, asks which slices a
 # Upshot Build
 
 The **build coordinator** takes the slices authorized for this build to merged
-pull requests: it records authority, launches each slice, keeps the merge order,
-checks and merges each pull request, and reports. It runs in its own top-level
-thread when the harness supports thread launch, and writes no slice code, except
-in the [sequential fallback](references/sequential-fallback.md) of
+pull requests. It runs in its own top-level thread when the harness supports
+thread launch, and writes no slice code, except in the
+[sequential fallback](references/sequential-fallback.md) of
 [step 5](#5-launch-each-slice).
 
 **With plans only.** This skill applies only when the repository has
@@ -62,7 +61,7 @@ the pages each step names. In prompts and messages, name Upshot files as
 pinned `plans` command, fast checks, slice tests, merge command, branch
 protection, shared files and any opt-out. Quote them into prompts. Run
 repo-scoped `plans` commands through the pinned command (else the one scripts or
-CI use, or ask) and `dashboard` commands through the installed plugin's
+CI use, or ask) and `dashboard` and `hub` commands through the installed plugin's
 `tools/upshot.mjs`. Read the default branch from the remote and never carry rules
 across repositories.
 
@@ -168,10 +167,10 @@ Keep the run's record in the session, and current:
 For the run record the cross-provider answer, each thread to notify, the
 preflight's release and result, and accepted plan slugs and labels in
 first-accepted order ([titles](../../references/threads.md#titles)). Run `node
-<plugin-root>/tools/upshot.mjs dashboard resolve` once: record `projectId` and
-one `runId` UUID when `registered`, skip quietly when unregistered, and note
-ambiguity and skip publishing when `ambiguous`. For a registered project, read
-[publishing observations](../../references/routing-fields.md#publish-dashboard-observations)
+<plugin-root>/tools/upshot.mjs dashboard resolve` once. Every build records
+one `runId` UUID, and `projectId` when `registered`. Publish nothing when
+unregistered or `ambiguous`, and note only the latter. For a registered project,
+read [publishing observations](../../references/routing-fields.md#publish-dashboard-observations)
 now and report each scheduled slice as it says once the pick is recorded, before
 any reservation. A new owner reports the state it takes over.
 
@@ -258,18 +257,19 @@ the slice's owner rebases, never the coordinator.
 
 ## 5. Launch each slice
 
-Before the first launch, read [launching](references/launch.md): how each slice
-runs, the prompt, who merges and the reservation.
+Before the first launch, read [launching](references/launch.md).
 
-Launch only after any status pull request for the slice has merged. **Recheck
-immediately before every launch**: fetch the default branch and read the slice.
-Launch only when its `Status` is still `authorized on <date>` or `in progress` and
-it is in this run's pick or queue; it has no `Gates` item and no free-text
-dependency; and every slice it depends on has merged, as the plan records or
+**Recheck immediately before every launch**: fetch the default branch and read the
+slice. Launch only when its `Status` is still `authorized on <date>` or `in
+progress` and it is in this run's pick or queue; it has no `Gates` item and no
+free-text dependency; and every slice it depends on has merged, as the plan records or
 [the summary of a merged slice](../../references/ci-completion.md#the-summary-of-a-merged-slice)
-confirms. Otherwise do not launch: keep waiting when only a merge this run is
-working on is missing, else hold the slice, tell the user what changed, and keep
-the others moving. Then, with its prompt drafted,
+confirms. Otherwise wait when only a merge of this run is missing, else hold
+the slice, tell the user what changed, and keep the others moving. Then, with its
+prompt drafted, run `hub slot take <plan>/<id> --run <runId>`, with
+`--thread <this thread's id>` if it has one. Refused, launch nothing and do what
+it says. Only when all it answers is the usage of `hub status`, go on without
+slots. With the slot,
 [claim the slice](../../references/ci-completion.md#claim-a-slice) and dispatch
 only on a claim (a resumed known branch needs none). Record the claimed commit
 and list it under `inProgress` in the next record.

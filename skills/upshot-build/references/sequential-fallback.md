@@ -12,6 +12,12 @@ exists. Apply the
 before starting. The session creates `<plan>-<id>` itself. Finish or park the
 assigned PR at review, CI or user testing before starting the next.
 
+Take a [slot](../../../docs/work-dashboard.md#slots) with `hub slot take` before
+you claim a slice and before you go back to a parked one, and give it back with
+`hub slot release` when its checks are green or you park it at review or user
+testing. While its own checks run, it keeps the slot. Message the builds that a
+release names. Refused, start nothing new.
+
 For a registered project, publish each pass with the one-line
 [dashboard command](../../../references/routing-fields.md#publish-dashboard-observations),
 using one stable task id (e.g. `<plan>-<slice-id>`) and a run-scoped

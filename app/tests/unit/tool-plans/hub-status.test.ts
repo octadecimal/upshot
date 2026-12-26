@@ -30,6 +30,7 @@ const report = z.strictObject({
   problems: z.number(),
   areas: z.array(z.strictObject({ area: z.string().nullable(), declared: z.boolean(), plans: z.array(plan) })),
   sessions: z.looseObject({}),
+  slots: z.looseObject({}),
 });
 
 function json(root: string) {

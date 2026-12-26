@@ -54,7 +54,8 @@ its optional systemd setup and optional private plan summaries. It also
 covers Retriever Settings and feasibility evidence in plan handoffs,
 review briefs and delivery verification.
 Sessions can now record what they do in a private file for each project, which
-`hub status` reads with the open questions of the inbox.
+`hub status` reads with the open questions of the inbox. Builds take slots, which
+one private file for all projects on the computer holds.
 
 Upshot packages skills for Claude Code, Codex, and Antigravity. Its developer is Dylan Heyes,
 who publishes it on GitHub as `octadecimal`, at
@@ -533,12 +534,19 @@ selected provider. See
   lacks. It also reads this computer's session records for the project, the
   run files of the builds among them, the pull requests linked to the project
   and, without creating or upgrading the database, the open questions of the
-  Dashboard's inbox, whose text it prints. It only prints, writes no files and
-  makes no network requests.
+  Dashboard's inbox, whose text it prints. It prints the slots of every project
+  on the computer. It only prints, writes no files and makes no network requests.
 - **`dashboard session`** writes the session record that
   [Files on your machine](#files-on-your-machine) describes, for a registered
   project. It runs read-only Git commands to find that project and makes no
   network request.
+- **`hub limit`** and **`hub slot`** read and change the slots file that
+  [Files on your machine](#files-on-your-machine) describes. `hub slot take` also
+  runs read-only Git commands to find the registered project's name. When a slot
+  is free after a build gives one back or the limit is raised, the command prints
+  the threads of the builds that wait, and the agent can send them a message
+  through your host's own thread tools. The commands themselves send nothing and
+  make no network request.
 - **Plan status and readiness queries** also read local default-branch commit
   messages, parent IDs, committer times, and planned file changes to identify
   deliveries, reverts and first and last change dates. They read committed
@@ -1312,6 +1320,14 @@ Upshot writes these, and the developer never receives them:
   free text or thread ID. A session that ends removes its record, and one not
   seen for seven days goes at the next write. No feed to a phone or another
   machine carries it, and neither does the Dashboard's Hub page.
+- `~/.upshot-dashboard/app/slots.json` holds how many slices may run at once on
+  this computer, the slices that hold a slot and the builds that wait for one, for
+  all projects: the slice, the build's run ID, times, and the name of a registered
+  project. For any other project it holds no name. A waiting build's thread ID is
+  kept only until that slice gets its slot, the build gives up, or four hours pass
+  and the file is next changed. A slot goes a day after it was last refreshed, at
+  the next change. `slots.lock` beside it is empty. No feed carries the file, and
+  neither does the Hub page.
 
 - `~/.upshot-learning/outcomes.sqlite` holds your learning choice once you
   make one. With explicit opt-in, it also holds a versioned local record of

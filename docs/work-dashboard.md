@@ -483,6 +483,57 @@ list that it cannot read. It reads the [inbox](../references/dashboard-inbox.md)
 for open questions and never creates or upgrades it. No feed to a phone or
 another machine carries the records, and neither does the Hub page.
 
+### Slots
+
+All builds on one computer together run at most 3 slices at once, whatever their
+projects. A slot is the place of one running slice. You can change the limit:
+
+```sh
+upshot hub limit        # shows the limit
+upshot hub limit 5      # sets it, from 1 to 50
+```
+
+A lowered limit stops only new slots, never a slice that runs. The limit holds for
+this computer only. `upshot hub status` shows who holds a slot and which builds
+wait.
+
+A build's coordinator holds the slots of its build:
+
+```sh
+node <plugin-root>/tools/upshot.mjs hub slot take <plan>/<id> --run <runId> --thread <thread-id>
+node <plugin-root>/tools/upshot.mjs hub slot release <plan>/<id> --run <runId>
+```
+
+- It takes one before it claims a slice, also when it builds slices one after
+  another. A slice's own session does nothing about slots. A slice delivered
+  outside a build, a review and a start from the Hub take none.
+- `--run` is the build's run UUID. A build in a project that is not registered
+  makes one and keeps it.
+- A slot is held only while its slice is worked on, its checks included. The
+  coordinator gives it back when the checks are green, or when the slice stops or
+  waits for anything else: you, another slice, or its turn to merge. Bringing a
+  green slice up to date for its merge takes none. A slice that goes back to work
+  needs one again, and those already started go before new ones.
+- Taking a slot again for the same slice refreshes that slot and no other. The
+  coordinator does so when it hears from the slice. A slot that is not refreshed
+  for four hours is free. Its slice may still work, so one more can then run than
+  the limit. The commands say so until a day after its last refresh, or until that
+  slot is taken again or given back.
+- `take` exits with 1 when no slot is free, and says who holds them and since when.
+  The build then waits for that slice. Every release names all builds that wait,
+  each until the slice has its slot, or until four hours after it last asked for
+  it. Releasing a slice that waits ends its wait.
+- The coordinator that releases sends the named builds a message where the host
+  can. `--thread` says where, and is stored only while the build waits. Nothing
+  polls: a build that got no message asks again on its next turn. Those who wait
+  have no order.
+- To release a slot by hand, as after a crash, use the slice and run that
+  `hub status` shows.
+
+If the file with the slots cannot be used, no slot is given and the command says
+which file to delete. A copy of Upshot that answers `hub slot` only with how to use
+`hub status` does not have the command: go on without slots then, and only then.
+
 ## Opt-in Claude Code activity hook
 
 Installing Upshot keeps ad-hoc session activity hook tracking off by default.

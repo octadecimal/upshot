@@ -12,7 +12,12 @@ a terminal child outcome releases its reservation, while a draft or PR status
 does not show the child stopped. For registered projects
 [publish verified updates](../../../references/routing-fields.md#publish-dashboard-observations),
 each terminal state as soon as the host confirms the run ended, not at merge.
-Select the next authorized wave for released slots with fresh capacity evidence.
+Select the next authorized wave with fresh capacity evidence.
+
+**Slots.** `hub slot take` a slice again when you hear from it, and before it goes
+back to work, before new slices. `hub slot release` it when its checks are green,
+or it stops or waits for anything else, also its turn. Updating a green slice to
+merge takes none. Message the builds a release names.
 
 On a draft fallback report, follow
 [coordinator fallback](review-during-a-build.md#coordinator-fallback) and return
@@ -75,10 +80,6 @@ each time:
 - **`after testing`, and its turn:** bring the eligible work to one
   [test session](monitor-cases.md#one-test-session) in `Build: <plan>`.
 
-When the base branch merges through a queue, the merge command only queues the
-pull request: follow
-[merging through a merge queue](../../../references/ci-completion.md#merging-through-a-merge-queue).
-
 ### Recheck immediately before every merge
 
 Once scope and review are checked and every real finding is fixed, record the full
@@ -133,9 +134,8 @@ session owns the merge.
    cannot be verified. For a sequential slice the coordinator runs it as owner.
 4. Tell the next active slices what merged and what changed in shared files (by
    `thread.send` or follow-up; on a completion-only host, a follow-up pass only
-   if needed). Each rebases only if it must.
+   if needed).
 5. Add the merge commit to any
    [summary record](../../../references/delivery-checkpoint.md#the-summary-record).
 6. For each waiting later-wave slice, run the
-   [recheck before a launch](../SKILL.md#5-launch-each-slice), and launch it when
-   all it depends on has merged.
+   [recheck before a launch](../SKILL.md#5-launch-each-slice).
