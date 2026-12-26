@@ -64,6 +64,7 @@ explicit dependencies. Rules for writing plans and recording status live in
 | [One Dashboard with the Retriever module](plans/one-dashboard.md) | Using the desktop Dashboard on every host, integrating shared work and Settings, and showing verified jobs and up to 72 hours of Timeline history |
 | [Restore Dashboard and enrich Companion](plans/dashboard-restore.md) | Restoring compact desktop views and real dependency graphs, showing CI and subagents on both devices, and adding optional phone alerts for work blocked on you in Companion |
 | [Hub view](plans/hub-view.md) | Building the Dashboard's Hub page for one project: its timeline of plans and one-offs, slices in waves, plan start dates, which slices count as open, evidence that a plan was replaced or is relied on, keeping one-offs, and T3 thread actions from the page |
+| [Projects in one repository](plans/repository-projects.md) | Showing several projects of one repository as entries of their own in the Dashboard: the planning index's `## Projects` list, what belongs to which project, their counts, Hubs and links, and the T3 threads of their folders |
 
 ## Several machines
 
