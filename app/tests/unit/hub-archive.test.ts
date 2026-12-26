@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { archiveApplies, archivedRows, movedRows, ofView, planRow, remember } from "../../client/hub/archive-model.ts";
+import { archiveApplies, archivedRows, choiceKey, movedRows, ofView, planRow, remember } from "../../client/hub/archive-model.ts";
 import { workRow } from "../../client/hub/keep-work.ts";
 import type { HubArchived } from "../../shared/hub-items.ts";
 
@@ -62,10 +62,29 @@ test("a view counts what is on its side, and also shows the lines, all in the or
   assert.deepEqual(ofView(["renamed.md"], planRow, archived, false, new Set()).here, ["renamed.md"]);
 });
 
-test("archiving applies to what is not archived, and bringing back to what is", () => {
-  const archived = archivedRows([sync]);
-  assert.equal(archiveApplies({ action: "archive", what: sync }, archived), false);
-  assert.equal(archiveApplies({ action: "archive", what: login }, archived), true);
-  assert.equal(archiveApplies({ action: "bring-back", what: sync }, archived), true);
-  assert.equal(archiveApplies({ action: "bring-back", what: cold }, archived), false);
+test("archiving applies to what is there and not archived, and bringing back to what is archived", () => {
+  const archived = [sync];
+  const plans = [{ name: "sync.md" }, { name: "login.md" }];
+  const items = [{ id: "cold" }];
+  const applies = (action: "archive" | "bring-back", what: HubArchived, has: Partial<Parameters<typeof archiveApplies>[1]> = {}) => (
+    archiveApplies({ action, what }, { archived, items, plans, ...has }));
+  assert.equal(applies("archive", sync), false);
+  assert.equal(applies("archive", login), true);
+  assert.equal(applies("archive", cold), true);
+  assert.equal(applies("bring-back", sync), true);
+  assert.equal(applies("bring-back", cold), false);
+  // What is gone cannot be archived.
+  assert.equal(applies("archive", cold, { items: [] }), false);
+  assert.equal(applies("archive", login, { plans: [{ name: "sync.md" }] }), false);
+  // Plans that cannot be read are not gone.
+  assert.equal(applies("archive", login, { plans: null }), true);
+  assert.equal(applies("archive", sync, { plans: null }), false);
+});
+
+test("every choice about one one-off has the same key, wherever it was made", () => {
+  const archive = choiceKey({ action: "archive", what: cold });
+  assert.equal(archive, workRow("cold"));
+  assert.equal(choiceKey({ action: "keep", id: "cold" }), archive);
+  assert.equal(choiceKey({ action: "forget", id: "cold", isRemoval: true }), archive);
+  assert.notEqual(choiceKey({ action: "archive", what: { plan: "cold" } }), archive);
 });

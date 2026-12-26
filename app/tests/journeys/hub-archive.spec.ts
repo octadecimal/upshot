@@ -29,10 +29,12 @@ const BACK = "Back at its place in the timeline.";
 const migration = "Platform migration and modular runtime boundaries across workspaces";
 const legacy = "Legacy polling sync";
 const disk = "Measure cache warm-up on a cold disk";
+const tidy = "Tidy the release notes";
 
 const planOf = (page: Page, name: string) => page.locator(`[data-plan="${name}.md"]`);
 const titleOf = (page: Page, name: string) => planOf(page, name).locator("a[data-hub-stop][aria-expanded]");
 const oneOffOf = (page: Page, title: string) => page.locator("[data-oneoff]").filter({ hasText: title });
+const activityOf = (page: Page, title: string) => page.locator("[data-activity]").filter({ hasText: title });
 /** The line that stands where a row was. */
 const lineOf = (page: Page, title: string) => page.locator("[data-hub-left]").filter({ hasText: title });
 const undoOf = (page: Page, title: string) => page.getByRole("button", { name: `Undo for ${title}` });
@@ -41,9 +43,20 @@ const narrowOf = (page: Page) => page.getByRole("navigation", { name: "Narrow th
 const archivedOf = (page: Page) => narrowOf(page).getByRole("link", { name: /archived$/i });
 const stillOf = (page: Page) => narrowOf(page).getByRole("link", { name: /still open$/ });
 const lookAgain = (page: Page) => page.evaluate("dispatchEvent(new Event('focus'))");
-async function archive(page: Page, title: string): Promise<void> {
+async function choose(page: Page, title: string, choice: string | RegExp): Promise<void> {
   await page.getByRole("button", { name: `Choices for ${title}` }).click();
-  await page.getByRole("group", { name: `Choices for ${title}` }).getByRole("button", { name: /^Archive/ }).click();
+  await page.getByRole("group", { name: `Choices for ${title}` }).getByRole("button", { name: choice }).click();
+}
+const archive = (page: Page, title: string) => choose(page, title, /^Archive/);
+async function remove(page: Page, title: string): Promise<void> {
+  await choose(page, title, /^Remove/);
+  await page.getByRole("dialog", { name: "Remove this one-off?" }).getByRole("button", { name: "Remove", exact: true }).click();
+}
+/** What the page asks the PC to change from now on. */
+function writesOf(page: Page): string[] {
+  const writes: string[] = [];
+  page.on("request", (request) => { if (request.method() === "POST" && request.url().includes("/api/hub-items/")) writes.push(request.url()); });
+  return writes;
 }
 function hubOf(demo: DemoServer): AvailableHub {
   const section = demo.data.sections.get(`hub:${harbor}`);
@@ -222,8 +235,7 @@ test("another window's archive leaves a line here with its Undo, and takes no fo
   // Brought back over there, the row is here again. An Undo that no longer holds writes nothing.
   await undoOf(other, legacy).click();
   await expect(planOf(other, "legacy-sync")).toBeVisible();
-  const writes: string[] = [];
-  page.on("request", (request) => { if (request.method() === "POST" && request.url().includes("/api/hub-items/")) writes.push(request.url()); });
+  const writes = writesOf(page);
   await undoOf(page, legacy).click();
   await expect(titleOf(page, "legacy-sync")).toBeFocused();
   expect(writes).toEqual([]);
@@ -250,6 +262,101 @@ test("a choice that was not saved says so with its row over a change of filter, 
   await expect(planOf(page, "legacy-sync")).toBeVisible();
   await expect(planOf(page, "legacy-sync")).not.toContainText("Not saved.");
   problems.length = 0;
+});
+
+test("a choice that was not saved does not take its row into the other view", async ({ page, problems }) => {
+  await page.goto(HUB);
+  await archive(page, disk);
+  await expect(lineOf(page, disk)).toContainText(WORDS);
+  await page.route("**/api/hub-items/archive", (route) => route.abort());
+  await archive(page, legacy);
+  await expect(planOf(page, "legacy-sync")).toContainText("Not saved.");
+  await archivedOf(page).click();
+  await expect(oneOffOf(page, disk)).toBeVisible();
+  await expect(page.locator("main [data-hub-stop]")).toHaveCount(1);
+
+  await page.route("**/api/hub-items/bring-back", (route) => route.abort());
+  await page.getByRole("button", { name: `Bring back ${disk}` }).click();
+  await expect(oneOffOf(page, disk)).toContainText("Not saved.");
+  await page.getByRole("link", { name: "Show everything" }).click();
+  // Each line is still with its own row, where that row belongs.
+  await expect(planOf(page, "legacy-sync")).toContainText("Not saved.");
+  await expect(page.locator("[data-oneoff], [data-hub-left]").filter({ hasText: disk })).toHaveCount(0);
+  await archivedOf(page).click();
+  await expect(oneOffOf(page, disk)).toContainText("Not saved.");
+  await page.unroute("**/api/hub-items/bring-back");
+  await page.getByRole("button", { name: `Try again for ${disk}` }).click();
+  await expect(lineOf(page, disk)).toContainText(BACK);
+  problems.length = 0;
+});
+
+test("a choice about a one-off that another window took away offers nothing and sends nothing", async ({ page, problems }) => {
+  await page.goto(HUB);
+  await page.getByRole("button", { name: `Keep ${tidy} as a one-off` }).click();
+  await expect(oneOffOf(page, tidy)).toBeVisible();
+  await page.route("**/api/hub-items/archive", (route) => route.abort());
+  await archive(page, tidy);
+  await expect(oneOffOf(page, tidy)).toContainText("Not saved.");
+  const other = await page.context().newPage();
+  await other.goto(HUB);
+  await choose(other, tidy, "Back to recent activity");
+  await expect(activityOf(other, tidy)).toBeVisible();
+  await lookAgain(page);
+  await expect(activityOf(page, tidy)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Try again for ${tidy}` })).toHaveCount(0);
+
+  await page.unroute("**/api/hub-items/archive");
+  await archive(page, disk);
+  await expect(lineOf(page, disk)).toContainText(WORDS);
+  await archivedOf(page).click();
+  await page.getByRole("button", { name: `Bring back ${disk}` }).click();
+  await expect(lineOf(page, disk)).toContainText(BACK);
+  await lookAgain(other);
+  await remove(other, disk);
+  await expect(oneOffOf(other, disk)).toHaveCount(0);
+  const writes = writesOf(page);
+  await undoOf(page, disk).click();
+  await expect(page.getByText(`${disk} changed meanwhile, so nothing was done.`)).toBeAttached();
+  await expect(lineOf(page, disk)).toHaveCount(0);
+  expect(writes).toEqual([]);
+  problems.length = 0;
+});
+
+test("one save at a time runs for a one-off, whatever the choices are", async ({ page }) => {
+  await page.goto(HUB);
+  await page.getByRole("button", { name: `Keep ${tidy} as a one-off` }).click();
+  await expect(oneOffOf(page, tidy)).toBeVisible();
+  const gate = Promise.withResolvers<undefined>();
+  await page.route("**/api/hub-items/archive", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  const writes = writesOf(page);
+  await archive(page, tidy);
+  await expect.poll(() => writes.length).toBe(1);
+  await choose(page, tidy, "Back to recent activity");
+  gate.resolve(undefined);
+  await expect(lineOf(page, tidy)).toContainText(WORDS);
+  expect(writes).toEqual([expect.stringContaining("/archive")]);
+});
+
+test("the focus stays on the page when the last row goes without a line", async ({ page }) => {
+  await page.goto(HUB);
+  await archive(page, disk);
+  await expect(lineOf(page, disk)).toContainText(WORDS);
+  const other = await page.context().newPage();
+  await other.goto(HUB);
+  await archivedOf(page).click();
+  await page.getByRole("button", { name: `Bring back ${disk}` }).focus();
+  await other.goto(ARCHIVED);
+  await other.getByRole("button", { name: `Bring back ${disk}` }).click();
+  await expect(lineOf(other, disk)).toContainText(BACK);
+  await other.goto(HUB);
+  await remove(other, disk);
+  await expect(oneOffOf(other, disk)).toHaveCount(0);
+  await lookAgain(page);
+  await expect(page.getByRole("heading", { name: "Nothing is archived" })).toBeVisible();
+  await expect(stillOf(page)).toBeFocused();
 });
 
 test("a thread that waits keeps its row when the one-off of the same work is archived", async ({ page, demo }) => {
@@ -304,16 +411,22 @@ test("archived one-offs can be brought back where the plans cannot be read", asy
   await expect(lineOf(page, legacy)).toBeVisible();
   demo.data.sections.set({ name: `hub:${harbor}`, data: { id: harbor, name: "Harbor", status: "unavailable", reason: "missing-folder" } });
   await expect(page.locator("[data-oneoff]")).toHaveCount(2);
+  // The page cannot say which archived plans still exist, so no view gives an exact number.
+  await expect(archivedOf(page)).toHaveText("Archived");
   await archive(page, disk);
   await expect(lineOf(page, disk)).toContainText(WORDS);
+  await expect(archivedOf(page)).toHaveText("at least 1 archived");
   await archivedOf(page).click();
+  await expect(archivedOf(page)).toHaveText("at least 1 archived");
   await expect(oneOffOf(page, disk)).toBeVisible();
   await expect(page.locator("[data-oneoff]")).toHaveCount(1);
   await expect(page.getByText("Archived plans are listed here once the plans can be read again.")).toBeVisible();
   await page.getByRole("button", { name: `Bring back ${disk}` }).click();
   await expect(lineOf(page, disk)).toContainText(BACK);
+  await expect(archivedOf(page)).toHaveText("Archived");
   await page.getByRole("link", { name: "Show everything" }).click();
   await expect(page.locator("[data-oneoff]")).toHaveCount(2);
+  await expect(archivedOf(page)).toHaveText("Archived");
 });
 
 test("without an answer about the archive the plans show, and nothing claims that it is empty", async ({ page, problems }) => {

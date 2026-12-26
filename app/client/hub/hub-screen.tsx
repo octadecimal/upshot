@@ -122,7 +122,7 @@ function HubProject({ hub, type, ...rest }: Omit<HubTimelineProps, "threads" | "
   const activity = hub.status === "available" ? hub.activity : undefined;
   const { isArchive, stillOpen } = rest;
   const kept = useKept(hub.id, `${String(type)} ${String(stillOpen)} ${String(isArchive)}`, isArchive, threads.list?.state === "read" ? threads.list : null,
-    { activity: activity?.items ?? [], canRemove: activity !== undefined && !activity.partial, plans: hub.status === "available" ? hub.plans : [] });
+    { activity: activity?.items ?? [], canRemove: activity !== undefined && !activity.partial, plans: hub.status === "available" ? hub.plans : null });
   const starts = useHubStarts(hub.id, threads);
   const replies = useReplies(hub.id, threads);
   // Late kept items push rows down in the view of everything, and take archived plans out of each view with plans.
@@ -157,7 +157,7 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, rep
       {isConnectionTrouble(connection) ? <ConnectionNotice connection={connection} hasSnapshot /> : null}
       <KeptUnread kept={kept} />
       <KeptStatus kept={kept} />
-      {isArchive || oneOffs.length > 0 ? <ArchivedNarrow count={archivedCount} isOn={isArchive} projectId={hub.id} type={type} /> : null}
+      {isArchive || hidesPlans || oneOffs.length > 0 ? <ArchivedNarrow atLeast={hidesPlans} count={archivedCount} isOn={isArchive} projectId={hub.id} type={type} /> : null}
       {isArchive && hidesPlans ? <p className="text-compact text-sub">Archived plans are listed here once the plans can be read again.</p> : null}
       {isArchive && isEmpty ? <NothingArchived hidesPlans={hidesPlans} kept={kept} /> : <Rail
         days={days} hub={hub} isBare={isArchive} left={kept.left} showsThreads starts={starts} threads={threads} known={knownOf([], replies.rows)} onThread={showThread} undated={undated}
@@ -178,7 +178,7 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, rep
         {unavailableHubMessage(hub.reason)}
         {hub.reason === "missing-folder" ? <code className="mt-3 block font-mono text-sm wrap-anywhere text-ink">upshot dashboard move {hub.id} NEW_FOLDER</code> : null}
       </EmptyState>
-      <KeyLine hasBox={!isArchive && hasBoxOf(threads, starts)} hasFilters={isArchive || (archivedCount ?? 0) > 0} />
+      <KeyLine hasBox={!isArchive && hasBoxOf(threads, starts)} hasFilters={isArchive || hidesPlans || (archivedCount ?? 0) > 0} />
     </div>
   );
 }

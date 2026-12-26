@@ -125,6 +125,7 @@ test("removes a one-off without a session record only after asking", async ({ pa
   await (await menuOf(page, "Sketch a quieter status page")).getByRole("button", { name: "Remove…" }).click();
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No one-offs yet" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Filter by type" }).getByRole("link", { name: "One-offs 0" })).toBeFocused();
 });
 
 test("a choice that was not saved says so, and Try again saves it", async ({ page, problems }) => {

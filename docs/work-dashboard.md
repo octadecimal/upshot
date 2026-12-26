@@ -790,7 +790,8 @@ deletes nothing, changes no plan and does not say that a plan is outdated.
   same line shows when another window archived it.
 - The number of archived items is beside "plans still open". Press it to see only
   those, each with **Bring back**. **Show everything** leaves that view. The
-  address holds it, and a link to an archived plan opens the plan there.
+  address holds it, and a link to an archived plan opens the plan there. Where the
+  plans cannot be read, it says "at least" or gives no number.
 - Threads and recent activity have no **Archive**. A thread that waits for you
   keeps its row, also when a one-off of the same work is archived.
 - The project's totals and "Relied on by" still count archived plans. The filters

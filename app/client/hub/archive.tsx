@@ -12,7 +12,7 @@ import type { RowChoice } from "./row-menu.tsx";
 import { QUIET_LINK } from "./start-parts.tsx";
 
 function choose(kept: KeptHandle, action: ArchiveChoice["action"], what: ArchiveChoice["what"], title: string): void {
-  kept.choose({ action, what, id: rowOf(what), row: rowOf(what), title, words: ARCHIVE_WORDS[action] });
+  kept.choose({ action, what, row: rowOf(what), title, words: ARCHIVE_WORDS[action] });
 }
 
 /** The choice in a row's menu. Threads and recent activity do not have it, so nothing that waits for the person can be hidden. */
@@ -48,16 +48,23 @@ export function LeftRow({ kept, row, isSelected }: { kept: KeptHandle; row: stri
   );
 }
 
-/** How many items are archived. A press shows only those, held in the address, and another leaves them. */
-export function ArchivedChoice({ projectId, type, isOn, count }: {
+interface ArchivedChoiceProps {
   projectId: string;
   /** The type filter, which the choice keeps for when it is turned off again. */
   type: HubType | null;
   isOn: boolean;
   /** Null while the page does not know it. */
   count: number | null;
-}) {
-  if (!isOn && (count ?? 0) === 0) return null;
+  /** Set where archived plans cannot be read, so that the count is not certain. */
+  atLeast?: boolean;
+}
+
+const hasChoice = ({ isOn, count, atLeast = false }: ArchivedChoiceProps) => isOn || atLeast || (count ?? 0) > 0;
+
+/** How many items are archived. A press shows only those, held in the address, and another leaves them. */
+export function ArchivedChoice(props: ArchivedChoiceProps) {
+  const { projectId, type, isOn, count, atLeast = false } = props;
+  if (!hasChoice(props)) return null;
   return (
     <Link
       aria-current={isOn ? "true" : undefined}
@@ -65,17 +72,17 @@ export function ArchivedChoice({ projectId, type, isOn, count }: {
       data-hub-still
       to={linkTo("/hub", { project: projectId, type, only: isOn ? null : "archived" })}
     >
-      {count === null ? "Archived" : <><b className="font-medium text-ink tabular-nums">{count}</b> archived</>}
+      {count === null || (atLeast && count === 0) ? "Archived" : <>{atLeast ? "at least " : null}<b className="font-medium text-ink tabular-nums">{count}</b> archived</>}
     </Link>
   );
 }
 
 /** The choice where the Hub has no plans to narrow. Its place is kept, so that the first archived item moves no row. */
-export function ArchivedNarrow(props: Parameters<typeof ArchivedChoice>[0]) {
+export function ArchivedNarrow(props: ArchivedChoiceProps) {
   return (
     <div className="flex flex-col gap-3" data-hub-narrow>
       <div className="min-h-7">
-        {!props.isOn && (props.count ?? 0) === 0 ? null : <nav aria-label="Narrow the Hub" className="flex flex-wrap gap-x-5 text-compact"><ArchivedChoice {...props} /></nav>}
+        {hasChoice(props) ? <nav aria-label="Narrow the Hub" className="flex flex-wrap gap-x-5 text-compact"><ArchivedChoice {...props} /></nav> : null}
       </div>
       {props.isOn ? <ArchivedNote projectId={props.projectId} /> : null}
     </div>

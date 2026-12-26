@@ -4,7 +4,7 @@ import type { HubActivityItem, HubPlan } from "../../shared/hub.ts";
 import { type HubArchived, type HubItem, type HubItems, hubItemsSchema, ITEMS_PATH, keptAnswerSchema } from "../../shared/hub-items.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
 import { useAnswer } from "../data/index.ts";
-import { ARCHIVE_WORDS, archiveApplies, type ArchiveChoice, archivedRows, type ArchiveMemory, movedRows, planRow, remember } from "./archive-model.ts";
+import { ARCHIVE_WORDS, archiveApplies, type ArchiveChoice, archivedRows, type ArchiveMemory, choiceKey, movedRows, planRow, remember } from "./archive-model.ts";
 import { stillApplies, type WorkChoice, workRow } from "./keep-work.ts";
 import { useLook } from "./threads-model.ts";
 
@@ -16,8 +16,6 @@ export const CHOICE_WORDS = {
 export type Choice = ChoiceParts & (WorkChoice | ArchiveChoice);
 
 interface ChoiceParts {
-  /** What it is about. For an archive choice that is its row. */
-  id: string;
   title: string;
   /** An Undo, which looks again at what is kept before it does anything. */
   isUndo?: boolean;
@@ -39,11 +37,12 @@ export type Line = (
   moved?: boolean;
 };
 
-/** The session records that the page has: its recent activity, and whether all of them could be read. */
+/** What the page has of the project: its recent activity, whether all session records could be read, and its plans. */
 export interface Records {
   activity: readonly HubActivityItem[];
   canRemove: boolean;
-  plans: readonly Pick<HubPlan, "name" | "title">[];
+  /** Null while they cannot be read. */
+  plans: readonly Pick<HubPlan, "name" | "title">[] | null;
 }
 
 export interface KeptHandle {
@@ -112,9 +111,10 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
   }, []);
 
   const save = async (choice: Choice) => {
-    const { id, title, row, words, next, from } = choice;
-    if (busy.current.has(id)) return;
-    busy.current.add(id);
+    const { title, row, words, next, from } = choice;
+    const key = choiceKey(choice);
+    if (busy.current.has(key)) return;
+    busy.current.add(key);
     const own = shownView.current;
     const unsaved = (why: string) => {
       show(row, { kind: "unsaved", words: `Not saved. ${why}`, retry: choice, moved: own !== shownView.current });
@@ -125,7 +125,7 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
     let undo: Choice | undefined;
     try {
       // Another window may have changed what an Undo was for, or a forget whose activity the item knows only by a session.
-      const mayDiffer = choice.isUndo === true || (choice.action === "forget" && choice.isRemoval !== true && from !== id);
+      const mayDiffer = choice.isUndo === true || (choice.action === "forget" && choice.isRemoval !== true && from !== choice.id);
       const known = mayDiffer ? await look() : data ?? NOTHING;
       if (known === null) {
         unsaved("Your PC did not answer.");
@@ -137,20 +137,19 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
         setFocus({ row });
         return;
       }
-      const body = { project, id };
       const since = finished.current;
       let answer;
       if ("what" in choice) {
         const { action, what } = choice;
         answer = await ask("POST", `${ITEMS_PATH}/${action}`, hubItemsSchema, { project, what });
-        undo = { action: action === "archive" ? "bring-back" : "archive", what, id, title, row, isUndo: true };
+        undo = { action: action === "archive" ? "bring-back" : "archive", what, title, row, isUndo: true };
       } else if (choice.action === "keep") {
-        const kept = await ask("POST", `${ITEMS_PATH}/keep`, keptAnswerSchema, body);
+        const kept = await ask("POST", `${ITEMS_PATH}/keep`, keptAnswerSchema, { project, id: choice.id });
         if (row.startsWith("work:")) after = workRow(kept.kept);
-        undo = { action: "forget", id: kept.kept, title, row: after, from: id, isUndo: true };
+        undo = { action: "forget", id: kept.kept, title, row: after, from: choice.id, isUndo: true };
         answer = kept;
       } else {
-        answer = await ask("POST", `${ITEMS_PATH}/forget`, hubItemsSchema, body);
+        answer = await ask("POST", `${ITEMS_PATH}/forget`, hubItemsSchema, { project, id: choice.id });
         if (row.startsWith("work:") && from !== undefined) after = workRow(from);
         if (from !== undefined) undo = { action: "keep", id: from, title, row: after, isUndo: true };
       }
@@ -163,7 +162,7 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
       unsaved(error.reason === "refused" ? error.message : "Your PC did not answer.");
       return;
     } finally {
-      busy.current.delete(id);
+      busy.current.delete(key);
     }
     const line: Line | null = words === undefined || undo === undefined || own !== shownView.current ? null : { kind: "done", words, undo };
     show(after, line, row);
@@ -181,15 +180,16 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
   const archived = archivedRows(data?.archived ?? []);
   const moved = movedRows(memory, isArchive);
   // A row that another window took out of this view leaves the same line as one that this window did.
-  const others = placesOf(records.plans, items ?? []).filter(({ row }) => moved.has(row) && !isArchiveLine(own.get(row))).map(({ what, row, title }): [string, Line] => (
-    [row, { kind: "done", words: ARCHIVE_WORDS[isArchive ? "bring-back" : "archive"], undo: { action: isArchive ? "archive" : "bring-back", what, id: row, row, title, isUndo: true } }]));
+  const others = placesOf(records.plans ?? [], items ?? []).filter(({ row }) => moved.has(row) && !isArchiveLine(own.get(row))).map(({ what, row, title }): [string, Line] => (
+    [row, { kind: "done", words: ARCHIVE_WORDS[isArchive ? "bring-back" : "archive"], undo: { action: isArchive ? "archive" : "bring-back", what, row, title, isUndo: true } }]));
   const shown = new Map([...own, ...others]);
 
   return {
     items,
     isUnread: data === null && problem !== null,
     archived,
-    left: new Set([...shown].filter(([row, line]) => isArchiveLine(line) && archived.has(row) !== isArchive).map(([row]) => row)),
+    // A line from an earlier view shows only with its row, unless the row left this view too.
+    left: new Set([...shown].filter(([row, line]) => isArchiveLine(line) && archived.has(row) !== isArchive && (line.moved !== true || moved.has(row))).map(([row]) => row)),
     reload: () => { void look(); },
     lines: shown,
     stays: new Map([...own].filter(([, line]) => line.moved !== true)),
@@ -205,12 +205,12 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
 
 const NOTHING: HubItems = { items: [], archived: [] };
 
-function applies(choice: Choice, { items, archived }: HubItems, { activity, canRemove }: Records): boolean {
-  return "what" in choice ? archiveApplies(choice, archivedRows(archived)) : stillApplies(choice, items, activity, canRemove);
+function applies(choice: Choice, { items, archived }: HubItems, { activity, canRemove, plans }: Records): boolean {
+  return "what" in choice ? archiveApplies(choice, { archived, items, plans }) : stillApplies(choice, items, activity, canRemove);
 }
 
 /** Everything that can be archived, with the row and the title it has. */
-function placesOf(plans: Records["plans"], items: readonly HubItem[]): { what: HubArchived; row: string; title: string }[] {
+function placesOf(plans: NonNullable<Records["plans"]>, items: readonly HubItem[]): { what: HubArchived; row: string; title: string }[] {
   return [
     ...plans.map(({ name, title }) => ({ what: { plan: name }, row: planRow(name), title })),
     ...items.map(({ id, title }) => ({ what: { item: id }, row: workRow(id), title })),

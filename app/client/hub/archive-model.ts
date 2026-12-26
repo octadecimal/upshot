@@ -1,5 +1,5 @@
 import type { HubArchived } from "../../shared/hub-items.ts";
-import { workRow } from "./keep-work.ts";
+import { type WorkChoice, workRow } from "./keep-work.ts";
 
 /** The place of a plan's row. The plan is known by its file name, so a renamed one has another place. */
 export const planRow = (name: string) => `plan:${name}`;
@@ -15,9 +15,25 @@ export interface ArchiveChoice {
 /** What each choice says where the row was. */
 export const ARCHIVE_WORDS = { archive: "Archived. Nothing is deleted.", "bring-back": "Back at its place in the timeline." } as const;
 
-/** Whether a choice still changes anything. */
-export function archiveApplies({ action, what }: ArchiveChoice, archived: ReadonlySet<string>): boolean {
-  return archived.has(rowOf(what)) === (action === "bring-back");
+/** One key for each plan or piece of work, whatever the choice is and wherever it was made, so that only one save of it runs. */
+export const choiceKey = (choice: ArchiveChoice | WorkChoice) => "what" in choice ? rowOf(choice.what) : workRow(choice.id);
+
+/** What the PC and the page have now. `plans` is null while they cannot be read. */
+interface Present {
+  archived: readonly HubArchived[];
+  items: readonly { id: string }[];
+  plans: readonly { name: string }[] | null;
+}
+
+/**
+ * Whether a choice still changes anything. Only what still exists can be archived. Plans that cannot be read count as there:
+ * they are not gone, and the PC refuses a plan that it does not have.
+ */
+export function archiveApplies({ action, what }: ArchiveChoice, { archived, items, plans }: Present): boolean {
+  const isArchived = archivedRows(archived).has(rowOf(what));
+  if (action === "bring-back") return isArchived;
+  const exists = "plan" in what ? plans === null || plans.some(({ name }) => name === what.plan) : items.some(({ id }) => id === what.item);
+  return exists && !isArchived;
 }
 
 /** What was archived since a view opened: the whole time, and at any time. */
