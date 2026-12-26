@@ -1,5 +1,6 @@
 import type { PlanContent, PlanDocument, PlanSource } from "../shared/plan.ts";
 import type { AvailableProject, PlanSet, Slice, Task } from "../shared/project.ts";
+import { labelSection, type ListedProject, placingOf } from "../shared/repository-projects.ts";
 import { type DemoPlan, type DemoSlice, type DemoTask, indexText, type Minutes, planText } from "./describe.ts";
 
 /** How the server reads plans. The demo gets it from outside, so that its data is what a real project would give. */
@@ -37,13 +38,17 @@ export interface ProjectOptions {
   sessions?: readonly DemoTask[];
   /** What waits for the person in the project's own chat. */
   decision?: AvailableProject["decision"];
+  /** The projects its index lists. The plans then need their areas. */
+  projects?: readonly ListedProject[];
+  /** More linked worktrees, by their branches. */
+  branches?: readonly string[];
 }
 
 /** One invented project, with everything that follows from its plans. */
-export function demoProject({ number, name, now, plans, worktreePlans = [], sessions = [], decision = null }: ProjectOptions, reader: DemoReader): DemoProject {
+export function demoProject({ number, name, now, plans, worktreePlans = [], sessions = [], decision = null, projects = [], branches = [] }: ProjectOptions, reader: DemoReader): DemoProject {
   const at = timeAt(now);
   const id = idOf(number);
-  const index = indexText(plans);
+  const index = indexText(plans, projects);
   const set = reader.set(index, plans.map(fileOf));
   const described = new Map<string, DemoSlice>(plans.flatMap((plan) => plan.slices.map((slice, position) => [`${plan.name}/${slice.id ?? String(position + 1)}`, slice] as const)));
 
@@ -76,12 +81,13 @@ export function demoProject({ number, name, now, plans, worktreePlans = [], sess
   ];
   const worktrees = [
     ...worktreePlans.map(({ branch }, position) => worktreeOf(worktreeId(position), branch, { ahead: 1 })),
+    ...branches.map((branch, position) => worktreeOf(worktreeId(64 + position), branch, {})),
     ...running.filter(({ sliceRef }) => sliceRef !== null).map(({ id: branch }, position) => worktreeOf(worktreeId(128 + position), branch, {
       dirty: position % 2 === 0, ahead: position, behind: position * 2, locked: position === 1,
     })),
   ];
   const count = (state: Slice["state"]) => slices.filter((slice) => slice.state === state).length;
-  return {
+  const built: DemoProject = {
     documents,
     section: {
       id, name, state: "available", ...set, slices, tasks, worktrees,
@@ -101,6 +107,11 @@ export function demoProject({ number, name, now, plans, worktreePlans = [], sess
       poolIds: [...new Set(tasks.flatMap(({ poolIds }) => poolIds))],
     },
   };
+  if (projects.length === 0) return built;
+  // By the same functions as over real data.
+  const areaOf = new Map([...plans, ...worktreePlans.map(({ plan }) => plan)].map(({ name, area }) => [`${name}.md`, area]));
+  const placing = placingOf(projects, areaOf, slices.map(({ ref }) => ref));
+  return { documents, section: labelSection(built.section, placing, () => [], worktrees.map(({ id: tree, branch }) => ({ id: tree, branch }))) };
 }
 
 export function fileOf(plan: DemoPlan): { name: string; text: string } {

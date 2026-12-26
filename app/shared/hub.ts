@@ -39,6 +39,8 @@ export const hubActivityItemSchema = z.object({
   sessions: z.array(hashSchema).optional(),
   /** Slice branches of this work's verified, still present worktrees. Only the PC gets them. */
   branches: z.array(z.string().min(1).max(120)).max(32).optional(),
+  /** The listed project that the work's records or branch say. Only the PC gets it. */
+  project: z.string().optional(),
 });
 export type HubActivityItem = z.infer<typeof hubActivityItemSchema>;
 
@@ -68,6 +70,8 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
     origin: threadPullSchema.pick({ host: true, repository: true }).optional().catch(undefined),
     /** The areas the index declares, in its order. Absent when it declares none. */
     areas: z.array(z.string()).optional(),
+    /** The listed projects, in the index's order, with the folders it names. Only the PC gets this section. */
+    projects: z.array(z.object({ name: z.string(), folder: z.string().optional() })).optional(),
     // Each superseded slice, with its text as written and what that names. No target means unclear.
     // The schemas are inline to keep the built server library small.
     replacements: z.array(z.object({

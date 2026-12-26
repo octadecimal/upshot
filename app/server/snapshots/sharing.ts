@@ -141,7 +141,8 @@ function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string |
   return { ...task, role, state: row.state, active: true, evidence: "current", machine: row.machine, reporter: row.reporter, machineGroup: row.group,
     verifiedChildUntil: childUntil === undefined ? undefined : Math.floor(childUntil),
     machineExpiresAt: row.machineExpiresAt === undefined ? undefined : Math.floor(row.machineExpiresAt),
-    ...(row.reference.kind === "plan" && { planKey: row.reference.key + ".md" }),
+    // A plan that the section now shows says the project itself.
+    ...(row.reference.kind === "plan" && { planKey: row.reference.key + ".md", project: undefined }),
     expiresAt: Number.isFinite(row.expiresAt) ? Math.max(0, Math.floor(row.expiresAt)) : undefined,
     reportedAt: new Date(row.observedAt).toISOString(),
     startedAt: local?.startedAt ?? (row.startedAt === undefined ? null : new Date(row.startedAt).toISOString()),

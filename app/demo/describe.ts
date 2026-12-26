@@ -40,6 +40,8 @@ export interface DemoPlan {
   name: string;
   title: string;
   state: "active" | "proposed";
+  /** The area of its header. */
+  area?: string;
   /** The Markdown between the status and the slices. */
   body: string;
   slices: readonly DemoSlice[];
@@ -55,8 +57,8 @@ export function merged(title: string, pr: number, to: Minutes, length = 70): Dem
 }
 
 /** A plan's file, in the format that Upshot writes. */
-export function planText({ title, state, body, slices }: DemoPlan): string {
-  return [`# ${title}`, `**Status:** ${state}`, body.trim(), "## Slices", ...slices.flatMap(sliceText)].join("\n\n") + "\n";
+export function planText({ title, state, area, body, slices }: DemoPlan): string {
+  return [`# ${title}`, `**Status:** ${state}${area === undefined ? "" : `\n**Area:** ${area}`}`, body.trim(), "## Slices", ...slices.flatMap(sliceText)].join("\n\n") + "\n";
 }
 
 function sliceText(slice: DemoSlice, index: number): string[] {
@@ -76,6 +78,15 @@ function statusOf({ state, pr = 0 }: DemoSlice): string {
   return { merged: `merged in #${String(pr)}`, active: "in progress", authorized: "authorized on Dec 17, 2026", proposed: "proposed" }[state];
 }
 
-export function indexText(plans: readonly DemoPlan[]): string {
-  return ["# Plans", ["| Plan | Read it when working on |", "| --- | --- |", ...plans.map(({ name, title }) => `| [${title}](plans/${name}.md) | ${title} |`)].join("\n")].join("\n\n") + "\n";
+/** With areas, each plan's row is under its area's heading, and one without an area is under the last. */
+export function indexText(plans: readonly DemoPlan[], projects: readonly { name: string; folder?: string | undefined }[] = []): string {
+  const table = (rows: readonly DemoPlan[]) => ["| Plan | Read it when working on |", "| --- | --- |", ...rows.map(({ name, title }) => `| [${title}](plans/${name}.md) | ${title} |`)].join("\n");
+  if (projects.length === 0) return ["# Plans", table(plans)].join("\n\n") + "\n";
+  const names = projects.map(({ name }) => name);
+  return [
+    "# Plans",
+    "## Areas", names.map((name) => `- ${name}`).join("\n"),
+    ...names.flatMap((name) => [`## ${name}`, table(plans.filter(({ area }) => (area ?? names.at(-1)) === name))]),
+    "## Projects", projects.map(({ name, folder }) => folder === undefined ? `- **${name}**` : `- **${name}:** \`${folder}\``).join("\n"),
+  ].join("\n\n") + "\n";
 }

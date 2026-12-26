@@ -16,6 +16,8 @@ export type LoadedPlans = z.infer<typeof loadedPlansSchema>;
 export interface VersionedPlans {
   versions: PlanVersion[];
   contents: Map<string, PlanContent>;
+  /** The text of each plan's first version, by its file name. */
+  firstTexts: Map<string, string>;
 }
 
 const PLANS = "docs/plans/";
@@ -29,7 +31,7 @@ const COMMITS = "500";
  * changed. A version is listed once, under the first place that has its text.
  */
 export function readVersions(own: LoadedPlans | null, worktrees: readonly VerifiedWorktree[], defaultPlans: LoadedPlans | null): VersionedPlans {
-  const found: VersionedPlans = { versions: [], contents: new Map() };
+  const found: VersionedPlans = { versions: [], contents: new Map(), firstTexts: new Map() };
   const listed = new Set<string>();
   const onDefault = new Map(defaultPlans?.plans.map(({ name, text }) => [name, normalText(text)]));
   const add = (file: PlanFile, indexText: string, source: PlanSource) => {
@@ -39,6 +41,7 @@ export function readVersions(own: LoadedPlans | null, worktrees: readonly Verifi
     listed.add(key);
     const content = readOnce(key, file, indexText);
     found.contents.set(key, content);
+    if (!found.firstTexts.has(file.name)) found.firstTexts.set(file.name, text);
     found.versions.push({ plan: file.name, source, title: content.title, state: content.state, hash: content.hash,
       textOnDefaultBranch: onDefault.get(file.name) === text });
   };
