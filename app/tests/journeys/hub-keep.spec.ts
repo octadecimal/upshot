@@ -61,7 +61,11 @@ test("keeps recent activity, undoes it and goes back @smoke", async ({ page }, t
   await (await menuOf(page, cold)).getByRole("button", { name: "Keep as one-off" }).click();
   await expect(oneOffOf(page, cold)).toContainText(KEPT);
   await expectSound(page, "hub with a kept item");
-  await testInfo.attach("hub-keep.png", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  // The mockup's widths, to compare the two.
+  for (const width of [390, 728, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await testInfo.attach(`hub-keep-${String(width)}.png`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  }
 
   // It is kept on the PC, and the line about the choice goes with the view.
   await page.reload();
