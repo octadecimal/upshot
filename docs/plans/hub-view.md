@@ -6,10 +6,10 @@
 
 Proposed on Dec 23, 2026 from a design study of one page for each project. Slices 1 to 9 built
 the page, and Slices 14 to 16 and 21 to 23 added starting, reading and answering threads. All of
-them are in the 5.2.0 release. The revision of Dec 25, 2026 authorizes Slices 10, 11, 13, 24 and
-25: keys, kept one-offs, archiving, and a project that keeps its records when its folder moves.
-With their mockups approved the same day (Decision 28), Slices 12, 19, 26 and 27 are authorized
-too. Only Slice 20 stays gated. This is the Dashboard screen that
+them are in the 5.2.0 release. The revision of Dec 25, 2026 added keys, kept one-offs with their
+plan, archiving, the Hub on a phone, and a project that keeps its records when its folder moves:
+Slices 10 to 13, 19 and 24 to 27, all merged by Dec 26, 2026. Only Slice 20 is open, and it
+stays gated. This is the Dashboard screen that
 [Upshot 5.0](upshot-5.md#considered-and-set-aside) left to a plan of its own. Of
 [the 5.0 hub](upshot-5.md#the-hub) it settles only the entry point (Decision 21). Its scheduling
 is settled there, not here.
@@ -493,148 +493,80 @@ Rules:
 
 ### Slice 10: Keyboard shortcuts
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #442
 - **Depends on:** Slice 3
 - **Merge:** on green
-- **Touches:** `app/client/hub/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`
 
-**Outcome** A person moves through the Hub without a mouse (Decision 22).
+The Hub can be used with the keyboard (Decision 22). One handler for the page moves the focus between rows and through an open plan's slices, closes the open plan or thread and returns the focus to its row, and reaches the filters and the box. A line at the end of the page names the keys and turns the letter keys off and on.
 
-**Changes for members** In the Hub, `J` and `K` move, `Enter` opens, `Esc` closes, `/` goes to the
-filters and `N` goes to the box.
+Rules:
 
-No risk is named: the slice changes only the page. It covers:
+- The Hub has one key handler for the page (`app/client/hub/keys.tsx`). It finds its targets by `data-hub-stop`, `data-hub-filter`, `data-hub-still` and `data-hub-box`, so a new kind of row only has to mark what takes the focus.
+- A row that opens nothing takes the focus with `tabIndex={-1}`, so Tab is unchanged.
+- No key acts while a person types, with any modifier including Shift, while a character is composed, or while a dialog or popover is open. In doubt a key does nothing.
+- A person can turn the letter keys (`J`, `K`, `/`, `N`) off (WCAG 2.1.4). The choice is kept in this browser for all projects, and storage that fails means on. `Esc` and `Enter` go on.
+- `Esc` closes through the row's own click, so Back, drafts and open state behave as with a mouse. With a plan and a thread both open it closes the one holding the focus, and otherwise neither.
 
-- `J` and `K` move the focus to the next and the previous row, and through the slices of an open
-  plan on the way. A row that opens nothing can still take the focus.
-- On a slice the focus goes to its link to the plan. Tab still reaches **Build this slice** and
-  the other links in it.
-- `Enter` does what a click on the focused title or link does. `Esc` closes the open plan or
-  thread, and the focus returns to its row. Text that was typed is kept, as it is today.
-- `/` moves the focus to the type filter, or to **Still open** while that hides the filter.
-- `N` puts the focus in the box (proposed). It was reserved until Slice 16 built the box, and
-  **Build this slice** already moves the focus there. It sends nothing, and does nothing where no
-  box is shown.
-- A line at the end of the page names the keys (proposed).
-- No key acts while the person types, with a modifier held, while a question is open over the
-  page, or against a screen reader's own keys. Every action also stays reachable by Tab.
+- A plan that closes while the focus is in its row stays in view, also when Back restores an earlier scroll position.
 
-**Verify** Journeys cover typing in a field, an open plan, an open thread with a draft, a modifier
-key, an undated group, each filter, a page without the box, and focus after closing and after a
-live update.
+Choices the plan did not spell out: `/` goes to **Still open** whenever there is no type filter; `Esc` with exactly one item open closes it from any row.
 
 ### Slice 11: Records for kept and archived items
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #449
 - **Depends on:** Slice 24
 - **Merge:** after testing
-- **Risk:** data, migration
-- **Touches:** `app/server/hub-items/`, `app/server/database/`, `app/server/t3-threads/`, `app/server/listener/`, `app/build/node.ts`, `app/server/library/cli.ts`, `app/cli/`, `tools/upshot.mjs`, `app/shared/hub-items.ts`, `app/tests/unit/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`, `tests/`
 
-**Outcome** The server can keep a piece of work after its session record is gone, and remember
-what a person archived (Decisions 1 to 3, 23 and 25). Slices 25 and 13 put both on the page.
+The server can keep a piece of work after its session record is gone, and remember what a person archived. Slices 25 and 13 put both on the page. `dashboard remove` deletes a project's Hub records before its registration.
 
-About 1,000 changed lines. Nothing on the page changes yet. The slice covers:
+Rules:
 
-- **A database area of its own,** `hub-items`, with two tables. The records of threads that the
-  Hub started stay as they are, with their own limit of 500. They say that a press started a
-  thread, and this record says that the work existed. Neither copies the other.
-- **A kept item** holds its title, type, project, start time if there is one, and the link to its
-  session: the ID and session hashes of the recent activity that it came from, and T3's address
-  if known. It has no branch, message or prompt. The project and that ID are unique together, so
-  two windows that keep the same work make one record.
-- **T3's address** is added by the server when it next reads T3's thread list for the page and
-  exactly one thread matches the item. No T3 command is added.
-- **An archived row** names a project and either a plan or a kept item. Forgetting an item deletes
-  its archived row in the same write.
-- **The routes** list, keep, forget, archive and bring back. Only a signed-in page on this PC may
-  use them. To keep an item the page sends its ID, and the server takes the rest from the Hub
-  section it has built. They work with the T3 switch off.
-- **Removing a project** deletes these records, and the Hub's records of starts and codes, also
-  while the server is stopped. `dashboard remove` moves to `app/cli/`, where it can open the
-  database. It deletes the records first and then the registration. If the first step fails, it
-  removes nothing and says why.
-- **The database module** gets a way to write to a database that exists, without creating or
-  upgrading it. Today it can only read that way. The removal uses it.
-- **The committed build** does not have the new `remove` until a release rebuilds `dist/`. The
-  slice adds it to the list of moved commands that
-  [upshot-5/6](upshot-5.md#slice-6-session-ledger) makes, or makes that list if it merges first.
-  While the committed build has no list, or `remove` is not in it,
-  `tools/upshot.mjs` runs the old `remove`, which stays until that release.
-- **Nothing expires.** An item stays until the person removes it or its project.
-
-**Verify** Tests cover a restart, a database from 5.2.0, a moved project, two windows, an item
-without a start, one whose session record is gone, and the switch off. They remove and register a
-project again with the server stopped and running, and with a database that is missing, newer or
-locked. Route and stream tests prove that no phone, receiver, feed, snapshot or log gets an item
-or a count.
+- Kept and archived items never expire and have no limit. They go only when the person removes them or their project.
+- The page names what to keep by its ID. The server takes everything else from the Hub section it built.
+- Kept and archived items, and their number, are only for this PC's own signed-in page. No phone, receiver, feed, snapshot, section or log gets them.
+- `dashboard remove` deletes the Hub's records first and removes nothing when that fails. It reports what a page added meanwhile and stayed. A new area with records of a project joins that deletion.
+- A write that adds a record of a project asks inside the write whether the project is still registered.
+- A command changes the database only through `changeExisting`, which never creates or upgrades it.
 
 ### Slice 12: Attach a one-off to a plan
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #453
 - **Depends on:** Slice 25
 - **Merge:** after testing
-- **Risk:** data, migration
-- **Touches:** `app/server/hub-items/`, `app/server/database/`, `app/shared/hub-items.ts`, `app/client/hub/`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`
 
-Mockup: [Attach a one-off](mockups/hub-view/26.html)
+A one-off in the Hub can be attached to a plan, moved, detached and given back with **Undo**. The plan's row lists what is attached. The database keeps the plan's file name with the item.
 
-**Outcome** A person says which plan a one-off belongs to, and can take it back (Decisions 3 and
-24).
+Rules:
 
-**Changes for members** The row menu of a one-off or of recent activity gets **Attach to a
-plan…**.
-
-About 1,000 changed lines. The slice covers:
-
-- **Attach to a plan…** opens a field in the row that finds a plan by words of its name. Each plan
-  shows its state and start date, and an archived one says so. Replaced plans come last. `Enter`
-  attaches the item to the marked plan, and `Esc` or **Cancel** closes the field. Attaching recent
-  activity also keeps it.
-- The item stays at its place and says "Attached to" with a link to the plan. The plan's row says
-  how many one-offs are attached, and lists them with links back. An archived one-off is left out.
-- The menu of an attached item has **Attach to another plan…** and **Detach**. Each choice has
-  **Undo**, which gives back what was there before.
-- A kept item gets one more stored fact, the name of its plan. A plan that the Hub's commit no
-  longer has, for example after a rename, is named as not found, and the item can be attached
-  again. An attached item changes no plan, count of slices or "Relied on by".
-
-**Verify** Tests cover attach, move, detach and undo, a replaced, archived, renamed and removed
-plan, the same choice in two windows, a save that fails, and a database from before this slice.
-One journey uses only the keyboard.
+- Archiving never changes an attachment, and attaching never changes what is archived. A link to a plan goes to the view that has it.
+- A line on a row can be about a plan or about the archive. `choiceOf` gives its choice, and `isAbout` says whether it is about an item's plan.
+- An attachment is a fact of the kept item only. It changes no plan, slice count or "Relied on by".
+- Every change of an attachment carries the plan that the page showed. The write reads the item through the same schema as the page's list, compares that and not the raw column, and then writes by project and ID. An unreadable value counts as none. The same choice twice counts as one, and another one is refused and never overwritten.
+- The answer to a keep says what the request did: kept, attached or nothing. With nothing there is no Undo.
+- A refusal that a repeat cannot change gets no Try again.
+- An unsaved choice keeps its line only while a repeat would still change something: the item is where the person saw it, not at the chosen plan already, and not archived. While the kept items are unknown the line stays.
+- An Undo of attaching recent activity forgets the item only if that request kept it and its activity is still held. Otherwise it detaches.
+- A plan is called "not found" only when the Hub's plans could be read. An Undo may give back a plan that is no longer there.
+- To add a stored fact to a kept item: append a step to `hubItems.steps` in `app/server/database/migrations/hub-items.ts` and never edit a released one. Make the column nullable. Add it to `hubItemSchema`, and to the row schema in `records.ts` so that an unreadable value costs only that value. Change it in a write that compares what the page was shown, as `setPlan` does. Extend the older-database tests in `hub-attach.test.ts`.
+- The plan's name is personal like the title: it is only for this PC's own page and goes in no log.
 
 ### Slice 13: Archive on the page
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #454
 - **Depends on:** Slice 25
 - **Merge:** after testing
-- **Touches:** `app/client/hub/`, `app/client/frame/links.ts`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`
 
-Mockup: [Attach a one-off](mockups/hub-view/26.html)
+A person can archive a plan or a one-off in the Hub and bring it back. Archiving only hides.
 
-**Outcome** A person can put an item out of the way and bring it back (Decision 25).
+Rules:
 
-**Changes for members** The row menu of a plan or a one-off gets **Archive**. Beside "plans still
-open" the Hub says how many items are archived, and a press shows only those.
-
-About 700 changed lines. The records are those of Slice 11. No risk is named, because the slice
-changes only the page. Archiving deletes nothing, edits no plan and says nothing about whether a
-plan is outdated. The slice covers:
-
-- **Archive** is offered for plans and one-offs, with the words "Hides it here. Deletes nothing."
-  Where the row was, a line says what happened, with **Undo**, until the view changes.
-- **What is never hidden:** threads and recent activity have no **Archive**. So a thread that
-  waits for the person always shows in its own row, also when a one-off of the same work is
-  archived.
-- **The archived view** shows only what is archived, each with **Bring back**, and **Show
-  everything** leaves it. It is held in the address, and a link to an archived item opens it.
-- **What still counts:** the project's totals and "Relied on by" count archived plans. The filters
-  and "plans still open" count only what they show.
-- A plan is remembered by its file name, so a renamed plan shows again.
-
-**Verify** Tests and journeys cover archive, undo and bring back, a restart, two windows, an
-archived plan that others rely on, a link to an archived item, a renamed plan, a waiting thread
-whose one-off is archived, each filter, a save that fails, and an empty archive.
+- Archived rows are matched by plan file name or item ID, through `app/client/hub/archive-model.ts`.
+- `kept.left` holds the rows that left the view. Each is drawn as one line with Undo, and no count includes it.
+- Every choice about one plan or one-off takes its key from `choiceKey`, so that one save runs at a time.
+- A line from an earlier view shows only with its own row, and never holds a row in the view.
+- Threads and recent activity never get **Archive**, and an archived one-off never hides a thread.
+- The Hub's totals and "Relied on by" use all plans. Filters and "plans still open" use only what they show.
+- Each row of the Hub that can go carries `data-hub-row`, so that `app/client/hub/row-focus.ts` can hand its focus on.
 
 ### Slice 14: Read the end of a thread
 
@@ -727,32 +659,19 @@ that owns the pull request, which already follows the merge rules.
 
 ### Slice 19: What a phone may read of the Hub
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #448
 - **Depends on:** Slice 3
 - **Merge:** after testing
-- **Risk:** security
-- **Touches:** `app/shared/hub.ts`, `app/shared/sections.ts`, `app/server/builder/`, `app/server/snapshots/`, `app/server/sections/`, `app/tests/unit/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`
 
-Mockup: [The Hub on a phone](mockups/hub-view/27.html)
+The PC sends a paired phone a Hub section of its own, built from a fixed list of facts, without anything that comes from T3.
 
-**Outcome** The PC sends a paired phone the part of the Hub that it may read, and nothing else
-(Decision 26). Slice 27 shows it.
+Rules:
 
-About 500 changed lines. Phones cannot read the PC's Hub section, and that stays so. They get a
-section of their own (proposed), so no fact depends on the page to hide it. The slice covers:
-
-- **What it holds:** the branch and commit, and the plans with their slices, start dates, pull
-  requests, replacement, reach and areas. It also has recent activity whose title the phone's
-  project section carries already.
-- **What it leaves out:** every item of recent activity with a record that came from T3, all
-  session hashes, and everything about threads: titles, messages, states and counts. Kept items,
-  attached plans and what is archived stay on the PC too.
-- The section says that older recent activity may be missing. It never says how much was left out.
-- It is not saved in the phone's browser. No receiver or feed carries it.
-
-**Verify** Stream tests prove what a phone gets, in the first set and after each kind of change,
-with T3 sync and the T3 switch on and off, for work that both T3 and a hook recorded, and after a
-phone's pairing ends.
+- A phone gets `phone-hub:<projectId>` and never `hub:<projectId>`. The PC's page gets only the latter.
+- Each fact in the phone's section is taken by its name, and its schema is strict. A new fact of the Hub reaches phones only when someone adds it there.
+- Recent activity reaches a phone only when no stored record with its ID or session is from T3, and only while the phone's project section carries the same task with the same title.
+- The section says that older activity may be missing. It never says how much was left out.
+- It is not saved in the phone's browser, and no receiver or feed carries it.
 
 ### Slice 20: The Hub on the private receiver
 
@@ -841,168 +760,70 @@ Rules:
 
 ### Slice 24: A project keeps its records when its folder moves
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #444
 - **Merge:** after testing
-- **Risk:** data
-- **Touches:** `app/server/library/`, `app/server/builder/`, `app/server/t3-sync/`, `app/shared/hub.ts`, `app/client/hub/`, `app/tests/unit/library*`, `app/tests/unit/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`, `tests/`
 
-**Outcome** A project has an identity that lasts (Decision 23). Moving or renaming its folder no
-longer loses its Hub records, inbox, Timeline and sharing.
+A project keeps its ID and all records when its folder moves. `upshot dashboard move` tells Upshot the new folder, and the Hub says when a registered folder is missing.
 
-**Changes for members** A new command, `dashboard move <project> <new folder>`, tells the
-Dashboard where a registered project went.
+Rules:
 
-A project's id is the hash of its folder's path today, and three places rely on that. The slice
-covers this design (proposed):
-
-- **The id is given once,** at registration, and stays. The two readers that refuse a registration
-  whose id does not match its path check only its form instead.
-- **T3 sync** names the checkout of a run by the hash of its folder, and the Dashboard and Timeline
-  take a run for the project's own when that hash is the id. T3 sync now gives a run in the
-  project's main folder the project's id, in the one place where it reads the run.
-- **A linked worktree in the folder that a moved project left** has a hash that is the project's
-  id. Whether a run is in the main folder is decided by the folder and Git, never by that hash
-  alone, so such a worktree never passes as the main folder.
-- **The Git facts that the server remembers** for a project depend on its registered path too. Today
-  they go by the id and by file times, so a move could show the old path for up to a minute.
-- **Nothing is migrated.** The database, run files, inbox, sharing and Hub records all use the id,
-  and it does not change.
-- **`dashboard move`** changes only the path in the registration, under the lock that registering
-  uses. It takes the project's id or its old folder. A running server follows without a restart.
-- **It refuses an old folder that still holds a Git repository,** because that is a copy. An old
-  and a new path that lead to the same folder are fine, so changing only the case of a name on
-  Windows works.
-- **It refuses a new folder** that is not the root of a repository, that is a linked worktree, that
-  is registered already, or that shares its Git folder with another registered project. For the
-  last two it says to remove that registration first.
-- A separate clone cannot be told from a moved folder once the old one is gone. The command prints
-  both folders and the `origin` of the new one.
-- **A folder that a moved project left can be registered again.** `dashboard register` gives the
-  hash of the path as id, as today. Only when another registration has that id does it give a
-  random one of the same form.
-- Sharing with other devices goes on only while the repository's `origin` is the same, as today.
-- When a registered folder is missing, the Hub says so and names the command. Nothing guesses
-  where the folder went.
-- **An older installed Upshot stops reading every project after a move.** Its Dashboard commands,
-  activity hooks, inbox and sharing all stop until it is updated. The command says this first, and
-  moves nothing without `--confirm`.
-- The guide says that T3 Code needs the new folder as its project too, that `git worktree repair`
-  mends linked worktrees after a move, and that a build code from before the move makes the thread
-  ask the person.
-
-**Verify** Tests move a project that has a record of each kind and find them all. A run in the main
-folder of a moved project still shows as running and joins its Timeline history. They cover a copy,
-a change of case on Windows, a linked worktree as the new folder and one in the old folder, a second
-registration of one repository, a folder that is not a repository, a new clone in the old folder, a
-move back, a running server that shows the new path at its next look, two commands at once, a
-crash, a registration from 5.2.0, and sharing before and after.
+- A project's ID is given once, at registration. No reader derives it from the path or compares it with the path.
+- Whether a run is in the main folder is decided by the registered folder, through `checkoutName`, never by a hash that equals the project's ID.
+- What the server remembers about a project's Git state depends on its registered path too.
+- `move` changes only the path, only with `--confirm`, and refuses a copy.
+- Nothing looks for a missing folder or guesses where it went.
 
 ### Slice 25: Keep a one-off
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #452
 - **Depends on:** Slice 11
 - **Merge:** on green
-- **Touches:** `app/client/hub/`, `app/client/frame/links.ts`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`
 
-Mockup: [Attach a one-off](mockups/hub-view/26.html)
+The Hub can keep a piece of recent activity as a one-off, from its row or its thread's row, and undo that.
 
-**Outcome** Work that never became a plan keeps its place in the Hub (Decisions 1 to 3 and 23).
+Rules:
 
-**Changes for members** Recent activity gets **Keep**, also from the row of its
-thread. A kept item is a **One-off** with a filter of its own, and stays in the timeline when its
-session record is gone.
-
-About 900 changed lines. It was split from Slice 11 for its size, and the owner's authorization
-covers both. No risk is named, because the slice changes only the page. It covers:
-
-- **Keep** on a row of recent activity, and **Keep as one-off** in its row menu. The row becomes a
-  one-off at the same place, and says "Kept. It stays here when its session record is gone."
-- **The row menu** of a one-off has **Back to recent activity** while its session record exists.
-  After that it has **Remove**, which asks first (proposed). Both delete only this record. The
-  mockup does not show **Remove**.
-- **Undo** follows each other choice in the line under the title, until the view changes. A choice
-  that was not saved says so there, with **Try again**. A row that leaves the chosen filter stays
-  until then too.
-- **A thread's row** gets a row menu with **Keep as one-off** when it stands for recent activity that
-  can be kept, because it hides that activity in the view of everything. It keeps the activity,
-  not the thread. After that the row still stands for the one-off, and its menu has **Back to
-  recent activity**. The **One-offs** filter always shows the item. The mockup shows no menu there.
-- A one-off links to T3 Code when the record has T3's address. Otherwise it links nowhere.
-- A long list is cut in the page, with a count, and never in the records.
-
-**Verify** Tests and journeys cover keep, undo, back and remove, each filter, a one-off without a
-start, one whose session record or thread is gone, a thread's row with and without activity to
-keep, two windows, a save that fails, the T3 switch
-off, and a page without recent activity. The demo uses invented items and starts no thread.
+- Row choices go in the one row menu, `app/client/hub/row-menu.tsx`. Slices 12, 13 and 26 extend it.
+- Kept work is matched to activity and threads by its ID or a session hash, never by title.
+- Only what the kept items decide waits for them: recent activity, one-offs and their counts. The view of everything waits 200 ms before its first drawing.
+- A paired phone's Hub shows no one-offs and no Keep.
+- A choice that deletes a record applies only while its activity is still held, unless the person confirmed a removal.
 
 ### Slice 26: Suggest a plan for a one-off
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #455
 - **Depends on:** Slice 12
 - **Merge:** after testing
-- **Risk:** data, migration
-- **Touches:** `app/server/hub-items/`, `app/server/database/`, `app/server/builder/hub-activity.ts`, `app/shared/hub.ts`, `app/shared/hub-items.ts`, `app/client/hub/`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`, `PRIVACY.md`
 
-Mockup: [Attach a one-off](mockups/hub-view/26.html)
+The Hub suggests one plan for kept work, explains the evidence and lets the person attach it or decline. The answer stays with the item after a restart.
 
-**Outcome** The Hub points out the plan that a one-off seems to belong to, and says why
-(Decisions 2 and 24).
+Rules:
 
-**Changes for members** A one-off can show "Part of this plan?" with the reasons and the choices
-**Attach**, **Keep as one-off** and **Not this plan**.
-
-About 800 changed lines. It is a slice of its own, because attaching by hand is useful without
-it. The slice covers:
-
-- **What counts as evidence:** the work ran on a branch named after a slice, or its pull request
-  is one that a slice names. A title never counts. Evidence for two plans gives no suggestion
-  (proposed).
-- **Where it comes from:** the branch of a session's worktree, as long as that worktree exists. The
-  PC-only Hub section then carries it. The pull request comes from T3's list, for the one thread
-  that matches the item. Neither is stored.
-- Nothing is suggested when a session record of the project cannot be read, when the work names a
-  plan or slice, or for recent activity that is not kept. In the first case the page says why.
-- **Attach** does what it does in Slice 12. **Not this plan** stops that suggestion. **Keep as
-  one-off** and **Detach** stop all of them for the item. The row menu then has **Suggest a plan
-  again**. Each has **Undo**. The answer is one more stored fact of the item.
-- Nothing is attached without a press.
-
-**Verify** Tests cover each kind of evidence, a title that alone fits, two plans, a session record
-that cannot be read, a removed worktree, stated plans, each answer and its undo, a refused
-suggestion after a restart, and the same answer in two windows.
+- Only kept, unattached work with readable records and no stated plan or slice can get a suggestion. Titles never count. Evidence for two plans gives none, even if the person declined one.
+- A verified worktree’s branch counts only when its HEAD timestamp is known and no later than the record’s last observation or end. A pull must be on the one matching thread in the current list, in the project’s single origin repository, and numbered in the slice. Neither is stored with the item or sent to a phone.
+- **Not this plan** rules out that plan. **Keep as one-off** and **Detach** stop all suggestions for this item. **Suggest a plan again** clears the answer.
+- Changes use the existing attachment write and compare the plan and answer the page showed with the decoded row. Only a change gives Undo, which restores both. An unreadable answer costs only that answer.
+- The archive blocks every change of plan, including a stale Keep or Undo. Repeating the same answer is harmless. Stale Undo and retry lines disappear.
+- The One-offs view uses the same 200 ms initial wait for unknown thread status. A known off switch needs no wait.
+- Removing the kept item also removes the answer. Undo of a return to recent activity gives it back.
 
 ### Slice 27: The Hub on a phone
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #451
 - **Depends on:** Slice 19
 - **Merge:** after testing
-- **Touches:** `app/client/hub/`, `app/client/plans/phone-plans.tsx`, `app/client/frame/links.ts`, `app/client/data/`, `app/demo/`, `app/tests/unit/hub*`, `app/tests/journeys/hub*`, `docs/work-dashboard.md`
 
-Mockup: [The Hub on a phone](mockups/hub-view/27.html)
+A paired phone opens the Hub of a project on its PC, to read only. It draws only the `phone-hub:<id>` section that the PC already sends (#448) and asks the server for nothing else. The server changes are for the demo only.
 
-**Outcome** A paired phone opens the Hub of a project on its PC, to read only (Decision 26).
+Rules:
 
-**Changes for members** On a phone, each project under Plans gets a link to its Hub.
-
-About 1,000 changed lines. No risk is named, because Slice 19 decides what a phone gets. The slice
-replaces the message that Slice 2 shows on a paired device. It covers:
-
-- **The way in** is the **Hub** link beside **Slices** in Plans. The four tabs stay as they are.
-- **The timeline** has the filter **All**, **Plans** and **Recent activity**, each with its count.
-  A plan opens in place and shows its waves, what it follows, what replaced it and what relies on
-  it.
-- **A slice** opens a sheet with its wave, pull request, merge policy, gates, what it depends on
-  and what needs it. **Read it in the plan** opens the plan reader that the phone has.
-- **Back** closes the sheet, then the plan, then the Hub.
-- A line says that T3 threads show only on the PC, so none are listed or counted here.
-- When the PC goes away, the page keeps what it has and says from when it is. If the phone has
-  nothing yet, it says that the Hub is not kept on this phone.
-- There is no box, switch, reply, **Keep**, **Archive** or other control. The app stays dark only.
-  A narrow window on the PC keeps today's message.
-
-**Verify** Journeys cover 320, 390 and 430 px, text at 200%, Back through each step, a link straight
-to an open plan, the PC away from the start and later, a plan with a slice that could not be read,
-and an unknown start date.
+- The way in is the **Hub** link beside **Slices** in Plans. The four tabs stay. A paired device reads this page at any width, in place of the old "Open the Hub on your PC" message. A narrow window on the PC still shows that message.
+- The timeline filters All, Plans and Recent activity, each with its count. A plan opens in place (`?plan=`), and a slice opens a sheet (`?sheet=`).
+- Back closes the sheet, then the plan, then the Hub. From a link opened in a new tab it stays in the app. The filter that is on closes an open plan and otherwise does nothing.
+- A page from another version than its server says so and offers **Reload the page**.
+- A link to another slice in a sheet starts that slice at its top, with the focus.
+- The page says that T3 threads show only on the PC, and lists and counts none.
+- When the PC goes away the page keeps what it has and says from when. With nothing yet, it says that the Hub is not kept on this phone.
 
 ## Considered and set aside
 
