@@ -1,7 +1,8 @@
 # Privacy policy
 
-Last changed: December 25, 2026 (UTC). The Hub page can now keep recent activity
-as a one-off and remove it. Earlier that day, the server became able to keep a record of work that
+Last changed: December 26, 2026 (UTC). The Hub page can now archive a plan or a
+one-off, which deletes nothing, and bring it back. A day earlier it became able to keep recent activity
+as a one-off and remove it, and the server became able to keep a record of work that
 you choose to keep in the Hub and of what you archive there, and `dashboard remove`
 deletes a project's Hub records itself. `dashboard move` gives a registered project
 its new folder. Finding the active installation in an
@@ -426,8 +427,10 @@ selected provider. See
   hashes of that activity. While T3 actions are on, it also keeps the thread's address on
   `https://app.t3.codes/`, which holds T3's own identifiers, once a thread list that
   the page asked for has exactly one thread with such a hash. It runs no T3 command for
-  that. It keeps no branch, message or prompt. For what is archived it keeps
-  the project and the plan's file name or the item's ID. Archiving deletes nothing.
+  that. It keeps no branch, message or prompt. When you press **Archive** there it keeps
+  the project and the plan's file name or the item's ID, until you press **Bring back** or
+  **Undo**. Archiving deletes nothing. The address of the page says when you look at what is
+  archived, and names no item but a plan that you open.
   These records have no end and no limit. An item stays until you remove it or its project.
   They work with T3 actions off. Only this PC's own page can read or change them. No
   paired device, private receiver, activity feed or snapshot gets them or their number,

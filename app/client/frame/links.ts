@@ -82,6 +82,8 @@ export interface Params {
   type?: "plan" | "oneoff" | "activity" | "thread" | null;
   /** `open` narrows the Hub to the plans that still have work open. */
   still?: "open" | null;
+  /** `archived` shows only what the person archived in the Hub. */
+  only?: "archived" | null;
 }
 
 export function linkTo(path: Path, params: Params = {}): string {
@@ -106,6 +108,7 @@ export function useParameters(): Required<Params> {
     status: search.get("status"),
     type: (["plan", "oneoff", "activity", "thread"] as const).find((one) => one === search.get("type")) ?? null,
     still: search.get("still") === "open" ? "open" : null,
+    only: search.get("only") === "archived" ? "archived" : null,
   };
 }
 

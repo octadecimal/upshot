@@ -18,17 +18,23 @@ interface StillOpenProps {
   hiddenActivity: number;
   hiddenThreads: number;
   hiddenOneOffs: number;
+  /** Set in the view of what is archived, which this choice leaves. An archived plan is not open in the other one. */
+  isArchive: boolean;
+  /** Another way to narrow the Hub, after this one. */
+  beside?: ReactNode;
+  /** What says that `beside` is on. */
+  note?: ReactNode;
   /** A control that shares the choice's line, at its far end. */
   aside?: ReactNode;
 }
 
 /** The Hub's "Still open" choice, held in the address, and what it hides while it is on. */
-export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLeast, hiddenPlans, hiddenActivity, hiddenThreads, hiddenOneOffs, aside }: StillOpenProps) {
-  const address = (still: "open" | null) => linkTo("/hub", { project: projectId, plan: selectedPlan, type, still });
+export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLeast, hiddenPlans, hiddenActivity, hiddenThreads, hiddenOneOffs, isArchive, beside, note, aside }: StillOpenProps) {
+  const address = (still: "open" | null) => linkTo("/hub", { project: projectId, plan: isArchive ? null : selectedPlan, type, still });
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" data-hub-narrow>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <nav aria-label="Narrow the Hub" className="flex flex-wrap text-compact">
+        <nav aria-label="Narrow the Hub" className="flex flex-wrap gap-x-5 text-compact">
           <Link
             aria-current={isOn ? "true" : undefined}
             data-hub-still
@@ -39,6 +45,7 @@ export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount
             <b className="font-medium text-ink tabular-nums">{openCount}</b>{" "}
             {openCount === 1 ? "plan still open" : "plans still open"}
           </Link>
+          {beside}
         </nav>
         {aside}
       </div>
@@ -47,7 +54,7 @@ export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount
           <span>{hiddenWords(hiddenPlans, hiddenActivity, hiddenThreads, hiddenOneOffs)}</span>
           <Link className="underline decoration-edge-strong underline-offset-4 hover:text-ink" to={linkTo("/hub", { project: projectId, plan: selectedPlan })}>Show everything</Link>
         </p>
-      ) : null}
+      ) : note}
     </div>
   );
 }

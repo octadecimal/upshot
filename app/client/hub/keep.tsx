@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { HubActivityItem } from "../../shared/hub.ts";
 import { Button, Dialog } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
+import { archiveChoice, ArchivedChip, BringBack } from "./archive.tsx";
 import { CHOICE_WORDS, type KeptHandle, neighbourStop } from "./keep-model.ts";
 import { menuHints, type OneOff, type ThreadWork, threadRow, workRow } from "./keep-work.ts";
 import { type RowChoice, RowMenu } from "./row-menu.tsx";
@@ -51,6 +52,8 @@ export function ActivityRow({ item, kept }: { item: HubActivityItem; kept: KeptH
 export function OneOffRow({ oneOff, kept, byArea }: { oneOff: OneOff; kept: KeptHandle; byArea: boolean }) {
   const { item, held: [activity] } = oneOff;
   const row = workRow(item.id);
+  const what = { item: item.id };
+  const isArchived = kept.archived.has(row);
   return (
     <li className="relative rounded-xl transition-colors hover:bg-hover" data-hub-row={row} data-oneoff={item.id}>
       <span aria-hidden="true" className={MARK_PLACE}>
@@ -60,17 +63,19 @@ export function OneOffRow({ oneOff, kept, byArea }: { oneOff: OneOff; kept: Kept
         <span className={`${TAG} ${byArea ? "text-sub" : "text-silver"}`}>One-off</span>
         <span className="min-w-0 rounded text-sm font-medium break-words text-ink" data-hub-stop tabIndex={-1}>{item.title}</span>
         <span className={CHIP}>{item.type}</span>
+        {isArchived ? <ArchivedChip /> : null}
         <span className="ml-auto min-w-0 text-xs break-words text-sub">
-          {activity === undefined || activity.notFound === null ? "No plan" : <>Plan not found: <span className="font-mono">{activity.notFound}</span></>}
+          {isArchived ? null : activity === undefined || activity.notFound === null ? "No plan" : <>Plan not found: <span className="font-mono">{activity.notFound}</span></>}
           {item.link === null ? null : (
             <a aria-label={`Open in T3 Code: ${item.title}`} className={`ml-3 text-ink ${QUIET_LINK}`} href={item.link} rel="noreferrer" target="_blank">
               Open in T3 Code <span aria-hidden="true">↗</span>
             </a>
           )}
+          {isArchived ? <BringBack className="ml-3" kept={kept} title={item.title} what={what} /> : null}
         </span>
         <ResultLine kept={kept} row={row} />
       </div>
-      <OneOffMenu kept={kept} name={item.title} oneOffs={[oneOff]} row={row} />
+      {isArchived ? null : <OneOffMenu after={[archiveChoice(kept, what, item.title)]} kept={kept} name={item.title} oneOffs={[oneOff]} row={row} />}
     </li>
   );
 }
@@ -92,8 +97,9 @@ export function ThreadMenu({ thread, name, work, kept }: { thread: string; name:
  * A one-off goes back to recent activity while its session record exists. After that it can be removed, which asks first.
  * Both delete only the Hub's record of it. Where some session record could not be read, it cannot be removed.
  */
-function OneOffMenu({ before = [], oneOffs, name, row, kept, hints = [] }: {
+function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, hints = [] }: {
   before?: readonly RowChoice[];
+  after?: readonly RowChoice[];
   oneOffs: readonly OneOff[];
   name: string;
   row: string;
@@ -113,7 +119,7 @@ function OneOffMenu({ before = [], oneOffs, name, row, kept, hints = [] }: {
   });
   return (
     <>
-      <RowMenu choices={[...before, ...choices]} name={name} />
+      <RowMenu choices={[...before, ...choices, ...after]} name={name} />
       {removing === null || !kept.canRemove ? null : (
         <Dialog
           footer={(
@@ -143,24 +149,25 @@ function OneOffMenu({ before = [], oneOffs, name, row, kept, hints = [] }: {
 
 /**
  * What the last choice on a row did, with its Undo, or that it was not saved. On a thread's row it names the item, which is
- * not the thread.
+ * not the thread. With `isPlace` it takes the place of a row that left the view, and the keys stop at it.
  */
-export function ResultLine({ kept, row, named = false, className = "" }: { kept: KeptHandle; row: string; named?: boolean; className?: string }) {
+export function ResultLine({ kept, row, named = false, isPlace = false, className = "" }: { kept: KeptHandle; row: string; named?: boolean; isPlace?: boolean; className?: string }) {
   const line = kept.lines.get(row);
   if (line === undefined) return null;
   const { title } = line.kind === "done" ? line.undo : line.retry;
+  const stop = { "data-hub-line": true, "data-hub-stop": isPlace ? true : undefined };
   return (
-    <p className={`flex basis-full flex-wrap items-baseline gap-x-2.5 text-xs text-sub ${className}`}>
+    <p className={`flex basis-full flex-wrap items-baseline gap-x-2.5 ${isPlace ? "text-compact" : "text-xs"} text-sub ${className}`}>
       {named ? <span className="font-medium wrap-anywhere text-ink">{title}</span> : null}
       {line.kind === "done" ? (
         <>
-          <span>{line.words}</span>
-          <button aria-label={`Undo for ${title}`} className={`text-ink ${QUIET_LINK}`} data-hub-line type="button" onClick={() => { kept.undo(row); }}>Undo</button>
+          <span className="min-w-0 wrap-anywhere">{isPlace ? <><b className="font-medium text-ink">{title}</b> · </> : null}{line.words}</span>
+          <button {...stop} aria-label={`Undo for ${title}`} className={`text-ink ${QUIET_LINK}`} type="button" onClick={() => { kept.undo(row); }}>Undo</button>
         </>
       ) : (
         <>
-          <span className="text-rose">{line.words}</span>
-          <button aria-label={`Try again for ${title}`} className={`text-ink ${QUIET_LINK}`} data-hub-line type="button" onClick={() => { kept.choose(line.retry); }}>Try again</button>
+          <span className="min-w-0 wrap-anywhere">{isPlace ? <><b className="font-medium text-ink">{title}</b> · </> : null}<span className="text-rose">{line.words}</span></span>
+          <button {...stop} aria-label={`Try again for ${title}`} className={`text-ink ${QUIET_LINK}`} type="button" onClick={() => { kept.choose(line.retry); }}>Try again</button>
         </>
       )}
     </p>

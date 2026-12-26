@@ -781,6 +781,24 @@ choice. It keeps the activity, not the thread.
 - One-offs and **Keep** are on the PC's own page. A paired phone's Hub has
   neither.
 
+## Archive a plan or a one-off in the Hub
+
+**Archive** in the row menu of a plan or a one-off puts it out of the way. It
+deletes nothing, changes no plan and does not say that a plan is outdated.
+
+- A line takes the row's place, with **Undo**, until you change the filter. The
+  same line shows when another window archived it.
+- The number of archived items is beside "plans still open". Press it to see only
+  those, each with **Bring back**. **Show everything** leaves that view. The
+  address holds it, and a link to an archived plan opens the plan there.
+- Threads and recent activity have no **Archive**. A thread that waits for you
+  keeps its row, also when a one-off of the same work is archived.
+- The project's totals and "Relied on by" still count archived plans. The filters
+  and "plans still open" count only what they show.
+- An archived plan is remembered by its file name, so a renamed plan shows again.
+- The choice is kept on this PC, for its own page only. A paired phone's Hub still
+  shows an archived plan.
+
 ## Read T3 threads in the Hub
 
 On Windows the Hub can show a project's T3 Code threads in its timeline and the
