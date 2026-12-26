@@ -2,6 +2,20 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [5.3.1] - 2026-12-26
+
+### Fixed
+
+- **Dashboard freezes while sharing (#460).** On a PC that shares projects with another machine, the dashboard no longer stops answering for seconds at a time while it checks each project's Git address. It keeps its last reading for up to 60 seconds and renews it in the background. A changed address in a project's own Git settings, a moved folder or a new registration still stops the next send.
+
+### Known limits
+
+- **Git addresses set outside the project (#460).** A change in your global Git settings, or in a file that a project's settings include, can take up to 60 seconds to be noticed.
+
+### Maintenance
+
+- **Plan records (#458, #459).** Planned separate projects in one repository.
+
 ## [5.3.0] - 2026-12-26
 
 ### Added
