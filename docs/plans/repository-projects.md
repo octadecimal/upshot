@@ -63,6 +63,8 @@ The planning index gets an optional section beside `## Areas`:
 - The list order is the order in the Dashboard.
 - The folder is optional and says only where T3 Code has that project. It decides nothing about
   plans. It is relative, uses `/`, and names one folder below the repository's top.
+- If the list has any error, the Dashboard reads none of it. The repository looks as today, and its
+  plan problems name the error.
 - The list, and every plan's project, come from the verified default branch, the commit that the
   Hub reads already. An edit in a checkout counts once it is merged and fetched.
 - An older Upshot accepts the section: `plans check` of the current version passes such an index.
@@ -89,17 +91,26 @@ area name can collide with.
 
 ### One place decides what belongs where
 
-The server labels each plan, plan version, task, worktree and recent activity with its project,
-where it knows one. A question has the label of the plan it names. Pages only filter by the label,
-so every page and count agrees. Without listed projects there are no labels, and the data is as
-today. The labels come from what a build reads already, so they need no further Git command.
+The server labels each plan and plan version with its project, and each worktree and recent
+activity where it knows one. A question, a task or a machine's wait that names a plan or slice has
+that plan's label. So another machine's task needs no label of its own. A task gets one only for
+what its section doesn't show, such as its branch, and loses it with its slice when its evidence
+conflicts. Without listed projects there are no labels, and the data is as today. The labels come
+from what a build reads already, so they need no further Git command.
 
-The first line below that names exactly one project decides. If a line names two, the next decides.
+Pages filter by the label. Only the Hub also joins: a thread, its recent activity and its one-offs
+can be one row. It joins them over the whole repository first and narrows afterwards. It places the
+row once, by the evidence for everything the row stands for, and each part shares that place, also
+where a filter shows it alone.
+
+The first line below that names exactly one project decides. If a line names two, as with two
+one-offs of one thread in different projects, the next decides. Two plans of one project still name
+one project.
 
 | Order | Evidence | Applies to |
 | --- | --- | --- |
 | 1 | The person's own choice: a one-off's plan or project, or where they started a thread | One-offs and threads |
-| 2 | The plan or slice that the record or question names, or that a build was started for | Everything |
+| 2 | The plans and slices that its records name, or that the question names | Everything |
 | 3 | A pull request of the repository that a slice names | Threads |
 | 4 | A checked worktree whose branch is exactly a slice's branch | Tasks, recent activity and worktrees |
 | 5 | The T3 project that has the thread, when it belongs to one listed folder | Threads, on the PC only |
@@ -110,6 +121,7 @@ The first line below that names exactly one project decides. If a line names two
   its versions stay together, so it is never counted twice.
 - A plan without an area, or in an area that isn't listed, is not in a project. `Affects` never
   places a plan.
+- A one-off's plan that the commit no longer has names no project. Its chosen project counts then.
 - With no evidence, a thing is **Not in a project**. It is never guessed to be Shared.
 - Placing only decides which list shows a thing. It attaches nothing to a plan
   ([Hub view, Decision 24](hub-view.md#decisions)).
@@ -124,7 +136,8 @@ counts a repository once.
   things are there, with a link.
 - The bar's "need you" and running numbers stay global, so nothing hides behind a chosen project.
 - When running tasks of the repository are in no project, a project says "At least 1 running" or
-  "Running tasks not known", never "Nothing running".
+  "Running tasks not known", never "Nothing running". A task that only a T3 folder could place is
+  one of these.
 - A slice that waits for one of another project shows that project's name. "Relied on by",
   replacement and lineage are always worked out over the whole repository.
 - A decision that waits in a chat names no plan. It shows on the whole repository, on
@@ -133,9 +146,10 @@ counts a repository once.
 
 ### T3 threads of the project folders
 
-With T3 actions on, the server lists the registered folder's threads and then those of each listed
+With T3 actions on, the server lists the registered folder's threads and those of each listed
 folder. The commands that Upshot may run don't name the T3 project of a folder, but each listed
-thread does. That settles the rest:
+thread does. A **complete read** is one in which every one of these lists succeeded. Only a complete
+read says what a folder means:
 
 | T3's answer for a folder | Meaning |
 | --- | --- |
@@ -143,39 +157,46 @@ thread does. That settles the rest:
 | The same T3 project as the registered folder's | T3 has no project there. The folder says nothing |
 | The same T3 project as another listed folder's | One T3 project covers both. The folder says nothing |
 | No thread | T3's project isn't known yet |
-| An error, or too slow | Only this project's threads are missing, and its Hub says so |
+| An error, or too slow | The read is partial. The Hub says whose threads may be missing |
 
+- The server keeps these meanings in memory while the index's list is the same. A partial read uses
+  one only if the folder still has the same T3 project. Before the first complete read a folder
+  says nothing.
+- After a partial read nothing is said to be missing. **Look for it**, reading, replying and
+  **Tested, merge** answer "couldn't read T3's list" for a thread they don't find, never "none" or
+  "gone". Otherwise a person could start the same work twice.
 - Threads are merged by T3's IDs, so each shows once. The limit of 50 newest applies to each T3
   project, or a busy one would hide the others.
-- A folder comes from the repository, so it isn't trusted. It must lie inside the registered
-  checkout, with no link or junction and no Git repository of its own on the way. The checks in
-  `localWindowsPath` still apply. A page never sends or chooses a folder.
+- A folder comes from the repository, so it isn't trusted. One function gives the folder for every
+  list and every start, and checks it each time: the Hub's current commit lists it, it lies inside
+  the registered checkout, and there is no link, junction or Git repository of its own on the way.
+  The checks in `localWindowsPath` still apply. A page never sends or chooses a folder.
 
 A start in a project's Hub runs `thread start` in that project's folder, with today's checks. The
 line under the box says only what is known: "Starts in Beacon's T3 project", "Starts in
 apps/beacon", or "T3 Code has no project for apps/beacon, so this starts in Lantern's". A project
-without a folder starts in the main folder. The start remembers the project, so its thread stays
-there.
+without a folder starts in the main folder, and so does the whole repository's Hub.
+**Not in a project** has no box.
+
+The box has one text for each repository. A sent text remembers the project it was sent from, and
+its thread stays there. **Try again** and **Start another anyway** use that project in whichever Hub
+they are pressed. If it isn't listed any more, nothing starts.
 
 ### Other devices
 
 - **A paired phone** gets the project names and labels, and the same entries. It gets nothing that
-  comes from a T3 folder and never learns the folders. So the phone can have more in **Not in a
-  project** than the PC.
+  comes from T3 threads and never learns the folders. It has no person's choices either, so it
+  places each recent activity by its own records and branch. Its places can differ from the PC's.
 - **The receiver and the companion** stay as they are: one approval and one entry for each
   repository. The feeds hold no project name.
 
 ### The mockup
 
-Revision 1 of the mockup waits for the owner and isn't in this repository. The owner also chooses
-the list style there: projects grouped under their repository, which is recommended because it
-shows what adds up, or side by side with the repository's name. The next revision shows four
-differences:
-
-- "Running tasks not known" replaces "Nothing running" while unplaced tasks run.
-- The box names T3's project only when T3's lists prove it.
-- A phone also has **Not in a project** when it holds something.
-- Until Slice 5 a project's Hub has a link to the repository's Hub in place of the box.
+Revision 2 of the mockup waits for the owner and isn't in this repository. It shows the words for
+running tasks, the wording under the box, and **Not in a project** on a phone. The owner also
+chooses the list style there: projects grouped under their repository, which is recommended because
+it shows what adds up, or side by side with the repository's name. One thing isn't drawn: until
+Slice 5 a project's Hub has a link to the repository's Hub in place of the box.
 
 ### Order of the builds
 
@@ -193,7 +214,7 @@ and never raises a limit.
 
 - **Status:** proposed
 - **Merge:** on green
-- **Touches:** `app/server/plan-tools/**`, `app/server/builder/**`, `app/server/plans/**`, `app/shared/plan.ts`, `app/shared/project.ts`, `app/shared/hub.ts`, `app/demo/**`, `app/tests/**`, `references/plan-format.md`, `docs/adopting.md`, `PRIVACY.md`
+- **Touches:** `app/server/plan-tools/**`, `app/server/builder/**`, `app/server/plans/**`, `app/server/snapshots/**`, `app/shared/plan.ts`, `app/shared/project.ts`, `app/shared/hub.ts`, `app/demo/**`, `app/tests/**`, `references/plan-format.md`, `docs/adopting.md`, `PRIVACY.md`
 
 **Outcome** An index can list projects, `plans check` checks the list, and the PC's project and Hub
 sections carry the names and labels. No page shows them yet.
@@ -204,8 +225,9 @@ The planner sees none of the listed risks: it stores nothing and changes no feed
   [How a repository lists its projects](#how-a-repository-lists-its-projects).
 - `check` reports each of these with its line: a name that isn't a declared area or is listed
   twice, the name "Not in a project", a second section, a list item of another form, and more than
-  one folder. It also reports a folder that is absolute, has `..`, `\`, `:` or an empty part, is
-  the same as another project's, or lies inside it.
+  one folder. It also reports a folder that is absolute, has `\`, `:` or a part that is empty, `.`
+  or `..`, is the same as another project's, or lies inside it. Folders that differ only in case
+  are the same. With any of these the Dashboard gets no list.
 - One placing function for evidence 2 and 4, used for both sections. Evidence 4 keeps the rule of
   [hub-view/26](hub-view.md#slice-26-suggest-a-plan-for-a-one-off) about when a branch counts.
 - Optional names and labels in the project section. The folders go only into the PC's Hub section.
@@ -214,14 +236,17 @@ The planner sees none of the listed risks: it stores nothing and changes no feed
 
 **Verify** Unit tests cover:
 
-- Each problem above, and that an index passes unchanged when it has an area named "Projects", a
-  `## Projects` heading without `## Areas`, or one with only prose.
+- Each problem above, that the Dashboard then shows the repository as today, and that an index
+  passes unchanged when it has an area named "Projects", a `## Projects` heading without `## Areas`,
+  or one with only prose.
 - A repository without the section gives byte-identical project, Hub and phone Hub sections. The
   machine feeds and the number of Git commands are the same with and without it.
 - For Lantern, each plan, version, task, worktree and activity has one place, and the parts equal
   the whole.
 - A plan whose `Area` differs in a worktree keeps its default-branch project. One that is only in
   two worktrees with different areas has one place.
+- Another machine's task and wait that name a slice or plan have its place. A task whose evidence
+  conflicts has none.
 
 ### Slice 2: Projects in the picker and the views
 
@@ -273,15 +298,18 @@ The slice covers:
 - Rows, filters, day counts, "still open" and the archive for one entry. Lookups use the whole
   repository: "Relied on by", replacement, lineage, attaching, suggestions and **Already here**.
   Narrowing before them would call existing plans missing and could suggest a wrong plan.
-- The project on each listed thread, by evidence 2 and 3. For evidence 2 the PC-only Hub section
-  gives the plan that a linked session's record names, beside the session's hash.
-- A thread's row that stands for a one-off is where the one-off is. A one-off attached to a plan is
-  where the plan is. Without a plan it goes by its recent activity.
+- The project of each listed thread, by evidence 2 and 3. For evidence 2 the PC-only Hub section
+  gives every plan that a linked session's records name, beside the session's hash. The record of a
+  build start names no slice before Slice 5, so it isn't evidence yet.
+- One function that places the joined rows, after the whole repository's threads, activity and
+  one-offs are joined as today. A one-off attached to a plan names that plan's project.
 - A row with a draft or an unclear reply stays visible in the Hub where the person left it.
-- In place of the box, a link to the whole repository's Hub.
+- In place of the box, a link to the whole repository's Hub. **Not in a project** has neither.
 
-**Verify** Unit tests place a thread by a build start, one pull request, pull requests of two
-projects, a pull request of another repository, and nothing. They attach a one-off across projects
+**Verify** Unit tests place a thread by a session that worked on two plans of one project, one pull
+request, pull requests of two projects, a pull request of another repository, and nothing. In others
+the thread and its activity name different projects, or a thread has two one-offs in two projects:
+the row is in one entry, and so is each part under a filter. They attach a one-off across projects
 and archive a plan in one entry. Another test renames an area: kept, attached and archived items
 are all still there. A journey checks that the Hubs of all entries add up to Lantern's.
 
@@ -291,7 +319,7 @@ are all still there. A journey checks that the Hubs of all entries add up to Lan
 - **Merge:** after testing
 - **Depends on:** Slice 3
 - **Gates:** the owner approves the mockup
-- **Touches:** `app/client/frame/project-filter.tsx`, `app/client/plans/phone-plans.tsx`, `app/client/hub/phone-*.tsx`, `app/client/timeline/phone.tsx`, `app/client/needs-you/phone.tsx`, `app/client/running/**`, `app/server/builder/phone-hub.ts`, `app/shared/hub.ts`, `app/tests/**`, `docs/work-dashboard.md`, `PRIVACY.md`
+- **Touches:** `app/client/frame/**`, `app/client/shell/**`, `app/client/plans/**`, `app/client/hub/phone-*.tsx`, `app/client/timeline/**`, `app/client/needs-you/**`, `app/client/running/**`, `app/server/builder/hub-activity.ts`, `app/server/builder/index.ts`, `app/server/builder/phone-hub.ts`, `app/shared/hub.ts`, `app/tests/**`, `docs/work-dashboard.md`, `PRIVACY.md`
 
 **Outcome** A paired phone has the same entries, and the Hub of each project to read.
 
@@ -300,14 +328,16 @@ are all still there. A journey checks that the Hubs of all entries add up to Lan
 The slice covers:
 
 - The chips and their counts in Plans, Running, Timeline and Needs you, and the phone's Hub. A
-  narrow window on the PC gets the same, apart from the Hub.
+  narrow window on the PC gets the same, apart from the Hub. Slice 2's message for phone width goes.
 - The project names and the label of each recent activity as new named fields of the strict phone
-  Hub section. No folder and no thread's place goes there.
+  Hub section. `phoneActivity` gets the checked worktrees for this and passes on only the label. No
+  branch, folder or thread's place goes there.
 
-**Verify** A test adds a folder and T3 threads to the PC's section and finds that the phone's
-sections don't change. A page from an earlier version offers a reload and never shows a partial
-Hub. A journey at 390 px reads Beacon's plans, Hub and questions, and checks that a long row of
-chips scrolls with touch and keyboard.
+**Verify** A test places a phone's activity by its branch and finds no branch in the section.
+Another adds a folder and T3 threads to the PC's section, and the phone's sections don't change. A
+page from an earlier version offers a reload and never shows a partial Hub. A journey at 390 px
+reads Beacon's plans, Hub and questions, and checks that a long row of chips scrolls with touch and
+keyboard.
 
 ### Slice 5: Remember the project a person chose
 
@@ -326,21 +356,28 @@ project's Hub. Its threads still start in the main folder, and the line under it
 
 The slice covers:
 
-- One nullable column for the project's name in `hub_items` and in `hub_starts`, each as a new
-  step, by the rules of
-  [hub-view/12](hub-view.md#slice-12-attach-a-one-off-to-a-plan) for a new stored fact.
+- New nullable columns, each table's as a new step, by the rules of
+  [hub-view/12](hub-view.md#slice-12-attach-a-one-off-to-a-plan) for a new stored fact. `hub_items`
+  gets the chosen project. `hub_starts` gets the project and the folder of the start. No folder means
+  the registered one, which is every start before Slice 6.
 - A choice compares what the page showed, can be undone, and names a project that the Hub's commit
   lists. A plan wins over a chosen project, which stays stored for a later detach.
-- Keeping recent activity also stores the project that the page showed for it. Otherwise it would
-  move to **Not in a project** once its session record is gone.
-- A start names its project. The server refuses one that isn't listed, and nothing starts.
+- Keeping recent activity stores nothing about its project. Once its records and thread are gone it
+  is in **Not in a project**, and the person can choose.
+- A start from a project's Hub names that project. A build start from any Hub gets its slice's
+  project from the server, or none if its plan has none. If the page names a project that isn't
+  listed, nothing starts.
+- The box as [described above](#t3-threads-of-the-project-folders). After a press that seemed lost,
+  the page also compares the project before it says which text started.
 - A stored name that is no longer listed counts as no choice. The row says "Chosen: Beacon, which
   is not a project now", and the choice works again when the name returns.
 
 **Verify** Tests upgrade a database of the current release with items and starts, and lose nothing.
 They cover two windows that choose at once, an Undo after another change, an unreadable value, a
-rename and its return, a kept item whose session record is gone, and `dashboard remove`. A start
-from Shared keeps its row in Shared before and after its thread appears.
+rename and its return, an attached plan that left the default branch, and `dashboard remove`. A
+start from Shared keeps its row in Shared before and after its thread appears. **Try again** in
+Beacon's Hub, or in the repository's, starts Shared's text for Shared. A build start keeps its place
+after its code is deleted.
 
 ### Slice 6: Threads and starts in the project folders
 
@@ -362,25 +399,30 @@ The slice covers:
 - The lists, their merging and the safety checks under
   [T3 threads of the project folders](#t3-threads-of-the-project-folders).
 - The first step measures how many lists can run at once and still end within the limit of 8
-  seconds. The registered folder's list always comes first. A folder left out goes first next time.
-- Reading, replying, **Tested, merge** and **Look for it** find a thread in the list of the folder
-  that had it, and ask all lists only when that isn't known. A thread must still be in a list that
-  was just read.
-- A start reads the folder from the Hub's commit, and checks it again after T3's list. If the
-  index changed meanwhile or the folder isn't in the checkout, nothing starts. It never falls back
-  to another folder unasked.
+  seconds. That sets the most folders that Upshot supports. In a repository with more, no listed
+  folder is asked, and its Hub says so. If the owner's repositories don't fit, the slice stops there
+  and brings the numbers to the owner.
+- Reading, replying, **Tested, merge** and **Look for it** ask first the folder that last had the
+  thread, or that the start used, after the same checks. That memory is only a hint. They ask the
+  other lists when the thread isn't there. A thread must be in a list that was just read.
+- **Look for it** links an only match, and says that there is none, only after a complete read that
+  includes the folder of the start. If that folder isn't listed any more, it says that it can't tell.
+- A start stores its folder, and checks it again after T3's list. If the check fails then, nothing
+  starts. It never falls back to another folder unasked.
 - One start at a time for each repository, as today. The code of a build keeps naming the
   registered folder, as `references/hub-code.md` says.
 - The edit of `AGENTS.md`: the fixed list, and the one `thread start` for a press, may also name a
   folder that the default branch's index lists and that passes the checks.
 
-**Verify** Tests cover each row of the table of T3's answers, a thread in two lists, a timeout of
-one folder, the switch turned off between two lists, and a stop of the server. For the folder they
-cover a link, a junction, `..`, a nested Git repository, and a name that differs only in case. The
-owner then tests with a throwaway repository that has two T3 projects, as
-[the Hub view describes](hub-view.md#how-the-owner-tests-it). This includes a fix, because it isn't
-confirmed that T3 makes its worktree from a T3 project in a subfolder. If it can't, a fix and a
-build start in the main folder, and the box says so.
+**Verify** Tests cover each row of the table of T3's answers, a thread in two lists, the switch
+turned off between two lists, and a stop of the server. With one list failed, and with the
+registered folder's list failed, no folder gets a new meaning, a started thread isn't called
+missing, no only match is linked, and a reply says "couldn't read". For the folder they cover a
+link, a junction, `..`, a nested Git repository, and a folder that left the index or became a link
+after a thread was found in it. The owner then tests with a throwaway repository that has two T3
+projects, as [the Hub view describes](hub-view.md#how-the-owner-tests-it). This includes a fix,
+because it isn't confirmed that T3 makes its worktree from a T3 project in a subfolder. If it can't,
+a fix and a build start in the main folder, and the box says so.
 
 ### Slice 7: Live T3 activity of the project folders
 
@@ -388,12 +430,13 @@ build start in the main folder, and the box says so.
 - **Merge:** after testing
 - **Depends on:** Slice 6 and Slice 2
 - **Risk:** concurrency, security
-- **Touches:** `app/server/t3-sync/**`, `app/server/snapshots/**`, `app/server/builder/**`, `app/server/protocol/**`, `app/shared/hub.ts`, `app/client/running/**`, `app/tests/**`, `docs/work-dashboard.md`, `AGENTS.md`, `PRIVACY.md`
+- **Touches:** `app/server/t3-sync/**`, `app/server/snapshots/**`, `app/server/builder/**`, `app/server/protocol/**`, `app/client/running/**`, `app/tests/**`, `docs/work-dashboard.md`, `AGENTS.md`, `PRIVACY.md`
 
-**Outcome** Running and the counts of a project include the live T3 threads of its folder.
+**Outcome** Running includes the live T3 threads of the listed folders.
 
 **Changes for members** With local T3 sync on, tasks in a listed folder's T3 project show in
-Running. On the PC they count for that project.
+Running. One counts for a project when its plan, slice or branch says so. The others are in
+**Not in a project**, and each project then says "At least" or "not known".
 
 The slice covers:
 
@@ -401,15 +444,16 @@ The slice covers:
   folders in 24 seconds, every 30 seconds, and a sample lasts 60 seconds. If more folders can't
   keep every sample fresh, the slice stops there and brings the numbers to the owner.
 - Each listed folder takes its own turn in the existing rotation, after the same checks as in
-  Slice 6. A folder with the registered folder's T3 project is not read twice.
+  Slice 6. A thread in two lists is one task, by T3's ID.
 - A thread without a worktree counts as in the registered checkout.
-- The place of such a task goes only into the PC's Hub section, by the task's ID. The task itself
-  reaches the phone and the feeds as any sampled task does today, without a place.
+- The folder places no task, and no section or feed says which folder a task came from. The task
+  reaches the phone and the feeds as any sampled task does today.
 - The edit of `AGENTS.md` names the folders that the sync may list.
 
 **Verify** Tests with an invented T3 cover five folders in rotation, one that is slow, one that
 disappears from the index, the switch turned off, and one thread in two lists. No existing
-repository waits longer than its samples last. The phone's sections and the feeds hold no place.
+repository waits longer than its samples last. A task that only its folder could place is in
+**Not in a project** on the PC and the phone, and no section or feed names the folder.
 
 ### Slice 8: Projects on the private receiver
 
@@ -447,6 +491,9 @@ a release with Slices 2 and 3 is installed.
 - Whether a separate `## Projects` list is right, rather than showing every area as a project.
 - Whether **Not in a project** is an entry of its own.
 - Whether to include the T3 threads of the app folders (Slices 6 and 7).
+- Whether a paired phone may learn which project a running T3 task belongs to. The PC and the phone
+  share that section, so a yes would let Slice 7 place such tasks by their folder on both, with exact
+  counts. The plan assumes no, because of [Hub view, Decision 26](hub-view.md#decisions).
 - Whether the receiver keeps one entry for each repository.
 - The table for slotbench, and the go for that change.
 
@@ -461,12 +508,11 @@ a release with Slices 2 and 3 is installed.
   reviewed.
 - **Hooks that store a session's folder.** They would record more, and a session started at the
   repository's top would still say nothing.
-- **Several folders for a project.** Only T3's folder is used, so more would have no effect.
 
 ## Risks
 
-- **Much may land in "Not in a project" at first.** That is honest, and Slices 5 to 7 shrink it.
-  Until then a project never claims that nothing runs.
+- **Much may land in "Not in a project" at first.** That is honest, and Slices 5 and 6 shrink it.
+  Live T3 tasks without a plan or branch stay there, so a project never claims that nothing runs.
 - **A dropped `area` in one of many links shows the whole repository.** Nothing breaks, but it
   confuses. The journey in Slice 2 checks the links of every view.
 - **The thread list doesn't say which folder a T3 project has.** So a T3 project without threads
