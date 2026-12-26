@@ -542,10 +542,11 @@ selected provider. See
   network request.
 - **`hub limit`** and **`hub slot`** read and change the slots file that
   [Files on your machine](#files-on-your-machine) describes. `hub slot take` also
-  runs read-only Git commands to find the registered project's name. When a build
-  gives a slot back, the command prints the threads of the builds that wait, and
-  the agent can send them a message through your host's own thread tools. The
-  commands themselves send nothing and make no network request.
+  runs read-only Git commands to find the registered project's name. When a slot
+  is free after a build gives one back or the limit is raised, the command prints
+  the threads of the builds that wait, and the agent can send them a message
+  through your host's own thread tools. The commands themselves send nothing and
+  make no network request.
 - **Plan status and readiness queries** also read local default-branch commit
   messages, parent IDs, committer times, and planned file changes to identify
   deliveries, reverts and first and last change dates. They read committed

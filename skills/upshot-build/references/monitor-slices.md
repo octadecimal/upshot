@@ -15,9 +15,9 @@ each terminal state as soon as the host confirms the run ended, not at merge.
 Select the next authorized wave with fresh capacity evidence.
 
 **Slots.** `hub slot take` a slice again when you hear from it, and before it goes
-back to work, ahead of new slices. `hub slot release` it when its checks are green,
-or it stops or waits, also for its turn. Updating a green slice for its merge takes
-none. Message the builds a release names.
+back to work, before new slices. `hub slot release` it when its checks are green,
+or it stops or waits for anything else, also its turn. Updating a green slice to
+merge takes none. Message the builds a release names.
 
 On a draft fallback report, follow
 [coordinator fallback](review-during-a-build.md#coordinator-fallback) and return

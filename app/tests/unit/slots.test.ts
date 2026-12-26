@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, fork } from "node:child_process";
 import { once } from "node:events";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { runSlotCommand } from "../../cli/hub/slots.ts";
 import { runHubCommand } from "../../cli/hub/index.ts";
 import { openRegistry } from "../../server/library/index.ts";
+import { takeLock } from "../../server/lock/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { readSlots, setLimit } from "../../server/slots/index.ts";
 import { git, repository, temporaryFolder } from "./git-fixture.ts";
 
 const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 25, 10);
 const ONE = "11111111-1111-4111-8111-111111111111";
 const TWO = "22222222-2222-4222-8222-222222222222";
@@ -76,6 +78,52 @@ void test("of many claims for the last slot, from several processes, one wins", 
     assert.deepEqual(readSlots(home, Date.now()).held, []);
   }
   assert.deepEqual(held(), []);
+});
+
+void test("a lock file that nobody can write is held by nobody, so no slot is given", async () => {
+  const pc = computer();
+  await pc.limit("1");
+  const folder = openPrivateFolder(pc.home, { create: true });
+  const lock = folder.file("slots.lock");
+  chmodSync(lock, 0o400);
+  try {
+    assert.throws(() => takeLock(folder, "slots.lock"));
+    const racers = await Promise.all([racer(pc.home, ONE), racer(pc.home, TWO)]);
+    for (const answer of await Promise.all(racers.map((child) => ask(child, "take sync/1")))) {
+      assert.match(answer, /^error .*no slot is given.*\nDelete .*slots\.lock/s);
+    }
+    assert.deepEqual(readSlots(pc.home, Date.now()).held, []);
+  } finally {
+    chmodSync(lock, 0o600);
+  }
+  await pc.take("sync/1", ONE);
+});
+
+void test("a slot that cannot be written down is not given, and the file is named", async () => {
+  const pc = computer();
+  await pc.take("sync/1", ONE);
+  const before = readFileSync(pc.file(), "utf8");
+  // Windows refuses to replace a read-only file, and other systems refuse a new file in a read-only folder.
+  const [locked, open] = process.platform === "win32" ? [pc.file(), 0o600] : [join(pc.file(), ".."), 0o700];
+  chmodSync(locked, 0o500);
+  try {
+    for (const args of [["slot", "take", "sync/2", "--run", ONE], ["slot", "release", "sync/1", "--run", ONE], ["limit", "5"]]) {
+      const result = await pc.run(...args);
+      assert.equal(result.code, 2);
+      assert.match(result.stderr, /no slot is given: the file cannot be written \(E[A-Z]+\).*\nDelete .*slots\.json/);
+      assert.doesNotMatch(result.stderr, /\.tmp/);
+    }
+  } finally {
+    chmodSync(locked, open);
+  }
+  assert.equal(readFileSync(pc.file(), "utf8"), before);
+
+  const slot = pc.slots().held[0];
+  const wait = { slice: "sync/3", run: ONE, project: null, thread: null, asked: pc.now };
+  writeFileSync(pc.file(), JSON.stringify({ version: 1, limit: 1, slots: [slot], waits: Array.from({ length: 1000 }, (_, number) => ({ ...wait, slice: `find/${String(number)}` })) }));
+  const full = await pc.run("slot", "take", "sync/2", "--run", TWO);
+  assert.equal(full.code, 2);
+  assert.match(full.stderr, /no slot is given: the file is full\nDelete .*slots\.json/);
 });
 
 void test("a process that dies while it writes leaves the old file and no lock", async () => {
@@ -156,16 +204,36 @@ void test("an ended slot is told about for a day, or until it is given back", as
   assert.deepEqual(pc.slots().ended, []);
 });
 
-void test("a slot ends also after the clock was set back", async () => {
+void test("a time more than five minutes in the future ends a slot and a wait", async () => {
   const pc = computer();
   await pc.limit("1");
-  pc.now += 1000 * HOUR;
+  pc.now += 5 * MINUTE;
   await pc.take("sync/1", ONE);
+  await pc.refused("notes/1", THREE);
   pc.now = START;
   await pc.refused("find/1", TWO);
-  pc.now += 4 * HOUR;
-  await pc.take("find/2", THREE);
+  pc.now -= 1;
+  assert.deepEqual(pc.slots().waits.map((wait) => wait.slice), ["find/1"]);
+  const said = await pc.take("find/2", THREE);
+  assert.match(said, /The slot of sync\/1 .*ended, because its last refresh, 2026-12-25 10:05 UTC, is in the future\. If that slice still works/);
   assert.deepEqual(pc.held(), ["find/2"]);
+  assert.match(await pc.refused("sync/1", ONE), /The slot of sync\/1 ended, because its last refresh, .* is in the future\. If sync\/1 still works, let it go on/);
+  await pc.release("find/2", THREE);
+  await pc.take("sync/1", ONE);
+  assert.deepEqual(pc.slots().ended, []);
+});
+
+void test("a slot that is listed twice is refreshed and given back as one", async () => {
+  const pc = computer();
+  await pc.take("sync/1", ONE);
+  const twice = () => {
+    const [slot] = pc.slots().held;
+    writeFileSync(pc.file(), JSON.stringify({ version: 1, limit: null, slots: [slot, slot], waits: [] }));
+  };
+  twice();
+  assert.match(await pc.take("sync/1", ONE), /refreshed\. 1 of 3/);
+  twice();
+  assert.match(await pc.release("sync/1", ONE), /given back\. 0 of 3/);
 });
 
 void test("the person can release a slot by hand, and a wrong run releases none", async () => {
@@ -224,8 +292,8 @@ void test("more slices come back than there are free slots: the rest wait and ar
   await pc.refused("find/2", TWO, "--thread", "example:two");
   await pc.refused("find/3", TWO);
   const told = await pc.release("sync/9", ONE);
-  assert.match(told, /for find\/2, find\/3, asked/);
-  assert.equal(told.match(/example:two:/g)?.length, 1, "a build is named once");
+  assert.match(told, /for find\/2, find\/3, asked .*Thread example:two: "A slot is free\. You wait for find\/2, find\/3: one that was already started goes first\. Run upshot hub slot take <plan>\/<id> --run 2222\S+ --thread example:two"/);
+  assert.equal(told.match(/Thread example:two:/g)?.length, 1, "a build is named once");
   await pc.take("find/2", TWO);
   assert.deepEqual(pc.held(), ["find/1", "find/2"]);
   // The build took one slot and still waits for another. Its own release says so to itself.
@@ -255,8 +323,11 @@ void test("a lowered limit stops only new slots, and a raised one names the buil
   assert.match(await pc.limit("1"), /3 of 1 taken on this computer\. Nothing that runs is stopped/);
   assert.match(await pc.take("sync/1", ONE), /refreshed\. 3 of 1 taken .*more than the limit/);
   await pc.refused("find/1", TWO, "--thread", "example:two");
-  assert.match(await pc.release("sync/1", ONE), /2 of 1 taken .*\nThese builds wait\. No slot is free yet, so send them nothing:\n.*find\/1/);
-  assert.match(await pc.limit("5"), /2 of 5 taken.*\nThese builds wait\. Tell each one now.*\n.*find\/1.*example:two/);
+  assert.match(await pc.release("sync/1", ONE), /2 of 1 taken .*\nThese builds wait\. No slot is free yet, so send them nothing:\n {2}an unregistered project, for find\/1, asked \S+ \S+ UTC$/);
+  await pc.release("sync/2", ONE);
+  assert.doesNotMatch(await pc.limit("1"), /example:two|A slot is free/);
+  assert.match(await pc.limit(), /^At most 1 slice runs at once/);
+  assert.match(await pc.limit("5"), /1 of 5 taken.*\nThese builds wait\. Tell each one now.*\n.*find\/1.*example:two/);
   for (const bad of ["0", "51", "-1", "1.5", "many"]) assert.equal((await pc.run("limit", bad)).code, 2, bad);
   assert.equal(pc.slots().limit, 5);
 });

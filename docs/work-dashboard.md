@@ -517,8 +517,8 @@ node <plugin-root>/tools/upshot.mjs hub slot release <plan>/<id> --run <runId>
 - Taking a slot again for the same slice refreshes that slot and no other. The
   coordinator does so when it hears from the slice. A slot that is not refreshed
   for four hours is free. Its slice may still work, so one more can then run than
-  the limit. The commands say so for a day, or until that slot is taken again or
-  given back.
+  the limit. The commands say so until a day after its last refresh, or until that
+  slot is taken again or given back.
 - `take` exits with 1 when no slot is free, and says who holds them and since when.
   The build then waits for that slice. Every release names all builds that wait,
   each until the slice has its slot, or until four hours after it last asked for
@@ -532,7 +532,7 @@ node <plugin-root>/tools/upshot.mjs hub slot release <plan>/<id> --run <runId>
 
 If the file with the slots cannot be used, no slot is given and the command says
 which file to delete. A copy of Upshot that answers `hub slot` only with how to use
-`hub status` does not have the command: go on without it.
+`hub status` does not have the command: go on without slots then, and only then.
 
 ## Opt-in Claude Code activity hook
 

@@ -13,6 +13,8 @@ export const DEFAULT_LIMIT = 3;
 export const MOST_SLOTS = 50;
 /** A slot that is not refreshed, and a build that does not ask again, end after this long. */
 export const SLOT_MS = 4 * 60 * 60_000;
+/** No clock is this far ahead by chance. A later time says nothing about now, so what it dates has ended. */
+const AHEAD_MS = 5 * 60_000;
 /** An ended slot is still told about for this long, because its slice may go on. */
 const ENDED_TOLD_MS = 24 * 60 * 60_000;
 const FILE = "slots.json";
@@ -44,13 +46,17 @@ const fileSchema = z.strictObject({
 type SlotFile = z.infer<typeof fileSchema>;
 export type Slot = z.infer<typeof slotSchema>;
 export type Wait = z.infer<typeof waitSchema>;
+/** `inFuture`: its last refresh is a time that has not come yet, so it cannot be told how old it is. */
+export type EndedSlot = Slot & { inFuture: boolean };
 
 export interface Slots {
+  /** When this was read. */
+  now: number;
   limit: number;
   /** The slots that count. */
   held: Slot[];
-  /** Slots that ended because nobody refreshed them. They count no more, and their slices may still run. */
-  ended: Slot[];
+  /** Slots that ended although nobody gave them back. They count no more, and their slices may still run. */
+  ended: EndedSlot[];
   /** What builds wait for: one entry for each slice that was refused. */
   waits: Wait[];
 }
@@ -67,33 +73,35 @@ export function projectLabel(name: string): string | null {
   return line === "" ? null : line.slice(0, NAME_WIDTH);
 }
 
-const isHeld = (slot: Slot, now: number) => slot.seen + SLOT_MS > now;
+const isFuture = (at: number, now: number) => at > now + AHEAD_MS;
+const isFresh = (at: number, now: number) => !isFuture(at, now) && at + SLOT_MS > now;
 
 function view({ limit, slots, waits }: SlotFile, now: number): Slots {
   return {
+    now,
     limit: limit ?? DEFAULT_LIMIT,
-    held: slots.filter((slot) => isHeld(slot, now)),
-    ended: slots.filter((slot) => !isHeld(slot, now)),
+    held: slots.filter((slot) => isFresh(slot.seen, now)),
+    ended: slots.filter((slot) => !isFresh(slot.seen, now)).map((slot) => ({ ...slot, inFuture: isFuture(slot.seen, now) })),
     waits,
   };
 }
 
-/** Drops what is over. A time from the future, after a clock that was set back, counts from now, so that it ends too. */
+/** Drops what is over. */
 function current(file: SlotFile, now: number): SlotFile {
   return {
     ...file,
-    slots: file.slots.map((slot) => ({ ...slot, since: Math.min(slot.since, now), seen: Math.min(slot.seen, now) }))
-      .filter((slot) => slot.seen + ENDED_TOLD_MS > now),
-    waits: file.waits.map((wait) => ({ ...wait, asked: Math.min(wait.asked, now) }))
-      .filter((wait) => wait.asked + SLOT_MS > now),
+    slots: file.slots.filter((slot) => slot.seen + ENDED_TOLD_MS > now),
+    waits: file.waits.filter((wait) => isFresh(wait.asked, now)),
   };
 }
 
-function unusable(path: string, error: unknown, after = "") {
-  const why = error instanceof z.ZodError || error instanceof SyntaxError ? "the file is damaged" : error instanceof Error ? error.message : String(error);
+function unusable(path: string, why: string, after = "") {
   return new Error(`The slots of this computer cannot be used, so no slot is given: ${why}\nDelete ${path} and run the command again.${after}`);
 }
 const FORGOTTEN = ` Every build then takes its slots again, and the limit is ${String(DEFAULT_LIMIT)} until you set it.`;
+
+const reason = (error: unknown) => error instanceof z.ZodError || error instanceof SyntaxError ? "the file is damaged"
+  : error instanceof Error ? error.message : String(error);
 
 type Folder = NonNullable<ReturnType<typeof openPrivateFolder>>;
 
@@ -103,13 +111,25 @@ function read(folder: Folder | null, now: number): SlotFile {
     const text = folder.read(FILE);
     return text === null ? { version: 1, limit: null, slots: [], waits: [] } : current(fileSchema.parse(JSON.parse(text)), now);
   } catch (error) {
-    throw unusable(folder.file(FILE), error, FORGOTTEN);
+    throw unusable(folder.file(FILE), reason(error), FORGOTTEN);
   }
 }
 
 /** Reads without creating or changing anything. Throws when the file cannot be used. */
 export function readSlots(home: string, now: number): Slots {
   return view(read(openPrivateFolder(home, { create: false }), now), now);
+}
+
+function save(folder: Folder, file: SlotFile) {
+  // Checked before it is written, so that this command never leaves a file that the next one cannot use.
+  if (!fileSchema.safeParse(file).success) throw unusable(folder.file(FILE), "the file is full", FORGOTTEN);
+  try {
+    folder.write(FILE, JSON.stringify(file), { flush: true });
+  } catch (error) {
+    // The error's own words name a file that is gone by now.
+    const code = error instanceof Error && "code" in error ? ` (${String(error.code)})` : "";
+    throw unusable(folder.file(FILE), `the file cannot be written${code}. It may be read-only, or another program holds it`, FORGOTTEN);
+  }
 }
 
 /** Reads, decides and writes in one step, which no other process can come between. */
@@ -119,15 +139,14 @@ async function change<Result>(home: string, clock: () => number, edit: (file: Sl
   try {
     release = await waitForLock(folder, LOCK, LOCK_LIMIT);
   } catch (error) {
-    throw unusable(folder.file(LOCK), error);
+    throw unusable(folder.file(LOCK), reason(error));
   }
   if (release === null) throw new Error("Another command is changing the slots, so no slot is given. Try again.");
   try {
     const now = clock();
     const file = read(folder, now);
     const result = edit(file, now);
-    // Checked before it is written, so that this command never leaves a file that the next one cannot use.
-    folder.write(FILE, JSON.stringify(fileSchema.parse(file)), { flush: true });
+    save(folder, file);
     return { ...result, slots: view(file, now) };
   } finally {
     release();
@@ -142,18 +161,18 @@ const same = ({ run, slice }: Claim) => (one: Claim) => one.run === run && one.s
  */
 export function takeSlot(home: string, claim: Claim, thread: string | null, clock: () => number) {
   return change(home, clock, (file, now) => {
-    const own = file.slots.find(same(claim));
-    const refreshed = own !== undefined && isHeld(own, now);
-    const { held, limit } = view(file, now);
+    const { held, ended, limit } = view(file, now);
+    const refreshed = held.find(same(claim));
+    const before = refreshed === undefined ? ended.find(same(claim)) ?? null : null;
     // One coordinator runs a build, so what it said last about its thread holds for everything it waits for.
     const known = thread ?? file.waits.find((wait) => wait.run === claim.run)?.thread ?? null;
     file.waits = file.waits.filter((wait) => !same(claim)(wait));
-    if (refreshed || held.length < limit) {
-      file.slots = [...file.slots.filter((slot) => slot !== own), { ...claim, since: refreshed ? own.since : now, seen: now }];
-      return { outcome: refreshed ? "refreshed" as const : "taken" as const, ended: refreshed ? null : own ?? null };
+    if (refreshed !== undefined || held.length < limit) {
+      file.slots = [...file.slots.filter((slot) => !same(claim)(slot)), { ...claim, since: refreshed?.since ?? now, seen: now }];
+      return { outcome: refreshed === undefined ? "taken" as const : "refreshed" as const, ended: before };
     }
     file.waits = [...file.waits.map((wait) => (wait.run === claim.run ? { ...wait, thread: known } : wait)), { ...claim, thread: known, asked: now }];
-    return { outcome: "refused" as const, ended: own ?? null };
+    return { outcome: "refused" as const, ended: before };
   });
 }
 
@@ -161,10 +180,10 @@ export function takeSlot(home: string, claim: Claim, thread: string | null, cloc
 export function releaseSlot(home: string, claim: Omit<Claim, "project">, clock: () => number) {
   return change(home, clock, (file, now) => {
     const is = same({ ...claim, project: null });
-    const own = file.slots.find(is);
-    file.slots = file.slots.filter((slot) => slot !== own);
+    const { held, ended } = view(file, now);
+    file.slots = file.slots.filter((slot) => !is(slot));
     file.waits = file.waits.filter((wait) => !is(wait));
-    return { outcome: own === undefined ? "none" as const : isHeld(own, now) ? "released" as const : "ended" as const };
+    return { outcome: held.some(is) ? "released" as const : ended.some(is) ? "ended" as const : "none" as const };
   });
 }
 
