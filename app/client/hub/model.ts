@@ -1,4 +1,4 @@
-import type { HubPlan, HubUnavailableReason } from "../../shared/hub.ts";
+import type { HubHistoryStatus, HubPlan, HubUnavailableReason } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
 
 export const OPEN_STATES = new Set<Slice["state"]>(["proposed", "authorized", "in progress"]);
@@ -16,7 +16,7 @@ export interface HubSliceCounts {
 }
 
 /** Counts a plan's slices by the Hub's definition of still open vs done vs closed without being built. */
-export function countHubPlanSlices(plan: HubPlan, slices: readonly Slice[]): HubSliceCounts {
+export function countHubPlanSlices(plan: Pick<HubPlan, "name" | "state" | "unreadableSlices">, slices: readonly Pick<Slice, "plan" | "state">[]): HubSliceCounts {
   let merged = 0;
   let open = 0;
   let closedWithoutBuild = 0;
@@ -72,9 +72,9 @@ function compareNames(a: string, b: string): number {
 }
 
 /** Orders dated plans newest-first by `firstSeenAt` then name, and undated plans by name after them. */
-export function orderHubPlans(plans: readonly HubPlan[]): { dated: HubPlan[]; undated: HubPlan[] } {
-  const dated: HubPlan[] = [];
-  const undated: HubPlan[] = [];
+export function orderHubPlans<P extends Pick<HubPlan, "name" | "firstSeenAt">>(plans: readonly P[]): { dated: P[]; undated: P[] } {
+  const dated: P[] = [];
+  const undated: P[] = [];
   for (const plan of plans) {
     if (plan.firstSeenAt === null) undated.push(plan);
     else dated.push(plan);
@@ -152,4 +152,35 @@ export function hubAffectsWords(affects: HubPlan["affects"]): string {
     affects.areas.length > 0 ? `Affects ${affects.areas.join(", ")}` : null,
     affects.unknown.length > 0 ? `Not a declared area: ${affects.unknown.join(", ")}` : null,
   ].filter((part) => part !== null).join(" · ");
+}
+
+/** Why plans' start dates may be unknown. */
+export function historyMessage(status: Exclude<HubHistoryStatus, "available">): string {
+  switch (status) {
+    case "shallow":
+      return "This is a shallow clone, so plan first appearances on the default branch could not be read.";
+    case "limit":
+      return "The commit history search reached its limit, so older plans may appear under Start date unknown.";
+    case "unavailable":
+      return "Commit history could not be read, so plan first appearances are unknown.";
+  }
+}
+
+export function staleReason(reason: "timeout" | "crash" | "error"): string {
+  switch (reason) {
+    case "timeout": return "timed out";
+    case "crash": return "reader exited";
+    case "error": return "read failed";
+  }
+}
+
+/** The colors of a plan's state chip. */
+export function stateTone(state: HubPlan["state"]): string {
+  switch (state) {
+    case "active": return "border-mint/60 text-mint";
+    case "complete": return "border-edge-strong text-ink";
+    case "proposed": return "border-amber/60 text-amber";
+    case "superseded": return "border-edge text-dim";
+    case null: return "border-edge text-dim";
+  }
 }

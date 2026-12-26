@@ -6,6 +6,7 @@ import type { PlanVersion } from "../../shared/plan.ts";
 import type { AvailableProject, ProjectSection } from "../../shared/project.ts";
 import { useInbox, useProjects } from "../data/index.ts";
 import { linkTo, ProjectFilter, Screen, useParameters } from "../frame/index.ts";
+import { PAGE } from "../page/index.ts";
 import { Icon, Notice } from "../ui/index.ts";
 import { Pips, plural, Tag } from "./marks.tsx";
 import { RecentStrip } from "./recent.tsx";
@@ -37,6 +38,8 @@ function plansOf({ planVersions }: AvailableProject): Versions[] {
   return [...Map.groupBy(planVersions, ({ plan }) => plan).values()].flatMap(([first, ...others]): Versions[] => first === undefined ? [] : [[first, ...others]]);
 }
 
+const HEADER_LINK = "inline-flex min-h-11 items-center gap-1 font-semibold text-mint";
+
 function Project({ project }: { project: ProjectSection }) {
   const { id, name } = project;
   if (project.state === "unavailable") {
@@ -44,10 +47,13 @@ function Project({ project }: { project: ProjectSection }) {
   }
   return (
     <section className="flex flex-col gap-2.5">
-      <header className="flex items-center gap-3">
-        <h2 className="min-w-0 flex-1 text-lg font-bold">{name}</h2>
+      <header className="flex flex-wrap items-center gap-x-4">
+        <h2 className="min-w-0 flex-auto text-lg font-bold wrap-anywhere">{name}</h2>
+        {PAGE.isPhoneListener ? (
+          <Link className={HEADER_LINK} to={linkTo("/hub", { project: id })}>Hub<span className="sr-only"> of {name}</span><Icon name="forward" /></Link>
+        ) : null}
         {project.slices.length === 0 ? null : (
-          <Link className="inline-flex min-h-11 items-center gap-1 font-semibold text-mint" to={linkTo("/list", { project: id })}>Slices<span className="sr-only"> of {name}</span><Icon name="forward" /></Link>
+          <Link className={HEADER_LINK} to={linkTo("/list", { project: id })}>Slices<span className="sr-only"> of {name}</span><Icon name="forward" /></Link>
         )}
       </header>
       {project.decision === null ? null : <Decision decision={project.decision} />}

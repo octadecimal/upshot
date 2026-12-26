@@ -101,6 +101,8 @@ one that does.
 - `npm run demo` opens the last `npm run build` over invented data. It has a server and a
   temporary home folder of its own, which `npm run demo -- stop` removes. With
   `-- --no-open` it prints a link.
+- After a build, `node tests/phone-demo.ts` opens the demo as a paired phone sees
+  it, in a narrow browser window. Closing the window stops it.
 - After a build and `npx playwright install chromium`, run `node tests/capture.ts`
   for the README and site images. It uses only the demo in a temporary home.
 - `npm run dev` serves every shared component at `/gallery.html`. Set the home folder to a

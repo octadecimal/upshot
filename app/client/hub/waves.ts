@@ -10,7 +10,7 @@ interface PlanGraph {
  * A plan's slices by dependency depth: Graph's columns, with its slices that have no link in the first one,
  * because they wait for no other slice of the plan.
  */
-export function planWaves(graph: PlanGraph, slices: readonly Slice[]): Slice[][] {
+export function planWaves<S extends Pick<Slice, "ref">>(graph: PlanGraph, slices: readonly S[]): S[][] {
   const first = new Set([...graph.columns[0] ?? [], ...graph.independent]);
   const waves = [first, ...graph.columns.slice(1).map((column) => new Set(column))]
     .map((refs) => slices.filter(({ ref }) => refs.has(ref)));

@@ -26,7 +26,8 @@ const SHARED_PARENTS = {
 /** PC screens and the address Back uses when the browser has no previous entry. */
 export const PARENTS = {
   ...SHARED_PARENTS,
-  "/hub": null,
+  // A paired phone comes from Plans, so its Hub has Back there. A narrow window on the PC keeps its tabs.
+  "/hub": PAGE.isPhoneListener ? "/plans" : null,
 } as const satisfies Readonly<Record<string, `/${string}` | null>>;
 
 export const RECEIVER_PARENTS = {
@@ -127,16 +128,38 @@ function watchWidth(changed: () => void): () => void {
   return () => { query.removeEventListener("change", changed); };
 }
 
-/** Goes back as the browser does. A screen that was opened by its address has nothing behind it, so it goes to its parent. */
-export function useGoBack(): () => void {
-  const { key } = useLocation();
-  const { project } = useParameters();
+/**
+ * Goes back as the browser does. A screen that was opened by its address has nothing behind it, so it goes to its parent.
+ * `openPlan` says that the page shows the address's plan open, which Back then closes first.
+ */
+export function useGoBack(openPlan = false): () => void {
+  const location = useLocation();
+  const { project, type } = useParameters();
   const path = usePath();
   const navigate = useNavigate();
   return () => {
-    if (key === FIRST) void navigate(linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project }), { replace: true });
-    else void navigate(-1);
+    if (!isAtStart(location)) return void navigate(-1);
+    const to = openPlan && path !== null ? linkTo(path, { project, type }) : linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project });
+    void navigate(to, { replace: true, state: replacingState(location, null) });
   };
+}
+
+interface Entry {
+  key: string;
+  state: unknown;
+}
+
+/** Whether nothing of this page is behind the entry: the one it was opened with, or what took its place. */
+function isAtStart({ key, state }: Entry): boolean {
+  return key === FIRST || (typeof state === "object" && state !== null && "atStart" in state);
+}
+
+/**
+ * The state of an entry that replaces the current one. It holds `own`, and that nothing is behind it if that is so,
+ * because the router gives the new entry another key.
+ */
+export function replacingState(current: Entry, own: unknown): unknown {
+  return isAtStart(current) ? { ...typeof own === "object" ? own : null, atStart: true } : own;
 }
 
 /** The router's key for the entry that the page was opened with. */
@@ -167,7 +190,7 @@ export function useSheet(name: string): { isOpen: boolean; link: string; state: 
       if (closing.current) return;
       closing.current = true;
       if (wasOpenedHere(location.state)) void navigate(-1);
-      else void navigate(withSheet(null), { replace: true });
+      else void navigate(withSheet(null), { replace: true, state: replacingState(location, null) });
     },
   };
 }

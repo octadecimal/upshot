@@ -18,6 +18,7 @@ import { readRegistrations, type Registration, storeFolder } from "./registratio
 import { byCheckout, verifySampleCheckouts } from "./sample-checkouts.ts";
 
 export { buildHubSection } from "./hub.ts";
+export { buildPhoneHub } from "./phone-hub.ts";
 export { pathCleaner } from "./projection.ts";
 export { activityKey, readActivityReport, readLocalActivity } from "./activity-report.ts";
 export { HistorySamples } from "./history-samples.ts";

@@ -1,4 +1,4 @@
-import type { HubActivity } from "../shared/hub.ts";
+import type { HubActivity, PhoneHubActivityItem } from "../shared/hub.ts";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -22,4 +22,18 @@ export function harborActivity(now: number): HubActivity {
       { id: "harbor-notes", title: "Tidy the release notes", role: "Implementation", startedAt: null, notFound: null },
     ],
   };
+}
+
+/**
+ * The recent work that the demo's phone gets for Harbor. A phone gets nothing that T3 recorded, so none of these is one of
+ * the invented threads.
+ */
+export function harborPhoneActivity(now: number): PhoneHubActivityItem[] {
+  const at = (hoursAgo: number) => new Date(now - hoursAgo * HOUR).toISOString();
+  return [
+    { title: "Review the offline cache rules", role: "Review", startedAt: at(3), notFound: null },
+    { title: "Sketch the retry screen", role: "Session", startedAt: at(30), notFound: null },
+    ...harborActivity(now).items.filter(({ sessions }) => sessions === undefined)
+      .map(({ title, role, startedAt, notFound }) => ({ title, role, startedAt, notFound })),
+  ];
 }

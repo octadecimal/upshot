@@ -1,3 +1,4 @@
+import type { PhoneHubActivityItem } from "../shared/hub.ts";
 import type { PlanDocument } from "../shared/plan.ts";
 import { overviewOf, type AvailableProject, type ProjectSection } from "../shared/project.ts";
 import { isRunning } from "../shared/timeline/index.ts";
@@ -9,6 +10,7 @@ import { demoProject, type DemoReader, fileOf } from "./project.ts";
 import { pairedDevices, phoneQuota, timelineQuota } from "./quota.ts";
 import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
 import { harborDemo, hubDemo } from "./hub.ts";
+import { harborPhoneActivity } from "./hub-activity.ts";
 import { restorationDemo } from "./restoration.ts";
 
 import { type CheckView, summarizeChecks } from "../shared/checks.ts";
@@ -53,6 +55,8 @@ export const DEMO_SCENARIOS = ["busy", "combined", "quiet", "timeline", "trouble
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
 export interface Demo {
+  /** The recent work that a paired phone gets for a project, by its ID. None for a project that is not here. */
+  phoneActivity?: Readonly<Record<string, readonly PhoneHubActivityItem[]>>;
   /** The moment at which the demo's clock stands still. */
   now: number;
   sections: SectionContent[];
@@ -121,9 +125,10 @@ function phoneDemo(quiet: boolean, reader: DemoReader, combined = false): Demo {
   const allProjects = harbor ? [...projects.map(({ section }) => section), harbor.project] : projects.map(({ section }) => section);
   const allDocuments = harbor ? [...documents, ...harbor.documents] : documents;
   const extraHubs: SectionContent[] = harbor ? [{ name: `hub:${harbor.project.id}`, data: harbor.hub }] : [];
-  return demoOf(now, allProjects.map((section) => combined && section.name === "Atlas" ? machinesDemo(section, now) : section), allDocuments, [
+  const demo = demoOf(now, allProjects.map((section) => combined && section.name === "Atlas" ? machinesDemo(section, now) : section), allDocuments, [
     { name: "quota", data: phoneQuota(now) }, { name: "inbox", data: inbox }, { name: "devices", data: pairedDevices(now) }, ...extraHubs,
   ]);
+  return harbor ? { ...demo, phoneActivity: { [harbor.project.id]: harborPhoneActivity(now) } } : demo;
 }
 
 function demoOf(now: number, projects: readonly ProjectSection[], documents: PlanDocument[], others: readonly SectionContent[]): Demo {

@@ -1,8 +1,11 @@
 import type { HubPlan, HubReplacement, HubReplacementTarget } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
 
+/** What the account of a replacement reads from a slice, which the PC and a phone both have. */
+export type ReplacementSlice = Pick<Slice, "id" | "ref" | "plan" | "title" | "state">;
+
 export interface HubMove {
-  from: Slice;
+  from: ReplacementSlice;
   /** The slice named, or null when the whole plan is named. */
   to: string | null;
 }
@@ -22,7 +25,7 @@ export interface HubOutcome {
   successors: HubSuccessor[];
   /** Replacements by another slice of this plan. */
   within: HubMove[];
-  unclear: { slice: Slice; text: string }[];
+  unclear: { slice: ReplacementSlice; text: string }[];
   noSlices: boolean;
   /** What the plan's `Replaced by` line names. It wins over what the slices say. */
   header: HubReplacementTarget[];
@@ -43,7 +46,7 @@ const CLOSED = new Set<Slice["state"]>(["not kept", "superseded"]);
  */
 export function describeReplacement(
   plan: Pick<HubPlan, "name" | "state" | "unreadableSlices" | "replacedBy" | "retired">,
-  slices: readonly Slice[],
+  slices: readonly ReplacementSlice[],
   replacements: readonly HubReplacement[],
 ): HubOutcome {
   const own = slices.filter((slice) => slice.plan === plan.name);

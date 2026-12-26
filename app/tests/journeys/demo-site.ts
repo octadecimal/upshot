@@ -40,6 +40,11 @@ export const test = base.extend<{ scenario: DemoScenario; startDemo: Start; demo
   demo: async ({ startDemo, scenario }, use) => { await use(await startDemo({ scenario })); },
 });
 
+/** A demo server behind a stand-in for Tailscale Serve, with phone access on. */
+export function servePhone(options: DemoServerOptions): Promise<DemoServer> {
+  return withServe(options, new Map(), true);
+}
+
 /** The same, for a test that fails when the page reports an error. The page goes before its server does, or it would report that. */
 export const watched = mergeTests(test, checked).extend({
   page: async ({ page, demo }, use) => {
