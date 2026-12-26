@@ -15,16 +15,16 @@ export function withHubActivity(hub: HubSection, stored: Stored | undefined, fol
 function hubActivity(stored: Stored | undefined, commit: Commit, folders: readonly string[], trees: readonly VerifiedWorktree[]): HubActivity {
   // Only a branch that could explain a suggestion is needed. A branch at the display limit may have been cut short.
   const names = new Set(commit.slices.map(({ ref }) => ref.replace("/", "-")));
-  const byTree = new Map(trees.flatMap(({ id, branch }) => branch !== null && branch.length < 120 && names.has(branch.split("/").at(-1) ?? "")
-    ? [[id, branch] as const] : []));
+  const byTree = new Map(trees.flatMap(({ id, branch, branchSince }) => branchSince !== undefined && branch !== null && branch.length < 120 && names.has(branch.split("/").at(-1) ?? "")
+    ? [[id, { branch, branchSince }] as const] : []));
   return {
     partial: stored?.assignmentsReadFailed ?? false,
     items: unlinkedWork(stored, commit, folders).map(({ id, title, role, startedAt, notFound, records }): HubActivityItem => {
       const sessions = [...new Set(records.flatMap(({ sessionKey }) => sessionKey === undefined ? [] : [sessionKey]))];
       const branches = new Set<string>();
-      for (const { worktreeKey } of records) {
-        const branch = worktreeKey === undefined ? undefined : byTree.get(worktreeKey);
-        if (branch !== undefined) branches.add(branch);
+      for (const { worktreeKey, observedAt, endedAt } of records) {
+        const tree = worktreeKey === undefined ? undefined : byTree.get(worktreeKey);
+        if (tree !== undefined && tree.branchSince <= Math.max(observedAt, endedAt ?? 0)) branches.add(tree.branch);
       }
       return { ...branches.size > 0 ? { branches: [...branches] } : {}, id, title: title ?? `Untitled ${role.toLowerCase()}`, role, startedAt, notFound, ...(sessions.length === 0 ? {} : { sessions }) };
     }),

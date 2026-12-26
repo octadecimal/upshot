@@ -806,8 +806,9 @@ keeps it.
 ### When the Hub suggests a plan
 
 **Part of this plan?** gives the reasons under a one-off. Its worktree is still
-there on a branch named for a slice, or the one matching T3 thread lists a pull
-request that a slice names. The title never counts. The Hub asks only when the
+there on a slice branch it held when the work was last seen, or the one matching
+T3 thread lists a pull request that a slice names. The pull must match the host
+and repository of the project's single fetch URL for `origin`. The title never counts. The Hub asks only when the
 records it still has show work without a stated plan or slice and the evidence
 points to just one plan. If a session record could not be read, the Hub says so
 and asks nothing. You can still attach work yourself.

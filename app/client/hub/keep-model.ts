@@ -251,7 +251,7 @@ export const isAbout = (line: Line, id: string) => {
 };
 
 function applies(choice: Choice, { items, archived }: HubItems, { activity, canRemove, plans }: Records): boolean {
-  if ("suggestions" in choice && archived.some((what) => "item" in what && what.item === choice.id)) return false;
+  if (choice.action === "attach" && archived.some((what) => "item" in what && what.item === choice.id)) return false;
   return "what" in choice ? archiveApplies(choice, { archived, items, plans }) : stillApplies(choice, items, activity, canRemove);
 }
 

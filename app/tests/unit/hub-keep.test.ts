@@ -102,13 +102,13 @@ test("suggestions use a slice branch or the exact pull of one thread, never titl
   const sync = { name: "sync.md", title: "Same title", state: "active" as const, firstSeenAt: AT, startedAt: null, completedAt: null, unreadableSlices: 0 };
   const plans = [sync, { ...sync, name: "old.md" }];
   const slices = [
-    { plan: "sync.md", ref: "sync/2a", id: "2a", prs: [{ number: 42, url: "https://github.com/example/demo/pull/42" }] },
+    { plan: "sync.md", ref: "sync/2a", id: "2a", prs: [{ number: 42, url: null }] },
     { plan: "old.md", ref: "old/1", id: "1", prs: [] },
   ];
   const work = item("task", "Session", [one, two]);
   const record = activity("task", "Session", one);
   const suggest = (branches: string[], list: HubThreads = read(), change: Partial<HubItem> = {}, partial = false, notFound: string | null = null) =>
-    keptWork([{ ...work, ...change }], [{ ...record, branches, notFound }], { plans, slices, partial, list }).oneOffs[0]?.suggestion;
+    keptWork([{ ...work, ...change }], [{ ...record, branches, notFound }], { plans, slices, partial, list, origin: { host: "github.com", repository: "example/demo" } }).oneOffs[0]?.suggestion;
   assert.equal(suggest([]), undefined);
   assert.equal(suggest(["dev/sync-2a"])?.plan.name, sync.name);
   assert.equal(suggest(["not-sync-2a", "sync-2a-extra"]), undefined);
@@ -117,6 +117,7 @@ test("suggestions use a slice branch or the exact pull of one thread, never titl
   assert.equal(suggest([], read(first, thread(two))), undefined);
   assert.equal(suggest([], { state: "read", threads: [first], more: 1, moreThreads: [two] }), undefined);
   assert.equal(suggest(["old-1"], read(first)), undefined);
+  assert.equal(suggest(["old-1"], read(first), { declined: ["sync.md"] }), undefined);
   assert.equal(suggest(["sync-2a", "old-1"]), undefined);
   assert.equal(suggest(["sync-2a"], read(first))?.reasons.length, 2);
   assert.equal(suggest(["sync-2a"], read(first), {}, true), undefined);
@@ -125,6 +126,15 @@ test("suggestions use a slice branch or the exact pull of one thread, never titl
   assert.equal(suggest(["sync-2a"], read(), { declined: "all" }), undefined);
   assert.equal(suggest(["sync-2a"], read(), { declined: ["sync.md"] }), undefined);
   assert.equal(suggest(["old-1"], read(), { declined: ["sync.md"] })?.plan.name, "old.md");
+});
+
+test("an identical answer still applies in another window but is never retried or undone there", () => {
+  const answer = { action: "attach" as const, id: "task", plan: null, was: null, suggestions: { before: null, after: ["sync.md"] } };
+  const answered = { ...item("task", "Session"), declined: ["sync.md"] };
+  assert.ok(stillApplies(answer, [answered], [], true));
+  assert.ok(!stillApplies({ ...answer, isUndo: true }, [answered], [], true));
+  assert.ok(!stillApplies(answer, [{ ...answered, plan: "sync.md" }], [], true));
+  assert.ok(!stillApplies(answer, [{ ...answered, declined: "all" }], [], true));
 });
 
 test("Undo of an answer expires when another window changes it", () => {

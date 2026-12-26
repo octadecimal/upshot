@@ -226,3 +226,15 @@ test("a choice from a window that shows an earlier state changes nothing, and th
     assert.equal(other.forget("a", "one", null), true, "it is gone already");
   });
 });
+
+test("an archive blocks a late keep with a plan and the Undo of an attachment", () => {
+  inDatabase(newHome(), (items) => {
+    items.keep("a", activity("one"), yes);
+    items.keep("a", activity("two"), yes, "x.md");
+    for (const item of ["one", "two"]) items.archive("a", { item }, yes);
+    assert.equal(items.keep("a", activity("one"), yes, "x.md"), "changed");
+    assert.equal(items.attach("a", "two", { plan: null, was: "x.md", isUndo: true }, yes), "changed");
+    assert.equal(items.attach("a", "two", { plan: "x.md", was: null }, yes), "nothing");
+    assert.deepEqual(items.list("a").items.map(({ plan }) => plan), [null, "x.md"]);
+  });
+});

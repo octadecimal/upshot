@@ -165,7 +165,7 @@ function setPlan(sql: DatabaseSync, project: string, id: string, { plan, was, su
   const same = (answer: HubItem["declined"]) => JSON.stringify(answer) === JSON.stringify(item.declined);
   if (item.plan === plan && same(after)) return "nothing";
   if (item.plan !== was || !same(before)) return "changed";
-  if (suggestions !== undefined && sql.prepare("SELECT 1 FROM hub_archived WHERE project = ? AND item = ?").get(project, id)) return "changed";
+  if (sql.prepare("SELECT 1 FROM hub_archived WHERE project = ? AND item = ?").get(project, id)) return "changed";
   sql.prepare("UPDATE hub_items SET plan = ?, declined = ? WHERE project = ? AND id = ?")
     .run(plan, after === null ? null : JSON.stringify(after), project, id);
   return "attached";

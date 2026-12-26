@@ -128,7 +128,10 @@ function HubProject({ hub, type, ...rest }: Omit<HubTimelineProps, "threads" | "
   const starts = useHubStarts(hub.id, threads);
   const replies = useReplies(hub.id, threads);
   // Late kept items push rows down in the view of everything, and take archived plans out of each view with plans.
-  const isFirstWait = useFirstWait((type === null || type === "plan" || stillOpen || isArchive) && kept.items === null && !kept.isUnread && !isConnectionTrouble(rest.connection));
+  const awaitsKept = (type === null || type === "plan" || stillOpen || isArchive) && kept.items === null && !kept.isUnread;
+  // A thread's pull can add a question under a one-off. An off switch is already an answer.
+  const awaitsThreads = type === "oneoff" && !stillOpen && !isArchive && threads.list === null && !threads.isStale;
+  const isFirstWait = useFirstWait((awaitsKept || awaitsThreads) && !isConnectionTrouble(rest.connection));
   if (isFirstWait) return <Loading>Loading this project</Loading>;
   return hub.status === "available"
     ? <HubTimeline {...rest} hub={hub} kept={kept} replies={replies} starts={starts} threads={threads} type={shownType(type, threads.list, threads.isStale)} />
@@ -340,7 +343,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   const hasThreads = threads.list?.state === "read";
   const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
   const { oneOffs, rest } = keptWork(kept.items ?? [], activity, {
-    plans: hub.plans, slices: hub.slices, partial: hub.activity?.partial !== false || isArchive || stale !== null || trouble,
+    origin: hub.origin, plans: hub.plans, slices: hub.slices, partial: hub.activity?.partial !== false || isArchive || stale !== null || trouble,
     list: threads.isStale ? null : threads.list,
   });
   // Until the kept items are known, the page cannot say which activity is a one-off, so those rows and counts wait.

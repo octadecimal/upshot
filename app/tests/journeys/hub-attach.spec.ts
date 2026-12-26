@@ -798,6 +798,37 @@ test("the suggestion explains the branch and each answer has Undo @smoke", async
   await expect(page.getByText(/the Hub suggests no plans/)).toBeVisible();
 });
 
+test("One-offs draws a pull suggestion with the first rows when the threads arrive shortly afterwards", async ({ page, demo }) => {
+  editHub(demo, (hub) => {
+    assert.ok(hub.activity);
+    return {
+      origin: { host: "github.com", repository: "example/demo" },
+      slices: hub.slices.map((slice) => slice.ref === "platform-migration/6" ? { ...slice, prs: [{ number: 41, url: null }] } : slice),
+      activity: { ...hub.activity, items: hub.activity.items.map((one) => ({ ...one, branches: [] })) },
+    };
+  });
+  await page.goto(HUB);
+  await activityOf(page, cold).getByRole("button", { name: `Keep ${cold} as a one-off` }).click();
+  await expect(oneOffOf(page, cold)).toBeVisible();
+  await page.getByRole("button", { name: "Turn on T3 actions" }).click();
+  await expect(page.locator("[data-thread]").first()).toBeVisible();
+  await page.addInitScript(`{
+    const observer = new MutationObserver(() => {
+      if (document.querySelector("[data-oneoff]") === null) return;
+      observer.disconnect();
+      document.documentElement.dataset["firstSuggestion"] = String(document.body.innerText.includes("T3 Code lists pull request #41"));
+    });
+    observer.observe(document, { subtree: true, childList: true });
+  }`);
+  await page.route("**/api/hub-threads?*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    await route.continue();
+  });
+  await page.goto(`${HUB}&type=oneoff`);
+  await expect(oneOffOf(page, cold)).toContainText("T3 Code lists pull request #41 for this work. Slice 6 of this plan names it.");
+  await expect(page.locator("html")).toHaveAttribute("data-first-suggestion", "true");
+});
+
 test("answering on the thread row survives a filter change, an archive and a second window", async ({ page, demo, problems }) => {
   await page.goto(HUB);
   await page.getByRole("region", { name: "T3 actions" }).getByRole("button", { name: "Turn on T3 actions" }).click();
@@ -824,9 +855,22 @@ test("answering on the thread row survives a filter change, an archive and a sec
   await other.goto(HUB);
   await other.getByRole("button", { name: "Not this plan" }).click();
   await expect(other.getByRole("button", { name: `Undo for ${cold}` })).toBeFocused();
-  await lookAgain(page);
+  // Still showing the old question here. The same answer twice is a no-op, not a conflict.
+  const saved = page.waitForResponse("**/api/hub-items/attach");
+  await panel.getByRole("button", { name: "Not this plan" }).click();
+  expect(await (await saved).json()).toMatchObject({ changed: false });
+  await expect(page.getByText(/changed meanwhile/)).toHaveCount(0);
   await expect(panel).toHaveCount(0);
   await expect(undoOf(thread, cold)).toHaveCount(0);
+  await (await menuOf(page, title)).getByRole("button", { name: "Suggest a plan again" }).click();
+  await expect(panel).toBeVisible();
+  await expect(undoOf(thread, cold)).toBeVisible();
+  await lookAgain(other);
+  await other.getByRole("region", { name: `Suggested plan for ${cold}` }).getByRole("button", { name: "Keep as one-off" }).click();
+  await expect(other.getByRole("button", { name: `Undo for ${cold}` })).toBeFocused();
+  await lookAgain(page);
+  await expect(undoOf(thread, cold)).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
   await (await menuOf(page, title)).getByRole("button", { name: "Suggest a plan again" }).click();
   await expect(panel).toBeVisible();
   await filterOf(page, /^One-offs/).click();

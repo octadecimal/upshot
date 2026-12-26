@@ -1,4 +1,4 @@
-import type { HubActivityItem, HubPlan } from "../../shared/hub.ts";
+import type { AvailableHub, HubActivityItem, HubPlan } from "../../shared/hub.ts";
 import type { HubItem, SuggestionChange } from "../../shared/hub-items.ts";
 import type { HubThread, HubThreads } from "../../shared/hub-threads.ts";
 import type { Slice } from "../../shared/project.ts";
@@ -12,6 +12,7 @@ export interface OneOff {
 }
 
 interface Evidence {
+  origin?: AvailableHub["origin"];
   plans: readonly HubPlan[];
   slices: readonly Pick<Slice, "id" | "plan" | "ref" | "prs">[];
   partial: boolean;
@@ -22,7 +23,7 @@ type Reason = { slice: string; branch: string } | { slice: string; pull: number 
 
 /** Only this commit's slices count. A pull number alone is not unique across repositories. */
 function suggestionFor(item: HubItem, held: readonly HubActivityItem[], evidence: Evidence): OneOff["suggestion"] {
-  const { list, plans, slices, partial } = evidence;
+  const { list, plans, slices, partial, origin } = evidence;
   if (partial || item.plan !== null || item.declined === "all" || held.length === 0 || held.some((one) => one.notFound !== null)) return undefined;
   const branches = held.flatMap(({ branches = [] }) => branches);
   const rows = list?.state === "read" ? list.threads : [];
@@ -33,8 +34,8 @@ function suggestionFor(item: HubItem, held: readonly HubActivityItem[], evidence
   let name: string | undefined;
   for (const { id, plan, ref, prs } of slices) {
     const branch = branches.find((one) => one.split("/").at(-1) === ref.replace("/", "-"));
-    const pull = pulls.find(({ host, repository, number }) => prs.some((pr) => pr.number === number &&
-      pr.url?.toLowerCase() === `https://${host}/${repository.toLowerCase()}/pull/${String(number)}`));
+    const pull = pulls.find(({ host, repository, number }) => origin?.host === host && origin.repository === repository.toLowerCase()
+      && prs.some((pr) => pr.number === number));
     if (branch === undefined && pull === undefined) continue;
     // Count competing plans before looking at which the person declined.
     if (name !== undefined && name !== plan) return undefined;
@@ -108,9 +109,13 @@ export function stillApplies(choice: WorkChoice, items: readonly HubItem[], acti
   const found = oneOffs.find(({ item }) => item.id === choice.id);
   if (found === undefined) return false;
   const { plan, declined } = found.item;
-  if (choice.suggestions !== undefined && JSON.stringify(declined) !== JSON.stringify(choice.suggestions.before)) return false;
   const isWhereSeen = plan === (choice.was ?? null);
-  if (choice.action === "attach") return isWhereSeen || (choice.isUndo !== true && plan === (choice.plan ?? null));
+  if (choice.action === "attach") {
+    const same = (answer: HubItem["declined"]) => JSON.stringify(declined) === JSON.stringify(answer);
+    const { suggestions } = choice;
+    return (isWhereSeen && (suggestions === undefined || same(suggestions.before))) ||
+      (choice.isUndo !== true && plan === (choice.plan ?? null) && (suggestions === undefined || same(suggestions.after)));
+  }
   if (!isWhereSeen || JSON.stringify(declined) !== JSON.stringify(choice.declined ?? null)) return false;
   return choice.isRemoval === true ? canRemove : found.held.length > 0;
 }

@@ -18,8 +18,8 @@ export {
   isLocalPath, loadProjectPlans, loadVerifiedHubPlans, readSummaryPlanTexts, resolveDisabledFilterConfigArgs,
   safePlanSource, type LoadedPlans, type VerifiedHubPlans,
 } from "./plan-source.ts";
-export { withoutCredentials } from "./git-address.ts";
-export { canonicalPath, checkoutName, folderId, isMissingFolder, isRegistrationPath, linkedWorktreeKey, openRegistry, privateDirectory, readLocalJson, writePrivate } from "./registry.ts";
+export { originParts, withoutCredentials } from "./git-address.ts";
+export { canonicalPath, checkoutName, folderId, hubOrigin, isMissingFolder, isRegistrationPath, linkedWorktreeKey, openRegistry, privateDirectory, readLocalJson, writePrivate } from "./registry.ts";
 export { buildSliceSnapshot, renderSliceBrowser, runSliceBrowser, type SliceSnapshot } from "./slice-browser.ts";
 export { sliceViewCode } from "./slice-view-code.ts";
 export { buildDashboardInsights, buildDashboardSnapshot, summarizeLearningOutcomes, type DashboardSnapshot, type SnapshotMemory } from "./snapshot.ts";

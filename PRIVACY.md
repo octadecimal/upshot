@@ -800,8 +800,13 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   that commit, its title, role, earliest recorded start and the plan or slice it
   names, if any, with a hash of each of its sessions' identifiers, so that the
   page can show a session and its T3 thread in one row. For a session whose worktree
-  is still there, it can also name a branch that matches a slice. The page compares
-  that and the pull requests in the thread list it already has with the slices.
+  is still there, it can name a slice branch if the worktree's own HEAD file
+  was last changed by the time the session was last seen or ended. The server
+  reads the project's Git configuration for a single fetch URL for `origin`. Only
+  the host and owner/repository reach the PC's Hub, without credentials. The
+  page compares the branch and the pull requests in its thread list with the
+  slices. A pull must match that host, repository and number. These details
+  for suggestions go to no phone, feed, log or receiver.
   This adds no read of T3 or of the host. The activity is read when the
   section is built and is stored nowhere else.
   A paired phone gets a smaller section of its own for each project, built from a

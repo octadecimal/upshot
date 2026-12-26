@@ -1,29 +1,14 @@
 import { createHash } from "node:crypto";
 
-import { openRegistry } from "../library/index.ts";
+import { openRegistry, originParts } from "../library/index.ts";
 import type { Selection } from "./wire.ts";
 
 /** Raw origin, so a local SSH alias or Git URL rewrite cannot silently approve another repository. */
 export function originFingerprint(value: string): string {
-  const scp = /^(?:[^@/:\\\s]+@)?([a-z0-9.-]+):([^/\\\s][^\\\s]*)$/i.exec(value);
-  let host: string;
-  let path: string;
-  if (scp?.[1] && scp[2] && !value.includes("://")) {
-    host = scp[1];
-    path = scp[2];
-  } else {
-    const match = /^(https|ssh):\/\/([^/\\\s]+)\/([^\\\s]+)$/i.exec(value);
-    if (!match?.[1] || !match[2] || !match[3]) throw mismatch();
-    const url = new URL(value);
-    if ((url.port && !(url.protocol === "ssh:" && url.port === "22")) || url.search || url.hash) throw mismatch();
-    host = url.hostname;
-    // Use the original path, since URL would normalize dot segments.
-    path = match[3];
-  }
-  const repo = path.replace(/\.git$/, "");
-  if (!/^(?:[a-z0-9-]+\.)+[a-z0-9-]+$/i.test(host) ||
-      !/^[\w.-]+(?:\/[\w.-]+)+$/.test(repo) || repo.split("/").some(part => part === "." || part === "..")) throw mismatch();
-  return createHash("sha256").update(host.toLowerCase() + "/" + repo).digest("hex");
+  const parsed = originParts(value);
+  if (!parsed) throw mismatch();
+  const { host, repository } = parsed;
+  return createHash("sha256").update(host + "/" + repository).digest("hex");
 }
 
 function mismatch() {
