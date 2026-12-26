@@ -316,13 +316,14 @@ export class Checks {
       entry.due = at + Math.min(900_000, 30_000 * 2 ** ++entry.failures);
       return;
     }
-    entry.failures = 0;
     if (result === "changed") {
+      entry.failures = 0;
       delete entry.direct;
       delete entry.forwarded;
       entry.due = at;
       return;
     }
+    if (result === "closed") delete entry.direct;
     const confirmed = result === "closed" ? null : at;
     if (this.#viewers) {
       this.#store.change(state => {
@@ -337,6 +338,7 @@ export class Checks {
         if (!await openRegistry(this.#store.home).confirmPull(target.project, target.item, confirmed, live)) return;
       } catch { return; }
     }
+    entry.failures = 0;
     if (result === "closed") this.#cache.delete(id);
     else {
       delete entry.forwarded;
