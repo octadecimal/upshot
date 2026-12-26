@@ -1,9 +1,11 @@
-import { Link } from "react-router";
+import type { MouseEvent } from "react";
+import { Link, useLocation } from "react-router";
 
 import type { PhoneHubActivityItem, PhoneHubSection } from "../../shared/hub.ts";
 import { useConnection, useGeneral, useNow, useOverview, usePhoneHub } from "../data/index.ts";
-import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
-import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
+import { linkTo, replacingState, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { loadNewVersion } from "../page/index.ts";
+import { Button, buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
 import { hubEntryWords, type HubEntry, hubTimeline } from "./activity-model.ts";
 import { TypeMark } from "./activity.tsx";
@@ -12,6 +14,7 @@ import { computeHubDependencyReach } from "./dependency-reach.ts";
 import { countHubPlanSlices, historyMessage, hubProjectOpenSummary, staleReason, unavailableHubMessage } from "./model.ts";
 import { PhonePlanRow } from "./phone-plan.tsx";
 import { PhoneSliceSheet } from "./phone-slice.tsx";
+import { usePlanToggle } from "./plan-waves.tsx";
 
 type AvailablePhoneHub = Extract<PhoneHubSection, { status: "available" }>;
 type PhoneType = "plan" | "activity" | null;
@@ -22,18 +25,19 @@ type Entry = HubEntry<AvailablePhoneHub["plans"][number]>;
  * T3 threads, so it has no box, no reply and no other control that changes something.
  */
 export function PhoneHubScreen() {
-  const { project: id, type: named } = useParameters();
+  const { project: id, plan, type: named } = useParameters();
   const type: PhoneType = named === "thread" ? null : named;
   const section = usePhoneHub(id);
   const listed = useOverview()?.data.projects.find((one) => one.id === id)?.name ?? null;
   const connection = useConnection();
   if (id === null) return <ChooseProject />;
   const hub = section?.data;
+  const showsPlan = hub?.status === "available" && type !== "activity" && hub.plans.some(({ name }) => name === plan);
   return (
-    <Screen place={hub?.name ?? listed} title="Hub">
+    <Screen openPlan={showsPlan} place={hub?.name ?? listed} title="Hub">
       <div className="mx-auto flex w-full max-w-140 flex-col gap-4 pt-1.5">
         {hub === undefined ? (
-          connection === "unreachable" || connection === "updated" ? (
+          connection === "updated" ? <Updated /> : connection === "unreachable" ? (
             <EmptyState
               action={<Link className={buttonClass()} to={linkTo("/plans", { project: id })}>Plans</Link>}
               icon="offline"
@@ -47,6 +51,15 @@ export function PhoneHubScreen() {
         ) : <Timeline hub={hub} stale={section?.stale ?? null} type={type} />}
       </div>
     </Screen>
+  );
+}
+
+/** The words and the step that the app has for this elsewhere. The service worker gets the new files before the page loads again. */
+function Updated() {
+  return (
+    <EmptyState action={<Button tone="primary" onClick={() => { void loadNewVersion(); }}>Reload the page</Button>} icon="retry" title="Upshot was updated">
+      This page is from another version than its server. Reload it to use the server&apos;s version. Drafts stay.
+    </EmptyState>
   );
 }
 
@@ -145,6 +158,13 @@ function TypeFilter({ projectId, type, planCount, activityCount }: { projectId: 
     { value: "plan", label: "Plans", count: planCount },
     { value: "activity", label: "Recent activity", count: activityCount },
   ] as const;
+  const { plan } = useParameters();
+  const location = useLocation();
+  // Pressing the filter that is on closes the open plan, as its row does, and without one it does nothing.
+  const close = usePlanToggle(projectId, plan ?? "", true, false);
+  const stay = (event: MouseEvent) => {
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) event.preventDefault();
+  };
   return (
     <nav aria-label="Filter by type" className="flex flex-wrap gap-2">
       {choices.map(({ value, label, count }) => (
@@ -153,7 +173,9 @@ function TypeFilter({ projectId, type, planCount, activityCount }: { projectId: 
           aria-current={value === type ? "true" : undefined}
           className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-edge bg-surface px-3.5 text-sm font-medium text-sub aria-[current]:border-edge-strong aria-[current]:bg-elev aria-[current]:text-ink"
           preventScrollReset
+          onClick={value !== type ? undefined : plan === null ? stay : "onClick" in close ? close.onClick : undefined}
           replace={value === type}
+          state={value === type ? replacingState(location, null) : undefined}
           to={linkTo("/hub", { project: projectId, type: value })}
         >
           {value === null ? null : <TypeMark byArea={false} type={value} />}

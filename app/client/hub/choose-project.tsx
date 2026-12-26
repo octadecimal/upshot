@@ -2,6 +2,7 @@ import { Link } from "react-router";
 
 import { useOverview } from "../data/index.ts";
 import { linkTo, Screen } from "../frame/index.ts";
+import { PAGE } from "../page/index.ts";
 import { buttonClass, EmptyState } from "../ui/index.ts";
 
 /** A Hub is one project's, so an address without one asks which. */
@@ -11,7 +12,7 @@ export function ChooseProject() {
     return (
       <Screen title="Hub">
         <EmptyState icon="document" title="No projects yet">
-          Register a project on this PC to see its Hub.
+          Register a project on {PAGE.isPhoneListener ? "your" : "this"} PC to see its Hub.
         </EmptyState>
       </Screen>
     );

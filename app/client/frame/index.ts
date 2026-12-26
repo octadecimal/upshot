@@ -2,7 +2,7 @@
 export { Answered } from "./answered.tsx";
 export { ConnectionButton, ConnectionSheet, ConnectionStatus } from "./connection.tsx";
 export { useFirstView } from "./first-view.ts";
-export { isCompanionPath, isReceiverPath, linkTo, type Params, parentOf, PARENTS, type Path, RECEIVER_PARENTS, type ReceiverPath, useIsPhone, useParameters, usePath, useSheet } from "./links.ts";
+export { isCompanionPath, isReceiverPath, linkTo, type Params, parentOf, PARENTS, type Path, RECEIVER_PARENTS, type ReceiverPath, replacingState, useIsPhone, useParameters, usePath, useSheet } from "./links.ts";
 export { ProjectFilter } from "./project-filter.tsx";
 export { OpenOnPC } from "./open-on-pc.tsx";
 export { Screen } from "./screen.tsx";

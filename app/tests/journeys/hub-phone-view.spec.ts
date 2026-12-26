@@ -124,6 +124,146 @@ served("a link straight to an open plan closes the plan first, and the PC going 
   await atEveryWidth(page, "the PC away from the start");
 });
 
+served("Back from a link that was opened in a new tab stays in the app", async ({ startDemo, page, context }, { project }) => {
+  test.skip(project.name !== "phone", "The phone's Hub is for a paired device.");
+  test.setTimeout(120_000);
+  const demo = await startDemo({ listener: "phone", scenario: "combined" });
+  await openDemoPage(page, demo);
+  await opened(page);
+  const hub = `${demo.address}/hub?project=${harbor}`;
+  const plans = `${demo.address}/plans?project=${harbor}`;
+  const migration = `${hub}&plan=platform-migration.md`;
+  const row = (tab: Page, name: string) => tab.locator(`[data-plan='${name}'] > a`);
+  const back = (tab: Page) => tab.getByRole("button", { name: "Back" }).click();
+  const filter = (tab: Page) => tab.getByRole("navigation", { name: "Filter by type" }).getByRole("link", { name: /^All/ });
+  let last: Page | null = null;
+  const fresh = async (url: string) => {
+    // Each tab holds a stream open, and a browser allows few connections to one server.
+    await last?.close();
+    const tab = last = await context.newPage();
+    await tab.goto(url);
+    return tab;
+  };
+
+  // Another plan takes the open one's place.
+  let tab = await fresh(migration);
+  await row(tab, "legacy-sync.md").click();
+  await expect(tab).toHaveURL(`${hub}&plan=legacy-sync.md`);
+  await back(tab);
+  await expect(tab).toHaveURL(hub);
+  await back(tab);
+  await expect(tab).toHaveURL(plans);
+
+  // The plan is closed by its row.
+  tab = await fresh(migration);
+  await row(tab, "platform-migration.md").click();
+  await expect(tab).toHaveURL(hub);
+  await back(tab);
+  await expect(tab).toHaveURL(plans);
+
+  // The sheet of a link with a plan and a slice is closed.
+  tab = await fresh(`${migration}&sheet=platform-migration%2F1`);
+  await tab.getByRole("button", { name: "Close" }).click();
+  await expect(tab).toHaveURL(migration);
+  await back(tab);
+  await expect(tab).toHaveURL(hub);
+  await back(tab);
+  await expect(tab).toHaveURL(plans);
+
+  // The active filter does nothing while no plan is open.
+  tab = await fresh(hub);
+  await expect(filter(tab)).toBeVisible();
+  const entry = await tab.evaluate("history.state?.key ?? null");
+  await filter(tab).click();
+  await expect(tab).toHaveURL(hub);
+  expect(await tab.evaluate("history.state?.key ?? null")).toBe(entry);
+  await back(tab);
+  await expect(tab).toHaveURL(plans);
+
+  // From Plans, the active filter closes the open plan and leaves no press that does nothing.
+  tab = await fresh(plans);
+  await tab.getByRole("link", { name: "Hub of Harbor" }).click();
+  await row(tab, "platform-migration.md").click();
+  await expect(tab).toHaveURL(migration);
+  await filter(tab).click();
+  await expect(tab).toHaveURL(hub);
+  await back(tab);
+  await expect(tab).toHaveURL(plans);
+
+  // A plan that the page does not show has nothing to close.
+  tab = await fresh(`${hub}&plan=gone.md`);
+  await expect(filter(tab)).toBeVisible();
+  await back(tab);
+  await expect(tab).toHaveURL(plans);
+});
+
+served("project names keep their place in Plans at large text", async ({ startDemo, page }, { project }) => {
+  test.skip(project.name !== "phone", "The phone's Hub is for a paired device.");
+  const demo = await startDemo({ listener: "phone", scenario: "combined" });
+  await openDemoPage(page, demo);
+  await opened(page);
+  await page.goto(`${demo.address}/plans`);
+  await setText(page, "200%");
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const name of ["Harbor", "Atlas"]) {
+      const heading = page.getByRole("heading", { level: 2, name, exact: true });
+      await expect(heading).toBeVisible();
+      const clipped = await page.evaluate(`[...document.querySelectorAll("main h2")].filter((one) => one.textContent === ${JSON.stringify(name)}).map((one) => one.scrollWidth - one.clientWidth)[0]`);
+      const box = await heading.boundingBox();
+      expect(box?.width, `${name} at ${String(width)}px`).toBeGreaterThan(60);
+      expect(clipped, `${name} at ${String(width)}px`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+served("a slice that the sheet leads to starts at its top, with the focus", async ({ startDemo, page }, { project }) => {
+  test.skip(project.name !== "phone", "The phone's Hub is for a paired device.");
+  const demo = await startDemo({ listener: "phone", scenario: "combined" });
+  await openDemoPage(page, demo);
+  await opened(page);
+  await page.setViewportSize({ width: 390, height: 460 });
+  await page.goto(`${demo.address}/hub?project=${harbor}&plan=platform-migration.md&sheet=platform-migration%2F6`);
+  const link = page.getByRole("dialog").getByRole("link", { name: /^platform-migration\/1 ·/ });
+  await link.scrollIntoViewIfNeeded();
+  await link.click();
+  const body = page.getByRole("dialog", { name: "platform-migration/1" }).locator("[tabindex='0']");
+  await expect(body).toBeFocused();
+  expect(await page.evaluate(`document.querySelector("dialog [tabindex='0']").scrollTop`)).toBe(0);
+});
+
+served("an open plan links its replacement as the sheet links a slice", async ({ startDemo, page }, { project }) => {
+  test.skip(project.name !== "phone", "The phone's Hub is for a paired device.");
+  const demo = await startDemo({ listener: "phone", scenario: "combined" });
+  await openDemoPage(page, demo);
+  await opened(page);
+  await page.goto(`${demo.address}/hub?project=${harbor}&plan=legacy-sync.md`);
+  const links = page.getByRole("region", { name: "Replacement" }).getByRole("link");
+  await expect(links.first()).toBeVisible();
+  for (const link of await links.all()) {
+    expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(24);
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+  }
+  // Why a plan was retired shows once, on its row.
+  await page.goto(`${demo.address}/hub?project=${harbor}&plan=contradiction.md`);
+  const retired = page.locator("[data-plan='contradiction.md']");
+  await expect(retired.getByRole("region", { name: "Replacement" })).toBeVisible();
+  await expect(retired.getByText(/^Retired: /)).toHaveCount(1);
+});
+
+served("a page from another version says so, and offers to reload", async ({ startDemo, page, context }, { project }) => {
+  test.skip(project.name !== "phone", "The phone's Hub is for a paired device.");
+  const demo = await startDemo({ listener: "phone", scenario: "combined" });
+  await openDemoPage(page, demo);
+  await opened(page);
+  // Another version of the server sends events in a form that this page cannot read.
+  await context.route("**/api/events", (route) => route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: "another version"\n\n' }));
+  await page.goto(`${demo.address}/hub?project=${harbor}`);
+  await expect(page.getByRole("heading", { name: "Upshot was updated" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reload the page" })).toBeVisible();
+  await expect(page.getByText("The Hub is not kept on this phone")).toHaveCount(0);
+});
+
 served("a narrow window on the PC keeps its message", async ({ demo, page }, { project }) => {
   test.skip(project.name !== "phone", "A narrow window.");
   await page.goto(demo.link());

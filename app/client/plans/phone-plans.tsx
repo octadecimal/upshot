@@ -47,8 +47,8 @@ function Project({ project }: { project: ProjectSection }) {
   }
   return (
     <section className="flex flex-col gap-2.5">
-      <header className="flex items-center gap-3">
-        <h2 className="min-w-0 flex-1 text-lg font-bold">{name}</h2>
+      <header className="flex flex-wrap items-center gap-x-4">
+        <h2 className="min-w-0 flex-auto text-lg font-bold wrap-anywhere">{name}</h2>
         {PAGE.isPhoneListener ? (
           <Link className={HEADER_LINK} to={linkTo("/hub", { project: id })}>Hub<span className="sr-only"> of {name}</span><Icon name="forward" /></Link>
         ) : null}

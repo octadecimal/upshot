@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import type { PhoneHubSection } from "../../shared/hub.ts";
-import { linkTo, useSheet } from "../frame/index.ts";
+import { linkTo, replacingState, useSheet } from "../frame/index.ts";
 import { dependencyGraph } from "../plans/index.tsx";
 import { buttonClass, Sheet } from "../ui/index.ts";
 import { cellTone } from "./plan-waves.tsx";
@@ -39,13 +39,24 @@ export function PhoneSliceSheet({ hub }: { hub: AvailablePhoneHub }) {
 
 function SliceDetails({ hub, slice }: { hub: AvailablePhoneHub; slice: PhoneHubSlice }) {
   const { close } = useSheet(slice.ref);
+  const content = useRef<HTMLDivElement>(null);
+  const shown = useRef(slice.ref);
+  // A link in the sheet shows another slice in it. It starts at its top, with the focus, as a sheet that opens does.
+  useLayoutEffect(() => {
+    if (shown.current === slice.ref) return;
+    shown.current = slice.ref;
+    // The sheet's body, which holds the content and scrolls.
+    const body = content.current?.parentElement;
+    body?.scrollTo({ top: 0 });
+    body?.focus();
+  }, [slice.ref]);
   const waves = planWaves(dependencyGraph(hub, { plan: slice.plan, showsMerged: true }), hub.slices.filter((one) => one.plan === slice.plan));
   const wave = waves.findIndex((one) => one.some(({ ref }) => ref === slice.ref)) + 1;
   const neededBy = hub.slices.filter((one) => one.dependsOn.some(({ target }) => target === slice.ref));
   const needs = slice.dependsOn.map(({ text, target }) => ({ text, found: hub.slices.find((one) => one.ref === target) }));
   return (
     <Sheet title={slice.ref} onClose={close}>
-      <div className="flex flex-col gap-3 text-base">
+      <div ref={content} className="flex flex-col gap-3 text-base">
         <div className="flex flex-col gap-1.5">
           <h3 className="font-semibold">{slice.title}</h3>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.9375rem] text-sub">
@@ -80,10 +91,10 @@ function SliceDetails({ hub, slice }: { hub: AvailablePhoneHub; slice: PhoneHubS
 /** Another slice that this one names. Its sheet takes this one's place, so that one Back press still closes it. */
 function Other({ slice }: { slice: PhoneHubSlice }) {
   const { link } = useSheet(slice.ref);
-  const state: unknown = useLocation().state;
+  const location = useLocation();
   return (
     <span className="block">
-      <Link className="inline-block min-h-6 text-mint underline underline-offset-2" preventScrollReset replace state={state} to={link}>{slice.ref} · {slice.title}</Link>
+      <Link className="inline-block min-h-6 text-mint underline underline-offset-2" preventScrollReset replace state={replacingState(location, location.state)} to={link}>{slice.ref} · {slice.title}</Link>
       {" "}<span className="text-sub">{slice.state}</span>
     </span>
   );

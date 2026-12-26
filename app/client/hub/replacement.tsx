@@ -74,12 +74,12 @@ function TargetLinks({ hub, targets }: { hub: ReplacementHub; targets: readonly 
 }
 
 /** The open plan's account of where its work went, or that no replacement is recorded. */
-export function ReplacementDetails({ hub, plan }: PlanProps) {
+export function ReplacementDetails({ hub, plan, showsRetired = true }: PlanProps & { /** False where the plan's row says it already. */ showsRetired?: boolean }) {
   const outcome = outcomeOf({ hub, plan });
   return (
     <section aria-label="Replacement" className="flex flex-col gap-1.5 text-compact text-sub">
       <p>{summary(outcome)}</p>
-      {outcome.retired === null ? null : <p className="wrap-anywhere">Retired: {outcome.retired}</p>}
+      {outcome.retired === null || !showsRetired ? null : <p className="wrap-anywhere">Retired: {outcome.retired}</p>}
       {outcome.header.length === 0 ? null : <p>This plan names <TargetLinks hub={hub} targets={outcome.header} /></p>}
       {outcome.headerUnclear === null ? null : (
         <p className="wrap-anywhere">Replacement unclear, written as <q className="font-mono text-xs">{outcome.headerUnclear}</q></p>

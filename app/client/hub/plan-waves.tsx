@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { type AvailableHub, buildableSlice, type HubPlan } from "../../shared/hub.ts";
 import { buildSentence, titleOf } from "../../shared/hub-threads.ts";
 import type { Slice } from "../../shared/project.ts";
-import { linkTo, useParameters } from "../frame/index.ts";
+import { linkTo, replacingState, useParameters } from "../frame/index.ts";
 import { dependencyGraph, gitHubLink } from "../plans/index.tsx";
 import { Notice } from "../ui/index.ts";
 import { ReplacementDetails, SliceReplacement } from "./replacement.tsx";
@@ -32,14 +32,14 @@ export function usePlanToggle(projectId: string, plan: string, isOpen: boolean, 
   const shared = { preventScrollReset: true, "aria-expanded": isOpen };
   if (!isOpen) {
     const to = linkTo("/hub", { project: projectId, plan, type, still });
-    return { ...shared, to, replace: anotherIsOpen, state: anotherIsOpen ? state : OPENED_HERE };
+    return { ...shared, to, replace: anotherIsOpen, state: anotherIsOpen ? replacingState(location, state) : OPENED_HERE };
   }
   const openedHere = typeof state === "object" && state !== null && "openedHubPlan" in state;
   return {
     ...shared,
     to: linkTo("/hub", { project: projectId, type, still }),
     replace: true,
-    state: null,
+    state: replacingState(location, null),
     onClick: (event: MouseEvent) => {
       if (!openedHere || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();

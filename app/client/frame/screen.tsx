@@ -15,11 +15,13 @@ interface ScreenProps {
   top?: ReactNode;
   /** What stays at the bottom, such as the button that sends a reply. */
   bottom?: ReactNode;
+  /** The page shows the plan that the address names, so a phone's Back closes it before it leaves. */
+  openPlan?: boolean;
   children: ReactNode;
 }
 
 /** The frame that every screen draws itself in. On a phone it has a title bar, with Back on a screen that another led to. */
-export function Screen({ title, place = null, actions = null, top = null, bottom = null, children }: ScreenProps) {
+export function Screen({ title, place = null, actions = null, top = null, bottom = null, openPlan = false, children }: ScreenProps) {
   const isPhone = useIsPhone();
   useEffect(() => { document.title = `${title} · Upshot`; }, [title]);
   if (!isPhone) {
@@ -37,7 +39,7 @@ export function Screen({ title, place = null, actions = null, top = null, bottom
     <main className="flex flex-1 flex-col">
       <div className="sticky top-0 z-10 bg-bg pt-[env(safe-area-inset-top)]">
         <ConnectionBanner />
-        <PhoneTitle actions={actions} place={place} title={title} />
+        <PhoneTitle actions={actions} openPlan={openPlan} place={place} title={title} />
         <LocalOnly />
         {top === null ? null : <div className="px-4 pb-2">{top}</div>}
       </div>
@@ -49,9 +51,9 @@ export function Screen({ title, place = null, actions = null, top = null, bottom
   );
 }
 
-function PhoneTitle({ title, place, actions }: { title: string; place: string | null; actions: ReactNode }) {
+function PhoneTitle({ title, place, actions, openPlan }: { title: string; place: string | null; actions: ReactNode; openPlan: boolean }) {
   const path = usePath();
-  const goBack = useGoBack();
+  const goBack = useGoBack(openPlan);
   if (path !== null && parentOf(path) === null) {
     return (
       <header className="flex items-center gap-2.5 px-4 pt-2.5 pb-1.5">

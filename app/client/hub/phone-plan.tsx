@@ -124,7 +124,10 @@ function OpenPlan({ hub, plan, reach }: { hub: AvailablePhoneHub; plan: PhoneHub
           <p>Follows {follows.title ?? <><span className="font-mono text-xs">{follows.name}</span>, which this commit does not have</>}</p>
         )}
         {followedBy.length === 0 ? null : <p>Followed by {followedBy.map(({ title }) => title).join(", ")}</p>}
-        <ReplacementDetails hub={hub} plan={plan} />
+        {/* Its links look and measure like those in a slice's sheet. The row says already why a plan was retired. */}
+        <div className="[&_a]:inline-block [&_a]:min-h-6 [&_a]:text-mint [&_a]:underline [&_a]:underline-offset-2">
+          <ReplacementDetails hub={hub} plan={plan} showsRetired={false} />
+        </div>
         {reach === null ? null : <p>{reach}</p>}
         <p>{hubAffectsWords(plan.affects)}</p>
       </div>
