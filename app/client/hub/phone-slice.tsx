@@ -56,7 +56,7 @@ function SliceDetails({ hub, slice }: { hub: AvailablePhoneHub; slice: PhoneHubS
   const needs = slice.dependsOn.map(({ text, target }) => ({ text, found: hub.slices.find((one) => one.ref === target) }));
   return (
     <Sheet title={slice.ref} onClose={close}>
-      <div ref={content} className="flex flex-col gap-3 text-base">
+      <div ref={content} className="flex flex-col gap-3 text-base wrap-anywhere">
         <div className="flex flex-col gap-1.5">
           <h3 className="font-semibold">{slice.title}</h3>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.9375rem] text-sub">

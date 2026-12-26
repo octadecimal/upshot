@@ -35,7 +35,8 @@ export function PhoneHubScreen() {
   const showsPlan = hub?.status === "available" && type !== "activity" && hub.plans.some(({ name }) => name === plan);
   return (
     <Screen openPlan={showsPlan} place={hub?.name ?? listed} title="Hub">
-      <div className="mx-auto flex w-full max-w-140 flex-col gap-4 pt-1.5">
+      {/* A word that is wider than the screen, in a wide font or at large text, breaks instead of pushing the page sideways. */}
+      <div className="mx-auto flex w-full max-w-140 flex-col gap-4 pt-1.5 wrap-anywhere">
         {hub === undefined ? (
           connection === "updated" ? <Updated /> : connection === "unreachable" ? (
             <EmptyState
@@ -197,7 +198,7 @@ function ActivityRow({ item }: { item: PhoneHubActivityItem }) {
         <span className="text-base/snug font-medium text-ink">{item.title}</span>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-compact text-sub">
           <span>Recent activity</span>
-          <span className="inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-xs leading-5">{item.role}</span>
+          <span className="inline-flex min-w-0 items-center rounded-full border border-edge px-2 py-px text-xs leading-5">{item.role}</span>
           <span>{item.notFound === null ? "No plan recorded" : <>Plan not found: <span className="font-mono text-xs">{item.notFound}</span></>}</span>
         </span>
       </div>

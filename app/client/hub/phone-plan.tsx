@@ -50,7 +50,7 @@ export function PhonePlanRow({ hub, plan, counts, reach, selected, anotherIsOpen
           <span className={`text-base/snug ${counts.isReplaced ? "text-sub" : "font-medium text-ink"}`}>{plan.title}</span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-compact text-sub">
             <span className="text-sky">Plan</span>
-            <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-px text-xs leading-5 ${stateTone(plan.state)}`}>{plan.state ?? "state unknown"}</span>
+            <span className={`inline-flex min-w-0 items-center rounded-full border px-2 py-px text-xs leading-5 ${stateTone(plan.state)}`}>{plan.state ?? "state unknown"}</span>
             {counts.total > 0 || counts.unreadable > 0 ? (
               <span>
                 {String(counts.merged)} merged

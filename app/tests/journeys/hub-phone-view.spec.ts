@@ -264,6 +264,29 @@ served("a page from another version says so, and offers to reload", async ({ sta
   await expect(page.getByText("The Hub is not kept on this phone")).toHaveCount(0);
 });
 
+served("nothing pushes the Hub sideways when the font is wider", async ({ startDemo, page }, { project }) => {
+  test.skip(project.name !== "phone", "The phone's Hub is for a paired device.");
+  const demo = await startDemo({ listener: "phone", scenario: "combined" });
+  await openDemoPage(page, demo);
+  await opened(page);
+  await page.setViewportSize({ width: 320, height: 844 });
+  // Fonts differ between systems. Wide spacing between the letters stands in for a wider one than any of them.
+  for (const [state, shows] of [
+    ["", page.getByRole("navigation", { name: "Filter by type" })],
+    ["&plan=broken-slice.md", page.getByRole("heading", { name: "These waves are incomplete" })],
+    ["&plan=legacy-sync.md", page.getByRole("region", { name: "Replacement" })],
+    ["&plan=legacy-sync.md&sheet=legacy-sync%2F4", page.getByRole("dialog")],
+  ] as const) {
+    await page.goto(`${demo.address}/hub?project=${harbor}${state}`);
+    await expect(shows).toBeVisible();
+    await page.evaluate("document.documentElement.style.fontSize = '200%'; document.documentElement.style.letterSpacing = '0.25em'");
+    for (const part of ["document.documentElement", "document.querySelector('dialog [tabindex=\\'0\\']')"]) {
+      const over = await page.evaluate(`((one) => one === null ? 0 : one.scrollWidth - one.clientWidth)(${part})`);
+      expect(over, `${state === "" ? "the timeline" : state} is too wide`).toBe(0);
+    }
+  }
+});
+
 served("a narrow window on the PC keeps its message", async ({ demo, page }, { project }) => {
   test.skip(project.name !== "phone", "A narrow window.");
   await page.goto(demo.link());
