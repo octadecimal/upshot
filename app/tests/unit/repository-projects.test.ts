@@ -485,3 +485,63 @@ for (const [when, time] of [["after the record's last report", (): Date => new D
     assert.deepEqual(labels(), [[undefined], [undefined]]);
   });
 }
+
+/** The task that the section shows, or a failure, with its place. */
+function placeOf(section: AvailableProject, tasks: AvailableProject["tasks"] | undefined, id: string): string | undefined {
+  const task = tasks?.find((one) => one.id === id);
+  assert.ok(task, id);
+  return projectIn(section, task);
+}
+
+/** Work that both a task and the Hub's activity show has one place. */
+function agrees(section: AvailableProject, tasks: AvailableProject["tasks"], activity: readonly { id: string; project?: string | undefined }[]): void {
+  for (const item of activity) {
+    const task = tasks.find((one) => one.id === item.id);
+    if (task) assert.equal(item.project, projectIn(section, task), item.id);
+  }
+}
+
+const TWO_TASKS = [...TREES, { branch: "quarry-release-1" }];
+const ORDERS = [["beacon-map", "tidewater-charts"], ["tidewater-charts", "beacon-map"]] as const;
+
+for (const live of [false, true]) {
+  for (const order of ORDERS) {
+    for (const counted of [true, false]) {
+      test(`a ${live ? "live" : "stored"} session that did ${order.join(" then ")} ${counted ? "with" : "without"} a counted branch is not placed by one of them`, () => {
+        const { registration, report, read } = lantern(true, TWO_TASKS);
+        const quarry = read().section.worktrees.find((one) => one.branch === "quarry-release-1")?.id;
+        assert.ok(quarry);
+        const sessionKey = session("two tasks");
+        const now = Date.now();
+        for (const [position, planKey] of order.entries()) {
+          report([{ id: planKey, attemptId: `${planKey}-1`, state: "completed", title: planKey, kind: "plan", planKey, sessionKey }], now + 100 * position);
+        }
+        const id = live ? `t3-${sessionKey.slice(0, 16)}` : "goes-on";
+        if (!live) {
+          report([{ id, attemptId: `${id}-1`, state: "started", title: "Goes on", kind: "session", source: "claude-hook", sessionKey,
+            ...(counted && { worktreeKey: quarry }) }], now + 1_000);
+        }
+        const sample: Sample = { sessionKey, attemptId: `t3-${sessionKey.slice(0, 24)}`,
+          checkout: counted ? quarry : registration.id, observedAt: now + 1_500, state: "started" };
+        const { section, hub, liveTasks } = read(live ? [sample] : []);
+        const tasks = live ? liveTasks : section.tasks;
+
+        assert.equal(placeOf(section, tasks, id), counted ? "Quarry" : undefined);
+        assert.deepEqual([placeOf(section, tasks, "beacon-map"), placeOf(section, tasks, "tidewater-charts")], ["Beacon", "Tidewater"]);
+        agrees(section, tasks ?? [], hub.activity?.items ?? []);
+      });
+    }
+  }
+}
+
+test("a task keeps its own place when another task's session records have its ID", () => {
+  const { report, read } = lantern(true, TREES);
+  const sessionKey = session("borrowed");
+  const now = Date.now();
+  report([{ id: "alpha", attemptId: "alpha-1", state: "completed", title: "alpha", kind: "plan", planKey: "beacon-map" }], now);
+  report([{ id: "beta", attemptId: "beta-1", state: "completed", title: "beta", kind: "plan", planKey: "tidewater-charts", sessionKey }], now + 100);
+  report([{ id: "alpha", attemptId: "alpha-2", state: "completed", title: "alpha", kind: "session", source: "claude-hook", sessionKey }], now + 200);
+  const { section, hub } = read();
+  assert.deepEqual([placeOf(section, section.tasks, "alpha"), placeOf(section, section.tasks, "beta")], ["Beacon", "Tidewater"]);
+  agrees(section, section.tasks, hub.activity?.items ?? []);
+});

@@ -30,10 +30,14 @@ export function placeSection(
   section: AvailableProject, placing: Placing | undefined, attempts: readonly Attempt[], trees: readonly CheckedTree[],
 ): AvailableProject {
   if (placing === undefined) return section;
-  // A group of sessions goes by one of its records' IDs, and the section may keep the task of another.
-  const records = new Map([...workOf(attempts).values()].flatMap(({ own, covered }) => {
-    const all = [...own, ...covered];
-    return all.map(({ id }) => [id, all] as const);
-  }));
-  return labelSection(section, placing, (task) => records.get(task) ?? [], trees);
+  // A session's records are in every task that it did. A task's own records decide for it. The session that the section
+  // keeps as a task of its own has no records of its own there, so it takes those of all the tasks that it did.
+  const own = new Map<string, Attempt[]>();
+  const covering = new Map<string, Attempt[]>();
+  for (const work of workOf(attempts).values()) {
+    const records = [...work.own, ...work.covered];
+    for (const { id } of work.own) own.set(id, records);
+    for (const id of new Set(work.covered.map((record) => record.id))) covering.set(id, [...covering.get(id) ?? [], ...records]);
+  }
+  return labelSection(section, placing, (task) => own.get(task) ?? covering.get(task) ?? [], trees);
 }
