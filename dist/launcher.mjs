@@ -1291,13 +1291,14 @@ function openFolder(home, parts, create) {
 		read(name) {
 			return patiently(() => isPrivateFile(file(name)) ? fs.readFileSync(file(name), "utf8") : null);
 		},
-		write(name, text) {
+		write(name, text, { flush } = { flush: false }) {
 			isPrivateFile(file(name));
 			const pending = file(`${name}.${randomUUID()}.tmp`);
 			try {
 				fs.writeFileSync(pending, text, {
 					mode: 384,
-					flag: "wx"
+					flag: "wx",
+					flush
 				});
 				replace(pending, file(name));
 			} finally {
@@ -1408,7 +1409,7 @@ function takeLock(folder, name = "server.lock") {
 	folder.ensure(name);
 	const database = new DatabaseSync(folder.file(name));
 	try {
-		database.exec("BEGIN EXCLUSIVE");
+		database.exec("PRAGMA journal_mode = MEMORY; BEGIN EXCLUSIVE; PRAGMA user_version = 1");
 	} catch (error) {
 		database.close();
 		if (error instanceof Error && "errcode" in error && error.errcode === SQLITE_BUSY) return null;

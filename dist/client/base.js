@@ -1471,6 +1471,11 @@ function cluster(pins, { from, to }) {
 		}];
 	});
 }
+// shared/queued.ts
+function queuedStop(state, startedAt, lastAt) {
+	if (state === "reserved" || state === "pending") return null;
+	return startedAt ?? (state === "started" || state === "failed" || state === "cancelled" ? lastAt : null);
+}
 // shared/timeline/questions.ts
 function answeredBy(inbox) {
 	return repliesWith(inbox, (state) => state !== "outdated");
@@ -1660,8 +1665,8 @@ function sliceSegments(slice, linked, waits = [], reports = [], machineWaits = [
 	const reported = reports.flatMap(({ at: from, state }, i) => {
 		let to = reports[i + 1]?.at ?? 1e400;
 		if (state === "queued") for (const task of tasks) {
-			if (task.evidence === "unverified" || task.state === "reserved" || task.state === "pending") continue;
-			const stop = timeOf(task.startedAt) ?? (task.state === "started" || task.state === "failed" || task.state === "cancelled" ? timeOf(task.endedAt ?? task.reportedAt) : null);
+			if (task.evidence === "unverified") continue;
+			const stop = queuedStop(task.state, timeOf(task.startedAt), timeOf(task.endedAt ?? task.reportedAt));
 			if (stop !== null && stop >= from) to = Math.min(to, stop);
 		}
 		if (to === 1e400 && mergedAt === null && (isOver || slice.state === "proposed")) return [];
@@ -2951,6 +2956,181 @@ var detailCopy = strictObject({
 	project: entry,
 	plans: detailPlans
 });
+// shared/hub-threads.ts
+var THREADS_PATH = "/api/hub-threads";
+var T3_APP = "https://app.t3.codes/";
+var threadPullSchema = object({
+	host: string().max(253).regex(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/),
+	repository: string().max(200).regex(/^[\w.-]+\/[\w.-]+$/),
+	number: int().positive(),
+	state: _enum([
+		"open",
+		"merged",
+		"closed",
+		"unknown"
+	]).catch("unknown")
+});
+var threadsSwitchSchema = strictObject({ isOn: boolean() });
+var hubThreadSchema = object({
+	key: hashSchema,
+	title: string(),
+	state: _enum([
+		"working",
+		"answered",
+		"waiting",
+		"stopped",
+		"unknown"
+	]),
+	startedAt: timeSchema,
+	changedAt: timeSchema,
+	link: string().startsWith(T3_APP).nullable(),
+	start: object({
+		press: uuid(),
+		kind: string()
+	}).optional(),
+	pulls: array(threadPullSchema).max(20).optional()
+});
+var UNREAD = [
+	"off",
+	"closed",
+	"unsupported",
+	"unreadable"
+];
+var hubThreadsSchema = discriminatedUnion("state", [object({
+	state: literal("read"),
+	threads: array(hubThreadSchema),
+	more: countSchema,
+	moreThreads: array(hashSchema).optional(),
+	moreStarts: array(uuid()).optional(),
+	unlisted: array(uuid()).optional()
+}), object({ state: _enum(UNREAD) })]);
+var threadMessageSchema = object({
+	from: _enum([
+		"sent",
+		"agent",
+		"t3"
+	]),
+	text: string()
+});
+var waitingSchema = object({
+	questions: countSchema,
+	permissions: countSchema,
+	digest: hashSchema
+}).nullable();
+var threadMessagesSchema = discriminatedUnion("state", [object({
+	state: literal("read"),
+	messages: array(threadMessageSchema).max(6),
+	waiting: waitingSchema,
+	seen: hashSchema.optional()
+}), object({ state: _enum([...UNREAD, "gone"]) })]);
+strictObject({ project: hashSchema });
+strictObject({
+	project: hashSchema,
+	thread: hashSchema
+});
+var demoT3Schema = strictObject({ t3: _enum([
+	"answers",
+	"closed",
+	"quiet",
+	"unsure",
+	"lost"
+]) });
+var LONGEST_TEXT = 8e3;
+var LONGEST_TITLE = 80;
+var choiceKindSchema = _enum([
+	"idea",
+	"fix",
+	"question"
+]);
+var startKindSchema = _enum([...choiceKindSchema.options, "build"]);
+function buildSentence(slice) {
+	return `Use upshot-build to build ${slice}.`;
+}
+var VISIBLE = /[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
+function titleOf(text) {
+	const line = text.toWellFormed().split(/[\r\n\u2028\u2029]/).find((one) => VISIBLE.test(one)) ?? "";
+	return Array.from(line.replace(/\p{Cc}/gu, " ").slice(Math.max(0, line.search(VISIBLE)))).slice(0, LONGEST_TITLE).join("").trimEnd();
+}
+var pressSchema = uuid();
+var runSchema = string().max(100);
+strictObject({
+	project: hashSchema,
+	press: pressSchema,
+	run: runSchema,
+	kind: startKindSchema,
+	text: string().max(LONGEST_TEXT).refine((text) => titleOf(text) !== ""),
+	replaces: pressSchema.optional()
+});
+var startStateSchema = _enum([
+	"starting",
+	"not-started",
+	"started",
+	"unclear"
+]);
+var startReasonSchema = _enum([
+	"closed",
+	"unsupported",
+	"unreadable",
+	"off",
+	"stopped",
+	"failed",
+	"no-code"
+]);
+var hubStartSchema = object({
+	press: pressSchema,
+	title: string(),
+	kind: string(),
+	pressedAt: timeSchema,
+	state: startStateSchema,
+	reason: startReasonSchema.nullable(),
+	thread: hashSchema.nullable()
+});
+var hubStartsSchema = discriminatedUnion("state", [object({
+	state: literal("read"),
+	starts: array(hubStartSchema)
+}), object({ state: literal("off") })]);
+var startAnswerSchema = discriminatedUnion("state", [object({
+	state: literal("accepted"),
+	isNew: boolean(),
+	start: hubStartSchema
+}), object({ state: literal("off") })]);
+strictObject({
+	project: hashSchema,
+	press: pressSchema,
+	run: runSchema
+});
+var pressAnswerSchema = discriminatedUnion("state", [object({
+	state: literal("known"),
+	start: hubStartSchema
+}), object({ state: _enum([
+	"never",
+	"forgotten",
+	"off"
+]) })]);
+strictObject({
+	project: hashSchema,
+	press: pressSchema,
+	thread: hashSchema.optional()
+});
+var lookAnswerSchema = discriminatedUnion("state", [
+	object({
+		state: literal("record"),
+		start: hubStartSchema
+	}),
+	object({
+		state: literal("several"),
+		matches: array(hubThreadSchema).min(1)
+	}),
+	object({ state: _enum([
+		"none",
+		"gone",
+		...UNREAD
+	]) })
+]);
+strictObject({
+	project: hashSchema,
+	press: pressSchema
+});
 // shared/hub.ts
 var targetsSchema = array(object({
 	plan: planNameSchema,
@@ -2982,7 +3162,8 @@ var hubUnavailableReasonSchema = _enum([
 	"no-default-branch",
 	"unreadable",
 	"invalid-data",
-	"no-answer"
+	"no-answer",
+	"missing-folder"
 ]);
 var hubActivityItemSchema = object({
 	id: string(),
@@ -2990,7 +3171,8 @@ var hubActivityItemSchema = object({
 	role: taskSchema.shape.role,
 	startedAt: timeSchema.nullable(),
 	notFound: string().nullable(),
-	sessions: array(hashSchema).optional()
+	sessions: array(hashSchema).optional(),
+	branches: array(string().min(1).max(120)).max(32).optional()
 });
 var hubActivitySchema = object({
 	partial: boolean(),
@@ -3011,6 +3193,10 @@ var hubSectionSchema = discriminatedUnion("status", [object({
 	slices: array(sliceSchema),
 	problems: array(string()),
 	activity: hubActivitySchema.optional(),
+	origin: threadPullSchema.pick({
+		host: true,
+		repository: true
+	}).optional().catch(void 0),
 	areas: array(string()).optional(),
 	replacements: array(object({
 		slice: sliceRefSchema,
@@ -3021,6 +3207,82 @@ var hubSectionSchema = discriminatedUnion("status", [object({
 	...identity,
 	status: literal("unavailable"),
 	reason: hubUnavailableReasonSchema
+})]);
+var phoneTargetsSchema = array(strictObject({
+	plan: planNameSchema,
+	slice: sliceRefSchema.nullable()
+}));
+var phoneHubPlanSchema = strictObject({
+	name: planNameSchema,
+	title: string(),
+	state: planSchema.shape.state,
+	firstSeenAt: timeSchema.nullable(),
+	unreadableSlices: countSchema,
+	area: string().optional(),
+	follows: string().optional(),
+	replacedBy: strictObject({
+		text: string(),
+		targets: phoneTargetsSchema
+	}).optional(),
+	retired: string().optional(),
+	affects: strictObject({
+		areas: array(string()),
+		unknown: array(string())
+	}).optional()
+});
+var phoneHubSliceSchema = strictObject({
+	id: string(),
+	ref: sliceRefSchema,
+	plan: planNameSchema,
+	title: string(),
+	state: sliceSchema.shape.state,
+	merge: sliceSchema.shape.merge,
+	gates: string().nullable(),
+	dependsOn: array(strictObject({
+		text: string(),
+		resolved: boolean(),
+		target: sliceRefSchema.nullable()
+	})),
+	prs: array(strictObject({
+		number: countSchema,
+		url: url().nullable()
+	}))
+});
+var phoneHubActivityItemSchema = strictObject({
+	title: string(),
+	role: taskSchema.shape.role,
+	startedAt: timeSchema.nullable(),
+	notFound: string().nullable()
+});
+var phoneHubReasonSchema = _enum([
+	"no-default-branch",
+	"unreadable",
+	"invalid-data",
+	"no-answer"
+]);
+var phoneHubSectionSchema = discriminatedUnion("status", [strictObject({
+	...identity,
+	status: literal("available"),
+	branch: string().min(1),
+	commit: string().regex(/^[0-9a-f]{40,64}$/),
+	noPlans: boolean(),
+	history: hubHistoryStatusSchema,
+	plans: array(phoneHubPlanSchema),
+	slices: array(phoneHubSliceSchema),
+	areas: array(string()),
+	replacements: array(strictObject({
+		slice: sliceRefSchema,
+		text: string(),
+		targets: phoneTargetsSchema
+	})),
+	activity: strictObject({
+		olderMayBeMissing: literal(true),
+		items: array(phoneHubActivityItemSchema)
+	})
+}), strictObject({
+	...identity,
+	status: literal("unavailable"),
+	reason: phoneHubReasonSchema
 })]);
 function buildableSlice({ plans, slices }, ref) {
 	const slice = slices.find((one) => one.ref === ref);
@@ -3193,6 +3455,11 @@ var sectionSchema = union([
 	}),
 	object({
 		...envelope,
+		name: templateLiteral(["phone-hub:", string().regex(/^[0-9a-f]{64}$/)]),
+		data: phoneHubSectionSchema
+	}),
+	object({
+		...envelope,
 		name: literal("overview"),
 		data: overviewSectionSchema
 	}),
@@ -3217,6 +3484,9 @@ var sectionSchema = union([
 		data: serverSectionSchema
 	})
 ]);
+function isPhoneHubSection(section) {
+	return section.name.startsWith("phone-hub:");
+}
 var streamEventSchema = discriminatedUnion("event", [
 	object({
 		event: literal("hello"),
@@ -3610,6 +3880,7 @@ function replaceOne(section) {
 		if (name === "overview") return false;
 		if (name.startsWith("project:")) return listed.has(name.slice(8));
 		if (name.startsWith("hub:")) return listed.has(name.slice(4));
+		if (name.startsWith("phone-hub:")) return listed.has(name.slice(10));
 		return true;
 	}), section]);
 }
@@ -3759,6 +4030,10 @@ function useOldProjects() {
 		}];
 	});
 }
+function usePhoneHub(id) {
+	const section = useSection(`phone-hub:${id ?? ""}`);
+	return section !== null && isPhoneHubSection(section) ? section : null;
+}
 function isProject(section) {
 	return section.name.startsWith("project:");
 }
@@ -3766,7 +4041,7 @@ function isHub(section) {
 	return section.name.startsWith("hub:");
 }
 // client/data/answer.ts
-function useAnswer(path, schema, version) {
+function useAnswer(path, schema, version, report) {
 	const isConnected = useIsConnected();
 	const [held, setHeld] = import_react.useState({
 		data: null,
@@ -3777,7 +4052,7 @@ function useAnswer(path, schema, version) {
 		asked.current += 1;
 		const own = asked.current;
 		try {
-			const data = await ask("GET", path, schema);
+			const data = await ask("GET", path, schema, void 0, void 0, report);
 			if (own === asked.current) setHeld({
 				data,
 				problem: null
@@ -3791,7 +4066,11 @@ function useAnswer(path, schema, version) {
 			}));
 			return null;
 		}
-	}, [path, schema]);
+	}, [
+		path,
+		schema,
+		report
+	]);
 	const accept = import_react.useCallback((data) => {
 		asked.current += 1;
 		setHeld({
@@ -5137,6 +5416,10 @@ var PATHS = {
 	back: import_jsx_runtime.jsx("path", { d: "M15 5l-7 7 7 7" }),
 	forward: import_jsx_runtime.jsx("path", { d: "M9 5l7 7-7 7" }),
 	down: import_jsx_runtime.jsx("path", { d: "M6 9.5l6 6 6-6" }),
+	more: import_jsx_runtime.jsx("path", {
+		d: "M5.5 12h.01M12 12h.01M18.5 12h.01",
+		strokeWidth: "2.6"
+	}),
 	close: import_jsx_runtime.jsx("path", { d: "M6 6l12 12M18 6L6 18" }),
 	check: import_jsx_runtime.jsx("path", { d: "M5 12.5l4.5 4.5L19 7.5" }),
 	inbox: import_jsx_runtime.jsx("path", { d: "M4 13l2.2-7h11.6L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 13h4.5l1 2.5h5l1-2.5H20" }),
@@ -5540,19 +5823,21 @@ function Overlay({ title, onClose, children, footer = null, className }) {
 	});
 }
 // client/ui/popover.tsx
-function Popover({ label, button, buttonClass, children }) {
+function Popover({ label, button, buttonClass, children, buttonLabel, panelClass = "max-h-[70dvh] w-82 gap-1.5 overflow-y-auto p-2.5 text-xs text-sub", onOpened, onClosed }) {
 	const id = import_react.useId();
 	const [isOpen, setOpen] = import_react.useState(false);
 	const [isText, setText] = import_react.useState(false);
 	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("button", {
 		"aria-expanded": isOpen,
+		"aria-label": buttonLabel,
 		className: buttonClass,
 		popoverTarget: id,
+		title: buttonLabel,
 		type: "button",
 		children: button
 	}), import_jsx_runtime.jsx("div", {
 		"aria-label": label,
-		className: "below-button max-h-[70dvh] w-82 max-w-[calc(100vw-1.75rem)] flex-col gap-1.5 overflow-y-auto rounded-xl border border-edge-strong\n          bg-elev p-2.5 text-xs text-sub shadow-2xl open:flex",
+		className: `below-button max-w-[calc(100vw-1.75rem)] flex-col rounded-xl border border-edge-strong bg-elev shadow-2xl open:flex ${panelClass}`,
 		id,
 		popover: "auto",
 		role: "group",
@@ -5566,6 +5851,8 @@ function Popover({ label, button, buttonClass, children }) {
 		onToggle: ({ newState, currentTarget }) => {
 			setOpen(newState === "open");
 			setText(currentTarget.querySelector("a, button") === null);
+			if (newState === "open") onOpened?.(currentTarget);
+			else onClosed?.();
 		},
 		children: isOpen ? children : null
 	})] });
@@ -6503,7 +6790,7 @@ var SHARED_PARENTS = {
 };
 var PARENTS = {
 	...SHARED_PARENTS,
-	"/hub": null
+	"/hub": PAGE.isPhoneListener ? "/plans" : null
 };
 var RECEIVER_PARENTS = {
 	...SHARED_PARENTS,
@@ -6548,10 +6835,12 @@ function useParameters() {
 		status: search.get("status"),
 		type: [
 			"plan",
+			"oneoff",
 			"activity",
 			"thread"
 		].find((one) => one === search.get("type")) ?? null,
-		still: search.get("still") === "open" ? "open" : null
+		still: search.get("still") === "open" ? "open" : null,
+		only: search.get("only") === "archived" ? "archived" : null
 	};
 }
 function usePath() {
@@ -6571,15 +6860,31 @@ function watchWidth(changed) {
 		query.removeEventListener("change", changed);
 	};
 }
-function useGoBack() {
-	const { key } = useLocation();
-	const { project } = useParameters();
+function useGoBack(openPlan = false) {
+	const location = useLocation();
+	const { project, type } = useParameters();
 	const path = usePath();
 	const navigate = useNavigate();
 	return () => {
-		if (key === FIRST) navigate(linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project }), { replace: true });
-		else navigate(-1);
+		if (!isAtStart(location)) return void navigate(-1);
+		const to = openPlan && path !== null ? linkTo(path, {
+			project,
+			type
+		}) : linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project });
+		navigate(to, {
+			replace: true,
+			state: replacingState(location, null)
+		});
 	};
+}
+function isAtStart({ key, state }) {
+	return key === FIRST || typeof state === "object" && state !== null && "atStart" in state;
+}
+function replacingState(current, own) {
+	return isAtStart(current) ? {
+		...typeof own === "object" ? own : null,
+		atStart: true
+	} : own;
 }
 var FIRST = "default";
 function useSheet(name) {
@@ -6604,7 +6909,10 @@ function useSheet(name) {
 			if (closing.current) return;
 			closing.current = true;
 			if (wasOpenedHere(location.state)) navigate(-1);
-			else navigate(withSheet(null), { replace: true });
+			else navigate(withSheet(null), {
+				replace: true,
+				state: replacingState(location, null)
+			});
 		}
 	};
 }
@@ -6916,7 +7224,7 @@ function OpenOnPC({ owner }) {
 	});
 }
 // client/frame/screen.tsx
-function Screen({ title, place = null, actions = null, top = null, bottom = null, children }) {
+function Screen({ title, place = null, actions = null, top = null, bottom = null, openPlan = false, children }) {
 	const isPhone = useIsPhone();
 	import_react.useEffect(() => {
 		document.title = `${title} · Upshot`;
@@ -6947,6 +7255,7 @@ function Screen({ title, place = null, actions = null, top = null, bottom = null
 					import_jsx_runtime.jsx(ConnectionBanner, {}),
 					import_jsx_runtime.jsx(PhoneTitle, {
 						actions,
+						openPlan,
 						place,
 						title
 					}),
@@ -6968,9 +7277,9 @@ function Screen({ title, place = null, actions = null, top = null, bottom = null
 		]
 	});
 }
-function PhoneTitle({ title, place, actions }) {
+function PhoneTitle({ title, place, actions, openPlan }) {
 	const path = usePath();
-	const goBack = useGoBack();
+	const goBack = useGoBack(openPlan);
 	if (path !== null && parentOf(path) === null) return import_jsx_runtime.jsxs("header", {
 		className: "flex items-center gap-2.5 px-4 pt-2.5 pb-1.5",
 		children: [import_jsx_runtime.jsx("h1", {
@@ -7296,180 +7605,65 @@ var alertTarget = strictObject({
 		"resolved"
 	])
 }).nullable();
-// shared/hub-threads.ts
-var THREADS_PATH = "/api/hub-threads";
-var T3_APP = "https://app.t3.codes/";
-var threadPullSchema = object({
-	host: string().max(253).regex(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/),
-	repository: string().max(200).regex(/^[\w.-]+\/[\w.-]+$/),
-	number: int().positive(),
-	state: _enum([
-		"open",
-		"merged",
-		"closed",
-		"unknown"
-	]).catch("unknown")
+// shared/hub-items.ts
+var ITEMS_PATH = "/api/hub-items";
+var ITEM_CHANGED = "item-changed";
+var PLAN_GONE = "plan-not-in-hub";
+var itemIdSchema = string().min(1).max(300);
+var declinedSchema = union([literal("all"), array(planNameSchema).min(1)]).nullable();
+var suggestionsSchema = strictObject({
+	before: declinedSchema,
+	after: declinedSchema
 });
-var threadsSwitchSchema = strictObject({ isOn: boolean() });
-var hubThreadSchema = object({
-	key: hashSchema,
+var hubItemSchema = object({
+	id: itemIdSchema,
 	title: string(),
-	state: _enum([
-		"working",
-		"answered",
-		"waiting",
-		"stopped",
-		"unknown"
-	]),
-	startedAt: timeSchema,
-	changedAt: timeSchema,
+	type: string(),
+	startedAt: timeSchema.nullable(),
+	sessions: array(hashSchema),
 	link: string().startsWith(T3_APP).nullable(),
-	start: object({
-		press: uuid(),
-		kind: string()
-	}).optional(),
-	pulls: array(threadPullSchema).max(20).optional()
+	plan: planNameSchema.nullable(),
+	declined: declinedSchema
 });
-var UNREAD = [
-	"off",
-	"closed",
-	"unsupported",
-	"unreadable"
-];
-var hubThreadsSchema = discriminatedUnion("state", [object({
-	state: literal("read"),
-	threads: array(hubThreadSchema),
-	more: countSchema,
-	moreThreads: array(hashSchema).optional(),
-	moreStarts: array(uuid()).optional(),
-	unlisted: array(uuid()).optional()
-}), object({ state: _enum(UNREAD) })]);
-var threadMessageSchema = object({
-	from: _enum([
-		"sent",
-		"agent",
-		"t3"
-	]),
-	text: string()
+var hubArchivedSchema = union([strictObject({ plan: planNameSchema }), strictObject({ item: itemIdSchema })]);
+var hubItemsSchema = object({
+	items: array(hubItemSchema),
+	archived: array(hubArchivedSchema)
 });
-var waitingSchema = object({
-	questions: countSchema,
-	permissions: countSchema,
-	digest: hashSchema
-}).nullable();
-var threadMessagesSchema = discriminatedUnion("state", [object({
-	state: literal("read"),
-	messages: array(threadMessageSchema).max(6),
-	waiting: waitingSchema,
-	seen: hashSchema.optional()
-}), object({ state: _enum([...UNREAD, "gone"]) })]);
 strictObject({ project: hashSchema });
 strictObject({
 	project: hashSchema,
-	thread: hashSchema
+	id: itemIdSchema,
+	plan: planNameSchema.optional(),
+	restore: declinedSchema.optional()
 });
-var demoT3Schema = strictObject({ t3: _enum([
-	"answers",
-	"closed",
-	"quiet",
-	"unsure",
-	"lost"
-]) });
-var LONGEST_TEXT = 8e3;
-var LONGEST_TITLE = 80;
-var choiceKindSchema = _enum([
-	"idea",
-	"fix",
-	"question"
-]);
-var startKindSchema = _enum([...choiceKindSchema.options, "build"]);
-function buildSentence(slice) {
-	return `Use upshot-build to build ${slice}.`;
-}
-var VISIBLE = /[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
-function titleOf(text) {
-	const line = text.toWellFormed().split(/[\r\n\u2028\u2029]/).find((one) => VISIBLE.test(one)) ?? "";
-	return Array.from(line.replace(/\p{Cc}/gu, " ").slice(Math.max(0, line.search(VISIBLE)))).slice(0, LONGEST_TITLE).join("").trimEnd();
-}
-var pressSchema = uuid();
-var runSchema = string().max(100);
+var wasSchema = planNameSchema.nullable();
 strictObject({
 	project: hashSchema,
-	press: pressSchema,
-	run: runSchema,
-	kind: startKindSchema,
-	text: string().max(LONGEST_TEXT).refine((text) => titleOf(text) !== ""),
-	replaces: pressSchema.optional()
+	id: itemIdSchema,
+	was: wasSchema.default(null),
+	declined: declinedSchema.default(null)
 });
-var startStateSchema = _enum([
-	"starting",
-	"not-started",
-	"started",
-	"unclear"
-]);
-var startReasonSchema = _enum([
-	"closed",
-	"unsupported",
-	"unreadable",
-	"off",
-	"stopped",
-	"failed",
-	"no-code"
-]);
-var hubStartSchema = object({
-	press: pressSchema,
-	title: string(),
-	kind: string(),
-	pressedAt: timeSchema,
-	state: startStateSchema,
-	reason: startReasonSchema.nullable(),
-	thread: hashSchema.nullable()
-});
-var hubStartsSchema = discriminatedUnion("state", [object({
-	state: literal("read"),
-	starts: array(hubStartSchema)
-}), object({ state: literal("off") })]);
-var startAnswerSchema = discriminatedUnion("state", [object({
-	state: literal("accepted"),
-	isNew: boolean(),
-	start: hubStartSchema
-}), object({ state: literal("off") })]);
 strictObject({
 	project: hashSchema,
-	press: pressSchema,
-	run: runSchema
+	id: itemIdSchema,
+	plan: planNameSchema.nullable(),
+	was: wasSchema,
+	isUndo: boolean().optional(),
+	suggestions: suggestionsSchema.optional()
 });
-var pressAnswerSchema = discriminatedUnion("state", [object({
-	state: literal("known"),
-	start: hubStartSchema
-}), object({ state: _enum([
-	"never",
-	"forgotten",
-	"off"
-]) })]);
+var attachAnswerSchema = hubItemsSchema.extend({ changed: boolean() });
 strictObject({
 	project: hashSchema,
-	press: pressSchema,
-	thread: hashSchema.optional()
+	what: hubArchivedSchema
 });
-var lookAnswerSchema = discriminatedUnion("state", [
-	object({
-		state: literal("record"),
-		start: hubStartSchema
-	}),
-	object({
-		state: literal("several"),
-		matches: array(hubThreadSchema).min(1)
-	}),
-	object({ state: _enum([
-		"none",
-		"gone",
-		...UNREAD
-	]) })
-]);
-strictObject({
-	project: hashSchema,
-	press: pressSchema
+var keptAnswerSchema = hubItemsSchema.extend({
+	kept: itemIdSchema,
+	did: _enum([
+		"kept",
+		"attached",
+		"nothing"
+	])
 });
 // shared/hub-replies.ts
 var REPLIES_PATH = `${THREADS_PATH}/replies`;
@@ -7555,4 +7749,4 @@ async function sendWords(post, target, { id, version, body, sent }) {
 		body
 	});
 }
-export { startSignIn as $, isClosed as $n, machineLabel as $r, useHistorySources as $t, checkView as A, COMPANION_CHANGES as An, receiverMachineResult as Ar, iconButtonClass as At, ConnectionSheet as B, zoomedTo as Bn, deletedSchema as Br, useReceiverQuestions as Bt, alertSettings as C, hasNoResult as Cn, sourceConsentPath as Cr, isLow as Ct, needsYou as D, DETAIL_SETTINGS_PATH as Dn, withoutActionCopies as Dr, Button as Dt, subscription as E, buildableSlice as En, snapshotViewKey as Er, Field as Et, Screen as F, taskMachineLabel as Fn, receiverViewersPath as Fr, useReceiverPlans as Ft, linkTo as G, isAtWork as Gn, describeReaderProblem as Gr, unpackHistory as Gt, RECEIVER_PARENTS as H, currentStage as Hn, readingsSchema as Hr, HISTORY_AGE as Ht, OpenOnPC as I, concurrencyIn as In, randomTextSchema as Ir, excerptTitle as It, useParameters as J, runningNow as Jn, scopeSchema as Jr, useActivityNow as Jt, parentOf as K, isInside as Kn, poolState as Kr, useAnswer as Kt, ProjectFilter as L, panned as Ln, phoneStatus as Lr, receiverPlanRows as Lt, startupSchema as M, changePage as Mn, receiverMachinesPath as Mr, isVerifiedChild as Mt, describeBuild as N, changeRead as Nn, receiverViewerResult as Nr, useSliceSubagents as Nt, CHECKS_PATH as O, detailGraph as On, actionLabel as Or, IconButton as Ot, insightsSchema as P, receiverActivityCoverage as Pn, receiverViewers as Pr, useVerifiedChild as Pt, SignInGate as Q, foldedTask as Qn, machineConsent as Qr, useGeneral as Qt, useFirstView as R, ticksIn as Rn, LIMITS as Rr, questionCountLabel as Rt, ALERT_PATH as S, dismissRequestSchema as Sn, snapshotOwnerSettings as Sr, StageMark as St, quietHours as T, replySchema as Tn, reportIsRecent as Tr, stageName as Tt, isCompanionPath as U, earliestIn as Un, routingAnswerSchema as Ur, HISTORY_SETTINGS_PATH as Ut, ConnectionStatus as V, rightNow as Vn, generalAnswerSchema as Vr, setHistoryProject as Vt, isReceiverPath as W, flatSlices as Wn, bindingWindow as Wr, historySettings as Wt, useSheet as X, viewOf as Xn, machineAnswer as Xr, useDataTime as Xt, usePath as Y, timelineOf as Yn, windowName as Yr, useConnection as Yt, OpenCommand as Z, workIn as Zn, machineCode as Zr, useDevices as Zt, startAnswerSchema as _, ConnectionProblem as _n, waitingLabel as _r, Sheet as _t, approvalWords as a, paragraphKey as ai, useNow as an, HOUR$1 as ar, longDuration as at, threadsSwitchSchema as b, CLOSED_BY_PERSON as bn, milestonesIn as br, ProviderMark as bt, LONGEST_TEXT as c, hashSchema as ci, useProgress as cn, isSession as cr, Tab as ct, choiceKindSchema as d, unsubscribeAlerts as di, useQuota as dn, providerOf as dr, ErrorState as dt, machineSettings as ei, useHub as en, isLongWait as er, Answered as et, demoT3Schema as f, useReceiverWorkspace as fn, spanOf as fr, Loading as ft, pressAnswerSchema as g, shownZone as gn, openQuestions as gr, Dialog as gt, lookAnswerSchema as h, useTimelineHistory as hn, workSpansOf as hr, Popover as ht, REPLIES_PATH as i, isSameSource as ii, useLastContact as in, DAY$1 as ir, clockTime as it, outcomes as j, COMPANION_POSITION_PREFIX as jn, receiverMachines as jr, Icon as jt, checkSummaries as k, detailSettings as kn, isCurrentMemberBlocker as kr, buttonClass as kt, THREADS_PATH as l, PAGE as li, useProject as ln, lastNote as lr, Tabs as lt, hubThreadsSchema as m, useSettingsVersion as mn, uniteSpans as mr, SaveStatus as mt, post as n, summaryDisclosure as ni, useIsConnected as nn, phaseOf as nr, SnapshotReadAt as nt, replyAnswerSchema as o, plainText$1 as oi, useOldProjects as on, MINUTE$1 as or, shortDuration as ot, hubStartsSchema as p, useServer as pn, timeOf as pr, Notice as pt, useIsPhone as q, previewLanes as qn, readerSettingsSchema as qr, onForget as qt, sendWords as r, findVersion as ri, useIsDemo as rn, waitedFor as rr, SnapshotOwner as rt, replyPressSchema as s, planDocumentSchema as si, useOverview as sn, isRunning as sr, Choice as st, isSame as t, machineSettingsPath as ti, useInbox as tn, phaseDuration as tr, QuestionCoverage as tt, buildSentence as u, installWorker as ui, useProjects as un, modelName as ur, EmptyState as ut, startKindSchema as v, ask as vn, waitingOn as vr, LiveDot as vt, alertTarget as w, replyBodySchema as wn, questionSourceKey as wr, providerName as wt, titleOf as x, closeRequestSchema as xn, receiverConsentPath as xr, ReplyMark as xt, threadMessagesSchema as y, enterReceiverAdmin as yn, cluster as yr, Meter as yt, ConnectionButton as z, windowOf as zn, allowanceSchema as zr, receiverQuestions as zt };
+export { shortDuration as $, isAtWork as $n, describeReaderProblem as $r, useOldProjects as $t, useFirstView as A, startAnswerSchema as An, snapshotOwnerSettings as Ar, receiverPlanRows as At, useIsPhone as B, changePage as Bn, receiverMachinesPath as Br, onForget as Bt, outcomes as C, buildSentence as Cn, workSpansOf as Cr, iconButtonClass as Ct, Screen as D, hubThreadsSchema as Dn, cluster as Dr, useVerifiedChild as Dt, insightsSchema as E, hubStartsSchema as En, waitingOn as Er, useSliceSubagents as Et, isCompanionPath as F, DETAIL_SETTINGS_PATH as Fn, withoutActionCopies as Fr, HISTORY_AGE as Ft, SignInGate as G, panned as Gn, phoneStatus as Gr, useGeneral as Gt, usePath as H, receiverActivityCoverage as Hn, receiverViewers as Hr, useConnection as Ht, isReceiverPath as I, detailGraph as In, actionLabel as Ir, HISTORY_SETTINGS_PATH as It, QuestionCoverage as J, zoomedTo as Jn, deletedSchema as Jr, useInbox as Jt, startSignIn as K, ticksIn as Kn, LIMITS as Kr, useHistorySources as Kt, linkTo as L, detailSettings as Ln, isCurrentMemberBlocker as Lr, historySettings as Lt, ConnectionSheet as M, threadMessagesSchema as Mn, questionSourceKey as Mr, receiverQuestions as Mt, ConnectionStatus as N, threadsSwitchSchema as Nn, reportIsRecent as Nr, useReceiverQuestions as Nt, OpenOnPC as O, lookAnswerSchema as On, milestonesIn as Or, useReceiverPlans as Ot, RECEIVER_PARENTS as P, titleOf as Pn, snapshotViewKey as Pr, setHistoryProject as Pt, longDuration as Q, flatSlices as Qn, bindingWindow as Qr, useNow as Qt, parentOf as R, COMPANION_CHANGES as Rn, receiverMachineResult as Rr, unpackHistory as Rt, checkView as S, THREADS_PATH as Sn, uniteSpans as Sr, buttonClass as St, describeBuild as T, demoT3Schema as Tn, waitingLabel as Tr, isVerifiedChild as Tt, useSheet as U, taskMachineLabel as Un, receiverViewersPath as Ur, useDataTime as Ut, useParameters as V, changeRead as Vn, receiverViewerResult as Vr, useActivityNow as Vt, OpenCommand as W, concurrencyIn as Wn, randomTextSchema as Wr, useDevices as Wt, SnapshotOwner as X, currentStage as Xn, readingsSchema as Xr, useIsDemo as Xt, SnapshotReadAt as Y, rightNow as Yn, generalAnswerSchema as Yr, useIsConnected as Yt, clockTime as Z, earliestIn as Zn, routingAnswerSchema as Zr, useLastContact as Zt, quietHours as _, PAGE as _i, hasNoResult as _n, lastNote as _r, providerName as _t, approvalWords as a, machineCode as ai, useQuota as an, workIn as ar, Loading as at, CHECKS_PATH as b, unsubscribeAlerts as bi, buildableSlice as bn, spanOf as br, Button as bt, ITEMS_PATH as c, machineSettings as ci, useSettingsVersion as cn, isLongWait as cr, Popover as ct, attachAnswerSchema as d, findVersion as di, ConnectionProblem as dn, waitedFor as dr, LiveDot as dt, poolState as ei, useOverview as en, isInside as er, Choice as et, hubItemsSchema as f, isSameSource as fi, ask as fn, DAY$1 as fr, Meter as ft, alertTarget as g, hashSchema as gi, dismissRequestSchema as gn, isSession as gr, isLow as gt, alertSettings as h, planDocumentSchema as hi, closeRequestSchema as hn, isRunning as hr, StageMark as ht, REPLIES_PATH as i, machineAnswer as ii, useProjects as in, viewOf as ir, ErrorState as it, ConnectionButton as j, startKindSchema as jn, sourceConsentPath as jr, questionCountLabel as jt, ProjectFilter as k, pressAnswerSchema as kn, receiverConsentPath as kr, excerptTitle as kt, ITEM_CHANGED as l, machineSettingsPath as li, useTimelineHistory as ln, phaseDuration as lr, Dialog as lt, ALERT_PATH as m, plainText$1 as mi, CLOSED_BY_PERSON as mn, MINUTE$1 as mr, ReplyMark as mt, post as n, scopeSchema as ni, useProgress as nn, runningNow as nr, Tabs as nt, replyAnswerSchema as o, machineConsent as oi, useReceiverWorkspace as on, foldedTask as or, Notice as ot, keptAnswerSchema as p, paragraphKey as pi, enterReceiverAdmin as pn, HOUR$1 as pr, ProviderMark as pt, Answered as q, windowOf as qn, allowanceSchema as qr, useHub as qt, sendWords as r, windowName as ri, useProject as rn, timelineOf as rr, EmptyState as rt, replyPressSchema as s, machineLabel as si, useServer as sn, isClosed as sr, SaveStatus as st, isSame as t, readerSettingsSchema as ti, usePhoneHub as tn, previewLanes as tr, Tab as tt, PLAN_GONE as u, summaryDisclosure as ui, shownZone as un, phaseOf as ur, Sheet as ut, subscription as v, installWorker as vi, replyBodySchema as vn, modelName as vr, stageName as vt, startupSchema as w, choiceKindSchema as wn, openQuestions as wr, Icon as wt, checkSummaries as x, LONGEST_TEXT as xn, timeOf as xr, IconButton as xt, needsYou as y, loadNewVersion as yi, replySchema as yn, providerOf as yr, Field as yt, replacingState as z, COMPANION_POSITION_PREFIX as zn, receiverMachines as zr, useAnswer as zt };
