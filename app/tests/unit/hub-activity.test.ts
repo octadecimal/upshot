@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { hubTimeline } from "../../client/hub/activity-model.ts";
+import { keptWork } from "../../client/hub/keep-work.ts";
 import { readProject } from "../../server/builder/index.ts";
 import { openRegistry, publishObservation } from "../../server/library/index.ts";
 import { PcSessions, type Session } from "../../server/sessions/index.ts";
@@ -13,7 +14,7 @@ import { type HubActivityItem, type HubPlan, hubSectionSchema } from "../../shar
 import type { StreamEvent } from "../../shared/sections.ts";
 import { startDemoServer } from "./demo-server.ts";
 import { build, newHome, stopAtEnd } from "./fixtures.ts";
-import { repository } from "./git-fixture.ts";
+import { commit, git, repository } from "./git-fixture.ts";
 import { openStream } from "./stream-fixture.ts";
 
 const HOUR = 60 * 60_000;
@@ -124,6 +125,64 @@ test("a slice of a plan that could not all be read is not called missing", () =>
   assert.deepEqual(titles(activity().items), ["Missing plan"]);
 });
 
+test("a real Hub matches a plain pull number only with one matching origin and no competing plan", () => {
+  const { home, root, registration } = fixture();
+  commit(root, {
+    "docs/plans.md": readFileSync(join(root, "docs/plans.md"), "utf8") + "| [Other](plans/other.md) | Always |\n",
+    "docs/plans/other.md": "# Other\n\n**Status:** active\n\n## Slices\n\n### Slice 2: Next\n\n- **Status:** merged in #42\n\n**Outcome** Done.\n",
+  });
+  const key = session("one");
+  const item = { id: "one", title: "One", type: "Session", sessions: [key], startedAt: null, link: null, plan: null, declined: null };
+  const thread = { key, title: "Test", link: null, startedAt: new Date().toISOString(), changedAt: new Date().toISOString(), state: "answered" as const };
+  const suggest = (repository = "Example/Atlas", branches: string[] = [], host = "github.com") => {
+    const { hub, phoneHub } = readProject({ home, registration, now: Date.now(), fresh: true, known: [] });
+    assert.ok(hub.status === "available");
+    assert.deepEqual(hub.slices.find(({ ref }) => ref === "other/2")?.prs, [{ number: 42, url: null }]);
+    assert.doesNotMatch(JSON.stringify(phoneHub), /example\/atlas|github\.com|"origin"|private-token/i);
+    assert.doesNotMatch(JSON.stringify(hub), /private-token/);
+    const pulls = [{ host, repository, number: 42, state: "open" as const }];
+    return keptWork([item], [{ ...item, branches, role: "Session", notFound: null }], {
+      ...hub, partial: false, list: { state: "read", threads: [{ ...thread, pulls }], more: 0 },
+    }).oneOffs[0]?.suggestion;
+  };
+  assert.equal(suggest(), undefined);
+  git(root, "remote", "add", "origin", "https://private-token@GitHub.com/Example/ATLAS.git");
+  git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+  git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  assert.deepEqual(suggest()?.reasons, [{ slice: "2", pull: 42 }]);
+  assert.equal(suggest("example/atlas", ["sync-1"]), undefined);
+  assert.equal(suggest("other/atlas"), undefined);
+  assert.equal(suggest("example/atlas", [], "other.example"), undefined);
+  git(root, "remote", "set-url", "origin", "git@github.com:Example/Atlas.git");
+  assert.equal(suggest()?.plan.name, "other.md");
+  git(root, "remote", "set-url", "--add", "origin", "https://github.com/other/atlas.git");
+  assert.equal(suggest(), undefined);
+});
+
+test("only the PC sees a slice branch, and only while the session's verified worktree exists", () => {
+  const { home, root, registration, report, activity } = fixture();
+  const tree = join(home, "topic");
+  git(root, "worktree", "add", "-q", "-b", "dev/sync-1", tree);
+  const worktreeKey = session(realpathSync.native(tree));
+  const record = { kind: "session", source: "claude-hook", title: "Check this", worktreeKey };
+  const endedAt = Date.now();
+  report([task("loose", { ...record, endedAt }), task("loose", { ...record, attemptId: "next", state: "started" })], endedAt);
+  const { hub, phoneHub } = readProject({ home, registration, now: Date.now(), fresh: true, known: [] });
+  assert.ok(hub.status === "available");
+  assert.deepEqual(hub.activity?.items[0]?.branches, ["dev/sync-1"]);
+  assert.doesNotMatch(JSON.stringify(phoneHub), /dev\/sync-1|branches/);
+  git(tree, "commit", "--allow-empty", "-m", "same branch");
+  assert.deepEqual(activity().items[0]?.branches, ["dev/sync-1"]);
+  git(tree, "switch", "-c", "sync-1");
+  assert.equal(activity().items[0]?.branches, undefined, "switched after the last report");
+  report([task("loose", { ...record, attemptId: "next" })], Date.now());
+  assert.deepEqual(activity().items[0]?.branches, ["sync-1"], "seen after switching");
+  git(root, "worktree", "remove", tree);
+  assert.equal(activity().items[0]?.branches, undefined);
+  git(root, "worktree", "add", "-q", tree, "sync-1");
+  assert.equal(activity().items[0]?.branches, undefined, "recreated at the same path");
+});
+
 test("a title keeps no path of this computer", () => {
   const { root, report, activity } = fixture();
   report([task("path", { title: `Look at ${join(root, "notes.txt")}` })]);
@@ -193,8 +252,9 @@ test("a live change of activity reaches no phone stream, and no project section 
   const hub = (items: HubActivityItem[]) => hubSectionSchema.parse({
     id, name: "Atlas", status: "available", branch: "main", commit: "a".repeat(40), noPlans: false, history: "available",
     plans: [], slices: [], problems: [], activity: { partial: false, items },
+    ...(items.length > 0 && { origin: { host: "github.com", repository: "example/atlas" } }),
   });
-  const unlinked: HubActivityItem = { id: "loose", title: "Loose work", role: "Session", startedAt: null, notFound: null };
+  const unlinked: HubActivityItem = { branches: ["dev/sync-1"], id: "loose", title: "Loose work", role: "Session", startedAt: null, notFound: null };
   const streams = await Promise.all([pc, phone].map(async (server) => {
     server.data.sections.set({ name: `hub:${id}`, data: hub([]) });
     const token = server.sessions.trade(server.sessions.createTicket());
@@ -215,5 +275,7 @@ test("a live change of activity reaches no phone stream, and no project section 
   const [toPc, toPhone] = streams.map((stream, index) => stream.events.slice(opened[index]).flatMap((event) => event.event === "section" ? [event.section.name] : []));
   assert.deepEqual(toPc, [`hub:${id}`, "overview"]);
   assert.deepEqual(toPhone, ["overview"]);
+  assert.match(JSON.stringify(streams[0]?.events), /example\/atlas/);
+  assert.doesNotMatch(JSON.stringify(streams[1]?.events), /example\/atlas|dev\/sync-1/);
   for (const stream of streams) stream.leave();
 });

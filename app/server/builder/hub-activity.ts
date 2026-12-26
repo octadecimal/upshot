@@ -1,5 +1,5 @@
 import type { HubActivity, HubActivityItem, HubSection } from "../../shared/hub.ts";
-import type { readObservations } from "../library/index.ts";
+import type { readObservations, VerifiedWorktree } from "../library/index.ts";
 import type { PhoneHubBuild } from "../protocol/index.ts";
 import { pathCleaner } from "./projection.ts";
 
@@ -8,16 +8,25 @@ type Attempt = Stored["assignments"][number];
 type Commit = Pick<Extract<HubSection, { status: "available" }>, "plans" | "slices">;
 
 /** Adds what the stored sessions and tasks say to a Hub section that has plans to compare them with. */
-export function withHubActivity(hub: HubSection, stored: Stored | undefined, folders: readonly string[]): HubSection {
-  return hub.status === "available" ? { ...hub, activity: hubActivity(stored, hub, folders) } : hub;
+export function withHubActivity(hub: HubSection, stored: Stored | undefined, folders: readonly string[], trees: readonly VerifiedWorktree[]): HubSection {
+  return hub.status === "available" ? { ...hub, activity: hubActivity(stored, hub, folders, trees) } : hub;
 }
 
-function hubActivity(stored: Stored | undefined, commit: Commit, folders: readonly string[]): HubActivity {
+function hubActivity(stored: Stored | undefined, commit: Commit, folders: readonly string[], trees: readonly VerifiedWorktree[]): HubActivity {
+  // Only a branch that could explain a suggestion is needed. A branch at the display limit may have been cut short.
+  const names = new Set(commit.slices.map(({ ref }) => ref.replace("/", "-")));
+  const byTree = new Map(trees.flatMap(({ id, branch, branchSince }) => branchSince !== undefined && branch !== null && branch.length < 120 && names.has(branch.split("/").at(-1) ?? "")
+    ? [[id, { branch, branchSince }] as const] : []));
   return {
     partial: stored?.assignmentsReadFailed ?? false,
     items: unlinkedWork(stored, commit, folders).map(({ id, title, role, startedAt, notFound, records }): HubActivityItem => {
       const sessions = [...new Set(records.flatMap(({ sessionKey }) => sessionKey === undefined ? [] : [sessionKey]))];
-      return { id, title: title ?? `Untitled ${role.toLowerCase()}`, role, startedAt, notFound, ...(sessions.length === 0 ? {} : { sessions }) };
+      const branches = new Set<string>();
+      for (const { worktreeKey, observedAt, endedAt } of records) {
+        const tree = worktreeKey === undefined ? undefined : byTree.get(worktreeKey);
+        if (tree !== undefined && tree.branchSince <= Math.max(observedAt, endedAt ?? 0)) branches.add(tree.branch);
+      }
+      return { ...branches.size > 0 ? { branches: [...branches] } : {}, id, title: title ?? `Untitled ${role.toLowerCase()}`, role, startedAt, notFound, ...(sessions.length === 0 ? {} : { sessions }) };
     }),
   };
 }

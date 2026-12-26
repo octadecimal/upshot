@@ -167,7 +167,7 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   const { section, reports, pools } = projectOf(snapshot, projection);
   const root = facts.parts.root;
   // The plans are read once for each state of Git, and the activity from the records of this answer.
-  const hub = withHubActivity(facts.hub ??= buildHubSection({ id, name, root: path, gitRoot: root }), projects[0], folders);
+  const hub = withHubActivity(facts.hub ??= buildHubSection({ id, name, root: path, gitRoot: root }), projects[0], folders, facts.worktrees);
   const phoneHub = buildPhoneHub(facts.hub, phoneActivity(facts.hub, projects[0], folders));
   const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : undefined;
   const display = byCheckout(facts.worktrees.map(tree => [tree.id, tree] as const), entry);

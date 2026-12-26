@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 26, 2026 (UTC). The Hub can now keep the file name of the
+Last changed: December 26, 2026 (UTC). The Hub can now suggest a plan and keep
+your answer. Earlier that day it became able to keep the file name of the
 plan that you attach a one-off to. Earlier that day, the Hub page became able to archive a plan or a
 one-off, which deletes nothing, and bring it back. A day earlier it became able to keep recent activity
 as a one-off and remove it, and the server became able to keep a record of work that
@@ -429,7 +430,9 @@ selected provider. See
   `https://app.t3.codes/`, which holds T3's own identifiers, once a thread list that
   the page asked for has exactly one thread with such a hash. It runs no T3 command for
   that. For an item that you attach to a plan it also keeps the plan's file name, until
-  you detach or remove the item. It keeps no branch, message or prompt. When you press **Archive** there it keeps
+  you detach or remove the item. It also keeps which plans you declined for the item,
+  or that you want no suggestions for it. **Suggest a plan again** clears that answer.
+  It keeps no branch, pull request, message or prompt with the item. When you press **Archive** there it keeps
   the project and the plan's file name or the item's ID, until you press **Bring back** or
   **Undo**. Archiving deletes nothing. The address of the page says when you look at what is
   archived, and names no item but a plan that you open.
@@ -796,7 +799,15 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   sessions that Upshot already holds: for each one that names no plan or slice of
   that commit, its title, role, earliest recorded start and the plan or slice it
   names, if any, with a hash of each of its sessions' identifiers, so that the
-  page can show a session and its T3 thread in one row. It is read when the
+  page can show a session and its T3 thread in one row. For a session whose worktree
+  is still there, it can name a slice branch if the worktree's own HEAD file
+  was last changed by the time the session was last seen or ended. The server
+  reads the project's Git configuration for a single fetch URL for `origin`. Only
+  the host and owner/repository reach the PC's Hub, without credentials. The
+  page compares the branch and the pull requests in its thread list with the
+  slices. A pull must match that host, repository and number. These details
+  for suggestions go to no phone, feed, log or receiver.
+  This adds no read of T3 or of the host. The activity is read when the
   section is built and is stored nowhere else.
   A paired phone gets a smaller section of its own for each project, built from a
   fixed list of facts. It holds the branch and commit. For each plan it holds the

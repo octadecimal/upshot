@@ -6,7 +6,7 @@ import { basename, join, resolve } from 'node:path';
 import { z } from 'zod';
 
 import { OPEN_FOR, pull, pulls, type Pull } from "../../shared/checks.ts";
-import { withoutCredentials } from "./git-address.ts";
+import { originParts, withoutCredentials } from "./git-address.ts";
 import { errorCode } from "./input.ts";
 import { takeLock } from '../lock/index.ts';
 import { openPrivateFolder } from '../private-folder/index.ts';
@@ -533,6 +533,18 @@ function sharingOrigin(path: string): string | null {
     throw error;
   }
   return sharingUrl(text);
+}
+
+/** Only the identity of a single fetch origin can count as evidence in the PC's Hub. */
+export function hubOrigin(path: string) {
+  try {
+    const url = sharingOrigin(path);
+    const parts = url === null ? undefined : originParts(url);
+    if (parts) return { host: parts.host, repository: parts.repository.toLowerCase() };
+  } catch {
+    // A missing or unreadable origin supplies no evidence. Errors can contain credentials.
+  }
+  return undefined;
 }
 
 function sharingUrl(text: string) {

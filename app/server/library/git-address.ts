@@ -26,3 +26,26 @@ export function withoutCredentials(address: string): string | null {
   const short = address.slice(at + 1);
   return /^[A-Za-z0-9][A-Za-z0-9.-]+:[^:@?#]+$/.test(short) ? short : null;
 }
+
+/** The host and original path of a standard Git origin. Keep case for sharing fingerprints. */
+export function originParts(value: string) {
+  const scp = /^(?:[^@/:\\\s]+@)?([a-z0-9.-]+):([^/\\\s][^\\\s]*)$/i.exec(value);
+  let host: string;
+  let path: string;
+  if (scp?.[1] && scp[2] && !value.includes("://")) {
+    host = scp[1];
+    path = scp[2];
+  } else {
+    const match = /^(https|ssh):\/\/([^/\\\s]+)\/([^\\\s]+)$/i.exec(value);
+    if (!match?.[1] || !match[2] || !match[3]) return undefined;
+    const url = new URL(value);
+    if ((url.port && !(url.protocol === "ssh:" && url.port === "22")) || url.search || url.hash) return undefined;
+    host = url.hostname;
+    // Use the original path, since URL would normalize dot segments.
+    path = match[3];
+  }
+  const repo = path.replace(/\.git$/, "");
+  if (!/^(?:[a-z0-9-]+\.)+[a-z0-9-]+$/i.test(host) ||
+      !/^[\w.-]+(?:\/[\w.-]+)+$/.test(repo) || repo.split("/").some(part => part === "." || part === "..")) return undefined;
+  return { host: host.toLowerCase(), repository: repo };
+}

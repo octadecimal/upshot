@@ -15,7 +15,7 @@ const two = "2".repeat(64);
 const activity = (id: string, role: HubActivityItem["role"], ...sessions: string[]): HubActivityItem => (
   { id, title: "Same title", role, startedAt: AT, notFound: null, sessions });
 const item = (id: string, type: string, sessions: string[] = [], startedAt: string | null = AT): HubItem => (
-  { id, title: "Same title", type, startedAt, sessions, link: null, plan: null });
+  { id, title: "Same title", type, startedAt, sessions, link: null, declined: null, plan: null });
 const thread = (key: string): HubThread => ({ key, title: "A thread", state: "answered", startedAt: AT, changedAt: AT, link: null });
 const read = (...threads: HubThread[]): HubThreads => ({ state: "read", threads, more: 0 });
 
@@ -94,6 +94,55 @@ test("a choice applies only while it still does what it says", () => {
   assert.equal(applies("keep", false, [], record), true);
   assert.equal(applies("keep", false, items, record), false);
   assert.equal(applies("keep", false, [], []), false);
+});
+
+test("suggestions use a slice branch or the exact pull of one thread, never titles or competing plans", () => {
+  const pull = { host: "github.com", repository: "example/demo", number: 42, state: "merged" as const };
+  const first = { ...thread(one), pulls: [pull] };
+  const sync = { name: "sync.md", title: "Same title", state: "active" as const, firstSeenAt: AT, startedAt: null, completedAt: null, unreadableSlices: 0 };
+  const plans = [sync, { ...sync, name: "old.md" }];
+  const slices = [
+    { plan: "sync.md", ref: "sync/2a", id: "2a", prs: [{ number: 42, url: null }] },
+    { plan: "old.md", ref: "old/1", id: "1", prs: [] },
+  ];
+  const work = item("task", "Session", [one, two]);
+  const record = activity("task", "Session", one);
+  const suggest = (branches: string[], list: HubThreads = read(), change: Partial<HubItem> = {}, partial = false, notFound: string | null = null) =>
+    keptWork([{ ...work, ...change }], [{ ...record, branches, notFound }], { plans, slices, partial, list, origin: { host: "github.com", repository: "example/demo" } }).oneOffs[0]?.suggestion;
+  assert.equal(suggest([]), undefined);
+  assert.equal(suggest(["dev/sync-2a"])?.plan.name, sync.name);
+  assert.equal(suggest(["not-sync-2a", "sync-2a-extra"]), undefined);
+  assert.equal(suggest([], read(first))?.plan.name, sync.name);
+  assert.equal(suggest([], read({ ...first, pulls: [{ ...pull, repository: "other/demo" }] })), undefined);
+  assert.equal(suggest([], read(first, thread(two))), undefined);
+  assert.equal(suggest([], { state: "read", threads: [first], more: 1, moreThreads: [two] }), undefined);
+  assert.equal(suggest(["old-1"], read(first)), undefined);
+  assert.equal(suggest(["old-1"], read(first), { declined: ["sync.md"] }), undefined);
+  assert.equal(suggest(["sync-2a", "old-1"]), undefined);
+  assert.equal(suggest(["sync-2a"], read(first))?.reasons.length, 2);
+  assert.equal(suggest(["sync-2a"], read(first), {}, true), undefined);
+  for (const stated of ["old", "old/9"]) assert.equal(suggest(["sync-2a"], read(first), {}, false, stated), undefined);
+  assert.equal(suggest(["sync-2a"], read(), { plan: "old.md" }), undefined);
+  assert.equal(suggest(["sync-2a"], read(), { declined: "all" }), undefined);
+  assert.equal(suggest(["sync-2a"], read(), { declined: ["sync.md"] }), undefined);
+  assert.equal(suggest(["old-1"], read(), { declined: ["sync.md"] })?.plan.name, "old.md");
+});
+
+test("an identical answer still applies in another window but is never retried or undone there", () => {
+  const answer = { action: "attach" as const, id: "task", plan: null, was: null, suggestions: { before: null, after: ["sync.md"] } };
+  const answered = { ...item("task", "Session"), declined: ["sync.md"] };
+  assert.ok(stillApplies(answer, [answered], [], true));
+  assert.ok(!stillApplies({ ...answer, isUndo: true }, [answered], [], true));
+  assert.ok(!stillApplies(answer, [{ ...answered, plan: "sync.md" }], [], true));
+  assert.ok(!stillApplies(answer, [{ ...answered, declined: "all" }], [], true));
+});
+
+test("Undo of an answer expires when another window changes it", () => {
+  const undo = { action: "attach" as const, id: "task", plan: null, was: null, suggestions: { before: ["sync.md"], after: null }, isUndo: true };
+  const applies = (declined: HubItem["declined"]) => stillApplies(undo, [{ ...item("task", "Session"), declined }], [], true);
+  assert.equal(applies(["sync.md"]), true);
+  assert.equal(applies(null), false);
+  assert.equal(applies("all"), false);
 });
 
 test("choices on a row with several pieces of work tell them apart", () => {

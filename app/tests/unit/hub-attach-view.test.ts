@@ -11,7 +11,7 @@ const AT = "2026-12-01T10:00:00.000Z";
 const plan = (name: string, title: string, firstSeenAt: string | null = AT, state: HubPlan["state"] = "active"): HubPlan => (
   { name: `${name}.md`, title, state, startedAt: null, completedAt: null, firstSeenAt, unreadableSlices: 0 });
 const item = (id: string, to: string | null, startedAt: string | null = AT): HubItem => (
-  { id, title: `Title of ${id}`, type: "Session", startedAt, sessions: [], link: null, plan: to });
+  { id, title: `Title of ${id}`, type: "Session", startedAt, sessions: [], link: null, declined: null, plan: to });
 const activity = (id: string): HubActivityItem => ({ id, title: `Title of ${id}`, role: "Session", startedAt: AT, notFound: null });
 
 const plans = [
