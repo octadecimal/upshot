@@ -2,8 +2,9 @@ import { useState } from "react";
 
 import type { HubActivityItem } from "../../shared/hub.ts";
 import { Button, Dialog } from "../ui/index.ts";
+import { shownZone } from "../zone/index.ts";
 import { CHOICE_WORDS, type KeptHandle, neighbourStop } from "./keep-model.ts";
-import { type OneOff, type ThreadWork, threadRow, workRow } from "./keep-work.ts";
+import { menuHints, type OneOff, type ThreadWork, threadRow, workRow } from "./keep-work.ts";
 import { type RowChoice, RowMenu } from "./row-menu.tsx";
 import { QUIET_LINK } from "./start-parts.tsx";
 
@@ -39,9 +40,9 @@ export function ActivityRow({ item, kept }: { item: HubActivityItem; kept: KeptH
           {item.notFound === null ? "No plan recorded" : <>Plan not found: <span className="font-mono">{item.notFound}</span></>}
           <button aria-label={`Keep ${item.title} as a one-off`} className={`ml-3 text-ink ${QUIET_LINK}`} type="button" onClick={() => { keep(kept, item, row); }}>Keep</button>
         </span>
-        <ResultLine kept={kept} row={row} title={item.title} />
+        <ResultLine kept={kept} row={row} />
       </div>
-      <RowMenu choices={[{ label: "Keep as one-off", choose: () => { keep(kept, item, row); } }]} name={item.title} />
+      <RowMenu choices={[{ id: `keep:${item.id}`, label: "Keep as one-off", choose: () => { keep(kept, item, row); } }]} name={item.title} />
     </li>
   );
 }
@@ -67,7 +68,7 @@ export function OneOffRow({ oneOff, kept, byArea }: { oneOff: OneOff; kept: Kept
             </a>
           )}
         </span>
-        <ResultLine kept={kept} row={row} title={item.title} />
+        <ResultLine kept={kept} row={row} />
       </div>
       <OneOffMenu kept={kept} name={item.title} oneOffs={[oneOff]} row={row} />
     </li>
@@ -78,36 +79,42 @@ export function OneOffRow({ oneOff, kept, byArea }: { oneOff: OneOff; kept: Kept
 export function ThreadMenu({ thread, name, work, kept }: { thread: string; name: string; work: ThreadWork; kept: KeptHandle }) {
   const row = threadRow(thread);
   const several = work.activity.length + work.oneOffs.length > 1;
-  const keeps = work.activity.map((item): RowChoice => (
-    { label: "Keep as one-off", hint: several ? item.title : undefined, choose: () => { keep(kept, item, row); } }));
-  return <OneOffMenu before={keeps} kept={kept} name={name} oneOffs={work.oneOffs} row={row} several={several} />;
+  const hints = !several ? [] : menuHints([
+    ...work.activity.map(({ title, role, startedAt }) => ({ title, type: role, startedAt })),
+    ...work.oneOffs.map(({ item }) => item),
+  ], shownZone());
+  const keeps = work.activity.map((item, index): RowChoice => (
+    { id: `keep:${item.id}`, label: "Keep as one-off", hint: hints[index], choose: () => { keep(kept, item, row); } }));
+  return <OneOffMenu before={keeps} hints={hints.slice(keeps.length)} kept={kept} name={name} oneOffs={work.oneOffs} row={row} />;
 }
 
 /**
  * A one-off goes back to recent activity while its session record exists. After that it can be removed, which asks first.
- * Both delete only the Hub's record of it.
+ * Both delete only the Hub's record of it. Where some session record could not be read, it cannot be removed.
  */
-function OneOffMenu({ before = [], oneOffs, name, row, kept, several = false }: {
+function OneOffMenu({ before = [], oneOffs, name, row, kept, hints = [] }: {
   before?: readonly RowChoice[];
   oneOffs: readonly OneOff[];
   name: string;
   row: string;
   kept: KeptHandle;
-  several?: boolean;
+  hints?: readonly string[];
 }) {
   const [removing, setRemoving] = useState<OneOff["item"] | null>(null);
-  const choices = oneOffs.map(({ item, held: [activity] }): RowChoice => {
-    const hint = several ? item.title : undefined;
-    if (activity === undefined) return { label: "Remove…", hint, choose: () => { setRemoving(item); } };
-    return {
-      label: "Back to recent activity", hint,
-      choose: () => { kept.choose({ action: "forget", id: item.id, from: activity.id, title: item.title, row, words: CHOICE_WORDS.back }); },
-    };
+  const choices = oneOffs.flatMap(({ item, held: [activity] }, index): RowChoice[] => {
+    const hint = hints[index];
+    if (activity !== undefined) {
+      return [{
+        id: `back:${item.id}`, label: "Back to recent activity", hint,
+        choose: () => { kept.choose({ action: "forget", id: item.id, from: activity.id, title: item.title, row, words: CHOICE_WORDS.back }); },
+      }];
+    }
+    return kept.canRemove ? [{ id: `remove:${item.id}`, label: "Remove\u2026", hint, choose: () => { setRemoving(item); } }] : [];
   });
   return (
     <>
       <RowMenu choices={[...before, ...choices]} name={name} />
-      {removing === null ? null : (
+      {removing === null || !kept.canRemove ? null : (
         <Dialog
           footer={(
             <div className="flex flex-wrap justify-end gap-2">
@@ -116,7 +123,7 @@ function OneOffMenu({ before = [], oneOffs, name, row, kept, several = false }: 
                 tone="danger"
                 onClick={() => {
                   setRemoving(null);
-                  kept.choose({ action: "forget", id: removing.id, title: removing.title, row, next: neighbourStop(row) });
+                  kept.choose({ action: "forget", id: removing.id, isRemoval: true, title: removing.title, row, next: neighbourStop(row) });
                 }}
               >
                 Remove
@@ -134,12 +141,17 @@ function OneOffMenu({ before = [], oneOffs, name, row, kept, several = false }: 
   );
 }
 
-/** What the last choice on a row did, with its Undo, or that it was not saved. It stays until the view changes. */
-export function ResultLine({ kept, row, title, className = "" }: { kept: KeptHandle; row: string; title: string; className?: string }) {
+/**
+ * What the last choice on a row did, with its Undo, or that it was not saved. On a thread's row it names the item, which is
+ * not the thread.
+ */
+export function ResultLine({ kept, row, named = false, className = "" }: { kept: KeptHandle; row: string; named?: boolean; className?: string }) {
   const line = kept.lines.get(row);
   if (line === undefined) return null;
+  const { title } = line.kind === "done" ? line.undo : line.retry;
   return (
     <p className={`flex basis-full flex-wrap items-baseline gap-x-2.5 text-xs text-sub ${className}`}>
+      {named ? <span className="font-medium wrap-anywhere text-ink">{title}</span> : null}
       {line.kind === "done" ? (
         <>
           <span>{line.words}</span>
@@ -148,7 +160,7 @@ export function ResultLine({ kept, row, title, className = "" }: { kept: KeptHan
       ) : (
         <>
           <span className="text-rose">{line.words}</span>
-          <button className={`text-ink ${QUIET_LINK}`} data-hub-line type="button" onClick={() => { kept.choose(line.retry); }}>Try again</button>
+          <button aria-label={`Try again for ${title}`} className={`text-ink ${QUIET_LINK}`} data-hub-line type="button" onClick={() => { kept.choose(line.retry); }}>Try again</button>
         </>
       )}
     </p>

@@ -1,6 +1,12 @@
+import assert from "node:assert/strict";
+
 import { expect, mergeTests, type Page } from "@playwright/test";
 
 import { idOf } from "../../demo/project.ts";
+import { seedItems } from "../../server/hub-items/index.ts";
+import type { HubActivity, HubActivityItem } from "../../shared/hub.ts";
+import { isHubSection } from "../../shared/sections.ts";
+import type { DemoServer } from "../unit/demo-server.ts";
 import { opened } from "./built-server.ts";
 import { expectSound, test as checked } from "./checks.ts";
 import { serveBrowser, test as served } from "./demo-site.ts";
@@ -163,4 +169,177 @@ test("a thread's row keeps the activity that it stands for, and shows it under O
   // With the switch off again, the one-offs and the activity stand in rows of their own.
   await page.getByRole("region", { name: "T3 actions" }).getByRole("button", { name: "Turn off" }).click();
   await expect(activityOf(page, cold)).toBeVisible();
+});
+
+const cold = "Look into slow cold starts";
+const tidy = "Tidy the release notes";
+const disk = "Measure cache warm-up on a cold disk";
+const lookAgain = (page: Page) => page.evaluate("dispatchEvent(new Event('focus'))");
+const keepOn = (page: Page, title: string) => activityOf(page, title).getByRole("button", { name: `Keep ${title} as a one-off` }).click();
+
+/** Changes the Hub's recent activity on the server, which sends it to the page. */
+function editActivity(demo: DemoServer, change: (items: readonly HubActivityItem[]) => Partial<HubActivity>): void {
+  const hub = demo.data.sections.get(`hub:${harbor}`);
+  assert.ok(hub && isHubSection(hub) && hub.data.status === "available" && hub.data.activity);
+  demo.data.sections.set({ name: `hub:${harbor}`, data: { ...hub.data, activity: { ...hub.data.activity, ...change(hub.data.activity.items) } } });
+}
+
+const forgetRecord = (demo: DemoServer, title: string) => { editActivity(demo, (items) => ({ items: items.filter((one) => one.title !== title) })); };
+
+/** Holds the answer to a request until the test lets it go. */
+async function held(page: Page, path: string): Promise<{ release: () => void; asked: Promise<undefined> }> {
+  const gate = Promise.withResolvers<undefined>();
+  const asked = Promise.withResolvers<undefined>();
+  let isFirst = true;
+  await page.route(path, async (route) => {
+    if (!isFirst) { await route.continue(); return; }
+    isFirst = false;
+    // A change is made before its answer is held. A read is held before it is made.
+    const response = route.request().method() === "POST" ? await route.fetch() : null;
+    asked.resolve(undefined);
+    await gate.promise;
+    if (response === null) await route.continue();
+    else await route.fulfill({ response });
+  });
+  return { release: () => { gate.resolve(undefined); }, asked: asked.promise };
+}
+
+test("an Undo goes once it would delete for good, or once another window changed the item", async ({ page, demo }) => {
+  await page.goto(`/hub?project=${harbor}`);
+  await keepOn(page, cold);
+  await expect(oneOffOf(page, cold)).toContainText(KEPT);
+  forgetRecord(demo, cold);
+  await expect(oneOffOf(page, cold).getByRole("button", { name: `Undo for ${cold}` })).toHaveCount(0);
+  await expect(oneOffOf(page, cold)).toBeVisible();
+
+  await keepOn(page, tidy);
+  await expect(oneOffOf(page, tidy)).toContainText(KEPT);
+  const other = await page.context().newPage();
+  await other.goto(`/hub?project=${harbor}`);
+  await (await menuOf(other, tidy)).getByRole("button", { name: "Back to recent activity" }).click();
+  await expect(activityOf(other, tidy)).toBeVisible();
+  await lookAgain(page);
+  await expect(activityOf(page, tidy)).toBeVisible();
+  await expect(activityOf(page, tidy).getByRole("button", { name: `Undo for ${tidy}` })).toHaveCount(0);
+});
+
+test("an Undo looks again at what is kept when it is pressed", async ({ page }) => {
+  await page.goto(`/hub?project=${harbor}`);
+  await keepOn(page, tidy);
+  await expect(oneOffOf(page, tidy)).toContainText(KEPT);
+  const other = await page.context().newPage();
+  await other.goto(`/hub?project=${harbor}`);
+  await (await menuOf(other, tidy)).getByRole("button", { name: "Back to recent activity" }).click();
+  await expect(activityOf(other, tidy)).toBeVisible();
+  const writes: string[] = [];
+  page.on("request", (request) => { if (request.method() === "POST" && request.url().includes("/api/hub-items/")) writes.push(request.url()); });
+  await oneOffOf(page, tidy).getByRole("button", { name: `Undo for ${tidy}` }).click();
+  await expect(activityOf(page, tidy)).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test("without all session records nothing can be removed, and an open menu does not turn into another choice", async ({ page, demo }) => {
+  await page.goto(`/hub?project=${harbor}`);
+  await keepOn(page, cold);
+  const menu = await menuOf(page, cold);
+  await expect(menu.getByRole("button", { name: "Back to recent activity" })).toBeFocused();
+  forgetRecord(demo, cold);
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole("button", { name: `Choices for ${cold}` })).toBeFocused();
+
+  await expect(page.getByRole("button", { name: `Choices for ${disk}` })).toBeVisible();
+  editActivity(demo, () => ({ partial: true }));
+  await expect(page.getByRole("button", { name: `Choices for ${disk}` })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Choices for ${cold}` })).toHaveCount(0);
+});
+
+test("the Hub shows before the kept items are read", async ({ page }) => {
+  const list = await held(page, "**/api/hub-items?*");
+  await page.goto(`/hub?project=${harbor}`);
+  await expect(page.locator("[data-plan]")).toHaveCount(7);
+  await expect(filterOf(page).getByRole("link", { name: "Plans 7" })).toBeVisible();
+  await expect(filterOf(page).getByRole("link", { name: "Recent activity", exact: true })).toBeVisible();
+  await expect(page.locator("[data-activity], [data-oneoff]")).toHaveCount(0);
+  list.release();
+  await expect(page.locator("[data-oneoff]")).toHaveCount(2);
+  await expect(page.locator("[data-activity]")).toHaveCount(4);
+});
+
+test("a late answer to a save does not hide a newer choice", async ({ page }) => {
+  await page.goto(`/hub?project=${harbor}`);
+  const save = await held(page, "**/api/hub-items/keep");
+  await keepOn(page, cold);
+  await save.asked;
+  const other = await page.context().newPage();
+  await other.goto(`/hub?project=${harbor}`);
+  await keepOn(other, tidy);
+  await expect(oneOffOf(other, tidy)).toContainText(KEPT);
+  await lookAgain(page);
+  await expect(oneOffOf(page, tidy)).toBeVisible();
+  save.release();
+  await expect(oneOffOf(page, cold)).toContainText(KEPT);
+  await expect(oneOffOf(page, tidy)).toBeVisible();
+});
+
+test("a choice that was not saved stays with its row over a change of filter", async ({ page, problems }) => {
+  await page.goto(`/hub?project=${harbor}`);
+  await page.route("**/api/hub-items/keep", (route) => route.abort());
+  await keepOn(page, tidy);
+  await expect(activityOf(page, tidy)).toContainText("Not saved.");
+  await filterOf(page).getByRole("link", { name: /^Plans/ }).click();
+  await expect(activityOf(page, tidy)).toHaveCount(0);
+  await filterOf(page).getByRole("link", { name: /^Recent activity/ }).click();
+  await expect(activityOf(page, tidy)).toContainText("Not saved.");
+  problems.length = 0;
+});
+
+test("a thread's row with several pieces of work tells them apart and names what it kept", async ({ page, demo }) => {
+  await page.goto(`/hub?project=${harbor}`);
+  const second = "Profile the cold start";
+  editActivity(demo, (items) => ({ items: [...items, ...items.filter((one) => one.title === cold).map((one) => ({ ...one, id: "second", title: second, role: "Review" as const }))] }));
+  await page.getByRole("region", { name: "T3 actions" }).getByRole("button", { name: "Turn on T3 actions" }).click();
+  const thread = "The Hub shows the wrong start date";
+  const menu = await menuOf(page, thread);
+  await expect(menu.getByRole("button")).toHaveText([`Keep as one-off${cold} · Session`, `Keep as one-off${second} · Review`]);
+  const first = await held(page, "**/api/hub-items/keep");
+  await menu.getByRole("button", { name: cold }).click();
+  await first.asked;
+  // A second item of the same row is kept while the first is still on its way.
+  await (await menuOf(page, thread)).getByRole("button", { name: second }).click();
+  await expect(threadOf(page, thread)).toContainText(`${second}${KEPT}`);
+  await expect(threadOf(page, thread).getByRole("button", { name: `Undo for ${second}` })).toBeVisible();
+  first.release();
+  await expect(filterOf(page).getByRole("link", { name: "One-offs 4" })).toBeVisible();
+
+  // Under one type the items have rows of their own, and the thread's row offers nothing for them.
+  await filterOf(page).getByRole("link", { name: /^Threads/ }).click();
+  await expect(threadOf(page, thread)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Choices for ${thread}` })).toHaveCount(0);
+});
+
+test("a long list of one-offs is cut also where the plans cannot be read", async ({ page, demo }) => {
+  seedItems(demo.data.database, harbor, Array.from({ length: 53 }, (_, index) => ({
+    activity: { id: `many-${String(index)}`, title: `Kept work ${String(index)}`, role: "Session" as const, startedAt: null, notFound: null }, link: null,
+  })));
+  demo.data.sections.set({ name: `hub:${harbor}`, data: { id: harbor, name: "Harbor", status: "unavailable", reason: "missing-folder" } });
+  await page.goto(`/hub?project=${harbor}`);
+  await expect(page.locator("[data-oneoff]")).toHaveCount(50);
+  await expect(page.getByText("5 older one-offs are not listed here.")).toBeVisible();
+  await expect(page.locator("main p.sr-only[role=status]")).toHaveCount(1);
+  await page.getByRole("button", { name: "Show all" }).click();
+  await expect(page.locator("[data-oneoff]")).toHaveCount(55);
+});
+
+test("kept items that cannot be read do not restart the live data", async ({ page, problems }) => {
+  let streams = 0;
+  page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/events") streams += 1; });
+  await page.route("**/api/hub-items?*", (route) => route.fulfill({ json: { nonsense: true } }));
+  await page.goto(`/hub?project=${harbor}`);
+  await expect(page.getByText("Your PC did not say what you kept.")).toBeVisible();
+  await expect(page.locator("[data-activity]")).toHaveCount(4);
+  const before = streams;
+  await lookAgain(page);
+  await page.waitForTimeout(4000);
+  expect(streams).toBe(before);
+  problems.length = 0;
 });

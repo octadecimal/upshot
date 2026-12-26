@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { hubEntryWords, hubTimeline } from "../../client/hub/activity-model.ts";
-import { keptWork, threadWork } from "../../client/hub/keep-work.ts";
+import { keptWork, menuHints, stillApplies, threadWork } from "../../client/hub/keep-work.ts";
 import { hiddenWords } from "../../client/hub/still-open-model.ts";
 import type { HubActivityItem } from "../../shared/hub.ts";
 import type { HubItem } from "../../shared/hub-items.ts";
@@ -68,4 +68,38 @@ test("one-offs have a type of their own, and a row that a choice moved stays unt
 test("Still open says how many one-offs it hides", () => {
   assert.equal(hiddenWords(0, 0, 0, 1), "No plans are hidden. 1 one-off is hidden too.");
   assert.equal(hiddenWords(0, 2, 3, 2), "No plans are hidden. 2 one-offs, 2 recent activity items and 3 threads are hidden too.");
+});
+
+test("two kept items of one session do not both claim its bare session", () => {
+  const bare = [activity("session", "Session", one)];
+  // Nothing says which of the two the bare session is, so neither holds it, and it stays in recent activity.
+  const items = [item("first", "Implementation", [one]), item("second", "Review", [one])];
+  assert.deepEqual(held(items, bare), [[], []]);
+  assert.deepEqual(keptWork(items, bare).rest.map(({ id }) => id), ["session"]);
+  // One item with two bare sessions does not say which of them it is either.
+  assert.deepEqual(held([item("task", "Implementation", [one, two])], [activity("a", "Session", one), activity("b", "Session", two)]), [[]]);
+});
+
+test("a choice applies only while it still does what it says", () => {
+  const items = [item("kept", "Session")];
+  const record = [activity("kept", "Session")];
+  const applies = (action: "keep" | "forget", isRemoval: boolean, kept: HubItem[], recent: HubActivityItem[], canRemove = true) =>
+    stillApplies({ action, id: "kept", isRemoval }, kept, recent, canRemove);
+  assert.equal(applies("forget", false, items, record), true);
+  // The record went, so forgetting would delete for good, which only a removal may.
+  assert.equal(applies("forget", false, items, []), false);
+  assert.equal(applies("forget", true, items, []), true);
+  assert.equal(applies("forget", true, items, [], false), false);
+  assert.equal(applies("forget", false, [], record), false);
+  assert.equal(applies("keep", false, [], record), true);
+  assert.equal(applies("keep", false, items, record), false);
+  assert.equal(applies("keep", false, [], []), false);
+});
+
+test("choices on a row with several pieces of work tell them apart", () => {
+  const work = (title: string, type: string, startedAt: string | null = AT) => ({ title, type, startedAt });
+  assert.deepEqual(menuHints([work("A", "Review"), work("B", "Review")], "UTC"), ["A \u00b7 Review", "B \u00b7 Review"]);
+  assert.deepEqual(menuHints([work("A", "Review"), work("A", "Planning")], "UTC"), ["A \u00b7 Review", "A \u00b7 Planning"]);
+  assert.deepEqual(menuHints([work("A", "Review"), work("A", "Review", null)], "UTC"),
+    ["A \u00b7 Review \u00b7 Dec 1, 10:00 AM", "A \u00b7 Review \u00b7 start date unknown"]);
 });

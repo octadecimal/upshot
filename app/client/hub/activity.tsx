@@ -11,7 +11,8 @@ interface HubTypeFilterProps {
   selectedPlan: string | null;
   type: HubType | null;
   planCount: number;
-  activityCount: number;
+  /** Null while the page does not know which activity was kept. */
+  activityCount: number | null;
   /** Null while the kept items are not known. */
   oneOffCount: number | null;
   /** The activity and one-offs that a thread's row stands for in the timeline of everything, which the total therefore leaves out. */
@@ -25,7 +26,7 @@ interface HubTypeFilterProps {
 /** Shows one type of item at a time. The choice is in the address. */
 export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, oneOffCount, mergedCount, threads, byArea = false }: HubTypeFilterProps) {
   const choices = [
-    { value: null, label: "All", count: threads.isSure && oneOffCount !== null ? planCount + activityCount + oneOffCount - mergedCount + threads.rows : null },
+    { value: null, label: "All", count: threads.isSure && oneOffCount !== null && activityCount !== null ? planCount + activityCount + oneOffCount - mergedCount + threads.rows : null },
     { value: "plan", label: "Plans", count: planCount },
     { value: "oneoff", label: "One-offs", count: oneOffCount },
     { value: "activity", label: "Recent activity", count: activityCount },

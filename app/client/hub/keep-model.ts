@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import type { HubActivityItem } from "../../shared/hub.ts";
 import { type HubItem, hubItemsSchema, ITEMS_PATH, keptAnswerSchema } from "../../shared/hub-items.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
 import { useAnswer } from "../data/index.ts";
-import { workRow } from "./keep-work.ts";
+import { stillApplies, type WorkChoice, workRow } from "./keep-work.ts";
 import { useLook } from "./threads-model.ts";
 
 export const CHOICE_WORDS = {
@@ -11,11 +12,10 @@ export const CHOICE_WORDS = {
   back: "Back in recent activity. It goes when its session record goes.",
 } as const;
 
-export interface Choice {
-  action: "keep" | "forget";
-  /** The activity's ID to keep, or the item's to forget. */
-  id: string;
+export interface Choice extends WorkChoice {
   title: string;
+  /** An Undo, which looks again at what is kept before it does anything. */
+  isUndo?: boolean;
   /** The row where the choice was made. */
   row: string;
   /** What the choice says where it was saved, with the Undo that gives back what was there. A removal and an Undo say nothing. */
@@ -26,16 +26,30 @@ export interface Choice {
   from?: string | undefined;
 }
 
-export type Line =
+export type Line = (
   | { kind: "done"; words: string; undo: Choice }
-  | { kind: "unsaved"; words: string; retry: Choice };
+  | { kind: "unsaved"; words: string; retry: Choice }
+) & {
+  /** Set once the view changed. The line then shows with its row, and no longer keeps the row in a view. */
+  moved?: boolean;
+};
+
+/** The session records that the page has: its recent activity, and whether all of them could be read. */
+export interface Records {
+  activity: readonly HubActivityItem[];
+  canRemove: boolean;
+}
 
 export interface KeptHandle {
   /** The kept items, or null before the first answer. */
   items: readonly HubItem[] | null;
   isUnread: boolean;
   reload: () => void;
+  /** The line of each row. A done one shows only while its Undo still gives back what was there. */
   lines: ReadonlyMap<string, Line>;
+  /** The rows that a choice keeps in this view. */
+  stays: ReadonlyMap<string, Line>;
+  canRemove: boolean;
   /** What to say to a screen reader. */
   said: string;
   choose: (choice: Choice) => void;
@@ -43,14 +57,23 @@ export interface KeptHandle {
 }
 
 /**
- * The project's kept items, and what the person's last choices on them did. The lines stay until the view changes. `view`
- * names the filters, `changed` what else makes the items worth reading again.
+ * The project's kept items, and what the person's last choices on them did. A done line stays until the view changes, and an
+ * unsaved one until it is saved. `view` names the filters, `changed` what else makes the items worth reading again.
  */
-export function useKept(project: string, view: string, changed: unknown): KeptHandle {
-  const { data, problem, reload, accept } = useAnswer(`${ITEMS_PATH}?project=${project}`, hubItemsSchema, 0);
-  useLook(reload);
+export function useKept(project: string, view: string, changed: unknown, records: Records): KeptHandle {
+  const { data, problem, reload, accept } = useAnswer(`${ITEMS_PATH}?project=${project}`, hubItemsSchema, 0, "optional");
+  // How many reads and saves have finished, so that a late answer to a save does not replace a newer one.
+  const finished = useRef(0);
+  const look = useCallback(async () => {
+    const answer = await reload();
+    finished.current += 1;
+    return answer;
+  }, [reload]);
+  useLook(look);
   // A read of the threads can have given an item its link.
-  useEffect(() => { if (changed !== null) void reload(); }, [changed, reload]);
+  useEffect(() => { if (changed !== null) void look(); }, [changed, look]);
+  const latest = useRef(records);
+  useLayoutEffect(() => { latest.current = records; });
   const [lines, setLines] = useState<ReadonlyMap<string, Line>>(new Map());
   const [said, setSaid] = useState("");
   const shownView = useRef(0);
@@ -58,7 +81,7 @@ export function useKept(project: string, view: string, changed: unknown): KeptHa
   const [focus, setFocus] = useState<{ row: string; next?: HTMLElement | null | undefined } | null>(null);
   useLayoutEffect(() => () => {
     shownView.current += 1;
-    setLines(new Map());
+    setLines((before) => new Map([...before].flatMap(([row, line]) => line.kind === "unsaved" ? [[row, { ...line, moved: true }]] : [])));
   }, [view]);
   useEffect(() => {
     if (focus !== null) focusAfter(focus.row, focus.next);
@@ -76,49 +99,74 @@ export function useKept(project: string, view: string, changed: unknown): KeptHa
 
   const save = async (choice: Choice) => {
     const { action, id, title, row, words, next, from } = choice;
-    if (busy.current.has(row)) return;
-    busy.current.add(row);
+    if (busy.current.has(id)) return;
+    busy.current.add(id);
     const own = shownView.current;
+    const unsaved = (why: string) => {
+      show(row, { kind: "unsaved", words: `Not saved. ${why}`, retry: choice, moved: own !== shownView.current });
+      setSaid(`${title}: not saved. ${why}`);
+      setFocus({ row });
+    };
     let after = row;
     let undo: Choice | undefined;
     try {
-      const body = { project, id };
-      if (action === "keep") {
-        const answer = await ask("POST", `${ITEMS_PATH}/keep`, keptAnswerSchema, body);
-        accept(answer);
-        if (row.startsWith("work:")) after = workRow(answer.kept);
-        undo = { action: "forget", id: answer.kept, title, row: after, from: id };
-      } else {
-        accept(await ask("POST", `${ITEMS_PATH}/forget`, hubItemsSchema, body));
-        if (row.startsWith("work:") && from !== undefined) after = workRow(from);
-        if (from !== undefined) undo = { action: "keep", id: from, title, row: after };
+      // Another window may have changed what an Undo was for.
+      const items = choice.isUndo === true ? (await look())?.items : data?.items ?? [];
+      if (items === undefined) {
+        unsaved("Your PC did not answer.");
+        return;
       }
+      if (!stillApplies(choice, items, latest.current.activity, latest.current.canRemove)) {
+        show(row, null);
+        setSaid(`${title} changed meanwhile, so nothing was done.`);
+        setFocus({ row });
+        return;
+      }
+      const body = { project, id };
+      const since = finished.current;
+      let answer;
+      if (action === "keep") {
+        const kept = await ask("POST", `${ITEMS_PATH}/keep`, keptAnswerSchema, body);
+        if (row.startsWith("work:")) after = workRow(kept.kept);
+        undo = { action: "forget", id: kept.kept, title, row: after, from: id, isUndo: true };
+        answer = kept;
+      } else {
+        answer = await ask("POST", `${ITEMS_PATH}/forget`, hubItemsSchema, body);
+        if (row.startsWith("work:") && from !== undefined) after = workRow(from);
+        if (from !== undefined) undo = { action: "keep", id: from, title, row: after, isUndo: true };
+      }
+      const isNewest = finished.current === since;
+      finished.current += 1;
+      if (isNewest) accept(answer);
+      else await look();
     } catch (error) {
       if (!(error instanceof ConnectionProblem)) throw error;
-      const why = error.reason === "refused" ? error.message : "Your PC did not answer.";
-      // A line of another view would have no row to stand by.
-      if (own === shownView.current) show(row, { kind: "unsaved", words: `Not saved. ${why}`, retry: choice });
-      setSaid(`${title}: not saved. ${why}`);
-      setFocus({ row });
+      unsaved(error.reason === "refused" ? error.message : "Your PC did not answer.");
       return;
     } finally {
-      busy.current.delete(row);
+      busy.current.delete(id);
     }
-    const line: Line | null = words === undefined || undo === undefined ? null : { kind: "done", words, undo };
-    if (own === shownView.current) show(after, line, row);
+    const line: Line | null = words === undefined || undo === undefined || own !== shownView.current ? null : { kind: "done", words, undo };
+    show(after, line, row);
     setSaid(words === undefined ? next === undefined ? `Undone. ${title} is as it was.` : `${title} was removed.` : `${title}: ${words}`);
     setFocus({ row: after, next });
   };
 
+  const items = data?.items ?? null;
+  const shown = new Map([...lines].filter(([, line]) => line.kind === "unsaved"
+    || items !== null && stillApplies(line.undo, items, records.activity, records.canRemove)));
+
   return {
-    items: data?.items ?? null,
+    items,
     isUnread: data === null && problem !== null,
-    reload: () => { void reload(); },
-    lines,
+    reload: () => { void look(); },
+    lines: shown,
+    stays: new Map([...shown].filter(([, line]) => line.moved !== true)),
+    canRemove: records.canRemove,
     said,
     choose: (choice) => { void save(choice); },
     undo: (row) => {
-      const line = lines.get(row);
+      const line = shown.get(row);
       if (line?.kind === "done") void save(line.undo);
     },
   };

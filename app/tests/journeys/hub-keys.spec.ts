@@ -232,6 +232,8 @@ test("an undated group is walked last, and the focus stays through a live update
   await page.goto(HUB);
   const last = page.getByRole("region", { name: "Start date unknown" }).locator("[data-hub-stop]").last();
   await expect(last).toHaveText(undated.title);
+  // Recent activity shows once the kept items are read, and it is walked too.
+  await expect(page.locator("[data-activity]").first()).toBeVisible();
   const count = await stopsOf(page).count();
   for (let index = 0; index < count; index++) await page.keyboard.press("j");
   await focused(last);

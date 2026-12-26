@@ -767,9 +767,13 @@ choice. It keeps the activity, not the thread.
 
 - While the session record exists, the one-off's menu has **Back to recent
   activity**. After that it has **Remove…**, which asks first. Both delete only
-  the Hub's record.
-- **Undo** follows each other choice under the title until you change the filter.
-  A choice that was not saved says so there, with **Try again**.
+  the Hub's record. While some session record cannot be read, there is no
+  **Remove…**.
+- **Undo** follows each other choice under the title until you change the filter,
+  and goes sooner when it would no longer give back what was there. A choice that
+  was not saved says so there, with **Try again**, until it is saved.
+- Plans and threads show at once. Recent activity and one-offs show when the PC
+  has said what you kept.
 - A one-off links to T3 Code when the record has T3's address. Otherwise it links
   nowhere.
 - The page lists the 50 newest one-offs, with a button for the older ones. The

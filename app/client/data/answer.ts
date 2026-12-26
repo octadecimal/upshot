@@ -19,7 +19,9 @@ export interface Answer<Data> {
  * Asks for what no section has, such as settings that only this PC may see. It asks when the screen opens, after each
  * reconnect, and when `version` changes. The answer is gone with the screen, because it is no copy to keep.
  */
-export function useAnswer<Data>(path: `/api/${string}`, schema: z.ZodType<Data>, version: number): Answer<Data> {
+export function useAnswer<Data>(path: `/api/${string}`, schema: z.ZodType<Data>, version: number,
+  /** `optional` keeps an answer that cannot be read from restarting the live data. */
+  report?: "optional"): Answer<Data> {
   const isConnected = useIsConnected();
   const [held, setHeld] = useState<Pick<Answer<Data>, "data" | "problem">>({ data: null, problem: null });
   // An answer that arrives late does not replace a newer one.
@@ -28,7 +30,7 @@ export function useAnswer<Data>(path: `/api/${string}`, schema: z.ZodType<Data>,
     asked.current += 1;
     const own = asked.current;
     try {
-      const data = await ask("GET", path, schema);
+      const data = await ask("GET", path, schema, undefined, undefined, report);
       if (own === asked.current) setHeld({ data, problem: null });
       return data;
     } catch (error) {
@@ -36,7 +38,7 @@ export function useAnswer<Data>(path: `/api/${string}`, schema: z.ZodType<Data>,
       if (own === asked.current) setHeld(({ data }) => ({ data, problem: error }));
       return null;
     }
-  }, [path, schema]);
+  }, [path, schema, report]);
   const accept = useCallback((data: Data) => {
     asked.current += 1;
     setHeld({ data, problem: null });

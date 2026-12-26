@@ -14,18 +14,56 @@ export interface OneOff {
  * is the same work under another ID once the record that named it is gone. A title never counts.
  */
 export function keptWork(items: readonly HubItem[], activity: readonly HubActivityItem[]): { oneOffs: OneOff[]; rest: HubActivityItem[] } {
-  const oneOffs = items.map((item): OneOff => ({ item, held: heldBy(item, activity) }));
+  const oneOffs = items.map((item): OneOff => ({ item, held: heldBy(item, items, activity) }));
   const kept = new Set(oneOffs.flatMap(({ held }) => held));
   return { oneOffs, rest: activity.filter((one) => !kept.has(one)) };
 }
 
-function heldBy({ id, type, sessions }: HubItem, activity: readonly HubActivityItem[]): readonly HubActivityItem[] {
-  const named = activity.find((one) => one.id === id);
+/**
+ * The item's activity by its ID, or else the one record that its sessions point to. With several such records, or one that
+ * another kept item shares, nothing says whose it is, and the item holds nothing.
+ */
+function heldBy(item: HubItem, items: readonly HubItem[], activity: readonly HubActivityItem[]): readonly HubActivityItem[] {
+  const named = activity.find((one) => one.id === item.id);
   if (named !== undefined) return [named];
-  const shared = activity.filter((one) => one.sessions?.some((session) => sessions.includes(session)) === true);
+  const shares = ({ sessions }: HubItem, one: HubActivityItem) => one.sessions?.some((session) => sessions.includes(session)) === true;
+  const shared = activity.filter((one) => shares(item, one));
   const bare = shared.filter(({ role }) => role === "Session");
-  if (bare.length > 0) return bare;
-  return type === "Session" && shared.length === 1 ? shared : [];
+  const [only, ...others] = bare.length > 0 ? bare : item.type === "Session" ? shared : [];
+  if (only === undefined || others.length > 0) return [];
+  return items.some((other) => other !== item && shares(other, only)) ? [] : [only];
+}
+
+/** A choice about kept work. A removal is a forget that the person confirmed. */
+export interface WorkChoice {
+  action: "keep" | "forget";
+  /** The activity's ID to keep, or the item's to forget. */
+  id: string;
+  isRemoval?: boolean;
+}
+
+/**
+ * Whether a choice still does what it says. A keep needs the activity there and not kept. A forget needs the item kept, with
+ * its activity still held, so that nothing is deleted for good without being asked. A removal needs session records that
+ * could all be read.
+ */
+export function stillApplies(choice: WorkChoice, items: readonly HubItem[], activity: readonly HubActivityItem[], canRemove: boolean): boolean {
+  const { oneOffs, rest } = keptWork(items, activity);
+  if (choice.action === "keep") return rest.some(({ id }) => id === choice.id);
+  const found = oneOffs.find(({ item }) => item.id === choice.id);
+  if (found === undefined) return false;
+  return choice.isRemoval === true ? canRemove : found.held.length > 0;
+}
+
+/** The second line of each choice on a row with several pieces of work: the title and its type, and the date where those are equal. */
+export function menuHints(work: readonly { title: string; type: string; startedAt: string | null }[], timeZone?: string): string[] {
+  const hints = work.map(({ title, type }) => `${title} \u00b7 ${type}`);
+  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone });
+  return work.map(({ startedAt }, index) => {
+    const hint = hints[index] ?? "";
+    if (hints.indexOf(hint) === hints.lastIndexOf(hint)) return hint;
+    return `${hint} \u00b7 ${startedAt === null ? "start date unknown" : date.format(new Date(startedAt))}`;
+  });
 }
 
 /** What each thread row stands for: activity that can be kept, and one-offs. */

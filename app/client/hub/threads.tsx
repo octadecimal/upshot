@@ -130,7 +130,7 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
         </span>
       </button>
       {work === undefined ? null : <ThreadMenu kept={kept} name={title} thread={thread.key} work={work} />}
-      <ResultLine className="px-2.5 pb-2" kept={kept} row={threadRow(thread.key)} title={title} />
+      <ResultLine className="px-2.5 pb-2" kept={kept} named row={threadRow(thread.key)} />
       {isOpen ? <OpenedThread hasMore={hasMore} projectId={projectId} replies={replies} thread={thread} onOpen={onOpen} /> : null}
       {isOpen && thread.start !== undefined ? (
         <RemoveStart focusNext={() => { toggle.current?.focus(); }} press={thread.start.press} starts={starts}>
