@@ -1,7 +1,10 @@
 # Privacy policy
 
-Last changed: December 26, 2026 (UTC). The Hub can now suggest a plan and keep
-your answer. Earlier that day it became able to keep the file name of the
+Last changed: December 26, 2026 (UTC). When it shares projects
+between machines or looks up pull requests, the server can now reuse its last
+check of a project's Git origin for up to a minute. It keeps that check only
+in memory. Earlier that day the Hub became
+able to suggest a plan and keep your answer, and to keep the file name of the
 plan that you attach a one-off to. Earlier that day, the Hub page became able to archive a plan or a
 one-off, which deletes nothing, and bring it back. A day earlier it became able to keep recent activity
 as a one-off and remove it, and the server became able to keep a record of work that
@@ -1412,7 +1415,15 @@ Upshot writes these, and the developer never receives them:
   only the pinned private Tailscale HTTPS origin.
   A project offer shares a hash of the origin host and repository path.
   Someone who guesses the name can check the hash. The original Git URL,
-  local checkout path and credentials stay local. Either PC can revoke
+  local checkout path and credentials stay local. Before each
+  send, and when it looks up recorded pull requests, the server checks that
+  the project is still registered, that its folder has not moved, and that its
+  Git settings files have not changed. If so, it can reuse its last reading of the origin, kept in memory for up to 60
+  seconds. It sees a change to the repository's own Git settings at once. A
+  change made elsewhere, such as in your global Git settings or a file that
+  the settings include, can take up to 60 seconds to be seen. Approving a
+  project and sharing actions always read Git again.
+  Either PC can revoke
   access offline and exchange revocations on future authenticated contact.
   Acknowledged revocation records are reclaimed.
   Settings → Machines uses the local signed-in PC session to change its

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { type BigIntStats, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
@@ -133,6 +133,124 @@ function isUncPath(path: string) {
 }
 
 const gitPathArgs = ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'];
+
+const sharingConfigArgs = ['config', '--includes', '--null', '--get-all', 'remote.origin.url'];
+const proofLifetime = 60_000_000_000n;
+const refreshAge = 30_000_000_000n;
+
+interface SharingStamp {
+  gitDir: string;
+  common: string;
+  files: string;
+}
+
+interface SharingProof {
+  path: string;
+  generation: string;
+  stamp: SharingStamp;
+  url: string | null;
+  readAt: bigint;
+}
+
+const sharingProofs = new Map<string, SharingProof>();
+const sharingRefreshes = new Map<string, { generation: string; refresh: Promise<void> }>();
+let sharingRefreshQueue = Promise.resolve();
+
+function proofStat(path: string) {
+  return statSync(path, { bigint: true, throwIfNoEntry: false });
+}
+
+function fileStamp(stat: BigIntStats | undefined, identityOnly = false): string {
+  if (!stat) return '';
+  const identity = [stat.dev, stat.ino];
+  return (identityOnly ? identity : [...identity, stat.size, stat.mtimeNs, stat.ctimeNs]).join(':');
+}
+
+function pointerPath(path: string, prefix: string, relativeTo: string): string | undefined {
+  const file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const buffer = Buffer.alloc(4097);
+    const length = readSync(file, buffer, 0, buffer.length, 0);
+    const text = buffer.toString('utf8', 0, length).replace(/[\r\n]+$/, '');
+    const target = text.slice(prefix.length);
+    if (length === buffer.length || !text.startsWith(prefix) || !target || /[\r\n\0]/.test(target) || isUncPath(target)) return;
+    return resolve(relativeTo, target);
+  } finally { closeSync(file); }
+}
+
+function localCanonical(path: string): string {
+  if (!isUncPath(path)) {
+    const canonical = canonicalPath(path);
+    if (!isUncPath(canonical)) return canonical;
+  }
+  throw new Error('Expected a local path.');
+}
+
+const configStampLimit = 64 * 1024;
+
+function configStamp(path: string): string {
+  const stat = proofStat(path);
+  if (!stat) return '';
+  if (!stat.isFile() || stat.size > configStampLimit) throw new Error('Cannot stamp Git config.');
+  const file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const opened = fstatSync(file, { bigint: true });
+    if (!opened.isFile() || fileStamp(opened) !== fileStamp(stat)) throw new Error('Git config changed.');
+    const buffer = Buffer.alloc(Number(opened.size) + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const count = readSync(file, buffer, length, buffer.length - length, null);
+      if (!count) break;
+      length += count;
+    }
+    if (BigInt(length) !== opened.size || fileStamp(fstatSync(file, { bigint: true })) !== fileStamp(opened)) {
+      throw new Error('Cannot stamp changed Git config.');
+    }
+    return fileStamp(stat) + ':' + createHash('sha256').update(buffer.subarray(0, length)).digest('hex');
+  } finally { closeSync(file); }
+}
+
+function sharingStamp(path: string): SharingStamp | undefined {
+  try {
+    const root = proofStat(path);
+    const entry = join(path, '.git');
+    const marker = proofStat(entry);
+    if (!root?.isDirectory() || !marker) return;
+    const directory = marker.isDirectory() ? entry : marker.isFile() ? pointerPath(entry, 'gitdir: ', path) : undefined;
+    if (!directory) return;
+    const gitDir = localCanonical(directory);
+    const commondir = join(gitDir, 'commondir');
+    const commonFile = proofStat(commondir);
+    const commonPath = !commonFile ? gitDir : commonFile.isFile() ? pointerPath(commondir, '', gitDir) : undefined;
+    if (!commonPath) return;
+    const common = localCanonical(commonPath);
+    if (!proofStat(join(gitDir, 'HEAD'))?.isFile()) return;
+    const files = [
+      fileStamp(root, true), fileStamp(marker, marker.isDirectory()), fileStamp(commonFile),
+      configStamp(join(common, 'config')), configStamp(join(gitDir, 'config.worktree')),
+    ].join('|');
+    return { gitDir, common, files };
+  } catch { return undefined; }
+}
+
+function sameStamp(before: SharingStamp, after: SharingStamp | undefined) {
+  return before.gitDir === after?.gitDir && before.common === after.common && before.files === after.files;
+}
+
+function usableProof(proof: SharingProof | undefined, path: string, generation: string, stamp: SharingStamp | undefined,
+  age: bigint, now: bigint): proof is SharingProof {
+  return proof?.path === path && proof.generation === generation && now - proof.readAt < age
+    && sameStamp(proof.stamp, stamp);
+}
+
+function rememberSharing(key: string, path: string, generation: string, stamp: SharingStamp | undefined,
+  readAt: bigint, result: { paths: NonNullable<ReturnType<typeof parseGitPaths>>; url: string | null }) {
+  if (stamp?.gitDir !== result.paths.gitDir || result.paths.common !== stamp.common || !sameStamp(stamp, sharingStamp(path))) return;
+  for (const [project, proof] of sharingProofs) {
+    if (readAt - proof.readAt >= proofLifetime) sharingProofs.delete(project);
+  }
+  sharingProofs.set(key, { path, generation, stamp, readAt, url: result.url });
+}
 
 function gitPaths(input: unknown) {
   if (typeof input !== 'string' || !input.trim()) return null;
@@ -351,17 +469,53 @@ export function openRegistry(home = homedir()) {
 
   async function inspectSharingAsync(id: string, generation: string): Promise<string | null> {
     const path = sharingPath(id, generation);
+    return path === null ? null : (await readSharingAsync(path)).url;
+  }
+
+  function checkedSharingPath(id: string, generation: string): string | null {
+    const path = sharingPath(id, generation);
+    if (path !== null && localCanonical(path) !== path) throw new Error('The registered Git repository is unavailable.');
+    return path;
+  }
+
+  function checkSharing(id: string, generation: string): string | null {
+    const key = join(directory, id + '.json');
+    const path = checkedSharingPath(id, generation);
     if (path === null) return null;
-    if (isUncPath(path) || canonicalPath(path) !== path) throw new Error('The registered Git repository is unavailable.');
-    const paths = await runGitTextAsync(path, gitPathArgs, { maxBuffer: 1024 * 1024 });
-    if (parseGitPaths(paths)?.top !== path) throw new Error('The registered Git repository is unavailable.');
-    try {
-      const text = await runGitTextAsync(path, ['config', '--includes', '--null', '--get-all', 'remote.origin.url'], { maxBuffer: 16_384 });
-      return sharingUrl(text);
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 1) return null;
-      throw error;
-    }
+    const proof = sharingProofs.get(key);
+    const stamp = sharingStamp(path);
+    const readAt = process.hrtime.bigint();
+    if (usableProof(proof, path, generation, stamp, proofLifetime, readAt)) return proof.url;
+    sharingProofs.delete(key);
+    const result = readSharing(path);
+    rememberSharing(key, path, generation, stamp, readAt, result);
+    return result.url;
+  }
+
+  async function refreshSharing(id: string, generation: string): Promise<void> {
+    if (checkedSharingPath(id, generation) === null) return;
+    const key = join(directory, id + '.json');
+    const pending = sharingRefreshes.get(key);
+    if (pending?.generation === generation) return pending.refresh;
+    const refresh = sharingRefreshQueue.then(async () => {
+      const path = checkedSharingPath(id, generation);
+      if (path === null) return;
+      const previous = sharingProofs.get(key);
+      const stamp = sharingStamp(path);
+      const readAt = process.hrtime.bigint();
+      if (usableProof(previous, path, generation, stamp, refreshAge, readAt)) return;
+      const result = await readSharingAsync(path);
+      // A synchronous check may have replaced the proof while Git was running.
+      if (sharingProofs.get(key) === previous && checkedSharingPath(id, generation) === path) {
+        sharingProofs.delete(key);
+        rememberSharing(key, path, generation, stamp, readAt, result);
+      }
+    }).catch(() => undefined).finally(() => {
+      if (sharingRefreshes.get(key)?.refresh === refresh) sharingRefreshes.delete(key);
+    });
+    sharingRefreshes.set(key, { generation, refresh });
+    sharingRefreshQueue = refresh;
+    return refresh;
   }
 
   function rotateGenerations() {
@@ -473,9 +627,19 @@ export function openRegistry(home = homedir()) {
   function currentPulls(id: string, now: number) {
     const { rows } = associations(id);
     if (!rows.length) return [];
-    const { generation, url } = sharingProject(id);
+    const entry = records().find(entry => entry.id === id);
+    if (!entry) throw new Error('Project is not registered.');
+    const { generation } = entry;
+    const url = generation === undefined ? sharingProject(id).url : checkSharing(id, generation);
+    if (url === null) throw new Error('Choose one fetch URL for origin before approving sharing.');
     return pulls.parse(rows.flatMap(({ generation: saved, confirmed, ...item }) =>
       generation === saved && matchesOrigin(url, item.repository) && confirmed <= now && confirmed + OPEN_FOR > now ? [item] : []));
+  }
+
+  async function refreshPulls(id: string) {
+    if (!associations(id).rows.length) return;
+    const generation = records().find(entry => entry.id === id)?.generation;
+    if (generation) await refreshSharing(id, generation);
   }
 
   function publishPull(id: string, item: Pull, withdraw: boolean) {
@@ -500,18 +664,28 @@ export function openRegistry(home = homedir()) {
     });
   }
 
-  function confirmPull(id: string, item: Pull, at: number | null) {
-    change(() => {
+  async function confirmPull(id: string, item: Pull, at: number | null, live = () => true): Promise<boolean> {
+    const matches = (row: Pull) => row.run === item.run && row.number === item.number && row.published === item.published;
+    const { rows } = associations(id);
+    const target = rows.find(matches);
+    if (!target) return false;
+    const path = checkedSharingPath(id, target.generation);
+    if (path === null) return false;
+    const { url } = await readSharingAsync(path);
+    if (url === null || !matchesOrigin(url, item.repository) || !live()) return false;
+    return change(() => {
+      if (checkedSharingPath(id, target.generation) !== path) return false;
       const { file, rows } = associations(id);
-      const row = rows.find(row => row.run === item.run && row.number === item.number && row.published === item.published);
-      if (!row) return;
+      const row = rows.find(one => matches(one) && one.generation === target.generation);
+      if (!row) return false;
       if (at !== null) row.confirmed = at;
       else rows.splice(rows.indexOf(row), 1);
       openPrivateFolder(home, { create: true }).write(file, JSON.stringify(rows));
+      return true;
     });
   }
 
-  return { publishPull, currentPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, move, remove, sharingProject, inspectSharing, inspectSharingAsync, rotateGenerations };
+  return { publishPull, currentPulls, refreshPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, move, remove, sharingProject, inspectSharing, inspectSharingAsync, checkSharing, refreshSharing, rotateGenerations };
 }
 
 function originName(url: string) {
@@ -524,15 +698,32 @@ function matchesOrigin(url: string, repository: string) {
 }
 
 function sharingOrigin(path: string): string | null {
-  if (gitPaths(path)?.top !== path) throw new Error('The registered Git repository is unavailable.');
-  let text: string;
+  return readSharing(path).url;
+}
+
+function readSharing(path: string) {
+  const paths = gitPaths(path);
+  if (paths?.top !== path) throw new Error('The registered Git repository is unavailable.');
   try {
-    text = runGitText(path, ['config', '--includes', '--null', '--get-all', 'remote.origin.url'], [], { maxBuffer: 16_384 });
+    const text = runGitText(path, sharingConfigArgs, [], { maxBuffer: 16_384 });
+    return { paths, url: sharingUrl(text) };
   } catch (error) {
-    if (error instanceof Error && 'status' in error && error.status === 1) return null;
+    if (error instanceof Error && 'status' in error && error.status === 1) return { paths, url: null };
     throw error;
   }
-  return sharingUrl(text);
+}
+
+async function readSharingAsync(path: string) {
+  if (localCanonical(path) !== path) throw new Error('The registered Git repository is unavailable.');
+  const paths = parseGitPaths(await runGitTextAsync(path, gitPathArgs, { maxBuffer: 1024 * 1024 }));
+  if (paths?.top !== path) throw new Error('The registered Git repository is unavailable.');
+  try {
+    const text = await runGitTextAsync(path, sharingConfigArgs, { maxBuffer: 16_384 });
+    return { paths, url: sharingUrl(text) };
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 1) return { paths, url: null };
+    throw error;
+  }
 }
 
 /** Only the identity of a single fetch origin can count as evidence in the PC's Hub. */

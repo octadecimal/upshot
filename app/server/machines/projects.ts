@@ -35,11 +35,16 @@ export type ProjectHealth = "current" | "changed" | "unavailable";
 
 export function checkProject(home: string, saved: Selection): ProjectHealth {
   let url: string | null;
-  try { url = openRegistry(home).inspectSharing(saved.id, saved.generation); }
+  try { url = openRegistry(home).checkSharing(saved.id, saved.generation); }
   catch { return "unavailable"; }
   if (url === null) return "changed";
   try { return originFingerprint(url) === saved.fingerprint ? "current" : "changed"; }
   catch { return "changed"; }
+}
+
+export async function refreshProject(home: string, saved: Selection): Promise<void> {
+  try { await openRegistry(home).refreshSharing(saved.id, saved.generation); }
+  catch { /* The synchronous guard still decides whether sharing can proceed. */ }
 }
 
 export async function checkActionProject(home: string, saved: Selection): Promise<boolean> {

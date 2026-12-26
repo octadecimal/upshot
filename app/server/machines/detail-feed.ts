@@ -5,7 +5,7 @@ import { SUMMARY_CONSENT, SUMMARY_LIFETIME } from "../../shared/plan-summary.ts"
 import { SNAPSHOT_BYTES } from "../../shared/receiver-workspace.ts";
 import { readDetail } from "./detail-source.ts";
 import { historyBinding } from "./history.ts";
-import { checkProject } from "./projects.ts";
+import { checkProject, refreshProject } from "./projects.ts";
 import type { MachineStore, Peer, State } from "./state.ts";
 import { type DetailMessage, detailMessage } from "./wire.ts";
 import { approvedSnapshot, type SnapshotAuthority } from "./workspace.ts";
@@ -118,6 +118,10 @@ export class DetailFeed {
     // Retry a withdrawal on the next tick even if we lose the reply or abandon a previous hello.
     item.due = this.#now() + (target.permission.enabled ? 30_000 : 1_500);
     item.status = target.permission.enabled ? "delayed" : "pending";
+    if (target.permission.enabled) {
+      await refreshProject(this.#store.home, target.project);
+      if (!ready()) return;
+    }
     const answer = await this.#exchange(peer, { ...target, kind: "check" }, ready);
     if (answer.status !== "detail-selection" || !ready()) return;
     if (!target.permission.enabled) {

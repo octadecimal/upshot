@@ -283,6 +283,16 @@ export class Checks {
         }
       });
     }
+    if (!this.#viewers) {
+      const registry = openRegistry(this.#store.home);
+      for (const { id } of registry.list()) {
+        this.#stop.signal.throwIfAborted();
+        try { await registry.refreshPulls(id); }
+        catch { /* The target lookup checks the project independently. */ }
+      }
+      if (!this.#ready()) return;
+      this.#stop.signal.throwIfAborted();
+    }
     const targets = this.#targets();
     this.#prune(targets);
     if (now < Math.max(this.#next, this.#reader.until)) return;
@@ -306,13 +316,14 @@ export class Checks {
       entry.due = at + Math.min(900_000, 30_000 * 2 ** ++entry.failures);
       return;
     }
-    entry.failures = 0;
     if (result === "changed") {
+      entry.failures = 0;
       delete entry.direct;
       delete entry.forwarded;
       entry.due = at;
       return;
     }
+    if (result === "closed") delete entry.direct;
     const confirmed = result === "closed" ? null : at;
     if (this.#viewers) {
       this.#store.change(state => {
@@ -322,7 +333,12 @@ export class Checks {
           else if (row) retain(scope, one => one !== row);
         }
       });
-    } else openRegistry(this.#store.home).confirmPull(target.project, target.item, confirmed);
+    } else {
+      try {
+        if (!await openRegistry(this.#store.home).confirmPull(target.project, target.item, confirmed, live)) return;
+      } catch { return; }
+    }
+    entry.failures = 0;
     if (result === "closed") this.#cache.delete(id);
     else {
       delete entry.forwarded;

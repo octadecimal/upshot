@@ -104,14 +104,24 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
   feeds.start();
   actions.start();
   history?.start();
+  const receiverStop = new AbortController();
+  let receiverRefresh: Promise<void> | undefined;
   const refresh = setInterval(() => {
-    try { receiver.refresh(); } catch { /* Unsafe state is inaccessible to all senders. */ }
+    if (receiverStop.signal.aborted || receiverRefresh) return;
+    receiverRefresh = (async () => {
+      try {
+        await receiver.refreshProjects(receiverStop.signal);
+        if (!receiverStop.signal.aborted) receiver.refresh();
+      } catch { /* Unsafe state is inaccessible to all senders. */ }
+      finally { receiverRefresh = undefined; }
+    })();
   }, 15_000).unref();
   stop.add("streams", () => {
+    receiverStop.abort();
     clearInterval(refresh);
     unwatchInbox();
     unwatchQuota();
-    return Promise.allSettled([history?.close(), feeds.close(), actions.close(), sender.close()]);
+    return Promise.allSettled([receiverRefresh, history?.close(), feeds.close(), actions.close(), sender.close()]);
   });
   function verifiedAddress() {
     const result = origin.safeParse(address());
