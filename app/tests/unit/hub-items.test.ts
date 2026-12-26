@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import fs, { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,82 +10,23 @@ import { test, type TestContext } from "node:test";
 import { movedCommands } from "../../cli/entry.ts";
 import { run as command } from "../../cli/index.ts";
 import { openDataCore, openDemoCore } from "../../server/data/index.ts";
-import { type AreaMigrations, AREAS, type Database, openDatabase } from "../../server/database/index.ts";
+import { AREAS, openDatabase } from "../../server/database/index.ts";
 import { Pairing } from "../../server/devices/index.ts";
 import { HubItems } from "../../server/hub-items/index.ts";
 import { Identity } from "../../server/identity/index.ts";
-import { buildDashboardSnapshot, openRegistry, publishObservation, readObservations, t3SessionKey } from "../../server/library/index.ts";
+import { buildDashboardSnapshot, readObservations, t3SessionKey } from "../../server/library/index.ts";
 import { createServer, routesOf } from "../../server/listener/index.ts";
 import { noLog } from "../../server/log/index.ts";
-import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
 import { CleanStop } from "../../server/stop/index.ts";
-import type { T3Cli } from "../../server/t3-sync/index.ts";
-import { Codes } from "../../server/t3-threads/codes.ts";
 import { StartRecords } from "../../server/t3-threads/records.ts";
 import { type HubActivityItem, hubSectionSchema } from "../../shared/hub.ts";
-import { type HubArchived, hubItemsSchema, ITEMS_PATH, keptAnswerSchema } from "../../shared/hub-items.ts";
+import { hubItemsSchema, ITEMS_PATH } from "../../shared/hub-items.ts";
 import { type HubThread, T3_APP, THREADS_PATH } from "../../shared/hub-threads.ts";
 import { signInSchema } from "../../shared/sign-in.ts";
 import { startDemoServer } from "./demo-server.ts";
-import { build, BUILD_INFO, newHome, start } from "./fixtures.ts";
-import { repository } from "./git-fixture.ts";
-import { signInTo } from "./sign-in-fixture.ts";
-
-const NOTHING = { items: [], archived: [] };
-const yes = () => true;
-const threadKey = t3SessionKey("thread-1");
-const startedAt = "2026-12-20T10:00:00.000Z";
-const activity = (id: string, more: Partial<HubActivityItem> = {}): HubActivityItem => ({ id, title: `Title of ${id}`, role: "Implementation", startedAt, notFound: null, ...more });
-const itemOf = (id: string, more: object = {}) => ({ id, title: `Title of ${id}`, type: "Implementation", startedAt, sessions: [], link: null, ...more });
-const appFolder = (home: string) => openPrivateFolder(home, { create: true }).path;
-const fileOf = (home: string) => join(home, ".upshot-dashboard", "app", "dashboard.sqlite");
-
-/** A registered project in a home folder of its own, with a way to report sessions and to lose them. */
-function registered() {
-  const home = newHome();
-  const root = repository(home, "atlas");
-  const registry = openRegistry(home);
-  const { id } = registry.register(root, "Atlas");
-  const report = (...sessions: object[]) => {
-    const now = Date.now();
-    publishObservation(registry, { version: 1, projectId: id, runId: randomUUID(), observedAt: now, assignments: sessions.map((session) => ({
-      kind: "session", source: "claude-hook", state: "completed", attemptId: randomUUID(), ...session,
-    })) }, now);
-  };
-  return { home, root, registry, id, report, loseSessions: () => { rmSync(join(registry.store, "observations"), { recursive: true }); } };
-}
-
-/** Works in a project's database that no server has open. */
-function inDatabase<Result>(home: string, work: (items: HubItems, database: Database) => Result, areas: readonly AreaMigrations[] = AREAS): Result {
-  const database = openDatabase(appFolder(home), areas);
-  try {
-    return work(new HubItems(database), database);
-  } finally {
-    database.close();
-  }
-}
-
-async function served(home: string, id: string, t3?: T3Cli) {
-  const running = await start({ home, ...(t3 === undefined ? {} : { t3 }) });
-  const ask = await signInTo(running, home);
-  const post = (route: string, body: object) => ask("POST", `${ITEMS_PATH}/${route}`, { project: id, ...body });
-  const list = async () => hubItemsSchema.parse((await ask("GET", `${ITEMS_PATH}?project=${id}`)).json());
-  /** The Hub section takes a moment after a start, and longer on a busy machine. Asking slows down, because writes have a limit. */
-  const eventually = async (route: string, body: object) => {
-    for (let tries = 0; ; tries += 1) {
-      const answer = await post(route, body);
-      if (answer.statusCode !== 409 || tries === 40) return answer;
-      await new Promise((resolve) => { setTimeout(resolve, Math.min(1_000, 25 * 2 ** tries)); });
-    }
-  };
-  const keep = async (item: string) => {
-    const answer = await eventually("keep", { id: item });
-    assert.equal(answer.statusCode, 200, answer.body);
-    return keptAnswerSchema.parse(answer.json());
-  };
-  return { running, ask, post, list, eventually, keep };
-}
+import { build, BUILD_INFO, newHome } from "./fixtures.ts";
+import { activity, appFolder, before, begun, countOf, fileOf, inDatabase, itemOf, NOTHING, registered, served, startedAt, threadKey, withRecords, yes } from "./hub-items-fixture.ts";
 
 test("kept work stays after its session record is gone, a restart, and with T3 actions off", async () => {
   const { home, id, report, loseSessions } = registered();
@@ -93,8 +34,8 @@ test("kept work stays after its session record is gone, a restart, and with T3 a
   const first = await served(home, id);
   const kept = await first.keep("one");
   assert.equal(kept.kept, "one");
-  const one = { id: "one", title: "Pin a plan", type: "Session", startedAt, sessions: [threadKey], link: null };
-  const bare = { id: "bare", title: "No start", type: "Session", startedAt: null, sessions: [], link: null };
+  const one = { id: "one", title: "Pin a plan", type: "Session", startedAt, sessions: [threadKey], link: null, plan: null };
+  const bare = { id: "bare", title: "No start", type: "Session", startedAt: null, sessions: [], link: null, plan: null };
   assert.deepEqual(kept.items, [one]);
   assert.deepEqual((await first.keep("bare")).items, [one, bare]);
   assert.equal((await first.eventually("archive", { what: { plan: "sync.md" } })).statusCode, 200);
@@ -142,10 +83,14 @@ test("two windows that keep the same work make one record", async () => {
   // A session has another ID once the first record of it is gone, and a window can still show the old one.
   inDatabase(newHome(), (items, database) => {
     const session: Partial<HubActivityItem> = { role: "Session", sessions: [threadKey] };
-    assert.equal(items.keep("a", activity("hook", session), yes), "hook");
-    assert.equal(new HubItems(database).keep("a", activity("t3", session), yes), "hook");
-    assert.equal(items.keep("a", activity("task", { sessions: [threadKey] }), yes), "task", "a task is work of its own");
-    assert.equal(items.keep("b", activity("t3", session), yes), "t3", "another project has its own");
+    const keep = (project: string, one: HubActivityItem, by = items) => {
+      const answer = by.keep(project, one, yes);
+      return typeof answer === "string" ? answer : answer.id;
+    };
+    assert.equal(keep("a", activity("hook", session)), "hook");
+    assert.equal(keep("a", activity("t3", session), new HubItems(database)), "hook");
+    assert.equal(keep("a", activity("task", { sessions: [threadKey] })), "task", "a task is work of its own");
+    assert.equal(keep("b", activity("t3", session)), "t3", "another project has its own");
     assert.deepEqual([items.list("a").items.length, items.list("b").items.length], [2, 1]);
   });
 });
@@ -160,27 +105,10 @@ test("no number of kept items is too many", () => {
 test("a value that cannot be read costs an item only that value", () => {
   inDatabase(newHome(), (items, database) => {
     items.keep("a", activity("one"), yes);
-    database.write("hub-items", (sql) => sql.exec("UPDATE hub_items SET type = 'Later', started_at = 'soon', sessions = '[', link = 'https://evil.example/'"));
+    database.write("hub-items", (sql) => sql.exec("UPDATE hub_items SET type = 'Later', started_at = 'soon', sessions = '[', link = 'https://evil.example/', plan = '../outside.md'"));
     assert.deepEqual(items.list("a").items, [itemOf("one", { type: "Later", startedAt: null })]);
   });
 });
-
-/** The database of 5.2.0, which has every area but this one, with a start of the Hub. */
-const before = AREAS.filter(({ area }) => area !== "hub-items");
-const begun = (database: Database, project: string) => {
-  const press = randomUUID();
-  const pressedAt = new Date().toISOString();
-  new StartRecords(database).begin({ press, project, title: "A start", kind: "build", pressedAt, base: null }, undefined);
-  new Codes(database).make({ action: "build", project, press, pressedAt, slice: "sync/1", repository: null, folder: "atlas" });
-};
-const countOf = (home: string, table: string, project: string) => {
-  const sql = new DatabaseSync(fileOf(home), { readOnly: true });
-  try {
-    return Number(sql.prepare(`SELECT count(*) AS found FROM ${table} WHERE project = ?`).get(project)?.["found"]);
-  } finally {
-    sql.close();
-  }
-};
 
 test("a database from 5.2.0 keeps what it holds and gets the new area, and items outlive another area's change", () => {
   const { home, id } = registered();
@@ -190,7 +118,7 @@ test("a database from 5.2.0 keeps what it holds and gets the new area, and items
     assert.equal(new StartRecords(database).list(id).length, 1);
     items.keep(id, activity("one"), yes);
   });
-  const later = AREAS.map((one) => one.area === "hub-items" ? { ...one, steps: [...one.steps, "ALTER TABLE hub_items ADD COLUMN plan TEXT"] } : one);
+  const later = AREAS.map((one) => one.area === "hub-items" ? { ...one, steps: [...one.steps, "ALTER TABLE hub_items ADD COLUMN later TEXT"] } : one);
   inDatabase(home, (items) => { assert.deepEqual(items.list(id).items, [itemOf("one")]); }, later);
 });
 
@@ -239,20 +167,6 @@ test("the list that the page asks T3 for gives an item its address, with no comm
   assert.deepEqual([asked.length, (await list()).items[0]?.link], [1, row.link]);
 });
 
-/** A project with a record of each kind, beside another one with an item. */
-function withRecords(areas: readonly AreaMigrations[] = AREAS) {
-  const project = registered();
-  const other = project.registry.register(repository(project.home, "borea"), "Borea").id;
-  inDatabase(project.home, (items, database) => {
-    for (const one of [project.id, other]) {
-      begun(database, one);
-      if (areas !== AREAS) continue;
-      items.keep(one, activity("one"), yes);
-      for (const what of [{ item: "one" }, { plan: "sync.md" }] satisfies HubArchived[]) items.archive(one, what, yes);
-    }
-  }, areas);
-  return { ...project, other, remove: (...args: string[]) => command(["dashboard", "remove", ...args], { home: project.home, folder: build }) };
-}
 const TABLES = ["hub_items", "hub_archived", "hub_starts", "hub_codes"];
 const countsOf = (home: string, project: string) => TABLES.map((table) => countOf(home, table, project));
 
@@ -292,10 +206,10 @@ test("what a page keeps while its project is removed goes too", () => {
     let calls = 0;
     registry.remove(id, (project) => {
       calls += 1;
-      for (const item of items.list(project).items) items.forget(project, item.id);
+      for (const item of items.list(project).items) items.forget(project, item.id, null);
       // The registration is still there after the first time, so a page can keep something.
-      if (calls === 1) assert.equal(items.keep(project, activity("late"), () => registry.list().some((one) => one.id === project)), "late");
-      else assert.equal(items.keep(project, activity("later"), () => registry.list().some((one) => one.id === project)), null);
+      if (calls === 1) assert.deepEqual(items.keep(project, activity("late"), () => registry.list().some((one) => one.id === project)), { id: "late", isNew: true });
+      else assert.equal(items.keep(project, activity("later"), () => registry.list().some((one) => one.id === project)), "gone");
     });
     assert.deepEqual([calls, items.list(id).items], [2, []]);
     assert.equal(items.archive(id, { plan: "sync.md" }, () => false), null);
@@ -464,7 +378,7 @@ test("only a signed-in page of this PC has the routes: no phone, no receiver, no
   const { routes, server, headers } = await phone(t);
   const own = routes.filter(({ path }) => path.startsWith(ITEMS_PATH));
   assert.deepEqual(own.map(({ method, path, audience, access }) => [method, path.slice(ITEMS_PATH.length), audience, access]), [
-    ["GET", "", "pc", "session"], ["POST", "/keep", "pc", "session"], ["POST", "/forget", "pc", "session"], ["POST", "/archive", "pc", "session"], ["POST", "/bring-back", "pc", "session"],
+    ["GET", "", "pc", "session"], ["POST", "/keep", "pc", "session"], ["POST", "/forget", "pc", "session"], ["POST", "/archive", "pc", "session"], ["POST", "/bring-back", "pc", "session"], ["POST", "/attach", "pc", "session"],
   ]);
   for (const { method, path } of own) {
     assert.equal((await server.inject({ method, url: path, headers, ...(method === "GET" ? {} : { payload: {} }) })).statusCode, 404, path);
@@ -495,6 +409,9 @@ test("no section, feed, snapshot, file or log gets an item or a count of them", 
   assert.equal((await post("bring-back", { what: archived[0] })).statusCode, 200);
   assert.equal((await post("forget", { id: "quetzal" })).statusCode, 200);
   await keep("quetzal");
+  assert.equal((await post("attach", { id: "quetzal", plan: "sync.md", was: null })).statusCode, 200);
+  assert.equal((await post("attach", { id: "quetzal", plan: "sync.md", was: "gone.md" })).statusCode, 200);
+  assert.equal((await post("attach", { id: "quetzal", plan: null, was: "gone.md" })).statusCode, 409);
   assert.equal((await post("archive", { what: archived[0] })).statusCode, 200);
   loseSessions();
   await running.stop();
@@ -510,14 +427,14 @@ test("no section, feed, snapshot, file or log gets an item or a count of them", 
     assert.ok(feed !== undefined);
     const snapshot = buildDashboardSnapshot(registry.list(), readObservations(registry.store, registry.list(), Date.now()), undefined, Date.now());
     const said = JSON.stringify([sections, core.sections.list("phone"), feed, snapshot]);
-    assert.doesNotMatch(said, /quetzal|kept|archived/i);
+    assert.doesNotMatch(said, /quetzal|kept|archived|attach/i);
   } finally {
     await core.close();
   }
   const files = readdirSync(home, { recursive: true, encoding: "utf8" }).map((name) => join(home, name)).filter((path) => statSync(path).isFile());
   const holding = files.filter((path) => /quetzal/i.test(readFileSync(path, "latin1")));
   assert.ok(holding.length > 0 && holding.every((path) => /dashboard\.sqlite(?:-wal)?$/.test(path)), holding.join());
-  assert.doesNotMatch(readFileSync(files.find((path) => path.endsWith("server.log")) ?? "", "utf8"), /item|kept|archive/);
+  assert.doesNotMatch(readFileSync(files.find((path) => path.endsWith("server.log")) ?? "", "utf8"), /item|kept|archive|attach|sync\.md/);
 });
 
 /** `tools/upshot.mjs` beside a stand-in for the committed build. */

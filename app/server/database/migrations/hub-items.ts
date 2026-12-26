@@ -29,5 +29,7 @@ export const hubItems: AreaMigrations = {
       UNIQUE (project, item),
       FOREIGN KEY (project, item) REFERENCES hub_items (project, id) ON DELETE CASCADE
     ) STRICT`,
+    // The file name of the plan that the person attached the item to. The plan can be gone since, so it names none that has to be there.
+    "ALTER TABLE hub_items ADD COLUMN plan TEXT",
   ],
 };
