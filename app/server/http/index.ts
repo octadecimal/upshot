@@ -130,3 +130,4 @@ export function addRoutes(server: FastifyInstance, routes: readonly Route[]): vo
 
 export { addChecks, refuseUnreadable } from "./checks.ts";
 export { Problem } from "./problem.ts";
+export { queryOf } from "./query.ts";

@@ -27,10 +27,10 @@ const MACHINES = {
   includeDependenciesRecursively: false,
 };
 
-/** What asks the local T3 Code, for the activity sync and for the Hub's threads. */
+/** What asks the local T3 Code, for the activity sync and for the Hub's threads, and the Hub's kept and archived items. */
 const T3 = {
   name: "t3",
-  test: /[\\/]server[\\/]t3-(?:sync|threads)[\\/]/,
+  test: /[\\/]server[\\/](?:t3-(?:sync|threads)|hub-items)[\\/]/,
   priority: 100,
   includeDependenciesRecursively: false,
 };

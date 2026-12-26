@@ -7,13 +7,12 @@ import {
 import { buildableSlice } from "../../shared/hub.ts";
 import { isHubSection } from "../../shared/sections.ts";
 import { SERVER_STOPPING } from "../../shared/sign-in.ts";
-import { type AreaContext, noBody, Problem, type Route, route } from "../http/index.ts";
+import { type AreaContext, noBody, Problem, queryOf, type Route, route } from "../http/index.ts";
 import { codeOf } from "../log/index.ts";
 import { NotLaunched, type StartCommand, T3Unavailable } from "../programs/index.ts";
 import { type T3Cli, t3Id } from "../t3-sync/index.ts";
 import { type Codes, originOf } from "./codes.ts";
 import { isRival, threadsSince } from "./find.ts";
-import { queryOf } from "./query.ts";
 import { type ListedThread, listProject } from "./reader.ts";
 import { type Ended, shownStart, type StartRecord, StartRecords } from "./records.ts";
 import { actionsAreOn } from "./switch.ts";
