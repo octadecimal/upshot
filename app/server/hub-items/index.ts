@@ -87,4 +87,4 @@ export function openHubItems({ data, log }: AreaContext): Area {
   };
 }
 
-export { AREA as ITEMS_AREA, forgetItems, HubItems } from "./records.ts";
+export { AREA as ITEMS_AREA, forgetItems, HubItems, seedItems } from "./records.ts";

@@ -96,7 +96,7 @@ export class HubItems {
   }
 
   /** Gives each item without a link that of its thread, when exactly one of the threads that T3 just listed is the item's. */
-  link(project: string, threads: readonly HubThread[]): void {
+  link(project: string, threads: readonly Pick<HubThread, "key" | "link">[]): void {
     const found = this.list(project).items.flatMap(({ id, link, sessions }) => {
       const [thread, ...others] = link === null ? threads.filter(({ key }) => sessions.includes(key)) : [];
       return thread === undefined || thread.link === null || others.length > 0 ? [] : [{ id, link: thread.link }];
@@ -118,6 +118,15 @@ export class HubItems {
         if (!isRegistered(project)) forgetItems({ sql, versions: new Map([[AREA, 1]]) }, project);
       });
     }
+  }
+}
+
+/** Gives a demo's database what its invented person has kept. */
+export function seedItems(database: Database, project: string, kept: readonly { activity: HubActivityItem; link: string | null }[]): void {
+  const items = new HubItems(database);
+  for (const { activity, link } of kept) {
+    items.keep(project, activity, () => true);
+    if (link !== null) items.link(project, (activity.sessions ?? []).map((key) => ({ key, link })));
   }
 }
 

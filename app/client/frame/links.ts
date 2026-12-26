@@ -79,7 +79,7 @@ export interface Params {
   /** The one state of slices that a list shows. */
   status?: string | null;
   /** The one type of item that the Hub shows. Without it, all of them. */
-  type?: "plan" | "activity" | "thread" | null;
+  type?: "plan" | "oneoff" | "activity" | "thread" | null;
   /** `open` narrows the Hub to the plans that still have work open. */
   still?: "open" | null;
 }
@@ -104,7 +104,7 @@ export function useParameters(): Required<Params> {
     section: search.get("section"),
     show: (["merged", "open"] as const).find((one) => one === search.get("show")) ?? null,
     status: search.get("status"),
-    type: (["plan", "activity", "thread"] as const).find((one) => one === search.get("type")) ?? null,
+    type: (["plan", "oneoff", "activity", "thread"] as const).find((one) => one === search.get("type")) ?? null,
     still: search.get("still") === "open" ? "open" : null,
   };
 }

@@ -34,7 +34,7 @@ test("recent activity shares the timeline, and the filter in the address shows o
   await page.goto(`/hub?project=${harbor}`);
   const filter = page.getByRole("navigation", { name: "Filter by type" });
   const rows = page.locator("[data-activity]");
-  await expect(filter.getByRole("link", { name: "All 11" })).toHaveAttribute("aria-current", "true");
+  await expect(filter.getByRole("link", { name: "All 13" })).toHaveAttribute("aria-current", "true");
   await expect(rows).toHaveCount(4);
   await expect(page.locator("[data-plan]")).toHaveCount(7);
   await expect(rows.filter({ hasText: "Look into slow cold starts" })).toContainText("No plan recorded");
@@ -62,7 +62,7 @@ test("recent activity shares the timeline, and the filter in the address shows o
 
   await page.goBack();
   await expect(rows).toHaveCount(4);
-  await filter.getByRole("link", { name: "All 11" }).click();
+  await filter.getByRole("link", { name: "All 13" }).click();
   await expect(page).toHaveURL(`/hub?project=${harbor}`);
 
   for (const width of [728, 1280]) {

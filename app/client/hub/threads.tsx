@@ -4,6 +4,9 @@ import { type DemoT3, type HubThread, type ThreadMessage } from "../../shared/hu
 import { useIsDemo } from "../data/index.ts";
 import { Button, Loading } from "../ui/index.ts";
 import { Approvals } from "./approval.tsx";
+import type { KeptHandle } from "./keep-model.ts";
+import { type ThreadWork, threadRow } from "./keep-work.ts";
+import { ResultLine, ThreadMenu } from "./keep.tsx";
 import { type RepliesHandle, useReply } from "./replies-model.ts";
 import { MARK_WORDS } from "./reply-words.ts";
 import { ReplyField } from "./reply.tsx";
@@ -94,10 +97,13 @@ interface ThreadRowProps {
   hasMore: boolean;
   /** Opens another thread's row, and moves the focus to it. */
   onOpen: (key: string) => void;
+  kept: KeptHandle;
+  /** The activity and one-offs that this row stands for. */
+  work?: ThreadWork | undefined;
 }
 
 /** One T3 thread. Opening it asks for its last messages. */
-export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen }: ThreadRowProps) {
+export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, work }: ThreadRowProps) {
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (sought === null) return;
@@ -107,21 +113,24 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
   const kind = thread.start === undefined ? null : kindOf(thread.start.kind);
   // An opened thread shows the text and its result itself.
   const mark = isOpen ? null : replies.marks.get(thread.key) ?? null;
+  const title = thread.title === "" ? "Untitled thread" : thread.title;
   return (
-    <li className={`relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`} data-thread={thread.key}>
+    <li className={`relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`} data-hub-row={threadRow(thread.key)} data-thread={thread.key}>
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
         <ThreadMark byArea={byArea} kind={kind} />
       </span>
-      <button ref={toggle} aria-expanded={isOpen} data-hub-stop className="flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2 text-left" type="button" onClick={onToggle}>
+      <button ref={toggle} aria-expanded={isOpen} data-hub-stop className={`flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl py-2 pl-2.5 text-left ${work === undefined ? "pr-2.5" : "pr-10.5"}`} type="button" onClick={onToggle}>
         <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`}>Thread</span>
         {kind === null ? null : <KindWord kind={kind} />}
-        <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{thread.title === "" ? "Untitled thread" : thread.title}</bdi>
+        <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{title}</bdi>
         {mark === null ? null : <span className={`text-xs ${mark === "draft" || mark === "sending" ? "text-sub" : "text-amber"}`}>{MARK_WORDS[mark]}</span>}
         <span className={`ml-auto inline-flex items-baseline gap-1.5 text-xs ${thread.state === "waiting" ? "text-amber" : "text-sub"}`}>
           {thread.state === "working" ? <i aria-hidden="true" className="block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live" /> : null}
           {STATE_WORDS[thread.state]}
         </span>
       </button>
+      {work === undefined ? null : <ThreadMenu kept={kept} name={title} thread={thread.key} work={work} />}
+      <ResultLine className="px-2.5 pb-2" kept={kept} named row={threadRow(thread.key)} />
       {isOpen ? <OpenedThread hasMore={hasMore} projectId={projectId} replies={replies} thread={thread} onOpen={onOpen} /> : null}
       {isOpen && thread.start !== undefined ? (
         <RemoveStart focusNext={() => { toggle.current?.focus(); }} press={thread.start.press} starts={starts}>

@@ -2,7 +2,7 @@ import { type AvailableHub, type HubPlan } from "../shared/hub.ts";
 import { overviewOf, type Slice } from "../shared/project.ts";
 import type { SectionContent } from "../shared/sections.ts";
 import { type DemoPlan, merged } from "./describe.ts";
-import { harborActivity, harborPhoneActivity } from "./hub-activity.ts";
+import { harborActivity, harborKept, harborPhoneActivity } from "./hub-activity.ts";
 import { harborAreas, withHarborHeaders } from "./hub-areas.ts";
 import type { Demo } from "./index.ts";
 import { demoProject, type DemoReader, idOf } from "./project.ts";
@@ -263,5 +263,5 @@ export function hubDemo(reader: DemoReader): Demo {
     { name: "devices", data: { devices: [] } },
   ];
 
-  return { now, documents, stale: [], sections, phoneActivity: { [project.id]: harborPhoneActivity(now) } };
+  return { now, documents, stale: [], sections, phoneActivity: { [project.id]: harborPhoneActivity(now) }, kept: { project: project.id, items: harborKept(now) } };
 }

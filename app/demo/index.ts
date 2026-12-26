@@ -10,7 +10,7 @@ import { demoProject, type DemoReader, fileOf } from "./project.ts";
 import { pairedDevices, phoneQuota, timelineQuota } from "./quota.ts";
 import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
 import { harborDemo, hubDemo } from "./hub.ts";
-import { harborPhoneActivity } from "./hub-activity.ts";
+import { harborKept, harborPhoneActivity } from "./hub-activity.ts";
 import { restorationDemo } from "./restoration.ts";
 
 import { type CheckView, summarizeChecks } from "../shared/checks.ts";
@@ -63,6 +63,8 @@ export interface Demo {
   /** The sections whose newest data could not be read. */
   stale: SectionName[];
   documents: PlanDocument[];
+  /** What the invented person has kept in a project's Hub. */
+  kept?: { project: string; items: ReturnType<typeof harborKept> } | undefined;
 }
 
 const PHONE_NOW = Date.UTC(2026, 11, 19, 14, 32);
@@ -128,7 +130,8 @@ function phoneDemo(quiet: boolean, reader: DemoReader, combined = false): Demo {
   const demo = demoOf(now, allProjects.map((section) => combined && section.name === "Atlas" ? machinesDemo(section, now) : section), allDocuments, [
     { name: "quota", data: phoneQuota(now) }, { name: "inbox", data: inbox }, { name: "devices", data: pairedDevices(now) }, ...extraHubs,
   ]);
-  return harbor ? { ...demo, phoneActivity: { [harbor.project.id]: harborPhoneActivity(now) } } : demo;
+  return harbor === null ? demo
+    : { ...demo, phoneActivity: { [harbor.project.id]: harborPhoneActivity(now) }, kept: { project: harbor.project.id, items: harborKept(now) } };
 }
 
 function demoOf(now: number, projects: readonly ProjectSection[], documents: PlanDocument[], others: readonly SectionContent[]): Demo {
