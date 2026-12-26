@@ -75,12 +75,21 @@ for (const name of ["dialog", "sheet"] as const) {
   });
 }
 
-test("a popover opens below its button and closes with Escape, a press outside and a link in it", async ({ page }) => {
+test("a popover opens below its button, or above without room below, and closes with Escape, a press outside and a link in it", async ({ page }) => {
   const opener = page.getByRole("button", { name: "Open the popover" });
   const link = page.getByRole("link", { name: "A link inside" });
-  await opener.click();
-  await expect(opener).toHaveAttribute("aria-expanded", "true");
-  const [button, panel] = [await boxOf(opener, "the button"), await boxOf(page.getByRole("group", { name: "The popover" }), "the panel")];
+  const width = page.viewportSize()?.width ?? 0;
+  const start = await boxOf(opener, "the button");
+  const openWithRoom = async (room: number) => {
+    await page.setViewportSize({ width, height: Math.ceil(start.y + start.height) + room });
+    await opener.click();
+    await expect(opener).toHaveAttribute("aria-expanded", "true");
+    return { button: await boxOf(opener, "the button"), panel: await boxOf(page.getByRole("group", { name: "The popover" }), "the panel") };
+  };
+  const above = await openWithRoom(10);
+  expect(above.panel.y + above.panel.height).toBeLessThanOrEqual(above.button.y);
+  await page.keyboard.press("Escape");
+  const { button, panel } = await openWithRoom(300);
   expect(panel.y).toBeGreaterThanOrEqual(button.y + button.height);
   await expectSound(page, "an open popover");
   await page.keyboard.press("Tab");
