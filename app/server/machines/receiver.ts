@@ -13,7 +13,7 @@ import { historySource, ReceiverHistory } from "./history.ts";
 import { Checks } from "./checks.ts";
 import { PlanDetails } from "./plan-details.ts";
 import { PlanSummaries } from "./plan-summaries.ts";
-import { checkProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
+import { checkProject, refreshProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
 import { activeSummaryGrant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict, type State } from "./state.ts";
 import { envelope, hasHistory, mutualFeatures, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection, WORKSPACE_CHANNEL_VERSIONS } from "./wire.ts";
 import type { SnapshotApprovals } from "./snapshot-approvals.ts";
@@ -640,6 +640,22 @@ export class Receiver {
       grant.consentVersion = REPORT_CONSENT;
       if (!state.correlations.some(one => sameProject(one.project, local))) state.correlations.push({ project: local, key: randomText() });
     });
+  }
+
+  async refreshProjects(signal: AbortSignal): Promise<void> {
+    const state = this.#store.read();
+    if (state.receiverProjects) return;
+    const receive = new Set(state.peers.filter(peer => peer.role === "receive" && !peer.revoked).map(peer => peer.key));
+    const projects = new Map(state.correlations.map(({ project }) => [project.generation, project]));
+    for (const grant of state.grants) {
+      if (!grant.revoked && grant.receiver && receive.has(grant.peer)) {
+        projects.set(grant.receiver.generation, grant.receiver);
+      }
+    }
+    for (const project of projects.values()) {
+      if (signal.aborted) return;
+      await refreshProject(this.#store.home, project);
+    }
   }
 
   /** Local grants only. Called as part of live refresh and also before exposing the latest report. */

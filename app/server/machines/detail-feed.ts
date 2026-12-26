@@ -118,7 +118,10 @@ export class DetailFeed {
     // Retry a withdrawal on the next tick even if we lose the reply or abandon a previous hello.
     item.due = this.#now() + (target.permission.enabled ? 30_000 : 1_500);
     item.status = target.permission.enabled ? "delayed" : "pending";
-    if (target.permission.enabled) await refreshProject(this.#store.home, target.project);
+    if (target.permission.enabled) {
+      await refreshProject(this.#store.home, target.project);
+      if (!ready()) return;
+    }
     const answer = await this.#exchange(peer, { ...target, kind: "check" }, ready);
     if (answer.status !== "detail-selection" || !ready()) return;
     if (!target.permission.enabled) {

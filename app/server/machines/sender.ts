@@ -221,6 +221,7 @@ export class Sender {
       const binding = grant && historyBinding(grant);
       const permission = grant?.historyPermission ?? DEFAULT_HISTORY_PERMISSION;
       if (!permission.enabled) return "disabled";
+      if (signal.aborted || this.#stop.signal.aborted) return "unavailable";
       if (!peer || !binding || this.historyCompatibility(peer.relationship) !== "ready") return "unavailable";
       const scope = JSON.stringify([peer.key, peer.relationship, peer.origin, binding, permission]);
       if (expectedScope !== undefined && expectedScope !== scope) return "unavailable";
@@ -351,6 +352,7 @@ export class Sender {
   }
 
   async #publishPlanSummary(scope: Extract<SnapshotScope, { feed: "plans" }>, signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted || this.#stop.signal.aborted) return false;
     const state = this.#store.read();
     const peer = state.peers.find(one => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
     const grant = state.grants.find(one => one.id === scope.grant && one.peer === peer?.key && !one.revoked);
@@ -373,7 +375,8 @@ export class Sender {
         && checkProject(this.#store.home, active.sender) === "current";
     };
     await refreshProject(this.#store.home, grant.sender);
-    if (signal.aborted || !ready() || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return false;
+    signal.throwIfAborted();
+    if (!ready() || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return false;
     // Join an ordinary short read in flight. A retention withdrawal must never cancel that exchange.
     const read = await (this.#shortReads.get(grant.id) ?? this.#withSummary(grant.id, async (): Promise<SummaryRead | undefined> => {
       if (!ready() || signal.aborted || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return;
@@ -398,6 +401,7 @@ export class Sender {
   }
 
   async #publishWorkspace(message: SnapshotPublication, signal: AbortSignal, sourceReady = () => true): Promise<boolean> {
+    if (signal.aborted || this.#stop.signal.aborted) return false;
     const { scope } = message;
     const state = this.#store.read();
     const peer = state.peers.find(one => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
@@ -586,7 +590,7 @@ export class Sender {
 
   async #sendSummary(peer: Peer, grant: Grant): Promise<SummaryRead | undefined> {
     const { receiver, approval, summaryPermission: permission } = grant;
-    if (!permission) return;
+    if (!permission || this.#stop.signal.aborted) return;
     if (!receiver || !approval || grant.consentVersion !== REPORT_CONSENT) {
       this.#summaryStatus.set(grant.id, "grant-inactive");
       return;
@@ -666,6 +670,7 @@ export class Sender {
       // An empty registry file records a withdrawal even when the sender has restarted.
       if (!this.#checksSent.has(grant) && !openRegistry(this.#store.home).hasPullRecord(binding.project.id)) return;
       await refreshProject(this.#store.home, binding.project);
+      this.#stop.signal.throwIfAborted();
       if (!ready()) return;
       const detail = () => this.#store.read().details?.[binding.project.id] ?? defaultDetail;
       const permission = detail();
@@ -850,7 +855,7 @@ export class Sender {
   }
 
   async #forGrant(peer: Peer, grant: Grant, message: (version: number | null) => Request) {
-    if (this.#work.has(grant.id)) return null;
+    if (this.#stop.signal.aborted || this.#work.has(grant.id)) return null;
     const controller = new AbortController();
     this.#work.set(grant.id, { relationship: peer.relationship, controller });
     const scope = { kind: "grant", id: grant.id, relationship: peer.relationship } as const;

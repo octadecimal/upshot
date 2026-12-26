@@ -283,6 +283,16 @@ export class Checks {
         }
       });
     }
+    if (!this.#viewers) {
+      const registry = openRegistry(this.#store.home);
+      for (const { id } of registry.list()) {
+        this.#stop.signal.throwIfAborted();
+        try { await registry.refreshPulls(id); }
+        catch { /* The target lookup checks the project independently. */ }
+      }
+      if (!this.#ready()) return;
+      this.#stop.signal.throwIfAborted();
+    }
     const targets = this.#targets();
     this.#prune(targets);
     if (now < Math.max(this.#next, this.#reader.until)) return;
@@ -322,7 +332,11 @@ export class Checks {
           else if (row) retain(scope, one => one !== row);
         }
       });
-    } else openRegistry(this.#store.home).confirmPull(target.project, target.item, confirmed);
+    } else {
+      try {
+        if (!await openRegistry(this.#store.home).confirmPull(target.project, target.item, confirmed, live)) return;
+      } catch { return; }
+    }
     if (result === "closed") this.#cache.delete(id);
     else {
       delete entry.forwarded;

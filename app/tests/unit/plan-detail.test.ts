@@ -445,6 +445,32 @@ test("skew, stale stages, digest changes, source switches and permission loss ca
   assert.equal(f.apply({ ...f.read(), kind: "renew", revision }), "workspace-denied");
 });
 
+test("renegotiating during detail refresh does not back off the next project", async t => {
+  const store = new MachineStore(newHome());
+  const peer = { key: new Identity().publicKey, relationship: randomUUID(), origin: "https://fixture.example.ts.net:8443",
+    label: "Receiver", role: "send" as const, revoked: false, notify: false };
+  const project = { id: "a".repeat(64), generation: randomUUID(), fingerprint: "b".repeat(64) };
+  store.change(state => {
+    state.peers.push(peer);
+    state.grants.push({ id: randomUUID(), sender: project, receiver: { ...project, generation: randomUUID() },
+      peer: peer.key, approval: randomUUID(), consentVersion: REPORT_CONSENT, revoked: false, notify: false,
+      summaryPermission: { enabled: true, revision: 1, consentVersion: SUMMARY_CONSENT } });
+  });
+  const openings: string[] = [];
+  const feed = new DetailFeed(store, () => 100_000, (_peer, message) => {
+    openings.push(message.kind);
+    return Promise.resolve({ status: "ignored" });
+  });
+  t.after(() => feed.close());
+  feed.negotiate(peer, true);
+  const pending = feed.poll();
+  feed.negotiate(peer, false);
+  await pending;
+  feed.negotiate(peer, true);
+  await feed.poll();
+  assert.deepEqual(openings, ["check"]);
+});
+
 test("competing projects renew from fresh reads, recover from lost copies and yield to withdrawals", async t => {
   const store = new MachineStore(newHome());
   const peer = { key: new Identity().publicKey, relationship: randomUUID(), origin: "https://fixture.example.ts.net:8443",
