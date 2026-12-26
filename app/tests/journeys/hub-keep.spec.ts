@@ -29,7 +29,10 @@ const threadOf = (page: Page, title: string) => page.locator("[data-thread]").fi
 const filterOf = (page: Page) => page.getByRole("navigation", { name: "Filter by type" });
 const menuOf = async (page: Page, title: string) => {
   await page.getByRole("button", { name: `Choices for ${title}` }).click();
-  return page.getByRole("group", { name: `Choices for ${title}` });
+  const menu = page.getByRole("group", { name: `Choices for ${title}` });
+  // The menu moves the focus a moment after it shows. A test that moves it earlier would lose that.
+  await expect(menu.getByRole("button").first()).toBeFocused();
+  return menu;
 };
 
 const KEPT = "Kept. It stays here when its session record is gone.";
