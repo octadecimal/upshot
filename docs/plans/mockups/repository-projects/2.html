@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Projects in one repository · mockup, revision 2</title>
+<style>
+:root{--bg:#0b0f14;--surface:#11171f;--panel:#161e28;--elev:#1c2532;--edge:rgb(210 226 245/.11);--edge2:rgb(210 226 245/.22);--hair:rgb(210 226 245/.06);--hover:rgb(255 255 255/.06);--ink:#eef3f8;--sub:#a7b4c3;--dim:#8f9cad;--mint:#5ce1b0;--amber:#f7b96b;--sky:#7cb6ff;--violet:#b99cff;--merged:#e078f4;--onfill:#06120d;--a1:#4cc9f0;--a2:#f2a65a;--a3:#a3d65c;--a4:#f78fc3;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#05070a;color:var(--ink);color-scheme:dark;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body{font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,a{font:inherit;color:inherit;background:none;border:0;text-decoration:none;cursor:pointer;text-align:left}
+ul{list-style:none}h1,h2,h3{font-size:inherit;font-weight:inherit}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.label{font:600 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
+.mono{font-family:var(--mono)}.sub{color:var(--sub)}.dim{color:var(--dim)}.amber{color:var(--amber)}.mint{color:var(--mint)}
+/* review strip, outside the product */
+.review{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 16px;color:var(--sub);border-bottom:1px dashed var(--edge2)}
+.review b{color:var(--ink);font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--edge);border-radius:8px;padding:2px}
+.seg button{min-height:26px;padding:0 10px;border-radius:6px;color:var(--sub)}
+.seg button[aria-pressed=true]{background:var(--elev);color:var(--ink)}
+.stage{padding:16px;display:flex;justify-content:center}
+.app{width:100%;max-width:1280px;min-height:760px;background:var(--bg);border:1px solid var(--edge);border-radius:12px;position:relative}
+.app.phone{max-width:390px;min-height:780px;font-size:16px;border-radius:24px;overflow:hidden}
+/* bar */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:5px 12px;min-height:46px;background:var(--surface);border-bottom:1px solid var(--edge);border-radius:12px 12px 0 0}
+.brand{font-weight:700;font-size:14px;letter-spacing:-.02em;min-height:30px;display:inline-flex;align-items:center}
+.pick{position:relative}
+.pick>button{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 6px;border:1px solid transparent;border-radius:8px;font-weight:600}
+.pick>button:hover,.pick>button[aria-expanded=true]{border-color:var(--edge);background:var(--hover)}
+.pop{position:absolute;top:38px;left:0;z-index:20;width:318px;max-width:calc(100vw - 48px);padding:10px;background:var(--elev);border:1px solid var(--edge2);border-radius:12px;box-shadow:0 24px 48px rgb(0 0 0/.55)}
+.opt{display:flex;width:100%;align-items:center;gap:8px;min-height:32px;padding:2px 8px;border-radius:8px;color:var(--sub)}
+.opt:hover{background:var(--hover);color:var(--ink)}
+.opt[aria-current=true]{background:rgb(92 225 176/.1);color:var(--mint);font-weight:600}
+.opt .n{margin-left:auto;font:500 11px var(--mono);color:var(--dim);white-space:nowrap}
+.kids{margin-left:15px;padding-left:9px;border-left:1px solid var(--edge2)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none;display:inline-block}
+.tabs{display:flex;gap:2px}.tabs button{min-height:30px;padding:0 9px;border-radius:8px;color:var(--sub)}
+.tabs button:hover{background:var(--hover);color:var(--ink)}
+.tabs button[aria-current=page]{background:var(--elev);color:var(--ink);font-weight:600}
+.tele{margin-left:auto;display:flex;gap:12px;align-items:center;color:var(--sub)}
+.need{display:inline-flex;align-items:center;min-height:30px;padding:0 9px;border-radius:8px;border:1px solid rgb(247 185 107/.5);background:rgb(247 185 107/.12);color:var(--amber);font-weight:500}
+main{padding:14px}
+.col{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:8px 0 24px}
+.title{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
+.title h1{font-size:24px;font-weight:600;letter-spacing:-.02em}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border:1px solid var(--edge);border-radius:99px;color:var(--sub)}
+.chip[aria-pressed=true],.chip[aria-current=true]{background:var(--elev);color:var(--ink);border-color:var(--edge2)}
+.chip b{font:600 11px var(--mono);color:var(--dim)}
+.box{border:1px solid var(--edge2);border-radius:12px;background:var(--surface);padding:10px 12px}
+.ask{display:flex;gap:10px;align-items:center;color:var(--dim)}.ask .where{margin-left:auto;font-size:12px}
+.rail{margin-left:6px;padding-left:24px;border-left:1px solid var(--edge)}
+.day{display:flex;gap:12px;align-items:center;margin:18px 0 6px;padding:0 10px}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;width:100%;padding:7px 10px;border-radius:10px;position:relative}
+button.row:hover{background:var(--hover)}
+.row::before{content:"";position:absolute;left:-29px;top:13px;width:9px;height:9px;border-radius:2px;background:var(--c,var(--sky));box-shadow:0 0 0 4px var(--bg)}
+.row.thread::before{border-radius:50%}.row.work::before{background:var(--bg);border:2px solid var(--dim);border-radius:50%}
+.row .t{font-weight:600;font-size:14px}.row .m{grid-column:1/-1;color:var(--sub);font-size:12px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
+.state{font-size:12px;border:1px solid var(--edge2);border-radius:99px;padding:0 8px;height:20px;line-height:18px;color:var(--ink)}
+.state.active{border-color:rgb(92 225 176/.6);color:var(--mint)}.state.proposed,.state.waiting{border-color:rgb(247 185 107/.6);color:var(--amber)}
+.slices{margin:2px 10px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:8px}
+.slice{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:7px 10px}
+.slice small{display:block;font:11px var(--mono);color:var(--dim)}.slice strong{display:block}
+.tag{font-size:12px;color:var(--sub)}.tag.p{color:var(--mint)}.tag.a{color:var(--sky)}.tag.r{color:var(--amber)}.tag.m{color:var(--merged)}
+.link{color:var(--ink);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--dim)}
+.link:hover{text-decoration-color:currentColor}
+.foot{border-top:1px solid var(--hair);padding-top:12px;color:var(--sub)}
+.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.lane{background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.lane h2{display:flex;justify-content:space-between;font-weight:600;padding:0 4px}
+.tl{background:var(--surface);border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+.tlr{display:grid;grid-template-columns:270px 1fr;border-top:1px solid var(--hair);min-height:36px;align-items:center}
+.tlr:first-child{border:0;min-height:28px}.tlr>:first-child{padding:4px 12px;min-width:0}
+.track{position:relative;height:36px;border-left:1px solid var(--edge)}
+.bar2{position:absolute;top:10px;height:16px;border-radius:4px;background:var(--c)}
+.now{position:absolute;top:0;bottom:0;width:1px;background:var(--mint)}
+.tick{position:absolute;top:6px;font:11px var(--mono);color:var(--dim)}
+.list{background:var(--surface);border:1px solid var(--edge);border-radius:12px}
+.pr{display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr;gap:4px 20px;align-items:center;padding:10px 14px;border-top:1px solid var(--hair)}
+.list>:first-child .pr,.list>.pr:first-child{border-top:0}
+.pr.kid>:first-child{padding-left:26px}.pr .name{font-weight:600;font-size:14px}
+.prog{display:inline-block;width:80px;height:6px;border-radius:9px;background:var(--elev);overflow:hidden;vertical-align:middle;margin-right:8px}.prog i{display:block;height:100%;background:var(--merged)}
+.note{border:1px solid rgb(247 185 107/.4);background:rgb(247 185 107/.08);border-radius:10px;padding:9px 12px;color:var(--ink)}
+.phone main{padding:12px 16px 90px}.phone .head{padding:16px 16px 6px}.phone .head h1{font-size:26px;font-weight:700}
+.scroll{display:flex;gap:8px;overflow-x:auto;padding:6px 16px;scrollbar-width:none}
+.scroll .chip{flex:none;min-height:40px;padding:0 14px;font-size:14px}
+.card{display:block;width:100%;background:var(--surface);border:1px solid var(--edge);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.card .t{font-weight:600}.phone .foot{font-size:14px}
+.nav{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--edge);text-align:center;font-size:12px;color:var(--sub)}
+.nav span{padding:14px 0}.nav .on{color:var(--mint);font-weight:600}
+@media(max-width:820px){.lanes{grid-template-columns:1fr}.pr{grid-template-columns:1fr 1fr}.pr.kid>:first-child{padding-left:14px}.tlr{grid-template-columns:150px 1fr}.tele{margin-left:0}.stage{padding:8px}}
+</style>
+</head>
+<body>
+<div class="review" role="region" aria-label="Review controls, not part of the product">
+  <span><b>Mockup, revision 2, approved on Dec 26, 2026 with the grouped list.</b> Made-up data. Nothing here is live.</span>
+  <span>Device <span class="seg" id="device"></span></span>
+  <span>Try <span class="seg" id="try"></span></span>
+</div>
+<div class="stage"><div class="app" id="app"></div></div>
+<script>
+const REPO="Lantern";
+const PROJECTS=[["Beacon","var(--a1)"],["Tidewater","var(--a2)"],["Quarry","var(--a3)"],["Shared","var(--a4)"]];
+const color=n=>(PROJECTS.find(p=>p[0]===n)||[0,"var(--dim)"])[1];
+const S=(id,title,state,waits)=>({id,title,state,waits});
+const PLANS=[
+ {p:"Beacon",key:"beacon-map-layers",title:"Map layers",state:"active",day:"Dec 21, 2026",from:52,to:100,slices:[S(1,"Layer list","merged"),S(2,"Show and hide","merged"),S(3,"Order by dragging","merged"),S(4,"Save a view","in progress"),S(5,"Legend","authorized","shared-parts/4")]},
+ {p:"Tidewater",key:"tidewater-charts",title:"Tide charts",state:"active",day:"Dec 21, 2026",from:54,to:100,slices:[S(1,"One station","merged"),S(2,"Compare stations","in progress"),S(3,"Print a week","proposed"),S(4,"Warnings","proposed")]},
+ {p:"Shared",key:"shared-parts",title:"Interface parts",state:"active",day:"Dec 19, 2026",from:38,to:92,slices:[S(1,"Buttons","merged"),S(2,"Fields","merged"),S(3,"Menus","merged"),S(4,"Color scales","authorized")]},
+ {p:"Quarry",key:"quarry-first-release",title:"First release",state:"active",day:"Dec 19, 2026",from:40,to:88,slices:[S(1,"Open a file","merged"),S(2,"Measure","merged"),S(3,"Export","authorized"),S(4,"Help page","proposed")]},
+ {p:"Beacon",key:"beacon-offline",title:"Offline maps",state:"proposed",day:"Dec 17, 2026",from:26,to:30,slices:[S(1,"Choose an area","proposed"),S(2,"Download","proposed"),S(3,"Remove old maps","proposed")]},
+ {p:"Shared",key:"faster-checks",title:"Faster checks",state:"complete",day:"Dec 15, 2026",from:10,to:34,slices:[S(1,"Skip unchanged parts","merged"),S(2,"Run in parallel","merged")]},
+ {p:"Tidewater",key:"tidewater-import",title:"Import readings",state:"complete",day:"Dec 15, 2026",from:8,to:44,slices:[S(1,"Read a file","merged"),S(2,"Check for gaps","merged"),S(3,"Undo an import","merged")]},
+];
+const WORK=[
+ {p:"Beacon",kind:"thread",title:"Build: Map layers",state:"waiting on you",day:"Today",why:"from its plan"},
+ {p:"Beacon",kind:"thread",title:"Fix the overlapping legend",state:"working",day:"Today",why:"from its T3 project"},
+ {p:"Tidewater",kind:"thread",title:"Which chart library fits?",state:"answered",day:"Today",why:"from its T3 project"},
+ {p:null,kind:"thread",title:"Weekly look at dependencies",state:"answered",day:"Today",why:"started in the repository's main folder"},
+ {p:"Shared",kind:"oneoff",title:"One button style everywhere",state:"kept",day:"Dec 21, 2026",why:"attached to Interface parts"},
+ {p:null,kind:"oneoff",title:"Rename the backup script",state:"kept",day:"Dec 19, 2026",why:"nothing says which project"},
+ {p:null,kind:"activity",title:"Session without a plan",state:"working",day:"Today",why:"nothing says which project"},
+];
+const DAYS=["Today","Dec 21, 2026","Dec 19, 2026","Dec 17, 2026","Dec 15, 2026"];
+const NONE="Not in a project";
+let s={device:"pc",tab:"Hub",at:"Beacon",type:"all",open:"beacon-map-layers",menu:false,old:false};
+const h=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const inAt=(x,at=s.at)=>at===REPO||at==="All"?true:at===NONE?x.p===null:x.p===at;
+const plans=at=>PLANS.filter(x=>inAt(x,at)),work=at=>WORK.filter(x=>inAt(x,at));
+const slices=at=>plans(at).flatMap(x=>x.slices.map(q=>({...q,plan:x})));
+const open=at=>slices(at).filter(q=>q.state!=="merged").length;
+const merged=at=>slices(at).filter(q=>q.state==="merged").length;
+const running=at=>slices(at).filter(q=>q.state==="in progress").length+work(at).filter(w=>w.state==="working").length;
+const needs=at=>work(at).filter(w=>w.state==="waiting on you").length+plans(at).filter(x=>x.state==="proposed").length;
+const runs=(n,k)=>{const loose=k?running(NONE):0,c=running(n);return loose?(c?`At least ${c} running`:"Running tasks not known"):c?`${c} running`:"Nothing running"};
+const pl=(n,w)=>`${n} ${w}${n===1?"":"s"}`;
+const act=(k,v,c="",body="",extra="")=>`<button type="button" class="${c}" data-k="${k}" data-v="${h(v)}" ${extra}>${body}</button>`;
+const cur=n=>`aria-current="${s.at===n}"`;
+const dot=n=>`<i class="dot" aria-hidden="true" style="color:${color(n)}"></i>`;
+const label=()=>s.at==="All"?"All projects":s.at;
+const crumb=()=>s.at===REPO||s.at==="Orchard"||s.at==="All"?"":`<span class="sub">in ${act("at",REPO,"link",REPO)}</span>`;
+
+function options(){
+  const n=a=>`<span class="n">${open(a)} open</span>`;
+  const kids=PROJECTS.map(([p])=>act("at",p,"opt",`${dot(p)}${p}${n(p)}`,cur(p))).join("");
+  const none=act("at",NONE,"opt",`<span class="dim">${NONE}</span><span class="n">${pl(work(NONE).length,"thing")}</span>`,cur(NONE));
+  const orchard=act("at","Orchard","opt",`Orchard<span class="n">2 open</span>`,cur("Orchard"));
+  return act("at","All","opt","All projects",cur("All"))+act("at",REPO,"opt",`${REPO} <span class="dim">whole repository</span>${n(REPO)}`,cur(REPO))+`<div class="kids">${kids}${none}</div>`+orchard;
+}
+function bar(){
+  const total=needs(REPO);
+  return `<header class="bar"><span class="brand">Upshot</span>
+  <div class="pick"><button type="button" data-k="menu" aria-expanded="${s.menu}"><span class="sr">Project</span>${PROJECTS.some(p=>p[0]===s.at)?dot(s.at):""}${h(label())} <span aria-hidden="true" class="dim">▾</span></button>
+  ${s.menu?`<div class="pop" role="group" aria-label="Choose a project">${options()}</div>`:""}</div>
+  <nav class="tabs" aria-label="Views">${["Board","Timeline","Hub"].map(t=>act("tab",t,"",t,s.tab===t&&s.at!=="All"?'aria-current="page"':"")).join("")}</nav>
+  <div class="tele"><span class="need" title="In every project">${total} need you</span><span title="In every project"><b class="mono" style="color:var(--ink)">${running(REPO)}</b> running</span></div></header>`;
+}
+const TONE={"in progress":"p",authorized:"a",proposed:"r",merged:"m"};
+function sliceCard(q,x){
+  const other=q.waits&&PLANS.find(y=>y.key===q.waits.split("/")[0]);
+  return `<div class="slice"><small>${x.key}/${q.id}</small><strong>${q.title}</strong><span class="tag ${TONE[q.state]}">${q.state[0].toUpperCase()+q.state.slice(1)}</span>${other?`<div class="tag">Waits for ${act("jump",other.p+"|"+other.key,"link",q.waits)}${other.p===x.p?"":` in ${dot(other.p)} ${other.p}`}</div>`:""}</div>`;
+}
+const showsNames=()=>s.at===REPO||s.at==="All";
+const who=x=>showsNames()?`<span>${dot(x.p)} ${x.p??NONE}</span>`:"";
+function planRow(x){
+  const o=x.slices.filter(q=>q.state!=="merged").length,isOpen=s.open===x.key;
+  return `<li>${act("open",x.key,"row",`<span class="t">${x.title}</span><span class="state ${x.state}">${x.state}</span><span class="m">${who(x)}<span>${x.slices.length-o} of ${x.slices.length} merged</span>${o?`<span>${o} still open</span>`:""}</span>`,`aria-expanded="${isOpen}" style="--c:${showsNames()?color(x.p):"var(--sky)"}"`)}
+  ${isOpen?`<div class="slices">${x.slices.map(q=>sliceCard(q,x)).join("")}</div>`:""}</li>`;
+}
+function workRow(w){
+  const c={thread:"var(--violet)",oneoff:"var(--amber)"}[w.kind];
+  return `<li><div class="row ${w.kind==="activity"?"work":"thread"}" style="--c:${showsNames()&&w.p?color(w.p):c}"><span class="t">${w.title}</span><span class="state ${w.state==="working"?"active":w.state==="waiting on you"?"waiting":""}">${w.state}</span><span class="m">${who(w)}<span>${{thread:"T3 thread",oneoff:"One-off",activity:"Recent activity"}[w.kind]}</span>${s.at===NONE||w.p===null?`<span>${w.why}</span>`:""}${w.kind==="oneoff"&&w.p===null?act("choose",w.title,"link","Choose its project",`aria-expanded="${s.choose===w.title}"`):""}</span>${s.choose===w.title&&w.p===null?`<div class="chips" role="group" aria-label="Project for ${h(w.title)}" style="grid-column:1/-1;padding:6px 0">${PROJECTS.map(([p])=>act("give",p,"chip",dot(p)+p)).join("")}</div>`:""}</div></li>`;
+}
+function hub(){
+  if(s.at==="Orchard")return `<div class="col"><div class="title"><h1>Orchard</h1></div><p class="sub">A repository that lists no projects looks and works exactly as it does today.</p></div>`;
+  const P=plans(),W=work(),T=[["all","All",P.length+W.length],["plan","Plans",P.length],["thread","Threads",W.filter(w=>w.kind==="thread").length],["oneoff","One-offs",W.filter(w=>w.kind==="oneoff").length],["activity","Recent activity",W.filter(w=>w.kind==="activity").length]];
+  const days=DAYS.map(d=>{const a=W.filter(w=>w.day===d&&(s.type==="all"||s.type===w.kind)).map(workRow),b=P.filter(x=>x.day===d&&["all","plan"].includes(s.type)).map(planRow);
+    return a.length+b.length?`<section><div class="day"><h2 class="label" style="color:var(--ink)">${d}</h2><span class="dim">${pl(a.length+b.length,"item")}</span></div><ul>${a.join("")}${b.join("")}</ul></section>`:""}).join("");
+  const n=work(NONE).length,isProject=PROJECTS.some(p=>p[0]===s.at);
+  return `<div class="col">
+  ${s.old?`<div class="note" role="status">${REPO} has no project called <b>Lighthouse</b> now. It was renamed or removed. This is the whole repository.</div>`:""}
+  <div class="title"><h1>${h(s.at)}</h1>${crumb()}<span class="sub">${open(s.at)?`${open(s.at)} slices still open`:""}</span></div>
+  <div class="chips" role="group" aria-label="Show">${T.filter(t=>t[2]||t[0]==="all").map(t=>act("type",t[0],"chip",`${t[1]} <b>${t[2]}</b>`,`aria-pressed="${s.type===t[0]}"`)).join("")}</div>
+  ${s.at===NONE?`<p class="sub">Nothing says which project these belong to, so Upshot does not guess. Attach a one-off to a plan, or choose its project.</p>`:""}
+  <div class="rail">${s.at===NONE?"":`<div class="box ask"><span>What do you want to start${isProject?` in ${s.at}`:""}?</span><span class="where">${s.at==="Quarry"?"T3 Code has no project for apps/quarry, so this starts in Lantern's":isProject&&s.at!=="Shared"?`Starts in ${s.at}'s T3 project`:"Starts in the main folder"}</span></div>`}${days}</div>
+  ${isProject?`<p class="foot">${n} other things in ${REPO} belong to no project. ${act("at",NONE,"link","Show them")}</p>`:""}</div>`;
+}
+function board(){
+  if(s.at==="Orchard")return hub();
+  const lane=(t,st)=>{const q=slices().filter(q=>q.state===st);return `<section class="lane"><h2>${t} <span class="mono dim">${q.length}</span></h2>${q.length?q.map(x=>`<div>${sliceCard(x,x.plan)}</div>`).join(""):'<p class="dim" style="padding:4px">None</p>'}</section>`};
+  return `<div class="title" style="margin-bottom:12px"><h1>${h(s.at)}</h1>${crumb()}</div><div class="lanes">${lane("In progress","in progress")}${lane("Authorized","authorized")}${lane("Proposed","proposed")}</div>
+  <p class="sub" style="margin-top:12px">Merged <span class="mono">${merged(s.at)}</span></p>`;
+}
+function timeline(){
+  if(s.at==="Orchard")return hub();
+  const P=plans();
+  return `<div class="title" style="margin-bottom:12px"><h1>${h(s.at)}</h1>${crumb()}</div>${P.length?`<div class="tl"><div class="tlr"><span class="label">Plan</span><div class="track" style="height:28px">${["Dec 14","Dec 18","Dec 22","Dec 26"].map((d,i)=>`<span class="tick" style="left:${i*28+2}%">${d}</span>`).join("")}</div></div>
+  ${P.map(x=>`<div class="tlr"><div><b style="font-weight:600">${x.title}</b>${showsNames()?` <span class="dim">${dot(x.p)} ${x.p}</span>`:""}</div><div class="track"><span class="bar2" style="--c:${showsNames()?color(x.p):"var(--sky)"};left:${x.from*.92}%;width:${(x.to-x.from)*.92}%;opacity:${x.state==="complete"?.55:1}"></span><i class="now" style="left:92%"></i></div></div>`).join("")}</div>`:`<p class="sub">No plan here. The Hub lists ${pl(work().length,"thing")}.</p>`}`;
+}
+function all(){
+  const r=(n,k="",name=n)=>{const m=merged(n),t=slices(n).length,q=needs(n);return `<div class="pr ${k}"><div>${k?dot(n)+" ":""}${act("at",n,"name link",name)}${k?"":`<div class="dim" style="font-size:12px">Whole repository, ${PROJECTS.length} projects</div>`}</div><div><span class="prog"><i style="width:${t?m/t*100:0}%"></i></span>${m} of ${t} merged</div><div class="${running(n)?"":"sub"}">${runs(n,k)}</div><div>${q?`<span class="amber" style="font-weight:600">${q} ${q===1?"thing needs":"things need"} you</span>`:""}</div></div>`};
+  return `<div class="title" style="margin-bottom:12px"><h1>All projects</h1><span class="sub">2 repositories, ${PROJECTS.length+1} projects</span></div><div class="list">${r(REPO)}${PROJECTS.map(p=>r(p[0],"kid")).join("")}
+  <div class="pr kid"><div>${act("at",NONE,"link sub",NONE)}</div><div class="sub">${pl(work(NONE).length,"thing")}</div><div>${running(NONE)} running</div><div></div></div>
+  <div class="pr"><div>${act("at","Orchard","name link","Orchard")}</div><div><span class="prog"><i style="width:60%"></i></span>3 of 5 merged</div><div class="sub">Nothing running</div><div></div></div></div>
+  <p class="sub" style="margin-top:12px">The rows inside ${REPO} add up to its own row. Totals count the repository once.</p>`;
+}
+function phone(){
+  const at=s.at;
+  const chips=[["All","All",null],...PROJECTS.map(p=>[p[0],p[0],plans(p[0]).length]),[NONE,NONE,work(NONE).filter(w=>w.kind!=="thread").length],["Orchard","Orchard",2],[REPO,REPO+", all",PLANS.length]];
+  const P=at==="Orchard"?[]:plans(at),names=at===REPO||at==="All";
+  return `<div class="head"><h1>Plans</h1></div><nav class="scroll" aria-label="Project">${chips.map(c=>act("at",c[0],"chip",`${PROJECTS.some(p=>p[0]===c[0])?dot(c[0]):""}${c[1]}${c[2]===null?"":` <b>${c[2]}</b>`}`,cur(c[0]))).join("")}</nav>
+  <main><div class="title" style="margin:6px 0 12px"><h2 style="font-size:18px;font-weight:700">${at==="All"?REPO:at}</h2>${PROJECTS.some(p=>p[0]===at)?`<span class="sub" style="font-size:14px">in ${REPO}</span>`:""}<span class="mint" style="margin-left:auto;font-weight:600;font-size:14px">Hub ›</span></div>
+  ${P.map(x=>`<div class="card"><span class="t">${x.title}</span> ${names?`<span class="dim" style="font-size:13px">${dot(x.p)} ${x.p}</span>`:""}<div class="sub" style="font-size:14px">${x.slices.filter(q=>q.state==="merged").length} of ${x.slices.length} merged · ${x.state}</div></div>`).join("")||(at===NONE?'<p class="sub">No plan here. The Hub lists a one-off and a session that nothing places. A phone gets no T3 threads.</p>':'<p class="sub">A repository without projects looks as it does today.</p>')}
+  </main><div class="nav"><span>Needs you</span><span>Running</span><span class="on">Plans</span><span>Quota</span></div>`;
+}
+function seg(id,k,items){document.getElementById(id).innerHTML=items.map(([v,t])=>act(k,v,"",t,`aria-pressed="${s[k]===v}"`)).join("")}
+function draw(){
+  seg("device","device",[["pc","PC"],["phone","Phone"]]);
+  document.getElementById("try").innerHTML=act("old","1","","An old link after a rename",`aria-pressed="${s.old}"`)+act("reset","1","","Reset");
+  const app=document.getElementById("app");app.className="app "+(s.device==="phone"?"phone":"");
+  app.innerHTML=s.device==="phone"?phone():bar()+`<main>${s.at==="All"?all():{Hub:hub,Board:board,Timeline:timeline}[s.tab]()}</main>`;
+}
+const start=JSON.stringify(s);
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-k]");
+  if(!b){if(s.menu&&!e.target.closest(".pop")){s.menu=false;draw()}return}
+  const {k,v}=b.dataset;
+  if(k==="menu")s.menu=!s.menu;
+  else if(k==="reset"){s=JSON.parse(start);WORK.find(w=>w.title==="Rename the backup script").p=null}
+  else if(k==="choose")s.choose=s.choose===v?null:v;
+  else if(k==="give"){const w=WORK.find(w=>w.title===s.choose);w.p=v;w.why="you chose it";s={...s,choose:null,at:v,type:"all"}}
+  else if(k==="old")s={...s,old:!s.old,at:REPO,tab:"Hub",device:"pc",type:"all",menu:false};
+  else if(k==="open")s.open=s.open===v?null:v;
+  else if(k==="jump"){const[p,x]=v.split("|");s={...s,at:p,open:x,tab:"Hub",type:"all"}}
+  else if(k==="at")s={...s,at:v,menu:false,old:false,type:"all"};
+  else if(k==="tab"){s.tab=v;if(s.at==="All")s.at=REPO}
+  else s={...s,[k]:v,menu:false};
+  draw();
+  const again=[...document.querySelectorAll("[data-k]")].find(x=>x.dataset.k===k&&x.dataset.v===v)||document.querySelector("[data-k=menu]");again?.focus({preventScroll:true});
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&s.menu){s.menu=false;draw();document.querySelector("[data-k=menu]")?.focus()}});
+const q=new URLSearchParams(location.search);for(const k of ["device","tab","at"])if(q.has(k))s[k]=q.get(k);if(q.has("menu"))s.menu=true;if(q.has("choose"))s.choose=q.get("choose");
+draw();
+</script>
+</body>
+</html>
