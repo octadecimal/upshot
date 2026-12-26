@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import type { HubActivityItem, HubPlan } from "../../shared/hub.ts";
 import {
-  type HubArchived, type HubItem, type HubItems, hubItemsSchema, ITEM_CHANGED, ITEMS_PATH, keptAnswerSchema, PLAN_GONE,
+  attachAnswerSchema, type HubArchived, type HubItem, type HubItems, hubItemsSchema, ITEM_CHANGED, ITEMS_PATH, keptAnswerSchema, PLAN_GONE,
 } from "../../shared/hub-items.ts";
 import { ask, ConnectionProblem } from "../connection/index.ts";
 import { useAnswer } from "../data/index.ts";
@@ -153,21 +153,26 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
         undo = { action: action === "archive" ? "bring-back" : "archive", what, title, row, isUndo: true };
       } else if (choice.action === "keep") {
         const { id, plan = null } = choice;
-        const kept = await ask("POST", `${ITEMS_PATH}/keep`, keptAnswerSchema, plan === null ? { project, id } : { project, id, plan });
+        const kept = await ask("POST", `${ITEMS_PATH}/keep`, keptAnswerSchema, plan === null ? { project, id, restore: choice.declined } : { project, id, plan });
         if (row.startsWith("work:")) after = workRow(kept.kept);
         // Another window can have kept it already. An attach then only took it to the plan, or it was there and nothing is to undo.
-        undo = plan !== null && kept.did === "nothing" ? undefined
+        undo = kept.did === "nothing" ? undefined
           : plan !== null && kept.did === "attached" ? { action: "attach", id: kept.kept, plan: null, was: plan, title, row: after, isUndo: true }
           : { action: "forget", id: kept.kept, was: plan, title, row: after, from: id, isUndo: true };
         answer = kept;
       } else if (choice.action === "attach") {
         const { action, id, plan = null, was = null } = choice;
-        answer = await ask("POST", `${ITEMS_PATH}/attach`, hubItemsSchema, { project, id, plan, was, ...choice.isUndo === true ? { isUndo: true } : {} });
-        undo = { action, id, plan: was, was: plan, title, row, isUndo: true };
+        const { suggestions } = choice;
+        const saved = await ask("POST", `${ITEMS_PATH}/attach`, attachAnswerSchema, { project, id, plan, was, suggestions, isUndo: choice.isUndo });
+        answer = saved;
+        if (saved.changed) {
+          undo = { action, id, plan: was, was: plan, title, row, isUndo: true,
+            suggestions: suggestions === undefined ? undefined : { before: suggestions.after, after: suggestions.before } };
+        }
       } else {
-        answer = await ask("POST", `${ITEMS_PATH}/forget`, hubItemsSchema, { project, id: choice.id, was: choice.was ?? null });
+        answer = await ask("POST", `${ITEMS_PATH}/forget`, hubItemsSchema, { project, id: choice.id, was: choice.was ?? null, declined: choice.declined });
         if (row.startsWith("work:") && from !== undefined) after = workRow(from);
-        if (from !== undefined) undo = { action: "keep", id: from, title, row: after, isUndo: true };
+        if (from !== undefined) undo = { action: "keep", id: from, declined: choice.declined, title, row: after, isUndo: true };
       }
       const isNewest = finished.current === since;
       finished.current += 1;
@@ -181,7 +186,7 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
         drop();
         return;
       }
-      if (error.code === PLAN_GONE) {
+      if (error.code === PLAN_GONE || error.code === ITEM_CHANGED) {
         show(row, { kind: "refused", words: error.message, choice, moved: own !== shownView.current });
         setSaid(`${title}: ${error.message}`);
         setFocus({ row });
@@ -246,6 +251,7 @@ export const isAbout = (line: Line, id: string) => {
 };
 
 function applies(choice: Choice, { items, archived }: HubItems, { activity, canRemove, plans }: Records): boolean {
+  if (choice.action === "attach" && archived.some((what) => "item" in what && what.item === choice.id)) return false;
   return "what" in choice ? archiveApplies(choice, { archived, items, plans }) : stillApplies(choice, items, activity, canRemove);
 }
 

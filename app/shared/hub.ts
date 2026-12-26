@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { threadPullSchema } from "./hub-threads.ts";
 import { planSchema, sliceSchema, taskSchema } from "./project.ts";
 import { countSchema, hashSchema, planNameSchema, sliceRefSchema, timeSchema } from "./values.ts";
 
@@ -36,6 +37,8 @@ export const hubActivityItemSchema = z.object({
   notFound: z.string().nullable(),
   /** The hashes of the sessions that did it, which the page compares with its T3 threads. Absent when none is known. */
   sessions: z.array(hashSchema).optional(),
+  /** Slice branches of this work's verified, still present worktrees. Only the PC gets them. */
+  branches: z.array(z.string().min(1).max(120)).max(32).optional(),
 });
 export type HubActivityItem = z.infer<typeof hubActivityItemSchema>;
 
@@ -61,6 +64,8 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
     slices: z.array(sliceSchema),
     problems: z.array(z.string()),
     activity: hubActivitySchema.optional(),
+    /** A single fetch origin, without credentials. Slice pull numbers stay plain text. */
+    origin: threadPullSchema.pick({ host: true, repository: true }).optional().catch(undefined),
     /** The areas the index declares, in its order. Absent when it declares none. */
     areas: z.array(z.string()).optional(),
     // Each superseded slice, with its text as written and what that names. No target means unclear.

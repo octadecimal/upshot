@@ -20,7 +20,7 @@ export function harborActivity(now: number): HubActivity {
     partial: false,
     items: [
       { id: "harbor-review", title: "Review the telemetry export proposal", role: "Review", startedAt: at(3), notFound: null, sessions: [TWO_COPIES, WEEKLY_DIGEST] },
-      { id: "harbor-session", title: "Look into slow cold starts", role: "Session", startedAt: at(30), notFound: null, sessions: [WRONG_DATE] },
+      { id: "harbor-session", title: "Look into slow cold starts", role: "Session", startedAt: at(30), notFound: null, sessions: [WRONG_DATE], branches: ["platform-migration-6"] },
       { id: "harbor-draft", title: "Draft the offline mode plan", role: "Planning", startedAt: at(96), notFound: "offline-mode" },
       { id: "harbor-notes", title: "Tidy the release notes", role: "Implementation", startedAt: null, notFound: null },
     ],

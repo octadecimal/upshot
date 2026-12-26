@@ -1,6 +1,6 @@
 import { type HubSection, hubPlanSchema, hubSectionSchema } from "../../shared/hub.ts";
 import { sliceSchema } from "../../shared/project.ts";
-import { buildSliceSnapshot, isLocalPath, isMissingFolder, loadVerifiedHubPlans, readPlanFirstSeen, readPlanHistory, type SnapshotMemory } from "../library/index.ts";
+import { buildSliceSnapshot, hubOrigin, isLocalPath, isMissingFolder, loadVerifiedHubPlans, readPlanFirstSeen, readPlanHistory, type SnapshotMemory } from "../library/index.ts";
 import { declaredAreas, parsePlans, planReplacements, sliceFields } from "../plan-tools/index.ts";
 
 export interface HubBuildInput {
@@ -59,6 +59,7 @@ export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): Hub
       branch: source.branch,
       commit: source.commitOid,
       noPlans: false,
+      origin: hubOrigin(root),
       ...(replacements.length === 0 ? {} : { replacements }),
       ...(areas.length === 0 ? {} : { areas }),
       history: firstSeen.status,

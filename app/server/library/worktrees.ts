@@ -34,6 +34,8 @@ interface WorktreeStanza {
 
 export interface VerifiedWorktree {
   id: string;
+  /** The linked checkout's own HEAD is rewritten on a switch or recreation, not on an ordinary commit. */
+  branchSince?: number | undefined;
   branch: string | null;
   path: string;
   headOid: string | null;
@@ -519,8 +521,15 @@ export function inspectProjectWorktrees(root: unknown, options: WorktreeOptions 
       dirty = null;
     }
 
+    let branchSince: number | undefined;
+    try {
+      const headFile = deps.lstatSync(join(check.info.gitDir, 'HEAD'), { throwIfNoEntry: false });
+      if (headFile?.isFile() && headFile.mtimeMs > 0) branchSince = headFile.mtimeMs;
+    } catch {
+      // The branch can still be displayed but is no evidence for a past session.
+    }
     options.onWorktree?.({
-      id, branch, path: canonicalWorktreePath, headOid, defaultOid, ahead, dirty, filterArgs: filters.args,
+      id, branch, branchSince, path: canonicalWorktreePath, headOid, defaultOid, ahead, dirty, filterArgs: filters.args,
     });
     return { id, label, branch, head, detached, locked, prunable, dirty, ahead, behind };
   });

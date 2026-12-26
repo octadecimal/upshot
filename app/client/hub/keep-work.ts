@@ -1,20 +1,66 @@
-import type { HubActivityItem } from "../../shared/hub.ts";
-import type { HubItem } from "../../shared/hub-items.ts";
+import type { AvailableHub, HubActivityItem, HubPlan } from "../../shared/hub.ts";
+import type { HubItem, SuggestionChange } from "../../shared/hub-items.ts";
 import type { HubThread, HubThreads } from "../../shared/hub-threads.ts";
+import type { Slice } from "../../shared/project.ts";
 import { threadOf } from "./same-session.ts";
 
 /** A kept item, with the recent activity of the same work while its session records exist. */
 export interface OneOff {
   item: HubItem;
   held: readonly HubActivityItem[];
+  suggestion?: { plan: HubPlan; reasons: Reason[] } | undefined;
+}
+
+interface Evidence {
+  origin?: AvailableHub["origin"];
+  plans: readonly HubPlan[];
+  slices: readonly Pick<Slice, "id" | "plan" | "ref" | "prs">[];
+  partial: boolean;
+  list: HubThreads | null;
+}
+
+type Reason = { slice: string; branch: string } | { slice: string; pull: number };
+
+/** Only this commit's slices count. A pull number alone is not unique across repositories. */
+function suggestionFor(item: HubItem, held: readonly HubActivityItem[], evidence: Evidence): OneOff["suggestion"] {
+  const { list, plans, slices, partial, origin } = evidence;
+  if (partial || item.plan !== null || item.declined === "all" || held.length === 0 || held.some((one) => one.notFound !== null)) return undefined;
+  const branches = held.flatMap(({ branches = [] }) => branches);
+  const rows = list?.state === "read" ? list.threads : [];
+  const key = threadOf(sessionsOf(item, held), list, rows);
+  const pulls = rows.find((one) => one.key === key)?.pulls ?? [];
+  if (branches.length === 0 && pulls.length === 0) return undefined;
+  const reasons: Reason[] = [];
+  let name: string | undefined;
+  for (const { id, plan, ref, prs } of slices) {
+    const branch = branches.find((one) => one.split("/").at(-1) === ref.replace("/", "-"));
+    const pull = pulls.find(({ host, repository, number }) => origin?.host === host && origin.repository === repository.toLowerCase()
+      && prs.some((pr) => pr.number === number));
+    if (branch === undefined && pull === undefined) continue;
+    // Count competing plans before looking at which the person declined.
+    if (name !== undefined && name !== plan) return undefined;
+    name = plan;
+    if (branch !== undefined) reasons.push({ slice: id, branch });
+    if (pull !== undefined) reasons.push({ slice: id, pull: pull.number });
+  }
+  const plan = plans.find((one) => one.name === name);
+  if (plan === undefined || item.declined?.includes(plan.name) === true) return undefined;
+  return { plan, reasons };
+}
+
+function sessionsOf(item: HubItem, held: readonly HubActivityItem[]): string[] {
+  return [...new Set([...item.sessions, ...held.flatMap(({ sessions = [] }) => sessions)])];
 }
 
 /**
  * Splits recent activity into what was kept and the rest. Activity is a kept item's by its ID, or by a session: a bare session
  * is the same work under another ID once the record that named it is gone. A title never counts.
  */
-export function keptWork(items: readonly HubItem[], activity: readonly HubActivityItem[]): { oneOffs: OneOff[]; rest: HubActivityItem[] } {
-  const oneOffs = items.map((item): OneOff => ({ item, held: heldBy(item, items, activity) }));
+export function keptWork(items: readonly HubItem[], activity: readonly HubActivityItem[], evidence?: Evidence): { oneOffs: OneOff[]; rest: HubActivityItem[] } {
+  const oneOffs = items.map((item): OneOff => {
+    const held = heldBy(item, items, activity);
+    return { item, held, ...evidence === undefined ? {} : { suggestion: suggestionFor(item, held, evidence) } };
+  });
   const kept = new Set(oneOffs.flatMap(({ held }) => held));
   return { oneOffs, rest: activity.filter((one) => !kept.has(one)) };
 }
@@ -43,6 +89,9 @@ export interface WorkChoice {
   plan?: string | null;
   /** The plan that the item was attached to when the choice was offered. Without one, none. */
   was?: string | null;
+  suggestions?: SuggestionChange | undefined;
+  /** The answer a forget would delete, which Undo gives back. */
+  declined?: HubItem["declined"] | undefined;
   /** An Undo, which looks again at what is kept before it does anything. */
   isUndo?: boolean;
   isRemoval?: boolean;
@@ -59,10 +108,15 @@ export function stillApplies(choice: WorkChoice, items: readonly HubItem[], acti
   if (choice.action === "keep") return rest.some(({ id }) => id === choice.id);
   const found = oneOffs.find(({ item }) => item.id === choice.id);
   if (found === undefined) return false;
-  const { plan } = found.item;
+  const { plan, declined } = found.item;
   const isWhereSeen = plan === (choice.was ?? null);
-  if (choice.action === "attach") return isWhereSeen || (choice.isUndo !== true && plan === (choice.plan ?? null));
-  if (!isWhereSeen) return false;
+  if (choice.action === "attach") {
+    const same = (answer: HubItem["declined"]) => JSON.stringify(declined) === JSON.stringify(answer);
+    const { suggestions } = choice;
+    return (isWhereSeen && (suggestions === undefined || same(suggestions.before))) ||
+      (choice.isUndo !== true && plan === (choice.plan ?? null) && (suggestions === undefined || same(suggestions.after)));
+  }
+  if (!isWhereSeen || JSON.stringify(declined) !== JSON.stringify(choice.declined ?? null)) return false;
   return choice.isRemoval === true ? canRemove : found.held.length > 0;
 }
 
@@ -98,7 +152,7 @@ export function threadWork(
     if (thread !== undefined) of(thread).activity.push(one);
   }
   for (const oneOff of oneOffs) {
-    const sessions = [...new Set([...oneOff.item.sessions, ...oneOff.held.flatMap(({ sessions: own = [] }) => own)])];
+    const sessions = sessionsOf(oneOff.item, oneOff.held);
     const thread = threadOf(sessions, list, rows);
     if (thread !== undefined) of(thread).oneOffs.push(oneOff);
   }

@@ -64,19 +64,21 @@ export function TypeMark({ type, byArea }: { type: HubType; byArea: boolean }) {
 }
 
 /** What recent activity cannot show. */
-export function HubActivityLimits({ activity }: { activity: HubActivity }) {
+export function HubActivityLimits({ activity, showRecent }: { activity: HubActivity; showRecent: boolean }) {
   return (
     <>
       {activity.partial ? (
         <Notice icon="warning" title="Some activity could not be read">
-          At least one session record on this PC could not be read.
+          At least one session record on this PC could not be read, so the Hub suggests no plans. You can still attach work yourself.
         </Notice>
       ) : null}
-      <p className="text-xs text-dim">
-        Recent activity comes from the session records that Upshot still holds, so older activity may be missing. Upshot
-        keeps at most 200 finished sessions for each run file, and a session not seen for seven days counts as ended. Keep an
-        item to make it stay.
-      </p>
+      {showRecent ? (
+        <p className="text-xs text-dim">
+          Recent activity comes from the session records that Upshot still holds, so older activity may be missing. Upshot
+          keeps at most 200 finished sessions for each run file, and a session not seen for seven days counts as ended. Keep an
+          item to make it stay.
+        </p>
+      ) : null}
     </>
   );
 }

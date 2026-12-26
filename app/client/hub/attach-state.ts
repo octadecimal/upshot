@@ -24,6 +24,7 @@ interface Subject {
   title: string;
   plan: string | null;
   isKept: boolean;
+  declined: HubItem["declined"];
 }
 
 export interface AttachHandle {
@@ -134,7 +135,8 @@ export function useAttach({ projectId, kept, plans, areas, recent, work, type, i
       // The field goes at once, and the line with the Undo comes with the answer.
       focusMenu(row);
       const words = `Attached to ${title}.`;
-      kept.choose(isKept ? { action: "attach", id, plan: name, was, title: picking.title, row, words } : { action: "keep", id, plan: name, title: picking.title, row, words });
+      const suggestions = { before: picking.declined, after: picking.declined };
+      kept.choose(isKept ? { action: "attach", suggestions, id, plan: name, was, title: picking.title, row, words } : { action: "keep", id, plan: name, title: picking.title, row, words });
     },
     goToItem: (id) => {
       sought.current = { item: id, since: performance.now() };
@@ -149,9 +151,9 @@ export function useAttach({ projectId, kept, plans, areas, recent, work, type, i
 
 function subjectOf(id: string, items: readonly HubItem[], recent: readonly HubActivityItem[]): Subject | null {
   const item = items.find((one) => one.id === id);
-  if (item !== undefined) return { title: item.title, plan: item.plan, isKept: true };
+  if (item !== undefined) return { title: item.title, plan: item.plan, declined: item.declined, isKept: true };
   const activity = recent.find((one) => one.id === id);
-  return activity === undefined ? null : { title: activity.title, plan: null, isKept: false };
+  return activity === undefined ? null : { title: activity.title, plan: null, declined: null, isKept: false };
 }
 
 /** Gives the focus to the button of a row's menu, from where the field was opened. */

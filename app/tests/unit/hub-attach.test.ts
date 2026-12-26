@@ -30,6 +30,36 @@ const versionOf = (home: string) => {
   }
 };
 
+test("upgrading from attachments preserves the plan and archive, and a refused suggestion survives restart", () => {
+  const { home, id } = registered();
+  const prior = AREAS.map((one) => one.area === "hub-items" ? { ...one, steps: one.steps.slice(0, 2) } : one);
+  inDatabase(home, (_items, database) => {
+    keptBefore(database, id, "one");
+    keptBefore(database, id, "two");
+    database.write("hub-items", (sql) => {
+      sql.exec("UPDATE hub_items SET plan = 'sync.md' WHERE id = 'two'");
+      sql.prepare("INSERT INTO hub_archived (project, item) VALUES (?, 'two')").run(id);
+    });
+  }, prior);
+  const change = { plan: null, was: null, suggestions: { before: null, after: ["sync.md"] } };
+  inDatabase(home, (items, database) => {
+    assert.equal(items.list(id).items[0]?.declined, null);
+    const other = new HubItems(database);
+    assert.equal(items.attach(id, "one", change, yes), "attached");
+    assert.equal(other.attach(id, "one", change, yes), "nothing");
+    assert.equal(other.forget(id, "one", null), false, "the other window never saw this answer");
+    assert.equal(other.attach(id, "one", { ...change, suggestions: { before: null, after: "all" } }, yes), "changed");
+    assert.equal(other.attach(id, "one", { ...change, plan: "sync.md", suggestions: { before: null, after: null } }, yes), "changed");
+  });
+  assert.equal(versionOf(home), 3);
+  inDatabase(home, (items, database) => {
+    assert.deepEqual(items.list(id), { items: [itemOf("one", { declined: ["sync.md"] }), itemOf("two", { plan: "sync.md" })], archived: [{ item: "two" }] });
+    database.write("hub-items", (sql) => sql.exec("UPDATE hub_items SET declined = 'broken' WHERE id = 'one'"));
+    assert.equal(items.list(id).items[0]?.declined, null);
+    assert.equal(items.attach(id, "one", change, yes), "attached");
+  });
+});
+
 test("a database from before attaching keeps every item, and each can then be attached", () => {
   const { home, id } = registered();
   inDatabase(home, (_items, database) => {
@@ -41,7 +71,7 @@ test("a database from before attaching keeps every item, and each can then be at
     assert.deepEqual(items.list(id), { items: [itemOf("one"), itemOf("two")], archived: [{ item: "two" }] });
     assert.equal(items.attach(id, "one", { plan: "sync.md", was: null }, yes), "attached");
   });
-  assert.equal(versionOf(home), 2);
+  assert.equal(versionOf(home), 3);
   inDatabase(home, (items) => { assert.deepEqual(items.list(id).items, [itemOf("one", { plan: "sync.md" }), itemOf("two")]); });
 });
 
@@ -59,7 +89,7 @@ test("a program that ends in the middle of the upgrade, or a lock, leaves every 
   other.kill("SIGKILL");
   await ended;
   inDatabase(home, (items) => { assert.deepEqual(items.list(id).items, [itemOf("one")]); });
-  assert.equal(versionOf(home), 2);
+  assert.equal(versionOf(home), 3);
 });
 
 test("many programs that upgrade at once keep every item", async () => {
@@ -98,7 +128,7 @@ test("an item is attached, moved, detached and given back, over a restart and a 
   assert.deepEqual(await plans(await first.post("attach", { id: "one", plan: "gone.md", was: "sync.md", isUndo: true })), ["gone.md"]);
   assert.deepEqual(await plans(await first.post("attach", { id: "one", plan: "sync.md", was: "gone.md" })), ["sync.md"]);
   assert.deepEqual(await plans(await first.post("attach", { id: "one", plan: null, was: "sync.md" })), [null]);
-  assert.deepEqual(await plans(await first.post("attach", { id: "one", plan: "sync.md", was: null, isUndo: true })), ["sync.md"]);
+  assert.deepEqual(await plans(await first.post("attach", { id: "one", plan: "sync.md", was: null, isUndo: true, suggestions: { before: "all", after: null } })), ["sync.md"]);
   // Nothing goes back to recent activity, or is removed, by a page that shows it without its plan.
   assert.deepEqual(await plans(await first.post("forget", { id: "one" }), 409), ["sync.md"]);
   assert.deepEqual(await plans(await first.post("forget", { id: "one", was: "other.md" }), 409), ["sync.md"]);
@@ -194,5 +224,17 @@ test("a choice from a window that shows an earlier state changes nothing, and th
     assert.equal(planOf(), "x.md");
     assert.equal(other.forget("a", "one", "x.md"), true);
     assert.equal(other.forget("a", "one", null), true, "it is gone already");
+  });
+});
+
+test("an archive blocks a late keep with a plan and the Undo of an attachment", () => {
+  inDatabase(newHome(), (items) => {
+    items.keep("a", activity("one"), yes);
+    items.keep("a", activity("two"), yes, "x.md");
+    for (const item of ["one", "two"]) items.archive("a", { item }, yes);
+    assert.equal(items.keep("a", activity("one"), yes, "x.md"), "changed");
+    assert.equal(items.attach("a", "two", { plan: null, was: "x.md", isUndo: true }, yes), "changed");
+    assert.equal(items.attach("a", "two", { plan: "x.md", was: null }, yes), "nothing");
+    assert.deepEqual(items.list("a").items.map(({ plan }) => plan), [null, "x.md"]);
   });
 });

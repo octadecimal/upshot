@@ -118,7 +118,7 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
   const mark = isOpen ? null : replies.marks.get(thread.key) ?? null;
   const title = thread.title === "" ? "Untitled thread" : thread.title;
   return (
-    <li className={rowLook(attach, threadRow(thread.key), isOpen ? "bg-violet/5 ring-1 ring-violet/40" : undefined)} data-hub-row={threadRow(thread.key)} data-thread={thread.key}>
+    <li className={rowLook(attach, threadRow(thread.key), isOpen ? "bg-violet/5 ring-1 ring-violet/40" : undefined, work?.oneOffs.some((one) => one.suggestion !== undefined))} data-hub-row={threadRow(thread.key)} data-thread={thread.key}>
       <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
         <ThreadMark byArea={byArea} kind={kind} />
       </span>

@@ -23,7 +23,7 @@ export const yes = () => true;
 export const threadKey = t3SessionKey("thread-1");
 export const startedAt = "2026-12-20T10:00:00.000Z";
 export const activity = (id: string, more: Partial<HubActivityItem> = {}): HubActivityItem => ({ id, title: `Title of ${id}`, role: "Implementation", startedAt, notFound: null, ...more });
-export const itemOf = (id: string, more: object = {}) => ({ id, title: `Title of ${id}`, type: "Implementation", startedAt, sessions: [], link: null, plan: null, ...more });
+export const itemOf = (id: string, more: object = {}) => ({ id, title: `Title of ${id}`, type: "Implementation", startedAt, sessions: [], link: null, declined: null, plan: null, ...more });
 export const appFolder = (home: string) => openPrivateFolder(home, { create: true }).path;
 export const fileOf = (home: string) => join(home, ".upshot-dashboard", "app", "dashboard.sqlite");
 

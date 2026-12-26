@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 
-/** How long the view of everything waits for the kept items before it draws. A normal read ends well within it. */
+/** How long the first drawing waits for kept items or threads. A normal read ends well within it. */
 const WAIT = 200;
 /** What shows that the person has taken over the page. */
 const PERSON = ["wheel", "touchstart", "pointerdown", "keydown", "focusin"] as const;
