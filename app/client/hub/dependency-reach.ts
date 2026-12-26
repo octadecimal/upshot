@@ -69,8 +69,8 @@ function formatReachSummary({
  * dependencies, transitive chains, and plain-text items are excluded.
  */
 export function computeHubDependencyReach(
-  plans: readonly HubPlan[],
-  slices: readonly Slice[],
+  plans: readonly Pick<HubPlan, "name" | "title" | "state" | "unreadableSlices">[],
+  slices: readonly Pick<Slice, "ref" | "id" | "title" | "plan" | "state" | "dependsOn">[],
 ): Map<string, PlanDependencyReach> {
   const partialCoverage = plans.some((plan) => plan.unreadableSlices > 0);
   const planByName = new Map(plans.map((plan) => [plan.name, plan]));

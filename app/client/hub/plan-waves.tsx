@@ -209,7 +209,7 @@ function SliceCell({ section, slice, own, targets, starts }: SliceCellProps) {
   );
 }
 
-function cellTone(state: Slice["state"]): string {
+export function cellTone(state: Slice["state"]): string {
   switch (state) {
     case "merged": return "border-sky/40 bg-sky/10 text-ink";
     case "in progress": return "border-mint/60 bg-mint/10 text-ink";

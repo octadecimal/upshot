@@ -3,7 +3,7 @@ import { hookstate, useHookstate } from "@hookstate/core";
 import { expireProjectActivity, overviewOf, type ProjectSection } from "../../shared/project.ts";
 import type { HeldPlanDetails } from "./detail-reader.ts";
 import type { WorkspaceView } from "../../shared/receiver-workspace.ts";
-import type { Section, SectionName } from "../../shared/sections.ts";
+import { isPhoneHubSection, type Section, type SectionName } from "../../shared/sections.ts";
 import { DEFAULT_GENERAL, type General } from "../../shared/settings.ts";
 import type { HistoryCopy, HistorySourceStatus } from "../../shared/timeline-history.ts";
 import { showTimesIn } from "../zone/index.ts";
@@ -260,6 +260,12 @@ export function useOldProjects(): { id: string; name: string; since: string }[] 
     const stale = sections.nested(`project:${id}`).get({ noproxy: true })?.stale ?? null;
     return stale === null ? [] : [{ id, name, since: stale.since }];
   });
+}
+
+/** A paired phone's own part of the Hub. The PC's page never has it. */
+export function usePhoneHub(id: string | null): Found<`phone-hub:${string}`> {
+  const section = useSection(`phone-hub:${id ?? ""}`);
+  return section !== null && isPhoneHubSection(section) ? section : null;
 }
 
 function isProject(section: Section): section is Named<`project:${string}`> {

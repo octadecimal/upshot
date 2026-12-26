@@ -26,7 +26,8 @@ const SHARED_PARENTS = {
 /** PC screens and the address Back uses when the browser has no previous entry. */
 export const PARENTS = {
   ...SHARED_PARENTS,
-  "/hub": null,
+  // A paired phone comes from Plans, so its Hub has Back there. A narrow window on the PC keeps its tabs.
+  "/hub": PAGE.isPhoneListener ? "/plans" : null,
 } as const satisfies Readonly<Record<string, `/${string}` | null>>;
 
 export const RECEIVER_PARENTS = {
@@ -129,13 +130,18 @@ function watchWidth(changed: () => void): () => void {
 
 /** Goes back as the browser does. A screen that was opened by its address has nothing behind it, so it goes to its parent. */
 export function useGoBack(): () => void {
-  const { key } = useLocation();
-  const { project } = useParameters();
+  const location = useLocation();
+  const state: unknown = location.state;
+  // Whether nothing of this page is behind the entry: the one it was opened with, or what took its place.
+  const isAtStart = location.key === FIRST || (typeof state === "object" && state !== null && "atStart" in state);
+  const { project, plan, type } = useParameters();
   const path = usePath();
   const navigate = useNavigate();
   return () => {
-    if (key === FIRST) void navigate(linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project }), { replace: true });
-    else void navigate(-1);
+    if (!isAtStart) void navigate(-1);
+    // A link straight to an open plan of the Hub closes the plan first.
+    else if (path === "/hub" && plan !== null) void navigate(linkTo(path, { project, type }), { replace: true, state: { atStart: true } });
+    else void navigate(linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project }), { replace: true });
   };
 }
 

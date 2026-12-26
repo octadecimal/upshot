@@ -49,7 +49,7 @@ export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activi
 export const THREAD_SHAPE = "block size-2.25 rounded-full rounded-bl-none";
 
 /** The shape of a type, so that color is never the only cue. */
-function TypeMark({ type, byArea }: { type: HubType; byArea: boolean }) {
+export function TypeMark({ type, byArea }: { type: HubType; byArea: boolean }) {
   switch (type) {
     case "plan": return <i aria-hidden="true" className={`block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}`} />;
     case "activity": return <i aria-hidden="true" className="block h-1 w-2.75 rounded-xs bg-dim" />;

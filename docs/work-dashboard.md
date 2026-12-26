@@ -797,7 +797,14 @@ Read them in T3 Code. Paired devices never get the switch, the list or a message
 
 ### What a paired phone gets of the Hub
 
-The PC sends a paired phone a part of the Hub to read. No phone page shows it yet.
+On a paired phone, each project under **Plans** has a **Hub** link. It opens that
+project's timeline, to read only: a plan opens in place with its waves, a slice
+opens a sheet, and Back closes the sheet, then the plan, then the Hub. There is no
+box, reply or other control. When your PC goes away, the page keeps what it has
+and says from when it is. The phone does not keep the Hub, so a page loaded while
+the PC is away says so. A narrow window on the PC still asks you to widen it.
+
+The PC sends the phone a part of the Hub of its own.
 It has the plans and slices of the default branch, and the recent activity whose
 title the phone shows already. Work that T3 recorded any part of is left out, and
 so is everything about T3 threads. The part says that older activity may be

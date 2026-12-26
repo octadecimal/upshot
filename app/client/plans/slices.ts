@@ -5,7 +5,7 @@ export type PlansOf = Pick<AvailableProject, "plans" | "slices">;
 /** A slice's state as a person asks for it: an authorized slice is ready, or waits for something. */
 export type SliceStatus = Exclude<Slice["state"], "authorized"> | "ready" | "blocked";
 
-export function sliceStatus({ state, ready }: Slice): SliceStatus {
+export function sliceStatus({ state, ready }: Pick<Slice, "state"> & { ready?: boolean }): SliceStatus {
   if (state !== "authorized") return state;
   return ready ? "ready" : "blocked";
 }
@@ -33,7 +33,13 @@ export interface PlanProgress {
   open: number;
 }
 
-export function planProgress({ plans, slices }: PlansOf): PlanProgress[] {
+/** What progress and the dependency graph read, which a phone's Hub has too. */
+export interface PlanFacts {
+  plans: readonly { name: string; title: string }[];
+  slices: readonly (Pick<Slice, "plan" | "state"> & { ready?: boolean })[];
+}
+
+export function planProgress({ plans, slices }: PlanFacts): PlanProgress[] {
   return plans.map(({ name, title }) => {
     const own = slices.filter(({ plan }) => plan === name);
     const count = (status: SliceStatus) => own.filter((slice) => sliceStatus(slice) === status).length;
@@ -81,7 +87,7 @@ export function filterSlices(plans: PlansOf, { plan, showsMerged, status: wanted
   };
 }
 
-export function slicesOf({ slices }: PlansOf, plan: string | null): Slice[] {
+export function slicesOf<S extends { plan: string }>({ slices }: { slices: S[] }, plan: string | null): S[] {
   return plan === null ? slices : slices.filter((slice) => slice.plan === plan);
 }
 

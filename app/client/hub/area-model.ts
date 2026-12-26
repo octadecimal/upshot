@@ -25,7 +25,7 @@ export interface HubLineage {
 }
 
 /** The plan's direct ancestry, with the newest follower first. It says nothing about replacement. */
-export function lineageOf(plan: HubPlan, plans: readonly HubPlan[]): HubLineage {
+export function lineageOf(plan: Pick<HubPlan, "name" | "follows">, plans: readonly Pick<HubPlan, "name" | "title" | "follows" | "firstSeenAt">[]): HubLineage {
   const followed = plan.follows;
   return {
     follows: followed === undefined ? null : { name: followed, title: plans.find((one) => one.name === followed)?.title ?? null },

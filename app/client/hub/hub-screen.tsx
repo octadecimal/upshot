@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
-import type { AvailableHub, HubHistoryStatus, HubPlan, HubSection } from "../../shared/hub.ts";
+import type { AvailableHub, HubPlan, HubSection } from "../../shared/hub.ts";
 import type { HubThread } from "../../shared/hub-threads.ts";
 import type { PlanVersion } from "../../shared/plan.ts";
 import { type Connection, useConnection, useGeneral, useHub, useNow, useOverview, useProject } from "../data/index.ts";
@@ -10,13 +10,14 @@ import { PAGE } from "../page/index.ts";
 import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
 import type { Known } from "./already-here.ts";
+import { ChooseProject } from "./choose-project.tsx";
 import { hubEntryWords, type HubEntry, hubTimeline, type HubType, shownType } from "./activity-model.ts";
 import { HubActivityLimits, HubActivityRow, HubTypeFilter } from "./activity.tsx";
 import { areaOf, type HubArea, readHubColor, writeHubColor } from "./area-model.ts";
 import { AreaName, ColorByChoice, PlanAncestry } from "./area.tsx";
 import { computeHubDependencyReach, type PlanDependencyReach } from "./dependency-reach.ts";
 import { KeyLine } from "./keys.tsx";
-import { countHubPlanSlices, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, type HubDay, unavailableHubMessage } from "./model.ts";
+import { countHubPlanSlices, historyMessage, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, type HubDay, staleReason, stateTone, unavailableHubMessage } from "./model.ts";
 import { PlanAffects, PlanReach } from "./plan-reach.tsx";
 import { PlanWaves, usePlanToggle } from "./plan-waves.tsx";
 import { ReplacementMarks } from "./replacement.tsx";
@@ -26,6 +27,7 @@ import { StartField, StartRow } from "./start.tsx";
 import { ownStarts } from "./start-words.ts";
 import { type StartsHandle, useHubStarts } from "./starts-model.ts";
 import { openPlanCount, stillOpenPlans } from "./still-open-model.ts";
+import { PhoneHubScreen } from "./phone-hub.tsx";
 import { StillOpenChoice } from "./still-open.tsx";
 import { type ThreadsHandle, useHubThreads } from "./threads-model.ts";
 import { ThreadRow, ThreadsSwitch } from "./threads.tsx";
@@ -46,7 +48,10 @@ export function HubScreen() {
   const listedName = overview?.data.projects.find(({ id }) => id === projectId)?.name ?? null;
   const placeName = hubSection?.data.name ?? projectSection?.data.name ?? listedName;
 
-  if (PAGE.isPhoneListener || isPhone) {
+  // A paired device reads its own part of the Hub, at any width.
+  if (PAGE.isPhoneListener) return <PhoneHubScreen />;
+
+  if (isPhone) {
     return (
       <Screen place={placeName} title="Hub">
         <EmptyState
@@ -60,35 +65,7 @@ export function HubScreen() {
     );
   }
 
-  if (projectId === null) {
-    const projects = overview?.data.projects ?? [];
-    if (projects.length === 0) {
-      return (
-        <Screen title="Hub">
-          <EmptyState icon="document" title="No projects yet">
-            Register a project on this PC to see its Hub.
-          </EmptyState>
-        </Screen>
-      );
-    }
-    return (
-      <Screen title="Hub">
-        <EmptyState
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              {projects.map(({ id, name }) => (
-                <Link key={id} className={buttonClass()} to={linkTo("/hub", { project: id })}>{name}</Link>
-              ))}
-            </div>
-          }
-          icon="list"
-          title="Choose a project"
-        >
-          Choose a project to open its Hub.
-        </EmptyState>
-      </Screen>
-    );
-  }
+  if (projectId === null) return <ChooseProject />;
 
   if (hubSection === null) {
     if (trouble) {
@@ -508,16 +485,6 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
   );
 }
 
-function stateTone(state: HubPlan["state"]): string {
-  switch (state) {
-    case "active": return "border-mint/60 text-mint";
-    case "complete": return "border-edge-strong text-ink";
-    case "proposed": return "border-amber/60 text-amber";
-    case "superseded": return "border-edge text-dim";
-    case null: return "border-edge text-dim";
-  }
-}
-
 function isConnectionTrouble(connection: Connection): boolean {
   return connection === "unreachable" || connection === "updated";
 }
@@ -537,23 +504,4 @@ function ConnectionNotice({ connection, hasSnapshot }: { connection: Connection;
         : "The Hub cannot load while the server is unreachable. It will load automatically when the connection returns."}
     </Notice>
   );
-}
-
-function staleReason(reason: "timeout" | "crash" | "error"): string {
-  switch (reason) {
-    case "timeout": return "timed out";
-    case "crash": return "reader exited";
-    case "error": return "read failed";
-  }
-}
-
-function historyMessage(status: Exclude<HubHistoryStatus, "available">): string {
-  switch (status) {
-    case "shallow":
-      return "This is a shallow clone, so plan first appearances on the default branch could not be read.";
-    case "limit":
-      return "The commit history search reached its limit, so older plans may appear under Start date unknown.";
-    case "unavailable":
-      return "Commit history could not be read, so plan first appearances are unknown.";
-  }
 }

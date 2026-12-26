@@ -1,17 +1,25 @@
 import { Link } from "react-router";
 
-import type { AvailableHub, HubPlan, HubReplacementTarget } from "../../shared/hub.ts";
+import type { HubPlan, HubReplacement, HubReplacementTarget } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
 import { linkTo } from "../frame/index.ts";
-import { describeReplacement, type HubMove, type HubOutcome } from "./replacement-model.ts";
+import { describeReplacement, type HubMove, type HubOutcome, type ReplacementSlice } from "./replacement-model.ts";
+
+/** The facts of a Hub that these read, from the PC's section or a phone's. */
+interface ReplacementHub {
+  id: string;
+  plans: readonly Pick<HubPlan, "name" | "title">[];
+  slices: readonly ReplacementSlice[];
+  replacements?: readonly HubReplacement[] | undefined;
+}
 
 interface PlanProps {
-  hub: AvailableHub;
-  plan: HubPlan;
+  hub: ReplacementHub;
+  plan: Pick<HubPlan, "name" | "state" | "unreadableSlices" | "replacedBy" | "retired">;
 }
 
 const outcomeOf = ({ hub, plan }: PlanProps) => describeReplacement(plan, hub.slices, hub.replacements ?? []);
-const titleOf = (hub: AvailableHub, name: string) => hub.plans.find((one) => one.name === name)?.title ?? name;
+const titleOf = (hub: ReplacementHub, name: string) => hub.plans.find((one) => one.name === name)?.title ?? name;
 
 const CHIP = "inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub";
 const LINKED = "underline-offset-2 hover:underline";
@@ -44,7 +52,7 @@ export function ReplacementMarks({ hub, plan }: PlanProps) {
   );
 }
 
-function PlanLinks({ hub, plans }: { hub: AvailableHub; plans: readonly string[] }) {
+function PlanLinks({ hub, plans }: { hub: ReplacementHub; plans: readonly string[] }) {
   return plans.map((name, index) => (
     <span key={name}>
       {index === 0 ? null : ", "}
@@ -54,7 +62,7 @@ function PlanLinks({ hub, plans }: { hub: AvailableHub; plans: readonly string[]
 }
 
 /** What a statement names: a plan by its title, or a slice by its reference. */
-function TargetLinks({ hub, targets }: { hub: AvailableHub; targets: readonly HubReplacementTarget[] }) {
+function TargetLinks({ hub, targets }: { hub: ReplacementHub; targets: readonly HubReplacementTarget[] }) {
   return targets.map((target, index) => (
     <span key={index}>
       {index === 0 ? null : ", "}
@@ -115,7 +123,7 @@ function summary(outcome: HubOutcome): string {
 }
 
 /** Each named slice once, with the slices of this plan that name it. A whole plan has no slice to show. */
-function Moves({ hub, plan, moves }: { hub: AvailableHub; plan: string; moves: readonly HubMove[] }) {
+function Moves({ hub, plan, moves }: { hub: ReplacementHub; plan: string; moves: readonly HubMove[] }) {
   const byTarget = new Map<string | null, string[]>();
   for (const { from, to } of moves) byTarget.set(to, [...byTarget.get(to) ?? [], from.id]);
   return (
@@ -145,7 +153,7 @@ function PlanTextLink({ hub, plan, words }: { hub: string; plan: string; words: 
 }
 
 /** A superseded slice's cell: what it was replaced by, or that this is unclear. */
-export function SliceReplacement({ hub, slice }: { hub: AvailableHub; slice: Slice }) {
+export function SliceReplacement({ hub, slice }: { hub: ReplacementHub; slice: Slice }) {
   if (slice.state !== "superseded") return null;
   const replacement = hub.replacements?.find((one) => one.slice === slice.ref);
   if (replacement === undefined) return null;

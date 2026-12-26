@@ -1,4 +1,5 @@
-import { type PlansOf, planProgress, slicesOf } from "./slices.ts";
+import type { Slice } from "../../shared/project.ts";
+import { type PlanFacts, planProgress, slicesOf } from "./slices.ts";
 
 /** One slice waits for another: `to` can start once `from` is merged. */
 export interface Edge {
@@ -22,7 +23,7 @@ export interface DependencyGraph {
 }
 
 /** Which slices wait on which, in one plan or over all of them. Over all, a plan without open slices is left out. */
-export function dependencyGraph(plans: PlansOf, { plan, showsMerged }: { plan: string | null; showsMerged: boolean }): DependencyGraph {
+export function dependencyGraph(plans: PlanFacts & { slices: (Pick<Slice, "ref" | "dependsOn" | "plan" | "state"> & { ready?: boolean })[] }, { plan, showsMerged }: { plan: string | null; showsMerged: boolean }): DependencyGraph {
   const finished = new Set(plan === null && !showsMerged ? planProgress(plans).filter(({ open }) => open === 0).map(({ name }) => name) : []);
   const slices = slicesOf(plans, plan).filter((slice) => !finished.has(slice.plan));
   const after = new Map(slices.map(({ ref }) => [ref, new Set<string>()]));

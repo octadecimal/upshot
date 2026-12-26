@@ -191,7 +191,7 @@ test("narrow PC window shows the PC-only message and links to Plans", async ({ p
   await expect(page.getByRole("main").getByRole("link", { name: "Plans" })).toHaveAttribute("href", `/plans?project=${atlas}`);
 });
 
-served("paired device shows no Hub tab at wide width and redirects /hub to the PC-only message", async ({ page, startDemo, context }, { project }) => {
+served("paired device shows no Hub tab at wide width and reads only its own part of the Hub", async ({ page, startDemo, context }, { project }) => {
   test.skip(project.name !== "desktop", "Tests wide viewport on a paired device.");
   const paired = await startDemo({ listener: "phone" });
   const pc = await context.newPage();
@@ -211,8 +211,9 @@ served("paired device shows no Hub tab at wide width and redirects /hub to the P
   await opened(page);
   await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Hub" })).toHaveCount(0);
   await page.goto(`${paired.address}/hub?project=${atlas}`);
-  await expect(page.getByRole("heading", { name: "Open the Hub on your PC" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("link", { name: "Plans" })).toHaveAttribute("href", `/plans?project=${atlas}`);
+  await expect(page.getByText("T3 threads show only on your PC, so none are listed or counted here.")).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Open the Hub on your PC" })).toHaveCount(0);
 });
 
 test("receiver shows no Hub tab, treats /hub as an unknown address, and ProjectPicker recovers to /plans", async ({ page, startDemo }, { project }) => {
