@@ -771,7 +771,8 @@ choice. It keeps the activity, not the thread.
   **Remove…**.
 - **Undo** follows each other choice under the title until you change the filter,
   and goes sooner when it would no longer give back what was there. A choice that
-  was not saved says so there, with **Try again**, until it is saved.
+  was not saved says so there, with **Try again**, until it is saved or another
+  window changed that item.
 - Plans and threads show at once. Recent activity and one-offs show when the PC
   has said what you kept.
 - A one-off links to T3 Code when the record has T3's address. Otherwise it links

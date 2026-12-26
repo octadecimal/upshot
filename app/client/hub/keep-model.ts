@@ -72,8 +72,8 @@ export interface KeptHandle {
 
 /**
  * The project's kept items, and what the person's last choices on them did. A line stays until the view changes, and an
- * unsaved one until it is saved. `view` names the filters, `isArchive` is set in the view of what is archived, and `changed` is
- * what else makes the items worth reading again.
+ * unsaved one until it is saved or another window changed the item. `view` names the filters, `isArchive` is set in the view of
+ * what is archived, and `changed` is what else makes the items worth reading again.
  */
 export function useKept(project: string, view: string, isArchive: boolean, changed: unknown, records: Records): KeptHandle {
   const { data, problem, reload, accept } = useAnswer(`${ITEMS_PATH}?project=${project}`, hubItemsSchema, 0, "optional");
@@ -199,13 +199,16 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
   };
 
   const items = data?.items ?? null;
+  const archived = archivedRows(data?.archived ?? []);
   const own = new Map([...lines].filter(([, line]) => {
-    if (line.kind !== "unsaved") return data !== null && applies(choiceOf(line), data, records);
-    // Another window can have done what this one could not save.
-    return !("what" in line.retry) || data === null || applies(line.retry, data, records);
+    const choice = choiceOf(line);
+    if (line.kind !== "unsaved") return data !== null && applies(choice, data, records);
+    if (data === null) return true;
+    // Another window can have done what this one could not save, or something else that the row then says. Like an Undo, an attach is over
+    // once the item is at its plan. What is archived has no choice about its plan.
+    return applies({ ...choice, isUndo: true }, data, records) && ("what" in choice || !archived.has(choiceKey(choice)));
   }));
   const isArchiveLine = (line: Line | undefined) => line !== undefined && "what" in choiceOf(line);
-  const archived = archivedRows(data?.archived ?? []);
   const moved = movedRows(memory, isArchive);
   const stays = new Map([...own].filter(([, line]) => line.moved !== true));
   // A row that another window took out of this view leaves the same line as one that this window did. It replaces a line from an earlier view.

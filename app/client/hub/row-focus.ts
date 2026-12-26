@@ -14,8 +14,10 @@ export function useRowFocus(): void {
     const take = ({ target }: FocusEvent) => {
       held.current = target instanceof Element ? { element: target, row: rowOf(target), isNarrow: target.closest("[data-hub-narrow]") !== null } : null;
     };
-    // A press beside every control takes the focus away on purpose.
-    const drop = () => { held.current = null; };
+    // A press beside every control takes the focus away on purpose. One on what has the focus leaves it there, and no event says so.
+    const drop = ({ target }: PointerEvent) => {
+      if (!(target instanceof Node) || held.current?.element.contains(target) !== true) held.current = null;
+    };
     document.addEventListener("focusin", take);
     document.addEventListener("pointerdown", drop, true);
     return () => {

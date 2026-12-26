@@ -578,6 +578,72 @@ test("a choice that was not saved says so with its row, and Try again saves it",
   await expect(row).toContainText(`Attached to${telemetry}`);
 });
 
+test("a choice that was not saved gives way to where another window took the item", async ({ page, problems }) => {
+  await page.goto(HUB);
+  const row = oneOffOf(page, disk);
+  const again = page.getByRole("button", { name: `Try again for ${disk}` });
+  const other = await page.context().newPage();
+  await other.goto(HUB);
+  await page.route("**/api/hub-items/attach", (route) => route.abort());
+  await attach(page, disk, "telemetry");
+  await expect(again).toBeFocused();
+  problems.length = 0;
+  // Nothing changed in the other window, so the line stays.
+  await lookAgain(page);
+  await expect(again).toBeFocused();
+  await attach(other, disk, "early");
+  await expect(oneOffOf(other, disk)).toContainText("Attached toEarly");
+  await lookAgain(page);
+  await expect(row).toContainText("Attached toEarly");
+  await expect(row).not.toContainText("Not saved.");
+  await expect(titleOf(row)).toBeFocused();
+
+  // The other window made the very choice that failed here.
+  await attach(page, disk, "telemetry");
+  await expect(again).toBeFocused();
+  problems.length = 0;
+  await attach(other, disk, "telemetry");
+  await expect(oneOffOf(other, disk)).toContainText(`Attached to${telemetry}`);
+  await lookAgain(page);
+  await expect(row).toContainText(`Attached to${telemetry}`);
+  await expect(row).not.toContainText("Not saved.");
+});
+
+test("a choice that was not saved is not offered again for a one-off that another window archived", async ({ page, problems }) => {
+  await page.goto(HUB);
+  const row = oneOffOf(page, disk);
+  await page.route("**/api/hub-items/attach", (route) => route.abort());
+  await attach(page, disk, "telemetry");
+  await expect(row).toContainText("Not saved.");
+  problems.length = 0;
+  const other = await page.context().newPage();
+  await other.goto(HUB);
+  await archive(other, disk);
+  await expect(lineOf(other, disk)).toBeVisible();
+  await lookAgain(page);
+  await expect(lineOf(page, disk)).toContainText("Archived. Nothing is deleted.");
+  await archivedOf(page).click();
+  await expect(row).toContainText("Archived");
+  await expect(row).not.toContainText("Not saved.");
+  await expect(page.getByRole("button", { name: `Try again for ${disk}` })).toHaveCount(0);
+});
+
+test("a click on the focused Undo of a filter's last row leaves the focus on the page", async ({ page, demo }) => {
+  editHub(demo, ({ activity }) => ({ activity: { partial: false, items: activity?.items.filter(({ title }) => title === cold) ?? [] } }));
+  await page.goto(`${HUB}&type=activity`);
+  await page.getByRole("button", { name: `Keep ${cold} as a one-off` }).click();
+  const undo = page.getByRole("button", { name: `Undo for ${cold}` });
+  await expect(undo).toBeFocused();
+  // Another window attached it meanwhile, so the Undo does nothing, and the row leaves this filter with its line.
+  const other = await page.context().newPage();
+  await other.goto(HUB);
+  await attach(other, cold, "telemetry");
+  await expect(undoOf(oneOffOf(other, cold), cold)).toBeVisible();
+  await undo.click();
+  await expect(page.locator("[data-hub-row]")).toHaveCount(0);
+  await expect(filterOf(page, /^Recent activity 0/)).toBeFocused();
+});
+
 test("a thread's row attaches the item that it stands for, says where it is, and is what the plan links to", async ({ page }) => {
   await page.goto(HUB);
   await page.getByRole("region", { name: "T3 actions" }).getByRole("button", { name: "Turn on T3 actions" }).click();
