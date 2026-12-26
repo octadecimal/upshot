@@ -15,7 +15,7 @@ const two = "2".repeat(64);
 const activity = (id: string, role: HubActivityItem["role"], ...sessions: string[]): HubActivityItem => (
   { id, title: "Same title", role, startedAt: AT, notFound: null, sessions });
 const item = (id: string, type: string, sessions: string[] = [], startedAt: string | null = AT): HubItem => (
-  { id, title: "Same title", type, startedAt, sessions, link: null });
+  { id, title: "Same title", type, startedAt, sessions, link: null, plan: null });
 const thread = (key: string): HubThread => ({ key, title: "A thread", state: "answered", startedAt: AT, changedAt: AT, link: null });
 const read = (...threads: HubThread[]): HubThreads => ({ state: "read", threads, more: 0 });
 

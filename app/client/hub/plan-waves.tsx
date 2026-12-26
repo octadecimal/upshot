@@ -14,7 +14,7 @@ import type { StartsHandle } from "./starts-model.ts";
 import { dependencyWords, planWaves, waitsElsewhere } from "./waves.ts";
 
 /** Marks the history entry that opened a plan, so that closing it goes back instead of adding an entry. */
-const OPENED_HERE = { openedHubPlan: true };
+export const OPENED_HERE = { openedHubPlan: true };
 export const openedHere = (state: unknown) => typeof state === "object" && state !== null && "openedHubPlan" in state;
 
 /**

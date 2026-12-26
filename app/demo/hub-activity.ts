@@ -41,8 +41,11 @@ export function harborPhoneActivity(now: number): PhoneHubActivityItem[] {
   ];
 }
 
-/** Invented work that a person kept, whose session records are gone. One has no recorded start, and one an address in T3 Code. */
-export function harborKept(now: number): { activity: HubActivityItem; link: string | null }[] {
+/**
+ * Invented work that a person kept, whose session records are gone. One is attached to a plan. The other has no recorded start, an
+ * address in T3 Code, and a plan that is no longer there under its name.
+ */
+export function harborKept(now: number): { activity: HubActivityItem; link: string | null; plan: string }[] {
   return [
     {
       activity: {
@@ -50,10 +53,12 @@ export function harborKept(now: number): { activity: HubActivityItem; link: stri
         startedAt: new Date(now - 72 * HOUR).toISOString(),
       },
       link: null,
+      plan: "broken-slice.md",
     },
     {
       activity: { id: "harbor-status", title: "Sketch a quieter status page", role: "Implementation", startedAt: null, notFound: null, sessions: [STATUS_PAGE] },
       link: "https://app.t3.codes/demo/invented-environment/status-page",
+      plan: "quiet-status.md",
     },
   ];
 }

@@ -1,7 +1,10 @@
 import type { z } from "zod";
 
 import type { AvailableHub } from "../../shared/hub.ts";
-import { archiveRequestSchema, type HubItems as Kept, itemRequestSchema, ITEMS_PATH, itemsQuerySchema, type keptAnswerSchema } from "../../shared/hub-items.ts";
+import {
+  archiveRequestSchema, attachRequestSchema, forgetRequestSchema, type HubItems as Kept, ITEM_CHANGED, ITEMS_PATH, itemsQuerySchema,
+  keepRequestSchema, type keptAnswerSchema, PLAN_GONE,
+} from "../../shared/hub-items.ts";
 import { isHubSection } from "../../shared/sections.ts";
 import { type Area, type AreaContext, noBody, Problem, queryOf, route } from "../http/index.ts";
 import { codeOf } from "../log/index.ts";
@@ -25,6 +28,7 @@ export function openHubItems({ data, log }: AreaContext): Area {
   data.sections.watch(({ name }) => { if (name === "overview") forgetGone(); });
 
   const gone = () => new Problem(404, "project-gone", "This project is no longer registered.");
+  const changed = () => new Problem(409, ITEM_CHANGED, "Another window changed this meanwhile.");
 
   function listOf(project: string): Kept {
     if (!data.isRegistered(project)) throw gone();
@@ -37,6 +41,12 @@ export function openHubItems({ data, log }: AreaContext): Area {
     return section !== undefined && isHubSection(section) && section.data.status === "available" ? section.data : null;
   }
 
+  function mustHavePlan(project: string, plan: string): void {
+    if (hubOf(project)?.plans.some(({ name }) => name === plan) !== true) {
+      throw new Problem(409, PLAN_GONE, "The Hub does not have this plan any more, so nothing was attached to it.");
+    }
+  }
+
   return {
     routes: [
       route({
@@ -44,23 +54,27 @@ export function openHubItems({ data, log }: AreaContext): Area {
         handle: ({ request }) => listOf(queryOf(itemsQuerySchema, request.query).project),
       }),
       route({
-        method: "POST", path: `${ITEMS_PATH}/keep`, body: itemRequestSchema,
-        handle: ({ body: { project, id } }): z.infer<typeof keptAnswerSchema> => {
+        method: "POST", path: `${ITEMS_PATH}/keep`, body: keepRequestSchema,
+        handle: ({ body: { project, id, plan } }): z.infer<typeof keptAnswerSchema> => {
           const before = listOf(project);
           const activity = hubOf(project)?.activity?.items.find((item) => item.id === id);
           // Another window can have kept it before its session record went.
-          if (activity === undefined && before.items.some((item) => item.id === id)) return { ...before, kept: id };
-          if (activity === undefined) throw new Problem(409, "activity-gone", "This work is not in the Hub's recent activity any more, so it was not kept.");
-          const kept = items.keep(project, activity, () => data.isRegistered(project));
-          if (kept === null) throw gone();
-          return { ...listOf(project), kept };
+          const isKept = activity === undefined && before.items.some((item) => item.id === id);
+          if (isKept && plan === undefined) return { ...before, kept: id, did: "nothing" };
+          if (activity === undefined && !isKept) throw new Problem(409, "activity-gone", "This work is not in the Hub's recent activity any more, so it was not kept.");
+          if (plan !== undefined) mustHavePlan(project, plan);
+          const isRegistered = () => data.isRegistered(project);
+          const did = activity !== undefined ? items.keep(project, activity, isRegistered, plan) : items.attach(project, id, { plan: plan ?? null, was: null }, isRegistered);
+          if (did === "gone") throw gone();
+          if (did === "changed") throw changed();
+          return { ...listOf(project), ...typeof did === "string" ? { kept: id, did } : { kept: did.id, did: did.did } };
         },
       }),
       route({
-        method: "POST", path: `${ITEMS_PATH}/forget`, body: itemRequestSchema,
-        handle: ({ body: { project, id } }) => {
+        method: "POST", path: `${ITEMS_PATH}/forget`, body: forgetRequestSchema,
+        handle: ({ body: { project, id, was } }) => {
           listOf(project);
-          items.forget(project, id);
+          if (!items.forget(project, id, was)) throw changed();
           return listOf(project);
         },
       }),
@@ -80,6 +94,17 @@ export function openHubItems({ data, log }: AreaContext): Area {
         handle: ({ body: { project, what } }) => {
           listOf(project);
           items.bringBack(project, what);
+          return listOf(project);
+        },
+      }),
+      route({
+        method: "POST", path: `${ITEMS_PATH}/attach`, body: attachRequestSchema,
+        handle: ({ body: { project, id, plan, was, isUndo = false } }) => {
+          listOf(project);
+          if (plan !== null && !isUndo) mustHavePlan(project, plan);
+          const done = items.attach(project, id, { plan, was }, () => data.isRegistered(project));
+          if (done === "gone") throw gone();
+          if (done === "changed") throw changed();
           return listOf(project);
         },
       }),

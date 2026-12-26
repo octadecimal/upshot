@@ -4,7 +4,9 @@ import type { HubActivityItem } from "../../shared/hub.ts";
 import { Button, Dialog } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
 import { archiveChoice, ArchivedChip, BringBack } from "./archive.tsx";
-import { CHOICE_WORDS, type KeptHandle, neighbourStop } from "./keep-model.ts";
+import { AttachedTo, attachChoices, AttachField } from "./attach.tsx";
+import type { AttachHandle } from "./attach-state.ts";
+import { CHOICE_WORDS, choiceOf, isAbout, type KeptHandle, type Line, neighbourStop } from "./keep-model.ts";
 import { menuHints, type OneOff, type ThreadWork, threadRow, workRow } from "./keep-work.ts";
 import { type RowChoice, RowMenu } from "./row-menu.tsx";
 import { QUIET_LINK } from "./start-parts.tsx";
@@ -24,11 +26,22 @@ function keep(kept: KeptHandle, item: HubActivityItem, row: string): void {
   kept.choose({ action: "keep", id: item.id, title: item.title, row, words: CHOICE_WORDS.keep });
 }
 
+/** The look of a row: with its field open, right after a link pointed to it, and otherwise, which is `rest`. */
+export function rowLook(attach: AttachHandle, row: string, rest = "hover:bg-hover"): string {
+  const look = attach.picking?.row === row ? "my-1 bg-hover ring-1 ring-edge-strong"
+    : attach.found?.row === row && attach.found.isLit ? "bg-sky/10 ring-1 ring-sky/40" : rest;
+  return `relative rounded-xl transition-colors ${look}`;
+}
+
 /** One task or session that names no plan or slice of the commit. It suggests none. */
-export function ActivityRow({ item, kept }: { item: HubActivityItem; kept: KeptHandle }) {
+export function ActivityRow({ item, kept, attach }: { item: HubActivityItem; kept: KeptHandle; attach: AttachHandle }) {
   const row = workRow(item.id);
+  const choices = [
+    { id: `keep:${item.id}`, label: "Keep as one-off", choose: () => { keep(kept, item, row); } },
+    ...attachChoices(attach, kept, { ...item, plan: null }, row),
+  ];
   return (
-    <li className="relative rounded-xl transition-colors hover:bg-hover" data-activity={item.id} data-hub-row={row}>
+    <li className={rowLook(attach, row)} data-activity={item.id} data-hub-row={row}>
       <span aria-hidden="true" className={MARK_PLACE}>
         <i className="block h-1 w-2.75 rounded-xs bg-dim ring-[3px] ring-bg" />
       </span>
@@ -43,19 +56,21 @@ export function ActivityRow({ item, kept }: { item: HubActivityItem; kept: KeptH
         </span>
         <ResultLine kept={kept} row={row} />
       </div>
-      <RowMenu choices={[{ id: `keep:${item.id}`, label: "Keep as one-off", choose: () => { keep(kept, item, row); } }]} name={item.title} />
+      <RowMenu choices={choices} name={item.title} />
+      <AttachField attach={attach} row={row} />
     </li>
   );
 }
 
 /** Work that the person kept. It links to T3 Code when its record has the address, and otherwise links nowhere. */
-export function OneOffRow({ oneOff, kept, byArea }: { oneOff: OneOff; kept: KeptHandle; byArea: boolean }) {
+export function OneOffRow({ oneOff, kept, attach, byArea }: { oneOff: OneOff; kept: KeptHandle; attach: AttachHandle; byArea: boolean }) {
   const { item, held: [activity] } = oneOff;
   const row = workRow(item.id);
+  const line = kept.lines.get(row);
   const what = { item: item.id };
   const isArchived = kept.archived.has(row);
   return (
-    <li className="relative rounded-xl transition-colors hover:bg-hover" data-hub-row={row} data-oneoff={item.id}>
+    <li className={rowLook(attach, row)} data-hub-row={row} data-oneoff={item.id}>
       <span aria-hidden="true" className={MARK_PLACE}>
         <span className="rounded-sm bg-bg p-[3px]"><OneOffMark byArea={byArea} /></span>
       </span>
@@ -65,7 +80,7 @@ export function OneOffRow({ oneOff, kept, byArea }: { oneOff: OneOff; kept: Kept
         <span className={CHIP}>{item.type}</span>
         {isArchived ? <ArchivedChip /> : null}
         <span className="ml-auto min-w-0 text-xs break-words text-sub">
-          {isArchived ? null : activity === undefined || activity.notFound === null ? "No plan" : <>Plan not found: <span className="font-mono">{activity.notFound}</span></>}
+          {isArchived || item.plan !== null ? null : activity === undefined || activity.notFound === null ? "No plan" : <>Plan not found: <span className="font-mono">{activity.notFound}</span></>}
           {item.link === null ? null : (
             <a aria-label={`Open in T3 Code: ${item.title}`} className={`ml-3 text-ink ${QUIET_LINK}`} href={item.link} rel="noreferrer" target="_blank">
               Open in T3 Code <span aria-hidden="true">↗</span>
@@ -73,49 +88,71 @@ export function OneOffRow({ oneOff, kept, byArea }: { oneOff: OneOff; kept: Kept
           )}
           {isArchived ? <BringBack className="ml-3" kept={kept} title={item.title} what={what} /> : null}
         </span>
-        <ResultLine kept={kept} row={row} />
+        {isArchived || line?.kind === "unsaved" ? null : <AttachedLine attach={attach} item={item} kept={kept} row={row} />}
+        {item.plan !== null && line?.kind === "done" ? null : <ResultLine kept={kept} row={row} />}
       </div>
-      {isArchived ? null : <OneOffMenu after={[archiveChoice(kept, what, item.title)]} kept={kept} name={item.title} oneOffs={[oneOff]} row={row} />}
+      {isArchived ? null : <OneOffMenu after={[archiveChoice(kept, what, item.title)]} attach={attach} kept={kept} name={item.title} oneOffs={[oneOff]} row={row} />}
+      <AttachField attach={attach} row={row} />
     </li>
   );
 }
 
 /** The menu of a thread's row that stands for activity or for one-offs. It keeps the activity, not the thread. */
-export function ThreadMenu({ thread, name, work, kept }: { thread: string; name: string; work: ThreadWork; kept: KeptHandle }) {
+export function ThreadMenu({ thread, name, work, kept, attach }: { thread: string; name: string; work: ThreadWork; kept: KeptHandle; attach: AttachHandle }) {
   const row = threadRow(thread);
   const several = work.activity.length + work.oneOffs.length > 1;
   const hints = !several ? [] : menuHints([
     ...work.activity.map(({ title, role, startedAt }) => ({ title, type: role, startedAt })),
     ...work.oneOffs.map(({ item }) => item),
   ], shownZone());
-  const keeps = work.activity.map((item, index): RowChoice => (
-    { id: `keep:${item.id}`, label: "Keep as one-off", hint: hints[index], choose: () => { keep(kept, item, row); } }));
-  return <OneOffMenu before={keeps} hints={hints.slice(keeps.length)} kept={kept} name={name} oneOffs={work.oneOffs} row={row} />;
+  const keeps = work.activity.flatMap((item, index): RowChoice[] => [
+    { id: `keep:${item.id}`, label: "Keep as one-off", hint: hints[index], choose: () => { keep(kept, item, row); } },
+    ...attachChoices(attach, kept, { ...item, plan: null }, row, hints[index]),
+  ]);
+  return <OneOffMenu attach={attach} before={keeps} hints={hints.slice(work.activity.length)} kept={kept} name={name} oneOffs={work.oneOffs} row={row} />;
+}
+
+/** What a thread's row says of its one-offs' plans, and what the last choice there did. */
+export function ThreadLines({ thread, work, kept, attach }: { thread: string; work: ThreadWork | undefined; kept: KeptHandle; attach: AttachHandle }) {
+  const row = threadRow(thread);
+  const line = kept.lines.get(row);
+  const attached = work?.oneOffs.filter(({ item }) => item.plan !== null) ?? [];
+  // The line of an attached item says the same with a link, and has the Undo.
+  const isSaid = line?.kind === "done" && attached.some(({ item }) => isAbout(line, item.id));
+  return (
+    <>
+      {attached.map(({ item }) => <AttachedLine key={item.id} named attach={attach} className="px-2.5 pb-2" item={item} kept={kept} row={row} />)}
+      {isSaid ? null : <ResultLine named className="px-2.5 pb-2" kept={kept} row={row} />}
+    </>
+  );
 }
 
 /**
  * A one-off goes back to recent activity while its session record exists. After that it can be removed, which asks first.
- * Both delete only the Hub's record of it. Where some session record could not be read, it cannot be removed.
+ * Both delete only the Hub's record of it. Where some session record could not be read, it cannot be removed. An attached one
+ * is detached before it can go back, because that would lose its plan.
  */
-function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, hints = [] }: {
+function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach, hints = [] }: {
   before?: readonly RowChoice[];
   after?: readonly RowChoice[];
   oneOffs: readonly OneOff[];
   name: string;
   row: string;
   kept: KeptHandle;
+  attach: AttachHandle;
   hints?: readonly string[];
 }) {
   const [removing, setRemoving] = useState<OneOff["item"] | null>(null);
   const choices = oneOffs.flatMap(({ item, held: [activity] }, index): RowChoice[] => {
     const hint = hints[index];
+    const plans = attachChoices(attach, kept, item, row, hint);
     if (activity !== undefined) {
-      return [{
+      return item.plan !== null ? plans : [...plans, {
         id: `back:${item.id}`, label: "Back to recent activity", hint,
         choose: () => { kept.choose({ action: "forget", id: item.id, from: activity.id, title: item.title, row, words: CHOICE_WORDS.back }); },
       }];
     }
-    return kept.canRemove ? [{ id: `remove:${item.id}`, label: "Remove\u2026", hint, choose: () => { setRemoving(item); } }] : [];
+    return kept.canRemove ? [...plans, { id: `remove:${item.id}`, label: "Remove\u2026", hint, choose: () => { setRemoving(item); } }] : plans;
   });
   return (
     <>
@@ -129,7 +166,7 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, hints =
                 tone="danger"
                 onClick={() => {
                   setRemoving(null);
-                  kept.choose({ action: "forget", id: removing.id, isRemoval: true, title: removing.title, row, next: neighbourStop(row) });
+                  kept.choose({ action: "forget", id: removing.id, was: removing.plan, isRemoval: true, title: removing.title, row, next: neighbourStop(row) });
                 }}
               >
                 Remove
@@ -147,29 +184,47 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, hints =
   );
 }
 
+const LINE = "flex basis-full flex-wrap items-baseline gap-x-2.5 text-xs text-sub";
+
+/** Where an item is attached. It keeps the Undo of the choice that attached it. */
+function AttachedLine({ attach, kept, item, row, named = false, className = "" }: {
+  attach: AttachHandle; kept: KeptHandle; item: OneOff["item"]; row: string; named?: boolean; className?: string;
+}) {
+  const line = kept.lines.get(row);
+  return item.plan === null ? null : (
+    <p className={`${LINE} ${className}`} data-hub-plan={item.plan}>
+      {named ? <span className="font-medium wrap-anywhere text-ink">{item.title}</span> : null}
+      <AttachedTo attach={attach} name={item.plan} />
+      {line?.kind === "done" && isAbout(line, item.id) ? <LineButton kept={kept} line={line} row={row} /> : null}
+    </p>
+  );
+}
+
+function LineButton({ kept, line, row, isStop = false }: { kept: KeptHandle; line: Exclude<Line, { kind: "refused" }>; row: string; isStop?: boolean }) {
+  const [words, press] = line.kind === "done" ? ["Undo", () => { kept.undo(row); }] as const : ["Try again", () => { kept.choose(line.retry); }] as const;
+  return (
+    <button aria-label={`${words} for ${choiceOf(line).title}`} className={`text-ink ${QUIET_LINK}`} data-hub-line data-hub-stop={isStop ? true : undefined} type="button" onClick={press}>
+      {words}
+    </button>
+  );
+}
+
 /**
- * What the last choice on a row did, with its Undo, or that it was not saved. On a thread's row it names the item, which is
+ * What the last choice on a row did, with its Undo, that it was not saved, or why it cannot be. On a thread's row it names the item, which is
  * not the thread. With `isPlace` it takes the place of a row that left the view, and the keys stop at it.
  */
 export function ResultLine({ kept, row, named = false, isPlace = false, className = "" }: { kept: KeptHandle; row: string; named?: boolean; isPlace?: boolean; className?: string }) {
   const line = kept.lines.get(row);
   if (line === undefined) return null;
-  const { title } = line.kind === "done" ? line.undo : line.retry;
-  const stop = { "data-hub-line": true, "data-hub-stop": isPlace ? true : undefined };
+  const { title } = choiceOf(line);
   return (
     <p className={`flex basis-full flex-wrap items-baseline gap-x-2.5 ${isPlace ? "text-compact" : "text-xs"} text-sub ${className}`}>
       {named ? <span className="font-medium wrap-anywhere text-ink">{title}</span> : null}
-      {line.kind === "done" ? (
-        <>
-          <span className="min-w-0 wrap-anywhere">{isPlace ? <><b className="font-medium text-ink">{title}</b> · </> : null}{line.words}</span>
-          <button {...stop} aria-label={`Undo for ${title}`} className={`text-ink ${QUIET_LINK}`} type="button" onClick={() => { kept.undo(row); }}>Undo</button>
-        </>
-      ) : (
-        <>
-          <span className="min-w-0 wrap-anywhere">{isPlace ? <><b className="font-medium text-ink">{title}</b> · </> : null}<span className="text-rose">{line.words}</span></span>
-          <button {...stop} aria-label={`Try again for ${title}`} className={`text-ink ${QUIET_LINK}`} type="button" onClick={() => { kept.choose(line.retry); }}>Try again</button>
-        </>
-      )}
+      <span className="min-w-0 wrap-anywhere">
+        {isPlace ? <><b className="font-medium text-ink">{title}</b> · </> : null}
+        {line.kind === "done" ? line.words : <span className="text-rose">{line.words}</span>}
+      </span>
+      {line.kind === "refused" ? null : <LineButton isStop={isPlace} kept={kept} line={line} row={row} />}
     </p>
   );
 }

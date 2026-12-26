@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 26, 2026 (UTC). The Hub page can now archive a plan or a
+Last changed: December 26, 2026 (UTC). The Hub can now keep the file name of the
+plan that you attach a one-off to. Earlier that day, the Hub page became able to archive a plan or a
 one-off, which deletes nothing, and bring it back. A day earlier it became able to keep recent activity
 as a one-off and remove it, and the server became able to keep a record of work that
 you choose to keep in the Hub and of what you archive there, and `dashboard remove`
@@ -420,14 +421,15 @@ selected provider. See
   not have yet, for good. What T3 Code already has goes on, and so do the threads. The demo has invented threads
   and runs no T3 command.
 - **Kept and archived work in the Hub.** The server on this PC can keep a piece of
-  recent activity when you press **Keep** on its own signed-in page, and forgets it
+  recent activity when you press **Keep** on its own signed-in page or attach it to a plan there, and forgets it
   when you go back to recent activity or remove it. The page keeps nothing of it in
   the browser. `~/.upshot-dashboard/app/dashboard.sqlite` then keeps the title that the
   Hub shows, its type, the project, its start if one is known, and the ID and session
   hashes of that activity. While T3 actions are on, it also keeps the thread's address on
   `https://app.t3.codes/`, which holds T3's own identifiers, once a thread list that
   the page asked for has exactly one thread with such a hash. It runs no T3 command for
-  that. It keeps no branch, message or prompt. When you press **Archive** there it keeps
+  that. For an item that you attach to a plan it also keeps the plan's file name, until
+  you detach or remove the item. It keeps no branch, message or prompt. When you press **Archive** there it keeps
   the project and the plan's file name or the item's ID, until you press **Bring back** or
   **Undo**. Archiving deletes nothing. The address of the page says when you look at what is
   archived, and names no item but a plan that you open.

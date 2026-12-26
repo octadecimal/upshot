@@ -401,7 +401,7 @@ test("a thread that waits keeps its row when the one-off of the same work is arc
   await expect(filterOf(page).getByRole("link", { name: "One-offs 3" })).toBeVisible();
   // The thread's row offers no Archive, also not for what it stands for.
   await page.getByRole("button", { name: `Choices for ${name}` }).click();
-  await expect(menu.getByRole("button")).toHaveText(["Back to recent activity"]);
+  await expect(menu.getByRole("button")).toHaveText(["Attach to a plan…", "Back to recent activity"]);
   await page.keyboard.press("Escape");
 
   await filterOf(page).getByRole("link", { name: /^One-offs/ }).click();
