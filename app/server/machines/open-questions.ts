@@ -8,7 +8,7 @@ import {
 } from "../../shared/receiver-workspace.ts";
 import type { QuestionOverflow } from "../../shared/snapshot-consent.ts";
 import type { Inbox } from "../inbox/index.ts";
-import { checkProject } from "./projects.ts";
+import { checkProject, refreshProject } from "./projects.ts";
 import type { Sender } from "./sender.ts";
 import type { MachineStore } from "./state.ts";
 import { REPORT_CONSENT } from "./wire.ts";
@@ -26,7 +26,12 @@ interface QuestionSource {
 /** Reads one approved local inbox and sends a complete replacement on the shared queue. */
 export function publishOpenQuestions(scope: QuestionScope, source: QuestionSource & { sender: Pick<Sender, "publishWorkspaceFrom"> },
   signal?: AbortSignal): Promise<boolean> {
-  return source.sender.publishWorkspaceFrom(() => readPublication(scope, source), signal);
+  return source.sender.publishWorkspaceFrom(async reading => {
+    const grant = source.store.read().grants.find(one => one.id === scope.grant && !one.revoked);
+    if (grant) await refreshProject(source.store.home, grant.sender);
+    if (!reading.aborted) return readPublication(scope, source);
+    return undefined;
+  }, signal);
 }
 
 function readPublication(scope: QuestionScope, { store, authority, inbox, now, diagnose }: QuestionSource): SnapshotPublication | undefined {

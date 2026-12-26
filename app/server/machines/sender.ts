@@ -15,7 +15,7 @@ import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { Checks } from "./checks.ts";
 import { DetailFeed } from "./detail-feed.ts";
 import { fitHistory, historyBinding, type HistoryRead } from "./history.ts";
-import { checkProject, registeredProject } from "./projects.ts";
+import { checkProject, refreshProject, registeredProject } from "./projects.ts";
 import type { SnapshotApprovals } from "./snapshot-approvals.ts";
 import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict } from "./state.ts";
 import { summaryRevision } from "./summary-source.ts";
@@ -137,11 +137,13 @@ export class Sender {
   }
 
   /** Takes a new observation once the workspace channel is ready for this send. */
-  publishWorkspaceFrom(read: () => SnapshotPublication | undefined, signal = this.#stop.signal): Promise<boolean> {
-    return this.#queueWorkspace(() => {
-      if (signal.aborted || this.#stop.signal.aborted) return Promise.resolve(false);
-      const message = checkedPublication(read());
-      return message && message.scope.feed !== "plans" ? this.#publishWorkspace(message, signal) : Promise.resolve(false);
+  publishWorkspaceFrom(read: (signal: AbortSignal) => SnapshotPublication | undefined | Promise<SnapshotPublication | undefined>, signal = this.#stop.signal): Promise<boolean> {
+    return this.#queueWorkspace(async () => {
+      const reading = AbortSignal.any([signal, this.#stop.signal]);
+      if (reading.aborted) return false;
+      const message = checkedPublication(await read(reading));
+      reading.throwIfAborted();
+      return message && message.scope.feed !== "plans" ? this.#publishWorkspace(message, signal) : false;
     }, false);
   }
 
@@ -234,13 +236,14 @@ export class Sender {
             && one.role === "send" && !one.revoked)
           && checkProject(this.#store.home, binding.project) === "current";
       };
-      if (!ready()) return "unavailable";
       const controller = new AbortController();
       this.#historyWork = { scope, grant: grantId, controller };
       const exchangeSignal = AbortSignal.any([signal, this.#stop.signal, controller.signal]);
-      const reading = AbortSignal.any([exchangeSignal, AbortSignal.timeout(DEADLINE)]);
       let digest: string | undefined;
       try {
+        await refreshProject(this.#store.home, binding.project);
+        if (exchangeSignal.aborted || !ready()) return "unavailable";
+        const reading = AbortSignal.any([exchangeSignal, AbortSignal.timeout(DEADLINE)]);
         let result: HistoryRead;
         try { result = await read(binding.project.id, reading); }
         catch { result = { kind: "failed", readAt: this.#now() }; }
@@ -369,6 +372,7 @@ export class Sender {
           && one.role === "send" && !one.revoked)
         && checkProject(this.#store.home, active.sender) === "current";
     };
+    await refreshProject(this.#store.home, grant.sender);
     if (signal.aborted || !ready() || !approvedSnapshot(this.#snapshotAuthority, peer.key, scope)) return false;
     // Join an ordinary short read in flight. A retention withdrawal must never cancel that exchange.
     const read = await (this.#shortReads.get(grant.id) ?? this.#withSummary(grant.id, async (): Promise<SummaryRead | undefined> => {
@@ -395,7 +399,8 @@ export class Sender {
 
   async #publishWorkspace(message: SnapshotPublication, signal: AbortSignal, sourceReady = () => true): Promise<boolean> {
     const { scope } = message;
-    const peer = this.#store.read().peers.find(one => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
+    const state = this.#store.read();
+    const peer = state.peers.find(one => one.role === "send" && !one.revoked && one.relationship === scope.relationship);
     if (!peer) return false;
     const ready = () => {
       if (signal.aborted || this.#stop.signal.aborted || !sourceReady()) return false;
@@ -410,6 +415,10 @@ export class Sender {
         && one.receiver.id === scope.project && one.consentVersion === REPORT_CONSENT);
       return grant !== undefined && checkProject(this.#store.home, grant.sender) === "current";
     };
+    if (scope.feed !== "quota") {
+      const grant = state.grants.find(one => one.id === scope.grant && one.peer === peer.key && !one.revoked);
+      if (grant) await refreshProject(this.#store.home, grant.sender);
+    }
     if (!ready()) return false;
     try {
       const answer = await this.#exchange(peer, { kind: "workspace", relationship: scope.relationship }, message, ready, signal);
@@ -602,6 +611,8 @@ export class Sender {
         && (!permission.enabled || checkProject(this.#store.home, grant.sender) === "current");
     };
     try {
+      if (permission.enabled) await refreshProject(this.#store.home, grant.sender);
+      if (controller.signal.aborted) return;
       if (!ready()) {
         this.#summaryStatus.set(grant.id, "project-unavailable");
         return;
@@ -651,11 +662,13 @@ export class Sender {
     if (this.#checkPeer !== peer.relationship || this.#checksPending.has(grant)) return;
     this.#checksPending.add(grant);
     this.#checksRunning = this.#checksRunning.then(async () => {
-      if (this.#stop.signal.aborted || !ready()) return;
-      const detail = () => this.#store.read().details?.[binding.project.id] ?? defaultDetail;
-      const permission = detail();
+      if (this.#stop.signal.aborted) return;
       // An empty registry file records a withdrawal even when the sender has restarted.
       if (!this.#checksSent.has(grant) && !openRegistry(this.#store.home).hasPullRecord(binding.project.id)) return;
+      await refreshProject(this.#store.home, binding.project);
+      if (!ready()) return;
+      const detail = () => this.#store.read().details?.[binding.project.id] ?? defaultDetail;
+      const permission = detail();
       const publication = this.checks.publication({ ...binding, grant, relationship: peer.relationship,
         enabled: permission.enabled, detailRevision: permission.revision });
       const digest = peerId(JSON.stringify({ ...publication, sentAt: 0 }));
@@ -727,7 +740,12 @@ export class Sender {
   async #poll(): Promise<boolean> {
     if (this.#stop.signal.aborted) return false;
     const saved = this.#store.read();
-    if (saved.grants.some(grant => !grant.revoked && saved.peers.some(peer => peer.role === "send" && peer.key === grant.peer))) {
+    const refresh = saved.grants.filter(grant => !grant.revoked && saved.peers.some(peer => peer.role === "send" && peer.key === grant.peer));
+    if (refresh.length) {
+      for (const grant of refresh) {
+        await refreshProject(this.#store.home, grant.sender);
+        this.#stop.signal.throwIfAborted();
+      }
       this.#store.change(state => {
         for (const grant of state.grants) {
           if (!grant.revoked && state.peers.some(peer => peer.role === "send" && peer.key === grant.peer) &&
@@ -850,7 +868,8 @@ export class Sender {
       return false;
     });
     try {
-      if (!ready()) return null;
+      if (!grant.revoked) await refreshProject(this.#store.home, grant.sender);
+      if (controller.signal.aborted || !ready()) return null;
       const answer = await this.#exchange(peer, scope, message, ready, controller.signal);
       controller.signal.throwIfAborted();
       if (!ready()) return null;

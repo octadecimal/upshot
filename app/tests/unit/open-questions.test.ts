@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
 import { test, type TestContext } from "node:test";
 
 import { openDatabase } from "../../server/database/index.ts";
@@ -216,6 +218,22 @@ function workspaceFixture(t: TestContext) {
     restart: () => { receiver = new Receiver(receiverStore, receiverIdentity, now, undefined, () => clock - start, authority, receiverOwners); },
   };
 }
+
+test("steady open-question workspace publications start zero synchronous Git commands", async t => {
+  const fixture = workspaceFixture(t);
+  const pc = fixture.pc("Laptop");
+  pc.approve();
+  pc.ask("Verify offline maps");
+  assert.equal(await pc.publish(), true);
+  const git = t.mock.method(childProcess, "execFileSync");
+  syncBuiltinESMExports();
+  t.after(() => { git.mock.restore(); syncBuiltinESMExports(); });
+  for (let round = 1; round <= 3; round++) {
+    fixture.time(start + round * 5_000);
+    assert.equal(await pc.publish(), true);
+  }
+  assert.equal(git.mock.calls.filter(call => call.arguments[0] === "git").length, 0);
+});
 
 const needsTest: ActionRequest = {
   actor: "member", kind: "test", revision: "fixture-a", reason: "Verify offline maps",

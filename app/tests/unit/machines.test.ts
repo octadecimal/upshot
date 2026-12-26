@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import childProcess, { type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -363,6 +366,133 @@ test("origin fingerprints use one Git fetch URL and isolate forks, aliases and m
   assert.notEqual(selected.generation, registeredProject(home, clone.id).generation);
   runGitText(base.path, ["config", "--add", "remote.origin.url", https]);
   assert.throws(() => registeredProject(home, base.id), /one standard/i);
+});
+
+function syncGitCalls(t: TestContext) {
+  const calls = t.mock.method(childProcess, "execFileSync");
+  syncBuiltinESMExports();
+  t.after(() => { calls.mock.restore(); syncBuiltinESMExports(); });
+  return () => calls.mock.calls.filter(call => call.arguments[0] === "git").length;
+}
+
+test("steady sharing polls and summary rounds start zero synchronous Git commands", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant } = await fixture.approve("atlas");
+  fixture.sender.summaryConsent(grant, true);
+  const count = syncGitCalls(t);
+  const rounds: number[] = [];
+  const summaries: number[] = [];
+  for (let round = 0; round < 3; round++) {
+    const before = count();
+    assert.equal(await fixture.sender.poll(), true);
+    rounds.push(count() - before);
+    const beforeSummary = count();
+    await fixture.sender.pollSummaries();
+    summaries.push(count() - beforeSummary);
+    fixture.advance(5_000);
+  }
+  assert.deepEqual({ polls: rounds, summaries }, { polls: [0, 0, 0], summaries: [0, 0, 0] });
+});
+
+test("a repository origin change blocks the next report and restoring it restores project health", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant, remote } = await fixture.approve("atlas");
+  const selected = registeredProject(fixture.right, remote.id);
+  assert.equal(checkProject(fixture.right, selected), "current");
+  runGitText(remote.path, ["remote", "set-url", "origin", "https://code.example.test/Other/Atlas"]);
+  assert.equal(checkProject(fixture.right, selected), "changed");
+  assert.equal(await fixture.sender.sendReport(grant, payload(grant)), false);
+  assert.deepEqual(fixture.receiver.latest(), []);
+  runGitText(remote.path, ["remote", "set-url", "origin", ssh]);
+  assert.equal(checkProject(fixture.right, selected), "current");
+});
+
+test("sharing checks catch ambiguous origins, absent or regenerated registrations and replaced folders", () => {
+  const home = newHome();
+  const registry = openRegistry(home);
+  const { id, path } = registry.register(repository(home, "atlas", ssh));
+  const saved = registeredProject(home, id);
+  assert.equal(checkProject(home, saved), "current");
+  runGitText(path, ["config", "--add", "remote.origin.url", https]);
+  assert.equal(checkProject(home, saved), "changed");
+  runGitText(path, ["config", "--replace-all", "remote.origin.url", ssh]);
+  assert.equal(checkProject(home, saved), "current");
+  renameSync(path, join(home, "renamed"));
+  assert.equal(checkProject(home, saved), "unavailable");
+  repository(home, "atlas", "https://code.example.test/Other/Atlas");
+  assert.equal(checkProject(home, saved), "changed");
+  runGitText(path, ["remote", "set-url", "origin", ssh]);
+  assert.equal(checkProject(home, saved), "current");
+  registry.remove(id);
+  assert.equal(checkProject(home, saved), "changed");
+  assert.equal(registry.register(path).id, id);
+  assert.equal(checkProject(home, saved), "changed");
+  assert.equal(checkProject(home, registeredProject(home, id)), "current");
+});
+
+test("a separate Git directory reuses proof and detects a redirected Git file", t => {
+  const home = newHome();
+  const path = join(home, "atlas");
+  const metadata = join(home, "metadata");
+  mkdirSync(path);
+  runGitText(path, ["init", "--separate-git-dir", metadata]);
+  runGitText(path, ["config", "remote.origin.url", ssh]);
+  const saved = registeredProject(home, openRegistry(home).register(path).id);
+  assert.equal(checkProject(home, saved), "current");
+  const count = syncGitCalls(t);
+  assert.equal(checkProject(home, saved), "current");
+  const reused = count();
+  const other = repository(home, "other", "https://code.example.test/Other/Atlas");
+  rmSync(join(path, ".git"));
+  writeFileSync(join(path, ".git"), "gitdir: " + join(other, ".git") + "\n");
+  assert.equal(checkProject(home, saved), "changed");
+  assert.equal(reused, 0);
+});
+
+test("included Git config is read again when the sharing proof expires", t => {
+  const home = newHome();
+  const path = repository(home, "atlas", ssh);
+  const include = join(path, ".git", "shared-origin");
+  runGitText(path, ["config", "--unset", "remote.origin.url"]);
+  runGitText(path, ["config", "include.path", "shared-origin"]);
+  writeFileSync(include, '[remote "origin"]\nurl = ' + ssh + "\n");
+  const saved = registeredProject(home, openRegistry(home).register(path).id);
+  let time = process.hrtime.bigint();
+  t.mock.method(process.hrtime, "bigint", () => time);
+  assert.equal(checkProject(home, saved), "current");
+  writeFileSync(include, '[remote "origin"]\nurl = https://code.example.test/Other/Atlas\n');
+  time += 59_999_000_000n;
+  const beforeExpiry = checkProject(home, saved);
+  time += 1_000_000n;
+  assert.equal(checkProject(home, saved), "changed");
+  assert.equal(beforeExpiry, "current");
+});
+
+test("concurrent sharing rounds share a refresh and discard an origin changed during that read", async t => {
+  const fixture = pairedFixture(t);
+  await fixture.pair();
+  const { grant, remote } = await fixture.approve("atlas");
+  fixture.sender.summaryConsent(grant, true);
+  const selected = registeredProject(fixture.right, remote.id);
+  let time = process.hrtime.bigint();
+  t.mock.method(process.hrtime, "bigint", () => time);
+  assert.equal(checkProject(fixture.right, selected), "current");
+  time += 31_000_000_000n;
+  let reads = 0;
+  t.mock.method(childProcess.ChildProcess.prototype, "emit", function (this: ChildProcess, event: string, ...args: unknown[]) {
+    if (event === "exit" && this.spawnargs.includes(remote.path) && this.spawnargs.includes("remote.origin.url")) {
+      reads++;
+      if (reads === 1) runGitText(remote.path, ["remote", "set-url", "origin", "https://code.example.test/Other/Atlas"]);
+    }
+    return EventEmitter.prototype.emit.bind(this)(event, ...args);
+  });
+  await Promise.all([fixture.sender.poll(), fixture.sender.pollSummaries()]);
+  assert.equal(reads, 1, "both lanes share the async config read");
+  assert.equal(checkProject(fixture.right, selected), "changed");
+  assert.equal(await fixture.sender.sendReport(grant, payload(grant)), false);
+  assert.deepEqual(fixture.receiver.latest(), []);
 });
 
 test("sharing goes on after a move only while the new folder has the same origin", () => {
