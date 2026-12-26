@@ -78,6 +78,7 @@ function projectActivity(
   const localById = new Map(existing.map(row => [row.id, row]));
   const localMatches = Map.groupBy(work.filter(row => row.source === LOCAL_ID), row => ids.get(row.key));
   const slices = project.state === "available" ? project.slices : [];
+  const plans = new Set(project.state === "available" ? [...project.plans.map(({ name }) => name), ...project.planVersions.map(({ plan }) => plan)] : []);
   const active = work.flatMap(row => {
     const sliceRef = row.reference.kind === "slice" ? row.reference.key : null;
     const slice = slices.find(slice => slice.ref === sliceRef);
@@ -85,7 +86,8 @@ function projectActivity(
     const existingId = row.source === LOCAL_ID ? ids.get(row.key) : undefined;
     const localTask = !row.attributionConflict && existingId !== undefined && localMatches.get(existingId)?.length === 1
       ? localById.get(existingId) : undefined;
-    return [taskOf(row, localTask, slice?.title, childUntil.get(row.key))];
+    const shown = row.reference.kind === "plan" && plans.has(`${row.reference.key}.md`);
+    return [taskOf(row, localTask, slice?.title, childUntil.get(row.key), shown)];
   });
   const tasks = [...existing.flatMap(row => {
     if (owned.has(row.id) && row.active) return [];
@@ -129,7 +131,8 @@ function health(report: ActivitySource["report"]): string {
 }
 
 const ROLE = { implementation: "Implementation", review: "Review", planning: "Planning", session: "Session" } as const;
-function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string | undefined, childUntil: number | undefined): Task {
+function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string | undefined, childUntil: number | undefined,
+  planShown: boolean): Task {
   const reference = row.reference.kind === "project" ? null : row.reference.key;
   const role = ROLE[row.role];
   const task = local ?? {
@@ -142,7 +145,8 @@ function taskOf(row: CombinedWork, local: Task | undefined, sliceTitle: string |
     verifiedChildUntil: childUntil === undefined ? undefined : Math.floor(childUntil),
     machineExpiresAt: row.machineExpiresAt === undefined ? undefined : Math.floor(row.machineExpiresAt),
     // A plan that the section now shows says the project itself.
-    ...(row.reference.kind === "plan" && { planKey: row.reference.key + ".md", project: undefined }),
+    ...(row.reference.kind === "plan" && { planKey: row.reference.key + ".md" }),
+    ...(planShown && { project: undefined }),
     expiresAt: Number.isFinite(row.expiresAt) ? Math.max(0, Math.floor(row.expiresAt)) : undefined,
     reportedAt: new Date(row.observedAt).toISOString(),
     startedAt: local?.startedAt ?? (row.startedAt === undefined ? null : new Date(row.startedAt).toISOString()),

@@ -88,3 +88,12 @@ test("an example of the section inside a code block is not the list", () => {
   assert.deepEqual(found(text), []);
   assert.deepEqual(declaredProjects(text), []);
 });
+
+test("a list item or an indented line before the first heading is not part of a section that ends the index", () => {
+  const list = index("- **Shared**");
+  for (const before of ["- an item", "- **Quarry**", "  an indented line", "- **Harbor:** `x`"]) {
+    const text = `${before}\n\n${list}`;
+    assert.deepEqual(found(text), [], before);
+    assert.deepEqual(declaredProjects(text), [{ name: "Shared" }], before);
+  }
+});

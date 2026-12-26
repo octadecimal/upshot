@@ -639,6 +639,7 @@ The Dashboard reads the list and each plan's project from the default branch as
 last fetched, so an edit counts once it is merged and fetched. A plan that is
 not there yet takes the `Area` of its first version. No project is ever guessed:
 what names none is not in a project.
+
 ## Keeping plans small
 
 Plans stay one file each. Two habits keep them small:

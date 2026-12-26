@@ -770,6 +770,7 @@ function indexProjects(lines: readonly string[], path: string, areas: ReadonlySe
   if (!read || areas.size === 0 || areas.has("Projects")) return { projects, problems };
 
   let open = false;
+  inside = false;
   lines.forEach((line, index) => {
     if (/^#{1,6}\s/.test(line)) {
       inside = false;
@@ -820,6 +821,7 @@ export function declaredProjects(indexText: string) {
   const lines = withoutFences(indexText.split(/\r?\n/));
   return indexProjects(lines, "", indexAreas(lines, "").areas).projects;
 }
+
 /** Problems in the planning index: one table row per plan file, no row without a file, and well-formed declarations. */
 export function indexProblems(path: string, text: string, planNames: ReadonlySet<string>) {
   const lines = withoutFences(text.split(/\r?\n/));

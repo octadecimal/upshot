@@ -2,20 +2,25 @@ import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
+import { utimesSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { buildDemo } from "../../demo/index.ts";
-import { readPlanSet, readProject } from "../../server/builder/index.ts";
+import { readLocalActivity, readPlanSet, readProject, storeFolder } from "../../server/builder/index.ts";
+import type { Sample } from "../../server/protocol/index.ts";
 import { openRegistry, publishObservation } from "../../server/library/index.ts";
+import { readDetail } from "../../server/machines/detail-source.ts";
 import { readSummary } from "../../server/machines/summary-source.ts";
 import { readPlan } from "../../server/plans/index.ts";
 import { CombinedActivity } from "../../server/snapshots/combined.ts";
-import { receivedProject } from "../../server/snapshots/sharing.ts";
+import { type MachineActivity, receivedProject, sharedProject } from "../../server/snapshots/sharing.ts";
+import { openDataCore } from "../../server/data/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
+import type { AvailableProject } from "../../shared/project.ts";
 import { projectIn } from "../../shared/repository-projects.ts";
 import { isHubSection, isProjectSection } from "../../shared/sections.ts";
-import { newHome } from "./fixtures.ts";
+import { build, newHome } from "./fixtures.ts";
 import { git, repository, temporaryFolder, write } from "./git-fixture.ts";
 
 const PROJECTS = ["Beacon", "Tidewater", "Quarry", "Shared"];
@@ -70,16 +75,15 @@ function lantern(listed: boolean, trees: readonly { branch: string; files?: Read
   const registry = openRegistry(home);
   const registration = registry.register(root, "Lantern");
   const runId = randomUUID();
-  const report = (assignments: Record<string, unknown>[]) => {
-    const observedAt = Date.now() + 1_000;
+  const report = (assignments: Record<string, unknown>[], observedAt = Date.now() + 1_000) => {
     publishObservation(registry, { version: 1, projectId: registration.id, runId, observedAt, assignments }, observedAt);
   };
-  const read = () => {
-    const built = readProject({ home, registration, now: Date.now() + 2_000, fresh: true, known: [] });
-    const { section, hub, phoneHub } = built;
+  const read = (samples: Sample[] = []) => {
+    const built = readProject({ home, registration, now: Date.now() + 2_000, fresh: true, known: [], samples });
+    const { section, hub, phoneHub, liveTasks } = built;
     assert.ok(section.state === "available");
     assert.ok(hub.status === "available");
-    return { section, hub, phoneHub };
+    return { section, hub, phoneHub, liveTasks };
   };
   return { home, root, registration, report, read, trail };
 }
@@ -181,6 +185,17 @@ function countPrograms(t: TestContext): () => number {
 
 test("without the section every section is as before, and the list costs no further Git command and changes no feed", (t) => {
   const { home, registration, root, report, read, trail } = lantern(false, [{ branch: "beacon-map-1" }]);
+  // The plan detail feed is sent only for an origin's default branch, and only for plans without a problem.
+  process.env["GIT_AUTHOR_DATE"] = process.env["GIT_COMMITTER_DATE"] = DATE;
+  commitFiles(root, { "docs/plans/loose-ends.md": plan("Loose ends", "Tooling") });
+  delete process.env["GIT_AUTHOR_DATE"];
+  delete process.env["GIT_COMMITTER_DATE"];
+  trail();
+  const origin = join(temporaryFolder(), "origin.git");
+  git(root, "clone", "-q", "--bare", root, origin);
+  git(root, "remote", "add", "origin", origin);
+  git(root, "fetch", "-q", "origin");
+  git(root, "remote", "set-head", "origin", "main");
   const beacon = read().section.worktrees[0]?.id;
   report([{ id: "by-branch", attemptId: "a", state: "completed", title: "By branch", worktreeKey: beacon }]);
   const started = countPrograms(t);
@@ -188,7 +203,10 @@ test("without the section every section is as before, and the list costs no furt
     const before = started();
     const built = read();
     const feed = JSON.stringify(readSummary(home, registration.id, () => 0));
-    return { built, feed, programs: started() - before };
+    const programs = started() - before;
+    const activity = readLocalActivity({ projectId: registration.id, grantId: "local-observations", correlationKey: Buffer.alloc(32),
+      now: Date.now() + 2_000, store: storeFolder(home), checkouts: [], discoveryComplete: true, samples: [], sampleHealth: "ok" }).report;
+    return { built, feed, activity, detail: readDetail(home, registration.id), programs };
   };
   const bare = (value: unknown) => JSON.stringify(value)
     .replace(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/g, "<commit>")
@@ -198,6 +216,8 @@ test("without the section every section is as before, and the list costs no furt
 
   const without = measure();
   assert.ok(without.programs > 0, "the count sees Git");
+  assert.equal(without.activity.assignments.length, 1);
+  assert.notEqual(without.detail, "failed");
   for (const section of [without.built.section, without.built.hub, without.built.phoneHub]) {
     assert.doesNotMatch(JSON.stringify(section), /"projects?":/);
   }
@@ -207,6 +227,7 @@ test("without the section every section is as before, and the list costs no furt
   process.env["GIT_COMMITTER_DATE"] = DATE;
   git(root, "commit", "-q", "--amend", "--no-edit", "--date", DATE);
   delete process.env["GIT_COMMITTER_DATE"];
+  git(root, "push", "-q", "--force", "origin", "main");
   trail();
   // The new commit is read once first, as the bare one was, so that neither count holds a first read.
   read();
@@ -218,6 +239,8 @@ test("without the section every section is as before, and the list costs no furt
   assert.equal(bare(unlabelled(listed.built.hub)), bare(without.built.hub));
   assert.equal(bare(listed.built.phoneHub), bare(without.built.phoneHub), "a phone's Hub gets no name and no label");
   assert.equal(bare(listed.feed), bare(without.feed));
+  assert.equal(bare(listed.activity), bare(without.activity), "the activity report");
+  assert.deepEqual(listed.detail, without.detail, "the plan detail feed");
   assert.equal(listed.programs, without.programs);
 });
 
@@ -265,3 +288,200 @@ test("the demo's Lantern has four projects, a plan without an area and one that 
   ]);
   assert.deepEqual(hub.activity?.items.map((one) => one.project), ["Beacon", undefined]);
 });
+
+for (const live of [false, true]) {
+  test(`a hook session and ${live ? "a live" : "a stored"} T3 session with one session key have one place on the task and the activity`, () => {
+    const { registration, report, read } = lantern(true, TREES);
+    const beacon = read().section.worktrees.find((one) => one.branch === "beacon-map-1")?.id;
+    const sessionKey = session("both");
+    const record = (id: string, source: string, more: Record<string, unknown> = {}) =>
+      ({ id, attemptId: `${id}-1`, state: "started", title: "Session", kind: "session", source, sessionKey, ...more });
+    const t3 = `t3-${sessionKey.slice(0, 16)}`;
+    report([record("hooked", "claude-hook", { worktreeKey: beacon }), ...(live ? [] : [record(t3, "t3")])]);
+    const sample: Sample = { sessionKey, attemptId: `t3-${sessionKey.slice(0, 24)}`, checkout: registration.id, observedAt: Date.now() + 1_500, state: "started" };
+    // The sample is newer than the report, so it stays live beside the hook's record.
+    const { section, hub, liveTasks } = read(live ? [sample] : []);
+    const tasks = live ? liveTasks : section.tasks;
+    assert.deepEqual(tasks?.map((one) => [one.id, projectIn(section, one)]), [[t3, "Beacon"]]);
+    assert.deepEqual(hub.activity?.items.map((one) => one.project), ["Beacon"]);
+  });
+}
+
+type Reference = Extract<ActivityReport["assignments"][number], { kind: "current" }>["reference"];
+
+/** A sender's view of its own tasks. With `child`, one child proof names all of them. */
+function shareLocal(section: AvailableProject, tasks: readonly (readonly [string, Reference])[], child = false): AvailableProject {
+  const now = Date.now() + 2_000;
+  const rows = tasks.map(([id, reference]) => ({
+    id, row: { kind: "current" as const, assignmentKey: session(id), runKey: session("r"), reference, role: "implementation" as const,
+      state: "started" as const, observedAt: now - 1_000, firstObservedAt: now - 2_000, execution: { source: "unknown" as const } },
+  }));
+  const report: ActivityReport = {
+    version: child ? 3 : 2, grantId: "local-observations", readHealth: "ok", sampleHealth: "ok", environments: [], samples: [], transitions: [],
+    assignments: rows.map(({ row }) => row),
+    ...(child && { children: { coverage: "partial", proofs: rows.map(({ row }) => ({ key: session("child"), assignment: row.assignmentKey, observedAt: row.observedAt })) } }),
+  };
+  const machines: MachineActivity = {
+    sender: { destination: () => null },
+    receiver: { activity: () => ({ localName: "This PC", key: Buffer.alloc(32), sources: [], reports: [] }) },
+  };
+  const shared = sharedProject(section, machines, new CombinedActivity(), now,
+    () => ({ report, ids: new Map(rows.map(({ id, row }) => [row.assignmentKey, id])) }));
+  assert.ok(shared.state === "available");
+  return shared;
+}
+
+test("sharing leaves a local task its place when the section does not show its plan", () => {
+  const { report, read } = lantern(true, TREES);
+  const beacon = read().section.worktrees.find((one) => one.branch === "beacon-map-1")?.id;
+  const task = (id: string, planKey: string) => ({ id, attemptId: `${id}-1`, state: "started", title: id, kind: "plan", planKey, worktreeKey: beacon });
+  report([task("gone-plan", "gone"), task("planning", "tidewater-charts")]);
+  const { section } = read();
+  const shared = shareLocal(section, [["gone-plan", { kind: "plan", key: "gone" }], ["planning", { kind: "plan", key: "tidewater-charts" }]]);
+
+  const places = ({ tasks }: AvailableProject) => Object.fromEntries(tasks.map((one) => [one.id, projectIn(section, one)]));
+  assert.deepEqual(places(section), { "gone-plan": "Beacon", planning: "Tidewater" });
+  assert.deepEqual(places(shared), places(section));
+  assert.ok(shared.tasks.every((one) => one.reporter === "This PC"), "both rows come from the sharing");
+});
+
+/** A task with a slice and one with a branch's label, each beside one that names something else. */
+function conflicting(clock?: () => number) {
+  const fixture = lantern(true, TREES);
+  const beacon = fixture.read().section.worktrees.find((one) => one.branch === "beacon-map-1")?.id;
+  const report = (id: string, more: Record<string, unknown>, verifiedChild?: string) => fixture.report([
+    { id, attemptId: `${id}-1`, state: "started", title: id, ...more, ...(verifiedChild && { verifiedChild }) },
+    { id: "other", attemptId: "other-1", state: "started", title: "other", sliceRef: "quarry-release/1", ...(verifiedChild && { verifiedChild }) },
+  ], clock?.());
+  return { ...fixture, beacon, report };
+}
+
+for (const [kind, id] of [["a slice", "by-slice"], ["a label", "by-branch"]] as const) {
+  const fields = (beacon: string | undefined) => kind === "a slice" ? { sliceRef: "beacon-map/1" } : { worktreeKey: beacon };
+
+  test(`a task with ${kind} and conflicting evidence has no place when a sender shares it`, () => {
+    const { beacon, report, read } = conflicting();
+    report(id, fields(beacon));
+    const { section } = read();
+    const reference: Reference = kind === "a slice" ? { kind: "slice", key: "beacon-map/1" } : { kind: "project" };
+    const rows = [[id, reference], ["other", { kind: "slice", key: "quarry-release/1" }]] as const;
+    const own = shareLocal(section, rows.slice(0, 1)).tasks.find((one) => one.reporter !== undefined);
+    assert.ok(own);
+    assert.equal(projectIn(section, own), "Beacon");
+
+    const shared = shareLocal(section, rows, true).tasks.filter((one) => one.reporter !== undefined);
+    assert.deepEqual(shared.map((one) => [one.sliceRef, projectIn(section, one)]), [[null, undefined]]);
+  });
+
+  test(`a task with ${kind} and conflicting evidence has no place beside its local child`, async (t) => {
+    const { home, registration, beacon, report } = conflicting(() => Date.now());
+    const core = openDataCore({ home, build: "001122334455", version: "4.1.0", workerFile: join(build, "worker.mjs") });
+    t.after(() => core.close());
+    const shown = async (verifiedChild?: string) => {
+      report(id, fields(beacon), verifiedChild);
+      await core.refresh();
+      const data = core.sections.get(`project:${registration.id}`)?.data;
+      assert.ok(data && "state" in data && data.state === "available");
+      const task = data.tasks.find((one) => one.id === id || (kind === "a slice" && one.sliceRef === "beacon-map/1"));
+      assert.ok(task);
+      return { data, task };
+    };
+    const before = await shown();
+    assert.equal(projectIn(before.data, before.task), "Beacon");
+
+    const { data, task } = await shown(session("child"));
+    assert.ok(task.verifiedChildUntil !== undefined);
+    assert.deepEqual([task.sliceRef, projectIn(data, task)], [null, undefined]);
+  });
+}
+
+/** What a read says about places: the names, and the labels on anything. */
+const unplaced = (built: object) => assert.doesNotMatch(JSON.stringify(built), /"projects?":/);
+
+test("a broken list on the default branch gives no names and no labels, names the problem, and leaves the rest", () => {
+  const broken = lantern(true, TREES);
+  commitFiles(broken.root, { "docs/plans.md": `${index(true)}- **Nowhere**\n` });
+  broken.trail();
+  const plain = lantern(false, TREES);
+  const beacon = broken.read().section.worktrees.find((one) => one.branch === "beacon-map-1")?.id;
+  broken.report([{ id: "by-branch", attemptId: "1", state: "started", title: "by-branch", worktreeKey: beacon }]);
+  const { section, hub, phoneHub } = broken.read();
+
+  unplaced({ section, hub, phoneHub });
+  assert.equal(hub.activity?.items.length, 1);
+  assert.ok(section.problems.some((problem) => problem.includes("Nowhere")), section.problems.join("\n"));
+  assert.ok(hub.problems.some((problem) => problem.includes("Nowhere")), hub.problems.join("\n"));
+  const without = plain.read();
+  assert.deepEqual(section.plans, without.section.plans);
+  assert.deepEqual(hub.plans, without.hub.plans);
+  assert.deepEqual(hub.slices.map(({ ref }) => ref), without.hub.slices.map(({ ref }) => ref));
+});
+
+test("origin's default branch decides, not a registered checkout that is dirty, ahead and behind", () => {
+  const { root, report, read } = lantern(true);
+  const origin = join(temporaryFolder(), "origin.git");
+  git(root, "clone", "-q", "--bare", root, origin);
+  git(root, "remote", "add", "origin", origin);
+  commitFiles(root, { "docs/note.md": "A later commit.\n" });
+  git(root, "push", "-q", "origin", "main");
+  git(root, "fetch", "-q", "origin");
+  git(root, "remote", "set-head", "origin", "main");
+  git(root, "reset", "-q", "--hard", "HEAD~1");
+  commitFiles(root, { "docs/plans.md": `${index(false)}\n## Projects\n\n- **Shared**\n`, "docs/plans/beacon-map.md": plan("Map layers", "Tidewater") });
+  write(root, { "docs/plans.md": index(false), "docs/plans/shared-parts.md": plan("Interface parts", "Quarry") });
+  assert.equal(git(root, "rev-list", "--left-right", "--count", "origin/main...HEAD").trim(), "1\t1");
+  assert.notEqual(git(root, "status", "--porcelain"), "");
+  report([{ id: "planning", attemptId: "1", state: "started", title: "planning", kind: "plan", planKey: "beacon-map" }]);
+  const { section, hub } = read();
+
+  assert.deepEqual(section.projects, PROJECTS);
+  assert.deepEqual(hub.projects?.map(({ name }) => name), PROJECTS);
+  for (const plans of [section.plans, hub.plans]) {
+    const places = Object.fromEntries(plans.map((one) => [one.name, one.project]));
+    assert.deepEqual([places["beacon-map.md"], places["shared-parts.md"]], ["Beacon", "Shared"]);
+  }
+  assert.deepEqual(section.tasks.map((one) => projectIn(section, one)), ["Beacon"]);
+});
+
+test("a repository whose Hub section is unavailable has no names, also when its checkout has the section", () => {
+  const { home, root, registration } = lantern(true, TREES);
+  git(root, "branch", "-m", "work");
+  const { section, hub, phoneHub } = readProject({ home, registration, now: Date.now(), fresh: true, known: [] });
+  assert.equal(hub.status, "unavailable");
+  assert.ok(section.state === "available");
+  assert.ok(section.plans.length > 0);
+  unplaced({ section, hub, phoneHub });
+});
+
+test("two plans of one project give its label, and two projects leave it to the counted slice branch", () => {
+  const { root, report, read, trail } = lantern(true, TREES);
+  commitFiles(root, { "docs/plans/shared-parts.md": plan("Interface parts", "Beacon") });
+  trail();
+  const tidewater = read().section.worktrees.find((one) => one.branch === "dh/tidewater-charts-1")?.id;
+  const planning = (id: string, plans: readonly string[]) => plans.map((planKey) =>
+    ({ id, attemptId: `${id}-${planKey}`, state: "started", title: id, kind: "plan", planKey, worktreeKey: tidewater }));
+  const two = ["beacon-map", "quarry-release"];
+  report([
+    ...planning("one-project", ["beacon-map", "shared-parts"]),
+    ...planning("two-projects", two),
+    ...two.map((planKey) => ({ id: "no-branch", attemptId: planKey, state: "started", title: "no-branch", kind: "plan", planKey })),
+  ]);
+  const { section } = read();
+  assert.deepEqual(Object.fromEntries(section.tasks.map((one) => [one.id, one.project ?? null])),
+    { "one-project": "Beacon", "two-projects": "Tidewater", "no-branch": null });
+});
+
+for (const [when, time] of [["after the record's last report", (): Date => new Date(Date.now() + 3_600_000)], ["at an unknown time", (): Date => new Date(0)]] as const) {
+  test(`a worktree switched ${when} gives no label on the task and none on the activity`, () => {
+    const { root, report, read } = lantern(true, TREES);
+    const beacon = read().section.worktrees.find((one) => one.branch === "beacon-map-1")?.id;
+    report([{ id: "by-branch", attemptId: "1", state: "started", title: "by-branch", worktreeKey: beacon }]);
+    const labels = () => {
+      const { section, hub } = read();
+      return [section.tasks.map((one) => one.project), hub.activity?.items.map((one) => one.project)];
+    };
+    assert.deepEqual(labels(), [["Beacon"], ["Beacon"]]);
+    utimesSync(join(root, ".git", "worktrees", "tree-0", "HEAD"), time(), time());
+    assert.deepEqual(labels(), [[undefined], [undefined]]);
+  });
+}
