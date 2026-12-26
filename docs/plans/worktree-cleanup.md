@@ -1,13 +1,13 @@
 # Worktree cleanup
 
-**Status:** active
+**Status:** complete
 **Area:** Plan workflow
 **Follows:** [Automated plan and build workflow](automated-plan-build.md)
 
 Proposed on Dec 19, 2026 after a Windows cleanup exposed how much disk space
 finished work can retain. The original five slices merged by Dec 20, 2026.
-Slices 6–12 come from the review of Slice 3. All but Slice 9 merged on Dec 25, 2026,
-and Slice 9 is authorized.
+Slices 6–12 come from the review of Slice 3. All of them merged by
+Dec 25, 2026.
 
 [Planning index](../plans.md)
 
@@ -230,21 +230,17 @@ Rules:
 
 ### Slice 9: Check file identity when opening output files
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #437
 - **Merge:** after testing
 
-Picked for a build by the user on Dec 25, 2026.
+Cleanup reads and deletes only what it inspected. It compares each open file with the inspected path, and checks a folder again before it lists it, reads in it or deletes from it. It refuses a Windows junction to a volume or device name, does not wait for a pipe, and compares link targets that are not UTF-8 by their bytes.
 
-[PR #283](https://github.com/octadecimal/upshot/pull/283) inspects a path
-before opening it. A substituted link could redirect the read and a pipe
-could stall it. Decoding link targets can hide differences in invalid UTF-8.
-Slice 3 requires “reject substitutions and escapes”.
+Rules:
 
-**Outcome** Verify the opened file before reading, avoid blocking on special
-files and compare link targets without losing bytes.
-
-**Verify** Substitute a link or pipe between inspection and open. Try two
-different undecodable targets. Preserve the checkout and external files.
+- Open a file of a checkout or of Git only through `openInspected()`, and read outputs and tracked files through `contents()`.
+- Never trust `isDirectory()` alone on Windows. Refuse a folder whose resolved path is not its own path before looking beneath it.
+- Call `inPlace()` right after opening a folder and right before each unlink or rmdir in it. Put nothing between that check and the deletion.
+- Record a link target that does not decode without loss, or that holds U+FFFD, by its bytes. Keep other targets as they were, so that older manifests stay valid.
 
 ### Slice 10: Keep independent remnant searches working
 

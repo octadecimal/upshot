@@ -6,7 +6,7 @@
 
 Proposed on Dec 22, 2026 from a measured critique of how Upshot plans and builds its own
 work. Slices 1 to 5, 8, 10 and 12 to 29 are merged and released. On Dec 25, 2026 the owner
-settled what was left (Decision 10): Slices 6, 7 and 33 are authorized, Slices 30 and 32 are
+settled what was left (Decision 10): Slices 6, 7 and 33 have merged since, Slices 30 and 32 are
 not kept, and Slices 9, 11 and 31 wait until the owner has used the Hub page and asks for them.
 
 [Planning index](../plans.md)
@@ -362,108 +362,35 @@ Rules:
 
 ### Slice 6: Session ledger
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #446
 - **Merge:** on green
-- **Touches:** `app/server/library/`, `app/server/plan-tools/`, `app/cli/`, `tools/upshot.mjs`, `app/tests/unit/library*`, `app/tests/unit/command*`, `references/routing-fields.md`, `skills/upshot-plan/planning-with-plans.md`, `skills/upshot-brainstorm/SKILL.md`, `docs/work-dashboard.md`, `docs/adopting.md`, `PRIVACY.md`, `tests/`
 
-**Outcome** Each brainstorm, plan, build and slice session says what it is doing and whether it
-waits for the owner, and `hub status` shows it.
+Added the session ledger. `upshot dashboard session` records what a brainstorm, plan, build or slice session does and what it waits for, and `upshot hub status` lists each plan's sessions, one list of what waits for you and one count of running slices.
 
-**Changes for members** `hub status` lists each plan's sessions, everything that waits for you
-in one list, and how many slices are running.
+Rules:
 
-No risk is named: the slice adds one small private file that nothing else depends on. It covers:
-
-- **One file for each project,** beside the one that holds its pull requests and under the same
-  lock, which a crash releases (proposed). The run files stay as they are. They are never cleaned
-  up, and an older installed version would drop a new field from them.
-- **One record for each live session:** its kind, its plan or slices, branch, pull request, state
-  (`working` or `waiting`), when it began and was last seen, and what it waits for as one fixed
-  word: `answer`, `testing`, `approval`, `checks`, `merge` or `slot`. It holds no title, free text
-  or thread id.
-- **`dashboard session`** writes it with one line, when a session publishes to the Dashboard
-  anyway. A session that ends removes its record. One not seen for seven days goes at the next
-  write.
-- A build writes one record for itself and none for its slices. `hub status` reads those from the
-  build's run file and from the file of pull requests.
-- An unregistered project keeps no record, and nothing registers silently.
-- `hub status` also reads the inbox, without creating or upgrading its database. A record not seen
-  for an hour is unknown, and so is a list that cannot be read. Neither is ever shown as none.
-- **Where the command lives:** `hub` moves from `app/cli/entry.ts` to the commands of
-  `app/cli/index.ts`. So `dist/command.mjs`, which has 47 KB left, stays free of Dashboard and
-  database code. `dist/command.mjs` exports a list of the commands that moved this way.
-  `tools/upshot.mjs` reads that list, never an exit code. When the committed build has no list, or
-  `hub` is not in it, the old `hub status` runs. The old one stays until a release rebuilds `dist/`.
-- **Reading budgets do not rise.** The instruction goes into
-  [publishing observations](../../references/routing-fields.md#publish-dashboard-observations),
-  `docs/work-dashboard.md` and the planning and brainstorming pages, which no role's budget counts.
-  The slice owner's and coordinator's budgets have one byte left, so their pages are not edited.
-- No feed to a phone or another machine carries the record, and neither does the Hub page.
-  `PRIVACY.md` says so.
-
-**Verify** Tests cover two sessions writing at once, an ended, a stale and a damaged record, two
-builds at once, a missing file, an inbox that is missing or cannot be read, a committed build
-without the new command, and unchanged feeds. A fresh build reports the size of `command.mjs`. A
-scenario covers a planning session that waits for an answer.
+- One ledger file for each project and one record for each live session, with no title, free text or thread id. No feed and no page carries it.
+- What cannot be read, or was not seen for an hour, is unknown and never none.
+- A build writes one record for itself. A slice it launched writes none, since it shares the run UUID.
+- A command that leaves `dist/command.mjs` is added to `movedCommands`, and `tools/upshot.mjs` keeps the old way for a build without it.
 
 ### Slice 7: Slots
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #450
 - **Depends on:** Slice 6
 - **Merge:** after testing
-- **Risk:** concurrency
-- **Touches:** `app/server/slots/`, `app/server/lock/`, `app/cli/`, `app/tests/unit/slots*`, `app/tests/unit/command*`, `skills/upshot-build/SKILL.md`, `skills/upshot-build/references/monitor-slices.md`, `skills/upshot-build/references/sequential-fallback.md`, `docs/work-dashboard.md`, `docs/adopting.md`, `PRIVACY.md`, `tests/`
 
-**Outcome** The builds on one machine together run no more slices than its owner allows.
+Added slots: all builds on one computer together run at most 3 slices, or the number that `upshot hub limit` sets. A build's coordinator takes a slot with `upshot hub slot take` before it claims a slice or sends one back to work, and gives it back with `upshot hub slot release`. `hub status` shows who holds a slot and which builds wait.
 
-**Changes for members** You can set how many slices run at once. The default is 3, because
-each ready slice starts many CI jobs and the host limits how many run together. `hub status`
-shows who holds a slot.
+Rules:
 
-One owner runs one or two builds at a time, so the rules are few. They are proposed, apart from
-the limit and its default:
-
-- **The coordinator holds the slots of its build.** It takes one before it claims a slice, also
-  when it builds slices one after another. A slice's own session does nothing about slots. A slice
-  delivered outside a build, a review and [a start from the Hub](#the-hub) take none.
-- **A slot is held only while its slice is worked on,** its own checks included. The coordinator
-  gives it back when the checks are green, or when the slice stops or waits for anything else: the
-  owner, another slice, or its turn to merge. Bringing a green slice up to date for its merge takes
-  none. So no holder ever waits for another.
-- **A slice that goes back to work** needs a slot again, like any other. If more come back at once
-  than there are free slots, the rest wait. Nothing that runs is stopped, and a coordinator asks
-  for the slices it already started before new ones.
-- **A slot that is not refreshed for four hours is free.** Taking a slot again for the same slice
-  refreshes that slot and no other, so a forgotten slot ends too. The coordinator does it when it
-  hears from the slice. A crashed build blocks others for four hours at most, and the owner can
-  release a slot by hand. A slice that works longer without a word can lose its slot. One more may
-  then run than the limit, and the next command says so.
-- **A refusal** says who holds the slots and since when, and notes that the build waits. **Every
-  release** names all builds that wait. A build is named until it takes a slot, or until four hours
-  after it last asked. The coordinator that releases sends them a message where the host can. That
-  is a courtesy: a coordinator that was not woken asks again on its next turn. Nothing polls, and
-  those who wait have no order.
-- **The commands** are `hub limit [n]`, `hub slot take <plan>/<id> --run <id> [--thread <id>]` and
-  `hub slot release <plan>/<id> --run <id>`. Each prints what to do next. The thread is where a
-  message reaches the coordinator. It is stored only while that build waits. A lowered limit stops
-  only new slots.
-- **One private file** serves all projects on the machine, changed under a lock that a crash
-  releases. It holds slices, runs and times, a waiting build's thread, and the name of a registered
-  project. For any other it says "an unregistered project". If the file cannot be used, no slot is
-  given, and the command says which file to delete.
-- **Reading budgets do not rise.** The build coordinator's has one byte left. One line goes into
-  Step 5 of `skills/upshot-build/SKILL.md` and one into `monitor-slices.md`, and each replaces at
-  least as many bytes in the same page. `sequential-fallback.md` is not counted. No page of the
-  slice owner changes.
-- The commands are built with those of Slice 6, not into `dist/command.mjs`. The limit holds for
-  one machine, and the command says so.
-
-**Verify** Tests race many claims for the last slot and expect one winner. They cover a repeated
-take that refreshes only its own slot, an expired slot, a release by hand, two waiting builds that
-each release names until they take a slot, a thread that is forgotten with the wait, more slices
-coming back than there are slots, a lowered limit, an unusable file, and two projects, one
-of them unregistered. Scenarios cover three green slices behind one that needs changes, and a
-refused slot with and without thread messages.
+- The coordinator holds the slots, and only while a slice is worked on, its checks included. Nothing that waits for a review, a person, another slice or its turn to merge holds one.
+- One private file serves all projects. Every change reads, decides and writes under `slots.lock`, with the time taken inside the lock. If a file cannot be read, written or locked, no slot is given and the command names the file to delete.
+- `takeLock` proves with a change that it can write the lock file, because SQLite opens a read-only one for everybody at once. The change stays in memory and is never committed. Never open a lock file a second time to test it: closing it drops this process's own lock on systems other than Windows.
+- A slot that is not refreshed for four hours is free. So is one whose time is more than five minutes in the future. It stays listed as ended until a day after its last refresh, or until it is taken again or given back, because its slice may still run.
+- A wait belongs to one slice of a build. Every release names each build that waits, until that slice has its slot, is released, or was not asked for again within four hours. A raised limit names them too. A thread and a message are printed only when a slot is free, and a slice that was already started goes first.
+- Nothing polls, and those who wait have no order. A thread is stored only while its build waits, and `hub status` never shows it.
+- `hub slot take` exits with 1 for a refusal and 2 for a wrong command or an unusable file. Its answer says what to do next, so the Build skill holds only one line for each step.
 
 ### Slice 8: `hub status`
 
@@ -941,33 +868,16 @@ now takes about 10 minutes, so a faster one is not worth setting up virtual mach
 
 ### Slice 33: Compare with the baseline
 
-- **Status:** authorized on Dec 25, 2026
+- **Status:** merged in #445
 - **Depends on:** Slice 1
 - **Merge:** on green
-- **Touches:** `docs/plans/upshot-5.md`, `docs/contributing.md`, `app/server/measure/`, `app/tests/unit/measure.test.ts`
 
-**Outcome** The plan records whether 5.0 met its targets.
+Recorded what one 12-slice build under 5.1.0 met of the 5.0 targets: two met, four missed, token use unknown.
 
-Upshot 5.0 is released, and a build of 12 slices in 8 slice pull requests has finished under
-5.1. No risk is named: the slice reads exports and writes numbers. It covers:
+Rules:
 
-- **What is measured:** each row of the [Targets](#targets) table. "Before" is the baseline of
-  [Why](#why). "After" is that build (proposed): from the merge of
-  [#423](https://github.com/octadecimal/upshot/pull/423) to the merge of
-  [#434](https://github.com/octadecimal/upshot/pull/434).
-- **How:** Slice 1's command and definitions give the CI, waiting and bookkeeping numbers from
-  an export that holds job details, with draft runs shown beside full runs.
-  `tests/reading_budgets.py` gives the required reading. The host's record of the build gives
-  the number of coordinator runs, as a count only.
-- **Where it is written:** a **Measured** column in the Targets table, which this slice may
-  edit, with the cause and a proposed next step below it for each missed target. The pull
-  request holds the exact commands and times. The raw exports are not committed.
-- One build is weak evidence, and the text says so.
-- If T3 Code reports token use for each run, the command also takes that export, counts
-  only, and gives tokens per slice and per coordinator run. Otherwise it says unknown.
-
-**Verify** Someone else can repeat every number from the recorded commands and sources. A
-total from partial data is marked a minimum.
+- The measured numbers are from one build, and the causes are not measured effects.
+- `measure` reports token use as `unknown`; no export it reads holds token counts.
 
 ## Considered and set aside
 
