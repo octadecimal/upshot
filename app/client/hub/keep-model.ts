@@ -179,8 +179,9 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
   const isArchiveLine = (line: Line | undefined) => line !== undefined && "what" in (line.kind === "done" ? line.undo : line.retry);
   const archived = archivedRows(data?.archived ?? []);
   const moved = movedRows(memory, isArchive);
-  // A row that another window took out of this view leaves the same line as one that this window did.
-  const others = placesOf(records.plans ?? [], items ?? []).filter(({ row }) => moved.has(row) && !isArchiveLine(own.get(row))).map(({ what, row, title }): [string, Line] => (
+  const stays = new Map([...own].filter(([, line]) => line.moved !== true));
+  // A row that another window took out of this view leaves the same line as one that this window did. It replaces a line from an earlier view.
+  const others = placesOf(records.plans ?? [], items ?? []).filter(({ row }) => moved.has(row) && !isArchiveLine(stays.get(row))).map(({ what, row, title }): [string, Line] => (
     [row, { kind: "done", words: ARCHIVE_WORDS[isArchive ? "bring-back" : "archive"], undo: { action: isArchive ? "archive" : "bring-back", what, row, title, isUndo: true } }]));
   const shown = new Map([...own, ...others]);
 
@@ -188,11 +189,11 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
     items,
     isUnread: data === null && problem !== null,
     archived,
-    // A line from an earlier view shows only with its row, unless the row left this view too.
-    left: new Set([...shown].filter(([row, line]) => isArchiveLine(line) && archived.has(row) !== isArchive && (line.moved !== true || moved.has(row))).map(([row]) => row)),
+    // A line from an earlier view shows only with its row.
+    left: new Set([...shown].filter(([row, line]) => isArchiveLine(line) && archived.has(row) !== isArchive && line.moved !== true).map(([row]) => row)),
     reload: () => { void look(); },
     lines: shown,
-    stays: new Map([...own].filter(([, line]) => line.moved !== true)),
+    stays,
     canRemove: records.canRemove,
     said,
     choose: (choice) => { void save(choice); },

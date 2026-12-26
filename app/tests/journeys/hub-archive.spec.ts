@@ -290,6 +290,30 @@ test("a choice that was not saved does not take its row into the other view", as
   problems.length = 0;
 });
 
+test("an earlier choice that was not saved gives way to what another window did in this view", async ({ page, problems }) => {
+  await page.goto(HUB);
+  await archive(page, disk);
+  await expect(lineOf(page, disk)).toContainText(WORDS);
+  await page.route("**/api/hub-items/archive", (route) => route.abort());
+  await archive(page, legacy);
+  await expect(planOf(page, "legacy-sync")).toContainText("Not saved.");
+  await archivedOf(page).click();
+  await expect(oneOffOf(page, disk)).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto(HUB);
+  await archive(other, legacy);
+  await expect(lineOf(other, legacy)).toContainText(WORDS);
+  await lookAgain(page);
+  await expect(planOf(page, "legacy-sync")).toBeVisible();
+  await undoOf(other, legacy).click();
+  await expect(planOf(other, "legacy-sync")).toBeVisible();
+  await lookAgain(page);
+  await expect(lineOf(page, legacy)).toContainText(BACK);
+  await expect(undoOf(page, legacy)).toBeVisible();
+  await expect(lineOf(page, legacy)).not.toContainText("Not saved.");
+  problems.length = 0;
+});
+
 test("a choice about a one-off that another window took away offers nothing and sends nothing", async ({ page, problems }) => {
   await page.goto(HUB);
   await page.getByRole("button", { name: `Keep ${tidy} as a one-off` }).click();
