@@ -25,8 +25,6 @@ const PLAN = "platform-migration.md";
 
 const stopsOf = (page: Page) => page.locator("main [data-hub-stop]");
 const titleOf = (page: Page) => page.locator(`[data-plan="${PLAN}"] a[data-hub-stop][aria-expanded]`);
-/** Recent activity shows once the kept items are read, which moves the rows below it. */
-const settled = (page: Page) => expect(page.locator("[data-activity]").first()).toBeVisible();
 const slicesOf = (page: Page) => page.locator(`[data-plan="${PLAN}"] [data-slice] [data-hub-stop]`);
 const threadOf = (page: Page, title: string) => page.locator("[data-thread]").filter({ hasText: title });
 const fieldOf = (page: Page) => page.getByRole("region", { name: "Start a thread" }).getByRole("textbox");
@@ -55,7 +53,6 @@ const taken = (page: Page, key: string, held: Record<string, boolean> = {}) => p
 
 test("J and K move through the rows and an open plan's slices, Enter opens and Esc closes @smoke", async ({ page }) => {
   await page.goto(HUB);
-  await settled(page);
   await expect(titleOf(page)).toBeVisible();
   await expect(keysOf(page)).toHaveText(/J and K move\s*Enter opens\s*Esc closes\s*\/ goes to the filters/);
   await expect(keysOf(page)).not.toContainText("goes to the box");
@@ -108,7 +105,6 @@ test("J and K move through the rows and an open plan's slices, Enter opens and E
 
   // Closing a second plan goes back to where the first one was opened, and still shows the row that keeps the focus.
   await page.goto(HUB);
-  await settled(page);
   await titleOf(page).click();
   const bottom = page.locator("[data-plan] a[data-hub-stop][aria-expanded]").last();
   await bottom.click();
@@ -119,7 +115,6 @@ test("J and K move through the rows and an open plan's slices, Enter opens and E
 
   // The letter keys can be turned off, by keyboard too. The choice stays after a reload, and Esc and Enter go on.
   await page.goto(HUB);
-  await settled(page);
   await page.getByRole("button", { name: "Turn keys off" }).focus();
   await page.keyboard.press("Enter");
   const turnOn = keysOf(page).getByRole("button", { name: "Turn on" });
@@ -127,7 +122,6 @@ test("J and K move through the rows and an open plan's slices, Enter opens and E
   await expect(keysOf(page)).toHaveText(/^Letter keys are off\.\s*Turn on$/);
   for (const key of ["j", "k", "/", "n"]) expect(await taken(page, key), key).toBe(false);
   await page.reload();
-  await settled(page);
   await expect(turnOn).toBeVisible();
   expect(await taken(page, "j")).toBe(false);
   await titleOf(page).focus();
@@ -238,8 +232,6 @@ test("an undated group is walked last, and the focus stays through a live update
   await page.goto(HUB);
   const last = page.getByRole("region", { name: "Start date unknown" }).locator("[data-hub-stop]").last();
   await expect(last).toHaveText(undated.title);
-  // Recent activity shows once the kept items are read, and it is walked too.
-  await expect(page.locator("[data-activity]").first()).toBeVisible();
   const count = await stopsOf(page).count();
   for (let index = 0; index < count; index++) await page.keyboard.press("j");
   await focused(last);

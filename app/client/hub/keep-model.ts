@@ -110,8 +110,9 @@ export function useKept(project: string, view: string, changed: unknown, records
     let after = row;
     let undo: Choice | undefined;
     try {
-      // Another window may have changed what an Undo was for.
-      const items = choice.isUndo === true ? (await look())?.items : data?.items ?? [];
+      // Another window may have changed what an Undo was for, or a forget whose activity the item knows only by a session.
+      const mayDiffer = choice.isUndo === true || (action === "forget" && choice.isRemoval !== true && from !== id);
+      const items = mayDiffer ? (await look())?.items : data?.items ?? [];
       if (items === undefined) {
         unsaved("Your PC did not answer.");
         return;

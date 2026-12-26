@@ -13,11 +13,13 @@ interface PopoverProps {
   panelClass?: string;
   /** Called with the panel once it shows. */
   onOpened?: (panel: HTMLElement) => void;
+  /** Called after the panel closed. */
+  onClosed?: () => void;
 }
 
 /** A button with a small panel below it. Escape, a press outside and a link in the panel close it. */
 export function Popover({
-  label, button, buttonClass, children, buttonLabel, panelClass = "max-h-[70dvh] w-82 gap-1.5 overflow-y-auto p-2.5 text-xs text-sub", onOpened,
+  label, button, buttonClass, children, buttonLabel, panelClass = "max-h-[70dvh] w-82 gap-1.5 overflow-y-auto p-2.5 text-xs text-sub", onOpened, onClosed,
 }: PopoverProps) {
   const id = useId();
   const [isOpen, setOpen] = useState(false);
@@ -42,6 +44,7 @@ export function Popover({
           setOpen(newState === "open");
           setText(currentTarget.querySelector("a, button") === null);
           if (newState === "open") onOpened?.(currentTarget);
+          else onClosed?.();
         }}
       >
         {isOpen ? children : null}

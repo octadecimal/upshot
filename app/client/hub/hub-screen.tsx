@@ -16,6 +16,7 @@ import { HubActivityLimits, HubTypeFilter } from "./activity.tsx";
 import { areaOf, type HubArea, readHubColor, writeHubColor } from "./area-model.ts";
 import { AreaName, ColorByChoice, PlanAncestry } from "./area.tsx";
 import { computeHubDependencyReach, type PlanDependencyReach } from "./dependency-reach.ts";
+import { useFirstWait, useShowAgain } from "./keep-late.ts";
 import { type KeptHandle, useKept } from "./keep-model.ts";
 import { keptWork, type OneOff, threadWork, workRow } from "./keep-work.ts";
 import { ActivityRow, OneOffRow } from "./keep.tsx";
@@ -118,6 +119,9 @@ function HubProject({ hub, type, ...rest }: Omit<HubTimelineProps, "threads" | "
     { activity: activity?.items ?? [], canRemove: activity !== undefined && !activity.partial });
   const starts = useHubStarts(hub.id, threads);
   const replies = useReplies(hub.id, threads);
+  // Only the view of everything has rows that late kept items would push down.
+  const isFirstWait = useFirstWait(type === null && !rest.stillOpen && kept.items === null && !kept.isUnread && !isConnectionTrouble(rest.connection));
+  if (isFirstWait) return <Loading>Loading this project</Loading>;
   return hub.status === "available"
     ? <HubTimeline {...rest} hub={hub} kept={kept} replies={replies} starts={starts} threads={threads} type={shownType(type, threads.list, threads.isStale)} />
     : <UnavailablePlans connection={rest.connection} hub={hub} kept={kept} now={rest.now} replies={replies} starts={starts} threads={threads} timeZone={rest.timeZone} />;
@@ -375,6 +379,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
       selected={selectedPlan === entry.plan.name}
       starts={hasBoxOf(threads, starts) ? starts : undefined}
       anotherIsOpen={openShown && selectedPlan !== entry.plan.name}
+      isPending={kept.items === null}
       worktrees={worktreeVersions.filter((version) => version.plan === entry.plan.name)}
     />
   );
@@ -436,7 +441,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
         <EmptyState icon="check" title="Nothing still open">
           No plan on <span className="font-mono">{hub.branch}</span> has a slice left to build.
         </EmptyState>
-      ) : planCount === 0 && (type === "plan" || (type === null && activity.length === 0 && oneOffs.length === 0 && threadCount === 0)) ? (
+      ) : planCount === 0 && (type === "plan" || (!waits && type === null && activity.length === 0 && oneOffs.length === 0 && threadCount === 0)) ? (
         <EmptyState icon="document" title="This project has no plans">
           No plans were found on <span className="font-mono">{hub.branch}</span> as last fetched.
         </EmptyState>
@@ -468,12 +473,14 @@ interface PlanRowProps {
   reach?: PlanDependencyReach | undefined;
   selected: boolean;
   anotherIsOpen: boolean;
+  /** Set while rows that the kept items decide are still to come. */
+  isPending: boolean;
   worktrees: readonly PlanVersion[];
   /** Set while the Hub has its box. */
   starts: StartsHandle | undefined;
 }
 
-function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, worktrees, starts }: PlanRowProps) {
+function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, isPending, worktrees, starts }: PlanRowProps) {
   const projectId = hub.id;
   const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -484,6 +491,7 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
     wasSelected.current = selected;
     if (selected || closedHere) rowRef.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
+  useShowAgain(rowRef, selected, isPending);
 
   const openText = hubOpenWords(counts);
   const isReplaced = counts.isReplaced;

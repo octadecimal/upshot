@@ -37,6 +37,7 @@ export function RowMenu({ name, choices }: { name: string; choices: readonly Row
       buttonLabel={label}
       label={label}
       panelClass="w-60 p-1.5 text-compact text-ink"
+      onClosed={() => { held.current = null; }}
       onOpened={(panel) => { panel.querySelector("button")?.focus(); }}
     >
       <div ref={list} className="contents" onKeyDown={move}>

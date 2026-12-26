@@ -343,3 +343,70 @@ test("kept items that cannot be read do not restart the live data", async ({ pag
   expect(streams).toBe(before);
   problems.length = 0;
 });
+
+test("a read that is quick draws the rows once", async ({ page }) => {
+  await page.route("**/api/hub-items?*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await route.continue();
+  });
+  await page.goto(`/hub?project=${harbor}`);
+  await page.locator("[data-plan]").first().waitFor();
+  // No second look: the rows are there with the plans.
+  expect(await page.locator("[data-activity]").count()).toBe(4);
+});
+
+for (const pressed of [false, true]) {
+  test(`kept items that come late ${pressed ? "leave the page where the person is" : "bring the linked plan back into view"}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    const list = await held(page, "**/api/hub-items?*");
+    await page.goto(`/hub?project=${harbor}&plan=early-notes.md`);
+    const title = page.locator('[data-plan="early-notes.md"] a[data-hub-stop][aria-expanded]');
+    await expect(title).toBeInViewport();
+    if (pressed) await page.keyboard.press("Shift");
+    list.release();
+    await expect(page.locator("[data-oneoff]")).toHaveCount(2);
+    if (pressed) await expect(title).not.toBeInViewport();
+    else await expect(title).toBeInViewport();
+  });
+}
+
+test("a project without plans says that it reads what was kept, not that it is empty", async ({ page, demo }) => {
+  const hub = demo.data.sections.get(`hub:${harbor}`);
+  assert.ok(hub && isHubSection(hub) && hub.data.status === "available" && hub.data.activity);
+  demo.data.sections.set({ name: `hub:${harbor}`, data: { ...hub.data, plans: [], slices: [], activity: { ...hub.data.activity, items: [] } } });
+  const list = await held(page, "**/api/hub-items?*");
+  await page.goto(`/hub?project=${harbor}`);
+  await expect(page.getByText("Reading what you kept")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This project has no plans" })).toHaveCount(0);
+  list.release();
+  await expect(page.locator("[data-oneoff]")).toHaveCount(2);
+});
+
+test("a menu that was closed does not take the focus later", async ({ page, demo }) => {
+  await page.goto(`/hub?project=${harbor}`);
+  await keepOn(page, cold);
+  const menu = await menuOf(page, cold);
+  await expect(menu.getByRole("button", { name: "Back to recent activity" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await page.getByRole("heading", { level: 2, name: "Harbor" }).click();
+  editActivity(demo, (items) => ({ partial: true, items: items.filter((one) => one.title !== cold) }));
+  await expect(page.getByRole("button", { name: `Choices for ${cold}` })).toHaveCount(0);
+  await expect(oneOffOf(page, cold).locator("[data-hub-stop]")).not.toBeFocused();
+});
+
+test("Back to recent activity looks again at what is kept when the record has another ID", async ({ page, demo }) => {
+  await page.goto(`/hub?project=${harbor}`);
+  await keepOn(page, cold);
+  await expect(oneOffOf(page, cold)).toContainText(KEPT);
+  editActivity(demo, (items) => ({ items: items.map((one) => one.title === cold ? { ...one, id: "renamed" } : one) }));
+  const other = await page.context().newPage();
+  await other.goto(`/hub?project=${harbor}`);
+  await (await menuOf(other, cold)).getByRole("button", { name: "Back to recent activity" }).click();
+  await expect(activityOf(other, cold)).toBeVisible();
+  const writes: string[] = [];
+  page.on("request", (request) => { if (request.method() === "POST" && request.url().includes("/api/hub-items/")) writes.push(request.url()); });
+  await (await menuOf(page, cold)).getByRole("button", { name: "Back to recent activity" }).click();
+  await expect(activityOf(page, cold)).toBeVisible();
+  expect(writes).toEqual([]);
+});
