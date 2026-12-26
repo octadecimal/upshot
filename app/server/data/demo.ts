@@ -5,6 +5,7 @@ import { isSameSource } from "../../shared/plan.ts";
 import { isHubSection } from "../../shared/sections.ts";
 import { buildPhoneHub, readPlanSet } from "../builder/index.ts";
 import { openDatabase } from "../database/index.ts";
+import { seedItems } from "../hub-items/index.ts";
 import { seedInbox } from "../inbox/index.ts";
 import { readPlan } from "../plans/index.ts";
 import { openPrivateFolder } from "../private-folder/index.ts";
@@ -44,6 +45,7 @@ export function openDemoCore({ home, build, version, runId = randomUUID(), scena
   sections.set({ name: "server", data: { runId, version, build, ready: true, startedAt: new Date(now).toISOString() } });
   const database = openDatabase(openPrivateFolder(home, { create: true }).path);
   for (const { name, data } of demo.sections) if (name === "inbox") seedInbox(database, data);
+  if (demo.kept !== undefined) seedItems(database, demo.kept.project, demo.kept.items);
   return {
     home,
     isDemo: true,

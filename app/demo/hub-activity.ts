@@ -1,4 +1,4 @@
-import type { HubActivity, PhoneHubActivityItem } from "../shared/hub.ts";
+import type { HubActivity, HubActivityItem, PhoneHubActivityItem } from "../shared/hub.ts";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -6,6 +6,9 @@ const HOUR = 60 * 60 * 1000;
 const WRONG_DATE = "52b470116e07f159cfd4f051017d1143605d1deacbab169caad2a9a7e6608812";
 const TWO_COPIES = "90a65997a74bd35aec2aa971d72926ced45277b9ce3bf1ff2d08ff994b216375";
 const WEEKLY_DIGEST = "19acc09587c42c25a55383f1705d2fcfe5a0be8a88edc5155627b7b9f3435206";
+// Hashes of sessions that no invented thread has, as after a thread is deleted.
+const COLD_DISK = "c0".repeat(32);
+const STATUS_PAGE = "5a".repeat(32);
 
 /**
  * Invented work without a recorded plan, for Harbor's Hub. With T3 actions on, the cold starts are one listed thread, whose row
@@ -35,5 +38,22 @@ export function harborPhoneActivity(now: number): PhoneHubActivityItem[] {
     { title: "Sketch the retry screen", role: "Session", startedAt: at(30), notFound: null },
     ...harborActivity(now).items.filter(({ sessions }) => sessions === undefined)
       .map(({ title, role, startedAt, notFound }) => ({ title, role, startedAt, notFound })),
+  ];
+}
+
+/** Invented work that a person kept, whose session records are gone. One has no recorded start, and one an address in T3 Code. */
+export function harborKept(now: number): { activity: HubActivityItem; link: string | null }[] {
+  return [
+    {
+      activity: {
+        id: "harbor-disk", title: "Measure cache warm-up on a cold disk", role: "Session", notFound: null, sessions: [COLD_DISK],
+        startedAt: new Date(now - 72 * HOUR).toISOString(),
+      },
+      link: null,
+    },
+    {
+      activity: { id: "harbor-status", title: "Sketch a quieter status page", role: "Implementation", startedAt: null, notFound: null, sessions: [STATUS_PAGE] },
+      link: "https://app.t3.codes/demo/invented-environment/status-page",
+    },
   ];
 }

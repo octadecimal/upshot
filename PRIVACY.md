@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 25, 2026 (UTC). The server can keep a record of work that
+Last changed: December 25, 2026 (UTC). The Hub page can now keep recent activity
+as a one-off and remove it. Earlier that day, the server became able to keep a record of work that
 you choose to keep in the Hub and of what you archive there, and `dashboard remove`
 deletes a project's Hub records itself. `dashboard move` gives a registered project
 its new folder. Finding the active installation in an
@@ -418,8 +419,9 @@ selected provider. See
   not have yet, for good. What T3 Code already has goes on, and so do the threads. The demo has invented threads
   and runs no T3 command.
 - **Kept and archived work in the Hub.** The server on this PC can keep a piece of
-  recent activity when its own signed-in page asks for it. No page of this version
-  asks yet. `~/.upshot-dashboard/app/dashboard.sqlite` then keeps the title that the
+  recent activity when you press **Keep** on its own signed-in page, and forgets it
+  when you go back to recent activity or remove it. The page keeps nothing of it in
+  the browser. `~/.upshot-dashboard/app/dashboard.sqlite` then keeps the title that the
   Hub shows, its type, the project, its start if one is known, and the ID and session
   hashes of that activity. While T3 actions are on, it also keeps the thread's address on
   `https://app.t3.codes/`, which holds T3's own identifiers, once a thread list that

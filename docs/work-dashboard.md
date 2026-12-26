@@ -757,6 +757,24 @@ No key acts while you type, with Shift, Ctrl, Alt or the Windows or Command key
 held, or while a question or a panel is open over the page. A screen reader that
 uses these letters itself keeps them.
 
+## Keep a one-off in the Hub
+
+Recent activity goes when its session record goes. **Keep** on its row, or
+**Keep as one-off** in the row's menu, keeps it in the Hub as a **One-off**, at
+the same place in the timeline, with a filter of its own. This needs no T3
+actions. A thread's row that stands for recent activity has a menu with the same
+choice. It keeps the activity, not the thread.
+
+- While the session record exists, the one-off's menu has **Back to recent
+  activity**. After that it has **Remove…**, which asks first. Both delete only
+  the Hub's record.
+- **Undo** follows each other choice under the title until you change the filter.
+  A choice that was not saved says so there, with **Try again**.
+- A one-off links to T3 Code when the record has T3's address. Otherwise it links
+  nowhere.
+- The page lists the 50 newest one-offs, with a button for the older ones. The
+  records are never cut, and `dashboard remove` deletes them with the project.
+
 ## Read T3 threads in the Hub
 
 On Windows the Hub can show a project's T3 Code threads in its timeline and the

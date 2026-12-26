@@ -1,9 +1,10 @@
 import { Link } from "react-router";
 
-import type { HubActivity, HubActivityItem } from "../../shared/hub.ts";
+import type { HubActivity } from "../../shared/hub.ts";
 import { linkTo } from "../frame/index.ts";
 import { Notice } from "../ui/index.ts";
 import type { HubType } from "./activity-model.ts";
+import { OneOffMark } from "./keep.tsx";
 
 interface HubTypeFilterProps {
   projectId: string;
@@ -11,7 +12,9 @@ interface HubTypeFilterProps {
   type: HubType | null;
   planCount: number;
   activityCount: number;
-  /** The activity that a thread's row stands for in the timeline of everything, which the total therefore leaves out. */
+  /** Null while the kept items are not known. */
+  oneOffCount: number | null;
+  /** The activity and one-offs that a thread's row stands for in the timeline of everything, which the total therefore leaves out. */
   mergedCount: number;
   /** The threads in the timeline. While their number is not sure, neither it nor the total is shown. */
   threads: { rows: number; isSure: boolean; isOffered: boolean };
@@ -20,10 +23,11 @@ interface HubTypeFilterProps {
 }
 
 /** Shows one type of item at a time. The choice is in the address. */
-export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, mergedCount, threads, byArea = false }: HubTypeFilterProps) {
+export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, oneOffCount, mergedCount, threads, byArea = false }: HubTypeFilterProps) {
   const choices = [
-    { value: null, label: "All", count: threads.isSure ? planCount + activityCount - mergedCount + threads.rows : null },
+    { value: null, label: "All", count: threads.isSure && oneOffCount !== null ? planCount + activityCount + oneOffCount - mergedCount + threads.rows : null },
     { value: "plan", label: "Plans", count: planCount },
+    { value: "oneoff", label: "One-offs", count: oneOffCount },
     { value: "activity", label: "Recent activity", count: activityCount },
     ...!threads.isOffered ? [] : [{ value: "thread", label: "Threads", count: threads.isSure ? threads.rows : null } as const],
   ] as const;
@@ -53,32 +57,9 @@ export function TypeMark({ type, byArea }: { type: HubType; byArea: boolean }) {
   switch (type) {
     case "plan": return <i aria-hidden="true" className={`block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}`} />;
     case "activity": return <i aria-hidden="true" className="block h-1 w-2.75 rounded-xs bg-dim" />;
+    case "oneoff": return <OneOffMark byArea={byArea} />;
     case "thread": return <i aria-hidden="true" className={`${THREAD_SHAPE} ${byArea ? "bg-sub" : "bg-violet"}`} />;
   }
-}
-
-/** One task or session that names no plan or slice of the commit. It suggests none. */
-export function HubActivityRow({ item }: { item: HubActivityItem }) {
-  return (
-    <li className="relative rounded-xl transition-colors hover:bg-hover" data-activity={item.id}>
-      <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center">
-        <i className="block h-1 w-2.75 rounded-xs bg-dim ring-[3px] ring-bg" />
-      </span>
-      {/* It opens nothing, and `J` and `K` can still stop at it. */}
-      <div className="flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2" data-hub-stop tabIndex={-1}>
-        <span className="inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium text-sub">
-          Recent activity
-        </span>
-        <span className="min-w-0 text-sm font-medium break-words text-ink">{item.title}</span>
-        <span className="inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub">
-          {item.role}
-        </span>
-        <span className="ml-auto min-w-0 text-xs break-words text-sub">
-          {item.notFound === null ? "No plan recorded" : <>Plan not found: <span className="font-mono">{item.notFound}</span></>}
-        </span>
-      </div>
-    </li>
-  );
 }
 
 /** What recent activity cannot show. */
@@ -92,7 +73,8 @@ export function HubActivityLimits({ activity }: { activity: HubActivity }) {
       ) : null}
       <p className="text-xs text-dim">
         Recent activity comes from the session records that Upshot still holds, so older activity may be missing. Upshot
-        keeps at most 200 finished sessions for each run file, and a session not seen for seven days counts as ended.
+        keeps at most 200 finished sessions for each run file, and a session not seen for seven days counts as ended. Keep an
+        item to make it stay.
       </p>
     </>
   );

@@ -145,7 +145,7 @@ test.describe("in the combined demo", () => {
     const types = page.getByRole("navigation", { name: "Filter by type" });
     const all = types.getByRole("link", { name: /^All/ });
     await expect(threads).toHaveText("Threads6");
-    await expect(all).toHaveText("All16");
+    await expect(all).toHaveText("All18");
     await threads.click();
     const invented = page.getByRole("group", { name: "How the invented T3 Code behaves" });
     await invented.getByRole("button", { name: "is closed" }).click();
@@ -176,7 +176,7 @@ test.describe("in the combined demo", () => {
 
     await page.unroute("**/api/hub-threads?*");
     await actionsOf(page).getByRole("button", { name: "Turn off" }).click();
-    await expect(all).toHaveText("All11");
+    await expect(all).toHaveText("All13");
   });
 
   test("a change of the invented T3 answers what hangs, and nothing older replaces it", async ({ page }) => {

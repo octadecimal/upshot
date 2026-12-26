@@ -7,20 +7,27 @@ interface PopoverProps {
   button: ReactNode;
   buttonClass: string;
   children: ReactNode;
+  /** The button's name, where what it shows is only a mark. */
+  buttonLabel?: string;
+  /** The panel's size and text, in place of the usual ones. */
+  panelClass?: string;
+  /** Called with the panel once it shows. */
+  onOpened?: (panel: HTMLElement) => void;
 }
 
 /** A button with a small panel below it. Escape, a press outside and a link in the panel close it. */
-export function Popover({ label, button, buttonClass, children }: PopoverProps) {
+export function Popover({
+  label, button, buttonClass, children, buttonLabel, panelClass = "max-h-[70dvh] w-82 gap-1.5 overflow-y-auto p-2.5 text-xs text-sub", onOpened,
+}: PopoverProps) {
   const id = useId();
   const [isOpen, setOpen] = useState(false);
   const [isText, setText] = useState(false);
   return (
     <>
-      <button aria-expanded={isOpen} className={buttonClass} popoverTarget={id} type="button">{button}</button>
+      <button aria-expanded={isOpen} aria-label={buttonLabel} className={buttonClass} popoverTarget={id} title={buttonLabel} type="button">{button}</button>
       <div
         aria-label={label}
-        className="below-button max-h-[70dvh] w-82 max-w-[calc(100vw-1.75rem)] flex-col gap-1.5 overflow-y-auto rounded-xl border border-edge-strong
-          bg-elev p-2.5 text-xs text-sub shadow-2xl open:flex"
+        className={`below-button max-w-[calc(100vw-1.75rem)] flex-col rounded-xl border border-edge-strong bg-elev shadow-2xl open:flex ${panelClass}`}
         id={id}
         popover="auto"
         role="group"
@@ -34,6 +41,7 @@ export function Popover({ label, button, buttonClass, children }: PopoverProps) 
         onToggle={({ newState, currentTarget }) => {
           setOpen(newState === "open");
           setText(currentTarget.querySelector("a, button") === null);
+          if (newState === "open") onOpened?.(currentTarget);
         }}
       >
         {isOpen ? children : null}
