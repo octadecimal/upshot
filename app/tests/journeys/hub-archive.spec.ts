@@ -502,14 +502,19 @@ test("the keyboard moves through lines and archived rows, and large text fits", 
   await expect(titleOf(page, "platform-migration")).toBeFocused();
   await page.keyboard.press("/");
   await expect(stillOf(page)).toBeFocused();
-  // The narrowest width that shows this page, with text wider than any system's own font.
+  // The narrowest width that shows this page. With wider letters the app's own bar no longer fits, and the Hub does.
+  const pastTheEdge = async () => {
+    await page.evaluate("document.documentElement.style.letterSpacing = '0.12em'");
+    const count = await page.evaluate("[...document.querySelectorAll('main *')].filter((one) => one.getBoundingClientRect().right > document.documentElement.clientWidth).length");
+    await page.evaluate("document.documentElement.style.letterSpacing = ''");
+    return count;
+  };
   await page.setViewportSize({ width: 701, height: 900 });
-  await page.evaluate("document.documentElement.style.fontSize = '200%'; document.documentElement.style.letterSpacing = '0.06em'");
+  await page.evaluate("document.documentElement.style.fontSize = '200%'");
   await expectSound(page, "hub archived view with large text");
+  expect(await pastTheEdge()).toBe(0);
   await page.getByRole("button", { name: `Bring back ${migration}` }).click();
   await expect(lineOf(page, migration)).toContainText(BACK);
   await expectSound(page, "hub archived line with large text");
-  // Wider still, the app's own bar is what no longer fits, and the Hub does.
-  await page.evaluate("document.documentElement.style.letterSpacing = '0.12em'");
-  expect(await page.evaluate("[...document.querySelectorAll('main *')].filter((one) => one.getBoundingClientRect().right > document.documentElement.clientWidth).length")).toBe(0);
+  expect(await pastTheEdge()).toBe(0);
 });
