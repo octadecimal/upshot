@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { expect, mergeTests, type Page } from "@playwright/test";
+import { expect, mergeTests, type Page, type TestInfo } from "@playwright/test";
 
 import { idOf } from "../../demo/project.ts";
 import type { AvailableHub } from "../../shared/hub.ts";
@@ -50,6 +50,13 @@ function hubOf(demo: DemoServer): AvailableHub {
   assert.ok(section && isHubSection(section) && section.data.status === "available");
   return section.data;
 }
+/** The mockup's widths in a tall window. A picture of the full page would make the window tiny for a moment, which ends the view. */
+async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  for (const width of [728, 1280]) {
+    await page.setViewportSize({ width, height: 1700 });
+    await testInfo.attach(`${name}-${String(width)}.png`, { body: await page.screenshot(), contentType: "image/png" });
+  }
+}
 const change = (demo: DemoServer, edit: Partial<AvailableHub>) => { demo.data.sections.set({ name: `hub:${harbor}`, data: { ...hubOf(demo), ...edit } }); };
 
 test("archives a plan and a one-off, undoes it, and brings one back from the archived view @smoke", async ({ page }, testInfo) => {
@@ -87,10 +94,7 @@ test("archives a plan and a one-off, undoes it, and brings one back from the arc
   await expect(filterOf(page).getByRole("link", { name: "One-offs 1" })).toBeVisible();
   await expect(archivedOf(page)).toHaveText("2 archived");
   await expectSound(page, "hub with archived lines");
-  for (const width of [728, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    await testInfo.attach(`hub-archive-lines-${String(width)}.png`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
-  }
+  await capture(page, testInfo, "hub-archive-lines");
 
   await archivedOf(page).click();
   await expect(page).toHaveURL(ARCHIVED);
@@ -102,10 +106,7 @@ test("archives a plan and a one-off, undoes it, and brings one back from the arc
   await expect(page.getByRole("button", { name: /^Choices for/ })).toHaveCount(0);
   await expect(planOf(page, "platform-migration")).toContainText("Archived");
   await expectSound(page, "hub archived view");
-  for (const width of [728, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    await testInfo.attach(`hub-archived-${String(width)}.png`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
-  }
+  await capture(page, testInfo, "hub-archived");
 
   // It is kept on the PC, and a plan opens there as in the timeline.
   await page.reload();
