@@ -15,6 +15,7 @@ import { dependencyWords, planWaves, waitsElsewhere } from "./waves.ts";
 
 /** Marks the history entry that opened a plan, so that closing it goes back instead of adding an entry. */
 const OPENED_HERE = { openedHubPlan: true };
+export const openedHere = (state: unknown) => typeof state === "object" && state !== null && "openedHubPlan" in state;
 
 /**
  * The link that opens or closes a plan in place. The address holds the open plan, so Back closes it.
@@ -25,23 +26,22 @@ export function usePlanToggle(projectId: string, plan: string, isOpen: boolean, 
   const location = useLocation();
   const { key } = location;
   const state: unknown = location.state;
-  const { type, still } = useParameters();
+  const { type, still, only } = useParameters();
   const navigate = useNavigate();
   const closing = useRef(false);
   useEffect(() => { closing.current = false; }, [key]);
   const shared = { preventScrollReset: true, "aria-expanded": isOpen };
   if (!isOpen) {
-    const to = linkTo("/hub", { project: projectId, plan, type, still });
+    const to = linkTo("/hub", { project: projectId, plan, type, still, only });
     return { ...shared, to, replace: anotherIsOpen, state: anotherIsOpen ? replacingState(location, state) : OPENED_HERE };
   }
-  const openedHere = typeof state === "object" && state !== null && "openedHubPlan" in state;
   return {
     ...shared,
-    to: linkTo("/hub", { project: projectId, type, still }),
+    to: linkTo("/hub", { project: projectId, type, still, only }),
     replace: true,
     state: replacingState(location, null),
     onClick: (event: MouseEvent) => {
-      if (!openedHere || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!openedHere(state) || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       // Going back takes a moment, and a second press must not leave the Hub.
       if (closing.current) return;

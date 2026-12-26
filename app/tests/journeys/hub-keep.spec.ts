@@ -112,7 +112,7 @@ test("removes a one-off without a session record only after asking", async ({ pa
   await page.goto(`/hub?project=${harbor}&type=oneoff`);
   const title = "Measure cache warm-up on a cold disk";
   const menu = await menuOf(page, title);
-  await expect(menu.getByRole("button")).toHaveText(["Remove…"]);
+  await expect(menu.getByRole("button")).toHaveText(["Remove…", /^Archive/]);
   await menu.getByRole("button", { name: "Remove…" }).click();
   const dialog = page.getByRole("dialog", { name: "Remove this one-off?" });
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -125,6 +125,7 @@ test("removes a one-off without a session record only after asking", async ({ pa
   await (await menuOf(page, "Sketch a quieter status page")).getByRole("button", { name: "Remove…" }).click();
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No one-offs yet" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Filter by type" }).getByRole("link", { name: "One-offs 0" })).toBeFocused();
 });
 
 test("a choice that was not saved says so, and Try again saves it", async ({ page, problems }) => {
@@ -249,8 +250,10 @@ test("without all session records nothing can be removed, and an open menu does 
 
   await expect(page.getByRole("button", { name: `Choices for ${disk}` })).toBeVisible();
   editActivity(demo, () => ({ partial: true }));
-  await expect(page.getByRole("button", { name: `Choices for ${disk}` })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: `Choices for ${cold}` })).toHaveCount(0);
+  for (const title of [disk, cold]) {
+    await expect((await menuOf(page, title)).getByRole("button")).toHaveText([/^Archive/]);
+    await page.keyboard.press("Escape");
+  }
 });
 
 test("the Hub shows before the kept items are read", async ({ page }) => {
@@ -335,7 +338,7 @@ test("kept items that cannot be read do not restart the live data", async ({ pag
   page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/events") streams += 1; });
   await page.route("**/api/hub-items?*", (route) => route.fulfill({ json: { nonsense: true } }));
   await page.goto(`/hub?project=${harbor}`);
-  await expect(page.getByText("Your PC did not say what you kept.")).toBeVisible();
+  await expect(page.getByText("Your PC did not say what you kept or archived.")).toBeVisible();
   await expect(page.locator("[data-activity]")).toHaveCount(4);
   const before = streams;
   await lookAgain(page);
@@ -391,8 +394,9 @@ test("a menu that was closed does not take the focus later", async ({ page, demo
   await expect(menu).toBeHidden();
   await page.getByRole("heading", { level: 2, name: "Harbor" }).click();
   editActivity(demo, (items) => ({ partial: true, items: items.filter((one) => one.title !== cold) }));
-  await expect(page.getByRole("button", { name: `Choices for ${cold}` })).toHaveCount(0);
-  await expect(oneOffOf(page, cold).locator("[data-hub-stop]")).not.toBeFocused();
+  // The line's Undo goes with the choice that the menu had.
+  await expect(page.getByRole("button", { name: `Undo for ${cold}` })).toHaveCount(0);
+  await expect(oneOffOf(page, cold).locator(":focus")).toHaveCount(0);
 });
 
 test("Back to recent activity looks again at what is kept when the record has another ID", async ({ page, demo }) => {
