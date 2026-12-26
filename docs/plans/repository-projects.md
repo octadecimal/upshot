@@ -240,9 +240,11 @@ and never raises a limit.
 
 ### Slice 1: List projects in the index
 
-- **Status:** proposed
+- **Status:** authorized on Dec 26, 2026
 - **Merge:** on green
 - **Touches:** `app/server/plan-tools/**`, `app/server/builder/**`, `app/server/plans/**`, `app/server/snapshots/**`, `app/shared/plan.ts`, `app/shared/project.ts`, `app/shared/hub.ts`, `app/demo/**`, `app/tests/**`, `references/plan-format.md`, `docs/adopting.md`, `PRIVACY.md`
+
+Picked for a build by the user on Dec 26, 2026.
 
 **Outcome** An index can list projects (Decision 4), `plans check` checks the list, and the PC's
 project and Hub sections carry the names and labels. No page shows them yet.
@@ -278,10 +280,12 @@ The planner sees none of the listed risks: it stores nothing and changes no feed
 
 ### Slice 2: Projects in the picker and the views
 
-- **Status:** proposed
+- **Status:** authorized on Dec 26, 2026
 - **Merge:** after testing
 - **Depends on:** Slice 1
 - **Touches:** `app/client/frame/**`, `app/client/shell/**`, `app/client/plans/**`, `app/client/plan-reader/**`, `app/client/timeline/**`, `app/client/running/**`, `app/client/needs-you/**`, `app/server/builder/**`, `app/server/protocol/**`, `app/server/snapshots/**`, `app/shared/**`, `app/tests/**`, `docs/work-dashboard.md`
+
+Picked for a build by the user on Dec 26, 2026.
 
 Mockup: [Projects, revision 2](mockups/repository-projects/2.html), shared by Slices 2 to 6
 
@@ -313,10 +317,12 @@ dependency into Shared and back. Captures at the mockup's widths go into the pul
 
 ### Slice 3: A project's Hub
 
-- **Status:** proposed
+- **Status:** authorized on Dec 26, 2026
 - **Merge:** after testing
 - **Depends on:** Slice 2
 - **Touches:** `app/client/hub/**`, `app/server/builder/hub-activity.ts`, `app/server/t3-threads/**`, `app/shared/hub.ts`, `app/shared/hub-threads.ts`, `app/demo/**`, `app/tests/**`, `docs/work-dashboard.md`, `PRIVACY.md`
+
+Picked for a build by the user on Dec 26, 2026.
 
 Mockup: [Projects, revision 2](mockups/repository-projects/2.html), shared by Slices 2 to 6
 
