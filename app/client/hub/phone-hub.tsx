@@ -26,7 +26,8 @@ type Entry = HubEntry<AvailablePhoneHub["plans"][number]>;
  */
 export function PhoneHubScreen() {
   const { project: id, plan, type: named } = useParameters();
-  const type: PhoneType = named === "thread" ? null : named;
+  // A phone has no threads and no one-offs, so an address that names them shows everything.
+  const type: PhoneType = named === "thread" || named === "oneoff" ? null : named;
   const section = usePhoneHub(id);
   const listed = useOverview()?.data.projects.find((one) => one.id === id)?.name ?? null;
   const connection = useConnection();

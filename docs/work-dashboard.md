@@ -778,6 +778,8 @@ choice. It keeps the activity, not the thread.
   nowhere.
 - The page lists the 50 newest one-offs, with a button for the older ones. The
   records are never cut, and `dashboard remove` deletes them with the project.
+- One-offs and **Keep** are on the PC's own page. A paired phone's Hub has
+  neither.
 
 ## Read T3 threads in the Hub
 
