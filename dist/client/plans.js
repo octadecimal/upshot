@@ -1,6 +1,6 @@
 import { n as __toESM } from "./rolldown-runtime.js";
 import { h as object, i as useHookstate, n as require_jsx_runtime, r as hookstate, s as array, u as int, w as uuid, y as string } from "./vendor.js";
-import { A as checkView, At as iconButtonClass, Cn as hasNoResult, D as needsYou, Dt as Button, Et as Field, F as Screen, Fn as taskMachineLabel, Ft as useReceiverPlans, G as linkTo, Hn as currentStage, I as OpenOnPC, J as useParameters, Jn as runningNow, Jt as useActivityNow, Kt as useAnswer, L as ProjectFilter, Lt as receiverPlanRows, Mt as isVerifiedChild, Nt as useSliceSubagents, O as CHECKS_PATH, Ot as IconButton, P as insightsSchema, Qt as useGeneral, R as useFirstView, St as StageMark, Tt as stageName, Wr as bindingWindow, X as useSheet, Xt as useDataTime, Y as usePath, _n as ConnectionProblem, _t as Sheet, ai as paragraphKey, an as useNow, at as longDuration, bn as CLOSED_BY_PERSON, bt as ProviderMark, ct as Tab, dn as useQuota, dr as providerOf, dt as ErrorState, et as Answered, fr as spanOf, ft as Loading, ht as Popover, ii as isSameSource, it as clockTime, j as outcomes, jt as Icon, k as checkSummaries, kt as buttonClass, li as PAGE, ln as useProject, lt as Tabs, mn as useSettingsVersion, n as post, nn as useIsConnected, oi as plainText, ot as shortDuration, pr as timeOf, pt as Notice, q as useIsPhone, r as sendWords, ri as findVersion, si as planDocumentSchema, sn as useOverview, sr as isRunning, st as Choice, tn as useInbox, un as useProjects, ur as modelName, ut as EmptyState, vn as ask, vr as waitingOn, wt as providerName, xt as ReplyMark, yt as Meter } from "./base.js";
+import { $ as shortDuration, A as useFirstView, At as receiverPlanRows, B as useIsPhone, C as outcomes, Ct as iconButtonClass, D as Screen, E as insightsSchema, Er as waitingOn, Et as useSliceSubagents, Gt as useGeneral, H as usePath, Jt as useInbox, L as linkTo, O as OpenOnPC, Ot as useReceiverPlans, Q as longDuration, Qr as bindingWindow, Qt as useNow, S as checkView, St as buttonClass, Tt as isVerifiedChild, U as useSheet, Un as taskMachineLabel, Ut as useDataTime, V as useParameters, Vt as useActivityNow, Xn as currentStage, Yt as useIsConnected, Z as clockTime, _i as PAGE, _n as hasNoResult, _t as providerName, an as useQuota, at as Loading, b as CHECKS_PATH, br as spanOf, bt as Button, cn as useSettingsVersion, ct as Popover, di as findVersion, dn as ConnectionProblem, en as useOverview, et as Choice, fi as isSameSource, fn as ask, ft as Meter, hi as planDocumentSchema, hr as isRunning, ht as StageMark, in as useProjects, it as ErrorState, k as ProjectFilter, mi as plainText, mn as CLOSED_BY_PERSON, mt as ReplyMark, n as post, nr as runningNow, nt as Tabs, ot as Notice, pi as paragraphKey, pt as ProviderMark, q as Answered, r as sendWords, rn as useProject, rt as EmptyState, tt as Tab, ut as Sheet, vr as modelName, vt as stageName, wt as Icon, x as checkSummaries, xr as timeOf, xt as IconButton, y as needsYou, yr as providerOf, yt as Field, zt as useAnswer } from "./base.js";
 import { r as require_react } from "./react-dom.js";
 import { a as useSearchParams, d as useNavigationType, f as Action, l as useLocation, n as Link, u as useNavigate } from "./router.js";
 // client/checks/summaries.tsx
@@ -2221,6 +2221,7 @@ function PhonePlans() {
 function plansOf({ planVersions }) {
 	return [...Map.groupBy(planVersions, ({ plan }) => plan).values()].flatMap(([first, ...others]) => first === void 0 ? [] : [[first, ...others]]);
 }
+var HEADER_LINK = "inline-flex min-h-11 items-center gap-1 font-semibold text-mint";
 function Project({ project }) {
 	const { id, name } = project;
 	if (project.state === "unavailable") return import_jsx_runtime.jsxs("section", { children: [import_jsx_runtime.jsx("h2", {
@@ -2235,22 +2236,37 @@ function Project({ project }) {
 		className: "flex flex-col gap-2.5",
 		children: [
 			import_jsx_runtime.jsxs("header", {
-				className: "flex items-center gap-3",
-				children: [import_jsx_runtime.jsx("h2", {
-					className: "min-w-0 flex-1 text-lg font-bold",
-					children: name
-				}), project.slices.length === 0 ? null : import_jsx_runtime.jsxs(Link, {
-					className: "inline-flex min-h-11 items-center gap-1 font-semibold text-mint",
-					to: linkTo("/list", { project: id }),
-					children: [
-						"Slices",
-						import_jsx_runtime.jsxs("span", {
-							className: "sr-only",
-							children: [" of ", name]
-						}),
-						import_jsx_runtime.jsx(Icon, { name: "forward" })
-					]
-				})]
+				className: "flex flex-wrap items-center gap-x-4",
+				children: [
+					import_jsx_runtime.jsx("h2", {
+						className: "min-w-0 flex-auto text-lg font-bold wrap-anywhere",
+						children: name
+					}),
+					PAGE.isPhoneListener ? import_jsx_runtime.jsxs(Link, {
+						className: HEADER_LINK,
+						to: linkTo("/hub", { project: id }),
+						children: [
+							"Hub",
+							import_jsx_runtime.jsxs("span", {
+								className: "sr-only",
+								children: [" of ", name]
+							}),
+							import_jsx_runtime.jsx(Icon, { name: "forward" })
+						]
+					}) : null,
+					project.slices.length === 0 ? null : import_jsx_runtime.jsxs(Link, {
+						className: HEADER_LINK,
+						to: linkTo("/list", { project: id }),
+						children: [
+							"Slices",
+							import_jsx_runtime.jsxs("span", {
+								className: "sr-only",
+								children: [" of ", name]
+							}),
+							import_jsx_runtime.jsx(Icon, { name: "forward" })
+						]
+					})
+				]
 			}),
 			project.decision === null ? null : import_jsx_runtime.jsx(Decision, { decision: project.decision }),
 			import_jsx_runtime.jsx(RecentStrip, { project }),

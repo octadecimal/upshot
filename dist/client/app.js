@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as startSignIn, $n as isClosed, $t as useHistorySources, An as COMPANION_CHANGES, At as iconButtonClass, B as ConnectionSheet, Bn as zoomedTo, Bt as useReceiverQuestions, C as alertSettings, Cn as hasNoResult, Ct as isLow, D as needsYou, Dr as withoutActionCopies, Dt as Button, E as subscription, En as buildableSlice, Er as snapshotViewKey, Et as Field, F as Screen, Fn as taskMachineLabel, Ft as useReceiverPlans, G as linkTo, Gn as isAtWork, Gr as describeReaderProblem, Gt as unpackHistory, H as RECEIVER_PARENTS, Ht as HISTORY_AGE, I as OpenOnPC, In as concurrencyIn, It as excerptTitle, J as useParameters, Jn as runningNow, Jt as useActivityNow, K as parentOf, Kn as isInside, Kr as poolState, Kt as useAnswer$1, L as ProjectFilter, Ln as panned, Lt as receiverPlanRows, Mn as changePage, Nn as changeRead, Nt as useSliceSubagents, On as detailGraph, Or as actionLabel, Ot as IconButton, Pn as receiverActivityCoverage, Pt as useVerifiedChild, Q as SignInGate, Qn as foldedTask, Qt as useGeneral, R as useFirstView, Rn as ticksIn, Rt as questionCountLabel, S as ALERT_PATH, Sn as dismissRequestSchema, St as StageMark, T as quietHours, Tn as replySchema, Tr as reportIsRecent, U as isCompanionPath, Un as earliestIn, V as ConnectionStatus, Vn as rightNow, Vt as setHistoryProject, W as isReceiverPath, Wn as flatSlices, Wr as bindingWindow, Xn as viewOf, Xt as useDataTime, Y as usePath, Yn as timelineOf, Yr as windowName, Yt as useConnection, Z as OpenCommand, Zn as workIn, _ as startAnswerSchema, _n as ConnectionProblem, _r as waitingLabel, _t as Sheet, a as approvalWords, an as useNow, at as longDuration, b as threadsSwitchSchema, bn as CLOSED_BY_PERSON, br as milestonesIn, bt as ProviderMark, c as LONGEST_TEXT, cn as useProgress, cr as isSession, ct as Tab, d as choiceKindSchema, di as unsubscribeAlerts, dn as useQuota, dr as providerOf, dt as ErrorState, en as useHub, er as isLongWait, f as demoT3Schema, fn as useReceiverWorkspace, fr as spanOf, ft as Loading, g as pressAnswerSchema, gn as shownZone, gr as openQuestions, gt as Dialog, h as lookAnswerSchema, hn as useTimelineHistory, hr as workSpansOf, ht as Popover, i as REPLIES_PATH, in as useLastContact, ir as DAY, it as clockTime, jn as COMPANION_POSITION_PREFIX, jt as Icon, kr as isCurrentMemberBlocker, kt as buttonClass, l as THREADS_PATH, li as PAGE, ln as useProject, lr as lastNote, lt as Tabs, m as hubThreadsSchema, mr as uniteSpans, mt as SaveStatus, n as post, nn as useIsConnected, nr as phaseOf, nt as SnapshotReadAt, o as replyAnswerSchema, on as useOldProjects, or as MINUTE, ot as shortDuration, p as hubStartsSchema, pn as useServer, pr as timeOf, pt as Notice$1, q as useIsPhone, qn as previewLanes, qt as onForget, r as sendWords, ri as findVersion, rn as useIsDemo, rr as waitedFor, s as replyPressSchema, sn as useOverview, sr as isRunning, st as Choice, t as isSame, tn as useInbox, tr as phaseDuration, tt as QuestionCoverage, u as buildSentence, ui as installWorker, un as useProjects, ur as modelName, ut as EmptyState, v as startKindSchema, vn as ask, vt as LiveDot, w as alertTarget, wn as replyBodySchema, wr as questionSourceKey, wt as providerName, x as titleOf$1, xn as closeRequestSchema, xt as ReplyMark, y as threadMessagesSchema, yr as cluster, yt as Meter, z as ConnectionButton, zn as windowOf, zt as receiverQuestions } from "./base.js";
+import { $ as shortDuration, $n as isAtWork, $r as describeReaderProblem, $t as useOldProjects, A as useFirstView, An as startAnswerSchema, At as receiverPlanRows, B as useIsPhone, Bn as changePage, Bt as onForget, Cn as buildSentence, Cr as workSpansOf, Ct as iconButtonClass, D as Screen, Dn as hubThreadsSchema, Dr as cluster, Dt as useVerifiedChild, En as hubStartsSchema, Et as useSliceSubagents, F as isCompanionPath, Fr as withoutActionCopies, Ft as HISTORY_AGE, G as SignInGate, Gn as panned, Gt as useGeneral, H as usePath, Hn as receiverActivityCoverage, Ht as useConnection, I as isReceiverPath, In as detailGraph, Ir as actionLabel, J as QuestionCoverage, Jn as zoomedTo, Jt as useInbox, K as startSignIn, Kn as ticksIn, Kt as useHistorySources, L as linkTo, Lr as isCurrentMemberBlocker, M as ConnectionSheet, Mn as threadMessagesSchema, Mr as questionSourceKey, Mt as receiverQuestions, N as ConnectionStatus, Nn as threadsSwitchSchema, Nr as reportIsRecent, Nt as useReceiverQuestions, O as OpenOnPC, On as lookAnswerSchema, Or as milestonesIn, Ot as useReceiverPlans, P as RECEIVER_PARENTS, Pn as titleOf$2, Pr as snapshotViewKey, Pt as setHistoryProject, Q as longDuration, Qn as flatSlices, Qr as bindingWindow, Qt as useNow, R as parentOf, Rn as COMPANION_CHANGES, Rt as unpackHistory, Sn as THREADS_PATH, Sr as uniteSpans, St as buttonClass, Tn as demoT3Schema, Tr as waitingLabel, U as useSheet, Un as taskMachineLabel, Ut as useDataTime, V as useParameters, Vn as changeRead, Vt as useActivityNow, W as OpenCommand, Wn as concurrencyIn, Xt as useIsDemo, Y as SnapshotReadAt, Yn as rightNow, Yt as useIsConnected, Z as clockTime, Zn as earliestIn, Zt as useLastContact, _ as quietHours, _i as PAGE, _n as hasNoResult, _r as lastNote, _t as providerName, a as approvalWords, an as useQuota, ar as workIn, at as Loading, bi as unsubscribeAlerts, bn as buildableSlice, br as spanOf, bt as Button, c as ITEMS_PATH, cr as isLongWait, ct as Popover, d as attachAnswerSchema, di as findVersion, dn as ConnectionProblem, dr as waitedFor, dt as LiveDot, ei as poolState, en as useOverview, er as isInside, et as Choice, f as hubItemsSchema, fn as ask, fr as DAY, ft as Meter, g as alertTarget, gn as dismissRequestSchema, gr as isSession, gt as isLow, h as alertSettings, hn as closeRequestSchema, hr as isRunning, ht as StageMark, i as REPLIES_PATH, in as useProjects, ir as viewOf, it as ErrorState, j as ConnectionButton, jn as startKindSchema, jt as questionCountLabel, k as ProjectFilter, kn as pressAnswerSchema, kt as excerptTitle, ln as useTimelineHistory, lr as phaseDuration, lt as Dialog, m as ALERT_PATH, mn as CLOSED_BY_PERSON, mr as MINUTE, mt as ReplyMark, n as post, nn as useProgress, nr as runningNow, nt as Tabs, o as replyAnswerSchema, on as useReceiverWorkspace, or as foldedTask, ot as Notice$1, p as keptAnswerSchema, pt as ProviderMark, qn as windowOf, qt as useHub, r as sendWords, ri as windowName, rn as useProject, rr as timelineOf, rt as EmptyState, s as replyPressSchema, sn as useServer, sr as isClosed, st as SaveStatus, t as isSame, tn as usePhoneHub, tr as previewLanes, tt as Tab, un as shownZone, ur as phaseOf, ut as Sheet, v as subscription, vi as installWorker, vn as replyBodySchema, vr as modelName, wn as choiceKindSchema, wr as openQuestions, wt as Icon, xn as LONGEST_TEXT, xr as timeOf, xt as IconButton, y as needsYou, yi as loadNewVersion, yn as replySchema, yr as providerOf, yt as Field, z as replacingState, zn as COMPANION_POSITION_PREFIX, zt as useAnswer$1 } from "./base.js";
 import { r as require_react, t as require_client } from "./react-dom.js";
 import { a as useSearchParams, c as RouterProvider, d as useNavigationType, f as Action, i as createBrowserRouter, l as useLocation, n as Link, o as Navigate, r as ScrollRestoration, s as Outlet, t as BrowserRouter, u as useNavigate } from "./router.js";
 import { a as subagentWords, c as SettingsScreen, i as useCachedTime, l as RetrieverLink, n as RunningScreen, o as useRunningSubagents, r as RunningTabs, s as ReceiverAdmin, t as RunningPanel } from "./settings.js";
@@ -1139,7 +1139,7 @@ var ROLE$1 = {
 		color: "text-sub"
 	}
 };
-var WAIT = {
+var WAIT$1 = {
 	ci: "Waiting for CI",
 	approval: "Waiting for approval",
 	dependency: "Waiting for a dependency"
@@ -1825,7 +1825,7 @@ function ExplicitWaits({ activity, now, compact }) {
 					className: "comp-meta",
 					children: [import_jsx_runtime.jsxs("span", {
 						className: "comp-line comp-role text-amber",
-						children: [import_jsx_runtime.jsx(Icon, { name: "clock" }), WAIT[wait.state]]
+						children: [import_jsx_runtime.jsx(Icon, { name: "clock" }), WAIT$1[wait.state]]
 					}), import_jsx_runtime.jsx(Machine, { name: wait.machine })]
 				})
 			]
@@ -1842,7 +1842,7 @@ function ExplicitWaits({ activity, now, compact }) {
 					import_jsx_runtime.jsx(Reference, { value: wait.sliceRef })
 				] }), import_jsx_runtime.jsx("p", {
 					className: "comp-small text-amber",
-					children: WAIT[wait.state]
+					children: WAIT$1[wait.state]
 				})] }),
 				import_jsx_runtime.jsx(Machine, { name: wait.machine })
 			]
@@ -2069,6 +2069,218 @@ function Status({ label, children }) {
 		children: [import_jsx_runtime.jsx("dt", { children: label }), import_jsx_runtime.jsx("dd", { children })]
 	});
 }
+// client/hub/same-session.ts
+function threadOf(sessions, list, rows) {
+	if (list?.state !== "read") return void 0;
+	const isShown = (session) => rows.some(({ key }) => key === session);
+	const listed = new Set([...list.moreThreads ?? [], ...sessions.filter(isShown)]);
+	const [only, ...others] = sessions.filter((session) => listed.has(session));
+	return only !== void 0 && others.length === 0 && isShown(only) ? only : void 0;
+}
+function withoutThreadRows(activity, list, rows) {
+	if (list?.state !== "read") return activity;
+	return activity.filter(({ sessions = [] }) => threadOf(sessions, list, rows) === void 0);
+}
+// client/hub/keep-work.ts
+function suggestionFor(item, held, evidence) {
+	const { list, plans, slices, partial, origin } = evidence;
+	if (partial || item.plan !== null || item.declined === "all" || held.length === 0 || held.some((one) => one.notFound !== null)) return void 0;
+	const branches = held.flatMap(({ branches = [] }) => branches);
+	const rows = list?.state === "read" ? list.threads : [];
+	const key = threadOf(sessionsOf(item, held), list, rows);
+	const pulls = rows.find((one) => one.key === key)?.pulls ?? [];
+	if (branches.length === 0 && pulls.length === 0) return void 0;
+	const reasons = [];
+	let name;
+	for (const { id, plan, ref, prs } of slices) {
+		const branch = branches.find((one) => one.split("/").at(-1) === ref.replace("/", "-"));
+		const pull = pulls.find(({ host, repository, number }) => origin?.host === host && origin.repository === repository.toLowerCase() && prs.some((pr) => pr.number === number));
+		if (branch === void 0 && pull === void 0) continue;
+		if (name !== void 0 && name !== plan) return void 0;
+		name = plan;
+		if (branch !== void 0) reasons.push({
+			slice: id,
+			branch
+		});
+		if (pull !== void 0) reasons.push({
+			slice: id,
+			pull: pull.number
+		});
+	}
+	const plan = plans.find((one) => one.name === name);
+	if (plan === void 0 || item.declined?.includes(plan.name) === true) return void 0;
+	return {
+		plan,
+		reasons
+	};
+}
+function sessionsOf(item, held) {
+	return [...new Set([...item.sessions, ...held.flatMap(({ sessions = [] }) => sessions)])];
+}
+function keptWork(items, activity, evidence) {
+	const oneOffs = items.map((item) => {
+		const held = heldBy(item, items, activity);
+		return {
+			item,
+			held,
+			...evidence === void 0 ? {} : { suggestion: suggestionFor(item, held, evidence) }
+		};
+	});
+	const kept = new Set(oneOffs.flatMap(({ held }) => held));
+	return {
+		oneOffs,
+		rest: activity.filter((one) => !kept.has(one))
+	};
+}
+function heldBy(item, items, activity) {
+	const named = activity.find((one) => one.id === item.id);
+	if (named !== void 0) return [named];
+	const shares = ({ sessions }, one) => one.sessions?.some((session) => sessions.includes(session)) === true;
+	const shared = activity.filter((one) => shares(item, one));
+	const bare = shared.filter(({ role }) => role === "Session");
+	const [only, ...others] = bare.length > 0 ? bare : item.type === "Session" ? shared : [];
+	if (only === void 0 || others.length > 0) return [];
+	return items.some((other) => other !== item && shares(other, only)) ? [] : [only];
+}
+function stillApplies(choice, items, activity, canRemove) {
+	const { oneOffs, rest } = keptWork(items, activity);
+	if (choice.action === "keep") return rest.some(({ id }) => id === choice.id);
+	const found = oneOffs.find(({ item }) => item.id === choice.id);
+	if (found === void 0) return false;
+	const { plan, declined } = found.item;
+	const isWhereSeen = plan === (choice.was ?? null);
+	if (choice.action === "attach") {
+		const same = (answer) => JSON.stringify(declined) === JSON.stringify(answer);
+		const { suggestions } = choice;
+		return isWhereSeen && (suggestions === void 0 || same(suggestions.before)) || choice.isUndo !== true && plan === (choice.plan ?? null) && (suggestions === void 0 || same(suggestions.after));
+	}
+	if (!isWhereSeen || JSON.stringify(declined) !== JSON.stringify(choice.declined ?? null)) return false;
+	return choice.isRemoval === true ? canRemove : found.held.length > 0;
+}
+function menuHints(work, timeZone) {
+	const hints = work.map(({ title, type }) => `${title} \u00b7 ${type}`);
+	const date = new Intl.DateTimeFormat("en-US", {
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+		timeZone
+	});
+	return work.map(({ startedAt }, index) => {
+		const hint = hints[index] ?? "";
+		if (hints.indexOf(hint) === hints.lastIndexOf(hint)) return hint;
+		return `${hint} \u00b7 ${startedAt === null ? "start date unknown" : date.format(new Date(startedAt))}`;
+	});
+}
+function threadWork(oneOffs, activity, list, rows) {
+	const work = new Map();
+	const of = (thread) => {
+		const found = work.get(thread) ?? {
+			activity: [],
+			oneOffs: []
+		};
+		work.set(thread, found);
+		return found;
+	};
+	for (const one of activity) {
+		const thread = threadOf(one.sessions ?? [], list, rows);
+		if (thread !== void 0) of(thread).activity.push(one);
+	}
+	for (const oneOff of oneOffs) {
+		const thread = threadOf(sessionsOf(oneOff.item, oneOff.held), list, rows);
+		if (thread !== void 0) of(thread).oneOffs.push(oneOff);
+	}
+	return work;
+}
+var workRow = (id) => `work:${id}`;
+var threadRow = (key) => `thread:${key}`;
+// client/hub/archive-model.ts
+var planRow = (name) => `plan:${name}`;
+var rowOf$1 = (what) => "plan" in what ? planRow(what.plan) : workRow(what.item);
+var archivedRows = (archived) => new Set(archived.map(rowOf$1));
+var ARCHIVE_WORDS = {
+	archive: "Archived. Nothing is deleted.",
+	"bring-back": "Back at its place in the timeline."
+};
+var choiceKey = (choice) => "what" in choice ? rowOf$1(choice.what) : workRow(choice.id);
+function archiveApplies({ action, what }, { archived, items, plans }) {
+	const isArchived = archivedRows(archived).has(rowOf$1(what));
+	if (action === "bring-back") return isArchived;
+	return ("plan" in what ? plans === null || plans.some(({ name }) => name === what.plan) : items.some(({ id }) => id === what.item)) && !isArchived;
+}
+function remember(memory, view, archived) {
+	if (memory?.view === view && memory.archived === archived) return memory;
+	const now = archivedRows(archived ?? []);
+	if (memory?.view !== view || memory.archived === null || archived === null) return {
+		view,
+		archived,
+		always: now,
+		ever: now
+	};
+	return {
+		view,
+		archived,
+		always: new Set([...memory.always].filter((row) => now.has(row))),
+		ever: new Set([...memory.ever, ...now])
+	};
+}
+function movedRows({ archived, always, ever }, isArchive) {
+	const now = archivedRows(archived ?? []);
+	return new Set(isArchive ? [...ever].filter((row) => !now.has(row)) : [...now].filter((row) => !always.has(row)));
+}
+function ofView(all, rowOfItem, archived, isArchive, left) {
+	const isHere = (item) => archived.has(rowOfItem(item)) === isArchive;
+	return {
+		here: all.filter(isHere),
+		shown: all.filter((item) => isHere(item) || left.has(rowOfItem(item)))
+	};
+}
+// client/hub/area-model.ts
+var AREA_COLORS = [
+	"text-area-1",
+	"text-area-2",
+	"text-area-3",
+	"text-area-4",
+	"text-area-5",
+	"text-area-6"
+];
+function areaOf(plan, areas) {
+	const index = plan.area === void 0 ? -1 : areas.indexOf(plan.area);
+	const color = index < 0 ? null : AREA_COLORS[index % AREA_COLORS.length] ?? null;
+	return color === null || plan.area === void 0 ? {
+		name: "No area",
+		color: null
+	} : {
+		name: plan.area,
+		color
+	};
+}
+function lineageOf(plan, plans) {
+	const followed = plan.follows;
+	return {
+		follows: followed === void 0 ? null : {
+			name: followed,
+			title: plans.find((one) => one.name === followed)?.title ?? null
+		},
+		followedBy: plans.filter((one) => one.follows === plan.name).sort((a, b) => Date.parse(b.firstSeenAt ?? "1970-01-01") - Date.parse(a.firstSeenAt ?? "1970-01-01") || (a.name < b.name ? -1 : 1)).map(({ name, title }) => ({
+			name,
+			title
+		}))
+	};
+}
+var KEY$1 = "upshot.hub-color";
+function readHubColor(storage) {
+	try {
+		return storage.getItem(KEY$1) === "area" ? "area" : "type";
+	} catch {
+		return "type";
+	}
+}
+function writeHubColor(color, storage) {
+	try {
+		storage.setItem(KEY$1, color);
+	} catch {}
+}
 // client/hub/model.ts
 var OPEN_STATES = new Set([
 	"proposed",
@@ -2184,713 +2396,76 @@ function unavailableHubMessage(reason) {
 		case "unreadable": return "Plans could not be read from the verified default-branch commit (for example, the commit or planning index could not be read).";
 		case "invalid-data": return "The Hub snapshot could not be read.";
 		case "no-answer": return "The worker did not answer in time.";
+		case "missing-folder": return "This project's registered folder is missing. If you moved or renamed it, run this command with the new folder, and the project keeps its records. It says first what it would do.";
 	}
 }
 function hubAffectsWords(affects) {
 	if (affects === void 0) return "Affected areas not recorded";
 	return [affects.areas.length > 0 ? `Affects ${affects.areas.join(", ")}` : null, affects.unknown.length > 0 ? `Not a declared area: ${affects.unknown.join(", ")}` : null].filter((part) => part !== null).join(" · ");
 }
-// client/hub/activity-model.ts
-function hubTimeline(plans, activity, type, timeZone, now, threads = [], starts = [], marked = new Map()) {
-	const { dated, undated } = orderHubPlans(plans);
-	const entries = [
-		...type !== null && type !== "plan" ? [] : [...dated, ...undated].map((plan) => ({
-			kind: "plan",
-			key: `plan:${plan.name}`,
-			time: plan.firstSeenAt,
-			name: plan.name,
-			plan
-		})),
-		...type !== null && type !== "activity" ? [] : activity.map((item) => ({
-			kind: "activity",
-			key: `activity:${item.id}`,
-			time: item.startedAt,
-			name: item.title,
-			item
-		})),
-		...threads.filter(({ key }) => type === null || type === "thread" || marked.has(key)).map((thread) => ({
-			kind: "thread",
-			key: `thread:${thread.key}`,
-			time: thread.startedAt,
-			name: thread.title,
-			thread
-		})),
-		...starts.filter(({ state }) => type === null || type === "thread" || state !== "started").map((start) => ({
-			kind: "start",
-			key: `start:${start.press}`,
-			time: start.pressedAt,
-			name: start.title,
-			start
-		}))
-	];
-	const byName = (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
-	return {
-		days: groupByDay(entries.filter((entry) => entry.time !== null).sort((a, b) => Date.parse(b.time ?? "") - Date.parse(a.time ?? "") || byName(a, b)), (entry) => entry.time, timeZone, now),
-		undated: entries.filter((entry) => entry.time === null).sort(byName)
-	};
+function historyMessage(status) {
+	switch (status) {
+		case "shallow": return "This is a shallow clone, so plan first appearances on the default branch could not be read.";
+		case "limit": return "The commit history search reached its limit, so older plans may appear under Start date unknown.";
+		case "unavailable": return "Commit history could not be read, so plan first appearances are unknown.";
+	}
 }
-function hubEntryWords(entries) {
-	const plans = entries.filter((entry) => entry.kind === "plan").length;
-	const threads = entries.filter((entry) => entry.kind === "thread" || entry.kind === "start").length;
-	const activity = entries.length - plans - threads;
+function staleReason(reason) {
+	switch (reason) {
+		case "timeout": return "timed out";
+		case "crash": return "reader exited";
+		case "error": return "read failed";
+	}
+}
+function stateTone(state) {
+	switch (state) {
+		case "active": return "border-mint/60 text-mint";
+		case "complete": return "border-edge-strong text-ink";
+		case "proposed": return "border-amber/60 text-amber";
+		case "superseded": return "border-edge text-dim";
+		case null: return "border-edge text-dim";
+	}
+}
+// client/hub/attach-model.ts
+var planKey = (name) => name.replace(/\.md$/, "");
+function findPlans(plans, words, current) {
+	const wanted = words.toLowerCase().split(/\s+/).filter((word) => word !== "");
+	const { dated, undated } = orderHubPlans(plans);
+	return [...dated, ...undated].filter(({ name, title }) => name !== current && wanted.every((word) => `${title} ${planKey(name)}`.toLowerCase().includes(word))).sort((a, b) => Number(a.state === "superseded") - Number(b.state === "superseded"));
+}
+function planFacts(plan, isArchived, timeZone, now) {
 	return [
-		...plans === 0 ? [] : [`${String(plans)} ${plans === 1 ? "plan" : "plans"}`],
-		...threads === 0 ? [] : [`${String(threads)} ${threads === 1 ? "thread" : "threads"}`],
-		...activity === 0 ? [] : [`${String(activity)} recent`]
+		plan.state ?? "state unknown",
+		...isArchived ? ["archived"] : [],
+		shortDay(plan.firstSeenAt, timeZone, now)
 	].join(" · ");
 }
-function shownType(type, list, isStale) {
-	const hasNone = list === null ? isStale : list.state === "off";
-	return type === "thread" && hasNone ? null : type;
-}
-// client/hub/activity.tsx
-function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, mergedCount, threads, byArea = false }) {
-	const choices = [
-		{
-			value: null,
-			label: "All",
-			count: threads.isSure ? planCount + activityCount - mergedCount + threads.rows : null
-		},
-		{
-			value: "plan",
-			label: "Plans",
-			count: planCount
-		},
-		{
-			value: "activity",
-			label: "Recent activity",
-			count: activityCount
-		},
-		...!threads.isOffered ? [] : [{
-			value: "thread",
-			label: "Threads",
-			count: threads.isSure ? threads.rows : null
-		}]
-	];
-	return import_jsx_runtime.jsx("nav", {
-		"aria-label": "Filter by type",
-		className: "flex flex-wrap gap-1.5",
-		children: choices.map((choice) => import_jsx_runtime.jsxs(Link, {
-			"aria-current": choice.value === type ? "true" : void 0,
-			className: "inline-flex min-h-7 items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 text-xs font-medium text-sub hover:text-ink aria-[current]:border-edge-strong aria-[current]:bg-elev aria-[current]:text-ink",
-			to: linkTo("/hub", {
-				project: projectId,
-				plan: selectedPlan,
-				type: choice.value
-			}),
-			children: [
-				choice.value === null ? null : import_jsx_runtime.jsx(TypeMark, {
-					byArea,
-					type: choice.value
-				}),
-				choice.label,
-				choice.count === null ? null : import_jsx_runtime.jsx("b", {
-					className: "font-mono font-semibold text-dim",
-					children: choice.count
-				})
-			]
-		}, choice.label))
+function shortDay(time, timeZone, now) {
+	if (time === null) return "start date unknown";
+	const day = (at, withYear) => new Date(at).toLocaleDateString("en-US", {
+		month: "short",
+		day: "numeric",
+		...withYear ? { year: "numeric" } : {},
+		timeZone
 	});
+	const at = Date.parse(time);
+	const full = day(at, true);
+	if (full === day(now, true)) return "Today";
+	const yearOf = (date) => new Date(date).toLocaleDateString("en-US", {
+		year: "numeric",
+		timeZone
+	});
+	return yearOf(at) === yearOf(now) ? day(at, false) : full;
 }
-var THREAD_SHAPE = "block size-2.25 rounded-full rounded-bl-none";
-function TypeMark({ type, byArea }) {
-	switch (type) {
-		case "plan": return import_jsx_runtime.jsx("i", {
-			"aria-hidden": "true",
-			className: `block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}`
-		});
-		case "activity": return import_jsx_runtime.jsx("i", {
-			"aria-hidden": "true",
-			className: "block h-1 w-2.75 rounded-xs bg-dim"
-		});
-		case "thread": return import_jsx_runtime.jsx("i", {
-			"aria-hidden": "true",
-			className: `${THREAD_SHAPE} ${byArea ? "bg-sub" : "bg-violet"}`
-		});
+function attachedByPlan(items, archived) {
+	const byPlan = new Map();
+	for (const item of items) {
+		if (item.plan === null || archived.has(workRow(item.id))) continue;
+		byPlan.set(item.plan, [...byPlan.get(item.plan) ?? [], item]);
 	}
-}
-function HubActivityRow({ item }) {
-	return import_jsx_runtime.jsxs("li", {
-		className: "relative rounded-xl transition-colors hover:bg-hover",
-		"data-activity": item.id,
-		children: [import_jsx_runtime.jsx("span", {
-			"aria-hidden": "true",
-			className: "pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center",
-			children: import_jsx_runtime.jsx("i", { className: "block h-1 w-2.75 rounded-xs bg-dim ring-[3px] ring-bg" })
-		}), import_jsx_runtime.jsxs("div", {
-			className: "flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2",
-			children: [
-				import_jsx_runtime.jsx("span", {
-					className: "inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium text-sub",
-					children: "Recent activity"
-				}),
-				import_jsx_runtime.jsx("span", {
-					className: "min-w-0 text-sm font-medium break-words text-ink",
-					children: item.title
-				}),
-				import_jsx_runtime.jsx("span", {
-					className: "inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub",
-					children: item.role
-				}),
-				import_jsx_runtime.jsx("span", {
-					className: "ml-auto min-w-0 text-xs break-words text-sub",
-					children: item.notFound === null ? "No plan recorded" : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: ["Plan not found: ", import_jsx_runtime.jsx("span", {
-						className: "font-mono",
-						children: item.notFound
-					})] })
-				})
-			]
-		})]
-	});
-}
-function HubActivityLimits({ activity }) {
-	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [activity.partial ? import_jsx_runtime.jsx(Notice$1, {
-		icon: "warning",
-		title: "Some activity could not be read",
-		children: "At least one session record on this PC could not be read."
-	}) : null, import_jsx_runtime.jsx("p", {
-		className: "text-xs text-dim",
-		children: "Recent activity comes from the session records that Upshot still holds, so older activity may be missing. Upshot keeps at most 200 finished sessions for each run file, and a session not seen for seven days counts as ended."
-	})] });
-}
-// client/hub/area-model.ts
-var AREA_COLORS = [
-	"text-area-1",
-	"text-area-2",
-	"text-area-3",
-	"text-area-4",
-	"text-area-5",
-	"text-area-6"
-];
-function areaOf(plan, areas) {
-	const index = plan.area === void 0 ? -1 : areas.indexOf(plan.area);
-	const color = index < 0 ? null : AREA_COLORS[index % AREA_COLORS.length] ?? null;
-	return color === null || plan.area === void 0 ? {
-		name: "No area",
-		color: null
-	} : {
-		name: plan.area,
-		color
-	};
-}
-function lineageOf(plan, plans) {
-	const followed = plan.follows;
-	return {
-		follows: followed === void 0 ? null : {
-			name: followed,
-			title: plans.find((one) => one.name === followed)?.title ?? null
-		},
-		followedBy: plans.filter((one) => one.follows === plan.name).sort((a, b) => Date.parse(b.firstSeenAt ?? "1970-01-01") - Date.parse(a.firstSeenAt ?? "1970-01-01") || (a.name < b.name ? -1 : 1)).map(({ name, title }) => ({
-			name,
-			title
-		}))
-	};
-}
-var KEY = "upshot.hub-color";
-function readHubColor(storage) {
-	try {
-		return storage.getItem(KEY) === "area" ? "area" : "type";
-	} catch {
-		return "type";
-	}
-}
-function writeHubColor(color, storage) {
-	try {
-		storage.setItem(KEY, color);
-	} catch {}
-}
-// client/hub/area.tsx
-var CHOICES = [["type", "Type"], ["area", "Area"]];
-function ColorByChoice({ color, onChoose }) {
-	return import_jsx_runtime.jsxs("div", {
-		"aria-label": "Color by",
-		className: "ml-auto flex items-center gap-2 text-xs text-sub",
-		role: "group",
-		children: [import_jsx_runtime.jsx("span", {
-			"aria-hidden": "true",
-			children: "Color by"
-		}), import_jsx_runtime.jsx("span", {
-			className: "inline-flex rounded-lg border border-edge p-0.5",
-			children: CHOICES.map(([value, words]) => import_jsx_runtime.jsx("button", {
-				"aria-pressed": color === value,
-				className: "min-h-6 cursor-pointer rounded-md px-2.5 hover:text-ink aria-pressed:bg-elev aria-pressed:text-ink",
-				type: "button",
-				onClick: () => {
-					onChoose(value);
-				},
-				children: words
-			}, value))
-		})]
-	});
-}
-function AreaName({ area }) {
-	return import_jsx_runtime.jsxs("span", {
-		className: "inline-flex items-center gap-1.5",
-		"data-area": area.name,
-		children: [import_jsx_runtime.jsx("i", {
-			"aria-hidden": "true",
-			className: `block size-2 rounded-full bg-current ${area.color ?? "text-dim"}`
-		}), area.name]
-	});
-}
-function PlanAncestry({ hub, plan }) {
-	const { follows, followedBy } = lineageOf(plan, hub.plans);
-	if (follows === null && followedBy.length === 0) return null;
-	const linkOf = (name, title) => import_jsx_runtime.jsx(Link, {
-		className: "text-ink underline-offset-2 hover:underline",
-		state: { defaultOnly: true },
-		to: linkTo("/plan", {
-			project: hub.id,
-			plan: name
-		}),
-		children: title
-	});
-	return import_jsx_runtime.jsxs("section", {
-		"aria-label": "Ancestry",
-		className: "flex flex-col gap-1 px-2.5 pt-1 pb-2 text-compact text-sub",
-		children: [follows === null ? null : import_jsx_runtime.jsxs("p", {
-			className: "wrap-anywhere",
-			children: ["Follows ", follows.title === null ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("span", {
-				className: "font-mono text-xs",
-				children: follows.name
-			}), ", which this commit does not have"] }) : linkOf(follows.name, follows.title)]
-		}), followedBy.length === 0 ? null : import_jsx_runtime.jsxs("p", {
-			className: "wrap-anywhere",
-			children: ["Followed by ", followedBy.map(({ name, title }, index) => import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", linkOf(name, title)] }, name))]
-		})]
-	});
-}
-// client/hub/dependency-reach.ts
-function targetPlanOf(target) {
-	const slash = target.indexOf("/");
-	if (slash <= 0) return null;
-	const raw = target.slice(0, slash);
-	return raw.endsWith(".md") ? raw : `${raw}.md`;
-}
-function formatReachSummary({ sliceCount, planCount, openCount, partialCoverage }) {
-	if (sliceCount === 0) return partialCoverage ? "Relied on by at least 0 slices (some slices could not be read)" : "No other plan depends on this";
-	const sliceWord = sliceCount === 1 ? "slice" : "slices";
-	const planWord = planCount === 1 ? "plan" : "plans";
-	const prefix = partialCoverage ? "at least " : "";
-	const openText = openCount > 0 ? `${prefix}${String(openCount)} still open` : partialCoverage ? "at least 0 still open" : "none still open";
-	return `Relied on by ${prefix}${String(sliceCount)} ${sliceWord} in ${prefix}${String(planCount)} ${planWord}, ${openText}`;
-}
-function computeHubDependencyReach(plans, slices) {
-	const partialCoverage = plans.some((plan) => plan.unreadableSlices > 0);
-	const planByName = new Map(plans.map((plan) => [plan.name, plan]));
-	const dependentsByTargetPlan = new Map();
-	for (const plan of plans) dependentsByTargetPlan.set(plan.name, new Map());
-	for (const slice of slices) {
-		const sourcePlan = planByName.get(slice.plan);
-		const sourcePlanTitle = sourcePlan?.title ?? slice.plan;
-		const open = sourcePlan?.state !== "superseded" && OPEN_STATES.has(slice.state);
-		for (const dep of slice.dependsOn) {
-			if (dep.target === null) continue;
-			const targetPlan = targetPlanOf(dep.target);
-			if (targetPlan === null || targetPlan === slice.plan) continue;
-			const bucket = dependentsByTargetPlan.get(targetPlan);
-			if (bucket === void 0 || bucket.has(slice.ref)) continue;
-			bucket.set(slice.ref, {
-				ref: slice.ref,
-				id: slice.id,
-				title: slice.title,
-				plan: slice.plan,
-				planTitle: sourcePlanTitle,
-				state: slice.state,
-				open
-			});
-		}
-	}
-	const result = new Map();
-	for (const plan of plans) {
-		const bucket = dependentsByTargetPlan.get(plan.name);
-		const links = bucket === void 0 ? [] : [...bucket.values()];
-		const groupsMap = new Map();
-		let openCount = 0;
-		for (const link of links) {
-			if (link.open) openCount += 1;
-			let group = groupsMap.get(link.plan);
-			if (group === void 0) {
-				const sourcePlan = planByName.get(link.plan);
-				group = {
-					plan: link.plan,
-					planTitle: link.planTitle,
-					planState: sourcePlan?.state ?? null,
-					slices: [],
-					openCount: 0
-				};
-				groupsMap.set(link.plan, group);
-			}
-			group.slices.push(link);
-			if (link.open) group.openCount += 1;
-		}
-		const byPlan = [...groupsMap.values()];
-		const sliceCount = links.length;
-		const planCount = byPlan.length;
-		result.set(plan.name, {
-			sliceCount,
-			planCount,
-			openCount,
-			partialCoverage,
-			byPlan,
-			summary: formatReachSummary({
-				sliceCount,
-				planCount,
-				openCount,
-				partialCoverage
-			})
-		});
-	}
-	return result;
-}
-// client/hub/replacement-model.ts
-var CLOSED = new Set(["not kept", "superseded"]);
-function describeReplacement(plan, slices, replacements) {
-	const own = slices.filter((slice) => slice.plan === plan.name);
-	const byRef = new Map(replacements.map((one) => [one.slice, one]));
-	const successors = new Map();
-	const within = [];
-	const unclear = [];
-	let replacedSlices = 0;
-	for (const slice of own) {
-		const replacement = slice.state === "superseded" ? byRef.get(slice.ref) : void 0;
-		if (replacement === void 0) continue;
-		if (replacement.targets.length === 0) {
-			unclear.push({
-				slice,
-				text: replacement.text
-			});
-			continue;
-		}
-		replacedSlices += 1;
-		for (const target of replacement.targets) {
-			const move = {
-				from: slice,
-				to: target.slice
-			};
-			if (target.plan === plan.name) within.push(move);
-			else successors.set(target.plan, [...successors.get(target.plan) ?? [], move]);
-		}
-	}
-	const all = own.length + plan.unreadableSlices;
-	const replaced = plan.state === "superseded";
-	const nothingBuilt = own.length > 0 && plan.unreadableSlices === 0 && own.every((slice) => CLOSED.has(slice.state));
-	const part = replacedSlices > 0 && replacedSlices < all ? `${String(replacedSlices)} of ${String(all)} slices replaced` : null;
-	const header = plan.replacedBy?.targets ?? [];
-	const headerUnclear = plan.replacedBy && header.length === 0 ? plan.replacedBy.text : null;
-	const retired = plan.retired ?? null;
-	const named = new Set(header.map((target) => target.plan));
-	return {
-		header,
-		headerUnclear,
-		retired,
-		unnamed: header.length === 0 ? [] : [...successors.keys()].filter((name) => !named.has(name)),
-		replaced,
-		nothingBuilt,
-		part,
-		replacedSlices,
-		successors: [...successors].map(([name, moves]) => ({
-			plan: name,
-			moves
-		})),
-		within,
-		unclear,
-		noSlices: all === 0,
-		unreadable: plan.unreadableSlices,
-		noneRecorded: !replaced && !nothingBuilt && replacedSlices === 0 && unclear.length === 0 && !plan.replacedBy && retired === null
-	};
-}
-// client/hub/replacement.tsx
-var outcomeOf$1 = ({ hub, plan }) => describeReplacement(plan, hub.slices, hub.replacements ?? []);
-var titleOf = (hub, name) => hub.plans.find((one) => one.name === name)?.title ?? name;
-var CHIP = "inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub";
-var LINKED = "underline-offset-2 hover:underline";
-function ReplacedMark() {
-	return import_jsx_runtime.jsx("span", {
-		className: CHIP,
-		children: "Replaced"
-	});
-}
-function ReplacementMarks({ hub, plan }) {
-	const { replaced, nothingBuilt, part, successors, unclear, header, headerUnclear, retired, unnamed } = outcomeOf$1({
-		hub,
-		plan
-	});
-	if (!replaced && !nothingBuilt && part === null && unclear.length === 0 && retired === null && headerUnclear === null) return null;
-	const derived = successors.map((one) => one.plan);
-	return import_jsx_runtime.jsxs("div", {
-		className: "flex basis-full flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-sub",
-		"data-replacement": plan.name,
-		children: [
-			replaced ? import_jsx_runtime.jsx(ReplacedMark, {}) : null,
-			retired === null ? null : import_jsx_runtime.jsx("span", {
-				className: CHIP,
-				children: "Retired"
-			}),
-			nothingBuilt ? import_jsx_runtime.jsx("span", {
-				className: CHIP,
-				children: "Nothing built"
-			}) : null,
-			part === null ? null : import_jsx_runtime.jsx("span", {
-				className: CHIP,
-				children: part
-			}),
-			unclear.length === 0 && headerUnclear === null ? null : import_jsx_runtime.jsx("span", {
-				className: CHIP,
-				children: "Replacement unclear"
-			}),
-			retired === null ? null : import_jsx_runtime.jsx("span", {
-				className: "wrap-anywhere",
-				children: retired
-			}),
-			header.length > 0 ? import_jsx_runtime.jsxs("span", { children: ["by ", import_jsx_runtime.jsx(TargetLinks, {
-				hub,
-				targets: header
-			})] }) : derived.length > 0 ? import_jsx_runtime.jsxs("span", { children: [replaced ? "by " : "moved to ", import_jsx_runtime.jsx(PlanLinks, {
-				hub,
-				plans: derived
-			})] }) : replaced ? import_jsx_runtime.jsx(PlanTextLink, {
-				hub: hub.id,
-				plan: plan.name,
-				words: "See its text"
-			}) : null,
-			unnamed.length === 0 ? null : import_jsx_runtime.jsxs("span", { children: ["slices also name ", import_jsx_runtime.jsx(PlanLinks, {
-				hub,
-				plans: unnamed
-			})] })
-		]
-	});
-}
-function PlanLinks({ hub, plans }) {
-	return plans.map((name, index) => import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", import_jsx_runtime.jsx(PlanTextLink, {
-		hub: hub.id,
-		plan: name,
-		words: titleOf(hub, name)
-	})] }, name));
-}
-function TargetLinks({ hub, targets }) {
-	return targets.map((target, index) => import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", import_jsx_runtime.jsx(Link, {
-		className: `text-ink ${LINKED}`,
-		state: { defaultOnly: true },
-		to: linkTo("/plan", {
-			project: hub.id,
-			plan: target.plan,
-			slice: target.slice
-		}),
-		children: target.slice ?? titleOf(hub, target.plan)
-	})] }, index));
-}
-function ReplacementDetails({ hub, plan }) {
-	const outcome = outcomeOf$1({
-		hub,
-		plan
-	});
-	return import_jsx_runtime.jsxs("section", {
-		"aria-label": "Replacement",
-		className: "flex flex-col gap-1.5 text-compact text-sub",
-		children: [
-			import_jsx_runtime.jsx("p", { children: summary(outcome) }),
-			outcome.retired === null ? null : import_jsx_runtime.jsxs("p", {
-				className: "wrap-anywhere",
-				children: ["Retired: ", outcome.retired]
-			}),
-			outcome.header.length === 0 ? null : import_jsx_runtime.jsxs("p", { children: ["This plan names ", import_jsx_runtime.jsx(TargetLinks, {
-				hub,
-				targets: outcome.header
-			})] }),
-			outcome.headerUnclear === null ? null : import_jsx_runtime.jsxs("p", {
-				className: "wrap-anywhere",
-				children: ["Replacement unclear, written as ", import_jsx_runtime.jsx("q", {
-					className: "font-mono text-xs",
-					children: outcome.headerUnclear
-				})]
-			}),
-			outcome.unnamed.length === 0 ? null : import_jsx_runtime.jsxs("p", { children: ["Its slices also name ", import_jsx_runtime.jsx(PlanLinks, {
-				hub,
-				plans: outcome.unnamed
-			})] }),
-			outcome.successors.map((successor) => import_jsx_runtime.jsxs("div", {
-				className: "flex flex-col gap-1 border-l border-edge pl-3",
-				children: [import_jsx_runtime.jsx(PlanTextLink, {
-					hub: hub.id,
-					plan: successor.plan,
-					words: titleOf(hub, successor.plan)
-				}), import_jsx_runtime.jsx(Moves, {
-					hub,
-					moves: successor.moves,
-					plan: successor.plan
-				})]
-			}, successor.plan)),
-			outcome.within.length === 0 ? null : import_jsx_runtime.jsxs("div", {
-				className: "flex flex-col gap-1 border-l border-edge pl-3",
-				children: [import_jsx_runtime.jsx("span", { children: "Within this plan" }), import_jsx_runtime.jsx(Moves, {
-					hub,
-					moves: outcome.within,
-					plan: plan.name
-				})]
-			}),
-			outcome.unclear.map(({ slice, text }) => import_jsx_runtime.jsxs("p", {
-				className: "wrap-anywhere",
-				children: [
-					"Replacement unclear for slice ",
-					import_jsx_runtime.jsx("span", {
-						className: "font-mono",
-						children: slice.id
-					}),
-					", written as ",
-					import_jsx_runtime.jsx("q", {
-						className: "font-mono text-xs",
-						children: text
-					})
-				]
-			}, slice.ref)),
-			outcome.replaced && outcome.successors.length === 0 && outcome.header.length === 0 ? import_jsx_runtime.jsx("p", { children: import_jsx_runtime.jsx(PlanTextLink, {
-				hub: hub.id,
-				plan: plan.name,
-				words: "Its own text may say what replaced it"
-			}) }) : null
-		]
-	});
-}
-function summary(outcome) {
-	const marks = [
-		outcome.replaced ? "Replaced" : null,
-		outcome.retired === null ? null : "Retired",
-		outcome.nothingBuilt ? "Nothing built" : null,
-		outcome.part,
-		outcome.noneRecorded ? "No replacement recorded" : null,
-		outcome.noSlices ? "No slices" : null,
-		outcome.unreadable > 0 ? "Some slices could not be read" : null
-	].filter((mark) => mark !== null);
-	return marks.length === 0 ? "Replacement" : marks.join(" · ");
-}
-function Moves({ hub, plan, moves }) {
-	const byTarget = new Map();
-	for (const { from, to } of moves) byTarget.set(to, [...byTarget.get(to) ?? [], from.id]);
-	return import_jsx_runtime.jsx("ul", {
-		className: "flex flex-col gap-0.5 text-xs",
-		children: [...byTarget].map(([ref, ids]) => {
-			const target = ref === null ? null : hub.slices.find((slice) => slice.ref === ref);
-			return import_jsx_runtime.jsxs("li", { children: [
-				ids.length === 1 ? "Slice " : "Slices ",
-				import_jsx_runtime.jsx("span", {
-					className: "font-mono",
-					children: ids.join(", ")
-				}),
-				" → ",
-				target ? import_jsx_runtime.jsxs(Link, {
-					className: `text-ink ${LINKED}`,
-					state: { defaultOnly: true },
-					to: linkTo("/plan", {
-						project: hub.id,
-						plan,
-						slice: target.ref
-					}),
-					children: [
-						import_jsx_runtime.jsx("span", {
-							className: "font-mono",
-							children: target.id
-						}),
-						" ",
-						target.title
-					]
-				}) : "the whole plan"
-			] }, ref ?? "");
-		})
-	});
-}
-function PlanTextLink({ hub, plan, words }) {
-	return import_jsx_runtime.jsx(Link, {
-		className: `text-ink ${LINKED}`,
-		state: { defaultOnly: true },
-		to: linkTo("/plan", {
-			project: hub,
-			plan
-		}),
-		children: words
-	});
-}
-function SliceReplacement({ hub, slice }) {
-	if (slice.state !== "superseded") return null;
-	const replacement = hub.replacements?.find((one) => one.slice === slice.ref);
-	if (replacement === void 0) return null;
-	return import_jsx_runtime.jsx("span", { children: import_jsx_runtime.jsx("span", {
-		className: "relative z-10 inline-block text-2xs text-sub wrap-anywhere",
-		children: replacement.targets.length === 0 ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: ["Replacement unclear: ", replacement.text] }) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-			"Replaced by",
-			" ",
-			import_jsx_runtime.jsx(TargetLinks, {
-				hub,
-				targets: replacement.targets
-			})
-		] })
-	}) });
-}
-// client/hub/plan-reach.tsx
-function PlanReach({ projectId, reach }) {
-	return import_jsx_runtime.jsxs("details", {
-		className: "pt-0.5 text-xs text-sub open:basis-full",
-		children: [import_jsx_runtime.jsx("summary", {
-			className: "cursor-pointer select-none rounded text-xs text-sub hover:text-ink",
-			children: reach.summary
-		}), import_jsx_runtime.jsxs("div", {
-			className: "mt-1.5 flex flex-col gap-1.5 border-l border-edge pl-3",
-			children: [reach.byPlan.length > 0 ? import_jsx_runtime.jsx("ul", {
-				className: "flex flex-col gap-1",
-				children: reach.byPlan.map((group) => import_jsx_runtime.jsxs("li", {
-					className: "flex flex-wrap items-baseline gap-x-2 gap-y-1",
-					children: [
-						import_jsx_runtime.jsx(Link, {
-							className: "font-medium text-ink underline-offset-2 hover:underline",
-							state: { defaultOnly: true },
-							to: linkTo("/plan", {
-								project: projectId,
-								plan: group.plan
-							}),
-							children: group.planTitle
-						}),
-						group.planState === "superseded" ? import_jsx_runtime.jsx(ReplacedMark, {}) : null,
-						import_jsx_runtime.jsx("span", {
-							className: "flex flex-wrap items-center gap-1.5",
-							children: group.slices.map((slice) => import_jsx_runtime.jsxs(Link, {
-								className: "inline-flex items-center gap-1 rounded border border-edge px-1.5 py-px text-2xs text-sub hover:border-edge-strong hover:text-ink",
-								state: { defaultOnly: true },
-								to: linkTo("/plan", {
-									project: projectId,
-									plan: group.plan,
-									slice: slice.ref
-								}),
-								children: [
-									import_jsx_runtime.jsx("span", {
-										className: "font-mono",
-										children: slice.id
-									}),
-									import_jsx_runtime.jsx("span", { children: slice.title }),
-									import_jsx_runtime.jsxs("span", {
-										className: "text-dim",
-										children: [
-											"(",
-											slice.state,
-											")"
-										]
-									})
-								]
-							}, slice.ref))
-						})
-					]
-				}, group.plan))
-			}) : null, import_jsx_runtime.jsxs("p", {
-				className: "text-2xs text-dim",
-				children: ["Only resolved links to a slice are counted; dependencies in plain text or missing targets are not counted.", reach.partialCoverage ? " Some slices could not be read, so these counts may be incomplete." : null]
-			})]
-		})]
-	});
-}
-function PlanAffects({ affects }) {
-	return import_jsx_runtime.jsx("span", {
-		className: "pt-0.5 text-xs text-sub wrap-anywhere",
-		children: hubAffectsWords(affects)
-	});
+	const time = ({ startedAt }) => startedAt === null ? -1e400 : Date.parse(startedAt);
+	for (const own of byPlan.values()) own.sort((a, b) => time(a) === time(b) ? 0 : time(b) - time(a));
+	return byPlan;
 }
 // client/hub/threads-words.ts
 var STATE_WORDS = {
@@ -2937,6 +2512,490 @@ function unreadMessagesWords(state) {
 function moreWords(more) {
 	if (more === 0) return null;
 	return `These are the 50 newest threads, and any older one that works or waits. T3 Code has ${String(more)} more.`;
+}
+// client/hub/threads-model.ts
+var PERIOD$1 = 3e4;
+function useLook(reload) {
+	import_react.useEffect(() => {
+		const look = () => {
+			if (document.visibilityState === "visible") reload();
+		};
+		const timer = setInterval(look, PERIOD$1);
+		addEventListener("focus", look);
+		document.addEventListener("visibilitychange", look);
+		return () => {
+			clearInterval(timer);
+			removeEventListener("focus", look);
+			document.removeEventListener("visibilitychange", look);
+		};
+	}, [reload]);
+}
+function useHubThreads(project) {
+	const { data, problem, reload, accept } = useAnswer$1(`${THREADS_PATH}?project=${project}`, hubThreadsSchema, 0);
+	const [isSwitching, setSwitching] = import_react.useState(false);
+	const [switchProblem, setSwitchProblem] = import_react.useState(null);
+	useLook(reload);
+	const turn = async (isOn) => {
+		setSwitching(true);
+		setSwitchProblem(null);
+		try {
+			if ((await ask("PUT", `/api/hub-threads/switch`, threadsSwitchSchema, { isOn })).isOn) await reload();
+			else accept({ state: "off" });
+		} catch (error) {
+			if (!(error instanceof ConnectionProblem)) throw error;
+			setSwitchProblem(error.reason === "refused" ? error.message : "Your PC did not answer, so the switch may not have changed.");
+		}
+		setSwitching(false);
+	};
+	return {
+		list: data,
+		isStale: problem !== null,
+		isSwitching,
+		switchProblem,
+		turn: (isOn) => {
+			if (!isSwitching) turn(isOn);
+		},
+		reload: () => {
+			reload();
+		}
+	};
+}
+function useThreadMessages(project, thread) {
+	const answer = useAnswer$1(`${THREADS_PATH}/messages?project=${project}&thread=${thread.key}`, threadMessagesSchema, Date.parse(thread.changedAt));
+	const { data, reload } = answer;
+	const held = import_react.useRef(null);
+	import_react.useEffect(() => {
+		held.current = data;
+	}, [data]);
+	import_react.useEffect(() => {
+		if (contradicts(thread.state, held.current)) reload();
+	}, [thread, reload]);
+	return answer;
+}
+function useDemoT3(changed) {
+	const { data, accept } = useAnswer$1(`${THREADS_PATH}/demo`, demoT3Schema, 0);
+	const pressed = import_react.useRef(0);
+	return {
+		t3: data?.t3 ?? null,
+		behave: (t3) => {
+			pressed.current += 1;
+			const own = pressed.current;
+			ask("PUT", `${THREADS_PATH}/demo`, demoT3Schema, { t3 }).then((saved) => {
+				if (own !== pressed.current) return;
+				accept(saved);
+				changed();
+			}, () => void 0);
+		}
+	};
+}
+// client/hub/keep-model.ts
+var CHOICE_WORDS = {
+	keep: "Kept. It stays here when its session record is gone.",
+	back: "Back in recent activity. It goes when its session record goes.",
+	detach: "Detached. It is a one-off again."
+};
+function useKept(project, view, isArchive, changed, records) {
+	const { data, problem, reload, accept } = useAnswer$1(`${ITEMS_PATH}?project=${project}`, hubItemsSchema, 0, "optional");
+	const finished = import_react.useRef(0);
+	const look = import_react.useCallback(async () => {
+		const answer = await reload();
+		finished.current += 1;
+		return answer;
+	}, [reload]);
+	useLook(look);
+	import_react.useEffect(() => {
+		if (changed !== null) look();
+	}, [changed, look]);
+	const latest = import_react.useRef(records);
+	import_react.useLayoutEffect(() => {
+		latest.current = records;
+	});
+	const [held, setMemory] = import_react.useState(null);
+	const memory = remember(held, view, data?.archived ?? null);
+	if (memory !== held) setMemory(memory);
+	const [lines, setLines] = import_react.useState(new Map());
+	const [said, setSaid] = import_react.useState("");
+	const shownView = import_react.useRef(0);
+	const busy = import_react.useRef(new Set());
+	const [focus, setFocus] = import_react.useState(null);
+	import_react.useLayoutEffect(() => () => {
+		shownView.current += 1;
+		setLines((before) => new Map([...before].flatMap(([row, line]) => line.kind === "unsaved" ? [[row, {
+			...line,
+			moved: true
+		}]] : [])));
+	}, [view]);
+	import_react.useEffect(() => {
+		if (focus !== null) focusAfter(focus.row, focus.next);
+	}, [focus]);
+	const show = import_react.useCallback((row, line, from) => {
+		setLines((before) => {
+			const next = new Map(before);
+			if (from !== void 0) next.delete(from);
+			if (line === null) next.delete(row);
+			else next.set(row, line);
+			return next;
+		});
+	}, []);
+	const save = async (choice) => {
+		const { title, row, words, next, from } = choice;
+		const key = choiceKey(choice);
+		if (busy.current.has(key)) return;
+		busy.current.add(key);
+		const own = shownView.current;
+		const unsaved = (why) => {
+			show(row, {
+				kind: "unsaved",
+				words: `Not saved. ${why}`,
+				retry: choice,
+				moved: own !== shownView.current
+			});
+			setSaid(`${title}: not saved. ${why}`);
+			setFocus({ row });
+		};
+		const drop = () => {
+			show(row, null);
+			setSaid(`${title} changed meanwhile, so nothing was done.`);
+			setFocus({ row });
+		};
+		let after = row;
+		let undo;
+		try {
+			const known = choice.isUndo === true || choice.action === "attach" || choice.action === "forget" && choice.isRemoval !== true && from !== choice.id ? await look() : data ?? NOTHING$1;
+			if (known === null) {
+				unsaved("Your PC did not answer.");
+				return;
+			}
+			if (!applies(choice, known, latest.current)) {
+				drop();
+				return;
+			}
+			const since = finished.current;
+			let answer;
+			if ("what" in choice) {
+				const { action, what } = choice;
+				answer = await ask("POST", `${ITEMS_PATH}/${action}`, hubItemsSchema, {
+					project,
+					what
+				});
+				undo = {
+					action: action === "archive" ? "bring-back" : "archive",
+					what,
+					title,
+					row,
+					isUndo: true
+				};
+			} else if (choice.action === "keep") {
+				const { id, plan = null } = choice;
+				const kept = await ask("POST", `${ITEMS_PATH}/keep`, keptAnswerSchema, plan === null ? {
+					project,
+					id,
+					restore: choice.declined
+				} : {
+					project,
+					id,
+					plan
+				});
+				if (row.startsWith("work:")) after = workRow(kept.kept);
+				undo = kept.did === "nothing" ? void 0 : plan !== null && kept.did === "attached" ? {
+					action: "attach",
+					id: kept.kept,
+					plan: null,
+					was: plan,
+					title,
+					row: after,
+					isUndo: true
+				} : {
+					action: "forget",
+					id: kept.kept,
+					was: plan,
+					title,
+					row: after,
+					from: id,
+					isUndo: true
+				};
+				answer = kept;
+			} else if (choice.action === "attach") {
+				const { action, id, plan = null, was = null } = choice;
+				const { suggestions } = choice;
+				const saved = await ask("POST", `${ITEMS_PATH}/attach`, attachAnswerSchema, {
+					project,
+					id,
+					plan,
+					was,
+					suggestions,
+					isUndo: choice.isUndo
+				});
+				answer = saved;
+				if (saved.changed) undo = {
+					action,
+					id,
+					plan: was,
+					was: plan,
+					title,
+					row,
+					isUndo: true,
+					suggestions: suggestions === void 0 ? void 0 : {
+						before: suggestions.after,
+						after: suggestions.before
+					}
+				};
+			} else {
+				answer = await ask("POST", `${ITEMS_PATH}/forget`, hubItemsSchema, {
+					project,
+					id: choice.id,
+					was: choice.was ?? null,
+					declined: choice.declined
+				});
+				if (row.startsWith("work:") && from !== void 0) after = workRow(from);
+				if (from !== void 0) undo = {
+					action: "keep",
+					id: from,
+					declined: choice.declined,
+					title,
+					row: after,
+					isUndo: true
+				};
+			}
+			const isNewest = finished.current === since;
+			finished.current += 1;
+			if (isNewest) accept(answer);
+			else await look();
+		} catch (error) {
+			if (!(error instanceof ConnectionProblem)) throw error;
+			const now = error.code === "item-changed" || error.code === "plan-not-in-hub" ? await look() : null;
+			if (now !== null && !applies(choice, now, latest.current)) {
+				drop();
+				return;
+			}
+			if (error.code === "plan-not-in-hub" || error.code === "item-changed") {
+				show(row, {
+					kind: "refused",
+					words: error.message,
+					choice,
+					moved: own !== shownView.current
+				});
+				setSaid(`${title}: ${error.message}`);
+				setFocus({ row });
+				return;
+			}
+			unsaved(error.reason === "refused" ? error.message : "Your PC did not answer.");
+			return;
+		} finally {
+			busy.current.delete(key);
+		}
+		const line = words === void 0 || undo === void 0 || own !== shownView.current ? null : {
+			kind: "done",
+			words,
+			undo
+		};
+		show(after, line, row);
+		setSaid(words === void 0 ? next === void 0 ? `Undone. ${title} is as it was.` : `${title} was removed.` : `${title}: ${words}`);
+		setFocus({
+			row: after,
+			next
+		});
+	};
+	const items = data?.items ?? null;
+	const archived = archivedRows(data?.archived ?? []);
+	const own = new Map([...lines].filter(([, line]) => {
+		const choice = choiceOf(line);
+		if (line.kind !== "unsaved") return data !== null && applies(choice, data, records);
+		if (data === null) return true;
+		return applies({
+			...choice,
+			isUndo: true
+		}, data, records) && ("what" in choice || !archived.has(choiceKey(choice)));
+	}));
+	const isArchiveLine = (line) => line !== void 0 && "what" in choiceOf(line);
+	const moved = movedRows(memory, isArchive);
+	const stays = new Map([...own].filter(([, line]) => line.moved !== true));
+	const others = placesOf(records.plans ?? [], items ?? []).filter(({ row }) => moved.has(row) && !isArchiveLine(stays.get(row))).map(({ what, row, title }) => [row, {
+		kind: "done",
+		words: ARCHIVE_WORDS[isArchive ? "bring-back" : "archive"],
+		undo: {
+			action: isArchive ? "archive" : "bring-back",
+			what,
+			row,
+			title,
+			isUndo: true
+		}
+	}]);
+	const shown = new Map([...own, ...others]);
+	return {
+		items,
+		isUnread: data === null && problem !== null,
+		archived,
+		left: new Set([...shown].filter(([row, line]) => isArchiveLine(line) && archived.has(row) !== isArchive && line.moved !== true).map(([row]) => row)),
+		reload: () => {
+			look();
+		},
+		lines: shown,
+		stays,
+		canRemove: records.canRemove,
+		said,
+		choose: (choice) => {
+			save(choice);
+		},
+		undo: (row) => {
+			const line = shown.get(row);
+			if (line?.kind === "done") save(line.undo);
+		}
+	};
+}
+var NOTHING$1 = {
+	items: [],
+	archived: []
+};
+var choiceOf = (line) => line.kind === "done" ? line.undo : line.kind === "unsaved" ? line.retry : line.choice;
+var isAbout = (line, id) => {
+	const choice = choiceOf(line);
+	return !("what" in choice) && choice.id === id;
+};
+function applies(choice, { items, archived }, { activity, canRemove, plans }) {
+	if (choice.action === "attach" && archived.some((what) => "item" in what && what.item === choice.id)) return false;
+	return "what" in choice ? archiveApplies(choice, {
+		archived,
+		items,
+		plans
+	}) : stillApplies(choice, items, activity, canRemove);
+}
+function placesOf(plans, items) {
+	return [...plans.map(({ name, title }) => ({
+		what: { plan: name },
+		row: planRow(name),
+		title
+	})), ...items.map(({ id, title }) => ({
+		what: { item: id },
+		row: workRow(id),
+		title
+	}))];
+}
+function rowElement(row) {
+	return document.querySelector(`main [data-hub-row="${CSS.escape(row)}"]`);
+}
+function focusAfter(row, next) {
+	const found = rowElement(row);
+	const active = document.activeElement;
+	if (active !== null && active !== document.body && found?.contains(active) !== true) return;
+	(found?.querySelector("[data-hub-line]") ?? found?.querySelector("[data-hub-stop]") ?? (next?.isConnected === true ? next : null))?.focus();
+}
+function neighbourStop(row) {
+	const stops = [...document.querySelectorAll("main [data-hub-stop]")];
+	const inRow = (stop) => stop.closest("[data-hub-row]")?.getAttribute("data-hub-row") === row;
+	const at = stops.findIndex(inRow);
+	if (at < 0) return null;
+	return stops.slice(at + 1).find((stop) => !inRow(stop)) ?? stops[at - 1] ?? null;
+}
+// client/hub/keys-model.ts
+var MEANINGS = {
+	j: "next",
+	k: "previous",
+	escape: "close",
+	"/": "filters",
+	n: "box"
+};
+function keyMeans({ key, repeat, isComposing, ctrlKey, altKey, metaKey, shiftKey, defaultPrevented }, lettersOn = true) {
+	if (isComposing || ctrlKey || altKey || metaKey || shiftKey || defaultPrevented) return null;
+	const means = MEANINGS[key.toLowerCase()] ?? null;
+	if (!lettersOn && means !== "close") return null;
+	return repeat && means !== "next" && means !== "previous" ? null : means;
+}
+var KEY = "upshot.hub-keys";
+function readHubKeys(storage) {
+	try {
+		return storage.getItem(KEY) !== "off";
+	} catch {
+		return true;
+	}
+}
+function writeHubKeys(on, storage) {
+	try {
+		storage.setItem(KEY, on ? "on" : "off");
+	} catch {}
+}
+// client/hub/activity.tsx
+function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, oneOffCount, mergedCount, threads, byArea = false }) {
+	const choices = [
+		{
+			value: null,
+			label: "All",
+			count: threads.isSure && oneOffCount !== null && activityCount !== null ? planCount + activityCount + oneOffCount - mergedCount + threads.rows : null
+		},
+		{
+			value: "plan",
+			label: "Plans",
+			count: planCount
+		},
+		{
+			value: "oneoff",
+			label: "One-offs",
+			count: oneOffCount
+		},
+		{
+			value: "activity",
+			label: "Recent activity",
+			count: activityCount
+		},
+		...!threads.isOffered ? [] : [{
+			value: "thread",
+			label: "Threads",
+			count: threads.isSure ? threads.rows : null
+		}]
+	];
+	return import_jsx_runtime.jsx("nav", {
+		"aria-label": "Filter by type",
+		className: "flex flex-wrap gap-1.5",
+		"data-hub-filter": true,
+		children: choices.map((choice) => import_jsx_runtime.jsxs(Link, {
+			"aria-current": choice.value === type ? "true" : void 0,
+			className: "inline-flex min-h-7 items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 text-xs font-medium text-sub hover:text-ink aria-[current]:border-edge-strong aria-[current]:bg-elev aria-[current]:text-ink",
+			to: linkTo("/hub", {
+				project: projectId,
+				plan: selectedPlan,
+				type: choice.value
+			}),
+			children: [
+				choice.value === null ? null : import_jsx_runtime.jsx(TypeMark, {
+					byArea,
+					type: choice.value
+				}),
+				choice.label,
+				choice.count === null ? null : import_jsx_runtime.jsx("b", {
+					className: "font-mono font-semibold text-dim",
+					children: choice.count
+				})
+			]
+		}, choice.label))
+	});
+}
+var THREAD_SHAPE = "block size-2.25 rounded-full rounded-bl-none";
+function TypeMark({ type, byArea }) {
+	switch (type) {
+		case "plan": return import_jsx_runtime.jsx("i", {
+			"aria-hidden": "true",
+			className: `block size-2.25 rounded-[2.5px] ${byArea ? "bg-sub" : "bg-sky"}`
+		});
+		case "activity": return import_jsx_runtime.jsx("i", {
+			"aria-hidden": "true",
+			className: "block h-1 w-2.75 rounded-xs bg-dim"
+		});
+		case "oneoff": return import_jsx_runtime.jsx(OneOffMark, { byArea });
+		case "thread": return import_jsx_runtime.jsx("i", {
+			"aria-hidden": "true",
+			className: `${THREAD_SHAPE} ${byArea ? "bg-sub" : "bg-violet"}`
+		});
+	}
+}
+function HubActivityLimits({ activity, showRecent }) {
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [activity.partial ? import_jsx_runtime.jsx(Notice$1, {
+		icon: "warning",
+		title: "Some activity could not be read",
+		children: "At least one session record on this PC could not be read, so the Hub suggests no plans. You can still attach work yourself."
+	}) : null, showRecent ? import_jsx_runtime.jsx("p", {
+		className: "text-xs text-dim",
+		children: "Recent activity comes from the session records that Upshot still holds, so older activity may be missing. Upshot keeps at most 200 finished sessions for each run file, and a session not seen for seven days counts as ended. Keep an item to make it stay."
+	}) : null] });
 }
 // client/hub/start-words.ts
 var KIND_WORDS = {
@@ -3088,6 +3147,375 @@ function RemoveStart({ starts, press, focusNext, children }) {
 		]
 	});
 }
+// client/hub/keys.tsx
+var TYPING = "input, textarea, select, [role=textbox], [role=combobox], [role=listbox], [role=menu]";
+var OVER_THE_PAGE = "dialog[open], :popover-open";
+function useHubKeys(lettersOn) {
+	import_react.useEffect(() => {
+		const press = (event) => {
+			const means = keyMeans(event, lettersOn);
+			if (means === null || document.querySelector(OVER_THE_PAGE) !== null) return;
+			const { target } = event;
+			if (!(target instanceof HTMLElement) || target.isContentEditable || target.closest(TYPING) !== null) return;
+			if (act(means, target)) event.preventDefault();
+		};
+		document.addEventListener("keydown", press);
+		return () => {
+			document.removeEventListener("keydown", press);
+		};
+	}, [lettersOn]);
+}
+function act(means, from) {
+	switch (means) {
+		case "next": return focusOn(stops().find((stop) => !stop.contains(from) && follows(from, stop)));
+		case "previous": return focusOn(stops().findLast((stop) => !stop.contains(from) && !follows(from, stop)));
+		case "close": return close(from);
+		case "filters": return focusOn(find("[data-hub-filter] [aria-current]") ?? find("[data-hub-filter] a") ?? find("[data-hub-still]"));
+		case "box": {
+			const box = find("[data-hub-box]");
+			box?.focus({ preventScroll: true });
+			box?.scrollIntoView({ block: "center" });
+			return box !== null;
+		}
+	}
+}
+function close(from) {
+	const open = stops().filter((stop) => stop.getAttribute("aria-expanded") === "true");
+	const row = from.closest("li[data-plan], li[data-thread]");
+	const here = open.find((stop) => stop.closest("li") === row);
+	const [only] = open;
+	const chosen = here ?? (open.length === 1 ? only : void 0);
+	if (chosen === void 0) return false;
+	focusOn(chosen);
+	chosen.click();
+	return true;
+}
+function focusOn(element) {
+	if (element === null || element === void 0) return false;
+	element.focus({ preventScroll: true });
+	element.scrollIntoView({ block: "nearest" });
+	return true;
+}
+var find = (selector) => document.querySelector(`main ${selector}`);
+var stops = () => [...document.querySelectorAll("main [data-hub-stop]")];
+var follows = (from, stop) => (from.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+function KeyLine({ hasFilters, hasBox }) {
+	const [isOn, setOn] = import_react.useState(() => readHubKeys(localStorage));
+	useHubKeys(isOn);
+	return import_jsx_runtime.jsxs("p", {
+		className: "flex flex-wrap gap-x-3 gap-y-1 text-xs text-dim",
+		"data-hub-keys": true,
+		children: [isOn ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+			import_jsx_runtime.jsxs("span", { children: [
+				import_jsx_runtime.jsx(Kbd, { children: "J" }),
+				" and ",
+				import_jsx_runtime.jsx(Kbd, { children: "K" }),
+				" move"
+			] }),
+			import_jsx_runtime.jsxs("span", { children: [import_jsx_runtime.jsx(Kbd, { children: "Enter" }), " opens"] }),
+			import_jsx_runtime.jsxs("span", { children: [import_jsx_runtime.jsx(Kbd, { children: "Esc" }), " closes"] }),
+			hasFilters ? import_jsx_runtime.jsxs("span", { children: [import_jsx_runtime.jsx(Kbd, { children: "/" }), " goes to the filters"] }) : null,
+			hasBox ? import_jsx_runtime.jsxs("span", { children: [import_jsx_runtime.jsx(Kbd, { children: "N" }), " goes to the box"] }) : null
+		] }) : import_jsx_runtime.jsx("span", { children: "Letter keys are off." }), import_jsx_runtime.jsx("button", {
+			className: QUIET_LINK,
+			type: "button",
+			onClick: () => {
+				setOn(!isOn);
+				writeHubKeys(!isOn, localStorage);
+			},
+			children: isOn ? "Turn keys off" : "Turn on"
+		})]
+	});
+}
+function Kbd({ children }) {
+	return import_jsx_runtime.jsx("kbd", {
+		className: "rounded border border-edge-strong px-1.5 font-mono text-2xs",
+		children
+	});
+}
+// client/hub/replacement-model.ts
+var CLOSED = new Set(["not kept", "superseded"]);
+function describeReplacement(plan, slices, replacements) {
+	const own = slices.filter((slice) => slice.plan === plan.name);
+	const byRef = new Map(replacements.map((one) => [one.slice, one]));
+	const successors = new Map();
+	const within = [];
+	const unclear = [];
+	let replacedSlices = 0;
+	for (const slice of own) {
+		const replacement = slice.state === "superseded" ? byRef.get(slice.ref) : void 0;
+		if (replacement === void 0) continue;
+		if (replacement.targets.length === 0) {
+			unclear.push({
+				slice,
+				text: replacement.text
+			});
+			continue;
+		}
+		replacedSlices += 1;
+		for (const target of replacement.targets) {
+			const move = {
+				from: slice,
+				to: target.slice
+			};
+			if (target.plan === plan.name) within.push(move);
+			else successors.set(target.plan, [...successors.get(target.plan) ?? [], move]);
+		}
+	}
+	const all = own.length + plan.unreadableSlices;
+	const replaced = plan.state === "superseded";
+	const nothingBuilt = own.length > 0 && plan.unreadableSlices === 0 && own.every((slice) => CLOSED.has(slice.state));
+	const part = replacedSlices > 0 && replacedSlices < all ? `${String(replacedSlices)} of ${String(all)} slices replaced` : null;
+	const header = plan.replacedBy?.targets ?? [];
+	const headerUnclear = plan.replacedBy && header.length === 0 ? plan.replacedBy.text : null;
+	const retired = plan.retired ?? null;
+	const named = new Set(header.map((target) => target.plan));
+	return {
+		header,
+		headerUnclear,
+		retired,
+		unnamed: header.length === 0 ? [] : [...successors.keys()].filter((name) => !named.has(name)),
+		replaced,
+		nothingBuilt,
+		part,
+		replacedSlices,
+		successors: [...successors].map(([name, moves]) => ({
+			plan: name,
+			moves
+		})),
+		within,
+		unclear,
+		noSlices: all === 0,
+		unreadable: plan.unreadableSlices,
+		noneRecorded: !replaced && !nothingBuilt && replacedSlices === 0 && unclear.length === 0 && !plan.replacedBy && retired === null
+	};
+}
+// client/hub/replacement.tsx
+var outcomeOf$1 = ({ hub, plan }) => describeReplacement(plan, hub.slices, hub.replacements ?? []);
+var titleOf$1 = (hub, name) => hub.plans.find((one) => one.name === name)?.title ?? name;
+var CHIP$1 = "inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub";
+var LINKED$1 = "underline-offset-2 hover:underline";
+function ReplacedMark() {
+	return import_jsx_runtime.jsx("span", {
+		className: CHIP$1,
+		children: "Replaced"
+	});
+}
+function ReplacementMarks({ hub, plan }) {
+	const { replaced, nothingBuilt, part, successors, unclear, header, headerUnclear, retired, unnamed } = outcomeOf$1({
+		hub,
+		plan
+	});
+	if (!replaced && !nothingBuilt && part === null && unclear.length === 0 && retired === null && headerUnclear === null) return null;
+	const derived = successors.map((one) => one.plan);
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex basis-full flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-sub",
+		"data-replacement": plan.name,
+		children: [
+			replaced ? import_jsx_runtime.jsx(ReplacedMark, {}) : null,
+			retired === null ? null : import_jsx_runtime.jsx("span", {
+				className: CHIP$1,
+				children: "Retired"
+			}),
+			nothingBuilt ? import_jsx_runtime.jsx("span", {
+				className: CHIP$1,
+				children: "Nothing built"
+			}) : null,
+			part === null ? null : import_jsx_runtime.jsx("span", {
+				className: CHIP$1,
+				children: part
+			}),
+			unclear.length === 0 && headerUnclear === null ? null : import_jsx_runtime.jsx("span", {
+				className: CHIP$1,
+				children: "Replacement unclear"
+			}),
+			retired === null ? null : import_jsx_runtime.jsx("span", {
+				className: "wrap-anywhere",
+				children: retired
+			}),
+			header.length > 0 ? import_jsx_runtime.jsxs("span", { children: ["by ", import_jsx_runtime.jsx(TargetLinks, {
+				hub,
+				targets: header
+			})] }) : derived.length > 0 ? import_jsx_runtime.jsxs("span", { children: [replaced ? "by " : "moved to ", import_jsx_runtime.jsx(PlanLinks, {
+				hub,
+				plans: derived
+			})] }) : replaced ? import_jsx_runtime.jsx(PlanTextLink, {
+				hub: hub.id,
+				plan: plan.name,
+				words: "See its text"
+			}) : null,
+			unnamed.length === 0 ? null : import_jsx_runtime.jsxs("span", { children: ["slices also name ", import_jsx_runtime.jsx(PlanLinks, {
+				hub,
+				plans: unnamed
+			})] })
+		]
+	});
+}
+function PlanLinks({ hub, plans }) {
+	return plans.map((name, index) => import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", import_jsx_runtime.jsx(PlanTextLink, {
+		hub: hub.id,
+		plan: name,
+		words: titleOf$1(hub, name)
+	})] }, name));
+}
+function TargetLinks({ hub, targets }) {
+	return targets.map((target, index) => import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", import_jsx_runtime.jsx(Link, {
+		className: `text-ink ${LINKED$1}`,
+		state: { defaultOnly: true },
+		to: linkTo("/plan", {
+			project: hub.id,
+			plan: target.plan,
+			slice: target.slice
+		}),
+		children: target.slice ?? titleOf$1(hub, target.plan)
+	})] }, index));
+}
+function ReplacementDetails({ hub, plan, showsRetired = true }) {
+	const outcome = outcomeOf$1({
+		hub,
+		plan
+	});
+	return import_jsx_runtime.jsxs("section", {
+		"aria-label": "Replacement",
+		className: "flex flex-col gap-1.5 text-compact text-sub",
+		children: [
+			import_jsx_runtime.jsx("p", { children: summary(outcome) }),
+			outcome.retired === null || !showsRetired ? null : import_jsx_runtime.jsxs("p", {
+				className: "wrap-anywhere",
+				children: ["Retired: ", outcome.retired]
+			}),
+			outcome.header.length === 0 ? null : import_jsx_runtime.jsxs("p", { children: ["This plan names ", import_jsx_runtime.jsx(TargetLinks, {
+				hub,
+				targets: outcome.header
+			})] }),
+			outcome.headerUnclear === null ? null : import_jsx_runtime.jsxs("p", {
+				className: "wrap-anywhere",
+				children: ["Replacement unclear, written as ", import_jsx_runtime.jsx("q", {
+					className: "font-mono text-xs",
+					children: outcome.headerUnclear
+				})]
+			}),
+			outcome.unnamed.length === 0 ? null : import_jsx_runtime.jsxs("p", { children: ["Its slices also name ", import_jsx_runtime.jsx(PlanLinks, {
+				hub,
+				plans: outcome.unnamed
+			})] }),
+			outcome.successors.map((successor) => import_jsx_runtime.jsxs("div", {
+				className: "flex flex-col gap-1 border-l border-edge pl-3",
+				children: [import_jsx_runtime.jsx(PlanTextLink, {
+					hub: hub.id,
+					plan: successor.plan,
+					words: titleOf$1(hub, successor.plan)
+				}), import_jsx_runtime.jsx(Moves, {
+					hub,
+					moves: successor.moves,
+					plan: successor.plan
+				})]
+			}, successor.plan)),
+			outcome.within.length === 0 ? null : import_jsx_runtime.jsxs("div", {
+				className: "flex flex-col gap-1 border-l border-edge pl-3",
+				children: [import_jsx_runtime.jsx("span", { children: "Within this plan" }), import_jsx_runtime.jsx(Moves, {
+					hub,
+					moves: outcome.within,
+					plan: plan.name
+				})]
+			}),
+			outcome.unclear.map(({ slice, text }) => import_jsx_runtime.jsxs("p", {
+				className: "wrap-anywhere",
+				children: [
+					"Replacement unclear for slice ",
+					import_jsx_runtime.jsx("span", {
+						className: "font-mono",
+						children: slice.id
+					}),
+					", written as ",
+					import_jsx_runtime.jsx("q", {
+						className: "font-mono text-xs",
+						children: text
+					})
+				]
+			}, slice.ref)),
+			outcome.replaced && outcome.successors.length === 0 && outcome.header.length === 0 ? import_jsx_runtime.jsx("p", { children: import_jsx_runtime.jsx(PlanTextLink, {
+				hub: hub.id,
+				plan: plan.name,
+				words: "Its own text may say what replaced it"
+			}) }) : null
+		]
+	});
+}
+function summary(outcome) {
+	const marks = [
+		outcome.replaced ? "Replaced" : null,
+		outcome.retired === null ? null : "Retired",
+		outcome.nothingBuilt ? "Nothing built" : null,
+		outcome.part,
+		outcome.noneRecorded ? "No replacement recorded" : null,
+		outcome.noSlices ? "No slices" : null,
+		outcome.unreadable > 0 ? "Some slices could not be read" : null
+	].filter((mark) => mark !== null);
+	return marks.length === 0 ? "Replacement" : marks.join(" · ");
+}
+function Moves({ hub, plan, moves }) {
+	const byTarget = new Map();
+	for (const { from, to } of moves) byTarget.set(to, [...byTarget.get(to) ?? [], from.id]);
+	return import_jsx_runtime.jsx("ul", {
+		className: "flex flex-col gap-0.5 text-xs",
+		children: [...byTarget].map(([ref, ids]) => {
+			const target = ref === null ? null : hub.slices.find((slice) => slice.ref === ref);
+			return import_jsx_runtime.jsxs("li", { children: [
+				ids.length === 1 ? "Slice " : "Slices ",
+				import_jsx_runtime.jsx("span", {
+					className: "font-mono",
+					children: ids.join(", ")
+				}),
+				" → ",
+				target ? import_jsx_runtime.jsxs(Link, {
+					className: `text-ink ${LINKED$1}`,
+					state: { defaultOnly: true },
+					to: linkTo("/plan", {
+						project: hub.id,
+						plan,
+						slice: target.ref
+					}),
+					children: [
+						import_jsx_runtime.jsx("span", {
+							className: "font-mono",
+							children: target.id
+						}),
+						" ",
+						target.title
+					]
+				}) : "the whole plan"
+			] }, ref ?? "");
+		})
+	});
+}
+function PlanTextLink({ hub, plan, words }) {
+	return import_jsx_runtime.jsx(Link, {
+		className: `text-ink ${LINKED$1}`,
+		state: { defaultOnly: true },
+		to: linkTo("/plan", {
+			project: hub,
+			plan
+		}),
+		children: words
+	});
+}
+function SliceReplacement({ hub, slice }) {
+	if (slice.state !== "superseded") return null;
+	const replacement = hub.replacements?.find((one) => one.slice === slice.ref);
+	if (replacement === void 0) return null;
+	return import_jsx_runtime.jsx("span", { children: import_jsx_runtime.jsx("span", {
+		className: "relative z-10 inline-block text-2xs text-sub wrap-anywhere",
+		children: replacement.targets.length === 0 ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: ["Replacement unclear: ", replacement.text] }) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+			"Replaced by",
+			" ",
+			import_jsx_runtime.jsx(TargetLinks, {
+				hub,
+				targets: replacement.targets
+			})
+		] })
+	}) });
+}
 // client/hub/waves.ts
 function planWaves(graph, slices) {
 	return [new Set([...graph.columns[0] ?? [], ...graph.independent]), ...graph.columns.slice(1).map((column) => new Set(column))].map((refs) => slices.filter(({ ref }) => refs.has(ref))).filter((wave) => wave.length > 0);
@@ -3106,11 +3534,12 @@ function dependencyWords(text) {
 }
 // client/hub/plan-waves.tsx
 var OPENED_HERE = { openedHubPlan: true };
+var openedHere = (state) => typeof state === "object" && state !== null && "openedHubPlan" in state;
 function usePlanToggle(projectId, plan, isOpen, anotherIsOpen) {
 	const location = useLocation();
 	const { key } = location;
 	const state = location.state;
-	const { type, still } = useParameters();
+	const { type, still, only } = useParameters();
 	const navigate = useNavigate();
 	const closing = import_react.useRef(false);
 	import_react.useEffect(() => {
@@ -3125,27 +3554,28 @@ function usePlanToggle(projectId, plan, isOpen, anotherIsOpen) {
 			project: projectId,
 			plan,
 			type,
-			still
+			still,
+			only
 		});
 		return {
 			...shared,
 			to,
 			replace: anotherIsOpen,
-			state: anotherIsOpen ? state : OPENED_HERE
+			state: anotherIsOpen ? replacingState(location, state) : OPENED_HERE
 		};
 	}
-	const openedHere = typeof state === "object" && state !== null && "openedHubPlan" in state;
 	return {
 		...shared,
 		to: linkTo("/hub", {
 			project: projectId,
 			type,
-			still
+			still,
+			only
 		}),
 		replace: true,
-		state: null,
+		state: replacingState(location, null),
 		onClick: (event) => {
-			if (!openedHere || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+			if (!openedHere(state) || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 			event.preventDefault();
 			if (closing.current) return;
 			closing.current = true;
@@ -3226,7 +3656,7 @@ function BuildThis({ slice, starts }) {
 	const [asked, setAsked] = import_react.useState(null);
 	if (asked !== null && asked !== text) setAsked(null);
 	const sentence = buildSentence(slice);
-	const isAsking = asked === text && titleOf$1(text) !== "" && text !== sentence;
+	const isAsking = asked === text && titleOf$2(text) !== "" && text !== sentence;
 	const replace = import_react.useRef(null);
 	const button = import_react.useRef(null);
 	const next = import_react.useRef(null);
@@ -3270,7 +3700,7 @@ function BuildThis({ slice, starts }) {
 		type: "button",
 		onClick: () => {
 			if (phase !== "ready") return;
-			if (titleOf$1(text) === "" || text === sentence) fill();
+			if (titleOf$2(text) === "" || text === sentence) fill();
 			else {
 				next.current = "question";
 				setAsked(text);
@@ -3293,6 +3723,7 @@ function SliceCell({ section, slice, own, targets, starts }) {
 		children: [
 			import_jsx_runtime.jsx(Link, {
 				className: "after:absolute after:inset-0 after:rounded-lg hover:underline",
+				"data-hub-stop": true,
 				state: { defaultOnly: true },
 				title: slice.title,
 				to: linkOf(slice),
@@ -3362,6 +3793,1534 @@ function cellTone(state) {
 		case "not kept":
 		case "superseded": return "border-edge text-dim line-through";
 	}
+}
+// client/hub/attach.tsx
+var LINKED = "text-left font-medium text-ink underline-offset-2 hover:underline";
+function attachChoices(attach, kept, { id, title, plan, declined = null }, row, hint) {
+	return [
+		...attach.plans?.some(({ name }) => name !== plan) !== true ? [] : [{
+			id: `attach:${id}`,
+			label: plan === null ? "Attach to a plan…" : "Attach to another plan…",
+			hint,
+			choose: () => {
+				attach.open(row, id, plan);
+			}
+		}],
+		...plan !== null || declined === null ? [] : [{
+			id: `again:${id}`,
+			label: "Suggest a plan again",
+			hint,
+			choose: () => {
+				kept.choose({
+					action: "attach",
+					id,
+					title,
+					row,
+					suggestions: {
+						before: declined,
+						after: null
+					},
+					words: "The Hub can suggest a plan for this again."
+				});
+			}
+		}],
+		...plan === null ? [] : [{
+			id: `detach:${id}`,
+			label: "Detach",
+			hint,
+			choose: () => {
+				kept.choose({
+					action: "attach",
+					id,
+					plan: null,
+					was: plan,
+					title,
+					row,
+					suggestions: {
+						before: declined,
+						after: "all"
+					},
+					words: CHOICE_WORDS.detach
+				});
+			}
+		}]
+	];
+}
+function AttachField({ attach, row }) {
+	return attach.picking?.row === row && attach.plans !== null ? import_jsx_runtime.jsx(OpenField, {
+		attach,
+		picking: attach.picking,
+		plans: attach.plans
+	}) : null;
+}
+function OpenField({ attach, picking, plans }) {
+	const id = import_react.useId();
+	const now = useNow();
+	const section = import_react.useRef(null);
+	const field = import_react.useRef(null);
+	const found = findPlans(plans, picking.words, picking.plan);
+	const at = Math.max(0, found.findIndex(({ name }) => name === picking.marked));
+	const marked = found[at];
+	import_react.useLayoutEffect(() => {
+		const active = document.activeElement;
+		if (active !== null && active !== document.body && section.current?.closest("li")?.contains(active) !== true) return;
+		field.current?.focus({ preventScroll: true });
+		section.current?.scrollIntoView({ block: "nearest" });
+	}, []);
+	const move = (step) => {
+		const next = found[(at + step + found.length) % found.length];
+		if (next === void 0) return;
+		attach.mark(next.name);
+		document.getElementById(optionId(id, found.indexOf(next)))?.scrollIntoView({ block: "nearest" });
+	};
+	return import_jsx_runtime.jsxs("section", {
+		ref: section,
+		"aria-label": `Attach ${picking.title} to a plan`,
+		className: "flex flex-col gap-2 px-2.5 pt-0.5 pb-3 text-compact",
+		onKeyDown: (event) => {
+			if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+			event.preventDefault();
+			attach.cancel();
+		},
+		children: [
+			import_jsx_runtime.jsx(Field, {
+				isLabelHidden: true,
+				label: "Find a plan to attach to",
+				children: (control) => import_jsx_runtime.jsx("input", {
+					...control,
+					ref: field,
+					"aria-activedescendant": marked === void 0 ? void 0 : optionId(id, at),
+					"aria-autocomplete": "list",
+					"aria-controls": `${id}-plans`,
+					"aria-describedby": `${id}-keys`,
+					"aria-expanded": true,
+					autoComplete: "off",
+					placeholder: "Find a plan…",
+					role: "combobox",
+					value: picking.words,
+					onChange: ({ target }) => {
+						attach.write(target.value);
+					},
+					onKeyDown: (event) => {
+						if (event.nativeEvent.isComposing) return;
+						const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+						if (step !== 0) {
+							event.preventDefault();
+							move(step);
+						} else if (event.key === "Enter") {
+							event.preventDefault();
+							if (!event.repeat && marked !== void 0) attach.attach(marked);
+						}
+					}
+				})
+			}),
+			import_jsx_runtime.jsx("ul", {
+				"aria-label": "Plans",
+				className: "flex max-h-53 flex-col overflow-y-auto overscroll-contain rounded-lg border border-edge bg-bg p-1",
+				id: `${id}-plans`,
+				role: "listbox",
+				children: found.length === 0 ? import_jsx_runtime.jsxs("li", {
+					"aria-disabled": "true",
+					"aria-selected": "false",
+					className: "px-2.5 py-2 wrap-anywhere text-sub",
+					role: "option",
+					children: [
+						"No plan has “",
+						picking.words,
+						"” in its name."
+					]
+				}) : found.map((plan, index) => import_jsx_runtime.jsxs("li", {
+					"aria-selected": index === at,
+					className: "flex min-h-8 shrink-0 cursor-pointer flex-wrap items-baseline gap-x-2.5 rounded-md px-2.5 py-1.5 hover:bg-hover aria-selected:bg-elev",
+					id: optionId(id, index),
+					role: "option",
+					onClick: () => {
+						attach.attach(plan);
+					},
+					onMouseDown: (event) => {
+						event.preventDefault();
+					},
+					children: [
+						import_jsx_runtime.jsx("i", {
+							"aria-hidden": "true",
+							className: `size-2 shrink-0 rounded-[2px] ${plan.state === "superseded" ? "border-[1.5px] border-dim" : "bg-sky"}`
+						}),
+						import_jsx_runtime.jsx("span", {
+							className: `min-w-0 flex-1 basis-40 wrap-anywhere ${plan.state === "superseded" ? "text-sub" : "font-medium text-ink"}`,
+							children: plan.title
+						}),
+						import_jsx_runtime.jsx("span", {
+							className: "text-xs text-sub",
+							children: planFacts(plan, attach.isArchived(plan.name), shownZone(), now)
+						})
+					]
+				}, plan.name))
+			}),
+			import_jsx_runtime.jsxs("p", {
+				className: "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-sub",
+				children: [import_jsx_runtime.jsxs("span", {
+					id: `${id}-keys`,
+					children: [import_jsx_runtime.jsx(Kbd, { children: "Enter" }), " attaches it to the marked plan. You can undo that."]
+				}), import_jsx_runtime.jsx("button", {
+					className: QUIET_LINK,
+					type: "button",
+					onClick: attach.cancel,
+					children: "Cancel"
+				})]
+			})
+		]
+	});
+}
+var optionId = (id, index) => `${id}-plan-${String(index)}`;
+function AttachedTo({ attach, name }) {
+	const plan = attach.plans?.find((one) => one.name === name);
+	if (attach.plans !== null && plan === void 0) return import_jsx_runtime.jsxs("span", { children: ["Plan not found: ", import_jsx_runtime.jsx("span", {
+		className: "font-mono wrap-anywhere",
+		children: planKey(name)
+	})] });
+	return import_jsx_runtime.jsxs("span", {
+		className: "inline-flex flex-wrap gap-x-1.5",
+		children: [import_jsx_runtime.jsx("span", { children: "Attached to" }), plan === void 0 ? import_jsx_runtime.jsx("span", {
+			className: "font-mono wrap-anywhere",
+			children: planKey(name)
+		}) : import_jsx_runtime.jsx(PlanLink, {
+			attach,
+			plan
+		})]
+	});
+}
+function PlanLink({ attach, plan }) {
+	const location = useLocation();
+	const state = location.state;
+	const { projectId, type, selectedPlan, areas, goToPlan } = attach;
+	const isArchived = attach.isArchived(plan.name);
+	const shownIn = type === "plan" && !isArchived ? type : null;
+	const history = isArchived || shownIn !== type ? {} : selectedPlan === plan.name ? {
+		replace: true,
+		state
+	} : attach.plans?.some(({ name }) => name === selectedPlan) === true ? {
+		replace: true,
+		state: replacingState(location, state)
+	} : { state: OPENED_HERE };
+	return import_jsx_runtime.jsxs(Link, {
+		...history,
+		className: `${LINKED} wrap-anywhere`,
+		preventScrollReset: true,
+		to: linkTo("/hub", {
+			project: projectId,
+			plan: plan.name,
+			type: shownIn,
+			only: isArchived ? "archived" : null
+		}),
+		onClick: ({ button, metaKey, ctrlKey, shiftKey, altKey }) => {
+			if (button === 0 && !metaKey && !ctrlKey && !shiftKey && !altKey) goToPlan(plan.name);
+		},
+		children: [import_jsx_runtime.jsx("i", {
+			"aria-hidden": "true",
+			className: `mr-1.5 inline-block size-2 rounded-[2px] ${areas === null ? "bg-sky" : `bg-current ${areaOf(plan, areas).color ?? "text-dim"}`}`
+		}), plan.title]
+	});
+}
+function AttachedList({ attach, plan }) {
+	const now = useNow();
+	const items = attach.attachedTo(plan);
+	if (items.length === 0) return null;
+	return import_jsx_runtime.jsxs("details", {
+		className: "pt-0.5 text-xs text-sub open:basis-full",
+		"data-hub-attached": true,
+		children: [import_jsx_runtime.jsxs("summary", {
+			className: "cursor-pointer rounded select-none hover:text-ink",
+			children: [
+				String(items.length),
+				" ",
+				items.length === 1 ? "one-off" : "one-offs",
+				" attached"
+			]
+		}), import_jsx_runtime.jsx("ul", {
+			className: "mt-1.5 mb-1 flex flex-col gap-1 border-l border-edge pl-3",
+			children: items.map(({ id, title, startedAt }) => import_jsx_runtime.jsxs("li", {
+				className: "flex flex-wrap items-baseline gap-x-2",
+				children: [import_jsx_runtime.jsx("button", {
+					className: `inline cursor-pointer wrap-anywhere ${LINKED}`,
+					type: "button",
+					onClick: () => {
+						attach.goToItem(id);
+					},
+					children: title
+				}), import_jsx_runtime.jsx("span", { children: shortDay(startedAt, shownZone(), now) })]
+			}, id))
+		})]
+	});
+}
+// client/hub/row-menu.tsx
+function RowMenu({ name, choices }) {
+	const list = import_react.useRef(null);
+	const held = import_react.useRef(null);
+	import_react.useLayoutEffect(() => {
+		const focused = held.current;
+		if (focused === null || choices.some(({ id }) => id === focused.id)) return;
+		held.current = null;
+		const panel = list.current?.closest("[popover]");
+		if (panel?.matches(":popover-open") === true) {
+			panel.hidePopover();
+			document.querySelector(`[popovertarget="${CSS.escape(panel.id)}"]`)?.focus();
+		} else if (choices.length === 0 && (document.activeElement === null || document.activeElement === document.body)) focused.row?.querySelector("[data-hub-stop]")?.focus();
+	});
+	if (choices.length === 0) return null;
+	const label = `Choices for ${name}`;
+	return import_jsx_runtime.jsx(Popover, {
+		button: import_jsx_runtime.jsx(Icon, {
+			className: "size-4",
+			name: "more"
+		}),
+		buttonClass: "absolute top-1.25 right-1.5 inline-grid size-7 cursor-pointer place-items-center rounded-md text-dim hover:bg-hover hover:text-ink aria-expanded:bg-hover aria-expanded:text-ink",
+		buttonLabel: label,
+		label,
+		panelClass: "w-60 p-1.5 text-compact text-ink",
+		onClosed: () => {
+			held.current = null;
+		},
+		onOpened: (panel) => {
+			panel.querySelector("button")?.focus();
+		},
+		children: import_jsx_runtime.jsx("div", {
+			ref: list,
+			className: "contents",
+			onKeyDown: move,
+			children: choices.map((choice) => import_jsx_runtime.jsxs("button", {
+				className: "flex min-h-8 cursor-pointer flex-col items-start justify-center rounded-md px-2.5 py-1 text-left hover:bg-hover",
+				type: "button",
+				onFocus: (event) => {
+					held.current = {
+						id: choice.id,
+						row: event.currentTarget.closest("[data-hub-row]")
+					};
+				},
+				onClick: (event) => {
+					held.current = null;
+					event.currentTarget.closest("[popover]")?.hidePopover();
+					choice.choose();
+				},
+				children: [choice.label, choice.hint === void 0 ? null : import_jsx_runtime.jsx("small", {
+					className: "text-2xs wrap-anywhere text-sub",
+					children: choice.hint
+				})]
+			}, choice.id))
+		})
+	});
+}
+function move(event) {
+	const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+	if (step === 0) return;
+	event.preventDefault();
+	const all = [...event.currentTarget.querySelectorAll("button")];
+	all[(all.findIndex((button) => button === event.target) + step + all.length) % all.length]?.focus();
+}
+// client/hub/keep.tsx
+var MARK_PLACE = "pointer-events-none absolute top-0 -left-[2.15625rem] grid h-9.5 w-5 place-items-center";
+var FACE = "flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl py-2 pr-10.5 pl-2.5";
+var CHIP = "inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub";
+var TAG$1 = "inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium";
+function OneOffMark({ byArea }) {
+	return import_jsx_runtime.jsx("i", {
+		"aria-hidden": "true",
+		className: `block size-2.5 [clip-path:polygon(50%_4%,100%_96%,0_96%)] ${byArea ? "bg-sub" : "bg-silver"}`
+	});
+}
+function keep(kept, item, row) {
+	kept.choose({
+		action: "keep",
+		id: item.id,
+		title: item.title,
+		row,
+		words: CHOICE_WORDS.keep
+	});
+}
+function rowLook(attach, row, rest = "hover:bg-hover", suggesting = false) {
+	return `relative rounded-xl transition-colors ${suggesting || attach.picking?.row === row ? "my-1 bg-hover ring-1 ring-edge-strong" : attach.found?.row === row && attach.found.isLit ? "bg-sky/10 ring-1 ring-sky/40" : rest}`;
+}
+function ActivityRow$1({ item, kept, attach }) {
+	const row = workRow(item.id);
+	const choices = [{
+		id: `keep:${item.id}`,
+		label: "Keep as one-off",
+		choose: () => {
+			keep(kept, item, row);
+		}
+	}, ...attachChoices(attach, kept, {
+		...item,
+		plan: null
+	}, row)];
+	return import_jsx_runtime.jsxs("li", {
+		className: rowLook(attach, row),
+		"data-activity": item.id,
+		"data-hub-row": row,
+		children: [
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: MARK_PLACE,
+				children: import_jsx_runtime.jsx("i", { className: "block h-1 w-2.75 rounded-xs bg-dim ring-[3px] ring-bg" })
+			}),
+			import_jsx_runtime.jsxs("div", {
+				className: FACE,
+				children: [
+					import_jsx_runtime.jsx("span", {
+						className: `${TAG$1} text-sub`,
+						children: "Recent activity"
+					}),
+					import_jsx_runtime.jsx("span", {
+						className: "min-w-0 rounded text-sm font-medium break-words text-ink",
+						"data-hub-stop": true,
+						tabIndex: -1,
+						children: item.title
+					}),
+					import_jsx_runtime.jsx("span", {
+						className: CHIP,
+						children: item.role
+					}),
+					import_jsx_runtime.jsxs("span", {
+						className: "ml-auto min-w-0 text-xs break-words text-sub",
+						children: [item.notFound === null ? "No plan recorded" : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: ["Plan not found: ", import_jsx_runtime.jsx("span", {
+							className: "font-mono",
+							children: item.notFound
+						})] }), import_jsx_runtime.jsx("button", {
+							"aria-label": `Keep ${item.title} as a one-off`,
+							className: `ml-3 text-ink ${QUIET_LINK}`,
+							type: "button",
+							onClick: () => {
+								keep(kept, item, row);
+							},
+							children: "Keep"
+						})]
+					}),
+					import_jsx_runtime.jsx(ResultLine, {
+						kept,
+						row
+					})
+				]
+			}),
+			import_jsx_runtime.jsx(RowMenu, {
+				choices,
+				name: item.title
+			}),
+			import_jsx_runtime.jsx(AttachField, {
+				attach,
+				row
+			})
+		]
+	});
+}
+function OneOffRow({ oneOff, kept, attach, byArea }) {
+	const { item, held: [activity] } = oneOff;
+	const row = workRow(item.id);
+	const line = kept.lines.get(row);
+	const what = { item: item.id };
+	const isArchived = kept.archived.has(row);
+	return import_jsx_runtime.jsxs("li", {
+		className: rowLook(attach, row, void 0, oneOff.suggestion !== void 0),
+		"data-hub-row": row,
+		"data-oneoff": item.id,
+		children: [
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: MARK_PLACE,
+				children: import_jsx_runtime.jsx("span", {
+					className: "rounded-sm bg-bg p-[3px]",
+					children: import_jsx_runtime.jsx(OneOffMark, { byArea })
+				})
+			}),
+			import_jsx_runtime.jsxs("div", {
+				className: FACE,
+				children: [
+					import_jsx_runtime.jsx("span", {
+						className: `${TAG$1} ${byArea ? "text-sub" : "text-silver"}`,
+						children: "One-off"
+					}),
+					import_jsx_runtime.jsx("span", {
+						className: "min-w-0 rounded text-sm font-medium break-words text-ink",
+						"data-hub-stop": true,
+						tabIndex: -1,
+						children: item.title
+					}),
+					import_jsx_runtime.jsx("span", {
+						className: CHIP,
+						children: item.type
+					}),
+					isArchived ? import_jsx_runtime.jsx(ArchivedChip, {}) : null,
+					import_jsx_runtime.jsxs("span", {
+						className: "ml-auto min-w-0 text-xs break-words text-sub",
+						children: [
+							isArchived || item.plan !== null ? null : activity === void 0 || activity.notFound === null ? "No plan" : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: ["Plan not found: ", import_jsx_runtime.jsx("span", {
+								className: "font-mono",
+								children: activity.notFound
+							})] }),
+							item.link === null ? null : import_jsx_runtime.jsxs("a", {
+								"aria-label": `Open in T3 Code: ${item.title}`,
+								className: `ml-3 text-ink ${QUIET_LINK}`,
+								href: item.link,
+								rel: "noreferrer",
+								target: "_blank",
+								children: ["Open in T3 Code ", import_jsx_runtime.jsx("span", {
+									"aria-hidden": "true",
+									children: "↗"
+								})]
+							}),
+							isArchived ? import_jsx_runtime.jsx(BringBack, {
+								className: "ml-3",
+								kept,
+								title: item.title,
+								what
+							}) : null
+						]
+					}),
+					isArchived || line?.kind === "unsaved" ? null : import_jsx_runtime.jsx(AttachedLine, {
+						attach,
+						item,
+						kept,
+						row
+					}),
+					item.plan !== null && line?.kind === "done" ? null : import_jsx_runtime.jsx(ResultLine, {
+						kept,
+						row
+					})
+				]
+			}),
+			isArchived ? null : import_jsx_runtime.jsx(OneOffMenu, {
+				after: [archiveChoice(kept, what, item.title)],
+				attach,
+				kept,
+				name: item.title,
+				oneOffs: [oneOff],
+				row
+			}),
+			import_jsx_runtime.jsx(Suggestion, {
+				attach,
+				kept,
+				oneOff,
+				row
+			}),
+			import_jsx_runtime.jsx(AttachField, {
+				attach,
+				row
+			})
+		]
+	});
+}
+function Suggestion({ oneOff: { item, suggestion }, row, attach, kept, named = false }) {
+	if (suggestion === void 0 || attach.picking?.row === row || kept.archived.has(workRow(item.id))) return null;
+	const { plan, reasons } = suggestion;
+	const { id, title, declined } = item;
+	const answer = (after, words, to = null) => {
+		kept.choose({
+			action: "attach",
+			id,
+			title,
+			row,
+			plan: to,
+			was: null,
+			suggestions: {
+				before: declined,
+				after
+			},
+			words
+		});
+	};
+	return import_jsx_runtime.jsxs("section", {
+		"aria-label": `Suggested plan for ${title}`,
+		className: "flex flex-col gap-2 px-2.5 pt-0.5 pb-3 text-compact wrap-anywhere text-sub",
+		children: [
+			import_jsx_runtime.jsxs("p", { children: [
+				named ? import_jsx_runtime.jsx("span", {
+					className: "block font-medium text-ink",
+					children: title
+				}) : null,
+				import_jsx_runtime.jsx("span", {
+					className: "block pb-0.5",
+					children: "Part of this plan?"
+				}),
+				import_jsx_runtime.jsx(PlanLink, {
+					attach,
+					plan
+				})
+			] }),
+			import_jsx_runtime.jsxs("ul", {
+				"aria-label": "Why",
+				className: "flex max-w-[84ch] list-disc flex-col gap-0.5 pl-4 marker:text-dim",
+				children: [reasons.map((reason) => "branch" in reason ? import_jsx_runtime.jsxs("li", { children: [
+					"It ran on branch ",
+					import_jsx_runtime.jsx("span", {
+						className: "font-mono text-xs",
+						children: reason.branch
+					}),
+					", which is named after slice ",
+					reason.slice,
+					" of this plan."
+				] }, `branch:${reason.branch}`) : import_jsx_runtime.jsxs("li", { children: [
+					"T3 Code lists pull request #",
+					reason.pull,
+					" for this work. Slice ",
+					reason.slice,
+					" of this plan names it."
+				] }, `pull:${reason.slice}`)), import_jsx_runtime.jsx("li", { children: "Every session record of this project could be read, and none of this work names a plan." })]
+			}),
+			import_jsx_runtime.jsxs("div", {
+				className: "flex flex-wrap gap-2 pt-1",
+				children: [
+					import_jsx_runtime.jsx(Button, {
+						onClick: () => {
+							answer(declined, `Attached to ${plan.title}.`, plan.name);
+						},
+						children: "Attach"
+					}),
+					import_jsx_runtime.jsx(Button, {
+						onClick: () => {
+							answer("all", "Kept as a one-off. The Hub won’t suggest a plan for it.");
+						},
+						children: "Keep as one-off"
+					}),
+					import_jsx_runtime.jsx(Button, {
+						tone: "quiet",
+						onClick: () => {
+							answer([...Array.isArray(declined) ? declined : [], plan.name], "The Hub won’t suggest that plan for this again.");
+						},
+						children: import_jsx_runtime.jsx("span", {
+							className: "text-sub hover:text-ink",
+							children: "Not this plan"
+						})
+					})
+				]
+			})
+		]
+	});
+}
+function ThreadMenu({ thread, name, work, kept, attach }) {
+	const row = threadRow(thread);
+	const hints = !(work.activity.length + work.oneOffs.length > 1) ? [] : menuHints([...work.activity.map(({ title, role, startedAt }) => ({
+		title,
+		type: role,
+		startedAt
+	})), ...work.oneOffs.map(({ item }) => item)], shownZone());
+	const keeps = work.activity.flatMap((item, index) => [{
+		id: `keep:${item.id}`,
+		label: "Keep as one-off",
+		hint: hints[index],
+		choose: () => {
+			keep(kept, item, row);
+		}
+	}, ...attachChoices(attach, kept, {
+		...item,
+		plan: null
+	}, row, hints[index])]);
+	return import_jsx_runtime.jsx(OneOffMenu, {
+		attach,
+		before: keeps,
+		hints: hints.slice(work.activity.length),
+		kept,
+		name,
+		oneOffs: work.oneOffs,
+		row
+	});
+}
+function ThreadLines({ thread, work, kept, attach }) {
+	const row = threadRow(thread);
+	const line = kept.lines.get(row);
+	const attached = work?.oneOffs.filter(({ item }) => item.plan !== null) ?? [];
+	const isSaid = line?.kind === "done" && attached.some(({ item }) => isAbout(line, item.id));
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		work?.oneOffs.map((oneOff) => import_jsx_runtime.jsx(Suggestion, {
+			named: true,
+			attach,
+			kept,
+			oneOff,
+			row
+		}, oneOff.item.id)),
+		attached.map(({ item }) => import_jsx_runtime.jsx(AttachedLine, {
+			named: true,
+			attach,
+			className: "px-2.5 pb-2",
+			item,
+			kept,
+			row
+		}, item.id)),
+		isSaid ? null : import_jsx_runtime.jsx(ResultLine, {
+			named: true,
+			className: "px-2.5 pb-2",
+			kept,
+			row
+		})
+	] });
+}
+function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach, hints = [] }) {
+	const [removing, setRemoving] = import_react.useState(null);
+	const choices = oneOffs.flatMap(({ item, held: [activity] }, index) => {
+		const hint = hints[index];
+		const plans = attachChoices(attach, kept, item, row, hint);
+		if (activity !== void 0) return item.plan !== null ? plans : [...plans, {
+			id: `back:${item.id}`,
+			label: "Back to recent activity",
+			hint,
+			choose: () => {
+				kept.choose({
+					action: "forget",
+					id: item.id,
+					declined: item.declined,
+					from: activity.id,
+					title: item.title,
+					row,
+					words: CHOICE_WORDS.back
+				});
+			}
+		}];
+		return kept.canRemove ? [...plans, {
+			id: `remove:${item.id}`,
+			label: "Remove…",
+			hint,
+			choose: () => {
+				setRemoving(item);
+			}
+		}] : plans;
+	});
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(RowMenu, {
+		choices: [
+			...before,
+			...choices,
+			...after
+		],
+		name
+	}), removing === null || !kept.canRemove ? null : import_jsx_runtime.jsxs(Dialog, {
+		footer: import_jsx_runtime.jsxs("div", {
+			className: "flex flex-wrap justify-end gap-2",
+			children: [import_jsx_runtime.jsx(Button, {
+				onClick: () => {
+					setRemoving(null);
+				},
+				children: "Cancel"
+			}), import_jsx_runtime.jsx(Button, {
+				tone: "danger",
+				onClick: () => {
+					setRemoving(null);
+					kept.choose({
+						action: "forget",
+						id: removing.id,
+						declined: removing.declined,
+						was: removing.plan,
+						isRemoval: true,
+						title: removing.title,
+						row,
+						next: neighbourStop(row)
+					});
+				},
+				children: "Remove"
+			})]
+		}),
+		title: "Remove this one-off?",
+		onClose: () => {
+			setRemoving(null);
+		},
+		children: [import_jsx_runtime.jsx("p", {
+			className: "font-medium wrap-anywhere",
+			children: removing.title
+		}), import_jsx_runtime.jsx("p", {
+			className: "mt-2 text-sub",
+			children: "This deletes only the Hub's record of it. With no session record, it then leaves the Hub for good. Nothing in T3 Code changes."
+		})]
+	})] });
+}
+var LINE = "flex basis-full flex-wrap items-baseline gap-x-2.5 text-xs text-sub";
+function AttachedLine({ attach, kept, item, row, named = false, className = "" }) {
+	const line = kept.lines.get(row);
+	return item.plan === null ? null : import_jsx_runtime.jsxs("p", {
+		className: `${LINE} ${className}`,
+		"data-hub-plan": item.plan,
+		children: [
+			named ? import_jsx_runtime.jsx("span", {
+				className: "font-medium wrap-anywhere text-ink",
+				children: item.title
+			}) : null,
+			import_jsx_runtime.jsx(AttachedTo, {
+				attach,
+				name: item.plan
+			}),
+			line?.kind === "done" && isAbout(line, item.id) ? import_jsx_runtime.jsx(LineButton, {
+				kept,
+				line,
+				row
+			}) : null
+		]
+	});
+}
+function LineButton({ kept, line, row, isStop = false }) {
+	const [words, press] = line.kind === "done" ? ["Undo", () => {
+		kept.undo(row);
+	}] : ["Try again", () => {
+		kept.choose(line.retry);
+	}];
+	return import_jsx_runtime.jsx("button", {
+		"aria-label": `${words} for ${choiceOf(line).title}`,
+		className: `text-ink ${QUIET_LINK}`,
+		"data-hub-line": true,
+		"data-hub-stop": isStop ? true : void 0,
+		type: "button",
+		onClick: press,
+		children: words
+	});
+}
+function ResultLine({ kept, row, named = false, isPlace = false, className = "" }) {
+	const line = kept.lines.get(row);
+	if (line === void 0) return null;
+	const { title } = choiceOf(line);
+	return import_jsx_runtime.jsxs("p", {
+		className: `flex basis-full flex-wrap items-baseline gap-x-2.5 ${isPlace ? "text-compact" : "text-xs"} text-sub ${className}`,
+		children: [
+			named ? import_jsx_runtime.jsx("span", {
+				className: "font-medium wrap-anywhere text-ink",
+				children: title
+			}) : null,
+			import_jsx_runtime.jsxs("span", {
+				className: "min-w-0 wrap-anywhere",
+				children: [isPlace ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("b", {
+					className: "font-medium text-ink",
+					children: title
+				}), " · "] }) : null, line.kind === "done" ? line.words : import_jsx_runtime.jsx("span", {
+					className: "text-rose",
+					children: line.words
+				})]
+			}),
+			line.kind === "refused" ? null : import_jsx_runtime.jsx(LineButton, {
+				isStop: isPlace,
+				kept,
+				line,
+				row
+			})
+		]
+	});
+}
+// client/hub/archive.tsx
+function choose(kept, action, what, title) {
+	kept.choose({
+		action,
+		what,
+		row: rowOf$1(what),
+		title,
+		words: ARCHIVE_WORDS[action]
+	});
+}
+function archiveChoice(kept, what, title) {
+	return {
+		id: `archive:${rowOf$1(what)}`,
+		label: "Archive",
+		hint: "Hides it here. Deletes nothing.",
+		choose: () => {
+			choose(kept, "archive", what, title);
+		}
+	};
+}
+function ArchivedChip() {
+	return import_jsx_runtime.jsx("span", {
+		className: "inline-flex shrink-0 items-center rounded-full border border-edge px-2 py-px text-2xs leading-4 text-sub",
+		children: "Archived"
+	});
+}
+function BringBack({ kept, what, title, className = "" }) {
+	return import_jsx_runtime.jsx("button", {
+		"aria-label": `Bring back ${title}`,
+		className: `text-ink ${QUIET_LINK} ${className}`,
+		type: "button",
+		onClick: () => {
+			choose(kept, "bring-back", what, title);
+		},
+		children: "Bring back"
+	});
+}
+function LeftRow({ kept, row, isSelected }) {
+	const place = import_react.useRef(null);
+	const wasSelected = import_react.useRef(isSelected);
+	import_react.useEffect(() => {
+		if (wasSelected.current && !isSelected && place.current?.contains(document.activeElement) === true) place.current.scrollIntoView({ block: "nearest" });
+		wasSelected.current = isSelected;
+	}, [isSelected]);
+	return import_jsx_runtime.jsx("li", {
+		ref: place,
+		className: "relative rounded-xl px-2.5 py-2",
+		"data-hub-left": kept.stays.has(row) || isSelected ? "here" : "elsewhere",
+		"data-hub-row": row,
+		children: import_jsx_runtime.jsx(ResultLine, {
+			isPlace: true,
+			kept,
+			row
+		})
+	});
+}
+var hasChoice = ({ isOn, count, atLeast = false }) => isOn || atLeast || (count ?? 0) > 0;
+function ArchivedChoice(props) {
+	const { projectId, type, isOn, count, atLeast = false } = props;
+	if (!hasChoice(props)) return null;
+	return import_jsx_runtime.jsx(Link, {
+		"aria-current": isOn ? "true" : void 0,
+		className: "inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink",
+		"data-hub-still": true,
+		to: linkTo("/hub", {
+			project: projectId,
+			type,
+			only: isOn ? null : "archived"
+		}),
+		children: count === null || atLeast && count === 0 ? "Archived" : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+			atLeast ? "at least " : null,
+			import_jsx_runtime.jsx("b", {
+				className: "font-medium text-ink tabular-nums",
+				children: count
+			}),
+			" archived"
+		] })
+	});
+}
+function ArchivedNarrow(props) {
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex flex-col gap-3",
+		"data-hub-narrow": true,
+		children: [import_jsx_runtime.jsx("div", {
+			className: "min-h-7",
+			children: hasChoice(props) ? import_jsx_runtime.jsx("nav", {
+				"aria-label": "Narrow the Hub",
+				className: "flex flex-wrap gap-x-5 text-compact",
+				children: import_jsx_runtime.jsx(ArchivedChoice, { ...props })
+			}) : null
+		}), props.isOn ? import_jsx_runtime.jsx(ArchivedNote, { projectId: props.projectId }) : null]
+	});
+}
+function ArchivedNote({ projectId }) {
+	return import_jsx_runtime.jsxs("p", {
+		className: "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub",
+		children: [import_jsx_runtime.jsx("span", { children: "Only what you archived. It is out of the timeline, and nothing else about it changed." }), import_jsx_runtime.jsx(Link, {
+			className: "underline decoration-edge-strong underline-offset-4 hover:text-ink",
+			to: linkTo("/hub", { project: projectId }),
+			children: "Show everything"
+		})]
+	});
+}
+function NothingArchived({ kept, hidesPlans = false }) {
+	if (kept.items === null) return kept.isUnread ? null : import_jsx_runtime.jsx(Loading, { children: "Reading what you archived" });
+	return hidesPlans ? null : import_jsx_runtime.jsx(EmptyState, {
+		icon: "list",
+		title: "Nothing is archived",
+		children: "Archive a plan or a one-off from its menu to put it out of the way."
+	});
+}
+function usePlanPlace(projectId, plan, isMisplaced, isArchive) {
+	const location = useLocation();
+	const navigate = useNavigate();
+	const looked = import_react.useRef(null);
+	const leaving = import_react.useRef(null);
+	const { key } = location;
+	import_react.useEffect(() => {
+		if (leaving.current !== key) leaving.current = null;
+		if (isMisplaced === null) return;
+		const isArrival = looked.current !== key;
+		looked.current = key;
+		if (!isMisplaced || plan === null || leaving.current === key) return;
+		leaving.current = key;
+		const replace = {
+			replace: true,
+			preventScrollReset: true,
+			state: replacingState(location, null)
+		};
+		if (isArrival) navigate(linkTo("/hub", {
+			project: projectId,
+			plan,
+			only: isArchive ? null : "archived"
+		}), replace);
+		else if (openedHere(location.state)) navigate(-1);
+		else {
+			const search = new URLSearchParams(location.search);
+			search.delete("plan");
+			navigate(`${location.pathname}?${search.toString()}`, replace);
+		}
+	}, [
+		key,
+		location,
+		navigate,
+		projectId,
+		plan,
+		isMisplaced,
+		isArchive
+	]);
+}
+// client/hub/choose-project.tsx
+function ChooseProject() {
+	const projects = useOverview()?.data.projects ?? [];
+	if (projects.length === 0) return import_jsx_runtime.jsx(Screen, {
+		title: "Hub",
+		children: import_jsx_runtime.jsxs(EmptyState, {
+			icon: "document",
+			title: "No projects yet",
+			children: [
+				"Register a project on ",
+				PAGE.isPhoneListener ? "your" : "this",
+				" PC to see its Hub."
+			]
+		})
+	});
+	return import_jsx_runtime.jsx(Screen, {
+		title: "Hub",
+		children: import_jsx_runtime.jsx(EmptyState, {
+			action: import_jsx_runtime.jsx("div", {
+				className: "flex flex-wrap justify-center gap-2",
+				children: projects.map(({ id, name }) => import_jsx_runtime.jsx(Link, {
+					className: buttonClass(),
+					to: linkTo("/hub", { project: id }),
+					children: name
+				}, id))
+			}),
+			icon: "list",
+			title: "Choose a project",
+			children: "Choose a project to open its Hub."
+		})
+	});
+}
+// client/hub/activity-model.ts
+function hubTimeline(plans, activity, type, timeZone, now, threads = [], starts = [], marked = new Map(), oneOffs = [], stays = new Map()) {
+	const { dated, undated } = orderHubPlans(plans);
+	const entries = [
+		...type !== null && type !== "plan" ? [] : [...dated, ...undated].map((plan) => ({
+			kind: "plan",
+			key: `plan:${plan.name}`,
+			time: plan.firstSeenAt,
+			name: plan.name,
+			plan
+		})),
+		...activity.map((item) => ({
+			kind: "activity",
+			key: workRow(item.id),
+			time: item.startedAt,
+			name: item.title,
+			item
+		})).filter(({ key }) => type === null || type === "activity" || stays.has(key)),
+		...oneOffs.map((oneOff) => ({
+			kind: "oneoff",
+			key: workRow(oneOff.item.id),
+			time: oneOff.item.startedAt,
+			name: oneOff.item.title,
+			oneOff
+		})).filter(({ key }) => type === null || type === "oneoff" || stays.has(key)),
+		...threads.filter(({ key }) => type === null || type === "thread" || marked.has(key)).map((thread) => ({
+			kind: "thread",
+			key: `thread:${thread.key}`,
+			time: thread.startedAt,
+			name: thread.title,
+			thread
+		})),
+		...starts.filter(({ state }) => type === null || type === "thread" || state !== "started").map((start) => ({
+			kind: "start",
+			key: `start:${start.press}`,
+			time: start.pressedAt,
+			name: start.title,
+			start
+		}))
+	];
+	const byName = (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+	return {
+		days: groupByDay(entries.filter((entry) => entry.time !== null).sort((a, b) => Date.parse(b.time ?? "") - Date.parse(a.time ?? "") || byName(a, b)), (entry) => entry.time, timeZone, now),
+		undated: entries.filter((entry) => entry.time === null).sort(byName)
+	};
+}
+function hubEntryWords(entries) {
+	const plans = entries.filter((entry) => entry.kind === "plan").length;
+	const oneOffs = entries.filter((entry) => entry.kind === "oneoff").length;
+	const threads = entries.filter((entry) => entry.kind === "thread" || entry.kind === "start").length;
+	const activity = entries.length - plans - oneOffs - threads;
+	return [
+		...plans === 0 ? [] : [`${String(plans)} ${plans === 1 ? "plan" : "plans"}`],
+		...oneOffs === 0 ? [] : [`${String(oneOffs)} ${oneOffs === 1 ? "one-off" : "one-offs"}`],
+		...threads === 0 ? [] : [`${String(threads)} ${threads === 1 ? "thread" : "threads"}`],
+		...activity === 0 ? [] : [`${String(activity)} recent`]
+	].join(" · ");
+}
+function shownType(type, list, isStale) {
+	const hasNone = list === null ? isStale : list.state === "off";
+	return type === "thread" && hasNone ? null : type;
+}
+// client/hub/area.tsx
+var CHOICES = [["type", "Type"], ["area", "Area"]];
+function ColorByChoice({ color, onChoose }) {
+	return import_jsx_runtime.jsxs("div", {
+		"aria-label": "Color by",
+		className: "ml-auto flex items-center gap-2 text-xs text-sub",
+		role: "group",
+		children: [import_jsx_runtime.jsx("span", {
+			"aria-hidden": "true",
+			children: "Color by"
+		}), import_jsx_runtime.jsx("span", {
+			className: "inline-flex rounded-lg border border-edge p-0.5",
+			children: CHOICES.map(([value, words]) => import_jsx_runtime.jsx("button", {
+				"aria-pressed": color === value,
+				className: "min-h-6 cursor-pointer rounded-md px-2.5 hover:text-ink aria-pressed:bg-elev aria-pressed:text-ink",
+				type: "button",
+				onClick: () => {
+					onChoose(value);
+				},
+				children: words
+			}, value))
+		})]
+	});
+}
+function AreaName({ area }) {
+	return import_jsx_runtime.jsxs("span", {
+		className: "inline-flex items-center gap-1.5",
+		"data-area": area.name,
+		children: [import_jsx_runtime.jsx("i", {
+			"aria-hidden": "true",
+			className: `block size-2 rounded-full bg-current ${area.color ?? "text-dim"}`
+		}), area.name]
+	});
+}
+function PlanAncestry({ hub, plan }) {
+	const { follows, followedBy } = lineageOf(plan, hub.plans);
+	if (follows === null && followedBy.length === 0) return null;
+	const linkOf = (name, title) => import_jsx_runtime.jsx(Link, {
+		className: "text-ink underline-offset-2 hover:underline",
+		state: { defaultOnly: true },
+		to: linkTo("/plan", {
+			project: hub.id,
+			plan: name
+		}),
+		children: title
+	});
+	return import_jsx_runtime.jsxs("section", {
+		"aria-label": "Ancestry",
+		className: "flex flex-col gap-1 px-2.5 pt-1 pb-2 text-compact text-sub",
+		children: [follows === null ? null : import_jsx_runtime.jsxs("p", {
+			className: "wrap-anywhere",
+			children: ["Follows ", follows.title === null ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("span", {
+				className: "font-mono text-xs",
+				children: follows.name
+			}), ", which this commit does not have"] }) : linkOf(follows.name, follows.title)]
+		}), followedBy.length === 0 ? null : import_jsx_runtime.jsxs("p", {
+			className: "wrap-anywhere",
+			children: ["Followed by ", followedBy.map(({ name, title }, index) => import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", linkOf(name, title)] }, name))]
+		})]
+	});
+}
+// client/hub/dependency-reach.ts
+function targetPlanOf(target) {
+	const slash = target.indexOf("/");
+	if (slash <= 0) return null;
+	const raw = target.slice(0, slash);
+	return raw.endsWith(".md") ? raw : `${raw}.md`;
+}
+function formatReachSummary({ sliceCount, planCount, openCount, partialCoverage }) {
+	if (sliceCount === 0) return partialCoverage ? "Relied on by at least 0 slices (some slices could not be read)" : "No other plan depends on this";
+	const sliceWord = sliceCount === 1 ? "slice" : "slices";
+	const planWord = planCount === 1 ? "plan" : "plans";
+	const prefix = partialCoverage ? "at least " : "";
+	const openText = openCount > 0 ? `${prefix}${String(openCount)} still open` : partialCoverage ? "at least 0 still open" : "none still open";
+	return `Relied on by ${prefix}${String(sliceCount)} ${sliceWord} in ${prefix}${String(planCount)} ${planWord}, ${openText}`;
+}
+function computeHubDependencyReach(plans, slices) {
+	const partialCoverage = plans.some((plan) => plan.unreadableSlices > 0);
+	const planByName = new Map(plans.map((plan) => [plan.name, plan]));
+	const dependentsByTargetPlan = new Map();
+	for (const plan of plans) dependentsByTargetPlan.set(plan.name, new Map());
+	for (const slice of slices) {
+		const sourcePlan = planByName.get(slice.plan);
+		const sourcePlanTitle = sourcePlan?.title ?? slice.plan;
+		const open = sourcePlan?.state !== "superseded" && OPEN_STATES.has(slice.state);
+		for (const dep of slice.dependsOn) {
+			if (dep.target === null) continue;
+			const targetPlan = targetPlanOf(dep.target);
+			if (targetPlan === null || targetPlan === slice.plan) continue;
+			const bucket = dependentsByTargetPlan.get(targetPlan);
+			if (bucket === void 0 || bucket.has(slice.ref)) continue;
+			bucket.set(slice.ref, {
+				ref: slice.ref,
+				id: slice.id,
+				title: slice.title,
+				plan: slice.plan,
+				planTitle: sourcePlanTitle,
+				state: slice.state,
+				open
+			});
+		}
+	}
+	const result = new Map();
+	for (const plan of plans) {
+		const bucket = dependentsByTargetPlan.get(plan.name);
+		const links = bucket === void 0 ? [] : [...bucket.values()];
+		const groupsMap = new Map();
+		let openCount = 0;
+		for (const link of links) {
+			if (link.open) openCount += 1;
+			let group = groupsMap.get(link.plan);
+			if (group === void 0) {
+				const sourcePlan = planByName.get(link.plan);
+				group = {
+					plan: link.plan,
+					planTitle: link.planTitle,
+					planState: sourcePlan?.state ?? null,
+					slices: [],
+					openCount: 0
+				};
+				groupsMap.set(link.plan, group);
+			}
+			group.slices.push(link);
+			if (link.open) group.openCount += 1;
+		}
+		const byPlan = [...groupsMap.values()];
+		const sliceCount = links.length;
+		const planCount = byPlan.length;
+		result.set(plan.name, {
+			sliceCount,
+			planCount,
+			openCount,
+			partialCoverage,
+			byPlan,
+			summary: formatReachSummary({
+				sliceCount,
+				planCount,
+				openCount,
+				partialCoverage
+			})
+		});
+	}
+	return result;
+}
+// client/hub/attach-state.ts
+var SEEK_FOR = 3e3;
+var NOTHING = [];
+function useAttach({ projectId, kept, plans, areas, recent, work, type, isNarrowed, selectedPlan }) {
+	const navigate = useNavigate();
+	const view = `${String(type)} ${String(isNarrowed)}`;
+	const [held, setHeld] = import_react.useState(null);
+	const [found, setFound] = import_react.useState(null);
+	const isTimeline = type === null && !isNarrowed;
+	const threadOfWork = (id) => [...work].find(([, { activity, oneOffs }]) => activity.some((one) => one.id === id) || oneOffs.some(({ item }) => item.id === id))?.[0];
+	const rowOf = (id) => {
+		const thread = isTimeline ? threadOfWork(id) : void 0;
+		return thread === void 0 ? workRow(id) : threadRow(thread);
+	};
+	const subject = held?.view !== view || rowOf(held.id) !== held.row || kept.archived.has(workRow(held.id)) ? null : subjectOf$1(held.id, kept.items ?? [], recent);
+	if (held !== null && (subject === null || plans === null)) setHeld(null);
+	const picking = held === null || subject === null || plans === null ? null : {
+		...held,
+		...subject
+	};
+	const sought = import_react.useRef(null);
+	import_react.useLayoutEffect(() => {
+		if (sought.current === null) return;
+		if (performance.now() - sought.current.since > SEEK_FOR) {
+			sought.current = null;
+			return;
+		}
+		if ("item" in sought.current && !isTimeline) return;
+		const row = rowElement("plan" in sought.current ? planRow(sought.current.plan) : rowOf(sought.current.item));
+		if (row === null || row.dataset["hubLeft"] !== void 0) return;
+		const list = "plan" in sought.current ? row.querySelector("details[data-hub-attached]") : null;
+		if (list !== null) list.open = true;
+		sought.current = null;
+		row.querySelector("[data-hub-stop]")?.focus({ preventScroll: true });
+		row.scrollIntoView({ block: "center" });
+	});
+	const isLit = found?.isLit === true;
+	import_react.useEffect(() => {
+		if (!isLit) return;
+		const dim = () => {
+			setFound((before) => before === null ? null : {
+				...before,
+				isLit: false
+			});
+		};
+		document.addEventListener("click", dim, {
+			capture: true,
+			once: true
+		});
+		return () => {
+			document.removeEventListener("click", dim, { capture: true });
+		};
+	}, [isLit]);
+	const byPlan = attachedByPlan(kept.items ?? [], kept.archived);
+	const isArchived = (plan) => kept.archived.has(planRow(plan));
+	const first = (words, current) => findPlans(plans ?? [], words, current)[0]?.name ?? null;
+	return {
+		projectId,
+		plans,
+		areas,
+		type,
+		selectedPlan,
+		picking,
+		found: found === null ? null : {
+			row: rowOf(found.id),
+			isLit: found.isLit
+		},
+		isArchived,
+		attachedTo: (plan) => byPlan.get(plan) ?? NOTHING,
+		open: (row, id, current) => {
+			setHeld({
+				row,
+				id,
+				words: "",
+				marked: first("", current),
+				view
+			});
+		},
+		write: (words) => {
+			if (picking !== null) setHeld({
+				...picking,
+				words,
+				marked: first(words, picking.plan)
+			});
+		},
+		mark: (marked) => {
+			if (picking !== null) setHeld({
+				...picking,
+				marked
+			});
+		},
+		cancel: () => {
+			setHeld(null);
+			if (picking !== null) focusMenu(picking.row);
+		},
+		attach: ({ name, title }) => {
+			if (picking === null) return;
+			const { row, id, plan: was, isKept } = picking;
+			setHeld(null);
+			focusMenu(row);
+			const words = `Attached to ${title}.`;
+			const suggestions = {
+				before: picking.declined,
+				after: picking.declined
+			};
+			kept.choose(isKept ? {
+				action: "attach",
+				suggestions,
+				id,
+				plan: name,
+				was,
+				title: picking.title,
+				row,
+				words
+			} : {
+				action: "keep",
+				id,
+				plan: name,
+				title: picking.title,
+				row,
+				words
+			});
+		},
+		goToItem: (id) => {
+			sought.current = {
+				item: id,
+				since: performance.now()
+			};
+			setFound({
+				id,
+				isLit: true
+			});
+			const plan = selectedPlan !== null && isArchived(selectedPlan) ? null : selectedPlan;
+			if (!isTimeline) navigate(linkTo("/hub", {
+				project: projectId,
+				plan
+			}), { preventScrollReset: true });
+		},
+		goToPlan: (plan) => {
+			sought.current = {
+				plan,
+				since: performance.now()
+			};
+		}
+	};
+}
+function subjectOf$1(id, items, recent) {
+	const item = items.find((one) => one.id === id);
+	if (item !== void 0) return {
+		title: item.title,
+		plan: item.plan,
+		declined: item.declined,
+		isKept: true
+	};
+	const activity = recent.find((one) => one.id === id);
+	return activity === void 0 ? null : {
+		title: activity.title,
+		plan: null,
+		declined: null,
+		isKept: false
+	};
+}
+function focusMenu(row) {
+	const found = rowElement(row);
+	(found?.querySelector("[popovertarget]") ?? found?.querySelector("[data-hub-stop]"))?.focus({ preventScroll: true });
+}
+// client/hub/keep-late.ts
+var WAIT = 200;
+var PERSON = [
+	"wheel",
+	"touchstart",
+	"pointerdown",
+	"keydown",
+	"focusin"
+];
+function useFirstWait(isAwaited) {
+	const [isOver, setOver] = import_react.useState(false);
+	import_react.useEffect(() => {
+		const timer = setTimeout(() => {
+			setOver(true);
+		}, WAIT);
+		return () => {
+			clearTimeout(timer);
+		};
+	}, []);
+	return isAwaited && !isOver;
+}
+function useShowAgain(row, isSelected, isPending) {
+	const watch = import_react.useRef(null);
+	import_react.useEffect(() => {
+		if (isSelected && isPending) {
+			watch.current ??= watchPerson();
+			return;
+		}
+		const isTouched = watch.current?.();
+		watch.current = null;
+		if (isSelected && isTouched === false) row.current?.scrollIntoView({ block: "nearest" });
+	}, [
+		row,
+		isSelected,
+		isPending
+	]);
+	import_react.useEffect(() => () => {
+		watch.current?.();
+		watch.current = null;
+	}, []);
+}
+function watchPerson() {
+	let isTouched = false;
+	const touch = () => {
+		isTouched = true;
+	};
+	for (const name of PERSON) addEventListener(name, touch, {
+		capture: true,
+		passive: true
+	});
+	return () => {
+		for (const name of PERSON) removeEventListener(name, touch, { capture: true });
+		return isTouched;
+	};
+}
+// client/hub/plan-reach.tsx
+function PlanReach({ projectId, reach }) {
+	return import_jsx_runtime.jsxs("details", {
+		className: "pt-0.5 text-xs text-sub open:basis-full",
+		children: [import_jsx_runtime.jsx("summary", {
+			className: "cursor-pointer select-none rounded text-xs text-sub hover:text-ink",
+			children: reach.summary
+		}), import_jsx_runtime.jsxs("div", {
+			className: "mt-1.5 flex flex-col gap-1.5 border-l border-edge pl-3",
+			children: [reach.byPlan.length > 0 ? import_jsx_runtime.jsx("ul", {
+				className: "flex flex-col gap-1",
+				children: reach.byPlan.map((group) => import_jsx_runtime.jsxs("li", {
+					className: "flex flex-wrap items-baseline gap-x-2 gap-y-1",
+					children: [
+						import_jsx_runtime.jsx(Link, {
+							className: "font-medium text-ink underline-offset-2 hover:underline",
+							state: { defaultOnly: true },
+							to: linkTo("/plan", {
+								project: projectId,
+								plan: group.plan
+							}),
+							children: group.planTitle
+						}),
+						group.planState === "superseded" ? import_jsx_runtime.jsx(ReplacedMark, {}) : null,
+						import_jsx_runtime.jsx("span", {
+							className: "flex flex-wrap items-center gap-1.5",
+							children: group.slices.map((slice) => import_jsx_runtime.jsxs(Link, {
+								className: "inline-flex items-center gap-1 rounded border border-edge px-1.5 py-px text-2xs text-sub hover:border-edge-strong hover:text-ink",
+								state: { defaultOnly: true },
+								to: linkTo("/plan", {
+									project: projectId,
+									plan: group.plan,
+									slice: slice.ref
+								}),
+								children: [
+									import_jsx_runtime.jsx("span", {
+										className: "font-mono",
+										children: slice.id
+									}),
+									import_jsx_runtime.jsx("span", { children: slice.title }),
+									import_jsx_runtime.jsxs("span", {
+										className: "text-dim",
+										children: [
+											"(",
+											slice.state,
+											")"
+										]
+									})
+								]
+							}, slice.ref))
+						})
+					]
+				}, group.plan))
+			}) : null, import_jsx_runtime.jsxs("p", {
+				className: "text-2xs text-dim",
+				children: ["Only resolved links to a slice are counted; dependencies in plain text or missing targets are not counted.", reach.partialCoverage ? " Some slices could not be read, so these counts may be incomplete." : null]
+			})]
+		})]
+	});
+}
+function PlanAffects({ affects }) {
+	return import_jsx_runtime.jsx("span", {
+		className: "pt-0.5 text-xs text-sub wrap-anywhere",
+		children: hubAffectsWords(affects)
+	});
+}
+// client/hub/row-focus.ts
+var rowOf = (element) => element.closest("[data-hub-row]")?.getAttribute("data-hub-row") ?? null;
+function useRowFocus() {
+	const held = import_react.useRef(null);
+	const before = import_react.useRef(new Map());
+	import_react.useEffect(() => {
+		const take = ({ target }) => {
+			held.current = target instanceof Element ? {
+				element: target,
+				row: rowOf(target),
+				isNarrow: target.closest("[data-hub-narrow]") !== null
+			} : null;
+		};
+		const drop = ({ target }) => {
+			if (!(target instanceof Node) || held.current?.element.contains(target) !== true) held.current = null;
+		};
+		document.addEventListener("focusin", take);
+		document.addEventListener("pointerdown", drop, true);
+		return () => {
+			document.removeEventListener("focusin", take);
+			document.removeEventListener("pointerdown", drop, true);
+		};
+	}, []);
+	import_react.useLayoutEffect(() => {
+		const rows = new Map([...document.querySelectorAll("main [data-hub-row]")].map((row) => [row.getAttribute("data-hub-row") ?? "", row]));
+		for (const [row, element] of rows) {
+			const height = before.current.get(row);
+			if (element.dataset["hubLeft"] === "elsewhere" && height !== void 0) element.style.minHeight = `${String(height)}px`;
+		}
+		const was = held.current;
+		if (was !== null && !was.element.isConnected) {
+			held.current = null;
+			if (document.activeElement === null || document.activeElement === document.body) targetOf(was, rows, [...before.current.keys()])?.focus();
+		}
+		before.current = new Map([...rows].map(([row, element]) => [row, element.offsetHeight]));
+	});
+}
+function targetOf({ row, isNarrow }, rows, order) {
+	const find = (selector) => document.querySelector(`main ${selector}`);
+	const filters = () => find("[data-hub-filter] [aria-current]") ?? find("[data-hub-filter] a") ?? find("[data-hub-still]");
+	if (isNarrow) return filters();
+	if (row === null) return null;
+	const at = order.indexOf(row);
+	const next = [
+		row,
+		...order.slice(at + 1),
+		...order.slice(0, Math.max(at, 0)).toReversed()
+	].find((one) => rows.has(one));
+	if (next === void 0) return filters();
+	const found = rows.get(next);
+	return found?.querySelector("[data-hub-line]") ?? found?.querySelector("[data-hub-stop]") ?? null;
 }
 // client/hub/reply-words.ts
 var MARK_WORDS = {
@@ -3502,7 +5461,7 @@ function approvalOutcome({ state, reason }) {
 	}
 }
 // client/hub/reply-box.ts
-var PERIOD$1 = 1e3;
+var PERIOD = 1e3;
 var ASK_AGAIN$1 = 3e3;
 var UNREAD = "unread";
 function isApproving({ phase, approval }) {
@@ -3541,7 +5500,7 @@ var ReplyBox = class {
 		if (phase !== "ready") return "sending";
 		if (outcome !== null && outcome.kind !== "sent") return outcome.kind;
 		if (approval?.outcome != null && approval.outcome.kind !== "sent") return approval.outcome.kind;
-		return titleOf$1(text) === "" ? null : "draft";
+		return titleOf$2(text) === "" ? null : "draft";
 	}
 	get isHeld() {
 		return this.#isHeld;
@@ -3549,7 +5508,7 @@ var ReplyBox = class {
 	write(text, waiting) {
 		if (this.now.phase !== "ready") return;
 		this.#changedAfter = this.#unsent?.attempt ?? 0;
-		this.#seen = titleOf$1(text) === "" ? null : this.#seen ?? waiting?.digest ?? UNREAD;
+		this.#seen = titleOf$2(text) === "" ? null : this.#seen ?? waiting?.digest ?? UNREAD;
 		this.#isToldToRead = false;
 		this.#change({
 			text,
@@ -3558,7 +5517,7 @@ var ReplyBox = class {
 	}
 	async press(answer, run) {
 		const { phase, text } = this.now;
-		if (phase !== "ready" || titleOf$1(text) === "" || tooLong(text) !== null || cannotReply(answer) !== null) return;
+		if (phase !== "ready" || titleOf$2(text) === "" || tooLong(text) !== null || cannotReply(answer) !== null) return;
 		if (answer?.state !== "read" || answer.waiting === null) return;
 		const { digest, questions } = answer.waiting;
 		const seen = this.#seen;
@@ -3776,7 +5735,7 @@ var ReplyBox = class {
 				state: "known",
 				reply
 			};
-			if (!isFirst) await this.#shared.pause(this.now.phase === "asking" ? ASK_AGAIN$1 : PERIOD$1);
+			if (!isFirst) await this.#shared.pause(this.now.phase === "asking" ? ASK_AGAIN$1 : PERIOD);
 			if (this.#isForgotten) return { state: "lost" };
 			try {
 				const known = await this.#shared.ask("GET", `${REPLIES_PATH}/press?${query}`, replyPressSchema);
@@ -3928,16 +5887,6 @@ function useReply(boxes, thread, { data, reload }) {
 			box.approve(pull, data, run);
 		}
 	};
-}
-// client/hub/same-session.ts
-function withoutThreadRows(activity, list, rows) {
-	if (list?.state !== "read") return activity;
-	const shown = new Set(rows.map(({ key }) => key));
-	const listed = new Set([...shown, ...list.moreThreads ?? []]);
-	return activity.filter(({ sessions = [] }) => {
-		const [only, ...others] = sessions.filter((session) => listed.has(session));
-		return only === void 0 || others.length > 0 || !shown.has(only);
-	});
 }
 // client/hub/already-here.ts
 var MOST$1 = 3;
@@ -4175,7 +6124,7 @@ function StartField({ hub, handle, known, onThread }) {
 		chosen,
 		request
 	});
-	const isEmpty = titleOf$1(text) === "";
+	const isEmpty = titleOf$2(text) === "";
 	const blocked = isEmpty ? null : blockedWords(text, kind, hub, request);
 	const newest = starts?.[0];
 	return import_jsx_runtime.jsxs("section", {
@@ -4191,6 +6140,7 @@ function StartField({ hub, handle, known, onThread }) {
 				ref: field,
 				"aria-describedby": `${id}-enter`,
 				"aria-label": "An idea, a fix or a question that starts a thread",
+				"data-hub-box": true,
 				autoComplete: "off",
 				className: "peer block field-sizing-content max-h-80 min-h-8 w-full resize-none bg-transparent pb-2 text-xl leading-snug text-ink outline-none placeholder:text-dim read-only:text-sub",
 				placeholder: "Add an idea, a bug, a question…",
@@ -4369,7 +6319,9 @@ function StartRow({ start, byArea, handle, list }) {
 				})
 			}),
 			import_jsx_runtime.jsxs("div", {
-				className: "flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2",
+				className: "flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2",
+				"data-hub-stop": true,
+				tabIndex: -1,
 				children: [
 					import_jsx_runtime.jsx("span", {
 						className: `inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`,
@@ -4451,7 +6403,7 @@ var StartBox = class {
 	write(text) {
 		const { phase, chosen, request, from, notice } = this.now;
 		if (phase !== "ready") return;
-		const isEmpty = titleOf$1(text) === "";
+		const isEmpty = titleOf$2(text) === "";
 		this.#change({
 			text,
 			chosen: isEmpty ? null : chosen,
@@ -4474,7 +6426,7 @@ var StartBox = class {
 	}
 	async press(page) {
 		const { text } = this.now;
-		if (titleOf$1(text) !== "") await this.#send({
+		if (titleOf$2(text) !== "") await this.#send({
 			text,
 			kind: kindOfBox(this.now)
 		}, null, page);
@@ -4617,81 +6569,6 @@ var StartBox = class {
 		});
 	}
 };
-// client/hub/threads-model.ts
-var PERIOD = 3e4;
-function useLook(reload) {
-	import_react.useEffect(() => {
-		const look = () => {
-			if (document.visibilityState === "visible") reload();
-		};
-		const timer = setInterval(look, PERIOD);
-		addEventListener("focus", look);
-		document.addEventListener("visibilitychange", look);
-		return () => {
-			clearInterval(timer);
-			removeEventListener("focus", look);
-			document.removeEventListener("visibilitychange", look);
-		};
-	}, [reload]);
-}
-function useHubThreads(project) {
-	const { data, problem, reload, accept } = useAnswer$1(`${THREADS_PATH}?project=${project}`, hubThreadsSchema, 0);
-	const [isSwitching, setSwitching] = import_react.useState(false);
-	const [switchProblem, setSwitchProblem] = import_react.useState(null);
-	useLook(reload);
-	const turn = async (isOn) => {
-		setSwitching(true);
-		setSwitchProblem(null);
-		try {
-			if ((await ask("PUT", `/api/hub-threads/switch`, threadsSwitchSchema, { isOn })).isOn) await reload();
-			else accept({ state: "off" });
-		} catch (error) {
-			if (!(error instanceof ConnectionProblem)) throw error;
-			setSwitchProblem(error.reason === "refused" ? error.message : "Your PC did not answer, so the switch may not have changed.");
-		}
-		setSwitching(false);
-	};
-	return {
-		list: data,
-		isStale: problem !== null,
-		isSwitching,
-		switchProblem,
-		turn: (isOn) => {
-			if (!isSwitching) turn(isOn);
-		},
-		reload: () => {
-			reload();
-		}
-	};
-}
-function useThreadMessages(project, thread) {
-	const answer = useAnswer$1(`${THREADS_PATH}/messages?project=${project}&thread=${thread.key}`, threadMessagesSchema, Date.parse(thread.changedAt));
-	const { data, reload } = answer;
-	const held = import_react.useRef(null);
-	import_react.useEffect(() => {
-		held.current = data;
-	}, [data]);
-	import_react.useEffect(() => {
-		if (contradicts(thread.state, held.current)) reload();
-	}, [thread, reload]);
-	return answer;
-}
-function useDemoT3(changed) {
-	const { data, accept } = useAnswer$1(`${THREADS_PATH}/demo`, demoT3Schema, 0);
-	const pressed = import_react.useRef(0);
-	return {
-		t3: data?.t3 ?? null,
-		behave: (t3) => {
-			pressed.current += 1;
-			const own = pressed.current;
-			ask("PUT", `${THREADS_PATH}/demo`, demoT3Schema, { t3 }).then((saved) => {
-				if (own !== pressed.current) return;
-				accept(saved);
-				changed();
-			}, () => void 0);
-		}
-	};
-}
 // client/hub/starts-model.ts
 var boxes = new Map();
 onForget(() => {
@@ -4810,32 +6687,643 @@ function openPlanCount(open, counts) {
 		atLeast: openCount < open.length
 	};
 }
-function hiddenWords(plans, activity, threads = 0) {
-	const others = [...activity === 0 ? [] : [activity === 1 ? "1 recent activity item" : `${String(activity)} recent activity items`], ...threads === 0 ? [] : [threads === 1 ? "1 thread" : `${String(threads)} threads`]];
+function hiddenWords(plans, activity, threads = 0, oneOffs = 0) {
+	const others = [
+		...oneOffs === 0 ? [] : [oneOffs === 1 ? "1 one-off" : `${String(oneOffs)} one-offs`],
+		...activity === 0 ? [] : [activity === 1 ? "1 recent activity item" : `${String(activity)} recent activity items`],
+		...threads === 0 ? [] : [threads === 1 ? "1 thread" : `${String(threads)} threads`]
+	];
 	if (others.length === 0) return hiddenPlansWords(plans);
-	return `${hiddenPlansWords(plans)} ${others.join(" and ")} ${activity + threads === 1 ? "is" : "are"} hidden too.`;
+	const listed = others.length > 2 ? `${others.slice(0, -1).join(", ")} and ${others.at(-1) ?? ""}` : others.join(" and ");
+	return `${hiddenPlansWords(plans)} ${listed} ${oneOffs + activity + threads === 1 ? "is" : "are"} hidden too.`;
 }
 function hiddenPlansWords(hidden) {
 	if (hidden === 0) return "No plans are hidden.";
 	return hidden === 1 ? "1 plan is hidden: it has nothing still open, or it was replaced." : `${String(hidden)} plans are hidden: they have nothing still open, or were replaced.`;
 }
+// client/hub/phone-slice.tsx
+var MERGE_WORDS = {
+	"on green": "When its checks pass",
+	"after testing": "After you test it"
+};
+function PhoneSliceCell({ slice }) {
+	const { link, state } = useSheet(slice.ref);
+	return import_jsx_runtime.jsx("li", {
+		className: "flex",
+		"data-slice": slice.ref,
+		children: import_jsx_runtime.jsxs(Link, {
+			className: `flex min-h-14 w-full min-w-0 flex-col gap-1 rounded-lg border px-2.5 py-2 text-sm ${cellTone(slice.state)}`,
+			preventScrollReset: true,
+			state,
+			to: link,
+			children: [import_jsx_runtime.jsxs("span", { children: [import_jsx_runtime.jsx("b", {
+				className: "mr-1 font-mono font-medium text-sky",
+				children: slice.id
+			}), slice.title] }), import_jsx_runtime.jsxs("span", {
+				className: "mt-auto text-xs text-sub",
+				children: [slice.state, slice.prs.map(({ number }) => import_jsx_runtime.jsxs("span", { children: [" · ", import_jsx_runtime.jsxs("span", {
+					className: "font-mono",
+					children: ["#", number]
+				})] }, number))]
+			})]
+		})
+	});
+}
+function PhoneSliceSheet({ hub }) {
+	const [search] = useSearchParams();
+	const ref = search.get("sheet");
+	const slice = hub.slices.find((one) => one.ref === ref);
+	return slice === void 0 ? null : import_jsx_runtime.jsx(SliceDetails, {
+		hub,
+		slice
+	});
+}
+function SliceDetails({ hub, slice }) {
+	const { close } = useSheet(slice.ref);
+	const content = import_react.useRef(null);
+	const shown = import_react.useRef(slice.ref);
+	import_react.useLayoutEffect(() => {
+		if (shown.current === slice.ref) return;
+		shown.current = slice.ref;
+		const body = content.current?.parentElement;
+		body?.scrollTo({ top: 0 });
+		body?.focus();
+	}, [slice.ref]);
+	const waves = planWaves(dependencyGraph(hub, {
+		plan: slice.plan,
+		showsMerged: true
+	}), hub.slices.filter((one) => one.plan === slice.plan));
+	const wave = waves.findIndex((one) => one.some(({ ref }) => ref === slice.ref)) + 1;
+	const neededBy = hub.slices.filter((one) => one.dependsOn.some(({ target }) => target === slice.ref));
+	const needs = slice.dependsOn.map(({ text, target }) => ({
+		text,
+		found: hub.slices.find((one) => one.ref === target)
+	}));
+	return import_jsx_runtime.jsx(Sheet, {
+		title: slice.ref,
+		onClose: close,
+		children: import_jsx_runtime.jsxs("div", {
+			ref: content,
+			className: "flex flex-col gap-3 text-base wrap-anywhere",
+			children: [
+				import_jsx_runtime.jsxs("div", {
+					className: "flex flex-col gap-1.5",
+					children: [import_jsx_runtime.jsx("h3", {
+						className: "font-semibold",
+						children: slice.title
+					}), import_jsx_runtime.jsxs("p", {
+						className: "flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.9375rem] text-sub",
+						children: [import_jsx_runtime.jsx("span", {
+							className: `inline-flex items-center rounded-md border px-2 text-sm leading-6 ${cellTone(slice.state).replace("line-through", "")}`,
+							children: slice.state
+						}), import_jsx_runtime.jsx("span", { children: hub.plans.find((one) => one.name === slice.plan)?.title ?? slice.plan })]
+					})]
+				}),
+				import_jsx_runtime.jsxs("dl", {
+					className: "divide-y divide-hair border-y border-hair text-[0.9375rem]",
+					children: [
+						import_jsx_runtime.jsx(Fact$1, {
+							name: "Wave",
+							children: wave === 0 ? "Unknown" : `${String(wave)} of ${String(waves.length)}`
+						}),
+						import_jsx_runtime.jsx(Fact$1, {
+							name: "Pull request",
+							children: slice.prs.length === 0 ? "None named" : import_jsx_runtime.jsx("span", {
+								className: "font-mono text-sm",
+								children: slice.prs.map(({ number }) => `#${String(number)}`).join(", ")
+							})
+						}),
+						slice.merge === null ? null : import_jsx_runtime.jsx(Fact$1, {
+							name: "Merge",
+							children: MERGE_WORDS[slice.merge]
+						}),
+						slice.gates === null ? null : import_jsx_runtime.jsx(Fact$1, {
+							name: "Gates",
+							children: slice.gates
+						}),
+						import_jsx_runtime.jsx(Fact$1, {
+							name: "Depends on",
+							children: needs.length === 0 ? "Nothing" : import_jsx_runtime.jsx("span", {
+								className: "flex flex-col gap-1.5",
+								children: needs.map(({ text, found }, index) => found === void 0 ? import_jsx_runtime.jsx("span", { children: dependencyWords(text) }, index) : import_jsx_runtime.jsx(Other, { slice: found }, index))
+							})
+						}),
+						import_jsx_runtime.jsx(Fact$1, {
+							name: "Needed by",
+							children: neededBy.length === 0 ? "Nothing" : import_jsx_runtime.jsx("span", {
+								className: "flex flex-col gap-1.5",
+								children: neededBy.map((one) => import_jsx_runtime.jsx(Other, { slice: one }, one.ref))
+							})
+						})
+					]
+				}),
+				import_jsx_runtime.jsx(Link, {
+					className: buttonClass(),
+					state: { defaultOnly: true },
+					to: linkTo("/plan", {
+						project: hub.id,
+						plan: slice.plan,
+						slice: slice.ref
+					}),
+					children: "Read it in the plan"
+				})
+			]
+		})
+	});
+}
+function Other({ slice }) {
+	const { link } = useSheet(slice.ref);
+	const location = useLocation();
+	return import_jsx_runtime.jsxs("span", {
+		className: "block",
+		children: [
+			import_jsx_runtime.jsxs(Link, {
+				className: "inline-block min-h-6 text-mint underline underline-offset-2",
+				preventScrollReset: true,
+				replace: true,
+				state: replacingState(location, location.state),
+				to: link,
+				children: [
+					slice.ref,
+					" · ",
+					slice.title
+				]
+			}),
+			" ",
+			import_jsx_runtime.jsx("span", {
+				className: "text-sub",
+				children: slice.state
+			})
+		]
+	});
+}
+function Fact$1({ name, children }) {
+	return import_jsx_runtime.jsxs("div", {
+		className: "grid grid-cols-[minmax(0,6.25rem)_minmax(0,1fr)] gap-x-2 py-2 max-[21rem]:grid-cols-1",
+		children: [import_jsx_runtime.jsx("dt", {
+			className: "text-sub",
+			children: name
+		}), import_jsx_runtime.jsx("dd", { children })]
+	});
+}
+// client/hub/phone-plan.tsx
+function PhonePlanRow({ hub, plan, counts, reach, selected, anotherIsOpen }) {
+	const toggle = usePlanToggle(hub.id, plan.name, selected, anotherIsOpen);
+	const row = import_react.useRef(null);
+	const wasSelected = import_react.useRef(null);
+	import_react.useEffect(() => {
+		if (selected) row.current?.scrollIntoView({ block: wasSelected.current === false ? "start" : "nearest" });
+		else if (wasSelected.current === true) row.current?.scrollIntoView({ block: "nearest" });
+		wasSelected.current = selected;
+	}, [selected]);
+	const openWords = hubOpenWords(counts);
+	return import_jsx_runtime.jsxs("li", {
+		ref: row,
+		className: `relative scroll-mt-16 rounded-xl transition-colors ${selected ? "bg-sky/10 ring-1 ring-sky/40" : ""}`,
+		"data-plan": plan.name,
+		children: [
+			import_jsx_runtime.jsx("span", {
+				"aria-hidden": "true",
+				className: "pointer-events-none absolute top-0 -left-[2.15625rem] grid h-10 w-5 place-items-center",
+				children: import_jsx_runtime.jsx("i", { className: `block size-2.25 rounded-[2.5px] ring-[3px] ring-bg ${counts.isReplaced ? "border-[1.5px] border-dim bg-bg" : "bg-sky"}` })
+			}),
+			import_jsx_runtime.jsxs(Link, {
+				...toggle,
+				"aria-current": selected ? "true" : void 0,
+				className: "flex min-h-11 items-start gap-2 rounded-xl px-2.5 py-2",
+				children: [import_jsx_runtime.jsxs("span", {
+					className: "flex min-w-0 flex-1 flex-col gap-1",
+					children: [
+						import_jsx_runtime.jsx("span", {
+							className: `text-base/snug ${counts.isReplaced ? "text-sub" : "font-medium text-ink"}`,
+							children: plan.title
+						}),
+						import_jsx_runtime.jsxs("span", {
+							className: "flex flex-wrap items-center gap-x-2 gap-y-1 text-compact text-sub",
+							children: [
+								import_jsx_runtime.jsx("span", {
+									className: "text-sky",
+									children: "Plan"
+								}),
+								import_jsx_runtime.jsx("span", {
+									className: `inline-flex min-w-0 items-center rounded-full border px-2 py-px text-xs leading-5 ${stateTone(plan.state)}`,
+									children: plan.state ?? "state unknown"
+								}),
+								counts.total > 0 || counts.unreadable > 0 ? import_jsx_runtime.jsxs("span", { children: [
+									String(counts.merged),
+									" merged",
+									openWords === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" · ", import_jsx_runtime.jsx("span", {
+										className: counts.isContradictory ? "text-amber" : void 0,
+										children: openWords
+									})] })
+								] }) : import_jsx_runtime.jsx("span", { children: "No slices" })
+							]
+						}),
+						import_jsx_runtime.jsx(Outcome, {
+							hub,
+							plan
+						})
+					]
+				}), import_jsx_runtime.jsx(Icon, {
+					className: `mt-px size-5 flex-none text-dim transition-transform ${selected ? "rotate-180" : ""}`,
+					name: "down"
+				})]
+			}),
+			selected ? import_jsx_runtime.jsx(OpenPlan, {
+				hub,
+				plan,
+				reach
+			}) : null
+		]
+	});
+}
+function Outcome({ hub, plan }) {
+	const { replaced, retired, header, successors } = describeReplacement(plan, hub.slices, hub.replacements);
+	if (retired !== null) return import_jsx_runtime.jsxs("span", {
+		className: "text-compact text-sub",
+		children: ["Retired: ", retired]
+	});
+	if (!replaced) return null;
+	const named = header.length > 0 ? header.map((target) => target.slice ?? titleOf(hub, target.plan)) : successors.map((one) => titleOf(hub, one.plan));
+	return import_jsx_runtime.jsx("span", {
+		className: "text-compact text-sub",
+		children: named.length === 0 ? "Replaced" : `Replaced by ${named.join(", ")}`
+	});
+}
+function titleOf(hub, name) {
+	return hub.plans.find((one) => one.name === name)?.title ?? name;
+}
+function OpenPlan({ hub, plan, reach }) {
+	const slices = hub.slices.filter((slice) => slice.plan === plan.name);
+	const graph = dependencyGraph(hub, {
+		plan: plan.name,
+		showsMerged: true
+	});
+	const waves = planWaves(graph, slices);
+	const unreadable = plan.unreadableSlices;
+	const { follows, followedBy } = lineageOf(plan, hub.plans);
+	return import_jsx_runtime.jsxs("div", {
+		className: "flex flex-col gap-4 px-2.5 pt-1 pb-3",
+		children: [
+			unreadable === 0 ? null : import_jsx_runtime.jsx(Notice$1, {
+				icon: "warning",
+				title: "These waves are incomplete",
+				children: unreadable === 1 ? "1 slice of this plan could not be read." : `${String(unreadable)} slices of this plan could not be read.`
+			}),
+			graph.cycles.length === 0 ? null : import_jsx_runtime.jsxs(Notice$1, {
+				icon: "warning",
+				title: "Some slices wait on each other",
+				children: [graph.cycles.map((cycle) => cycle.length === 1 ? `${cycle.join("")} waits on itself` : `${cycle.join(", ")} wait on each other`).join("; "), "."]
+			}),
+			waves.length === 0 ? import_jsx_runtime.jsx("p", {
+				className: "text-sm text-sub",
+				children: unreadable === 0 ? "This plan has no slices." : "No slice of this plan could be read."
+			}) : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [waves.map((wave, index) => {
+				const label = `Wave ${String(index + 1)}`;
+				return import_jsx_runtime.jsxs("div", {
+					className: "flex flex-col gap-2",
+					children: [import_jsx_runtime.jsx("h3", {
+						className: "label text-sub",
+						children: label
+					}), import_jsx_runtime.jsx("ul", {
+						"aria-label": label,
+						className: "grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))] gap-2",
+						children: wave.map((slice) => import_jsx_runtime.jsx(PhoneSliceCell, { slice }, slice.ref))
+					})]
+				}, label);
+			}), import_jsx_runtime.jsx("p", {
+				className: "text-compact text-sub",
+				children: "A wave is a slice's depth in the plan's dependencies. It does not say what is authorized, running or next."
+			})] }),
+			import_jsx_runtime.jsxs("div", {
+				className: "flex flex-col gap-1.5 border-t border-edge pt-3 text-compact text-sub",
+				children: [
+					follows === null ? null : import_jsx_runtime.jsxs("p", { children: ["Follows ", follows.title ?? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("span", {
+						className: "font-mono text-xs",
+						children: follows.name
+					}), ", which this commit does not have"] })] }),
+					followedBy.length === 0 ? null : import_jsx_runtime.jsxs("p", { children: ["Followed by ", followedBy.map(({ title }) => title).join(", ")] }),
+					import_jsx_runtime.jsx("div", {
+						className: "[&_a]:inline-block [&_a]:min-h-6 [&_a]:text-mint [&_a]:underline [&_a]:underline-offset-2",
+						children: import_jsx_runtime.jsx(ReplacementDetails, {
+							hub,
+							plan,
+							showsRetired: false
+						})
+					}),
+					reach === null ? null : import_jsx_runtime.jsx("p", { children: reach }),
+					import_jsx_runtime.jsx("p", { children: hubAffectsWords(plan.affects) })
+				]
+			}),
+			import_jsx_runtime.jsx(Link, {
+				className: buttonClass(),
+				state: { defaultOnly: true },
+				to: linkTo("/plan", {
+					project: hub.id,
+					plan: plan.name
+				}),
+				children: "Read the plan"
+			})
+		]
+	});
+}
+// client/hub/phone-hub.tsx
+function PhoneHubScreen() {
+	const { project: id, plan, type: named } = useParameters();
+	const type = named === "thread" || named === "oneoff" ? null : named;
+	const section = usePhoneHub(id);
+	const listed = useOverview()?.data.projects.find((one) => one.id === id)?.name ?? null;
+	const connection = useConnection();
+	if (id === null) return import_jsx_runtime.jsx(ChooseProject, {});
+	const hub = section?.data;
+	const showsPlan = hub?.status === "available" && type !== "activity" && hub.plans.some(({ name }) => name === plan);
+	return import_jsx_runtime.jsx(Screen, {
+		openPlan: showsPlan,
+		place: hub?.name ?? listed,
+		title: "Hub",
+		children: import_jsx_runtime.jsx("div", {
+			className: "mx-auto flex w-full max-w-140 flex-col gap-4 pt-1.5 wrap-anywhere",
+			children: hub === void 0 ? connection === "updated" ? import_jsx_runtime.jsx(Updated, {}) : connection === "unreachable" ? import_jsx_runtime.jsx(EmptyState, {
+				action: import_jsx_runtime.jsx(Link, {
+					className: buttonClass(),
+					to: linkTo("/plans", { project: id }),
+					children: "Plans"
+				}),
+				icon: "offline",
+				title: "The Hub is not kept on this phone",
+				children: "It opens by itself when your PC answers again."
+			}) : import_jsx_runtime.jsx(Loading, { children: "Loading this project" }) : hub.status === "unavailable" ? import_jsx_runtime.jsx(EmptyState, {
+				icon: "warning",
+				title: "Plans unavailable",
+				children: unavailableHubMessage(hub.reason)
+			}) : import_jsx_runtime.jsx(Timeline, {
+				hub,
+				stale: section?.stale ?? null,
+				type
+			})
+		})
+	});
+}
+function Updated() {
+	return import_jsx_runtime.jsx(EmptyState, {
+		action: import_jsx_runtime.jsx(Button, {
+			tone: "primary",
+			onClick: () => {
+				loadNewVersion();
+			},
+			children: "Reload the page"
+		}),
+		icon: "retry",
+		title: "Upshot was updated",
+		children: "This page is from another version than its server. Reload it to use the server's version. Drafts stay."
+	});
+}
+function keyed(items) {
+	const seen = new Map();
+	return items.map((item) => {
+		const facts = JSON.stringify([
+			item.title,
+			item.role,
+			item.startedAt
+		]);
+		const count = seen.get(facts) ?? 0;
+		seen.set(facts, count + 1);
+		return {
+			...item,
+			id: `${facts}${String(count)}`
+		};
+	});
+}
+function Timeline({ hub, stale, type }) {
+	const { plan: selected } = useParameters();
+	const isPhone = useIsPhone();
+	const now = useNow();
+	useGeneral();
+	const activity = keyed(hub.activity.items);
+	const { days, undated } = hubTimeline(hub.plans, activity, type, shownZone(), now);
+	const groups = [...days, ...undated.length === 0 ? [] : [{
+		key: "undated",
+		label: "Start date unknown",
+		items: undated
+	}]];
+	const counts = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
+	const reach = computeHubDependencyReach(hub.plans, hub.slices);
+	const open = hubProjectOpenSummary([...counts.values()].map((one) => ({ counts: one })));
+	const planCount = hub.plans.length;
+	const openShown = groups.some(({ items }) => items.some((entry) => entry.kind === "plan" && entry.plan.name === selected));
+	const openWords = open.open > 0 || open.atLeast ? `${open.atLeast ? "at least " : ""}${String(open.open)} ${open.open === 1 ? "slice" : "slices"} still open` : planCount > 0 ? "none still open" : null;
+	const rowOf = (entry) => {
+		if (entry.kind === "plan") {
+			const { name } = entry.plan;
+			return import_jsx_runtime.jsx(PhonePlanRow, {
+				anotherIsOpen: openShown && selected !== name,
+				counts: counts.get(name) ?? countHubPlanSlices(entry.plan, hub.slices),
+				hub,
+				plan: entry.plan,
+				reach: reach.get(name)?.summary ?? null,
+				selected: selected === name
+			}, entry.key);
+		}
+		return entry.kind === "activity" ? import_jsx_runtime.jsx(ActivityRow, { item: entry.item }, entry.key) : null;
+	};
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		import_jsx_runtime.jsxs("p", {
+			className: "text-compact text-sub",
+			children: [
+				isPhone ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx("b", {
+					className: "text-ink",
+					children: hub.name
+				}), " · "] }),
+				String(planCount),
+				" ",
+				planCount === 1 ? "plan" : "plans",
+				openWords === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" · ", openWords] }),
+				import_jsx_runtime.jsx("br", {}),
+				import_jsx_runtime.jsxs("span", {
+					className: "font-mono text-xs text-dim",
+					children: [
+						hub.branch,
+						" @ ",
+						hub.commit.slice(0, 7)
+					]
+				}),
+				" · as last fetched"
+			]
+		}),
+		stale === null ? null : import_jsx_runtime.jsxs(Notice$1, {
+			icon: "warning",
+			level: 2,
+			title: "Showing an earlier read",
+			children: [
+				"The latest Hub snapshot could not be read (",
+				staleReason(stale.reason),
+				"), so this view is from ",
+				clockTime(Date.parse(stale.since), now),
+				"."
+			]
+		}),
+		hub.history === "available" ? null : import_jsx_runtime.jsx(Notice$1, {
+			icon: "clock",
+			level: 2,
+			title: "Some start dates are unknown",
+			children: historyMessage(hub.history)
+		}),
+		import_jsx_runtime.jsx(TypeFilter, {
+			activityCount: activity.length,
+			planCount,
+			projectId: hub.id,
+			type
+		}),
+		import_jsx_runtime.jsxs("p", {
+			className: "text-compact text-sub",
+			children: ["T3 threads show only on your PC, so none are listed or counted here.", type === "plan" ? null : " Older recent activity may be missing."]
+		}),
+		groups.length === 0 ? null : import_jsx_runtime.jsx("div", {
+			className: "relative ml-1.5 border-l border-edge pl-6",
+			children: groups.map(({ key, label, items }) => import_jsx_runtime.jsxs("section", {
+				"aria-label": label,
+				className: "mb-6 last:mb-0",
+				children: [import_jsx_runtime.jsxs("div", {
+					className: "relative mb-1.5 flex flex-wrap items-center gap-x-3 px-2.5",
+					children: [
+						import_jsx_runtime.jsx("span", {
+							"aria-hidden": "true",
+							className: "absolute top-1/2 -left-[1.8125rem] h-px w-2.5 bg-dim"
+						}),
+						import_jsx_runtime.jsx("h2", {
+							className: `label ${key === "undated" ? "text-sub" : "text-ink"}`,
+							children: label
+						}),
+						import_jsx_runtime.jsx("span", {
+							className: "text-xs text-dim",
+							children: hubEntryWords(items)
+						})
+					]
+				}), import_jsx_runtime.jsx("ul", {
+					className: "flex flex-col gap-1",
+					children: items.map(rowOf)
+				})]
+			}, key))
+		}),
+		planCount === 0 && (type === "plan" || type === null && activity.length === 0) ? import_jsx_runtime.jsxs(EmptyState, {
+			icon: "document",
+			title: "This project has no plans",
+			children: [
+				"No plans were found on ",
+				import_jsx_runtime.jsx("span", {
+					className: "font-mono",
+					children: hub.branch
+				}),
+				" as last fetched."
+			]
+		}) : groups.length === 0 ? import_jsx_runtime.jsx(EmptyState, {
+			icon: "list",
+			title: "No recent activity",
+			children: "No record that reaches this phone is without a plan of this commit."
+		}) : null,
+		import_jsx_runtime.jsx(PhoneSliceSheet, { hub })
+	] });
+}
+function TypeFilter({ projectId, type, planCount, activityCount }) {
+	const choices = [
+		{
+			value: null,
+			label: "All",
+			count: planCount + activityCount
+		},
+		{
+			value: "plan",
+			label: "Plans",
+			count: planCount
+		},
+		{
+			value: "activity",
+			label: "Recent activity",
+			count: activityCount
+		}
+	];
+	const { plan } = useParameters();
+	const location = useLocation();
+	const close = usePlanToggle(projectId, plan ?? "", true, false);
+	const stay = (event) => {
+		if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) event.preventDefault();
+	};
+	return import_jsx_runtime.jsx("nav", {
+		"aria-label": "Filter by type",
+		className: "flex flex-wrap gap-2",
+		children: choices.map(({ value, label, count }) => import_jsx_runtime.jsxs(Link, {
+			"aria-current": value === type ? "true" : void 0,
+			className: "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-edge bg-surface px-3.5 text-sm font-medium text-sub aria-[current]:border-edge-strong aria-[current]:bg-elev aria-[current]:text-ink",
+			preventScrollReset: true,
+			onClick: value !== type ? void 0 : plan === null ? stay : "onClick" in close ? close.onClick : void 0,
+			replace: value === type,
+			state: value === type ? replacingState(location, null) : void 0,
+			to: linkTo("/hub", {
+				project: projectId,
+				type: value
+			}),
+			children: [
+				value === null ? null : import_jsx_runtime.jsx(TypeMark, {
+					byArea: false,
+					type: value
+				}),
+				label,
+				import_jsx_runtime.jsx("b", {
+					className: "font-mono text-xs font-semibold text-dim",
+					children: count
+				})
+			]
+		}, label))
+	});
+}
+function ActivityRow({ item }) {
+	return import_jsx_runtime.jsxs("li", {
+		className: "relative rounded-xl",
+		children: [import_jsx_runtime.jsx("span", {
+			"aria-hidden": "true",
+			className: "pointer-events-none absolute top-0 -left-[2.15625rem] grid h-10 w-5 place-items-center",
+			children: import_jsx_runtime.jsx("i", { className: "block h-1 w-2.75 rounded-xs bg-dim ring-[3px] ring-bg" })
+		}), import_jsx_runtime.jsxs("div", {
+			className: "flex min-h-11 flex-col gap-1 px-2.5 py-2",
+			children: [import_jsx_runtime.jsx("span", {
+				className: "text-base/snug font-medium text-ink",
+				children: item.title
+			}), import_jsx_runtime.jsxs("span", {
+				className: "flex flex-wrap items-center gap-x-2 gap-y-1 text-compact text-sub",
+				children: [
+					import_jsx_runtime.jsx("span", { children: "Recent activity" }),
+					import_jsx_runtime.jsx("span", {
+						className: "inline-flex min-w-0 items-center rounded-full border border-edge px-2 py-px text-xs leading-5",
+						children: item.role
+					}),
+					import_jsx_runtime.jsx("span", { children: item.notFound === null ? "No plan recorded" : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: ["Plan not found: ", import_jsx_runtime.jsx("span", {
+						className: "font-mono text-xs",
+						children: item.notFound
+					})] }) })
+				]
+			})]
+		})]
+	});
+}
 // client/hub/still-open.tsx
-function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLeast, hiddenPlans, hiddenActivity, hiddenThreads, aside }) {
+function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLeast, hiddenPlans, hiddenActivity, hiddenThreads, hiddenOneOffs, isArchive, beside, note, aside }) {
 	const address = (still) => linkTo("/hub", {
 		project: projectId,
-		plan: selectedPlan,
+		plan: isArchive ? null : selectedPlan,
 		type,
 		still
 	});
 	return import_jsx_runtime.jsxs("div", {
 		className: "flex flex-col gap-3",
+		"data-hub-narrow": true,
 		children: [import_jsx_runtime.jsxs("div", {
 			className: "flex flex-wrap items-center justify-between gap-x-4 gap-y-2",
-			children: [import_jsx_runtime.jsx("nav", {
+			children: [import_jsx_runtime.jsxs("nav", {
 				"aria-label": "Narrow the Hub",
-				className: "flex flex-wrap text-compact",
-				children: import_jsx_runtime.jsxs(Link, {
+				className: "flex flex-wrap gap-x-5 text-compact",
+				children: [import_jsx_runtime.jsxs(Link, {
 					"aria-current": isOn ? "true" : void 0,
+					"data-hub-still": true,
 					className: "inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink",
 					to: address(isOn ? null : "open"),
 					children: [
@@ -4847,11 +7335,11 @@ function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLea
 						" ",
 						openCount === 1 ? "plan still open" : "plans still open"
 					]
-				})
+				}), beside]
 			}), aside]
 		}), isOn ? import_jsx_runtime.jsxs("p", {
 			className: "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub",
-			children: [import_jsx_runtime.jsx("span", { children: hiddenWords(hiddenPlans, hiddenActivity, hiddenThreads) }), import_jsx_runtime.jsx(Link, {
+			children: [import_jsx_runtime.jsx("span", { children: hiddenWords(hiddenPlans, hiddenActivity, hiddenThreads, hiddenOneOffs) }), import_jsx_runtime.jsx(Link, {
 				className: "underline decoration-edge-strong underline-offset-4 hover:text-ink",
 				to: linkTo("/hub", {
 					project: projectId,
@@ -4859,7 +7347,7 @@ function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLea
 				}),
 				children: "Show everything"
 			})]
-		}) : null]
+		}) : note]
 	});
 }
 // client/hub/approval.tsx
@@ -4969,7 +7457,7 @@ function ReplyField({ thread, answer, handle }) {
 	const phase = isApproving(state) ? "ready" : state.phase;
 	const id = import_react.useId();
 	const isReady = state.phase === "ready";
-	const isEmpty = titleOf$1(text) === "";
+	const isEmpty = titleOf$2(text) === "";
 	const cannot = cannotReply(answer);
 	if (cannot !== null && isEmpty && phase === "ready" && outcome === null && !box.isHeld) return answer?.state === "read" || answer?.state === "unreadable" ? import_jsx_runtime.jsx("p", {
 		className: "max-w-[64ch] text-compact text-sub",
@@ -5156,7 +7644,7 @@ function DemoBehavior({ changed }) {
 		})]
 	});
 }
-function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen }) {
+function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, attach, work }) {
 	const toggle = import_react.useRef(null);
 	import_react.useEffect(() => {
 		if (sought === null) return;
@@ -5165,8 +7653,10 @@ function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought
 	}, [sought, onSought]);
 	const kind = thread.start === void 0 ? null : kindOf(thread.start.kind);
 	const mark = isOpen ? null : replies.marks.get(thread.key) ?? null;
+	const title = thread.title === "" ? "Untitled thread" : thread.title;
 	return import_jsx_runtime.jsxs("li", {
-		className: `relative rounded-xl transition-colors ${isOpen ? "bg-violet/5 ring-1 ring-violet/40" : "hover:bg-hover"}`,
+		className: rowLook(attach, threadRow(thread.key), isOpen ? "bg-violet/5 ring-1 ring-violet/40" : void 0, work?.oneOffs.some((one) => one.suggestion !== void 0)),
+		"data-hub-row": threadRow(thread.key),
 		"data-thread": thread.key,
 		children: [
 			import_jsx_runtime.jsx("span", {
@@ -5180,7 +7670,8 @@ function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought
 			import_jsx_runtime.jsxs("button", {
 				ref: toggle,
 				"aria-expanded": isOpen,
-				className: "flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl px-2.5 py-2 text-left",
+				"data-hub-stop": true,
+				className: `flex min-h-9.5 w-full cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-xl py-2 pl-2.5 text-left ${work === void 0 ? "pr-2.5" : "pr-10.5"}`,
 				type: "button",
 				onClick: onToggle,
 				children: [
@@ -5191,7 +7682,7 @@ function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought
 					kind === null ? null : import_jsx_runtime.jsx(KindWord, { kind }),
 					import_jsx_runtime.jsx("bdi", {
 						className: "min-w-0 text-sm font-medium wrap-anywhere text-ink",
-						children: thread.title === "" ? "Untitled thread" : thread.title
+						children: title
 					}),
 					mark === null ? null : import_jsx_runtime.jsx("span", {
 						className: `text-xs ${mark === "draft" || mark === "sending" ? "text-sub" : "text-amber"}`,
@@ -5205,6 +7696,23 @@ function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought
 						}) : null, STATE_WORDS[thread.state]]
 					})
 				]
+			}),
+			work === void 0 ? null : import_jsx_runtime.jsx(ThreadMenu, {
+				attach,
+				kept,
+				name: title,
+				thread: thread.key,
+				work
+			}),
+			import_jsx_runtime.jsx(ThreadLines, {
+				attach,
+				kept,
+				thread: thread.key,
+				work
+			}),
+			import_jsx_runtime.jsx(AttachField, {
+				attach,
+				row: threadRow(thread.key)
 			}),
 			isOpen ? import_jsx_runtime.jsx(OpenedThread, {
 				hasMore,
@@ -5316,7 +7824,7 @@ function Messages({ messages }) {
 }
 // client/hub/hub-screen.tsx
 function HubScreen() {
-	const { project: projectId, plan: selectedPlan, type, still } = useParameters();
+	const { project: projectId, plan: selectedPlan, type, still, only } = useParameters();
 	const isPhone = useIsPhone();
 	const overview = useOverview();
 	const projectSection = useProject(projectId);
@@ -5328,7 +7836,8 @@ function HubScreen() {
 	const trouble = isConnectionTrouble(connection);
 	const listedName = overview?.data.projects.find(({ id }) => id === projectId)?.name ?? null;
 	const placeName = hubSection?.data.name ?? projectSection?.data.name ?? listedName;
-	if (PAGE.isPhoneListener || isPhone) return import_jsx_runtime.jsx(Screen, {
+	if (PAGE.isPhoneListener) return import_jsx_runtime.jsx(PhoneHubScreen, {});
+	if (isPhone) return import_jsx_runtime.jsx(Screen, {
 		place: placeName,
 		title: "Hub",
 		children: import_jsx_runtime.jsx(EmptyState, {
@@ -5342,33 +7851,7 @@ function HubScreen() {
 			children: "The Hub opens on the PC in a wider window."
 		})
 	});
-	if (projectId === null) {
-		const projects = overview?.data.projects ?? [];
-		if (projects.length === 0) return import_jsx_runtime.jsx(Screen, {
-			title: "Hub",
-			children: import_jsx_runtime.jsx(EmptyState, {
-				icon: "document",
-				title: "No projects yet",
-				children: "Register a project on this PC to see its Hub."
-			})
-		});
-		return import_jsx_runtime.jsx(Screen, {
-			title: "Hub",
-			children: import_jsx_runtime.jsx(EmptyState, {
-				action: import_jsx_runtime.jsx("div", {
-					className: "flex flex-wrap justify-center gap-2",
-					children: projects.map(({ id, name }) => import_jsx_runtime.jsx(Link, {
-						className: buttonClass(),
-						to: linkTo("/hub", { project: id }),
-						children: name
-					}, id))
-				}),
-				icon: "list",
-				title: "Choose a project",
-				children: "Choose a project to open its Hub."
-			})
-		});
-	}
+	if (projectId === null) return import_jsx_runtime.jsx(ChooseProject, {});
 	if (hubSection === null) {
 		if (trouble) return import_jsx_runtime.jsx(Screen, {
 			place: placeName,
@@ -5394,6 +7877,7 @@ function HubScreen() {
 		children: import_jsx_runtime.jsx(HubProject, {
 			connection,
 			hub: hubSection.data,
+			isArchive: only === "archived",
 			now,
 			selectedPlan,
 			stale: hubSection.stale,
@@ -5406,11 +7890,22 @@ function HubScreen() {
 }
 function HubProject({ hub, type, ...rest }) {
 	const threads = useHubThreads(hub.id);
+	const activity = hub.status === "available" ? hub.activity : void 0;
+	const { isArchive, stillOpen } = rest;
+	const kept = useKept(hub.id, `${String(type)} ${String(stillOpen)} ${String(isArchive)}`, isArchive, threads.list?.state === "read" ? threads.list : null, {
+		activity: activity?.items ?? [],
+		canRemove: activity !== void 0 && !activity.partial,
+		plans: hub.status === "available" ? hub.plans : null
+	});
 	const starts = useHubStarts(hub.id, threads);
 	const replies = useReplies(hub.id, threads);
+	const awaitsKept = (type === null || type === "plan" || stillOpen || isArchive) && kept.items === null && !kept.isUnread;
+	const awaitsThreads = type === "oneoff" && !stillOpen && !isArchive && threads.list === null && !threads.isStale;
+	if (useFirstWait((awaitsKept || awaitsThreads) && !isConnectionTrouble(rest.connection))) return import_jsx_runtime.jsx(Loading, { children: "Loading this project" });
 	return hub.status === "available" ? import_jsx_runtime.jsx(HubTimeline, {
 		...rest,
 		hub,
+		kept,
 		replies,
 		starts,
 		threads,
@@ -5418,15 +7913,37 @@ function HubProject({ hub, type, ...rest }) {
 	}) : import_jsx_runtime.jsx(UnavailablePlans, {
 		connection: rest.connection,
 		hub,
+		kept,
 		now: rest.now,
+		isArchive,
 		replies,
 		starts,
 		threads,
-		timeZone: rest.timeZone
+		timeZone: rest.timeZone,
+		type
 	});
 }
-function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, replies }) {
-	const { days } = hubTimeline([], [], "thread", timeZone, now, replies.rows, ownStarts(starts.starts ?? [], threads.list));
+function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, replies, kept, isArchive, type }) {
+	useRowFocus();
+	const { oneOffs } = keptWork(kept.items ?? [], []);
+	const sides = ofView(oneOffs, oneOffRow, kept.archived, isArchive, kept.left);
+	const work = threadWork(sides.here, [], threads.list, replies.rows);
+	const attach = useAttach({
+		projectId: hub.id,
+		kept,
+		plans: null,
+		areas: null,
+		recent: [],
+		work,
+		type: null,
+		isNarrowed: isArchive,
+		selectedPlan: null
+	});
+	const oneOffList = useListedOneOffs(isArchive ? sides.shown : withoutWorkOfThreads(sides.shown, threadWork(sides.shown, [], threads.list, replies.rows)), kept, attach);
+	const { days, undated } = isArchive ? hubTimeline([], [], null, timeZone, now, [], [], new Map(), oneOffList.shown) : hubTimeline([], [], null, timeZone, now, replies.rows, ownStarts(starts.starts ?? [], threads.list), replies.marks, oneOffList.shown);
+	const isEmpty = days.length === 0 && undated.length === 0;
+	const archivedCount = kept.items === null ? null : oneOffs.filter((one) => kept.archived.has(oneOffRow(one))).length;
+	const hidesPlans = [...kept.archived].some((row) => row.startsWith(planRow("")));
 	const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
 	return import_jsx_runtime.jsxs("div", {
 		className: "mx-auto flex w-full max-w-[45rem] flex-col gap-4 py-2",
@@ -5442,19 +7959,47 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, rep
 				connection,
 				hasSnapshot: true
 			}) : null,
-			import_jsx_runtime.jsx(Rail, {
+			import_jsx_runtime.jsx(KeptUnread, { kept }),
+			import_jsx_runtime.jsx(KeptStatus, { kept }),
+			isArchive || hidesPlans || oneOffs.length > 0 ? import_jsx_runtime.jsx(ArchivedNarrow, {
+				atLeast: hidesPlans,
+				count: archivedCount,
+				isOn: isArchive,
+				projectId: hub.id,
+				type
+			}) : null,
+			isArchive && hidesPlans ? import_jsx_runtime.jsx("p", {
+				className: "text-compact text-sub",
+				children: "Archived plans are listed here once the plans can be read again."
+			}) : null,
+			isArchive && isEmpty ? import_jsx_runtime.jsx(NothingArchived, {
+				hidesPlans,
+				kept
+			}) : import_jsx_runtime.jsx(Rail, {
 				days,
 				hub,
+				isBare: isArchive,
+				left: kept.left,
 				showsThreads: true,
 				starts,
 				threads,
 				known: knownOf([], replies.rows),
 				onThread: showThread,
-				rowOf: (entry) => entry.kind === "start" ? import_jsx_runtime.jsx(StartRow, {
+				undated,
+				rowOf: (entry) => kept.left.has(entry.key) ? import_jsx_runtime.jsx(LeftRow, {
+					isSelected: false,
+					kept,
+					row: entry.key
+				}, entry.key) : entry.kind === "start" ? import_jsx_runtime.jsx(StartRow, {
 					byArea: false,
 					handle: starts,
 					list: threads.list,
 					start: entry.start
+				}, entry.key) : entry.kind === "oneoff" ? import_jsx_runtime.jsx(OneOffRow, {
+					attach,
+					byArea: false,
+					kept,
+					oneOff: entry.oneOff
 				}, entry.key) : entry.kind !== "thread" ? null : import_jsx_runtime.jsx(ThreadRow, {
 					byArea: false,
 					hasMore: hasMoreThreads(threads),
@@ -5464,6 +8009,9 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, rep
 					starts,
 					thread: entry.thread,
 					sought: sought?.key === entry.thread.key ? sought.time : null,
+					attach,
+					kept,
+					work: work.get(entry.thread.key),
 					onOpen: showThread,
 					onSought: clearSought,
 					onToggle: () => {
@@ -5471,12 +8019,83 @@ function UnavailablePlans({ hub, connection, now, timeZone, threads, starts, rep
 					}
 				}, entry.key)
 			}),
-			import_jsx_runtime.jsx(EmptyState, {
+			import_jsx_runtime.jsx(OlderOneOffs, {
+				count: oneOffList.older,
+				onShowAll: oneOffList.showAll
+			}),
+			import_jsx_runtime.jsxs(EmptyState, {
 				icon: "warning",
-				title: "Plans unavailable",
-				children: unavailableHubMessage(hub.reason)
+				title: hub.reason === "missing-folder" ? "Folder missing" : "Plans unavailable",
+				children: [unavailableHubMessage(hub.reason), hub.reason === "missing-folder" ? import_jsx_runtime.jsxs("code", {
+					className: "mt-3 block font-mono text-sm wrap-anywhere text-ink",
+					children: [
+						"upshot dashboard move ",
+						hub.id,
+						" NEW_FOLDER"
+					]
+				}) : null]
+			}),
+			import_jsx_runtime.jsx(KeyLine, {
+				hasBox: !isArchive && hasBoxOf(threads, starts),
+				hasFilters: isArchive || hidesPlans || (archivedCount ?? 0) > 0
 			})
 		]
+	});
+}
+var oneOffRow = ({ item }) => workRow(item.id);
+function withoutWorkOfThreads(oneOffs, work) {
+	const inThreads = new Set([...work.values()].flatMap((one) => one.oneOffs));
+	return oneOffs.filter((one) => !inThreads.has(one));
+}
+function KeptUnread({ kept }) {
+	return kept.isUnread ? import_jsx_runtime.jsxs("p", {
+		className: "text-compact text-amber",
+		role: "status",
+		children: ["Your PC did not say what you kept or archived. ", import_jsx_runtime.jsx("button", {
+			className: QUIET_LINK,
+			type: "button",
+			onClick: kept.reload,
+			children: "Try again"
+		})]
+	}) : null;
+}
+var ONE_OFFS_AT_ONCE = 50;
+function useListedOneOffs(listed, kept, attach) {
+	const [showsAll, setShowsAll] = import_react.useState(false);
+	const time = ({ item }) => Date.parse(item.startedAt ?? "1970-01-01");
+	const newest = new Set([...listed].sort((a, b) => time(b) - time(a)).slice(0, ONE_OFFS_AT_ONCE));
+	const shown = showsAll ? listed : listed.filter((one) => newest.has(one) || kept.lines.has(workRow(one.item.id)) || attach.found?.row === workRow(one.item.id));
+	return {
+		shown,
+		older: listed.length - shown.length,
+		showAll: () => {
+			setShowsAll(true);
+		}
+	};
+}
+function OlderOneOffs({ count, onShowAll }) {
+	return count === 0 ? null : import_jsx_runtime.jsxs("p", {
+		className: "text-compact text-sub",
+		children: [
+			String(count),
+			" older ",
+			count === 1 ? "one-off is" : "one-offs are",
+			" not listed here.",
+			" ",
+			import_jsx_runtime.jsx("button", {
+				className: QUIET_LINK,
+				type: "button",
+				onClick: onShowAll,
+				children: "Show all"
+			})
+		]
+	});
+}
+function KeptStatus({ kept }) {
+	return import_jsx_runtime.jsx("p", {
+		className: "sr-only",
+		role: "status",
+		children: kept.said
 	});
 }
 function useOpenThread() {
@@ -5520,18 +8139,18 @@ function knownOf(plans, threads) {
 		time: startedAt
 	}))];
 }
-function Rail({ hub, days, undated = [], threads, starts, known, onThread, showsThreads, rowOf }) {
+function Rail({ hub, days, undated = [], threads, starts, known, onThread, showsThreads, isBare = false, left, rowOf }) {
 	const hasBox = hasBoxOf(threads, starts);
 	return import_jsx_runtime.jsxs("div", {
 		className: "relative ml-1.5 border-l border-edge pl-6",
 		children: [
-			hasBox ? import_jsx_runtime.jsx(StartField, {
+			hasBox && !isBare ? import_jsx_runtime.jsx(StartField, {
 				handle: starts,
 				hub,
 				known,
 				onThread
 			}) : null,
-			import_jsx_runtime.jsx(ThreadsSwitch, {
+			isBare ? null : import_jsx_runtime.jsx(ThreadsSwitch, {
 				handle: threads,
 				isBelowBox: hasBox,
 				showsThreads
@@ -5551,8 +8170,8 @@ function Rail({ hub, days, undated = [], threads, starts, known, onThread, shows
 							children: group.label
 						}),
 						import_jsx_runtime.jsx("span", {
-							className: "text-xs text-dim",
-							children: hubEntryWords(group.items)
+							className: "min-h-4 text-xs text-dim",
+							children: hubEntryWords(group.items.filter(({ key }) => !left.has(key)))
 						})
 					]
 				}), import_jsx_runtime.jsx("ul", {
@@ -5575,8 +8194,8 @@ function Rail({ hub, days, undated = [], threads, starts, known, onThread, shows
 							children: "Start date unknown"
 						}),
 						import_jsx_runtime.jsx("span", {
-							className: "text-xs text-dim",
-							children: hubEntryWords(undated)
+							className: "min-h-4 text-xs text-dim",
+							children: hubEntryWords(undated.filter(({ key }) => !left.has(key)))
 						})
 					]
 				}), import_jsx_runtime.jsx("ul", {
@@ -5587,7 +8206,8 @@ function Rail({ hub, days, undated = [], threads, starts, known, onThread, shows
 		]
 	});
 }
-function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, type, worktreeVersions, threads, starts, replies }) {
+function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, isArchive, type, worktreeVersions, threads, starts, replies, kept }) {
+	useRowFocus();
 	const trouble = isConnectionTrouble(connection);
 	const [color, setColor] = import_react.useState(() => readHubColor(localStorage));
 	const areas = hub.areas ?? [];
@@ -5598,27 +8218,74 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 	const threadCount = threadRows.length + startRows.length;
 	const hasThreads = threads.list?.state === "read";
 	const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
-	const apart = withoutThreadRows(activity, threads.list, threadRows);
+	const { oneOffs, rest } = keptWork(kept.items ?? [], activity, {
+		origin: hub.origin,
+		plans: hub.plans,
+		slices: hub.slices,
+		partial: hub.activity?.partial !== false || isArchive || stale !== null || trouble,
+		list: threads.isStale ? null : threads.list
+	});
+	const waits = kept.items === null && !kept.isUnread && !trouble;
+	const recent = waits ? [] : rest;
+	const planSides = ofView(hub.plans, ({ name }) => planRow(name), kept.archived, isArchive, kept.left);
+	const oneOffSides = ofView(oneOffs, oneOffRow, kept.archived, isArchive, kept.left);
+	const work = threadWork(oneOffSides.here, recent, threads.list, threadRows);
+	const isStill = stillOpen && !isArchive && hub.plans.length > 0;
+	const narrowed = isStill || isArchive;
+	const menuWork = type === null && !narrowed ? work : void 0;
+	const attach = useAttach({
+		projectId: hub.id,
+		kept,
+		plans: hub.plans,
+		areas: byArea ? areas : null,
+		recent,
+		work,
+		type,
+		isNarrowed: narrowed,
+		selectedPlan
+	});
+	const apart = withoutThreadRows(recent, threads.list, threadRows);
+	const apartOneOffs = withoutWorkOfThreads(oneOffSides.here, work);
+	const oneOffList = useListedOneOffs(isArchive || type !== null ? oneOffSides.shown : withoutWorkOfThreads(oneOffSides.shown, threadWork(oneOffSides.shown, recent, threads.list, threadRows)), kept, attach);
+	const olderOneOffs = isArchive ? oneOffList.older : isStill || type !== null && type !== "oneoff" ? 0 : oneOffList.older;
 	const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
-	const openPlans = stillOpenPlans(hub.plans, countsByPlan);
+	const active = isArchive ? hub.plans.filter(({ name }) => !kept.archived.has(planRow(name))) : planSides.here;
+	const openPlans = stillOpenPlans(active, countsByPlan);
+	const archivedCount = kept.items === null ? null : hub.plans.length - active.length + oneOffs.filter((one) => kept.archived.has(oneOffRow(one))).length;
 	const openStarts = startRows.filter(({ state }) => state !== "started");
 	const markedRows = threadRows.filter(({ key }) => replies.marks.has(key));
-	const narrowed = stillOpen && hub.plans.length > 0;
 	const { boxes } = replies;
 	import_react.useLayoutEffect(() => () => {
 		boxes.release();
 	}, [
 		boxes,
-		narrowed,
+		isStill,
+		isArchive,
 		type
 	]);
-	const { days, undated } = hubTimeline(narrowed ? openPlans : hub.plans, narrowed ? [] : type === null ? apart : activity, narrowed ? null : type, timeZone, now, narrowed ? markedRows : threadRows, narrowed ? openStarts : startRows, replies.marks);
-	const openShown = [...days.flatMap((day) => day.items), ...undated].some((entry) => entry.kind === "plan" && entry.plan.name === selectedPlan);
+	const isListed = hub.plans.some(({ name }) => name === selectedPlan);
+	usePlanPlace(hub.id, selectedPlan, kept.items === null ? null : isListed && kept.archived.has(planRow(selectedPlan ?? "")) !== isArchive, isArchive);
+	const { days, undated } = isArchive ? hubTimeline(planSides.shown, [], null, timeZone, now, [], [], new Map(), oneOffList.shown) : hubTimeline(narrowed ? stillOpenPlans(planSides.shown, countsByPlan) : planSides.shown, narrowed ? [] : type === null ? apart : recent, narrowed ? null : type, timeZone, now, narrowed ? markedRows : threadRows, narrowed ? openStarts : startRows, replies.marks, narrowed ? [] : oneOffList.shown, kept.stays);
+	const openShown = [...days.flatMap((day) => day.items), ...undated].some((entry) => entry.kind === "plan" && entry.plan.name === selectedPlan && !kept.left.has(entry.key));
 	const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
 	const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
 	const planCount = hub.plans.length;
+	const showsTypes = !narrowed && (activity.length > 0 || oneOffs.length > 0 || threadCount > 0 || type !== null);
 	const openSummary = projectOpen.open > 0 || projectOpen.atLeast ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} ${projectOpen.open === 1 ? "slice" : "slices"} still open` : planCount > 0 ? "none still open" : null;
-	const rowOf = (entry) => entry.kind === "activity" ? import_jsx_runtime.jsx(HubActivityRow, { item: entry.item }, entry.key) : entry.kind === "start" ? import_jsx_runtime.jsx(StartRow, {
+	const rowOf = (entry) => kept.left.has(entry.key) ? import_jsx_runtime.jsx(LeftRow, {
+		isSelected: entry.kind === "plan" && entry.plan.name === selectedPlan,
+		kept,
+		row: entry.key
+	}, entry.key) : entry.kind === "activity" ? import_jsx_runtime.jsx(ActivityRow$1, {
+		attach,
+		item: entry.item,
+		kept
+	}, entry.key) : entry.kind === "oneoff" ? import_jsx_runtime.jsx(OneOffRow, {
+		attach,
+		byArea,
+		kept,
+		oneOff: entry.oneOff
+	}, entry.key) : entry.kind === "start" ? import_jsx_runtime.jsx(StartRow, {
 		byArea,
 		handle: starts,
 		list: threads.list,
@@ -5631,6 +8298,9 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 		replies,
 		starts,
 		sought: sought?.key === entry.thread.key ? sought.time : null,
+		attach,
+		kept,
+		work: menuWork?.get(entry.thread.key),
 		onOpen: showThread,
 		onSought: clearSought,
 		thread: entry.thread,
@@ -5639,13 +8309,16 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 		}
 	}, entry.key) : import_jsx_runtime.jsx(PlanRow, {
 		area: byArea ? areaOf(entry.plan, areas) : void 0,
+		attach,
 		counts: countsByPlan.get(entry.plan.name) ?? countHubPlanSlices(entry.plan, hub.slices),
 		hub,
 		plan: entry.plan,
 		reach: reachByPlan.get(entry.plan.name),
 		selected: selectedPlan === entry.plan.name,
-		starts: hasBoxOf(threads, starts) ? starts : void 0,
+		starts: !isArchive && hasBoxOf(threads, starts) ? starts : void 0,
+		kept,
 		anotherIsOpen: openShown && selectedPlan !== entry.plan.name,
+		isPending: kept.items === null,
 		worktrees: worktreeVersions.filter((version) => version.plan === entry.plan.name)
 	}, entry.key);
 	return import_jsx_runtime.jsxs("div", {
@@ -5699,7 +8372,20 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 				title: "Some start dates are unknown",
 				children: historyMessage(hub.history)
 			}),
-			hub.plans.length === 0 ? null : import_jsx_runtime.jsx(StillOpenChoice, {
+			hub.plans.length === 0 ? isArchive || oneOffs.length > 0 ? import_jsx_runtime.jsx(ArchivedNarrow, {
+				count: archivedCount,
+				isOn: isArchive,
+				projectId: hub.id,
+				type
+			}) : null : import_jsx_runtime.jsx(StillOpenChoice, {
+				beside: import_jsx_runtime.jsx(ArchivedChoice, {
+					count: archivedCount,
+					isOn: isArchive,
+					projectId: hub.id,
+					type
+				}),
+				isArchive,
+				note: isArchive ? import_jsx_runtime.jsx(ArchivedNote, { projectId: hub.id }) : null,
 				aside: areas.length === 0 ? null : import_jsx_runtime.jsx(ColorByChoice, {
 					color,
 					onChoose: (next) => {
@@ -5708,19 +8394,21 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 					}
 				}),
 				hiddenActivity: apart.length,
+				hiddenOneOffs: apartOneOffs.length,
 				hiddenThreads: threadCount - openStarts.length - markedRows.length,
-				hiddenPlans: planCount - openPlans.length,
-				isOn: narrowed,
+				hiddenPlans: active.length - openPlans.length,
+				isOn: isStill,
 				...openPlanCount(openPlans, countsByPlan),
 				projectId: hub.id,
 				selectedPlan,
 				type
 			}),
-			narrowed || activity.length === 0 && threadCount === 0 && type === null ? null : import_jsx_runtime.jsx(HubTypeFilter, {
-				activityCount: activity.length,
-				mergedCount: activity.length - apart.length,
+			!showsTypes ? null : import_jsx_runtime.jsx(HubTypeFilter, {
+				activityCount: waits ? null : rest.length,
+				oneOffCount: kept.items === null ? null : oneOffSides.here.length,
+				mergedCount: recent.length - apart.length + oneOffSides.here.length - apartOneOffs.length,
 				byArea,
-				planCount,
+				planCount: active.length,
 				projectId: hub.id,
 				selectedPlan,
 				threads: {
@@ -5730,11 +8418,18 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 				},
 				type
 			}),
-			narrowed || hub.activity === void 0 || type === "plan" || type === "thread" ? null : import_jsx_runtime.jsx(HubActivityLimits, { activity: hub.activity }),
-			import_jsx_runtime.jsx(Rail, {
+			narrowed || hub.activity === void 0 || type === "plan" || type === "thread" ? null : import_jsx_runtime.jsx(HubActivityLimits, {
+				activity: hub.activity,
+				showRecent: type !== "oneoff"
+			}),
+			import_jsx_runtime.jsx(KeptUnread, { kept }),
+			import_jsx_runtime.jsx(KeptStatus, { kept }),
+			isArchive && days.length === 0 && undated.length === 0 ? null : import_jsx_runtime.jsx(Rail, {
 				days,
 				hub,
+				isBare: isArchive,
 				known: knownOf(hub.plans, threadRows),
+				left: kept.left,
 				onThread: showThread,
 				rowOf,
 				showsThreads: !narrowed && (type === null || type === "thread"),
@@ -5742,18 +8437,22 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 				threads,
 				undated
 			}),
-			narrowed && openPlans.length === 0 ? import_jsx_runtime.jsxs(EmptyState, {
+			import_jsx_runtime.jsx(OlderOneOffs, {
+				count: olderOneOffs,
+				onShowAll: oneOffList.showAll
+			}),
+			isArchive ? days.length > 0 || undated.length > 0 ? null : import_jsx_runtime.jsx(NothingArchived, { kept }) : isStill && openPlans.length === 0 ? import_jsx_runtime.jsx(EmptyState, {
 				icon: "check",
 				title: "Nothing still open",
-				children: [
+				children: stillOpenPlans(hub.plans, countsByPlan).length > 0 ? "Every plan with a slice left to build is archived." : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 					"No plan on ",
 					import_jsx_runtime.jsx("span", {
 						className: "font-mono",
 						children: hub.branch
 					}),
 					" has a slice left to build."
-				]
-			}) : planCount === 0 && (type === "plan" || type === null && activity.length === 0 && threadCount === 0) ? import_jsx_runtime.jsxs(EmptyState, {
+				] })
+			}) : planCount === 0 && (type === "plan" || !waits && type === null && activity.length === 0 && oneOffs.length === 0 && threadCount === 0) ? import_jsx_runtime.jsxs(EmptyState, {
 				icon: "document",
 				title: "This project has no plans",
 				children: [
@@ -5764,7 +8463,23 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 					}),
 					" as last fetched."
 				]
-			}) : days.length > 0 || undated.length > 0 ? null : type === "thread" ? hasThreads ? import_jsx_runtime.jsx(EmptyState, {
+			}) : days.length > 0 || undated.length > 0 ? null : waits && type !== "thread" && type !== "plan" ? import_jsx_runtime.jsx(Loading, { children: "Reading what you kept" }) : type === "plan" ? import_jsx_runtime.jsx(EmptyState, {
+				icon: "document",
+				title: "Every plan is archived",
+				children: "You can bring them back from what is archived."
+			}) : type === "oneoff" && oneOffs.length > 0 ? import_jsx_runtime.jsx(EmptyState, {
+				icon: "list",
+				title: "Every one-off is archived",
+				children: "You can bring them back from what is archived."
+			}) : type === null && (archivedCount ?? 0) > 0 ? import_jsx_runtime.jsx(EmptyState, {
+				icon: "list",
+				title: "Everything here is archived",
+				children: "You can bring it back from what is archived."
+			}) : type === "oneoff" ? kept.items === null ? null : import_jsx_runtime.jsx(EmptyState, {
+				icon: "list",
+				title: "No one-offs yet",
+				children: "Keep something from recent activity to make one."
+			}) : type === "thread" ? hasThreads ? import_jsx_runtime.jsx(EmptyState, {
 				icon: "message",
 				title: "No threads yet",
 				children: "T3 Code has no thread in this project."
@@ -5772,22 +8487,34 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 				icon: "list",
 				title: "No recent activity",
 				children: "No record that Upshot still holds is without a plan of this commit."
+			}),
+			import_jsx_runtime.jsx(KeyLine, {
+				hasBox: !isArchive && hasBoxOf(threads, starts),
+				hasFilters: showsTypes || planCount > 0 || isArchive
 			})
 		]
 	});
 }
-function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, worktrees, starts }) {
+function PlanRow({ hub, attach, area, plan, counts, reach, selected, anotherIsOpen, isPending, worktrees, starts, kept }) {
 	const projectId = hub.id;
 	const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
 	const rowRef = import_react.useRef(null);
+	const wasSelected = import_react.useRef(selected);
 	import_react.useEffect(() => {
-		if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
+		const closedHere = wasSelected.current && !selected && rowRef.current?.contains(document.activeElement) === true;
+		wasSelected.current = selected;
+		if (selected || closedHere) rowRef.current?.scrollIntoView({ block: "nearest" });
 	}, [selected]);
+	useShowAgain(rowRef, selected, isPending);
 	const openText = hubOpenWords(counts);
 	const isReplaced = counts.isReplaced;
 	const stateLabel = plan.state ?? "state unknown";
+	const row = planRow(plan.name);
+	const what = { plan: plan.name };
+	const isArchived = kept.archived.has(row);
 	return import_jsx_runtime.jsxs("li", {
 		className: `relative rounded-xl transition-colors ${selected ? "bg-sky/10 ring-1 ring-sky/40" : "hover:bg-hover"}`,
+		"data-hub-row": row,
 		"data-plan": plan.name,
 		children: [
 			import_jsx_runtime.jsx("span", {
@@ -5797,7 +8524,7 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
 			}),
 			import_jsx_runtime.jsxs("div", {
 				ref: rowRef,
-				className: "flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 px-2.5 py-2",
+				className: "flex min-h-9.5 flex-wrap items-baseline gap-x-2.5 gap-y-1 py-2 pr-10.5 pl-2.5",
 				children: [
 					import_jsx_runtime.jsx("span", {
 						className: `inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${area === void 0 ? "text-sky" : "text-sub"}`,
@@ -5806,6 +8533,7 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
 					import_jsx_runtime.jsx(Link, {
 						...toggle,
 						"aria-current": selected ? "true" : void 0,
+						"data-hub-stop": true,
 						className: `min-w-0 text-sm underline-offset-2 hover:underline ${isReplaced ? "font-normal text-sub" : "font-medium text-ink"}`,
 						children: plan.title
 					}),
@@ -5813,27 +8541,43 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
 						className: `inline-flex shrink-0 items-center rounded-full border px-2 py-px text-2xs leading-4 ${stateTone(plan.state)}`,
 						children: stateLabel
 					}),
+					isArchived ? import_jsx_runtime.jsx(ArchivedChip, {}) : null,
 					import_jsx_runtime.jsxs("span", {
 						className: "ml-auto flex flex-wrap items-baseline gap-x-2 text-xs text-sub",
-						children: [counts.total > 0 || counts.unreadable > 0 ? import_jsx_runtime.jsxs("span", { children: [
-							String(counts.merged),
-							" merged",
-							openText === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" · ", import_jsx_runtime.jsx("span", {
-								className: counts.isContradictory ? "text-amber" : void 0,
-								children: openText
-							})] })
-						] }) : import_jsx_runtime.jsx("span", { children: "No slices" }), area === void 0 ? null : import_jsx_runtime.jsx(AreaName, { area })]
+						children: [
+							counts.total > 0 || counts.unreadable > 0 ? import_jsx_runtime.jsxs("span", { children: [
+								String(counts.merged),
+								" merged",
+								openText === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [" · ", import_jsx_runtime.jsx("span", {
+									className: counts.isContradictory ? "text-amber" : void 0,
+									children: openText
+								})] })
+							] }) : import_jsx_runtime.jsx("span", { children: "No slices" }),
+							area === void 0 ? null : import_jsx_runtime.jsx(AreaName, { area }),
+							isArchived ? import_jsx_runtime.jsx(BringBack, {
+								kept,
+								title: plan.title,
+								what
+							}) : null
+						]
 					}),
 					import_jsx_runtime.jsx(ReplacementMarks, {
 						hub,
 						plan
 					}),
 					import_jsx_runtime.jsxs("div", {
-						className: "flex basis-full flex-wrap items-baseline gap-x-4",
-						children: [reach === void 0 ? null : import_jsx_runtime.jsx(PlanReach, {
-							projectId,
-							reach
-						}), import_jsx_runtime.jsx(PlanAffects, { affects: plan.affects })]
+						className: "flex basis-full flex-wrap items-baseline gap-x-4 gap-y-1.5",
+						children: [
+							reach === void 0 ? null : import_jsx_runtime.jsx(PlanReach, {
+								projectId,
+								reach
+							}),
+							import_jsx_runtime.jsx(PlanAffects, { affects: plan.affects }),
+							import_jsx_runtime.jsx(AttachedList, {
+								attach,
+								plan: plan.name
+							})
+						]
 					}),
 					worktrees.length > 0 ? import_jsx_runtime.jsx("span", {
 						className: "flex flex-wrap items-center gap-1.5 basis-full pl-0 text-xs text-dim",
@@ -5846,8 +8590,16 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
 							}),
 							children: version.source.kind === "worktree" ? version.source.branch ?? "another worktree" : "worktree"
 						}, version.source.kind === "worktree" ? version.source.id : version.plan))
-					}) : null
+					}) : null,
+					import_jsx_runtime.jsx(ResultLine, {
+						kept,
+						row
+					})
 				]
+			}),
+			isArchived ? null : import_jsx_runtime.jsx(RowMenu, {
+				choices: [archiveChoice(kept, what, plan.title)],
+				name: plan.title
 			}),
 			selected ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [import_jsx_runtime.jsx(PlanAncestry, {
 				hub,
@@ -5859,15 +8611,6 @@ function PlanRow({ hub, area, plan, counts, reach, selected, anotherIsOpen, work
 			})] }) : null
 		]
 	});
-}
-function stateTone(state) {
-	switch (state) {
-		case "active": return "border-mint/60 text-mint";
-		case "complete": return "border-edge-strong text-ink";
-		case "proposed": return "border-amber/60 text-amber";
-		case "superseded": return "border-edge text-dim";
-		case null: return "border-edge text-dim";
-	}
 }
 function isConnectionTrouble(connection) {
 	return connection === "unreachable" || connection === "updated";
@@ -5885,20 +8628,6 @@ function ConnectionNotice({ connection, hasSnapshot }) {
 		title: hasSnapshot ? "Can't reach Upshot" : "Can't reach the PC",
 		children: hasSnapshot ? "Showing the last Hub snapshot received by this session while reconnecting." : "The Hub cannot load while the server is unreachable. It will load automatically when the connection returns."
 	});
-}
-function staleReason(reason) {
-	switch (reason) {
-		case "timeout": return "timed out";
-		case "crash": return "reader exited";
-		case "error": return "read failed";
-	}
-}
-function historyMessage(status) {
-	switch (status) {
-		case "shallow": return "This is a shallow clone, so plan first appearances on the default branch could not be read.";
-		case "limit": return "The commit history search reached its limit, so older plans may appear under Start date unknown.";
-		case "unavailable": return "Commit history could not be read, so plan first appearances are unknown.";
-	}
 }
 // client/needs-you/parts.tsx
 var HERE = PAGE.isPhoneListener ? {

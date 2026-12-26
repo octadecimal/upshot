@@ -1,17 +1,17 @@
 import "./rolldown-runtime.mjs";
-import { D as record$3, E as partialRecord, F as uuid, I as ZodError, M as union, O as strictObject, R as prettifyError, T as object, _ as discriminatedUnion, d as _enum, f as _null, h as boolean, j as tuple, k as string, m as array, v as int, w as number$1, x as literal } from "./zod.mjs";
+import { D as record$4, E as partialRecord, F as uuid, I as ZodError, M as union, O as strictObject, R as prettifyError, T as object, _ as discriminatedUnion, d as _enum, f as _null, h as boolean, j as tuple, k as string, m as array, v as int, w as number$1, x as literal } from "./zod.mjs";
 import { homedir, tmpdir } from "node:os";
-import { Ct as removeFile, R as parseWorktreePorcelainZ, St as readLegacyServer, Tt as readBuildInfo, a as isRegistered, b as runGitText$1, bt as openPrivateFolder, c as pathCleaner, o as readRegistrations, vt as takeLock, x as runGitWorktreeRemoval, xt as openReviewFolder } from "./builder.mjs";
-import { Ai as summaryDisclosure, Dr as readerProviderSchema, E as snapshotDisclosures, Fr as optionSchema, Ft as loadRoutingPreferences, Gi as lineSchema, Gr as actionHandoff, Ji as sliceRefSchema, Jt as SERVER_STOPPING, Ki as planNameSchema, Kr as actionRequest, Lr as questionTextSchema, Nt as ROUTING_SCOPES, Or as scopeSchema, Pt as effectiveRoutePreference, Qt as problemSchema, Vn as phoneStatus, Yi as textSchema, Zt as TICKET_NAME, en as proofSchema, ht as PROFILE_KEYS, jt as selectAssignment, kr as windowName, lt as openOwnershipLedger, m as receiverTicket, nn as randomTextSchema, pi as machineConsent, qi as providerSchema, rn as sessionSchema, ta as describeBuild, vr as READER_PROVIDERS, yr as describeReaderProblem } from "./library.mjs";
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, opendirSync, readSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { At as openPrivateFolder, C as hubSessions, D as writeSession, E as SESSION_WAITS, Ft as readBuildInfo, Mt as readLegacyServer, Nt as removeFile, Ot as takeLock, S as runGitWorktreeRemoval, T as SESSION_KINDS, W as parseWorktreePorcelainZ, bt as openRegistry, jt as openReviewFolder, kt as waitForLock, l as pathCleaner, o as isRegistered, s as readRegistrations, w as hubSessionsText, x as runGitText$1 } from "./builder.mjs";
+import { $t as sessionSchema, At as effectiveRoutePreference, Dn as activitySliceRef, Dt as selectAssignment, E as snapshotDisclosures, Er as windowName, Gi as summaryDisclosure, Hr as actionHandoff, J as planMap, Jt as problemSchema, Mr as optionSchema, Oi as machineConsent, Pr as questionTextSchema, Qt as randomTextSchema, Rn as phoneStatus, Tr as scopeSchema, Ur as actionRequest, Wt as SERVER_STOPPING, Xt as proofSchema, Y as planMapText, _a as describeBuild, at as openOwnershipLedger, ca as providerSchema, dt as PROFILE_KEYS, gr as describeReaderProblem, hr as READER_PROVIDERS, jt as loadRoutingPreferences, kt as ROUTING_SCOPES, la as sliceRefSchema, m as receiverTicket, oa as lineSchema, qt as TICKET_NAME, sa as planNameSchema, ua as textSchema, wr as readerProviderSchema } from "./library.mjs";
+import { closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, opendirSync, readSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
-import { $ as EXIT_CODES, D as openDatabase, F as installBuild, H as hasFailed, I as judge, J as RECEIVER_FILE, K as nameOf$1, L as removeInstalled, N as randomText, P as readIdentity, R as messagesOf, T as LeftOpen, U as readState, V as changeState, W as buildOf, X as readRecord, Z as receiverConfigured, at as RECEIVER_DEMOS, c as Quota, d as planReader, f as Inbox, h as storageRefusal, it as removeDemoHome, k as isAnswered, m as Refused, nt as createDemoHome, ot as receiverDemoOf, p as checkAnswerable, q as readBuild, rt as isDemoHome, u as findCheckout, w as DatabaseRefused, x as noLog, z as tryEach } from "./listener.mjs";
-import { isDeepStrictEqual, parseArgs } from "node:util";
+import { B as judge, C as noLog, D as InUse, E as DatabaseRefused, G as changeState, H as messagesOf, J as buildOf, K as hasFailed, L as randomText, N as isAnswered, O as LeftOpen, Q as RECEIVER_FILE, R as readIdentity, U as tryEach, V as removeInstalled, X as nameOf$1, Z as readBuild, c as Quota, ct as removeDemoHome, d as findCheckout, et as readRecord, f as planReader, g as storageRefusal, h as Refused, j as openDatabase, k as changeExisting, lt as RECEIVER_DEMOS, m as checkAnswerable, ot as createDemoHome, p as Inbox, q as readState, rt as EXIT_CODES, st as isDemoHome, tt as receiverConfigured, u as waitingQuestions, ut as receiverDemoOf, z as installBuild } from "./listener.mjs";
+import { isDeepStrictEqual, parseArgs, stripVTControlCharacters } from "node:util";
 import { gitRegistrationRoot, openBrowser, runGitText, startServerProcess } from "./programs.mjs";
 import { basename, dirname, isAbsolute, join, parse as parse$1, posix, relative, resolve, sep } from "node:path";
 import { Agent, request as request$1 } from "node:http";
 import { Duplex } from "node:stream";
-import { a as syncStatus, i as consent, n as sentWith } from "./t3.mjs";
+import { i as sentWith, l as forgetItems, n as forgetStarts, o as consent, r as forgetCodes, s as syncStatus } from "./t3.mjs";
 import { readFile } from "node:fs/promises";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { stderr, stdin as stdin$2, stdout } from "node:process";
@@ -100,7 +100,7 @@ var Loopback = class {
 			}
 		});
 		call.once("error", (error) => {
-			reject(new NoAnswer(reasonOf(error)));
+			reject(new NoAnswer(reasonOf$1(error)));
 		});
 		call.once("response", (response) => {
 			const parts = [];
@@ -111,7 +111,7 @@ var Loopback = class {
 				else parts.push(part);
 			});
 			response.once("error", (error) => {
-				reject(new NoAnswer(reasonOf(error)));
+				reject(new NoAnswer(reasonOf$1(error)));
 			});
 			response.once("end", () => {
 				resolve({
@@ -124,7 +124,7 @@ var Loopback = class {
 		return promise;
 	}
 };
-function reasonOf(error) {
+function reasonOf$1(error) {
 	const code = "code" in error ? error.code : null;
 	if (code === "ECONNREFUSED") return "refused";
 	return code === "ECONNRESET" || code === "EPIPE" ? "closed" : "silent";
@@ -368,7 +368,7 @@ function notStarted(code, own) {
 }
 
 // cli/server/legacy.ts
-const record$2 = object({
+const record$3 = object({
 	type: literal("server-started"),
 	host: literal("127.0.0.1"),
 	url_host: _enum(["localhost", "127.0.0.1"]),
@@ -384,7 +384,7 @@ async function stopLegacy(home) {
 	try {
 		const text = readLegacyServer(home);
 		if (text === null) return null;
-		const info = record$2.parse(JSON.parse(text));
+		const info = record$3.parse(JSON.parse(text));
 		port = info.port;
 		key = new URL(info.url).searchParams.get("key") ?? "";
 		if (!/^[a-f0-9]{64}$/.test(key) || info.url !== `http://${info.url_host}:${String(port)}/?key=${key}`) return INVALID;
@@ -559,10 +559,10 @@ function demoHome({ home }, marker) {
 }
 
 // cli/hub-sent/index.ts
-const USAGE$3 = "Use upshot dashboard hub-sent CODE [--json].";
+const USAGE$5 = "Use upshot dashboard hub-sent CODE [--json].";
 const hubSentCommand = (args, { home }) => {
 	const [code, ...rest] = args.filter((word) => word !== "--json");
-	if (code === void 0 || code.startsWith("-") || rest.length > 0) return Promise.resolve(failed(USAGE$3, 2));
+	if (code === void 0 || code.startsWith("-") || rest.length > 0) return Promise.resolve(failed(USAGE$5, 2));
 	return Promise.resolve(answer(home, code, args.includes("--json")));
 };
 function answer(home, code, asJson) {
@@ -600,6 +600,479 @@ function answer(home, code, asJson) {
 		stderr: "",
 		code: 0
 	};
+}
+
+// server/slots/index.ts
+const DEFAULT_LIMIT = 3;
+const MOST_SLOTS = 50;
+const SLOT_MS = 144e5;
+const AHEAD_MS = 3e5;
+const ENDED_TOLD_MS = 864e5;
+const FILE$1 = "slots.json";
+const LOCK = "slots.lock";
+const LOCK_LIMIT = 5e3;
+const MOST_ENTRIES = 1e3;
+const NAME_WIDTH = 80;
+const time = int().nonnegative().max(864e13);
+const sliceSchema = string().max(128).regex(activitySliceRef);
+const threadSchema = string().max(200).regex(/^[A-Za-z0-9][\w:./@-]*$/);
+const holder = strictObject({
+	slice: sliceSchema,
+	run: uuid(),
+	project: string().max(NAME_WIDTH).nullable()
+});
+const slotSchema = holder.extend({
+	since: time,
+	seen: time
+});
+const waitSchema = holder.extend({
+	thread: threadSchema.nullable(),
+	asked: time
+});
+const fileSchema = strictObject({
+	version: literal(1),
+	limit: int().min(1).max(50).nullable(),
+	slots: array(slotSchema).max(MOST_ENTRIES),
+	waits: array(waitSchema).max(MOST_ENTRIES)
+});
+function projectLabel(name) {
+	const line = stripVTControlCharacters(name).replaceAll(/[\s\p{C}]+/gu, " ").trim();
+	return line === "" ? null : line.slice(0, NAME_WIDTH);
+}
+const isFuture = (at, now) => at > now + AHEAD_MS;
+const isFresh = (at, now) => !isFuture(at, now) && at + 144e5 > now;
+function view({ limit, slots, waits }, now) {
+	return {
+		now,
+		limit: limit ?? 3,
+		held: slots.filter((slot) => isFresh(slot.seen, now)),
+		ended: slots.filter((slot) => !isFresh(slot.seen, now)).map((slot) => ({
+			...slot,
+			inFuture: isFuture(slot.seen, now)
+		})),
+		waits
+	};
+}
+function current$1(file, now) {
+	return {
+		...file,
+		slots: file.slots.filter((slot) => slot.seen + ENDED_TOLD_MS > now),
+		waits: file.waits.filter((wait) => isFresh(wait.asked, now))
+	};
+}
+function unusable(path, why, after = "") {
+	return /* @__PURE__ */ new Error(`The slots of this computer cannot be used, so no slot is given: ${why}\nDelete ${path} and run the command again.${after}`);
+}
+const FORGOTTEN = ` Every build then takes its slots again, and the limit is ${String(3)} until you set it.`;
+const reason = (error) => error instanceof ZodError || error instanceof SyntaxError ? "the file is damaged" : error instanceof Error ? error.message : String(error);
+function read$2(folder, now) {
+	if (folder === null) return {
+		version: 1,
+		limit: null,
+		slots: [],
+		waits: []
+	};
+	try {
+		const text = folder.read(FILE$1);
+		return text === null ? {
+			version: 1,
+			limit: null,
+			slots: [],
+			waits: []
+		} : current$1(fileSchema.parse(JSON.parse(text)), now);
+	} catch (error) {
+		throw unusable(folder.file(FILE$1), reason(error), FORGOTTEN);
+	}
+}
+function readSlots(home, now) {
+	return view(read$2(openPrivateFolder(home, { create: false }), now), now);
+}
+function save$1(folder, file) {
+	if (!fileSchema.safeParse(file).success) throw unusable(folder.file(FILE$1), "the file is full", FORGOTTEN);
+	try {
+		folder.write(FILE$1, JSON.stringify(file), { flush: true });
+	} catch (error) {
+		const code = error instanceof Error && "code" in error ? ` (${String(error.code)})` : "";
+		throw unusable(folder.file(FILE$1), `the file cannot be written${code}. It may be read-only, or another program holds it`, FORGOTTEN);
+	}
+}
+async function change(home, clock, edit) {
+	const folder = openPrivateFolder(home, { create: true });
+	let release;
+	try {
+		release = await waitForLock(folder, LOCK, LOCK_LIMIT);
+	} catch (error) {
+		throw unusable(folder.file(LOCK), reason(error));
+	}
+	if (release === null) throw new Error("Another command is changing the slots, so no slot is given. Try again.");
+	try {
+		const now = clock();
+		const file = read$2(folder, now);
+		const result = edit(file, now);
+		save$1(folder, file);
+		return {
+			...result,
+			slots: view(file, now)
+		};
+	} finally {
+		release();
+	}
+}
+const same$1 = ({ run, slice }) => (one) => one.run === run && one.slice === slice;
+function takeSlot(home, claim, thread, clock) {
+	return change(home, clock, (file, now) => {
+		const { held, ended, limit } = view(file, now);
+		const refreshed = held.find(same$1(claim));
+		const before = refreshed === void 0 ? ended.find(same$1(claim)) ?? null : null;
+		const known = thread ?? file.waits.find((wait) => wait.run === claim.run)?.thread ?? null;
+		file.waits = file.waits.filter((wait) => !same$1(claim)(wait));
+		if (refreshed !== void 0 || held.length < limit) {
+			file.slots = [...file.slots.filter((slot) => !same$1(claim)(slot)), {
+				...claim,
+				since: refreshed?.since ?? now,
+				seen: now
+			}];
+			return {
+				outcome: refreshed === void 0 ? "taken" : "refreshed",
+				ended: before
+			};
+		}
+		file.waits = [...file.waits.map((wait) => wait.run === claim.run ? {
+			...wait,
+			thread: known
+		} : wait), {
+			...claim,
+			thread: known,
+			asked: now
+		}];
+		return {
+			outcome: "refused",
+			ended: before
+		};
+	});
+}
+function releaseSlot(home, claim, clock) {
+	return change(home, clock, (file, now) => {
+		const is = same$1({
+			...claim,
+			project: null
+		});
+		const { held, ended } = view(file, now);
+		file.slots = file.slots.filter((slot) => !is(slot));
+		file.waits = file.waits.filter((wait) => !is(wait));
+		return { outcome: held.some(is) ? "released" : ended.some(is) ? "ended" : "none" };
+	});
+}
+function setLimit(home, limit, clock) {
+	return change(home, clock, (file) => {
+		file.limit = limit;
+		return {};
+	});
+}
+
+// cli/hub/slots.ts
+const SLOT_USAGE = [
+	"       upshot hub limit [n]",
+	"       upshot hub slot take <plan>/<id> --run <id> [--thread <id>]",
+	"       upshot hub slot release <plan>/<id> --run <id>"
+].join("\n");
+const RUN = "--run is the build's run UUID. A build without one makes one and keeps it.";
+const minute = (at) => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+const projectOf = ({ project }) => project ?? "an unregistered project";
+const slotLine = (slot) => `  ${slot.slice} of ${projectOf(slot)}, since ${minute(slot.since)}, last refreshed ${minute(slot.seen)}, run ${slot.run}`;
+const count = ({ held, limit }) => `${String(held.length)} of ${String(limit)} taken on this computer`;
+const howEnded = ({ seen, inFuture }) => inFuture ? `ended, because its last refresh, ${minute(seen)}, is in the future` : `ended at ${minute(seen + SLOT_MS)}, because nobody refreshed it for four hours`;
+const endedLine = (slot) => `The slot of ${slot.slice} (${projectOf(slot)}, run ${slot.run}) ${howEnded(slot)}. If that slice still works, one more slice runs than this count says.`;
+const builds = (waits) => [...Map.groupBy(waits, (wait) => wait.run).values()];
+function toldLines({ held, limit, waits }, run) {
+	if (waits.length === 0) return ["No build waits for a slot."];
+	const free = held.length < limit;
+	return [free ? "These builds wait. Tell each one now that a slot is free, where this host can send to its thread:" : "These builds wait. No slot is free yet, so send them nothing:", ...builds(waits).map((own) => {
+		const [first] = own;
+		if (first === void 0) return "";
+		const slices = own.map((wait) => wait.slice).join(", ");
+		const asked = `asked ${minute(Math.max(...own.map((wait) => wait.asked)))}`;
+		if (first.run === run) return `  this build, for ${slices}, ${asked}${free ? `. Take the slot yourself${own.length > 1 ? ", for one that was already started first" : ""}` : ""}`;
+		const line = `  ${projectOf(first)}, for ${slices}, ${asked}`;
+		if (!free) return line;
+		if (first.thread === null) return `${line}. It gave no thread, and asks again on its next turn`;
+		const several = own.length > 1;
+		return `${line}. Thread ${first.thread}: "A slot is free. ${several ? `You wait for ${slices}: one that was already started goes first. ` : ""}Run upshot hub slot take ${several ? "<plan>/<id>" : first.slice} --run ${first.run} --thread ${first.thread}"`;
+	})];
+}
+function slotStatusLines(slots) {
+	return [
+		`Slots: ${count(slots)}.`,
+		...slots.held.map(slotLine),
+		...slots.ended.map((slot) => `  ${endedLine(slot)}`),
+		...builds(slots.waits).map((own) => `  waiting: ${own[0] === void 0 ? "" : projectOf(own[0])}, for ${own.map((wait) => wait.slice).join(", ")}, asked ${minute(Math.max(...own.map((wait) => wait.asked)))}`)
+	];
+}
+function projectAt(home, root) {
+	try {
+		const { project } = openRegistry(home).resolve(root);
+		return project === null ? null : projectLabel(project.name);
+	} catch {
+		return null;
+	}
+}
+async function runSlotCommand(args, home, root = process.cwd(), clock = Date.now) {
+	try {
+		return args[0] === "limit" ? await limitCommand(args.slice(1), home, clock) : await slotCommand(args.slice(1), home, root, clock);
+	} catch (error) {
+		return failed(error instanceof Error ? error.message : String(error), 2);
+	}
+}
+const atMost = (limit, now = "") => `At most ${String(limit)} slice${limit === 1 ? "" : "s"} ${now}run${limit === 1 ? "s" : ""} at once on this computer, for all its projects together.`;
+const usage$2 = (why) => failed(`${why}\nUsage:\n${SLOT_USAGE}`, 2);
+async function limitCommand(args, home, clock) {
+	const [given] = args;
+	if (given === void 0) {
+		const slots = readSlots(home, clock());
+		return succeeded([
+			`${atMost(slots.limit)} Change it with upshot hub limit <n>.`,
+			`${count(slots)}.`,
+			...slots.ended.map(endedLine)
+		].join("\n"));
+	}
+	const limit = string().regex(/^[1-9]\d?$/).transform(Number).pipe(int().max(50)).safeParse(given).data;
+	if (limit === void 0 || args.length > 1) return usage$2(`The limit is a whole number from 1 to ${String(50)}.`);
+	const { slots } = await setLimit(home, limit, clock);
+	return succeeded([
+		`${atMost(limit, "now ")} Other computers have a limit of their own.`,
+		`${count(slots)}.${slots.held.length > limit ? " Nothing that runs is stopped. No new slot is given until fewer than the limit are taken." : ""}`,
+		...slots.ended.map(endedLine),
+		...slots.waits.length === 0 ? [] : toldLines(slots, null)
+	].join("\n"));
+}
+async function slotCommand(args, home, root, clock) {
+	const [verb, ...rest] = args;
+	if (verb !== "take" && verb !== "release") return usage$2("Say take or release.");
+	let parsed;
+	try {
+		parsed = parseArgs({
+			args: [...rest],
+			options: {
+				run: { type: "string" },
+				thread: { type: "string" }
+			},
+			allowPositionals: true
+		});
+	} catch (error) {
+		return usage$2(error instanceof Error ? error.message : String(error));
+	}
+	const { positionals, values } = parsed;
+	const slice = sliceSchema.safeParse(positionals[0]).data;
+	if (slice === void 0 || positionals.length > 1) return usage$2("Name one slice as <plan>/<id>.");
+	const run = uuid().transform((id) => id.toLowerCase()).safeParse(values.run).data;
+	if (run === void 0) return usage$2(RUN);
+	if (verb === "release") {
+		if (values.thread !== void 0) return usage$2("release takes no --thread.");
+		return released(await releaseSlot(home, {
+			run,
+			slice
+		}, clock), run, slice);
+	}
+	const thread = threadSchema.optional().safeParse(values.thread);
+	if (!thread.success) return usage$2("--thread is a thread's id, without spaces.");
+	return taken$1(await takeSlot(home, {
+		run,
+		slice,
+		project: projectAt(home, root)
+	}, thread.data ?? null, clock), run, slice);
+}
+function released({ outcome, slots }, run, slice) {
+	const said = {
+		released: `The slot of ${slice} is given back.`,
+		ended: `The slot of ${slice} had ended already. It is no longer listed.`,
+		none: `Run ${run} holds no slot for ${slice}, so none is given back.`
+	}[outcome];
+	return succeeded([
+		`${said} ${count(slots)}.`,
+		...outcome === "none" ? slots.held.map(slotLine) : [],
+		...slots.ended.map(endedLine),
+		...toldLines(slots, run)
+	].join("\n"));
+}
+function taken$1({ outcome, ended, slots }, run, slice) {
+	const others = slots.ended.filter((slot) => slot.run !== run || slot.slice !== slice).map(endedLine);
+	const over = slots.held.length > slots.limit ? " That is more than the limit, which stops only new slots." : "";
+	if (outcome !== "refused") return succeeded([
+		`The slot of ${slice} is ${outcome}. ${count(slots)}.${over}`,
+		...ended === null ? [] : [`Its earlier slot ${howEnded(ended)}.`],
+		...others,
+		`${outcome === "taken" ? "Now claim and start the slice, or send it back to work. " : ""}Run this again when you hear from the slice, at least every four hours. When it does not start, its checks are green, or it stops or waits for anything else, run upshot hub slot release ${slice} --run ${run}.`
+	].join("\n"));
+	const own = slots.waits.find((wait) => wait.run === run && wait.slice === slice);
+	return {
+		code: 1,
+		stderr: "",
+		stdout: [
+			`No slot is free for ${slice}. ${count(slots)}:${over}`,
+			...slots.held.map(slotLine),
+			...others,
+			...ended === null ? [`This build now waits. Do not claim or start ${slice}, and do not send it back to work.`] : [`The slot of ${slice} ${howEnded(ended)}. If ${slice} still works, let it go on: one more slice then runs than the limit. If it stopped, do not send it back to work. This build now waits.`],
+			`Every release names this build until ${slice} takes a slot, or until ${minute((own?.asked ?? 0) + SLOT_MS)}.${own?.thread == null ? " It gave no --thread, so no message can reach it." : ""}`,
+			"Ask again when a message says that a slot is free, and on your next turn. Do not poll. Go on with work that needs no slot.",
+			`If the slice is dropped, run upshot hub slot release ${slice} --run ${run}.`
+		].join("\n")
+	};
+}
+
+// cli/hub/index.ts
+const usage$1 = `Usage: upshot hub status [--json]\n${SLOT_USAGE}`;
+function runHubCommand(args, home, root = process.cwd(), now = Date.now()) {
+	const [command, ...rest] = args;
+	if (command !== "status" || rest.some((word) => word !== "--json")) return failed(usage$1, 2);
+	try {
+		const map = planMap(root);
+		if ("error" in map) return failed(map.error, 2);
+		const sessions = hubSessions({
+			home,
+			root,
+			now,
+			inbox: (project) => inboxOf(home, project)
+		});
+		const slots = slotsOf(home, now);
+		if (rest.length > 0) return succeeded(JSON.stringify({
+			...map,
+			sessions,
+			slots: slotsJson(slots)
+		}, null, 2));
+		const names = map.areas.flatMap((group) => group.plans.map((plan) => plan.name));
+		const extra = hubSessionsText(sessions, names);
+		const slotLines = slots instanceof Error ? ["Slots: unknown.", ...slots.message.split("\n").map((line) => `  ${line}`)] : slotStatusLines(slots);
+		return succeeded(planMapText(map, {
+			...extra,
+			before: [...extra.before, ...slotLines]
+		}));
+	} catch (error) {
+		return failed(error instanceof Error ? error.message : String(error), 2);
+	}
+}
+function inboxOf(home, project) {
+	try {
+		const folder = openPrivateFolder(home, { create: false });
+		const questions = folder === null ? null : waitingQuestions(folder.path, project);
+		return questions === null ? {
+			state: "missing",
+			questions: []
+		} : {
+			state: "read",
+			questions
+		};
+	} catch {
+		return {
+			state: "unreadable",
+			questions: []
+		};
+	}
+}
+function slotsOf(home, now) {
+	try {
+		return readSlots(home, now);
+	} catch (error) {
+		return error instanceof Error ? error : new Error(String(error));
+	}
+}
+const slotsJson = (slots) => slots instanceof Error ? { unknown: slots.message } : {
+	limit: slots.limit,
+	held: slots.held.map(slotJson),
+	ended: slots.ended.map(slotJson),
+	waits: slots.waits.map(({ slice, run, project, asked }) => ({
+		slice,
+		run,
+		project,
+		asked: new Date(asked).toISOString()
+	}))
+};
+const slotJson = ({ slice, run, project, since, seen }) => ({
+	slice,
+	run,
+	project,
+	since: new Date(since).toISOString(),
+	lastSeen: new Date(seen).toISOString()
+});
+const hubCommand = (args, { home }) => args[0] === "slot" || args[0] === "limit" ? runSlotCommand(args, home) : Promise.resolve(runHubCommand(args, home));
+
+// cli/session/index.ts
+const USAGE$4 = [
+	"Usage: upshot dashboard session --run UUID --kind brainstorm|plan|build|slice --state working|waiting",
+	`         [--for ${SESSION_WAITS.join("|")}] [--plan KEY] [--slice PLAN/ID[,PLAN/ID]] [--branch NAME]`,
+	"         [--pull-request NUMBER] [--project ID | --project-path PATH]",
+	"       upshot dashboard session --run UUID --end [--project ID | --project-path PATH]"
+].join("\n");
+const reportSchema = object({
+	kind: _enum(SESSION_KINDS),
+	state: _enum(["working", "waiting"]),
+	for: _enum(SESSION_WAITS).optional(),
+	plan: string().optional(),
+	slice: string().optional(),
+	branch: string().optional(),
+	"pull-request": string().regex(/^[1-9]\d*$/).transform(Number).optional()
+});
+const text$2 = { type: "string" };
+const OPTIONS = {
+	run: text$2,
+	kind: text$2,
+	state: text$2,
+	for: text$2,
+	plan: text$2,
+	slice: text$2,
+	branch: text$2,
+	"pull-request": text$2,
+	project: text$2,
+	"project-path": text$2,
+	end: { type: "boolean" }
+};
+const sessionCommand = async (args, { home }) => {
+	try {
+		return await record$2(args, home);
+	} catch (error) {
+		return failed(`${error instanceof ZodError ? "Invalid session record." : error instanceof Error ? error.message : String(error)}\n${USAGE$4}`, 2);
+	}
+};
+async function record$2(args, home) {
+	const { values } = parseArgs({
+		args: [...args],
+		options: OPTIONS,
+		allowPositionals: false
+	});
+	const { end, project, "project-path": path, run: given, ...said } = values;
+	const run = uuid().parse(given);
+	let report = null;
+	if (end === true) {
+		if (Object.keys(said).length > 0) throw new Error("--end takes no other field.");
+	} else {
+		const fields = reportSchema.parse(said);
+		report = {
+			run,
+			kind: fields.kind,
+			state: fields.state,
+			waitsFor: fields.for ?? null,
+			plan: fields.plan ?? null,
+			slices: fields.slice?.split(",") ?? [],
+			branch: fields.branch ?? null,
+			pullRequest: fields["pull-request"] ?? null
+		};
+	}
+	const registry = openRegistry(home);
+	let id;
+	if (project !== void 0) {
+		id = registry.list().find((entry) => entry.id === project)?.id;
+		if (id === void 0) throw new Error("Invalid --project: project is not registered.");
+	} else {
+		const resolved = registry.resolve(path ?? process.cwd());
+		if (resolved.ambiguous) throw new Error("Ambiguous dashboard project registration for path; pass --project ID explicitly.");
+		if (!resolved.registered || !resolved.project) return succeeded(JSON.stringify({
+			published: false,
+			skipped: true,
+			reason: "unregistered"
+		}));
+		id = resolved.project.id;
+	}
+	await writeSession(home, id, run, report, Date.now());
+	return succeeded(JSON.stringify({ published: true }));
 }
 
 // cli/devices/index.ts
@@ -815,7 +1288,7 @@ const EXIT_OF = {
 	"not-found": EXIT.notAllowed,
 	unsaved: EXIT.failed
 };
-const USAGE$2 = [
+const USAGE$3 = [
 	"upshot inbox ask      --input FILE [--key FILE | --provider NAME]",
 	"upshot inbox revise   --key FILE --id QUESTION [--revision NUMBER] --input FILE",
 	"upshot inbox list     --key FILE",
@@ -889,7 +1362,7 @@ function refused(error) {
 	if (error instanceof WrongCall) return print(EXIT.wrongCall, {
 		result: "refused",
 		reason: "wrong-call",
-		message: `${error.message}\n\n${USAGE$2}`
+		message: `${error.message}\n\n${USAGE$3}`
 	});
 	const known = error instanceof Refused ? error : storageRefusal(error);
 	if (known !== null) return print(EXIT_OF[known.kind], {
@@ -1631,7 +2104,7 @@ function describeAccess(access) {
 
 // cli/quota/index.ts
 const SECOND = 1e3;
-const USAGE$1 = `Usage: upshot quota status
+const USAGE$2 = `Usage: upshot quota status
        upshot quota enable <codex|claude|antigravity> [--scope <name>] [--credits <on|off>]
        upshot quota disable <codex|claude|antigravity>
        upshot quota read [--max-age <seconds>] [--route <provider>:<model>]...
@@ -1668,16 +2141,16 @@ const quotaCommand = async (args, { home }) => {
 	const [word, positionals, values] = split(args);
 	switch (word) {
 		case void 0:
-		case "status": return isValid(none.strict(), values) && positionals.length === 0 ? withQuota(home, false, status$1) : failed(USAGE$1, 2);
+		case "status": return isValid(none.strict(), values) && positionals.length === 0 ? withQuota(home, false, status$1) : failed(USAGE$2, 2);
 		case "enable": {
 			const { data: [provider] = [] } = providerOnly.safeParse(positionals);
 			const { data: options } = enableSchema.safeParse(values);
-			if (provider === void 0 || options === void 0 || options.credits !== void 0 && provider !== "claude") return failed(USAGE$1, 2);
+			if (provider === void 0 || options === void 0 || options.credits !== void 0 && provider !== "claude") return failed(USAGE$2, 2);
 			return withQuota(home, true, (quota) => enable$1(quota, provider, options));
 		}
 		case "disable": {
 			const { data: [provider] = [] } = providerOnly.safeParse(positionals);
-			if (provider === void 0 || !isValid(none.strict(), values)) return failed(USAGE$1, 2);
+			if (provider === void 0 || !isValid(none.strict(), values)) return failed(USAGE$2, 2);
 			return withQuota(home, true, (quota) => {
 				quota.disable(provider);
 				return succeeded(`${NAMES[provider]}'s quota is no longer read, and its last reading is gone.`);
@@ -1685,9 +2158,9 @@ const quotaCommand = async (args, { home }) => {
 		}
 		case "read": {
 			const { data: options } = readSchema.safeParse(values);
-			return options === void 0 || positionals.length > 0 ? failed(USAGE$1, 2) : withQuota(home, false, (quota) => read(quota, options));
+			return options === void 0 || positionals.length > 0 ? failed(USAGE$2, 2) : withQuota(home, false, (quota) => read(quota, options));
 		}
-		default: return failed(USAGE$1, 2);
+		default: return failed(USAGE$2, 2);
 	}
 };
 function split(args) {
@@ -1814,6 +2287,55 @@ async function read(quota, { "max-age": maxAge, route: routes }) {
 			readAt
 		}))
 	}, null, 2));
+}
+
+// cli/remove/index.ts
+const USAGE$1 = "Usage: upshot dashboard remove ID_OR_ROOT";
+const LEFT_BEHIND = "The project's registration is removed, but Hub records that were written during the removal could not be deleted. They may come back if you register it again. The dashboard deletes them when it next looks, so start it first if it is stopped.";
+const AREAS = [
+	"hub-items",
+	"hub-starts",
+	"hub-codes"
+];
+const removeCommand = (args, { home }) => {
+	const calls = {
+		begun: 0,
+		done: 0
+	};
+	const forget = (project) => {
+		calls.begun += 1;
+		const folder = openPrivateFolder(home, { create: false });
+		if (folder !== null) changeExisting(folder.path, AREAS, (looked) => {
+			for (const forgetOf of [
+				forgetItems,
+				forgetStarts,
+				forgetCodes
+			]) forgetOf(looked, project);
+		});
+		calls.done += 1;
+	};
+	try {
+		const { positionals: [project, ...more] } = parseArgs({
+			args: [...args],
+			allowPositionals: true,
+			options: {}
+		});
+		if (project === void 0 || more.length > 0) throw new Error("Invalid dashboard command.");
+		return Promise.resolve(succeeded(JSON.stringify(openRegistry(home).remove(project, forget), null, 2)));
+	} catch (error) {
+		if (calls.begun === 2 && calls.done === 1) return Promise.resolve(failed(LEFT_BEHIND));
+		return Promise.resolve(failed(`${reasonOf(error, calls.done > 0)}\n${USAGE$1}`, 2));
+	}
+};
+function reasonOf(error, isForgotten) {
+	if (error instanceof InUse) return "Another program is using the dashboard's data, so nothing was removed. Try again.";
+	if (error instanceof DatabaseRefused) {
+		const help = error instanceof LeftOpen ? " Start the dashboard once, then try again." : error.reason === "newer" ? " Update this Upshot, then try again." : "";
+		return `${error.message} It can hold records of this project, so nothing was removed.${help}`;
+	}
+	if (isForgotten) return "What the Hub kept of this project is deleted, but its registration could not be removed. Run the same command again.";
+	if (error instanceof Error) return "code" in error && !String(error.code).startsWith("ERR_PARSE_ARGS") ? "Could not read or update local dashboard files." : error.message;
+	return String(error);
 }
 
 // server/review-scope/index.ts
@@ -2054,7 +2576,7 @@ const candidate$1 = strictObject({
 		listed: flag,
 		dispatchSupported: flag
 	}).optional(),
-	capabilities: record$3(name, boolean()).optional(),
+	capabilities: record$4(name, boolean()).optional(),
 	profile: strictObject({
 		quality: amount,
 		default: flag
@@ -2407,6 +2929,9 @@ const ENDS = {
 
 // server/worktrees/paths.ts
 const local = string().refine((path) => isLocalPath(path) && !path.includes("\0") && !path.includes("�") && (process.platform !== "win32" || /^[a-z]:[\\/]/i.test(path))).transform((path) => resolve(path));
+function check(condition, reason) {
+	if (!condition) throw new Error(reason);
+}
 function key(path) {
 	return process.platform === "win32" ? path.toLowerCase() : path;
 }
@@ -2419,8 +2944,67 @@ function metadata(path) {
 		throwIfNoEntry: false
 	});
 }
-function readText(path, limit) {
-	const fd = openSync(path, "r");
+function identify(stat) {
+	return [
+		stat.dev,
+		stat.ino,
+		stat.birthtimeNs
+	].join("/");
+}
+function canonical(path) {
+	return realpathSync.native(path) === path;
+}
+const shortName = /^(?=[^.]{1,8}(?:\.|$))[^.]*~\d+(?:\.[^.]{1,3})?$/;
+function redirected(path) {
+	if (process.platform !== "win32") return false;
+	const { root } = parse$1(path);
+	const parts = relative(root, path);
+	let place = realpathSync.native(root);
+	if (same(realpathSync.native(path), join(place, parts))) return false;
+	let current = root;
+	for (const part of parts.split(sep)) {
+		current = join(current, part);
+		const found = realpathSync.native(current);
+		if (!same(found, join(place, part)) && !(shortName.test(part) && same(dirname(found), place))) return true;
+		place = found;
+	}
+	return false;
+}
+function sameFolder(path, identity) {
+	const stat = metadata(path);
+	check(stat?.isDirectory() && identify(stat) === identity, "Folder replaced: " + path);
+}
+function inPlace(path, identity) {
+	check(canonical(path), "Folder replaced: " + path);
+	sameFolder(path, identity);
+}
+const readable = process.platform === "win32" ? sameFolder : inPlace;
+const openFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+const special = object({ code: _enum([
+	"ELOOP",
+	"ENXIO",
+	"EOPNOTSUPP"
+]) });
+function replaced(path) {
+	return "Replaced or changed before it could be read: " + path;
+}
+function openInspected(path, inspected) {
+	let file;
+	try {
+		file = openSync(path, openFlags);
+	} catch (error) {
+		throw special.safeParse(error).success ? new Error(replaced(path), { cause: error }) : error;
+	}
+	try {
+		const opened = fstatSync(file, { bigint: true });
+		check(opened.isFile() && identify(opened) === inspected.id && opened.size === inspected.size, replaced(path));
+		return file;
+	} catch (error) {
+		closeSync(file);
+		throw error;
+	}
+}
+function readText(fd, limit) {
 	try {
 		const buffer = Buffer.alloc(limit + 1);
 		let size = 0;
@@ -2437,7 +3021,10 @@ function readText(path, limit) {
 function administrativeFile(path) {
 	const stat = metadata(path);
 	if (!stat?.isFile() || stat.size > 65536n) throw new Error("Unsafe Git metadata.");
-	const text = readText(path, 65536);
+	const text = readText(openInspected(path, {
+		id: identify(stat),
+		size: stat.size
+	}), 65536);
 	if (BigInt(Buffer.byteLength(text)) !== stat.size) throw new Error("Incomplete Git metadata.");
 	return text;
 }
@@ -2461,7 +3048,7 @@ function mounts() {
 	if (process.platform === "linux") {
 		const mountPath = string().startsWith("/");
 		const filesystem = string().min(1);
-		for (const line of readText("/proc/self/mountinfo", 2 ** 20).trimEnd().split("\n")) {
+		for (const line of readText(openSync("/proc/self/mountinfo", "r"), 2 ** 20).trimEnd().split("\n")) {
 			const path = mountPath.parse(line.split(" ", 5)[4]);
 			const kind = filesystem.parse(line.split(" - ")[1]?.split(" ")[0]);
 			paths.set(path.replace(/\\([0-7]{3})/g, (_, code) => String.fromCharCode(parseInt(code, 8))), kind);
@@ -2495,11 +3082,12 @@ var Scan = class {
 		if (left <= 0) throw new LimitReached("Time limit reached.");
 		return left;
 	}
-	*children(path) {
+	*children(path, identity) {
 		this.timeLeft();
 		if (this.remaining < 0) throw new LimitReached("Entry limit reached.");
 		const dir = opendirSync(path);
 		try {
+			if (identity !== void 0) inPlace(path, identity);
 			for (;;) {
 				this.timeLeft();
 				const entry = dir.readSync();
@@ -2518,12 +3106,13 @@ var Scan = class {
 		if (this.mounted(path)) throw new Error("Mounted Git metadata.");
 		const stat = metadata(path);
 		if (stat && (stat.isSymbolicLink() || stat.dev !== metadata(dirname(path))?.dev)) throw new Error("Redirected Git metadata.");
+		if (stat?.isDirectory() && redirected(path)) throw new Error("Redirected Git metadata.");
 		return stat;
 	}
 	crossing(path, device) {
 		if (this.mounts.has(path)) return true;
 		const stat = metadata(path);
-		return stat?.dev !== device || stat.isSymbolicLink();
+		return stat?.dev !== device || stat.isSymbolicLink() || stat.isDirectory() && redirected(path);
 	}
 	directory(path, boundary = path) {
 		const root = parse$1(path).root;
@@ -2547,6 +3136,7 @@ var Scan = class {
 			if (same(current, boundary)) inside = true;
 		}
 		if (!inside) throw new Error("Directory outside the expected root.");
+		if (redirected(path)) throw new Error("Linked directory: " + path);
 		return true;
 	}
 };
@@ -2680,24 +3270,14 @@ function list(repo, home, scan, isCommand = false) {
 }
 
 // server/worktrees/journal.ts
-function check(condition, reason) {
-	if (!condition) throw new Error(reason);
-}
 function candidateId(primary, path) {
 	return createHash("sha256").update(key(primary) + "\0" + key(path)).digest("hex");
 }
 function reliable(path, stat) {
 	check(stat.ino !== 0n && stat.birthtimeNs > 0n, "The file system reports no reliable identity for " + path + ". Inspect it yourself.");
 }
-function identify(stat) {
-	return [
-		stat.dev,
-		stat.ino,
-		stat.birthtimeNs
-	].join("/");
-}
 function directory(path, scan, readOnly = false) {
-	check(scan.directory(path) && realpathSync.native(path) === path, "Expected a canonical local directory: " + path);
+	check(scan.directory(path) && canonical(path), "Expected a canonical local directory: " + path);
 	const stat = metadata(path);
 	check(stat && stat.isDirectory() && stat.ino !== 0n && !scan.mounted(path), "Unreliable directory: " + path);
 	if (!readOnly) reliable(path, stat);
@@ -2903,7 +3483,8 @@ function store(primary, scan, create, readOnly = false) {
 			};
 		} catch (error) {
 			db.close();
-			check(!object({ errcode: int().refine((code) => (code & 255) === 5) }).safeParse(error).success, "Another cleanup command is working in this repository. Wait until it ends, then repeat.");
+			const isBusy = object({ errcode: int().refine((code) => (code & 255) === 5) }).safeParse(error).success;
+			check(!isBusy, "Another cleanup command is working in this repository. Wait until it ends, then repeat.");
 			throw error;
 		}
 	}
@@ -3021,12 +3602,33 @@ function recall(db, receipt) {
 		db.exec("DELETE FROM hashes");
 	}
 }
+function linkTarget(path) {
+	const target = readlinkSync(path, "buffer");
+	const text = target.toString();
+	return text.includes("�") ? "\0" + target.toString("hex") : text;
+}
+function* contents(path, inspected, folder, buffer = Buffer.alloc(bufferSize)) {
+	const file = openInspected(path, inspected);
+	try {
+		readable(dirname(path), folder);
+		let left = inspected.size;
+		for (let count = readSync(file, buffer); count; count = readSync(file, buffer)) {
+			left -= BigInt(count);
+			check(left >= 0n, replaced(path));
+			yield buffer.subarray(0, count);
+		}
+		check(!left, replaced(path));
+	} finally {
+		closeSync(file);
+	}
+}
 function describe(path, scan, device) {
 	const stat = metadata(path);
 	check(stat?.dev === device && !scan.mounted(path), "Entry on another file system: " + path);
 	reliable(path, stat);
 	const kind = stat.isDirectory() ? "directory" : stat.isFile() ? "file" : stat.isSymbolicLink() ? "link" : null;
 	check(kind, "Unexpected file type: " + path);
+	check(kind !== "directory" || canonical(path), "Linked directory: " + path);
 	const id = identify(stat);
 	return {
 		kind,
@@ -3041,7 +3643,7 @@ function describe(path, scan, device) {
 		details: [
 			stat.size,
 			stat.mtimeNs,
-			kind === "link" ? readlinkSync(path) : ""
+			kind === "link" ? linkTarget(path) : ""
 		].join(":"),
 		stamp: [
 			id,
@@ -3087,27 +3689,21 @@ function inspect(data, tree, file, capture, partial, receipt) {
 		const match = db.prepare("UPDATE approved SET seen=seen+1 WHERE path=? AND identity=? AND (? OR details=?) AND seen=? AND (? OR digest=?)");
 		const readNow = db.prepare("SELECT 1 FROM hashes WHERE stamp=? AND recalled=0");
 		const approved = db.prepare("SELECT digest FROM approved WHERE path=?");
-		function read(path) {
-			const source = openSync(path, "r");
+		function read(path, file, parent) {
 			const content = createHash("sha256");
-			try {
-				for (;;) {
-					const size = readSync(source, buffer);
-					if (!size) break;
-					bytes += size;
-					content.update(buffer.subarray(0, size));
-					report();
-				}
-			} finally {
-				closeSync(source);
+			for (const part of contents(path, file, parent, buffer)) {
+				bytes += part.length;
+				content.update(part);
+				report();
 			}
 			return content.digest("hex");
 		}
-		function digest(path, stamp, changed) {
+		function digest(path, file, parent) {
+			const { stamp, changed } = file;
 			const prior = lookup.get(stamp);
 			if (prior) return string().parse(prior["digest"]);
 			const settled = changed > 0n && changed < BigInt(Date.now() - 2e3) * 1000000n;
-			const result = read(path);
+			const result = read(path, file, parent);
 			files++;
 			remember.run(stamp, result, Number(settled));
 			return result;
@@ -3118,13 +3714,14 @@ function inspect(data, tree, file, capture, partial, receipt) {
 			check(directory(tree, scan) === data.checkout, "Checkout changed.");
 			const device = metadata(tree)?.dev;
 			check(device !== void 0, "Missing checkout.");
-			function visit(name, volume, depth) {
+			function visit(name, volume, depth, parent) {
 				const path = join(tree, name);
 				check(depth < 192 && !name.includes("�"), "Unrepresentable output: " + path);
-				const { kind, identity, details, stamp, changed } = describe(path, scan, volume);
+				const found = describe(path, scan, volume);
+				const { kind, identity, details, stamp } = found;
 				const folder = kind === "directory";
 				if (folder) check(!metadata(join(path, ".git")) && !(metadata(join(path, "objects")) && metadata(join(path, "HEAD"))), "Nested repository: " + path);
-				const content = !remove && kind === "file" ? digest(path, stamp, changed) : "";
+				const content = !remove && kind === "file" ? digest(path, found, parent) : "";
 				if (fd !== void 0) {
 					const line = JSON.stringify([
 						name,
@@ -3138,15 +3735,16 @@ function inspect(data, tree, file, capture, partial, receipt) {
 				} else check(match.run(name, identity, Number(folder && (partial || remove)), details, Number(remove), Number(remove), content).changes === 1, "Unexpected or changed output: " + path);
 				if (guard && kind === "file" && !readNow.get(stamp)) {
 					guard();
-					check(approved.get(name)?.["digest"] === read(path), "Unexpected or changed output: " + path);
+					check(approved.get(name)?.["digest"] === read(path, found, parent), "Unexpected or changed output: " + path);
 				}
 				if (!remove) entries++;
 				report();
-				if (folder) for (const child of scan.children(path)) visit(join(name, child), volume, depth + 1);
+				if (folder) for (const child of scan.children(path, found.id)) visit(join(name, child), volume, depth + 1, found.id);
 				const current = describe(path, scan, volume);
 				check(current.identity === identity && (remove && folder || current.details === details) && (!remove || folder || current.stamp === stamp), "Output changed: " + path);
 				if (guard) {
 					guard();
+					inPlace(dirname(path), parent);
 					if (folder) rmdirSync(path);
 					else unlinkSync(path);
 				}
@@ -3155,7 +3753,7 @@ function inspect(data, tree, file, capture, partial, receipt) {
 				const path = join(tree, name);
 				if (partial && !metadata(path)) continue;
 				check(directory(path, scan) === identity, "Output root changed: " + path);
-				visit(name, device, 0);
+				visit(name, device, 0, data.checkout);
 			}
 		}
 		walk();
@@ -3194,8 +3792,11 @@ function inspect(data, tree, file, capture, partial, receipt) {
 			}
 		};
 	} catch (error) {
-		if (fd !== void 0) closeSync(fd);
 		db.close();
+		if (fd !== void 0) {
+			closeSync(fd);
+			unlinkSync(pending);
+		}
 		throw error;
 	}
 }
@@ -3210,6 +3811,7 @@ function mark(path, scan, device) {
 	const { kind, id, stamp, size, mode, links } = describe(path, scan, device);
 	return {
 		kind,
+		id,
 		size,
 		links,
 		mark: kind === "directory" ? id : stamp + ":" + String(mode)
@@ -3242,20 +3844,12 @@ function readTracked(receipt) {
 function blobHash(size, length) {
 	return createHash(length === 64 ? "sha256" : "sha1").update("blob " + String(size) + "\0");
 }
-function* parts(path) {
-	const buffer = Buffer.alloc(1048576);
-	const file = openSync(path, "r");
-	try {
-		for (let count = readSync(file, buffer); count; count = readSync(file, buffer)) yield buffer.subarray(0, count);
-	} finally {
-		closeSync(file);
-	}
-}
-function holds(path, size, blob) {
+function holds(path, file, folder, blob) {
+	const { size } = file;
 	const raw = blobHash(size, blob.length);
 	let pairs = 0n;
 	let last;
-	for (const part of parts(path)) {
+	for (const part of contents(path, file, folder)) {
 		raw.update(part);
 		for (let at = part.indexOf("\n"); at >= 0; at = part.indexOf("\n", at + 1)) if ((at ? part[at - 1] : last) === 13) pairs++;
 		last = part.at(-1);
@@ -3264,7 +3858,7 @@ function holds(path, size, blob) {
 	if (!pairs) return false;
 	const converted = blobHash(size - pairs, blob.length);
 	let isHeld = false;
-	for (const part of parts(path)) {
+	for (const part of contents(path, file, folder)) {
 		if (isHeld && part[0] !== 10) converted.update("\r");
 		isHeld = part.at(-1) === 13;
 		const text = part.subarray(0, isHeld ? -1 : void 0);
@@ -3290,28 +3884,29 @@ function leftovers(data, tree, recorded, guard) {
 		const entry = recorded.get(name);
 		check(entry?.mark === found.mark && (found.kind === "directory" || found.links === 1n), "Unexpected or changed entry: " + path);
 		return {
+			found,
 			isFolder: found.kind === "directory",
-			size: found.size,
 			blob: entry.blob
 		};
 	};
-	const visit = (folder, prefix) => {
-		for (const child of scan.children(folder)) {
+	const visit = (folder, prefix, identity) => {
+		for (const child of scan.children(folder, identity)) {
 			const path = join(folder, child);
 			const name = prefix + child;
-			const { isFolder, size, blob } = verify(path, name);
+			const { found, isFolder, blob } = verify(path, name);
 			count++;
-			if (isFolder) visit(path, name + "/");
+			if (isFolder) visit(path, name + "/", found.id);
 			if (!guard) continue;
 			guard();
-			check(isFolder || holds(path, size, blob), "Not the committed content, or converted by Git in a way that this command cannot check: " + path);
+			check(isFolder || holds(path, found, identity, blob), "Not the committed content, or converted by Git in a way that this command cannot check: " + path);
 			verify(path, name);
 			guard();
+			inPlace(folder, identity);
 			if (isFolder) rmdirSync(path);
 			else unlinkSync(path);
 		}
 	};
-	visit(tree, "");
+	visit(tree, "", data.checkout);
 	return count;
 }
 
@@ -3437,8 +4032,8 @@ function clean(data, tree, registered, outputsGone) {
 		const pointer = Buffer.from(administrativeFile(join(tree, ".git")));
 		allowed.set(".git", blobHash(BigInt(pointer.length), data.head.length).update(pointer).digest("hex"));
 	}
-	const walk = (folder, prefix) => {
-		for (const child of scan.children(folder)) {
+	const walk = (folder, prefix, identity) => {
+		for (const child of scan.children(folder, identity)) {
 			const name = prefix + child;
 			if (!prefix && !outputsGone && data.roots.some((root) => root.name === child)) continue;
 			const path = join(folder, child);
@@ -3446,15 +4041,16 @@ function clean(data, tree, registered, outputsGone) {
 			check(blob !== void 0, "Unaccounted entry: " + path);
 			allowed.delete(name);
 			const stat = scan.gitFile(path);
+			const found = mark(path, scan, device);
 			entries.set(name, {
-				mark: mark(path, scan, device).mark,
+				mark: found.mark,
 				blob
 			});
-			if (stat?.isDirectory()) walk(path, name + "/");
+			if (stat?.isDirectory()) walk(path, name + "/", found.id);
 			else check(stat?.isFile() && stat.nlink === 1n, "Unsafe tracked file: " + path);
 		}
 	};
-	walk(tree, "");
+	walk(tree, "", data.checkout);
 	check(!allowed.size, "Missing tracked entry: " + String(allowed.keys().next().value));
 	return entries;
 }
@@ -4154,7 +4750,10 @@ const COMMANDS = [
 	["dashboard receiver", privateReceiver],
 	["dashboard phone", devicesCommand],
 	["dashboard machines", machinesCommand],
+	["dashboard session", sessionCommand],
+	["dashboard remove", removeCommand],
 	["dashboard", dashboard],
+	["hub", hubCommand],
 	["inbox", inboxCommand],
 	["quota", quotaCommand],
 	["review-answer", reviewAnswerCommand],

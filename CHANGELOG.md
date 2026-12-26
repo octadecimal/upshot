@@ -2,6 +2,42 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [5.3.0] - 2026-12-26
+
+### Added
+
+- **Keep, attach and archive Hub items (#449, #452, #454, #453, #455).** The Hub can keep, attach and tidy up work that has no plan.
+  - **Keep (#449, #452).** **Keep** turns recent activity into a one-off that stays after its session record is gone.
+  - **Attach (#453).** **Attach to a plan…** links a one-off to its plan, and the plan's row lists what is attached to it. You can move it, detach it or undo.
+  - **Suggested plan (#455).** A one-off can ask **Part of this plan?** and say why, from its branch or pull request. Choose **Attach**, **Keep as one-off** or **Not this plan**.
+  - **Archive (#454).** **Archive** puts a plan or a one-off out of the way without deleting anything, and **Bring back** returns it.
+- **The Hub on a phone (#448, #451).** On a paired phone, each project under Plans links to its Hub, which you can read there. T3 threads and kept items show only on the PC.
+- **Hub keyboard shortcuts (#442).** `J` and `K` move, `Enter` opens, `Esc` closes, `/` goes to the filters and `N` goes to the box. The letter keys can be turned off.
+- **Move a project (#444).** `upshot dashboard move <project> <new folder>` keeps a project's records when its folder was moved or renamed, and the Hub says when a registered folder is missing.
+- **Sessions in `hub status` (#446).** It lists each plan's sessions, everything that waits for you in one list, and how many slices run.
+- **A limit on slices at once (#450).** `upshot hub limit` sets how many slices all builds on a computer run together, 3 by default. `upshot hub status` shows who holds a slot and which builds wait.
+- **Antigravity refresh (#447).** An Upshot refresh also updates an installed Antigravity copy, from the checkout that Codex or Claude Code registers or a folder that you name.
+
+### Changed
+
+- **Antigravity in T3 Code (#439).** Manual setup steps let its sessions discover an installed Upshot. A session no longer takes the default `~/.gemini` copy for the active one without proof.
+- **Removing a project (#449).** `upshot dashboard remove` also deletes the Hub's records of that project, with the dashboard running or stopped.
+- **`measure` (#445).** It now says that token use is unknown.
+
+### Fixed
+
+- **Cleanup of replaced files (#437).** Worktree cleanup refuses a file or folder that something else replaced after its check. On Windows it also refuses a junction that names a volume instead of a drive letter. Until now, cleanup could delete the files behind such a junction.
+
+### Known limits
+
+- **Older copies after a move (#444).** After `dashboard move`, Upshot 5.2.0 or older on the same PC stops reading every project until it is updated.
+- **The dashboard's data file (#449, #453).** Once 5.3.0 has opened it, an older Upshot on the same PC leaves it as it is and asks you to update.
+
+### Maintenance
+
+- **Planning and build records (#436, #440, #441, #445, #456).** Recorded what 5.0 met of its targets and settled the open Hub and 5.0 slices.
+- **Website and tests (#438, #443).** The site shows the 5.2 dashboard and the Hub, and a flaky Hub test no longer depends on server deadlines.
+
 ## [5.2.0] - 2026-12-25
 
 ### Added

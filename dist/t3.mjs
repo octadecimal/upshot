@@ -1,12 +1,285 @@
-import { F as uuid, N as unknown, T as object, _ as discriminatedUnion, d as _enum, h as boolean, k as string, m as array, v as int, w as number, x as literal } from "./zod.mjs";
-import { B as demoT3Schema, F as approvalWords, G as startReasonSchema, H as messagesQuerySchema, Hi as countSchema, I as replyQuerySchema, J as startStateSchema, Jt as SERVER_STOPPING, K as startRemovalSchema, L as replyRequestSchema, N as REPLIES_PATH, P as approvalRequestSchema, Q as titleOf, R as T3_APP, U as pressQuerySchema, V as lookRequestSchema, W as requestedSlice, X as threadsQuerySchema, Xi as timeSchema, Y as threadPullSchema, Yr as buildableSlice, Z as threadsSwitchSchema, Zi as tokenSchema, q as startRequestSchema, z as THREADS_PATH } from "./library.mjs";
-import { A as supervisesChild, D as explicitChildParent, M as t3SessionKey, bt as openPrivateFolder, j as t3AttemptId, o as readRegistrations, ut as canonicalPath } from "./builder.mjs";
-import { C as Problem, E as lookAt, _ as noBody, b as codeOf, ct as inventedThreads, lt as inventedWaits, st as INVENTED_ENVIRONMENT, v as route, w as DatabaseRefused } from "./listener.mjs";
+import { F as uuid, M as union, N as unknown, T as object, _ as discriminatedUnion, d as _enum, f as _null, h as boolean, k as string, m as array, v as int, w as number, x as literal } from "./zod.mjs";
+import { $r as THREADS_PATH, B as PLAN_GONE, F as approvalWords, G as itemsQuerySchema, H as attachRequestSchema, I as replyQuerySchema, K as keepRequestSchema, Kr as buildableSlice, L as replyRequestSchema, N as REPLIES_PATH, P as approvalRequestSchema, Qr as T3_APP, R as ITEMS_PATH, U as forgetRequestSchema, V as archiveRequestSchema, W as hubItemSchema, Wt as SERVER_STOPPING, ai as startReasonSchema, ci as startStateSchema, da as timeSchema, di as threadsSwitchSchema, ei as demoT3Schema, fa as tokenSchema, fi as titleOf, ii as requestedSlice, jn as isHubSection, li as threadPullSchema, ni as messagesQuerySchema, oi as startRemovalSchema, ra as countSchema, ri as pressQuerySchema, si as startRequestSchema, ti as lookRequestSchema, ui as threadsQuerySchema, z as ITEM_CHANGED } from "./library.mjs";
+import { At as openPrivateFolder, I as supervisesChild, L as t3AttemptId, N as explicitChildParent, R as t3SessionKey, Tt as withoutCredentials, _t as checkoutName, gt as canonicalPath, s as readRegistrations, vt as folderId } from "./builder.mjs";
+import { A as lookAt, E as DatabaseRefused, S as codeOf, T as Problem, dt as INVENTED_ENVIRONMENT, ft as inventedThreads, pt as inventedWaits, v as noBody, x as queryOf, y as route } from "./listener.mjs";
 import { I as isLocalPath } from "./machines.mjs";
 import { NotLaunched, T3Unavailable, isT3Id, localWindowsPath, runGitTextAsync, runProgram, t3Installation, t3Launch } from "./programs.mjs";
-import { createHash, randomBytes } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createHash, randomBytes } from "node:crypto";
+
+// server/hub-items/records.ts
+const AREA$2 = "hub-items";
+const rowSchema$2 = object({
+	id: string(),
+	title: string(),
+	type: string(),
+	started_at: hubItemSchema.shape.startedAt.catch(null),
+	sessions: string().transform(sessionsOf),
+	declined: string().transform((text) => {
+		try {
+			return hubItemSchema.shape.declined.parse(JSON.parse(text));
+		} catch {
+			return null;
+		}
+	}).catch(null),
+	link: hubItemSchema.shape.link.catch(null),
+	plan: hubItemSchema.shape.plan.catch(null)
+}).transform(({ started_at: startedAt, ...row }) => ({
+	...row,
+	startedAt
+}));
+function sessionsOf(text) {
+	try {
+		return hubItemSchema.shape.sessions.parse(JSON.parse(text));
+	} catch {
+		return [];
+	}
+}
+const archivedSchema = union([object({
+	plan: string(),
+	item: _null()
+}).transform(({ plan }) => ({ plan })), object({
+	plan: _null(),
+	item: string()
+}).transform(({ item }) => ({ item }))]);
+function itemsOf(sql, project) {
+	return array(rowSchema$2).parse(sql.prepare("SELECT * FROM hub_items WHERE project = ? ORDER BY rowid").all(project));
+}
+function forgetItems({ sql, versions }, project) {
+	if (!versions.has("hub-items")) return;
+	sql.prepare("DELETE FROM hub_archived WHERE project = ?").run(project);
+	sql.prepare("DELETE FROM hub_items WHERE project = ?").run(project);
+}
+var HubItems = class {
+	#database;
+	constructor(database) {
+		this.#database = database;
+	}
+	list(project) {
+		return this.#database.read((sql) => ({
+			items: itemsOf(sql, project),
+			archived: array(archivedSchema).parse(sql.prepare("SELECT plan, item FROM hub_archived WHERE project = ? ORDER BY rowid").all(project))
+		}));
+	}
+	keep(project, { id, title, role, startedAt, sessions = [] }, isRegistered, plan = null, restore = null) {
+		return this.#database.write(AREA$2, (sql) => {
+			if (!isRegistered()) return "gone";
+			const earlier = itemsOf(sql, project).find((item) => item.id === id || role === "Session" && item.type === role && item.sessions.some((session) => sessions.includes(session)));
+			if (earlier !== void 0) {
+				const did = plan === null ? "nothing" : setPlan(sql, project, earlier.id, {
+					plan,
+					was: null
+				});
+				return did === "changed" ? did : {
+					id: earlier.id,
+					did
+				};
+			}
+			sql.prepare("INSERT INTO hub_items (project, id, title, type, started_at, sessions, plan, declined) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(project, id, title, role, startedAt, JSON.stringify(sessions), plan, restore === null ? null : JSON.stringify(restore));
+			return {
+				id,
+				did: "kept"
+			};
+		});
+	}
+	attach(project, id, change, isRegistered) {
+		return this.#database.write(AREA$2, (sql) => isRegistered() ? setPlan(sql, project, id, change) : "gone");
+	}
+	forget(project, id, was, declined = null) {
+		return this.#database.write(AREA$2, (sql) => {
+			const item = itemsOf(sql, project).find((one) => one.id === id);
+			if (item !== void 0 && (item.plan !== was || JSON.stringify(item.declined) !== JSON.stringify(declined))) return false;
+			sql.prepare("DELETE FROM hub_items WHERE project = ? AND id = ?").run(project, id);
+			return true;
+		});
+	}
+	archive(project, what, isRegistered) {
+		return this.#database.write(AREA$2, (sql) => {
+			if (!isRegistered()) return null;
+			if ("item" in what && sql.prepare("SELECT 1 FROM hub_items WHERE project = ? AND id = ?").get(project, what.item) === void 0) return false;
+			const [plan, item] = columnsOf(what);
+			sql.prepare("INSERT INTO hub_archived (project, plan, item) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(project, plan, item);
+			return true;
+		});
+	}
+	bringBack(project, what) {
+		const [plan, item] = columnsOf(what);
+		this.#database.write(AREA$2, (sql) => sql.prepare("DELETE FROM hub_archived WHERE project = ? AND plan IS ? AND item IS ?").run(project, plan, item));
+	}
+	link(project, threads) {
+		const found = this.list(project).items.flatMap(({ id, link, sessions }) => {
+			const [thread, ...others] = link === null ? threads.filter(({ key }) => sessions.includes(key)) : [];
+			return thread === void 0 || thread.link === null || others.length > 0 ? [] : [{
+				id,
+				link: thread.link
+			}];
+		});
+		if (found.length === 0) return;
+		this.#database.write(AREA$2, (sql) => {
+			const save = sql.prepare("UPDATE hub_items SET link = ? WHERE project = ? AND id = ? AND link IS NULL");
+			for (const { id, link } of found) save.run(link, project, id);
+		});
+	}
+	prune(isRegistered) {
+		const projects = this.#database.read((sql) => sql.prepare("SELECT project FROM hub_items UNION SELECT project FROM hub_archived").all()).map(({ project }) => String(project));
+		for (const project of projects.filter((one) => !isRegistered(one))) this.#database.write(AREA$2, (sql) => {
+			if (!isRegistered(project)) forgetItems({
+				sql,
+				versions: /* @__PURE__ */ new Map([[AREA$2, 1]])
+			}, project);
+		});
+	}
+};
+function setPlan(sql, project, id, { plan, was, suggestions, isUndo }) {
+	const item = itemsOf(sql, project).find((one) => one.id === id);
+	if (item === void 0) return "changed";
+	const before = suggestions === void 0 ? item.declined : suggestions.before;
+	const after = plan === null && was !== null && isUndo !== true ? "all" : suggestions === void 0 ? before : suggestions.after;
+	const same = (answer) => JSON.stringify(answer) === JSON.stringify(item.declined);
+	if (item.plan === plan && same(after)) return "nothing";
+	if (item.plan !== was || !same(before)) return "changed";
+	if (sql.prepare("SELECT 1 FROM hub_archived WHERE project = ? AND item = ?").get(project, id)) return "changed";
+	sql.prepare("UPDATE hub_items SET plan = ?, declined = ? WHERE project = ? AND id = ?").run(plan, after === null ? null : JSON.stringify(after), project, id);
+	return "attached";
+}
+function seedItems(database, project, kept) {
+	const items = new HubItems(database);
+	for (const { activity, link, plan = null } of kept) {
+		items.keep(project, activity, () => true, plan);
+		if (link !== null) items.link(project, (activity.sessions ?? []).map((key) => ({
+			key,
+			link
+		})));
+	}
+}
+function columnsOf(what) {
+	return "plan" in what ? [what.plan, null] : [null, what.item];
+}
+
+// server/hub-items/index.ts
+function openHubItems({ data, log }) {
+	const items = new HubItems(data.database);
+	const forgetGone = () => {
+		try {
+			items.prune((project) => data.isRegistered(project));
+		} catch (error) {
+			log("hub-items-not-tidied", { code: codeOf(error) });
+		}
+	};
+	forgetGone();
+	data.sections.watch(({ name }) => {
+		if (name === "overview") forgetGone();
+	});
+	const gone = () => new Problem(404, "project-gone", "This project is no longer registered.");
+	const changed = () => new Problem(409, ITEM_CHANGED, "Another window changed this meanwhile.");
+	function listOf(project) {
+		if (!data.isRegistered(project)) throw gone();
+		return items.list(project);
+	}
+	function hubOf(project) {
+		const section = data.sections.get(`hub:${project}`);
+		return section !== void 0 && isHubSection(section) && section.data.status === "available" ? section.data : null;
+	}
+	function mustHavePlan(project, plan) {
+		if (hubOf(project)?.plans.some(({ name }) => name === plan) !== true) throw new Problem(409, PLAN_GONE, "The Hub does not have this plan any more, so nothing was attached to it.");
+	}
+	return { routes: [
+		route({
+			method: "GET",
+			path: ITEMS_PATH,
+			body: noBody,
+			handle: ({ request }) => listOf(queryOf(itemsQuerySchema, request.query).project)
+		}),
+		route({
+			method: "POST",
+			path: `${ITEMS_PATH}/keep`,
+			body: keepRequestSchema,
+			handle: ({ body: { project, id, plan, restore } }) => {
+				const before = listOf(project);
+				const activity = hubOf(project)?.activity?.items.find((item) => item.id === id);
+				const isKept = activity === void 0 && before.items.some((item) => item.id === id);
+				if (isKept && plan === void 0) return {
+					...before,
+					kept: id,
+					did: "nothing"
+				};
+				if (activity === void 0 && !isKept) throw new Problem(409, "activity-gone", "This work is not in the Hub's recent activity any more, so it was not kept.");
+				if (plan !== void 0) mustHavePlan(project, plan);
+				const isRegistered = () => data.isRegistered(project);
+				const did = activity !== void 0 ? items.keep(project, activity, isRegistered, plan, restore) : items.attach(project, id, {
+					plan: plan ?? null,
+					was: null
+				}, isRegistered);
+				if (did === "gone") throw gone();
+				if (did === "changed") throw changed();
+				return {
+					...listOf(project),
+					...typeof did === "string" ? {
+						kept: id,
+						did
+					} : {
+						kept: did.id,
+						did: did.did
+					}
+				};
+			}
+		}),
+		route({
+			method: "POST",
+			path: `${ITEMS_PATH}/forget`,
+			body: forgetRequestSchema,
+			handle: ({ body: { project, id, was, declined } }) => {
+				listOf(project);
+				if (!items.forget(project, id, was, declined)) throw changed();
+				return listOf(project);
+			}
+		}),
+		route({
+			method: "POST",
+			path: `${ITEMS_PATH}/archive`,
+			body: archiveRequestSchema,
+			handle: ({ body: { project, what } }) => {
+				listOf(project);
+				const isArchived = (!("plan" in what) || hubOf(project)?.plans.some(({ name }) => name === what.plan) === true) && items.archive(project, what, () => data.isRegistered(project));
+				if (isArchived === null) throw gone();
+				if (!isArchived) throw new Problem(409, "not-in-hub", "The Hub does not have this any more, so it was not archived.");
+				return listOf(project);
+			}
+		}),
+		route({
+			method: "POST",
+			path: `${ITEMS_PATH}/bring-back`,
+			body: archiveRequestSchema,
+			handle: ({ body: { project, what } }) => {
+				listOf(project);
+				items.bringBack(project, what);
+				return listOf(project);
+			}
+		}),
+		route({
+			method: "POST",
+			path: `${ITEMS_PATH}/attach`,
+			body: attachRequestSchema,
+			handle: ({ body: { project, id, plan, was, suggestions, isUndo = false } }) => {
+				listOf(project);
+				if (plan !== null && !isUndo) mustHavePlan(project, plan);
+				const done = items.attach(project, id, {
+					plan,
+					was,
+					suggestions,
+					isUndo
+				}, () => data.isRegistered(project));
+				if (done === "gone") throw gone();
+				if (done === "changed") throw changed();
+				return {
+					...listOf(project),
+					changed: done !== "nothing"
+				};
+			}
+		})
+	] };
+}
 
 // server/t3-sync/reader.ts
 const t3Id = string().refine(isT3Id);
@@ -183,7 +456,10 @@ async function showThread(cli, target, { item, local, parent, supervisor }, sign
 	} catch {
 		throw new RejectedCheckout("Checkout unavailable.");
 	}
-	const checkout = createHash("sha256").update(top).digest("hex");
+	const checkout = checkoutName({
+		id: target.id,
+		path: target.root
+	}, folderId(top));
 	const supervisorId = explicitChildParent(thread);
 	const verifiedChild = supervisor && !crossEnvironmentParent && item.status === "running" && thread.status === "running" && supervisorId !== void 0 && supervisorId === explicitChildParent(item);
 	return {
@@ -258,7 +534,10 @@ var T3Sync = class {
 			seen.add(common);
 		}
 		const roots = /* @__PURE__ */ new Map();
-		for (const [id, target] of targets) if (!duplicate.has(target.common)) roots.set(id, { ...target });
+		for (const [id, target] of targets) if (!duplicate.has(target.common)) roots.set(id, {
+			...target,
+			id
+		});
 		for (const [id, before] of this.#roots) {
 			const target = roots.get(id);
 			if (target?.common !== before.common || target.root !== before.root) {
@@ -457,7 +736,6 @@ const AREA$1 = "hub-codes";
 const KNOWN_STEP = 1;
 const KEPT_MS = 2592e6;
 const CODE = /^[0-9a-f]{64}$/;
-const LONGEST_ADDRESS = 2e3;
 const CLOCK_STEP_MS = 3e5;
 const HIDDEN = "(not shown here)";
 const MOST_TRIED = 2e4;
@@ -543,6 +821,9 @@ var Codes = class {
 		});
 	}
 };
+function forgetCodes({ sql, versions }, project) {
+	if (versions.has(AREA$1)) sql.prepare("DELETE FROM hub_codes WHERE project = ?").run(project);
+}
 const FOLLOW_STARTS = `UPDATE hub_codes SET (thread, environment) = (SELECT thread, environment FROM hub_starts WHERE hub_starts.press = hub_codes.press)
   WHERE action = 'build' AND EXISTS (SELECT 1 FROM hub_starts WHERE hub_starts.press = hub_codes.press)`;
 function sentWith(folder, code, now, isRegistered) {
@@ -589,34 +870,6 @@ async function originOf(folder) {
 	}
 	const [address, end, ...more] = text.split("\0");
 	return address === void 0 || end !== "" || more.length > 0 ? null : withoutCredentials(address);
-}
-const SCHEMES = /* @__PURE__ */ new Set([
-	"https:",
-	"http:",
-	"ssh:",
-	"git:",
-	"git+ssh:",
-	"ssh+git:",
-	"ftp:",
-	"ftps:",
-	"file:"
-]);
-function withoutCredentials(address) {
-	if (address === "" || address.length > LONGEST_ADDRESS || /[\p{Cc}\s]/u.test(address)) return null;
-	if (/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) {
-		const parsed = URL.parse(address);
-		if (parsed === null || !SCHEMES.has(parsed.protocol)) return null;
-		parsed.username = "";
-		parsed.password = "";
-		parsed.search = "";
-		parsed.hash = "";
-		return parsed.href;
-	}
-	if (/^(?:[/\\]|[A-Za-z]:[/\\]|\.\.?[/\\])/.test(address)) return address;
-	const slash = address.search(/[/\\]/);
-	const at = (slash === -1 ? address : address.slice(0, slash)).lastIndexOf("@");
-	const short = address.slice(at + 1);
-	return /^[A-Za-z0-9][A-Za-z0-9.-]+:[^:@?#]+$/.test(short) ? short : null;
 }
 
 // server/t3-threads/demo.ts
@@ -705,13 +958,6 @@ function silence(signal) {
 		if (signal.aborted) end();
 		else signal.addEventListener("abort", end, { once: true });
 	});
-}
-
-// server/t3-threads/query.ts
-function queryOf(schema, query) {
-	const checked = schema.safeParse(query);
-	if (!checked.success) throw new Problem(400, "invalid-request", "The request is not in the form this server accepts.");
-	return checked.data;
 }
 
 // server/t3-threads/reader.ts
@@ -1154,6 +1400,9 @@ function shownStart({ press, title, kind, pressed_at: pressedAt, state, reason, 
 		thread: thread === null ? null : t3SessionKey(thread)
 	};
 }
+function forgetStarts({ sql, versions }, project) {
+	if (versions.has(AREA)) sql.prepare("DELETE FROM hub_starts WHERE project = ?").run(project);
+}
 var StartRecords = class {
 	#database;
 	constructor(database) {
@@ -1443,9 +1692,9 @@ var Starts = class {
 	}
 	#sliceOf(project, text) {
 		const slice = requestedSlice(text);
-		const hub = this.#context.data.sections.get(`hub:${project}`)?.data;
-		if (slice === null || hub === void 0 || !("status" in hub) || hub.status !== "available") return null;
-		return buildableSlice(hub, slice)?.ref ?? null;
+		const hub = this.#context.data.sections.get(`hub:${project}`);
+		if (slice === null || hub === void 0 || !isHubSection(hub) || hub.data.status !== "available") return null;
+		return buildableSlice(hub.data, slice)?.ref ?? null;
 	}
 	async #launch(command, running, build) {
 		const { project, end: { signal: end } } = running;
@@ -1555,6 +1804,7 @@ function openThreads(context, t3) {
 		codes,
 		folderOf
 	});
+	const items = new HubItems(data.database);
 	const lists = /* @__PURE__ */ new Map();
 	const reads = /* @__PURE__ */ new Map();
 	const looks = /* @__PURE__ */ new Map();
@@ -1594,6 +1844,13 @@ function openThreads(context, t3) {
 		if (!known || folder === null) throw new Problem(404, "project-gone", "This project is no longer registered.");
 		return folder;
 	}
+	function addLinks(project, threads) {
+		try {
+			items.link(project, threads);
+		} catch (error) {
+			log("hub-item-links-not-saved", { code: codeOf(error) });
+		}
+	}
 	async function ask(shared, key, work) {
 		if (!actionsAreOn(data.home)) return { state: "off" };
 		const answer = await (shared.get(key) ?? start(shared, key, work)).answer;
@@ -1627,6 +1884,7 @@ function openThreads(context, t3) {
 				return ask(lists, project, async (signal) => {
 					const before = starts.started(project);
 					const listed = await listProject(cli, folder, signal);
+					if (!signal.aborted && actionsAreOn(data.home)) addLinks(project, listed.map(({ thread }) => thread));
 					return starts.mark(project, shownThreads(listed), listed, before);
 				});
 			}
@@ -1704,4 +1962,4 @@ function openThreads(context, t3) {
 	return { routes };
 }
 
-export { syncStatus as a, consent as i, sentWith as n, T3Sync as r, openThreads as t };
+export { T3Sync as a, openHubItems as c, sentWith as i, forgetItems as l, forgetStarts as n, consent as o, forgetCodes as r, syncStatus as s, openThreads as t, seedItems as u };
