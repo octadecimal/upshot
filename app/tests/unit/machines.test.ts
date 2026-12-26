@@ -474,8 +474,8 @@ test("origin changes invalidate sharing even when config stat fields are identic
 
 test("a failed refresh keeps the previous proof until its original expiry", async t => {
   const home = newHome();
-  const path = repository(home, "atlas", ssh);
-  const saved = registeredProject(home, openRegistry(home).register(path).id);
+  const { id, path } = openRegistry(home).register(repository(home, "atlas", ssh));
+  const saved = registeredProject(home, id);
   let age = process.hrtime.bigint();
   t.mock.method(process.hrtime, "bigint", () => age);
   assert.equal(checkProject(home, saved), "current");
