@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 27, 2026 (UTC). Sharing approvals now end only on explicit revocation, reset, or clear Git evidence, and `server.log` records `approval-ended`, `approval-paused`, and `approval-resumed` codes without names, addresses, paths, or IDs. The PC's Hub includes the plan file names
+Last changed: December 27, 2026 (UTC). A failed Git read pauses sharing and no longer ends an approval, and `server.log` records `approval-ended`, `approval-paused`, and `approval-resumed` codes without names, addresses, paths, or IDs. The PC's Hub includes the plan file names
 linked local session records name, beside the existing session hashes. The page
 uses them to place threads in listed projects. These links stay in the PC's Hub
 section. The PC dashboard also accepts private Tailscale forwarding. With local T3

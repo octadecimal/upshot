@@ -246,9 +246,9 @@ function usableProof(proof: SharingProof | undefined, path: string, generation: 
     && sameStamp(proof.stamp, stamp);
 }
 
-function rememberSharing(key: string, path: string, generation: string, stamp: SharingStamp | undefined,
+function rememberSharing(key: string, path: string, generation: string, stamp: SharingStamp | undefined, after: SharingStamp | undefined,
   readAt: bigint, result: { paths: NonNullable<ReturnType<typeof parseGitPaths>>; url: string | null; reason?: 'origin-missing' | 'origin-ambiguous' | undefined }) {
-  if (stamp?.gitDir !== result.paths.gitDir || result.paths.common !== stamp.common || !sameStamp(stamp, sharingStamp(path))) return;
+  if (stamp?.gitDir !== result.paths.gitDir || result.paths.common !== stamp.common || !sameStamp(stamp, after)) return;
   for (const [project, proof] of sharingProofs) {
     if (readAt - proof.readAt >= proofLifetime) sharingProofs.delete(project);
   }
@@ -437,7 +437,11 @@ export function openRegistry(home = homedir()) {
           + '. Run upshot dashboard remove ' + other.id + ' first. That project then loses its records.');
       }
       let url: string | null = null;
-      try { url = sharingOrigin(path); } catch { /* A healthy repository without format version or origin still moves. */ }
+      try { url = sharingOrigin(path); }
+      catch {
+        // A healthy repository without a format version or an origin still moves. A folder that is gone doesn't.
+        if (gitPaths(path)?.top !== path) throw new Error('Could not verify the local Git repository root.');
+      }
       if (confirmed) writePrivate(join(directory, id + '.json'), JSON.stringify({ ...entry, path }), true);
       return { moved: confirmed, project: id, name: entry.name, from: entry.path, to: path, origin: url === null ? null : withoutCredentials(url) };
     };
@@ -501,7 +505,7 @@ export function openRegistry(home = homedir()) {
     if (stamp === undefined ? after !== undefined : after === undefined || !sameStamp(stamp, after)) {
       throw new Error('Git config changed during read.');
     }
-    rememberSharing(key, path, generation, stamp, readAt, result);
+    rememberSharing(key, path, generation, stamp, after, readAt, result);
     return result.url !== null ? { url: result.url } : { url: null, reason: result.reason };
   }
 
@@ -525,7 +529,7 @@ export function openRegistry(home = homedir()) {
       // A synchronous check may have replaced the proof while Git was running.
       if (sharingProofs.get(key) === previous && checkedSharingPath(id, generation) === path) {
         sharingProofs.delete(key);
-        rememberSharing(key, path, generation, stamp, readAt, result);
+        rememberSharing(key, path, generation, stamp, sharingStamp(path), readAt, result);
       }
     }).catch(() => undefined).finally(() => {
       if (sharingRefreshes.get(key)?.refresh === refresh) sharingRefreshes.delete(key);

@@ -302,12 +302,12 @@ test("approval-ended logs exact codes once per ended approval on sender and rece
 });
 
 test("a config read that races a rewrite is unavailable and the next check decides", async t => {
+  let clock = process.hrtime.bigint();
+  t.mock.method(process.hrtime, "bigint", () => clock);
   for (const kind of ["missing", "different", "second"] as const) {
     const fixture = pairedPcFixture(t);
     const grant = await fixture.pairAndApprove();
     const saved = registeredProject(fixture.laptop.home, fixture.laptopProject.id);
-    let clock = process.hrtime.bigint();
-    t.mock.method(process.hrtime, "bigint", () => clock);
     clock += 61_000_000_000n;
 
     const origSync = childProcess.execFileSync;
@@ -399,7 +399,7 @@ test("MachineStore.change logs only what was saved and ignores a briefly absent 
   // 4. Briefly absent store file is not a command.
   rmSync(machinesFile);
   assert.equal(store.read().grants.length, 0);
-  writeFileSync(machinesFile, savedJson);
+  folder.write("machines.json", savedJson);
   assert.equal(store.read().grants.length, 1);
   assert.equal(readLogEvents(home).filter(e => e.event === "approval-ended").length, 0);
 
@@ -527,7 +527,7 @@ test("register and move succeed for a healthy repository without format version 
   writeFileSync(join(repoA, ".git", "config"), "");
   const registry = openRegistry(home);
   const entry = registry.register(repoA);
-  assert.equal(entry.path, repoA);
+  assert.equal(entry.path, fs.realpathSync.native(repoA));
 
   const repoB = join(home, "repo-b");
   mkdirSync(repoB, { recursive: true });
@@ -541,6 +541,29 @@ test("register and move succeed for a healthy repository without format version 
   const notGit = join(home, "not-git");
   mkdirSync(notGit, { recursive: true });
   assert.throws(() => registry.move(entry.id, notGit, false));
+});
+
+test("a move is refused when its new folder goes away during the checks", t => {
+  const home = newHome();
+  const from = repository(home, "from", ssh);
+  const to = repository(home, "to", ssh);
+  const registry = openRegistry(home);
+  const { id, path } = registry.register(from);
+  rmSync(from, { recursive: true, force: true });
+  const execute = childProcess.execFileSync;
+  const mock = t.mock.method(childProcess, "execFileSync", (file: string, args?: readonly string[], options?: childProcess.ExecFileSyncOptions) => {
+    const output = execute(file, args, options);
+    if (args?.includes("worktree") && fs.existsSync(to)) fs.renameSync(to, join(home, "gone"));
+    return output;
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => registry.move(id, to, true), /verify the local Git repository root|unavailable/);
+  } finally {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(registry.list().find(one => one.id === id)?.path, path);
 });
 
 test("approval-ended logs peer-mismatch, project-removed, and sender-removed once each", async t => {
