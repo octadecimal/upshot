@@ -296,7 +296,7 @@ function Filters({ view: { project, showsMerged, status }, children, showMerged 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {children}
-      <div className="ml-auto flex items-center gap-2 phone:w-full phone:flex-col phone:items-stretch">
+      <div className={`ml-auto flex items-center gap-2 phone:w-full phone:flex-col phone:items-stretch${project.projects?.length ? " phone:[&_button]:min-w-0 phone:[&_button]:whitespace-normal" : ""}`}>
         <div className="w-40 min-[1401px]:w-56 phone:w-full">
           <Field isLabelHidden label="Search slices">
             {(control) => (
