@@ -1,11 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { HubLinks, useHubLink, useHubLinkResolver } from "./links.ts";
 
 import type { AvailableHub, HubPlan, HubSection } from "../../shared/hub.ts";
 import type { HubThread } from "../../shared/hub-threads.ts";
 import type { PlanVersion } from "../../shared/plan.ts";
-import { type Connection, useConnection, useGeneral, useHub, useNow, useOverview, useProject } from "../data/index.ts";
-import { areaName, useProjectArea, useProjectLink, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { type Connection, useConnection, useGeneral, useHub, useNow, useOverview, useProjectSnapshot } from "../data/index.ts";
+import { areaName, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { useHeldPlaces } from "./held-places.ts";
 import { placeHubRows } from "./project-rows.ts";
 import { PAGE } from "../page/index.ts";
@@ -47,12 +48,11 @@ import { ThreadRow, ThreadsSwitch } from "./threads.tsx";
 
 /** The Hub of a single registered project, on the PC only. */
 export function HubScreen() {
-  const projectLink = useProjectLink();
-  const area = useProjectArea();
-  const { project: projectId, plan: selectedPlan, type, still, only } = useParameters();
+  const { project: projectId, area: requestedArea, plan: selectedPlan, type, still, only } = useParameters();
   const isPhone = useIsPhone();
   const overview = useOverview();
-  const projectSection = useProject(projectId);
+  const projectSection = useProjectSnapshot(projectId);
+  const projectLink = useHubLinkResolver(projectSection?.data, requestedArea, isPhone);
   const hubSection = useHub(projectId);
   const connection = useConnection();
   const now = useNow();
@@ -63,8 +63,13 @@ export function HubScreen() {
   const listedName = overview?.data.projects.find(({ id }) => id === projectId)?.name ?? null;
   const placeName = hubSection?.data.name ?? projectSection?.data.name ?? listedName;
 
+  const area = !isPhone && projectSection?.data.state === "available" && projectSection.data.projects?.length
+    && (requestedArea === "" || (requestedArea !== null && projectSection.data.projects.includes(requestedArea))) ? requestedArea : null;
+  const versions = projectSection?.data.state === "available" ? projectSection.data.planVersions : null;
+  const worktreeVersions = useMemo(() => versions?.filter((version) => version.source.kind === "worktree") ?? [], [versions]);
+
   // A paired device reads its own part of the Hub, at any width.
-  if (PAGE.isPhoneListener) return <PhoneHubScreen />;
+  if (PAGE.isPhoneListener) return <HubLinks value={projectLink}><PhoneHubScreen /></HubLinks>;
 
   if (isPhone) {
     return (
@@ -99,27 +104,25 @@ export function HubScreen() {
     );
   }
 
-  const worktreeVersions = projectSection?.data.state === "available"
-    ? projectSection.data.planVersions.filter((version) => version.source.kind === "worktree")
-    : [];
-
   return (
-    <Screen place={hubSection.data.name} title="Hub">
-      <HubProject
-        key={projectId}
-        area={hubSection.data.status === "available" && hubSection.data.projects?.length ? area : null}
-        connection={connection}
-        hub={hubSection.data}
-        isArchive={only === "archived"}
-        now={now}
-        selectedPlan={selectedPlan}
-        stale={hubSection.stale}
-        stillOpen={still === "open"}
-        timeZone={timeZone}
-        type={type}
-        worktreeVersions={worktreeVersions}
-      />
-    </Screen>
+    <HubLinks value={projectLink}>
+      <Screen place={hubSection.data.name} title="Hub">
+        <HubProject
+          key={projectId}
+          area={hubSection.data.status === "available" && hubSection.data.projects?.length ? area : null}
+          connection={connection}
+          hub={hubSection.data}
+          isArchive={only === "archived"}
+          now={now}
+          selectedPlan={selectedPlan}
+          stale={hubSection.stale}
+          stillOpen={still === "open"}
+          timeZone={timeZone}
+          type={type}
+          worktreeVersions={worktreeVersions}
+        />
+      </Screen>
+    </HubLinks>
   );
 }
 
@@ -288,7 +291,7 @@ function Rail({ hub, area = null, days, undated = [], threads, starts, known, on
   left: ReadonlySet<string>;
   rowOf: (entry: HubEntry) => ReactNode;
 }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const hasBox = area === null && hasBoxOf(threads, starts);
   return (
     <div className="relative ml-1.5 border-l border-edge pl-6">
@@ -347,26 +350,33 @@ function HubTimeline({ hub, area, stale, connection, now, timeZone, selectedPlan
   const [color, setColor] = useState(() => readHubColor(localStorage));
   const areas = hub.areas ?? [];
   const byArea = color === "area" && areas.length > 0;
-  const activity = hub.activity?.items ?? [];
-  const projectLink = useProjectLink();
+  const activity = hub.activity?.items;
+  const projectLink = useHubLink();
   const allThreads = replies.rows;
   const allStarts = ownStarts(starts.starts ?? [], threads.list);
   const hasThreads = threads.list?.state === "read";
   const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
-  const { oneOffs, rest } = keptWork(kept.items ?? [], activity, {
+  const { items } = kept;
+  const { list, isStale } = threads;
+  const { oneOffs, rest } = useMemo(() => keptWork(items ?? [], activity ?? [], {
     origin: hub.origin, plans: hub.plans, slices: hub.slices, partial: hub.activity?.partial !== false || isArchive || stale !== null || trouble,
-    list: threads.isStale ? null : threads.list,
-  });
+    list: isStale ? null : list,
+  }), [items, activity, hub, isArchive, stale, trouble, isStale, list]);
   // Until the kept items are known, the page cannot say which activity is a one-off, so those rows and counts wait.
   const waits = kept.items === null && !kept.isUnread && !trouble;
+  const placement = useMemo(() => hub.projects?.length ? placeHubRows(hub, oneOffs, waits ? [] : rest, list, allThreads,
+    new Map(worktreeVersions.map(({ plan, project }) => [plan, project]))) : null, [hub, oneOffs, waits, rest, list, allThreads, worktreeVersions]);
   const allRecent = waits ? [] : rest;
-  const places = useHeldPlaces(area, hub.projects?.length ? placeHubRows(hub, oneOffs, allRecent, threads.list, allThreads,
-    new Map(worktreeVersions.map(({ plan, project }) => [plan, project]))) : null, kept, replies);
-  const inEntry = (row: string) => area === null || (places?.get(row) ?? "") === area;
-  const entryPlans = hub.plans.filter(({ name }) => inEntry(planRow(name)));
-  const entryOneOffs = oneOffs.filter((one) => inEntry(oneOffRow(one)));
-  const recent = allRecent.filter(({ id }) => inEntry(workRow(id)));
-  const threadRows = allThreads.filter(({ key }) => inEntry(threadRow(key)));
+  const places = useHeldPlaces(area, placement, kept, replies);
+  const { entryPlans, entryOneOffs, recent, threadRows } = useMemo(() => {
+    const inEntry = (row: string) => area === null || (places?.get(row) ?? "") === area;
+    return {
+      entryPlans: hub.plans.filter(({ name }) => inEntry(planRow(name))),
+      entryOneOffs: oneOffs.filter((one) => inEntry(oneOffRow(one))),
+      recent: waits ? [] : rest.filter(({ id }) => inEntry(workRow(id))),
+      threadRows: allThreads.filter(({ key }) => inEntry(threadRow(key))),
+    };
+  }, [area, places, hub.plans, oneOffs, waits, rest, allThreads]);
   const startRows = area ? [] : allStarts;
   const threadCount = threadRows.length + startRows.length;
   const planSides = ofView(entryPlans, ({ name }) => planRow(name), kept.archived, isArchive, kept.left);
@@ -412,7 +422,7 @@ function HubTimeline({ hub, area, stale, connection, now, timeZone, selectedPlan
   const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
   const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
   const planCount = entryPlans.length;
-  const showsTypes = !narrowed && (area !== null || activity.length > 0 || oneOffs.length > 0 || threadCount > 0 || type !== null);
+  const showsTypes = !narrowed && (area !== null || (activity?.length ?? 0) > 0 || oneOffs.length > 0 || threadCount > 0 || type !== null);
   const hasBox = area === null && !isArchive && hasBoxOf(threads, starts);
   const openSummary = projectOpen.open > 0 || projectOpen.atLeast
     ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} ${projectOpen.open === 1 ? "slice" : "slices"} still open`
@@ -527,7 +537,7 @@ function HubTimeline({ hub, area, stale, connection, now, timeZone, selectedPlan
           {stillOpenPlans(entryPlans, countsByPlan).length > 0 ? "Every plan with a slice left to build is archived."
             : <>No plan on <span className="font-mono">{hub.branch}</span> has a slice left to build.</>}
         </EmptyState>
-      ) : planCount === 0 && (type === "plan" || (!waits && type === null && (area === null ? activity.length : recent.length) === 0 && entryOneOffs.length === 0 && threadCount === 0)) ? (
+      ) : planCount === 0 && (type === "plan" || (!waits && type === null && (area === null ? activity?.length ?? 0 : recent.length) === 0 && entryOneOffs.length === 0 && threadCount === 0)) ? (
         <EmptyState icon="document" title="This project has no plans">
           No plans were found on <span className="font-mono">{hub.branch}</span> as last fetched.
         </EmptyState>
@@ -581,7 +591,7 @@ interface PlanRowProps {
 }
 
 function PlanRow({ hub, attach, area, plan, counts, reach, selected, anotherIsOpen, isPending, worktrees, starts, kept }: PlanRowProps) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const projectId = hub.id;
   const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
   const rowRef = useRef<HTMLDivElement>(null);

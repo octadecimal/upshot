@@ -1,11 +1,12 @@
 import { useHookstate } from "@hookstate/core";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { useHubLink } from "./links.ts";
 
 import { type AvailableHub, buildableSlice, type HubPlan } from "../../shared/hub.ts";
 import { buildSentence, titleOf } from "../../shared/hub-threads.ts";
 import type { Slice } from "../../shared/project.ts";
-import { useProjectLink, replacingState, useParameters } from "../frame/index.ts";
+import { replacingState, useParameters } from "../frame/index.ts";
 import { dependencyGraph, gitHubLink } from "../plans/index.tsx";
 import { Notice } from "../ui/index.ts";
 import { ReplacementDetails, SliceReplacement } from "./replacement.tsx";
@@ -23,7 +24,7 @@ export const openedHere = (state: unknown) => typeof state === "object" && state
  * name a plan that the timeline does not show, which does not count as open: `anotherIsOpen` says which it is.
  */
 export function usePlanToggle(projectId: string, plan: string, isOpen: boolean, anotherIsOpen: boolean) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const location = useLocation();
   const { key } = location;
   const state: unknown = location.state;
@@ -54,7 +55,7 @@ export function usePlanToggle(projectId: string, plan: string, isOpen: boolean, 
 
 /** An open plan: its slices in waves from top to bottom, with their pull requests and no dependency lines. */
 export function PlanWaves({ hub, plan, starts }: { hub: AvailableHub; plan: HubPlan; /** Set while the Hub has its box, which "Build this slice" writes into. */ starts?: StartsHandle | undefined }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const slices = hub.slices.filter((slice) => slice.plan === plan.name);
   const graph = dependencyGraph(hub, { plan: plan.name, showsMerged: true });
   const waves = planWaves(graph, slices);
@@ -172,7 +173,7 @@ function BuildThis({ slice, starts }: { slice: string; starts: StartsHandle }) {
 }
 
 function SliceCell({ section, slice, own, targets, starts }: SliceCellProps) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const hub = section.id;
   const waits = waitsElsewhere(slice, own);
   const linkOf = (one: Slice) => projectLink("/plan", { project: hub, plan: one.plan, slice: one.ref });

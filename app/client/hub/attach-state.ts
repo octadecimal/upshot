@@ -3,7 +3,8 @@ import { useNavigate } from "react-router";
 
 import type { HubActivityItem, HubPlan } from "../../shared/hub.ts";
 import type { HubItem } from "../../shared/hub-items.ts";
-import { useParameters, useProjectLink } from "../frame/index.ts";
+import { useParameters } from "../frame/index.ts";
+import { useHubLink } from "./links.ts";
 import type { HubType } from "./activity-model.ts";
 import { planRow } from "./archive-model.ts";
 import { attachedByPlan, findPlans } from "./attach-model.ts";
@@ -72,7 +73,7 @@ const NOTHING: readonly HubItem[] = [];
 
 /** The field that attaches an item to a plan, and the ways between a plan and what is attached to it. */
 export function useAttach({ projectId, kept, plans, areas, recent, work, type, isNarrowed, selectedPlan, itemArea }: AttachFacts): AttachHandle {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const { area } = useParameters();
   const navigate = useNavigate();
   const view = `${String(type)} ${String(isNarrowed)}`;

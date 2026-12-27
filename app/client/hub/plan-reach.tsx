@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import type { HubPlan } from "../../shared/hub.ts";
-import { useProjectLink } from "../frame/index.ts";
+import { useHubLink } from "./links.ts";
 import { hubAffectsWords } from "./model.ts";
 import type { PlanDependencyReach } from "./dependency-reach.ts";
 import { ReplacedMark } from "./replacement.tsx";
@@ -13,7 +13,7 @@ interface PlanReachProps {
 
 /** Displays direct cross-plan dependency reach for a Hub plan row, with expandable links and coverage exclusions. */
 export function PlanReach({ projectId, reach }: PlanReachProps) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   return (
     <details className="pt-0.5 text-xs text-sub open:basis-full">
       <summary className="cursor-pointer select-none rounded text-xs text-sub hover:text-ink">

@@ -19,14 +19,15 @@ export function useHeldPlaces(
     document.addEventListener("toggle", onToggle, true);
     return () => { document.removeEventListener("toggle", onToggle, true); };
   }, []);
-  const placed = places === null ? null : new Map(places);
+  let placed = places;
   const marked = [...replies.marks.keys()].map(threadRow);
   const held = [...marked, ...kept.stays.keys(), ...kept.pending ?? [], ...kept.left];
   if (menu !== null) held.push(menu);
   if (placed !== null) {
     for (const row of held) {
       const was = previous.get(row);
-      if (was !== undefined && placed.has(row)) placed.set(row, was);
+      if (was === undefined || !places?.has(row) || places.get(row) === was) continue;
+      placed = new Map(placed).set(row, was);
     }
   }
   useLayoutEffect(() => {
@@ -48,7 +49,11 @@ export function useHeldPlaces(
       const was = visible.get(row);
       if (was !== undefined) replies.boxes.draftPlaces.set(row, was);
     }
-    if (visible.size !== previous.size || [...visible].some(([row, at]) => previous.get(row) !== at)) setPrevious(visible);
+    if (visible.size === previous.size && [...visible].every(([row, at]) => previous.get(row) === at)) return;
+    // Record the committed DOM before a later update can move anything the person is using.
+    let current = true;
+    queueMicrotask(() => { if (current) setPrevious(visible); });
+    return () => { current = false; };
   });
   return placed;
 }

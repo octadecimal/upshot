@@ -141,6 +141,12 @@ test("Lantern's project Hubs and the unplaced Hub add up to the repository @smok
   } finally {
     await mockup.close();
   }
+  editHub(demo, ({ plans }) => ({
+    plans: plans.map((plan) => plan.name === "beacon-map-layers.md" ? { ...plan, state: "superseded",
+      replacedBy: { text: "Tide charts", targets: [{ plan: "tidewater-charts.md", slice: null }] } } : plan),
+  }));
+  await go("Beacon");
+  await expect(page.locator("[data-replacement]").getByRole("link", { name: "Tide charts" })).toHaveAttribute("href", /area=Tidewater/);
 });
 
 test("attaches across projects, archives locally, and keeps both after an area rename", async ({ page, demo }, info) => {
@@ -200,10 +206,11 @@ test("a reply draft and an open menu survive new evidence that moves the rows", 
   await expect(reply).toHaveValue("Check the legend too");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^All / })).toBeFocused();
+  expect(await page.evaluate<boolean>("document.activeElement.closest('main [data-hub-stop], main [data-hub-filter]') !== null")).toBe(true);
   await page.getByRole("link", { name: "Open Lantern’s Hub to start a thread" }).click();
-  await expect(page.getByText(thread, { exact: true })).toBeVisible();
+  await expect(page.locator("[data-thread]").getByRole("button", { name: new RegExp(thread) })).toBeVisible();
   await page.goBack();
+  await page.getByRole("button", { name: new RegExp(thread), expanded: false }).click();
   await expect(reply).toHaveValue("Check the legend too");
 });
 

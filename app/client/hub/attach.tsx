@@ -1,10 +1,11 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
+import { useHubLink } from "./links.ts";
 
 import type { HubPlan } from "../../shared/hub.ts";
 import type { HubItem } from "../../shared/hub-items.ts";
 import { useNow } from "../data/index.ts";
-import { useProjectLink, replacingState } from "../frame/index.ts";
+import { replacingState } from "../frame/index.ts";
 import { Field } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
 import { areaOf } from "./area-model.ts";
@@ -146,7 +147,7 @@ export function AttachedTo({ attach, name }: { attach: AttachHandle; name: strin
 
 /** Opens the plan in the timeline, with the list of what is attached to it. */
 export function PlanLink({ attach, plan }: { attach: AttachHandle; plan: HubPlan }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const location = useLocation();
   const state: unknown = location.state;
   const { projectId, type, selectedPlan, areas, goToPlan } = attach;

@@ -1,8 +1,9 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
+import { useHubLink } from "./links.ts";
 
 import type { PhoneHubSection } from "../../shared/hub.ts";
-import { useProjectLink, replacingState, useSheet } from "../frame/index.ts";
+import { replacingState, useSheet } from "../frame/index.ts";
 import { dependencyGraph } from "../plans/index.tsx";
 import { buttonClass, Sheet } from "../ui/index.ts";
 import { cellTone } from "./plan-waves.tsx";
@@ -38,7 +39,7 @@ export function PhoneSliceSheet({ hub }: { hub: AvailablePhoneHub }) {
 }
 
 function SliceDetails({ hub, slice }: { hub: AvailablePhoneHub; slice: PhoneHubSlice }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const { close } = useSheet(slice.ref);
   const content = useRef<HTMLDivElement>(null);
   const shown = useRef(slice.ref);

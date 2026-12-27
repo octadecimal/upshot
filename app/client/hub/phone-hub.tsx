@@ -1,9 +1,10 @@
 import type { MouseEvent } from "react";
 import { Link, useLocation } from "react-router";
+import { useHubLink } from "./links.ts";
 
 import type { PhoneHubActivityItem, PhoneHubSection } from "../../shared/hub.ts";
 import { useConnection, useGeneral, useNow, useOverview, usePhoneHub } from "../data/index.ts";
-import { useProjectLink, replacingState, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { replacingState, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { loadNewVersion } from "../page/index.ts";
 import { Button, buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
@@ -25,7 +26,7 @@ type Entry = HubEntry<AvailablePhoneHub["plans"][number]>;
  * T3 threads, so it has no box, no reply and no other control that changes something.
  */
 export function PhoneHubScreen() {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const { project: id, plan, type: named } = useParameters();
   // A phone has no threads and no one-offs, so an address that names them shows everything.
   const type: PhoneType = named === "thread" || named === "oneoff" ? null : named;
@@ -156,7 +157,7 @@ function Timeline({ hub, stale, type }: { hub: AvailablePhoneHub; stale: { since
 }
 
 function TypeFilter({ projectId, type, planCount, activityCount }: { projectId: string; type: PhoneType; planCount: number; activityCount: number }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const choices = [
     { value: null, label: "All", count: planCount + activityCount },
     { value: "plan", label: "Plans", count: planCount },

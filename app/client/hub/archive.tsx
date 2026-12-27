@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { useHubLink } from "./links.ts";
 
-import { useProjectLink, replacingState } from "../frame/index.ts";
+import { replacingState } from "../frame/index.ts";
 import { EmptyState, Loading } from "../ui/index.ts";
 import type { HubType } from "./activity-model.ts";
 import { ARCHIVE_WORDS, type ArchiveChoice, rowOf } from "./archive-model.ts";
@@ -63,7 +64,7 @@ const hasChoice = ({ isOn, count, atLeast = false }: ArchivedChoiceProps) => isO
 
 /** How many items are archived. A press shows only those, held in the address, and another leaves them. */
 export function ArchivedChoice(props: ArchivedChoiceProps) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const { projectId, type, isOn, count, atLeast = false } = props;
   if (!hasChoice(props)) return null;
   return (
@@ -91,7 +92,7 @@ export function ArchivedNarrow(props: ArchivedChoiceProps) {
 }
 
 export function ArchivedNote({ projectId }: { projectId: string }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   return (
     <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub">
       <span>Only what you archived. It is out of the timeline, and nothing else about it changed.</span>
@@ -112,7 +113,7 @@ export function NothingArchived({ kept, hidesPlans = false }: { kept: KeptHandle
  * closes. `isMisplaced` is null until the page knows.
  */
 export function usePlanPlace(projectId: string, plan: string | null, isMisplaced: boolean | null, isArchive: boolean): void {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const location = useLocation();
   const navigate = useNavigate();
   const looked = useRef<string | null>(null);

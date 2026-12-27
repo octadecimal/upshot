@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { useProjectLink } from "../frame/index.ts";
+import { useHubLink } from "./links.ts";
 import { shownZone } from "../zone/index.ts";
 import { alreadyHere, type Known } from "./already-here.ts";
 
@@ -14,7 +14,7 @@ interface AlreadyHereProps {
 
 /** What the project already has that the text may be about. It only points there, and Enter still starts a thread. */
 export function AlreadyHere({ projectId, text, known, onThread }: AlreadyHereProps) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const found = alreadyHere(text, known);
   if (found.length === 0) return null;
   return (

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { approvalWords } from "../../shared/hub-replies.ts";
 import type { HubThread, ThreadMessages, ThreadPull } from "../../shared/hub-threads.ts";
-import { useProjectLink } from "../frame/index.ts";
+import { useHubLink } from "./links.ts";
 import { buttonClass } from "../ui/index.ts";
 import type { ReplyHandle } from "./replies-model.ts";
 import { isApproving } from "./reply-box.ts";
@@ -43,7 +43,7 @@ export function Approvals({ projectId, thread, answer, handle, rows, hasMore, on
 }
 
 function Approval({ projectId, pull, thread, cannot, handle, rows, hasMore, onOpen, threadArea }: Omit<ApprovalsProps, "answer"> & { pull: ThreadPull; cannot: string | null }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const { state, approve } = handle;
   const key = pullKey(pull);
   const id = useId();

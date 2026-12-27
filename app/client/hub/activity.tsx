@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import type { HubActivity } from "../../shared/hub.ts";
-import { useProjectLink } from "../frame/index.ts";
+import { useHubLink } from "./links.ts";
 import { Notice } from "../ui/index.ts";
 import type { HubType } from "./activity-model.ts";
 import { OneOffMark } from "./keep.tsx";
@@ -26,7 +26,7 @@ interface HubTypeFilterProps {
 
 /** Shows one type of item at a time. The choice is in the address. */
 export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, oneOffCount, mergedCount, threads, byArea = false, compact = false }: HubTypeFilterProps) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const threadChoice = threads.isOffered ? [{ value: "thread", label: "Threads", count: threads.isSure ? threads.rows : null } as const] : [];
   const choices = [
     { value: null, label: "All", count: threads.isSure && oneOffCount !== null && activityCount !== null ? planCount + activityCount + oneOffCount - mergedCount + threads.rows : null },

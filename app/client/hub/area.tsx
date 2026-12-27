@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import type { AvailableHub, HubPlan } from "../../shared/hub.ts";
-import { useProjectLink } from "../frame/index.ts";
+import { useHubLink } from "./links.ts";
 import { type HubArea, type HubColor, lineageOf } from "./area-model.ts";
 
 const CHOICES = [["type", "Type"], ["area", "Area"]] as const;
@@ -40,7 +40,7 @@ export function AreaName({ area }: { area: HubArea }) {
 
 /** An open plan's ancestry: the plan it follows and the plans that follow it. Neither means replaced. */
 export function PlanAncestry({ hub, plan }: { hub: AvailableHub; plan: HubPlan }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const { follows, followedBy } = lineageOf(plan, hub.plans);
   if (follows === null && followedBy.length === 0) return null;
   const linkOf = (name: string, title: string) => (

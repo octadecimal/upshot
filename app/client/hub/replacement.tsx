@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import type { HubPlan, HubReplacement, HubReplacementTarget } from "../../shared/hub.ts";
 import type { Slice } from "../../shared/project.ts";
-import { useProjectLink } from "../frame/index.ts";
+import { useHubLink } from "./links.ts";
 import { describeReplacement, type HubMove, type HubOutcome, type ReplacementSlice } from "./replacement-model.ts";
 
 /** The facts of a Hub that these read, from the PC's section or a phone's. */
@@ -63,7 +63,7 @@ function PlanLinks({ hub, plans }: { hub: ReplacementHub; plans: readonly string
 
 /** What a statement names: a plan by its title, or a slice by its reference. */
 function TargetLinks({ hub, targets }: { hub: ReplacementHub; targets: readonly HubReplacementTarget[] }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   return targets.map((target, index) => (
     <span key={index}>
       {index === 0 ? null : ", "}
@@ -125,7 +125,7 @@ function summary(outcome: HubOutcome): string {
 
 /** Each named slice once, with the slices of this plan that name it. A whole plan has no slice to show. */
 function Moves({ hub, plan, moves }: { hub: ReplacementHub; plan: string; moves: readonly HubMove[] }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const byTarget = new Map<string | null, string[]>();
   for (const { from, to } of moves) byTarget.set(to, [...byTarget.get(to) ?? [], from.id]);
   return (
@@ -149,7 +149,7 @@ function Moves({ hub, plan, moves }: { hub: ReplacementHub; plan: string; moves:
 }
 
 function PlanTextLink({ hub, plan, words }: { hub: string; plan: string; words: string }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   return (
     <Link className={`text-ink ${LINKED}`} state={{ defaultOnly: true }} to={projectLink("/plan", { project: hub, plan })}>{words}</Link>
   );

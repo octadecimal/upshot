@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import type { PhoneHubSection } from "../../shared/hub.ts";
-import { useProjectLink } from "../frame/index.ts";
+import { useHubLink } from "./links.ts";
 import { dependencyGraph } from "../plans/index.tsx";
 import { buttonClass, Icon, Notice } from "../ui/index.ts";
 import { lineageOf } from "./area-model.ts";
@@ -84,7 +84,7 @@ function titleOf(hub: AvailablePhoneHub, name: string): string {
 
 /** An open plan: its waves, what it follows, what replaced it and what relies on it. */
 function OpenPlan({ hub, plan, reach }: { hub: AvailablePhoneHub; plan: PhoneHubPlan; reach: string | null }) {
-  const projectLink = useProjectLink();
+  const projectLink = useHubLink();
   const slices = hub.slices.filter((slice) => slice.plan === plan.name);
   const graph = dependencyGraph(hub, { plan: plan.name, showsMerged: true });
   const waves = planWaves(graph, slices);
