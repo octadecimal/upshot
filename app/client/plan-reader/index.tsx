@@ -5,7 +5,7 @@ import { findVersion, type PlanVersion } from "../../shared/plan.ts";
 import type { AvailableProject } from "../../shared/project.ts";
 import { waitingOn } from "../../shared/timeline/index.ts";
 import { useInbox, useIsConnected, useProject } from "../data/index.ts";
-import { linkTo, Screen, useIsPhone, useParameters, useSheet } from "../frame/index.ts";
+import { Screen, useIsPhone, useParameters, useProjectArea, useProjectLink, useSheet } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { PlanSummaryScreen } from "../plans/index.tsx";
 import { Button, buttonClass, EmptyState, ErrorState, Icon, IconButton, iconButtonClass, Loading, Popover, Sheet } from "../ui/index.ts";
@@ -33,6 +33,8 @@ function LocalPlan() {
   const location = useLocation();
   const project = useProject(id)?.data;
   const inbox = useInbox();
+  const area = useProjectArea();
+  if (area !== null && requested === null && slice === null) return <PlanSummaryScreen />;
   const noPlan = <Screen title="Plan"><EmptyState icon="document" title="No plan is open">Choose a project, and then one of its plans.</EmptyState></Screen>;
   if (id === null || (requested === null && slice === null)) return noPlan;
   if (project === undefined) return <Screen title="Plan"><Loading>Loading the project</Loading></Screen>;
@@ -55,6 +57,7 @@ function LocalPlan() {
 }
 
 function Gone({ project, versions }: { project: AvailableProject; versions: readonly PlanVersion[] }) {
+  const linkTo = useProjectLink();
   const all = <Link className={buttonClass()} to={linkTo("/plans", { project: project.id })}>All plans of {project.name}</Link>;
   return (
     <Screen place={project.name} title="Plan">
@@ -74,6 +77,7 @@ function Reader({ project, version, versions }: { project: AvailableProject; ver
   const inbox = useInbox()?.data;
   const { hash } = useLocation();
   const { slice, comment: commentId } = useParameters();
+  const link = useProjectLink();
   const address = { projectId: project.id, plan: version.plan, worktree: worktreeOf(version.source) };
   const reading = useDocument(address, version.hash, article);
   const outline = reading.held?.outline ?? null;
@@ -89,7 +93,7 @@ function Reader({ project, version, versions }: { project: AvailableProject; ver
     return wait === null ? [] : [[slice.ref, wait] as const];
   }));
   const view: View | null = outline === null || placed === null ? null : {
-    project, address, source: version.source, outline, comments, placed, drafts, questions, selection, tapped,
+    project, address, link, source: version.source, outline, comments, placed, drafts, questions, selection, tapped,
     changed: reading.held?.changed ?? null, tap: isPhone ? setTapped : null,
   };
   useArrival(view !== null, aimOf(view, { hash, slice, isComment: fromComment !== null }));

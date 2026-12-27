@@ -51,10 +51,10 @@ export function questionLink({ id, projectId }: Question): string {
 }
 
 /** Where a comment's paragraph is. The plan reader finds it through the comment. */
-export function commentLink({ id, target }: Reply): string {
+export function commentLink({ id, target }: Reply, to: typeof linkTo = linkTo): string {
   if (target.kind !== "paragraph") return linkTo("/plans");
   const { projectId, plan, source } = target;
-  return linkTo("/plan", { project: projectId, plan, worktree: source.kind === "worktree" ? source.id : null, comment: id });
+  return to("/plan", { project: projectId, plan, worktree: source.kind === "worktree" ? source.id : null, comment: id });
 }
 
 /** Stands for an option whose words are gone, because the question has others now. */

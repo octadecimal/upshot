@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { parentPort, workerData } from "node:worker_threads";
 
 import { answer } from "../../server/builder/index.ts";
-import { questionSchema, workerDataSchema } from "../../server/protocol/index.ts";
+import { builtProjectSchema, questionSchema, workerDataSchema } from "../../server/protocol/index.ts";
 
 /*
  * A snapshot worker that does what `<home>/behavior` says for one project, or for every scan:
@@ -57,5 +57,12 @@ parentPort?.on("message", (message: unknown) => {
   const result = request.ask === "project" && existsSync(probe)
     ? withCheckoutProbe(readFileSync(probe, "utf8"), existsSync(join(home, "checkout-timeout")), build)
     : build();
+  if (subject === asked && behavior === "complete-count") {
+    // Local observations are partial. Seed a complete build reply to test later coverage transitions.
+    const project = builtProjectSchema.parse(result);
+    if (project.section.state === "available") project.section.activeCount.coverage = "complete";
+    parentPort?.postMessage({ type: "answer", number, answer: project });
+    return;
+  }
   parentPort?.postMessage({ type: "answer", number, answer: result });
 });

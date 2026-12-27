@@ -1,9 +1,11 @@
 import { type ReactNode, useEffect } from "react";
 
-import { useIsConnected, useProjects } from "../data/index.ts";
+import { useIsConnected, useProject, useProjects } from "../data/index.ts";
 import { IconButton } from "../ui/index.ts";
 import { ConnectionBanner, ConnectionLink } from "./connection.tsx";
-import { parentOf, useGoBack, useIsPhone, usePath } from "./links.ts";
+import { parentOf, useGoBack, useIsPhone, useParameters, usePath } from "./links.ts";
+
+import { areaName, useProjectArea } from "./project-entry.ts";
 
 interface ScreenProps {
   title: string;
@@ -23,11 +25,19 @@ interface ScreenProps {
 /** The frame that every screen draws itself in. On a phone it has a title bar, with Back on a screen that another led to. */
 export function Screen({ title, place = null, actions = null, top = null, bottom = null, openPlan = false, children }: ScreenProps) {
   const isPhone = useIsPhone();
+  const { project } = useParameters();
+  const area = useProjectArea();
+  const repository = useProject(project)?.data.name;
+  const path = usePath();
+  const showArea = area !== null && ["/plan", "/list", "/board", "/graph", "/timeline", "/running", "/needs-you", "/question", "/replies", "/slice"].includes(path ?? "");
   useEffect(() => { document.title = `${title} · Upshot`; }, [title]);
   if (!isPhone) {
     return (
       <main className="flex flex-1 flex-col gap-3 px-3.5 pt-3 pb-7">
-        <h1 className="sr-only" tabIndex={-1}>{title}</h1>
+        {showArea ? <div className="flex flex-wrap items-baseline gap-x-3">
+          <h1 className="text-xl font-semibold tracking-tight" tabIndex={-1}>{title}</h1>
+          <p className="text-sm text-sub"><strong className="font-semibold text-ink">{areaName(area)}</strong>{repository === undefined ? null : ` in ${repository}`}</p>
+        </div> : <h1 className="sr-only" tabIndex={-1}>{title}</h1>}
         <LocalOnly />
         {top}
         <div className="flex-1">{children}</div>

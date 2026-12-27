@@ -9,7 +9,7 @@ import {
   cluster, milestonesIn, modelName, type Pin, type PlanNode, providerOf, rightNow, type SliceNode, timeOf, type Timeline,
 } from "../../shared/timeline/index.ts";
 import { useSliceSubagents, useVerifiedChild } from "../data/index.ts";
-import { linkTo } from "../frame/index.ts";
+import { useProjectLink } from "../frame/index.ts";
 import { buttonClass, IconButton, ProviderMark, providerName } from "../ui/index.ts";
 import { PinMark } from "./axis.tsx";
 import { Callouts, Checkpoint, CopyReference, Fact, Facts, Group, Phases, PickRow, PullRequest, QuietCallout, SliceFacts, StateLine, taskName, TaskPicks } from "./card.tsx";
@@ -132,6 +132,7 @@ function Crumb({ children, onPress }: { children: string; onPress: () => void })
 const step = <span aria-hidden="true">›</span>;
 
 function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, showsMerged, onSelect, onClose, liveLabel, hasSummaryReference }: CardProps<"slice">) {
+  const linkTo = useProjectLink();
   const { slice, tasks, stage } = node;
   const subagents = useSliceSubagents(project, slice.ref);
   const isElsewhere = only !== null && only !== plan.name;
@@ -149,7 +150,7 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
       {subagents && <p className="text-xs text-sub">{subagents.complete ? null : "At least "}{subagents.verified} verified running {subagents.verified === 1 ? "subagent" : "subagents"}</p>}
       {slice.summary === "" ? null : <p className="line-clamp-4 text-sub">{slice.summary}</p>}
       <Phases node={node} zone={zone} />
-      {liveLabel === undefined ? <SliceFacts node={node} zone={zone} /> : null}
+      {liveLabel === undefined ? <SliceFacts projectId={project.id} node={node} zone={zone} /> : null}
       {tasks.length === 0 ? null : <Group count={tasks.length} title="Tasks"><TaskPicks slice={slice} tasks={tasks} onPick={({ id }) => { onSelect(`task:${id}`); }} /></Group>}
       {hasSummaryReference?.(`slice:${slice.ref}`) === false ? null : <div className="flex flex-wrap items-center gap-2">
         <Link className={`basis-full ${buttonClass()}`} to={linkTo("/list", { project: project.id, plan: plan.name, slice: slice.ref })}>Open slice in List</Link>
@@ -161,6 +162,7 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
 }
 
 function PlanCard({ subject: { plan: node }, project, onSelect, onClose, hasSummaryReference }: CardProps<"plan">) {
+  const linkTo = useProjectLink();
   const { plan, slices, isComplete } = node;
   return (
     <Frame place={isComplete ? "Plan · complete" : "Plan"} title={plan.title} onClose={onClose}>

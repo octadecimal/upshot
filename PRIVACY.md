@@ -1,8 +1,10 @@
 # Privacy policy
 
-Last changed: December 26, 2026 (UTC). A planning index can now list the projects in
-one repository, and the dashboard's server labels what it already reads with
-their names. Earlier that day, when it shares projects
+Last changed: December 27, 2026 (UTC). With local T3 sync enabled, listed project
+folders make the repository's running count incomplete. The dashboard sends project
+names and labels to the PC's page, with no listed folder paths. Previously, the
+planning index gained a list of projects in one repository, and the server began
+labelling what it already reads with their names. When it shares projects
 between machines or looks up pull requests, the server became able to reuse its last
 check of a project's Git origin for up to a minute. It keeps that check only
 in memory. Earlier that day the Hub became

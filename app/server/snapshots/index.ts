@@ -34,6 +34,7 @@ interface Held {
   /** The registered folder that `target` is about. */
   root?: string | null;
   discoveryComplete?: boolean;
+  hasProjectFolders?: boolean;
   stored?: ProjectSection;
   live?: ProjectSection;
   phoneHub?: PhoneHubBuild;
@@ -93,7 +94,7 @@ export class Snapshots {
 
   constructor(options: SnapshotOptions) {
     this.#options = options;
-    this.sync = new T3Sync({ home: options.home, now: options.now, cli: options.cli, changed: (id, samples) => {
+    this.sync = new T3Sync({ home: options.home, now: options.now, cli: options.cli, healthChanged: id => { this.#publishFolderCoverage(id); }, changed: (id, samples) => {
       if (!samples.length && this.#history.has(id) && !this.sync.status().enabled) this.#history.delete(id);
       const held = this.#projects.get(id);
       if (!held || this.#closed) return;
@@ -124,6 +125,14 @@ export class Snapshots {
     }, CHECK_MS).unref();
   }
 
+  #publishFolderCoverage(id?: string): void {
+    if (this.#closed) return;
+    for (const [key, held] of this.#projects) {
+      if (held.hasProjectFolders && (id === undefined || key === id)) this.#publishProject(key, held);
+    }
+    if (this.#scan) this.#publishOverview(this.#scan);
+  }
+
   followMachines(machines: MachineActivity): void {
     this.#machines = machines;
     this.#publishActivity();
@@ -142,7 +151,7 @@ export class Snapshots {
       && !current.some(fresh => fresh.verifiedChild && sameRun(sample, fresh))
       ? { ...sample, verifiedChild: undefined } : sample);
     return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
-      checkouts: activity.samples.map(sample => sample.checkout), discoveryComplete: held?.discoveryComplete === true && !activity.uncovered,
+      checkouts: activity.samples.map(sample => sample.checkout), discoveryComplete: held?.discoveryComplete === true && !activity.uncovered && !held.hasProjectFolders,
       samples, sampleHealth: activity.sampleHealth, nativeTurns });
   }
 
@@ -239,6 +248,9 @@ export class Snapshots {
             : { ...data, sharing };
         }
       }
+    }
+    if (data.state === "available" && held.hasProjectFolders && sampleHealth !== "disabled") {
+      data = { ...data, activeCount: { ...data.activeCount, coverage: "incomplete" } };
     }
     if (activityOnly && !data.sharing && (before === undefined || !("sharing" in before.data))) return;
     if (data.subagents === undefined && data.state === "available") {
@@ -414,6 +426,7 @@ export class Snapshots {
       held.target = built.target;
       held.root = root;
       held.discoveryComplete = built.discoveryComplete === true;
+      held.hasProjectFolders = built.hasProjectFolders === true;
       held.accepted = (built.sampleIndexes ?? []).flatMap(index => {
         const sample = samples[index];
         return sample ? [sample] : [];
@@ -447,7 +460,10 @@ export class Snapshots {
       held.live = data;
       held.phoneHub = built.phoneHub;
       this.#scheduleSampleExpiry();
-      sections.set({ name: `hub:${id}`, data: built.hub });
+      const hub = built.hub.status === "available" && built.hub.projects
+        ? { ...built.hub, projects: built.hub.projects.map(({ name }) => ({ name })) }
+        : built.hub;
+      sections.set({ name: `hub:${id}`, data: hub });
       this.#publishProject(id, held);
     } catch (error) {
       if (this.#isClosed() || held.samples !== samples) return;

@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
 import type { InboxSection } from "../../shared/inbox.ts";
+import { UNPLACED } from "../../shared/project-entry.ts";
 import { DAY, earliestIn, flatSlices, panned, runningNow, type Shown, type Starts, timelineOf, type TimelineProject, viewOf, windowOf, workIn } from "../../shared/timeline/index.ts";
 import { HISTORY_AGE } from "../../shared/timeline-history.ts";
 import { useIsPhone } from "../frame/index.ts";
@@ -24,13 +25,14 @@ interface ChartProps {
   /** The name of the only plan to show. */
   plan: string | null;
   confirmedThrough?: number | undefined;
+  showProjectLabels?: boolean | undefined;
   live?: { selected: Selection | null; privatePick: boolean; dismissPrivate: () => void;
     hasSummaryReference: (item: Selection) => boolean; select: (item: Selection | null, privateItem: boolean) => void;
     label: string; header: ReactNode; now: number; longer: boolean; hasHistory: boolean };
 }
 
 /** The Timeline of one project. It draws itself again when the data or a choice changes, and not when time passes. */
-export function Chart({ project: fullProject, inbox, plan, live, confirmedThrough }: ChartProps) {
+export function Chart({ project: fullProject, inbox, plan, live, confirmedThrough, showProjectLabels = false }: ChartProps) {
   const isLive = live !== undefined;
   const narrow = useIsPhone();
   const [chosen, setView] = useView(fullProject.id, isLive);
@@ -84,6 +86,9 @@ export function Chart({ project: fullProject, inbox, plan, live, confirmedThroug
   const shown = useMemo(() => viewOf(timeline, { plan, showsMerged, keep }, isLive), [timeline, plan, showsMerged, keep, isLive]);
   const starts = useMemo(() => earliestIn(project, shown, { plan }), [project, shown, plan]);
   const work = useMemo(() => workIn(isLive && plan !== null ? { ...shown, others: null } : shown), [shown, plan, isLive]);
+  const projectLabels = useMemo(() => showProjectLabels && fullProject.projects?.length
+    ? new Map(fullProject.plans.map(({ name, project }) => [name, project ?? UNPLACED]))
+    : null, [fullProject, showProjectLabels]);
   const colors = useMemo(() => planColors(project.plans.map(({ name }) => name)), [project]);
   const legend = useMemo(() => legendOf(shown, color, colors, providerName), [shown, color, colors]);
 
@@ -139,7 +144,7 @@ export function Chart({ project: fullProject, inbox, plan, live, confirmedThroug
           {live?.hasHistory && !project.tasks.some(task => task.recorded)
             ? <p role="status" className="relative px-3 py-2 text-compact text-sub">No recorded activity in this time window.</p> : null}
           {hasPlans || isLive
-            ? <Rows live={isLive} color={color} layout={layout} opened={opened} planColors={colors} selected={selected} shown={shown} zone={zone} />
+            ? <Rows live={isLive} color={color} layout={layout} opened={opened} planColors={colors} projectLabels={projectLabels} selected={selected} shown={shown} zone={zone} />
             : <TasksOnly mode={color} selected={selected} tasks={shown.others?.tasks ?? []} />}
         </div>
       </section>

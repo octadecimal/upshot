@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
+import { projectIn } from "../../shared/repository-projects.ts";
+import { areaName, useProjectArea, useProjectLink } from "../frame/index.ts";
 import type { Slice } from "../../shared/project.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, EmptyState } from "../ui/index.ts";
@@ -68,9 +71,18 @@ function Lane({ title, count, children }: { title: string; count: string; childr
 }
 
 function Card({ slice, view }: { slice: Slice; view: View }) {
-  return (
+  const area = useProjectArea();
+  const linkTo = useProjectLink();
+  const repository = view.repository ?? view.project;
+  const own = projectIn(repository, { sliceRef: slice.ref });
+  const outside = repository.projects?.length ? slice.dependsOn.flatMap(({ target, resolved }) => {
+    if (target === null || resolved) return [];
+    const other = projectIn(repository, { sliceRef: target });
+    return other === own ? [] : [{ target, area: other ?? "" }];
+  }) : [];
+  const card = (
     <SliceLink className="flex min-h-11 flex-col gap-0.5 rounded-lg border border-edge bg-panel px-2.5 py-1.5 wrap-anywhere -outline-offset-2 hover:border-edge-strong aria-[current=true]:border-mint aria-[current=true]:bg-mint/8 phone:text-[0.9375rem]" slice={slice.ref}>
-      <span className="font-mono text-2xs text-dim">{slice.ref}</span>{" "}
+      <span className="font-mono text-2xs text-dim">{slice.ref}{area === null && view.project.projects?.length ? ` · ${areaName(projectIn(view.project, { sliceRef: slice.ref }) ?? "")}` : ""}</span>{" "}
       {view.hasPlanDetails ? <strong>{slice.title}</strong> : null}{" "}
       <span className="flex flex-wrap gap-1">
         <StatusTag project={view.project} slice={slice} knowsReadiness={view.knowsReadiness} />
@@ -78,4 +90,10 @@ function Card({ slice, view }: { slice: Slice; view: View }) {
       </span>
     </SliceLink>
   );
+  return outside.length === 0 ? card : <div className="flex min-w-0 flex-col rounded-lg border border-edge bg-panel">
+    {card}
+    {outside.map(({ target, area: other }) => <p className="px-2.5 py-1.5 text-xs text-sub wrap-anywhere" key={target}>
+      Waits for <Link className="font-semibold text-mint underline underline-offset-2" to={linkTo("/board", { project: repository.id, slice: target, area: other })}>{target}</Link> in {areaName(other)}
+    </p>)}
+  </div>;
 }

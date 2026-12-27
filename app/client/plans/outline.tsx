@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { linkTo, OpenOnPC, Screen, useParameters } from "../frame/index.ts";
+import { linkTo, OpenOnPC, Screen, useParameters, useProjectLink } from "../frame/index.ts";
 import { useNow, useReceiverPlans } from "../data/index.ts";
 import { clockTime, EmptyState } from "../ui/index.ts";
 import { SliceBadges } from "./evidence.tsx";
@@ -13,12 +13,13 @@ import type { View } from "./workspace.tsx";
 /** A receiver's plan can show the permitted outline independently of the document reader. */
 export function PlanOutline(view: View) {
   const { project, plan, hasPlanDetails } = view;
+  const planLink = useProjectLink();
   return <div className="space-y-3">
     {hasPlanDetails ? null : <p className="text-sub">Plan text and comments are available on the source PC.</p>}
     {planProgress(project).filter(row => plan === null || row.name === plan).map(({ name, title, merged, total }) => <section
       key={name} className="rounded-lg border border-edge bg-surface">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair px-3 py-2">
-        <h2 className="min-w-0 flex-1 font-semibold wrap-anywhere">{title}</h2>
+        <h2 className="min-w-0 flex-1 font-semibold wrap-anywhere">{project.projects?.length ? <Link className="underline-offset-2 hover:underline" to={planLink("/plan", { project: project.id, plan: name })}>{title}</Link> : title}</h2>
         <span className="text-sub">{merged} of {total} merged</span>
         <ProgressBar done={merged} total={total} />
       </header>

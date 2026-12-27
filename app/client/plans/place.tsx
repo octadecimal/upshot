@@ -2,7 +2,7 @@ import { hookstate, useHookstate } from "@hookstate/core";
 import { type ComponentProps, createContext, type ReactNode, use } from "react";
 import { Link, type LinkProps, useNavigate } from "react-router";
 
-import { linkTo, type Params, useIsPhone, useParameters, usePath, useSheet } from "../frame/index.ts";
+import { type Params, useIsPhone, useParameters, usePath, useProjectLink, useSheet } from "../frame/index.ts";
 
 const SHEET = "slice";
 
@@ -10,6 +10,7 @@ const SHEET = "slice";
 export function useLinkHere(): (changes: Params) => string {
   const path = usePath() ?? "/list";
   const here = useParameters();
+  const linkTo = useProjectLink();
   return (changes) => linkTo(path, { ...here, ...changes });
 }
 
@@ -35,16 +36,19 @@ export function SliceLinks({ shown, owner, children, standalone = false }: {
   shown: string | null; owner?: string | undefined; children: ReactNode; standalone?: boolean;
 }) {
   const isPhone = useIsPhone();
-  const { project, of: chosenOwner, slice: chosenSlice } = useParameters();
+  const { project, area, of: chosenOwner, slice: chosenSlice } = useParameters();
   const linkHere = useLinkHere();
   const { isOpen, link, state } = useSheet(SHEET);
   const linkOf = (slice: string) => {
     if (standalone) return { to: linkHere({ slice, plan: slice.split("/")[0] ?? null }) };
     const of = owner !== undefined && project === null ? owner : null;
-    if (!isPhone) return {
-      to: linkHere(of === null ? { slice } : { slice, of }),
-      replace: owner === undefined || (slice === chosenSlice && (of === null || of === chosenOwner)),
-    };
+    if (!isPhone) {
+      const crossing = area !== null && new URL(linkHere({ slice }), location.origin).searchParams.get("area") !== area;
+      return {
+        to: linkHere(of === null ? crossing ? { slice, plan: null, worktree: null } : { slice } : { slice, of }),
+        replace: !crossing && (owner === undefined || (slice === chosenSlice && (of === null || of === chosenOwner))),
+      };
+    }
     const to = new URL(link, location.origin);
     to.searchParams.set("slice", slice);
     if (of !== null) to.searchParams.set("of", of);

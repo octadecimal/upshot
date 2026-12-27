@@ -15,6 +15,8 @@ import { readSummary } from "../../server/machines/summary-source.ts";
 import { readPlan } from "../../server/plans/index.ts";
 import { CombinedActivity } from "../../server/snapshots/combined.ts";
 import { type MachineActivity, receivedProject, sharedProject } from "../../server/snapshots/sharing.ts";
+import { consent } from "../../server/t3-sync/index.ts";
+import { setImmediate as turn } from "node:timers/promises";
 import { openDataCore } from "../../server/data/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import type { AvailableProject } from "../../shared/project.ts";
@@ -80,10 +82,10 @@ function lantern(listed: boolean, trees: readonly { branch: string; files?: Read
   };
   const read = (samples: Sample[] = []) => {
     const built = readProject({ home, registration, now: Date.now() + 2_000, fresh: true, known: [], samples });
-    const { section, hub, phoneHub, liveTasks } = built;
+    const { section, hub, phoneHub, liveTasks, hasProjectFolders } = built;
     assert.ok(section.state === "available");
     assert.ok(hub.status === "available");
-    return { section, hub, phoneHub, liveTasks };
+    return { section, hub, phoneHub, liveTasks, hasProjectFolders };
   };
   return { home, root, registration, report, read, trail };
 }
@@ -120,8 +122,9 @@ test("each plan, version, task, worktree and activity of Lantern has one place, 
     task("draft-plan", { kind: "plan", planKey: "quarry-export" }),
     task("session", { kind: "session", source: "claude-hook", sessionKey: session("s"), worktreeKey: beacon }),
   ]);
-  const { section, hub } = read();
+  const { section, hub, hasProjectFolders } = read();
 
+  assert.equal(hasProjectFolders, true);
   assert.deepEqual(section.projects, PROJECTS);
   assert.deepEqual(hub.projects, [
     { name: "Beacon", folder: "apps/beacon" }, { name: "Tidewater", folder: "apps/tidewater" }, { name: "Quarry", folder: "apps/quarry" }, { name: "Shared" },
@@ -285,6 +288,7 @@ test("the demo's Lantern has four projects, a plan without an area and one that 
   assert.equal(section.planVersions.find(({ plan: name }) => name === "quarry-export.md")?.project, "Quarry");
   assert.deepEqual(section.worktrees.map((one) => [one.branch, one.project]), [
     ["quarry-export-draft", undefined], ["beacon-map-layers-3", "Beacon"], ["tidewater-charts-2", "Tidewater"], ["try-a-library", undefined],
+    ["beacon-map-layers-3-1", undefined],
   ]);
   assert.deepEqual(hub.activity?.items.map((one) => one.project), ["Beacon", undefined]);
 });
@@ -432,8 +436,9 @@ test("origin's default branch decides, not a registered checkout that is dirty, 
   assert.equal(git(root, "rev-list", "--left-right", "--count", "origin/main...HEAD").trim(), "1\t1");
   assert.notEqual(git(root, "status", "--porcelain"), "");
   report([{ id: "planning", attemptId: "1", state: "started", title: "planning", kind: "plan", planKey: "beacon-map" }]);
-  const { section, hub } = read();
+  const { section, hub, hasProjectFolders } = read();
 
+  assert.equal(hasProjectFolders, true);
   assert.deepEqual(section.projects, PROJECTS);
   assert.deepEqual(hub.projects?.map(({ name }) => name), PROJECTS);
   for (const plans of [section.plans, hub.plans]) {
@@ -544,4 +549,60 @@ test("a task keeps its own place when another task's session records have its ID
   const { section, hub } = read();
   assert.deepEqual([placeOf(section, section.tasks, "alpha"), placeOf(section, section.tasks, "beta")], ["Beacon", "Tidewater"]);
   agrees(section, section.tasks, hub.activity?.items ?? []);
+});
+
+test("listed folders qualify live coverage through sync transitions without appearing in Hub", async t => {
+  const { home, registration, report } = lantern(true);
+  report([{ id: "finished", attemptId: "finished-1", title: "Finished", state: "completed", sliceRef: "beacon-map/1" }], Date.now() - 1000);
+  write(home, { behavior: `${registration.id} complete-count` });
+  let answer = Promise.withResolvers<{ environmentId: string; output: string }>();
+  const core = openDataCore({
+    home, build: "001122334455", version: "4.1.0", workerFile: join(build, "worker.mjs"),
+    cli: () => answer.promise,
+  });
+  t.after(() => core.close());
+  await core.refresh();
+  const id = registration.id;
+  const coverage = (expected: "complete" | "incomplete") => {
+    const project = core.sections.get(`project:${id}`);
+    const overview = core.sections.get("overview");
+    assert.ok(project && isProjectSection(project) && project.data.state === "available");
+    assert.equal(project.data.activeCount.coverage, expected, JSON.stringify(project.data.sources));
+    assert.ok(overview?.name === "overview");
+    assert.equal(overview.data.activeCount.coverage, expected);
+  };
+  const spin = async (predicate: () => boolean) => {
+    const limit = performance.now() + 5000;
+    while (!predicate()) {
+      assert.ok(performance.now() < limit, "Expected a sync health transition");
+      await turn();
+    }
+  };
+  const sync = core.sync;
+  assert.ok(sync);
+  const hub = core.sections.get(`hub:${id}`);
+  assert.ok(hub && isHubSection(hub) && hub.data.status === "available");
+  assert.deepEqual(hub.data.projects, PROJECTS.map(name => ({ name })));
+  coverage("complete");
+  const readHealth = () => core.activityReport?.(id, "test-project-grant", new Uint8Array(32)).readHealth;
+  assert.equal(readHealth(), "ok");
+  const enable = (on: boolean) => {
+    consent(home, on);
+    assert.equal(sync.status().enabled, on);
+    coverage(on ? "incomplete" : "complete");
+    if (!on) assert.equal(readHealth(), "ok");
+  };
+  enable(true);
+  assert.equal(sync.activity(id, Date.now()).sampleHealth, "unread");
+  answer.resolve({ environmentId: "local", output: "[]" });
+  await spin(() => sync.activity(id, Date.now()).sampleHealth === "ok");
+  coverage("incomplete");
+  assert.equal(readHealth(), "partial");
+  enable(false);
+  answer = Promise.withResolvers();
+  enable(true);
+  answer.reject(new Error("List failed"));
+  await spin(() => sync.activity(id, Date.now()).sampleHealth === "failed");
+  coverage("incomplete");
+  enable(false);
 });

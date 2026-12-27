@@ -1,7 +1,7 @@
 import { currentStage } from "../../shared/timeline/index.ts";
 import type { Block, PlanSource } from "../../shared/plan.ts";
 import type { AvailableProject } from "../../shared/project.ts";
-import { linkTo } from "../frame/index.ts";
+import type { linkTo } from "../frame/index.ts";
 import type { Stage } from "../ui/index.ts";
 import type { Comment, PlacedComments } from "./comments.ts";
 import type { Draft } from "./drafts.ts";
@@ -13,6 +13,7 @@ import type { Selection } from "./use-selection.ts";
 export interface View {
   project: AvailableProject;
   address: PlanAddress;
+  link: typeof linkTo;
   source: PlanSource;
   outline: Outline;
   comments: readonly Comment[];
@@ -39,16 +40,16 @@ export function blockOf({ outline }: View, id: string | null): Block | null {
 }
 
 /** The address of a heading in this plan. */
-export function headingLink({ address: { projectId, plan, worktree } }: View, anchor: string): string {
-  return linkTo("/plan", { project: projectId, plan, worktree }) + anchorLink(anchor);
+export function headingLink({ link, address: { projectId, plan, worktree } }: View, anchor: string): string {
+  return link("/plan", { project: projectId, plan, worktree }) + anchorLink(anchor);
 }
 
 /** The address of another plan, as the same worktree has it when it changed that one too. Null when the project has no such plan. */
-export function planLink({ project, address: { worktree } }: View, plan: string, slice: string | null = null): string | null {
+export function planLink({ project, link, address: { worktree } }: View, plan: string, slice: string | null = null): string | null {
   const versions = project.planVersions.filter((version) => version.plan === plan);
   if (versions.length === 0) return null;
   const isInWorktree = versions.some(({ source }) => source.kind === "worktree" && source.id === worktree);
-  return linkTo("/plan", { project: project.id, plan, worktree: isInWorktree ? worktree : null, slice });
+  return link("/plan", { project: project.id, plan, worktree: isInWorktree ? worktree : null, slice });
 }
 
 /** Where a slice's `Depends on` leads: `Slice 2` is in this plan, and `carts/3` may be in another. */
