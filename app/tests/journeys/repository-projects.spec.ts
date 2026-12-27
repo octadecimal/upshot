@@ -469,13 +469,13 @@ for (const font of ["default", "wide"] as const) test(`the project and plan pick
           };
           const before = measure();
           const style = new CSSStyleSheet();
-          style.replaceSync('.dashboard-bar *:not(.font-mono, .font-mono *) { font-family: Verdana, "DejaVu Sans", sans-serif !important; }');
+          style.replaceSync('.dashboard-bar *:not(.font-mono, .font-mono *) { font-family: Verdana, "DejaVu Sans", sans-serif !important; letter-spacing: 0.05em !important; }');
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
           return measure() - before;
         })()`);
         expect(difference).toBeGreaterThan(0);
       }
-      for (const width of [1100, 1180, 1249, 1250, 1280]) {
+      for (const width of [1100, 1180, 1249, 1250, 1280, 1600]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate<number>("document.documentElement.scrollWidth - document.documentElement.clientWidth"),
           `${name}${selected ? " with a plan open" : ""} at ${String(width)}px`).toBeLessThanOrEqual(0);
@@ -483,12 +483,14 @@ for (const font of ["default", "wide"] as const) test(`the project and plan pick
         const box = await planButton.boundingBox();
         assert.ok(box && tabs);
         expect(box.x + box.width).toBeLessThanOrEqual(tabs.x);
+        const names = [];
         for (const button of await picker.getByRole("button").all()) {
           const bounds = await button.boundingBox();
           const title = await button.locator("span[title]").boundingBox();
           const arrow = await button.locator("svg").boundingBox();
           assert.ok(bounds && title && arrow);
           expect(title.width).toBeGreaterThanOrEqual(31);
+          names.push(title.width);
           expect(title.x + title.width).toBeLessThanOrEqual(arrow.x);
           expect(arrow.x + arrow.width).toBeLessThanOrEqual(bounds.x + bounds.width);
           expect(arrow.x + arrow.width).toBeLessThanOrEqual(tabs.x);
@@ -500,11 +502,11 @@ for (const font of ["default", "wide"] as const) test(`the project and plan pick
         expect(telemetry.x).toBeGreaterThanOrEqual(tabs.x + tabs.width);
         expect(telemetry.x + telemetry.width).toBeLessThanOrEqual(header.x + header.width);
         const settings = await bar.getByRole("link", { name: "Settings" }).boundingBox();
-        if (width >= 1250) {
-          assert.ok(settings);
-          expect(header.height).toBe(46);
-          expect(Math.abs(settings.y - box.y)).toBeLessThan(8);
-        }
+        assert.ok(settings);
+        // Each system has its own font, so the width where a second row begins differs. It never begins while a name can still shorten.
+        const hasOneRow = Math.abs(settings.y - box.y) < 8 && header.height < 50;
+        if (width === 1600) expect(hasOneRow).toBe(true);
+        else if (!hasOneRow) expect(Math.max(...names), `a second row at ${String(width)}px`).toBeLessThan(33);
         measures.push({ name, openPlan: selected !== "", width, height: header.height });
       }
     }

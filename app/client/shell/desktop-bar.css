@@ -20,7 +20,7 @@
   .dashboard-telemetry { margin-inline-start: 0; min-width: 0; }
 }
 
-@media (min-width: 1601px) {
+@media (min-width: 1600px) {
   .dashboard-bar > nav[aria-label="Project and plan"] > button:has(> .label) {
     grid-template-columns: max-content minmax(2rem, max-content);
   }
