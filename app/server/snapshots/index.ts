@@ -94,7 +94,7 @@ export class Snapshots {
 
   constructor(options: SnapshotOptions) {
     this.#options = options;
-    this.sync = new T3Sync({ home: options.home, now: options.now, cli: options.cli, changed: (id, samples) => {
+    this.sync = new T3Sync({ home: options.home, now: options.now, cli: options.cli, healthChanged: id => { this.#publishFolderCoverage(id); }, changed: (id, samples) => {
       if (!samples.length && this.#history.has(id) && !this.sync.status().enabled) this.#history.delete(id);
       const held = this.#projects.get(id);
       if (!held || this.#closed) return;
@@ -125,6 +125,14 @@ export class Snapshots {
     }, CHECK_MS).unref();
   }
 
+  #publishFolderCoverage(id?: string): void {
+    if (this.#closed) return;
+    for (const [key, held] of this.#projects) {
+      if (held.hasProjectFolders && (id === undefined || key === id)) this.#publishProject(key, held);
+    }
+    if (this.#scan) this.#publishOverview(this.#scan);
+  }
+
   followMachines(machines: MachineActivity): void {
     this.#machines = machines;
     this.#publishActivity();
@@ -143,7 +151,7 @@ export class Snapshots {
       && !current.some(fresh => fresh.verifiedChild && sameRun(sample, fresh))
       ? { ...sample, verifiedChild: undefined } : sample);
     return readLocalActivity({ projectId, grantId, correlationKey, now, store: storeFolder(this.#options.home),
-      checkouts: activity.samples.map(sample => sample.checkout), discoveryComplete: held?.discoveryComplete === true && !activity.uncovered,
+      checkouts: activity.samples.map(sample => sample.checkout), discoveryComplete: held?.discoveryComplete === true && !activity.uncovered && !held.hasProjectFolders,
       samples, sampleHealth: activity.sampleHealth, nativeTurns });
   }
 

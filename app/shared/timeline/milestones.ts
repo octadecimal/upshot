@@ -18,7 +18,7 @@ export interface Mark {
 const KINDS: readonly Milestone["kind"][] = ["pr-opened", "ci-green", "pr-merged", "plan-finished"];
 const TOO_CLOSE = 0.025;
 
-function idOf({ kind, at, plan, sliceRef, prNumber }: Milestone): string {
+export function milestoneId({ kind, at, plan, sliceRef, prNumber }: Milestone): string {
   return [kind, Date.parse(at), sliceRef ?? plan ?? "", prNumber ?? ""].join(" ");
 }
 
@@ -26,7 +26,7 @@ function idOf({ kind, at, plan, sliceRef, prNumber }: Milestone): string {
 export function milestonesIn(milestones: readonly Milestone[], window: Span, plan: string | null): Pin[] {
   return milestones
     .filter((milestone) => plan === null || milestone.plan === plan)
-    .map((milestone) => ({ ...milestone, id: idOf(milestone), time: Date.parse(milestone.at) }))
+    .map((milestone) => ({ ...milestone, id: milestoneId(milestone), time: Date.parse(milestone.at) }))
     .filter(({ time }) => time >= window.from && time <= window.to)
     .sort((a, b) => a.time - b.time || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.id.localeCompare(b.id));
 }

@@ -39,6 +39,7 @@ interface Options {
   home: string;
   now: () => number;
   cli?: Cli | undefined;
+  healthChanged?: (id?: string) => void;
   changed: (id: string, samples: Sample[]) => void;
 }
 
@@ -120,6 +121,7 @@ export class T3Sync {
         this.#deferredRoots.clear();
         this.#finished.clear();
       }
+      if (!this.#closed) this.#options.healthChanged?.();
     }
     return { enabled, lastSuccess: this.#lastSuccess, failed: this.#failed };
   }
@@ -247,16 +249,21 @@ export class T3Sync {
         if (this.#cancelled(stopped)) return false;
         if (this.#roots.get(id) !== target) continue;
         const now = this.#options.now();
+        const beforeHealth = this.activity(id, now).sampleHealth;
         complete &&= !signal.aborted;
         this.#deferredRoots.delete(id);
         this.#health.set(id, { at: now, ok: complete, deferred: attempted < eligible.length || unseenWorkers });
         this.#set(id, [...before.values()].filter(s => now - s.observedAt < PERIOD * 2)
           .sort((a, b) => a.observedAt - b.observedAt));
+        if (beforeHealth !== (complete ? "ok" : "failed")) this.#options.healthChanged?.(id);
       } catch {
         if (this.#roots.get(id) === target && !this.#cancelled(stopped)) {
           complete = false;
           this.#deferredRoots.delete(id);
-          this.#health.set(id, { at: this.#options.now(), ok: false, deferred: false });
+          const now = this.#options.now();
+          const beforeHealth = this.activity(id, now).sampleHealth;
+          this.#health.set(id, { at: now, ok: false, deferred: false });
+          if (beforeHealth !== "failed") this.#options.healthChanged?.(id);
         }
       }
       if (!signal.aborted && this.#roots.get(id) === target) this.#finished.set(id, ++this.#reads);

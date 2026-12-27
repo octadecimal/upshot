@@ -67,7 +67,7 @@ function SliceContent({ project, sliceRef }: { project: AvailableProject; sliceR
         {subagents && <p className="text-sm text-sub">{subagents.complete ? null : "At least "}{subagents.verified} verified running {subagents.verified === 1 ? "subagent" : "subagents"}</p>}
         {tasks.length === 0 ? <p className="text-sm text-sub">No agent reported a task for this slice.</p> : <TaskList slice={slice} tasks={tasks} zone={zone} />}
       </Group>
-      <Group title="Details"><div className="rounded-2xl border border-edge bg-surface px-3.5 py-3"><SliceFacts node={node} zone={zone} /></div></Group>
+      <Group title="Details"><div className="rounded-2xl border border-edge bg-surface px-3.5 py-3"><SliceFacts projectId={project.id} node={node} zone={zone} /></div></Group>
       <Group title="In the plan">
         {slice.summary === "" ? null : <p className="rounded-2xl border border-edge bg-surface px-3.5 py-3 phone:text-[0.9375rem]">{slice.summary}</p>}
         <Link className={buttonClass()} to={linkTo("/plan", { project: project.id, plan: slice.plan, slice: slice.ref })}>Read it in the plan</Link>

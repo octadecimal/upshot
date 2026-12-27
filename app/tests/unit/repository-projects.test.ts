@@ -15,6 +15,8 @@ import { readSummary } from "../../server/machines/summary-source.ts";
 import { readPlan } from "../../server/plans/index.ts";
 import { CombinedActivity } from "../../server/snapshots/combined.ts";
 import { type MachineActivity, receivedProject, sharedProject } from "../../server/snapshots/sharing.ts";
+import { consent } from "../../server/t3-sync/index.ts";
+import { setImmediate as turn } from "node:timers/promises";
 import { openDataCore } from "../../server/data/index.ts";
 import type { ActivityReport } from "../../shared/activity-report.ts";
 import type { AvailableProject } from "../../shared/project.ts";
@@ -547,4 +549,57 @@ test("a task keeps its own place when another task's session records have its ID
   const { section, hub } = read();
   assert.deepEqual([placeOf(section, section.tasks, "alpha"), placeOf(section, section.tasks, "beta")], ["Beacon", "Tidewater"]);
   agrees(section, section.tasks, hub.activity?.items ?? []);
+});
+
+test("listed folders qualify live coverage through sync transitions without appearing in Hub", async t => {
+  const { home, registration, report } = lantern(true);
+  report([{ id: "finished", attemptId: "finished-1", title: "Finished", state: "completed", sliceRef: "beacon-map/1" }], Date.now() - 1000);
+  write(home, { behavior: `${registration.id} complete-count` });
+  let answer = Promise.withResolvers<{ environmentId: string; output: string }>();
+  const core = openDataCore({
+    home, build: "001122334455", version: "4.1.0", workerFile: join(build, "worker.mjs"),
+    cli: () => answer.promise,
+  });
+  t.after(() => core.close());
+  await core.refresh();
+  const id = registration.id;
+  const coverage = (expected: "complete" | "incomplete") => {
+    const project = core.sections.get(`project:${id}`);
+    const overview = core.sections.get("overview");
+    assert.ok(project && isProjectSection(project) && project.data.state === "available");
+    assert.equal(project.data.activeCount.coverage, expected, JSON.stringify(project.data.sources));
+    assert.ok(overview?.name === "overview");
+    assert.equal(overview.data.activeCount.coverage, expected);
+  };
+  const spin = async (predicate: () => boolean) => {
+    const limit = performance.now() + 5000;
+    while (!predicate()) {
+      assert.ok(performance.now() < limit, "Expected a sync health transition");
+      await turn();
+    }
+  };
+  const sync = core.sync;
+  assert.ok(sync);
+  const hub = core.sections.get(`hub:${id}`);
+  assert.ok(hub && isHubSection(hub) && hub.data.status === "available");
+  assert.deepEqual(hub.data.projects, PROJECTS.map(name => ({ name })));
+  coverage("complete");
+  const enable = (on: boolean) => {
+    consent(home, on);
+    assert.equal(sync.status().enabled, on);
+    coverage(on ? "incomplete" : "complete");
+  };
+  enable(true);
+  assert.equal(sync.activity(id, Date.now()).sampleHealth, "unread");
+  answer.resolve({ environmentId: "local", output: "[]" });
+  await spin(() => sync.activity(id, Date.now()).sampleHealth === "ok");
+  coverage("incomplete");
+  assert.equal(core.activityReport?.(id, "test-project-grant", new Uint8Array(32)).readHealth, "partial");
+  enable(false);
+  answer = Promise.withResolvers();
+  enable(true);
+  answer.reject(new Error("List failed"));
+  await spin(() => sync.activity(id, Date.now()).sampleHealth === "failed");
+  coverage("incomplete");
+  enable(false);
 });

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { narrowInbox, narrowProject, runningWords } from "../../shared/project-entry.ts";
+import { narrowInbox, narrowProject, runningWords, unplacedThings } from "../../shared/project-entry.ts";
 import { needsYou } from "../../shared/attention.ts";
 import type { AvailableProject, OverviewSection, ProjectSection } from "../../shared/project.ts";
 import { providerOf } from "../../shared/timeline/index.ts";
@@ -43,7 +43,7 @@ export function Overview() {
   };
   const hasGroups = groups.some(({ children }) => children.length > 0);
   const projectTotal = groups.reduce((sum, { children }) => sum + (children.length === 0 ? 1 : children.filter(({ area }) => area !== "").length), 0);
-  const least = overview.activeCount.coverage === "incomplete" ? "+" : "";
+  const least = overview.activeCount.coverage === "incomplete" || all.some(({ row }) => row.activeCount.coverage === "incomplete") ? "+" : "";
   return (
     <Screen title="All projects">
       <div className="flex flex-col gap-3">
@@ -86,6 +86,7 @@ export function Overview() {
 function Row({ row: { id, name, progress, activeCount }, needs, area, grouped = false }: Entry & { grouped?: boolean }) {
   const section = useProject(id);
   const now = useNow();
+  const inbox = useInbox()?.data ?? null;
   const first = useFirstView();
   const project = section?.data.state === "available" ? narrowProject(section.data, area) : null;
   const worktrees = project === null ? null : worktreeSummary(project);
@@ -98,7 +99,7 @@ function Row({ row: { id, name, progress, activeCount }, needs, area, grouped = 
         {worktrees === null ? null : <p className="text-xs text-dim">{`${worktrees.count} linked worktree${worktrees.count === "1" ? "" : "s"}${worktrees.changed === 0 ? "" : ` · ${String(worktrees.changed)} with changes`}`}</p>}
       </div>
       <div>
-        {progress === null ? <span className="text-sub">{project === null ? "Progress not known" : "No plans"}</span> : (
+        {area === "" && project !== null && (progress?.total ?? 0) === 0 ? <span className="text-sub">{plural(unplacedThings(project, inbox), "thing")}</span> : progress === null ? <span className="text-sub">{project === null ? "Progress not known" : "No plans"}</span> : (
           <>
             <p className="flex flex-wrap items-center gap-x-2.5"><ProgressBar done={progress.completed} total={progress.total} />{`${String(progress.completed)} of ${String(progress.total)} merged`}</p>
             {progress.inProgress === 0 ? null : <p className="text-xs text-mint">{plural(progress.inProgress, "slice")} in progress</p>}
@@ -106,7 +107,8 @@ function Row({ row: { id, name, progress, activeCount }, needs, area, grouped = 
         )}
       </div>
       <div>
-        <p className={activeCount.verified === 0 ? "text-sub" : "font-medium"}>{runningWords(activeCount)}</p>
+        {area === null ? <p className={activeCount.verified === 0 ? "text-sub" : "font-medium"}>{runningWords(activeCount)}</p>
+          : <Link className="underline-offset-2 hover:underline" to={linkTo("/running", { project: id, area })}>{runningWords(activeCount)}</Link>}
         {project === null ? null : <RunningModels project={project} />}
       </div>
       <div className="flex flex-col items-start gap-0.5 text-xs">

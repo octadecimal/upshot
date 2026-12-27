@@ -1,8 +1,10 @@
 import { expect } from "@playwright/test";
 
+import { overviewOf } from "../../shared/project.ts";
+import { isProjectSection } from "../../shared/sections.ts";
 import { idOf } from "../../demo/project.ts";
 import { opened } from "./built-server.ts";
-import { test } from "./demo-site.ts";
+import { editProject, test } from "./demo-site.ts";
 
 const repository = idOf(0xa6);
 test.use({ scenario: "combined" });
@@ -18,16 +20,26 @@ test("Lantern groups projects, keeps their addresses across views and follows a 
   await expect(lantern.getByRole("link", { name: "Beacon", exact: true })).toBeVisible();
   await expect(lantern).toContainText("At least 1 running");
   await expect(lantern).toContainText("Running tasks not known");
+  await expect(lantern.getByRole("listitem").filter({ hasText: "Not in a project" })).toContainText("1 running");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await info.attach("projects-overview-1280.png", { body: await page.screenshot(), contentType: "image/png" });
   await expect(lantern.getByRole("link", { name: "Not in a project" })).toHaveAttribute("href", /area=$/);
 
   await page.getByRole("button", { name: /All projects/ }).click();
   const picker = page.getByRole("group", { name: "Choose a project" });
-  await picker.getByRole("link", { name: "Beacon", exact: true }).click();
+  await expect(picker.getByRole("link", { name: /^Lantern whole repository [0-9]+ open$/ })).toBeVisible();
+  await expect(picker.getByRole("link", { name: /^Not in a project [0-9]+ things$/ })).toBeVisible();
+  await info.attach("projects-picker-1280.png", { body: await page.screenshot(), contentType: "image/png" });
+  await picker.getByRole("link", { name: /^Beacon [0-9]+ open$/ }).click();
   await expect(page).toHaveURL(/area=Beacon/);
   const views = page.getByRole("navigation", { name: "Views" });
   for (const name of ["Plan", "List", "Board", "Graph", "Timeline", "Hub"]) {
     await views.getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(/area=Beacon/);
+    if (name === "Board") {
+      await expect(main.getByText(/Waits for.*shared-parts/)).toBeVisible();
+      await info.attach("projects-board-1280.png", { body: await page.screenshot(), contentType: "image/png" });
+    }
     if (name !== "Hub") {
       await expect(main.getByText("Tide charts", { exact: true })).toHaveCount(0);
       await expect(main.locator(`a[href*="${place}"]:not([href*="&area="]):not([href*="?area="])`)).toHaveCount(0);
@@ -44,11 +56,20 @@ test("Lantern groups projects, keeps their addresses across views and follows a 
   await expect(page).toHaveURL(/area=Beacon/);
 
   await page.getByRole("button", { name: /running/i }).click();
+  const panel = page.getByRole("group", { name: "Running tasks" });
+  await expect(panel.getByRole("link", { name: /Save a view/ })).toHaveAttribute("href", /^(?!.*area=).*beacon-map-layers/);
   await page.getByRole("link", { name: "Open Running" }).click();
+  await expect(page).toHaveURL(/\/running$/);
+  await expect(main.getByRole("link", { name: /Save a view/ })).toHaveAttribute("href", /^(?!.*area=).*beacon-map-layers/);
+  await page.getByRole("button", { name: /All projects/ }).click();
+  await picker.getByRole("link", { name: /^Beacon [0-9]+ open$/ }).click();
   await expect(page).toHaveURL(/running\?.*area=Beacon/);
   await expect(main.getByText("Check the repository setup")).toHaveCount(0);
   const attention = page.getByRole("link", { name: /need you|Nothing needs you/i }).first();
   await attention.click();
+  await expect(page).toHaveURL(/\/needs-you$/);
+  await page.getByRole("button", { name: /All projects/ }).click();
+  await picker.getByRole("link", { name: /^Beacon [0-9]+ open$/ }).click();
   await expect(page).toHaveURL(/needs-you\?.*area=Beacon/);
 });
 
@@ -60,13 +81,110 @@ test("project addresses fall back honestly and correct a cross-project slice @sm
   if (info.project.name === "phone") {
     await expect(page.getByText(/Showing the whole repository, Lantern/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tide charts" })).toBeVisible();
+    await info.attach("projects-phone-390.png", { body: await page.screenshot(), contentType: "image/png" });
     return;
   }
   await go(`/list?${place}&area=Moved`);
   await expect(page.getByText("Moved is unavailable. Showing the whole repository, Lantern.")).toBeVisible();
-  await go(`/list?${place}&area=Beacon&slice=shared-parts%2F3`);
+  await go(`/list?${place}&area=Beacon&plan=beacon-map-layers.md&slice=shared-parts%2F3`);
   await expect(page).toHaveURL(/area=Shared/);
   await expect(page.getByRole("heading", { name: "Color scales" })).toBeVisible();
+  await expect(page).not.toHaveURL(/plan=beacon-map-layers/);
+  await go(`/timeline?${place}&area=Beacon&item=plan%3Ashared-parts.md`);
+  await expect(page).toHaveURL(/area=Shared/);
+  await go(`/list?${place}&area=Beacon&slice=quarry-export%2F1`);
+  await expect(page).toHaveURL(/area=Quarry/);
   await go(`/list?${place}&area=&show=merged`);
   await expect(page.getByRole("heading", { name: "Repository scripts" })).toBeVisible();
+  const openedDirectly = await page.context().newPage();
+  try {
+    await openedDirectly.goto(new URL(`/slice?${place}&area=Beacon&slice=shared-parts%2F3`, demo.address).href);
+    await expect(openedDirectly).toHaveURL(/area=Shared/);
+    await openedDirectly.setViewportSize({ width: 390, height: 844 });
+    await openedDirectly.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(openedDirectly).toHaveURL(/\/plans\?.*area=Shared/);
+  } finally {
+    await openedDirectly.close();
+  }
+});
+
+test("dependency detail preserves names and cycles across project boundaries @smoke", async ({ page, demo }, info) => {
+  test.skip(info.project.name !== "desktop", "Desktop inspector");
+  await page.goto(demo.link());
+  await opened(page);
+  const go = (path: string, query = "") => page.goto(new URL(`${path}?${place}&area=Beacon${query}`, demo.address).href);
+  const slice = "&slice=beacon-map-layers%2F4";
+  await go("/graph");
+  await page.getByText("Dependencies in words").click();
+  await expect(page.getByText(/waits for shared-parts\/3 in Shared/)).toBeVisible();
+  await go("/timeline", slice);
+  await expect(page.getByText(/shared-parts\/3 in Shared/)).toBeVisible();
+  await go("/slice", slice);
+  await expect(page.getByText(/shared-parts\/3 in Shared/)).toBeVisible();
+  await go("/plan", slice + "&plan=beacon-map-layers.md");
+  await expect(page.getByRole("link", { name: "shared-parts/3 in Shared" })).toBeVisible();
+  editProject(demo, repository, project => ({
+    slices: project.slices.map(row => row.ref === "shared-parts/3" ? {
+      ...row, dependsOn: [{ target: "beacon-map-layers/4", resolved: false, text: "beacon-map-layers/4" }],
+    } : row),
+  }));
+  await go("/graph");
+  await expect(page.getByText("Some slices wait on each other")).toBeVisible();
+  editProject(demo, repository, project => ({
+    slices: project.slices.map(row => row.ref === "beacon-map-layers/4" ? {
+      ...row, dependsOn: row.dependsOn.map(edge => ({ ...edge, resolved: true })),
+    } : row),
+  }));
+  await go("/board");
+  await expect(page.getByText("Legend", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Waits for.*shared-parts/)).toHaveCount(0);
+});
+
+test("a slice keeps the same verified subagent count inside its project @smoke", async ({ page, demo }, info) => {
+  test.skip(info.project.name !== "desktop", "Desktop List inspector");
+  const until = demo.data.now() + 60_000;
+  editProject(demo, repository, project => {
+    const task = project.tasks.find(row => row.sliceRef === "beacon-map-layers/3");
+    if (task === undefined) throw new Error("The demo has no Beacon assignment");
+    const child = { ...task, verifiedChildUntil: until };
+    return {
+      tasks: [...project.tasks.filter(({ id }) => id !== child.id), child, { ...child, id: "tidewater-child", sliceRef: "tidewater-charts/2" }],
+      subagents: { coverage: "complete", verified: 2, expiresAt: until },
+    };
+  });
+  await page.goto(demo.link());
+  await opened(page);
+  for (const area of ["", "&area=Beacon"]) {
+    await page.goto(new URL(`/list?${place}${area}&slice=beacon-map-layers%2F3`, demo.address).href);
+    await expect(page.getByText("1 verified running subagent", { exact: true })).toBeVisible();
+  }
+});
+
+test("global and other-repository links stay unscoped and entry coverage qualifies Active @smoke", async ({ page, demo }, info) => {
+  test.skip(info.project.name !== "desktop", "Desktop picker and overview");
+  const { sections } = demo.data;
+  const inbox = sections.get("inbox");
+  if (inbox?.name !== "inbox") throw new Error("Missing demo inbox");
+  const example = inbox.data.questions[0];
+  if (example === undefined) throw new Error("Missing demo question");
+  sections.set({ name: "inbox", data: { ...inbox.data, questions: [{
+    ...example, projectId: repository, plan: "beacon-map-layers.md", sliceRef: "beacon-map-layers/4",
+    state: "open", answerIn: "dashboard",
+  }, ...inbox.data.questions.slice(1)] } });
+  await page.goto(demo.link());
+  await opened(page);
+  await page.getByRole("button", { name: /running/i }).click();
+  await expect(page.getByRole("group", { name: "Running tasks" }).getByRole("link", { name: /Save a view/ }))
+    .toHaveAttribute("href", /^(?!.*area=).*beacon-map-layers/);
+  const go = (query: string) => page.goto(new URL(query, demo.address).href);
+  for (const project of ["", `&project=${idOf(0xa1)}`]) {
+    await go(`/question?question=${example.id}${project}`);
+    await expect(page.getByRole("link", { name: "Read this slice in the plan" }))
+      .toHaveAttribute("href", /^(?!.*area=).*beacon-map-layers/);
+  }
+  const data = sections.get(`project:${repository}`);
+  if (data === undefined || !isProjectSection(data)) throw new Error("Missing demo repository");
+  sections.set({ name: "overview", data: overviewOf([data.data]) });
+  await go("/plans");
+  await expect(page.getByRole("button", { name: /^Active [0-9]+\+$/ })).toBeVisible();
 });

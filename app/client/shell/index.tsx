@@ -4,11 +4,11 @@ import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration, useLocatio
 import { CheckSummaryProvider } from "../checks/index.tsx";
 import { Companion } from "../companion/index.tsx";
 import { setHistoryProject, useInbox, useOverview, useProgress, useProject } from "../data/index.ts";
-import { areaName, ConnectionSheet, ConnectionStatus, isCompanionPath, isReceiverPath, linkTo, PARENTS, RECEIVER_PARENTS, type ReceiverPath, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
+import { areaName, ConnectionSheet, ConnectionStatus, isCompanionPath, isReceiverPath, linkTo, PARENTS, RECEIVER_PARENTS, type ReceiverPath, replacingState, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
 import { HubScreen } from "../hub/index.tsx";
 import { InsightsScreen } from "../insights/index.tsx";
 import { NeedsYouScreen, QuestionScreen, RepliesScreen } from "../needs-you/index.tsx";
-import { areaForPlan, areaForQuestion, listedArea } from "../../shared/project-entry.ts";
+import { areaForPlan, areaForQuestion, areaForTimelineItem, listedArea, slicePlan } from "../../shared/project-entry.ts";
 import { PAGE } from "../page/index.ts";
 import { BoardScreen, GraphScreen, ListScreen, PlansScreen } from "../plans/index.tsx";
 import { QuotaScreen } from "../quota/index.tsx";
@@ -131,7 +131,7 @@ function Content() {
 }
 
 function ProjectAddress({ children }: { children: ReactNode }) {
-  const { project, area, plan, slice, question } = useParameters();
+  const { project, area, plan, slice, question, item } = useParameters();
   const section = useProject(project)?.data;
   const isPhone = useIsPhone();
   const path = usePath();
@@ -143,12 +143,25 @@ function ProjectAddress({ children }: { children: ReactNode }) {
   const known = section?.state === "available" && listedArea(section, area);
   if (!phone && section?.state === "available" && path !== "/hub") {
     const selected = inbox?.questions.find(row => row.id === question && row.projectId === project);
-    const corrected = selected ? areaForQuestion(section, selected) : areaForPlan(section, plan, slice);
-    if (section.projects?.length && corrected !== undefined && corrected !== area) {
+    const itemArea = path === "/timeline" && slice === null ? areaForTimelineItem(section, item) : undefined;
+    const corrected = selected ? areaForQuestion(section, selected) : itemArea ?? areaForPlan(section, plan, slice);
+    const targetPlan = slice === null ? null : slicePlan(slice);
+    const worktreePlan = targetPlan !== null && !section.plans.some(({ name }) => name === targetPlan)
+      ? section.planVersions.find(version => version.plan === targetPlan) : undefined;
+    const stalePlan = targetPlan !== null && plan !== null && plan !== targetPlan;
+    const clearPlan = stalePlan || (itemArea !== undefined && plan !== null && areaForPlan(section, plan, null) !== itemArea);
+    if (section.projects?.length && corrected !== undefined && (corrected !== area || clearPlan)) {
       const search = new URLSearchParams(location.search);
       search.set("area", corrected);
-      const state: unknown = location.state;
-      return <Navigate replace state={state} to={{ ...location, search: search.toString() }} />;
+      if (clearPlan) {
+        search.delete("plan");
+        search.delete("worktree");
+      }
+      if (worktreePlan?.source.kind === "worktree") {
+        search.set("plan", worktreePlan.plan);
+        search.set("worktree", worktreePlan.source.id);
+      }
+      return <Navigate replace state={replacingState(location, location.state)} to={{ ...location, search: search.toString() }} />;
     }
   }
   const message = phone ? `Showing the whole repository, ${repository}. Project views are available on the PC.`

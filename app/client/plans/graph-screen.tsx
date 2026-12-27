@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useCheckRefs } from "../checks/index.tsx";
+import { dependencyArea } from "../../shared/project-entry.ts";
 import { projectIn } from "../../shared/repository-projects.ts";
 import { areaName, useProjectArea } from "../frame/index.ts";
 import type { Slice } from "../../shared/project.ts";
@@ -37,9 +38,13 @@ function Graph(view: View) {
   const chosen = useSelectedSlice();
   const change = useChange();
   const graph = dependencyGraph(project, view);
-  const { columns, independent, edges, cycles, hiddenPlans } = graph;
+  const { columns, independent, edges, hiddenPlans } = graph;
   const slices = new Map(project.slices.map((slice) => [slice.ref, slice]));
   const refs = [...columns.flat(), ...independent];
+  const repository = view.repository ?? project;
+  const cycles = repository.projects?.length
+    ? dependencyGraph(repository, { plan: null, showsMerged: true }).cycles.filter(cycle => cycle.some(ref => refs.includes(ref)))
+    : graph.cycles;
   if (refs.length === 0) {
     return (
       <EmptyState action={<Button onClick={() => { change({ show: "merged" }); }}>Include merged</Button>} icon="check" title="No plan is under way">
@@ -89,7 +94,7 @@ function Graph(view: View) {
           </div>
         </div>
       )}
-      <InWords graph={graph} nodeOf={nodeOf} />
+      <InWords graph={graph} nodeOf={nodeOf} project={repository} />
     </section>
   );
 }
@@ -306,7 +311,7 @@ function Node({ slice, view, relation, external = [], tabIndex = 0, onFocus }: N
 }
 
 /** The same as the graph, as a list. */
-function InWords({ graph: { columns, independent, edges, external }, nodeOf }: { graph: DependencyGraph; nodeOf: ColumnsProps["nodeOf"] }) {
+function InWords({ graph: { columns, independent, edges, external }, nodeOf, project }: { graph: DependencyGraph; nodeOf: ColumnsProps["nodeOf"]; project: View["project"] }) {
   const before = Map.groupBy(edges, ({ to }) => to);
   return (
     <details className="rounded-lg border border-edge">
@@ -317,7 +322,10 @@ function InWords({ graph: { columns, independent, edges, external }, nodeOf }: {
           return (
             <li key={ref} className="py-1.5">
               <SliceLink className="font-semibold underline decoration-edge-strong underline-offset-2 hover:decoration-current phone:inline-flex phone:min-h-11 phone:items-center" slice={ref}>{ref} {nodeOf(ref)?.title}</SliceLink>{" "}
-              <span className="text-sub">{all.length === 0 ? "waits for nothing." : `waits for ${all.map((one) => `${one.ref} (${one.merged ? "merged" : "not merged yet"})`).join(", ")}.`}</span>
+              <span className="text-sub">{all.length === 0 ? "waits for nothing." : `waits for ${all.map((one) => {
+                const area = dependencyArea(project, ref, one.ref);
+                return `${one.ref}${area === null ? "" : ` in ${area}`} (${one.merged ? "merged" : "not merged yet"})`;
+              }).join(", ")}.`}</span>
             </li>
           );
         })}

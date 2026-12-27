@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
-import { narrowProject } from "../../shared/project-entry.ts";
+import { narrowProject, unplacedThings } from "../../shared/project-entry.ts";
 import { findVersion } from "../../shared/plan.ts";
 import { withoutActionCopies } from "../../shared/receiver-workspace.ts";
 import { excerptTitle, useActivityNow, useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverPlans, useReceiverWorkspace, useServer } from "../data/index.ts";
@@ -100,6 +100,7 @@ function ProjectPicker() {
   const receiverPlace = { show, status, section: path === "/settings" ? section : null };
   const projects = overview?.data.projects ?? [];
   const name = selectedArea === null ? projects.find(({ id }) => id === project)?.name ?? "All projects" : areaName(selectedArea);
+  const attention = path === "/running" ? path : path === "/needs-you" || path === "/replies" || path === "/question" ? "/needs-you" : null;
   const destination = PAGE.isReceiver ? path === "/slice" ? "/list" : path ?? "/plans" : view ?? first;
   return (
     <Popover
@@ -115,19 +116,26 @@ function ProjectPicker() {
           to={linkTo(destination, PAGE.isReceiver ? { project: id, ...receiverPlace } : { project: id })}>{one}</Link>;
         const open = (area: string | null) => section?.state === "available"
           ? narrowProject(section, area).slices.filter(slice => slice.state !== "merged").length : 0;
+        const to = attention ?? destination;
         return <div key={id} className="shrink-0">
           <Link aria-current={id === project && selectedArea === null ? "true" : undefined} className={choice}
-            to={linkTo(destination, PAGE.isReceiver ? { project: id, ...receiverPlace } : { project: id })}>
-            {one}<span className="text-xs text-dim">whole repository</span><span className="ml-auto shrink-0 text-xs text-dim">{open(null)} open</span>
+            to={linkTo(to, { project: id })}>
+            {one}{" "}<span className="text-xs text-dim">whole repository</span>{" "}<span className="ml-auto shrink-0 text-xs text-dim">{open(null)} open</span>
           </Link>
           <div role="group" aria-label={one} className="ml-3 border-l border-edge pl-1">
             {entries.map((area, index) => <Link key={area} aria-current={id === project && area === selectedArea ? "true" : undefined}
-              className={choice + " wrap-anywhere"} to={linkTo(destination, { project: id, area })}>{area === "" ? null : <span aria-hidden="true" className={areaMark(index)} />}<span className="min-w-0">{areaName(area)}</span>{area === "" ? null : <span className="ml-auto shrink-0 text-xs text-dim" aria-hidden="true">{open(area)} open</span>}</Link>)}
+              className={choice + " wrap-anywhere"} to={linkTo(to, { project: id, area })}>{area === "" ? null : <span aria-hidden="true" className={areaMark(index)} />}<span className="min-w-0">{areaName(area)}</span>{" "}<span className="ml-auto shrink-0 text-xs text-dim">
+                {area === "" && section?.state === "available" ? thingCount(unplacedThings(section, inbox)) : `${String(open(area))} open`}
+              </span></Link>)}
           </div>
         </div>;
       })}
     </Popover>
   );
+}
+
+function thingCount(count: number): string {
+  return `${String(count)} ${count === 1 ? "thing" : "things"}`;
 }
 
 function PlanPicker() {
@@ -221,7 +229,6 @@ function useView(): Path | null {
 
 function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: string | null }) {
   const summaryId = useId();
-  const area = useProjectArea();
   const inbox = useInbox();
   const projects = useProjects();
   const workspace = useReceiverWorkspace();
@@ -242,7 +249,7 @@ function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: str
   const count = inbox === null ? null : needsYou(inbox.data, projects).count;
   const look = count === null || count === 0 ? "border-edge text-sub hover:text-ink" : "border-amber/50 bg-amber/12 text-amber hover:bg-amber/20";
   return (
-    <Link aria-current={isCurrent ? "page" : undefined} className={`inline-flex min-h-7.5 items-center gap-1.75 whitespace-nowrap rounded-lg border px-2.25 font-medium ${look}`} to={area === null ? "/needs-you" : linkTo("/needs-you", { project, area })}>
+    <Link aria-current={isCurrent ? "page" : undefined} className={`inline-flex min-h-7.5 items-center gap-1.75 whitespace-nowrap rounded-lg border px-2.25 font-medium ${look}`} to="/needs-you">
       {count === 0 ? "Nothing needs you" : (
         <><span aria-hidden="true" className={`size-3 rounded-full border-[1.5px] border-current ${count === null ? "" : "hatched"}`} /><b className="font-mono font-semibold">{count ?? "–"}</b> need you</>
       )}
@@ -252,7 +259,6 @@ function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: str
 
 function Running({ project }: { project: string | null }) {
   const scope = PAGE.isReceiver ? project : null;
-  const area = useProjectArea();
   const { text, words, label, isCached, isSome, verified } = useRunningCount(scope);
   const subagents = useRunningSubagents(scope);
   const isConnected = useIsConnected();
@@ -276,7 +282,7 @@ function Running({ project }: { project: string | null }) {
     >
       <h2 className="label">{isCached ? `Running ${label === "cached" ? "with cached data" : label}` : "Running now"}</h2>
       <RunningPanel projectId={scope} />
-      <Link className={choice} to={linkTo("/running", { project: area === null ? scope : project, area })}>Open Running</Link>
+      <Link className={choice} to={linkTo("/running", { project: scope })}>Open Running</Link>
     </Popover>
   );
 }

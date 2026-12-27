@@ -32,16 +32,17 @@ function useTimes(): { ago: (time: string) => string; lasting: (time: string) =>
 }
 
 /** Leads to the question while the person can answer it, and otherwise to the slice. A session without a slice leads nowhere. */
-function useAddress({ project, slice, wait }: Work): string | null {
+function useAddress({ project, slice, wait }: Work, global = false): string | null {
   const linkTo = useProjectLink();
   const isPhone = useIsPhone();
-  if (wait?.on === "you") return linkTo("/question", { project: project.id, question: wait.question.id });
+  const place = { project: project.id, ...(global && { area: null }) };
+  if (wait?.on === "you") return linkTo("/question", { ...place, question: wait.question.id });
   if (slice === null) return null;
-  return isPhone ? linkTo("/slice", { project: project.id, slice: slice.ref }) : linkTo("/timeline", { project: project.id, plan: slice.plan, slice: slice.ref });
+  return isPhone ? linkTo("/slice", { ...place, slice: slice.ref }) : linkTo("/timeline", { ...place, plan: slice.plan, slice: slice.ref });
 }
 
-function Row({ work, className, children }: { work: Work; className: string; children: ReactNode }) {
-  const address = useAddress(work);
+function Row({ work, className, children, global = false }: { work: Work; className: string; children: ReactNode; global?: boolean }) {
+  const address = useAddress(work, global);
   return address === null
     ? <div className={className}>{children}</div>
     : <Link className={`${className} -outline-offset-2 hover:bg-hover`} to={address}>{children}</Link>;
@@ -135,7 +136,7 @@ export function PanelRow({ work }: { work: Work }) {
   const state = wait !== null ? "waits" : task?.quietSince != null ? "quiet" : null;
   return (
     <li>
-      <Row className="flex min-h-7.5 items-center gap-2 rounded-lg border border-edge bg-panel px-2 py-1" work={work}>
+      <Row global className="flex min-h-7.5 items-center gap-2 rounded-lg border border-edge bg-panel px-2 py-1" work={work}>
         <ProviderMark provider={providerOfWork(work)} />
         <span className="min-w-0 flex-1 truncate text-ink" title={title}><span className="sr-only">{project.name}: </span>{title}{machineOf(task)}</span>
         {child && <span className="text-2xs text-sub">Subagent</span>}

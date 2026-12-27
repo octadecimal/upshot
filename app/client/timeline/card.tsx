@@ -2,9 +2,10 @@ import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 import type { InboxSection } from "../../shared/inbox.ts";
+import { dependencyArea } from "../../shared/project-entry.ts";
 import { type Slice, type Task, taskMachineLabel } from "../../shared/project.ts";
 import { isLongWait, lastNote, modelName, type Next, type OpenQuestion, openQuestions, phaseDuration, providerOf, type SliceNode, waitedFor } from "../../shared/timeline/index.ts";
-import { useDataTime, useIsConnected, useNow } from "../data/index.ts";
+import { useDataTime, useIsConnected, useNow, useProject } from "../data/index.ts";
 import { useProjectLink } from "../frame/index.ts";
 import { buttonClass, Icon, ProviderMark, providerName } from "../ui/index.ts";
 import { PHASE_COLORS } from "./colors.ts";
@@ -154,8 +155,9 @@ export function Fact({ name, children }: { name: string; children: ReactNode }) 
 
 const MERGES = { "on green": "When its checks pass", "after testing": "After your test" } as const satisfies Record<NonNullable<Slice["merge"]>, string>;
 
-export function SliceFacts({ node: { slice, tasks, segments, mergedAt }, zone }: { node: SliceNode; zone: Zone }) {
+export function SliceFacts({ node: { slice, tasks, segments, mergedAt }, zone, projectId }: { node: SliceNode; zone: Zone; projectId: string }) {
   const now = useNow();
+  const project = useProject(projectId)?.data;
   const start = slice.startedAt === null ? segments[0]?.from ?? null : Date.parse(slice.startedAt);
   const models = new Set(tasks.flatMap(({ model }) => model === null ? [] : [modelName(model)]));
   return (
@@ -163,7 +165,10 @@ export function SliceFacts({ node: { slice, tasks, segments, mergedAt }, zone }:
       <Fact name="Plan start">{start === null ? null : timeWords(start, now, zone)}</Fact>
       <Fact name="Merged">{mergedAt === null ? null : timeWords(mergedAt, now, zone)}</Fact>
       <Fact name={models.size === 1 ? "Model" : "Models"}>{models.size === 0 ? null : [...models].join(", ")}</Fact>
-      <Fact name="Depends on">{slice.dependsOn.length === 0 ? null : slice.dependsOn.map(({ text, resolved }) => `${text}${resolved ? "" : " (not merged)"}`).join(", ")}</Fact>
+      <Fact name="Depends on">{slice.dependsOn.length === 0 ? null : slice.dependsOn.map(({ text, target, resolved }) => {
+        const area = project?.state === "available" ? dependencyArea(project, slice.ref, target) : null;
+        return `${text}${area === null ? "" : ` in ${area}`}${resolved ? "" : " (not merged)"}`;
+      }).join(", ")}</Fact>
       <Fact name="Merge">{slice.merge === null || slice.state === "merged" ? null : MERGES[slice.merge]}</Fact>
       <Fact name={slice.prs.length === 1 ? "Pull request" : "Pull requests"}>
         {slice.prs.length === 0 ? null : <span className="flex flex-wrap justify-end gap-x-2">{slice.prs.map((pr) => <PullRequest key={pr.number} {...pr} />)}</span>}

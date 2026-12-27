@@ -75,8 +75,8 @@ function Card({ slice, view }: { slice: Slice; view: View }) {
   const linkTo = useProjectLink();
   const repository = view.repository ?? view.project;
   const own = projectIn(repository, { sliceRef: slice.ref });
-  const outside = repository.projects?.length ? slice.dependsOn.flatMap(({ target }) => {
-    if (target === null) return [];
+  const outside = repository.projects?.length ? slice.dependsOn.flatMap(({ target, resolved }) => {
+    if (target === null || resolved) return [];
     const other = projectIn(repository, { sliceRef: target });
     return other === own ? [] : [{ target, area: other ?? "" }];
   }) : [];

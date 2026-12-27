@@ -150,7 +150,7 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
       {subagents && <p className="text-xs text-sub">{subagents.complete ? null : "At least "}{subagents.verified} verified running {subagents.verified === 1 ? "subagent" : "subagents"}</p>}
       {slice.summary === "" ? null : <p className="line-clamp-4 text-sub">{slice.summary}</p>}
       <Phases node={node} zone={zone} />
-      {liveLabel === undefined ? <SliceFacts node={node} zone={zone} /> : null}
+      {liveLabel === undefined ? <SliceFacts projectId={project.id} node={node} zone={zone} /> : null}
       {tasks.length === 0 ? null : <Group count={tasks.length} title="Tasks"><TaskPicks slice={slice} tasks={tasks} onPick={({ id }) => { onSelect(`task:${id}`); }} /></Group>}
       {hasSummaryReference?.(`slice:${slice.ref}`) === false ? null : <div className="flex flex-wrap items-center gap-2">
         <Link className={`basis-full ${buttonClass()}`} to={linkTo("/list", { project: project.id, plan: plan.name, slice: slice.ref })}>Open slice in List</Link>

@@ -2,6 +2,7 @@ import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { Block } from "../../shared/plan.ts";
+import { dependencyArea } from "../../shared/project-entry.ts";
 import { useProjectLink, useIsPhone } from "../frame/index.ts";
 import { SliceBadges } from "../plans/index.tsx";
 import { Icon, StageMark } from "../ui/index.ts";
@@ -163,9 +164,10 @@ function SliceCard({ block, header, view }: { block: Extract<Block, { type: "hea
 const action = "inline-flex items-center gap-1.5 hover:underline phone:min-h-11";
 
 function Dependency({ header, text, view }: { header: SliceHeader; text: string; view: View }) {
+  const area = dependencyArea(view.project, header.slice.ref, text);
   const address = dependencyLink(view, header, text);
   if (address === null) return text;
-  return <Link className="text-mint hover:underline" preventScrollReset={address.includes("#")} to={address}>{text}</Link>;
+  return <Link className="text-mint hover:underline" preventScrollReset={address.includes("#")} to={address}>{text}{area === null ? "" : ` in ${area}`}</Link>;
 }
 
 // Each row reaches into the margins: to the left for its edge, and to the right for its button.

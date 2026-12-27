@@ -52,7 +52,7 @@ export function useProjectLink(): typeof linkTo {
     const section = projects.find(({ id }) => id === next.project);
     if (section?.state !== "available" || !section.projects?.length) return linkTo(path, next);
     let area = next.area === undefined && next.project === params.project ? params.area : next.area;
-    if (!isPhone && !PAGE.isPhoneListener && area !== null) {
+    if (!isPhone && !PAGE.isPhoneListener && area !== null && area !== undefined) {
       const question = inbox?.questions.find(({ id }) => id === next.question);
       area = (question ? areaForQuestion(section, question) : areaForPlan(section, next.plan ?? null, next.slice ?? null)) ?? area;
     }

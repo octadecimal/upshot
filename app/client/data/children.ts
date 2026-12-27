@@ -1,6 +1,6 @@
 import type { ProjectSection, Task } from "../../shared/project.ts";
 import { isRunning } from "../../shared/timeline/index.ts";
-import { useActivityNow, useIsConnected } from "./store.ts";
+import { useActivityNow, useIsConnected, useProject } from "./store.ts";
 
 export function isVerifiedChild(task: Task, now: number) {
   return isRunning(task) && task.verifiedChildUntil !== undefined && task.verifiedChildUntil > now;
@@ -15,7 +15,8 @@ export function useVerifiedChild(task: Task | null) {
 export function useSliceSubagents(project: ProjectSection, ref: string) {
   const now = useActivityNow();
   const connected = useIsConnected();
-  return connected ? sliceSubagents(project, ref, now) : null;
+  const whole = useProject(project.id)?.data;
+  return connected ? sliceSubagents(project.state === "available" && project.projects?.length ? whole ?? project : project, ref, now) : null;
 }
 
 export function sliceSubagents(project: ProjectSection, ref: string, now: number) {
