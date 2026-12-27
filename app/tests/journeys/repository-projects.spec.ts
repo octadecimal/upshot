@@ -442,19 +442,29 @@ test("the project and plan pickers fit beside the Hub tabs", async ({ page, demo
   if (hub === undefined || !isHubSection(hub) || hub.data.status !== "available") throw new Error("Missing Lantern Hub");
   const unplacedPlan = hub.data.plans.find(({ project }) => project === undefined)?.name;
   if (unplacedPlan === undefined) throw new Error("Missing unplaced plan");
-  for (const [area, plan] of [["", unplacedPlan], [longName, "beacon-map-layers.md"]] as const) {
-    for (const selected of ["", `&plan=${plan}`]) {
-      await page.goto(new URL(lanternHub(encodeURIComponent(area)) + selected, demo.address).href);
-      for (const width of [1280, 1100]) {
+  const cases = [
+    { name: "Not in a project", path: lanternHub(""), plan: unplacedPlan },
+    { name: longName, path: lanternHub(encodeURIComponent(longName)), plan: "beacon-map-layers.md" },
+    { name: "Relay", path: `/hub?project=${idOf(0xa3)}`, plan: null },
+  ];
+  for (const { name, path, plan } of cases) {
+    for (const selected of plan === null ? [""] : ["", `&plan=${plan}`]) {
+      await page.goto(new URL(path + selected, demo.address).href);
+      const picker = page.getByRole("navigation", { name: "Project and plan" });
+      const planButton = picker.getByRole("button").nth(1);
+      await expect(planButton).toBeVisible();
+      for (const width of [1280, 1249, 1180, 1100]) {
         await page.setViewportSize({ width, height: 900 });
-        const picker = page.getByRole("navigation", { name: "Project and plan" });
-        const planButton = picker.getByRole("button").nth(1);
+        expect(await page.evaluate<number>("document.documentElement.scrollWidth - document.documentElement.clientWidth"),
+          `${name}${selected ? " with a plan open" : ""} at ${String(width)}px`).toBeLessThanOrEqual(0);
         const tabs = await page.getByRole("navigation", { name: "Views" }).boundingBox();
         const box = await planButton.boundingBox();
         expect(box && tabs && box.x + box.width).toBeLessThanOrEqual(tabs?.x ?? 0);
-        const arrow = await planButton.locator("svg").boundingBox();
-        expect(arrow && arrow.x + arrow.width).toBeLessThanOrEqual(tabs?.x ?? 0);
-        if (width === 1280) {
+        for (const button of await picker.getByRole("button").all()) {
+          const arrow = await button.locator("svg").boundingBox();
+          expect(arrow && arrow.x + arrow.width).toBeLessThanOrEqual(tabs?.x ?? 0);
+        }
+        if (width >= 1180) {
           const bar = page.locator(".dashboard-bar");
           const header = await bar.boundingBox();
           expect(header?.height).toBe(46);
