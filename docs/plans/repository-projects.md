@@ -1,12 +1,12 @@
 # Projects in one repository
 
-**Status:** proposed
+**Status:** active
 **Area:** Dashboard
 **Follows:** [Hub view](hub-view.md)
 
 Proposed on Dec 26, 2026, after the owner asked whether the Dashboard can follow several projects
-that share one repository. The owner answered its open questions the same day. Nothing here is
-authorized. Merging this plan approves the proposals below, but starts no slice.
+that share one repository. The owner answered its open questions the same day.
+Slices 1 to 3 are merged. Slices 4 to 8 stay proposed, and nothing in them is authorized.
 
 [Planning index](../plans.md)
 
@@ -240,117 +240,64 @@ and never raises a limit.
 
 ### Slice 1: List projects in the index
 
-- **Status:** authorized on Dec 26, 2026
+- **Status:** merged in #461
 - **Merge:** on green
 - **Touches:** `app/server/plan-tools/**`, `app/server/builder/**`, `app/server/plans/**`, `app/server/snapshots/**`, `app/shared/plan.ts`, `app/shared/project.ts`, `app/shared/hub.ts`, `app/demo/**`, `app/tests/**`, `references/plan-format.md`, `docs/adopting.md`, `PRIVACY.md`
 
-Picked for a build by the user on Dec 26, 2026.
+The planning index can list projects. A new owner module, `app/shared/repository-projects.ts`, holds the one placing rule. The server labels the PC's project section (plans, versions, worktrees, tasks) and Hub section (plans, recent activity) from what a build reads already. The folders are only in the Hub section. The demo has Lantern, with four projects, a plan without an area and one that only a worktree has.
 
-**Outcome** An index can list projects (Decision 4), `plans check` checks the list, and the PC's
-project and Hub sections carry the names and labels. No page shows them yet.
+Rules:
 
-The planner sees none of the listed risks: it stores nothing and changes no feed. The slice covers:
-
-- A parser for `## Projects` beside `indexAreas`, by the rules under
-  [How a repository lists its projects](#how-a-repository-lists-its-projects).
-- `check` reports each of these with its line: a name that isn't a declared area or is listed
-  twice, the name "Not in a project", a second section, a list item of another form, and more than
-  one folder. It also reports a folder that is absolute, has `\`, `:` or a part that is empty, `.`
-  or `..`, is the same as another project's, or lies inside it. Folders that differ only in case
-  are the same. With any of these the Dashboard gets no list.
-- One placing function for evidence 2 and 4, used for both sections. Evidence 4 keeps the rule of
-  [hub-view/26](hub-view.md#slice-26-suggest-a-plan-for-a-one-off) about when a branch counts.
-- Optional names and labels in the project section. The folders go only into the PC's Hub section.
-  Planning tasks keep today's place in the Timeline.
-- The demo's Lantern, with four projects, one plan without an area and one only in a worktree.
-
-**Verify** Unit tests cover:
-
-- Each problem above, that the Dashboard then shows the repository as today, and that an index
-  passes unchanged when it has an area named "Projects", a `## Projects` heading without `## Areas`,
-  or one with only prose.
-- A repository without the section gives byte-identical project, Hub and phone Hub sections. The
-  machine feeds and the number of Git commands are the same with and without it.
-- For Lantern, each plan, version, task, worktree and activity has one place, and the parts equal
-  the whole.
-- A plan whose `Area` differs in a worktree keeps its default-branch project. One that is only in
-  two worktrees with different areas has one place.
-- Another machine's task and wait that name a slice or plan have its place. A task whose evidence
-  conflicts has none.
+- The list and each plan's project come from the Hub's verified default-branch commit, never from the checkout. When the Hub section is unavailable there are no names and no labels.
+- A plan's project is that of its default-branch version, in every version. A plan that is not there takes the `Area` of its first version in the list. No area, or an area that is not listed, is not in a project.
+- With evidence, the first line that names exactly one project decides. A line that names two leaves it to the next, and two plans of one project name one.
+- Work that names only plans in no project stays there; its branch moves nothing. A plan that the section does not know decides nothing, also when sharing is on.
+- A task that names a slice the section shows has no label of its own: `projectIn` reads the plan's. A label exists only for what the section does not show, such as a branch or a planning task's plan. When the combined evidence of a task conflicts, it has no place.
+- A branch is a slice's when its last `/` part is `<plan>-<id>`. For work, it also counts only if the worktree was on it no later than the record's last report or end (hub-view/26). A worktree row takes its current branch.
+- The records of one session, seen by a hook and by T3, give its task and its activity one place.
+- A task's own records decide its place. A session that goes on after its tasks is placed by all of them together, so tasks in two projects leave it to the branch.
+- With any problem in the list, the Dashboard reads none of it.
 
 ### Slice 2: Projects in the picker and the views
 
-- **Status:** authorized on Dec 26, 2026
+- **Status:** merged in #463
 - **Merge:** after testing
 - **Depends on:** Slice 1
 - **Touches:** `app/client/frame/**`, `app/client/shell/**`, `app/client/plans/**`, `app/client/plan-reader/**`, `app/client/timeline/**`, `app/client/running/**`, `app/client/needs-you/**`, `app/server/builder/**`, `app/server/protocol/**`, `app/server/snapshots/**`, `app/shared/**`, `app/tests/**`, `docs/work-dashboard.md`
 
-Picked for a build by the user on Dec 26, 2026.
+The dashboard uses the repository's existing project labels to narrow each entry. It preserves the chosen entry in links and resolves cross-project plan and slice destinations against the whole repository.
 
-Mockup: [Projects, revision 2](mockups/repository-projects/2.html), shared by Slices 2 to 6
+Rules:
 
-**Outcome** On the PC, each listed project can be chosen and has its own Plan, List, Board, Graph,
-Timeline, Running and Needs you.
-
-**Changes for members** A repository that lists projects shows them in the project picker and under
-All projects. Every other repository looks the same.
-
-The slice covers:
-
-- `area` in the address, by the table under
-  [A project is a view](#a-project-is-a-view-not-a-registration). Every link that keeps the
-  project keeps the area, and so does Back.
-- One pure function in `app/shared/` that narrows a project section to an entry and works out its
-  progress and running count again. The views take the result in place of the section.
-- The rules for "Nothing running" under [Counts that add up](#counts-that-add-up). The build tells
-  the server which folders are listed, and neither sends them to a page.
-- The picker and the All projects list, grouped by repository. The headline counts repositories and
-  projects apart, and its filters look at each entry.
-- The project's name on rows of the whole repository, and on a dependency in another project.
-- At phone width, such an address shows the whole repository and says so, until Slice 4.
-
-**Verify** Tests cover each row of the address table, the sums for every number on All projects,
-and "At least" with an unplaced running task. "Nothing running" never shows for a repository that
-lists a folder while T3 sync is on. A browser journey opens each view of Beacon, checks
-that every link that names Lantern also keeps the area or names the right other one, and follows a
-dependency into Shared and back. Captures at the mockup's widths go into the pull request.
+- An absent `area` selects the whole repository. An empty `area=` selects Not in a project. An unavailable name falls back to the whole repository with a notice.
+- Plans, slices, worktrees, tasks, questions, reports and milestones follow their existing placement. Cross-project dependencies and cycles use the whole repository, and slice subagent evidence uses repository coverage.
+- The global Needs you and Running controls open their global views. The picker keeps the current Running or Needs you view when selecting a listed repository entry. Links from another repository or a global view keep their whole-repository destination unless they explicitly name an entry.
+- Corrected addresses preserve Back and same-project plan filters. When a slice or Timeline item determines the project, a plan filter belonging to a different project is cleared with its worktree. Question links preserve their plan and worktree parameters.
+- The dashboard counts each repository once in its global totals. Each overview filter checks each entry's work.
+- Named projects qualify their counts when repository coverage is incomplete or a running task is unplaced. Not in a project gives an exact running count when repository coverage is complete. The picker counts each unplaced thing once, and Active reflects uncertainty at the entry level.
+- When local T3 sync is enabled, a repository with listed folders has incomplete running coverage locally and in its activity feed. Enabling or disabling sync and root health changes refresh published coverage, including an empty successful poll. Hub pages receive project names without folder paths.
+- Phone-width views and the Hub show the whole repository with an explanation when a project is named.
 
 ### Slice 3: A project's Hub
 
-- **Status:** authorized on Dec 26, 2026
+- **Status:** merged in #465
 - **Merge:** after testing
 - **Depends on:** Slice 2
 - **Touches:** `app/client/hub/**`, `app/server/builder/hub-activity.ts`, `app/server/t3-threads/**`, `app/shared/hub.ts`, `app/shared/hub-threads.ts`, `app/demo/**`, `app/tests/**`, `docs/work-dashboard.md`, `PRIVACY.md`
 
-Picked for a build by the user on Dec 26, 2026.
+The Hub places joined rows on the PC using plan, pull request and existing activity evidence. Project views narrow the timeline, filters, open plans and archive. The repository remains the owner of kept items and archive choices.
 
-Mockup: [Projects, revision 2](mockups/repository-projects/2.html), shared by Slices 2 to 6
+Rules:
 
-**Outcome** Each project has its own Hub, with its plans, one-offs, recent activity and the
-threads that surely belong to it.
-
-**Changes for members** The Hub opens for a listed project. **Not in a project** has a Hub that
-lists what nothing places.
-
-The slice covers:
-
-- Rows, filters, day counts, "still open" and the archive for one entry. Lookups use the whole
-  repository: "Relied on by", replacement, lineage, attaching, suggestions and **Already here**.
-  Narrowing before them would call existing plans missing and could suggest a wrong plan.
-- The project of each listed thread, by evidence 2 and 3. For evidence 2 the PC-only Hub section
-  gives every plan that a linked session's records name, beside the session's hash. The record of a
-  build start names no slice before Slice 5, so it isn't evidence yet.
-- One function that places the joined rows, after the whole repository's threads, activity and
-  one-offs are joined as today. A one-off attached to a plan names that plan's project.
-- A row with a draft or an unclear reply stays visible in the Hub where the person left it.
-- In place of the box, a link to the whole repository's Hub. **Not in a project** has neither.
-
-**Verify** Unit tests place a thread by a session that worked on two plans of one project, one pull
-request, pull requests of two projects, a pull request of another repository, and nothing. In others
-the thread and its activity name different projects, or a thread has two one-offs in two projects:
-the row is in one entry, and so is each part under a filter. They attach a one-off across projects
-and archive a plan in one entry. Another test renames an area: kept, attached and archived items
-are all still there. A journey checks that the Hubs of all entries add up to Lantern's.
+- Attachments and session plans distinguish a known unplaced plan from a missing plan. Repository pull requests and checked worktree branches supply separate lines of evidence. A conflicting line leaves placement to the next line. Standalone activity keeps its server placement, while joined rows use session plans and server placement for records without sessions. A record only supplies separate branch evidence when it has a session.
+- Attachments, suggestions, replacement, lineage and dependency reach use all relevant plans and work in the repository.
+- The PC-only Hub receives plan names linked to existing session hashes. Phone and machine projections keep their current fields.
+- A thread joins active work only. An archived one-off keeps its own place. Every part of a joined row shares its place across filters.
+- Drafts, menus, confirmations and attachment fields keep their joined row in view while its project still exists. A renamed project drops its old hold.
+- Cross-project attachment links make a regular history entry. An attached item links back to the Hub currently holding its row. Project Hubs link to the repository start box while it is available. The unplaced link waits for a known nonzero count.
+- The repository Hub labels each placed row. Slice cards name the project of a cross-project dependency.
+- On the desktop the Hub shows the named project. This replaces Slice 2's rule for the Hub. Phone-width views still show the whole repository.
+- The top bar sizes itself from its contents. Long project and plan names shorten first, and the right side takes a second row only when they cannot shorten further. The width where that begins depends on the system's font. Nothing overlaps or scrolls sideways from 1100 px up.
 
 ### Slice 4: Projects on a paired phone
 
