@@ -136,6 +136,7 @@ export function inventedThreads(command: Command, now: number, started: readonly
 /** The invented repository of every pull request here, after its host. */
 const ADDRESS = "github.com/example/demo";
 const HOST_END = ADDRESS.indexOf("/");
+export const DEMO_THREAD_ORIGIN = { host: ADDRESS.slice(0, HOST_END), repository: ADDRESS.slice(HOST_END + 1) };
 
 function rowOf({ id, title, status, waits, hoursAgo, changedAt, pulls = [] }: InventedThread, project: string, now: number) {
   const at = new Date(now - hoursAgo * HOUR).toISOString();
@@ -143,7 +144,7 @@ function rowOf({ id, title, status, waits, hoursAgo, changedAt, pulls = [] }: In
     threadId: `${id}:${project}`, projectId: `project-${project}`, title, status, waitingForInput: waits !== undefined,
     link: `https://app.t3.codes/demo/${INVENTED_ENVIRONMENT}/${id}`, createdAt: at, updatedAt: changedAt === undefined ? at : new Date(changedAt).toISOString(),
     pullRequests: pulls.map(([number, state]) => ({
-      host: ADDRESS.slice(0, HOST_END), repository: ADDRESS.slice(HOST_END + 1), number, url: `https://${ADDRESS}/pull/${String(number)}`, state,
+      ...DEMO_THREAD_ORIGIN, number, url: `https://${ADDRESS}/pull/${String(number)}`, state,
     })),
   };
 }

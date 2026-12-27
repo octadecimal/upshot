@@ -1,7 +1,7 @@
 import type { AvailableHub } from "../shared/hub.ts";
 import { countedBranches, type ListedProject, placingOf, type WorkRecord } from "../shared/repository-projects.ts";
 import { type DemoPlan, type DemoSlice, merged, task } from "./describe.ts";
-import { MAP_CHECK_SESSION } from "./hub-threads.ts";
+import { DEMO_THREAD_ORIGIN, MAP_CHECK_SESSION } from "./hub-threads.ts";
 import { demoProject, type DemoReader, idOf } from "./project.ts";
 
 /** Lantern's projects, as its planning index lists them. */
@@ -89,7 +89,7 @@ export function lanternDemo(reader: DemoReader, now: number): {
     history: "available",
     areas: lanternProjects.map(({ name }) => name),
     projects: lanternProjects.map(({ name }) => ({ name })),
-    origin: { host: "github.com", repository: "example/demo" },
+    origin: DEMO_THREAD_ORIGIN,
     sessionPlans: [{ session: MAP_CHECK_SESSION, plans: ["beacon-map-layers.md"] }],
     plans: section.plans.map((plan, position) => ({
       ...plan, area: PLANS.find((one) => `${one.name}.md` === plan.name)?.area,
