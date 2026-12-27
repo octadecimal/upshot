@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as shortDuration, $n as isAtWork, $r as describeReaderProblem, $t as useOldProjects, A as useFirstView, An as startAnswerSchema, At as receiverPlanRows, B as useIsPhone, Bn as changePage, Bt as onForget, Cn as buildSentence, Cr as workSpansOf, Ct as iconButtonClass, D as Screen, Dn as hubThreadsSchema, Dr as cluster, Dt as useVerifiedChild, En as hubStartsSchema, Et as useSliceSubagents, F as isCompanionPath, Fr as withoutActionCopies, Ft as HISTORY_AGE, G as SignInGate, Gn as panned, Gt as useGeneral, H as usePath, Hn as receiverActivityCoverage, Ht as useConnection, I as isReceiverPath, In as detailGraph, Ir as actionLabel, J as QuestionCoverage, Jn as zoomedTo, Jt as useInbox, K as startSignIn, Kn as ticksIn, Kt as useHistorySources, L as linkTo, Lr as isCurrentMemberBlocker, M as ConnectionSheet, Mn as threadMessagesSchema, Mr as questionSourceKey, Mt as receiverQuestions, N as ConnectionStatus, Nn as threadsSwitchSchema, Nr as reportIsRecent, Nt as useReceiverQuestions, O as OpenOnPC, On as lookAnswerSchema, Or as milestonesIn, Ot as useReceiverPlans, P as RECEIVER_PARENTS, Pn as titleOf$2, Pr as snapshotViewKey, Pt as setHistoryProject, Q as longDuration, Qn as flatSlices, Qr as bindingWindow, Qt as useNow, R as parentOf, Rn as COMPANION_CHANGES, Rt as unpackHistory, Sn as THREADS_PATH, Sr as uniteSpans, St as buttonClass, Tn as demoT3Schema, Tr as waitingLabel, U as useSheet, Un as taskMachineLabel, Ut as useDataTime, V as useParameters, Vn as changeRead, Vt as useActivityNow, W as OpenCommand, Wn as concurrencyIn, Xt as useIsDemo, Y as SnapshotReadAt, Yn as rightNow, Yt as useIsConnected, Z as clockTime, Zn as earliestIn, Zt as useLastContact, _ as quietHours, _i as PAGE, _n as hasNoResult, _r as lastNote, _t as providerName, a as approvalWords, an as useQuota, ar as workIn, at as Loading, bi as unsubscribeAlerts, bn as buildableSlice, br as spanOf, bt as Button, c as ITEMS_PATH, cr as isLongWait, ct as Popover, d as attachAnswerSchema, di as findVersion, dn as ConnectionProblem, dr as waitedFor, dt as LiveDot, ei as poolState, en as useOverview, er as isInside, et as Choice, f as hubItemsSchema, fn as ask, fr as DAY, ft as Meter, g as alertTarget, gn as dismissRequestSchema, gr as isSession, gt as isLow, h as alertSettings, hn as closeRequestSchema, hr as isRunning, ht as StageMark, i as REPLIES_PATH, in as useProjects, ir as viewOf, it as ErrorState, j as ConnectionButton, jn as startKindSchema, jt as questionCountLabel, k as ProjectFilter, kn as pressAnswerSchema, kt as excerptTitle, ln as useTimelineHistory, lr as phaseDuration, lt as Dialog, m as ALERT_PATH, mn as CLOSED_BY_PERSON, mr as MINUTE, mt as ReplyMark, n as post, nn as useProgress, nr as runningNow, nt as Tabs, o as replyAnswerSchema, on as useReceiverWorkspace, or as foldedTask, ot as Notice$1, p as keptAnswerSchema, pt as ProviderMark, qn as windowOf, qt as useHub, r as sendWords, ri as windowName, rn as useProject, rr as timelineOf, rt as EmptyState, s as replyPressSchema, sn as useServer, sr as isClosed, st as SaveStatus, t as isSame, tn as usePhoneHub, tr as previewLanes, tt as Tab, un as shownZone, ur as phaseOf, ut as Sheet, v as subscription, vi as installWorker, vn as replyBodySchema, vr as modelName, wn as choiceKindSchema, wr as openQuestions, wt as Icon, xn as LONGEST_TEXT, xr as timeOf, xt as IconButton, y as needsYou, yi as loadNewVersion, yn as replySchema, yr as providerOf, yt as Field, z as replacingState, zn as COMPANION_POSITION_PREFIX, zt as useAnswer$1 } from "./base.js";
+import { $ as ConnectionStatus, $n as startKindSchema, $t as useReceiverQuestions, A as areaMark, An as useTimelineHistory, Ar as isLongWait, At as Sheet, B as dependencyArea, Bi as installWorker, Bn as replySchema, Br as modelName, Bt as Button, Cn as useProject, Cr as previewLanes, Ct as EmptyState, D as Screen, Dn as useReceiverWorkspace, Dr as workIn, Dt as SaveStatus, En as useQuota, Er as viewOf, Et as Notice$1, Fn as CLOSED_BY_PERSON, Ft as StageMark, G as slicePlan, Gn as choiceKindSchema, Gr as workSpansOf, H as narrowInbox, Hi as unsubscribeAlerts, Hn as LONGEST_TEXT, Hr as spanOf, Ht as buttonClass, In as closeRequestSchema, Ir as MINUTE, It as isLow, J as placingOf, Jn as hubThreadsSchema, Jt as useReceiverPlans, K as unplacedThings, Kn as demoT3Schema, Kr as openQuestions, Kt as useSliceSubagents, L as areaForPlan, Ln as dismissRequestSchema, Lr as isRunning, Lt as providerName, M as entriesOf, Mn as ConnectionProblem, Mr as phaseOf, Mt as Meter, N as useProjectArea, Ni as findVersion, Nn as ask, Nr as waitedFor, Nt as ProviderMark, O as OpenOnPC, On as useServer, Or as foldedTask, Ot as Popover, P as useProjectLink, Pr as DAY, Pt as ReplyMark, Q as ConnectionSheet, Qn as startAnswerSchema, Qt as receiverQuestions, R as areaForQuestion, Rn as hasNoResult, Rr as isSession, Si as poolState, Sn as useProgress, Sr as isInside, St as Tabs, Ti as windowName, Tn as useProjects, Tr as timelineOf, Tt as Loading, U as narrowProject, Un as THREADS_PATH, Ur as timeOf, Ut as iconButtonClass, V as listedArea, Vi as loadNewVersion, Vn as buildableSlice, Vr as providerOf, Vt as IconButton, Wn as buildSentence, Wr as uniteSpans, Wt as Icon, X as useFirstView, Xn as lookAnswerSchema, Xr as milestonesIn, Xt as receiverPlanRows, Yn as inThreadRepository, Yr as cluster, Yt as excerptTitle, Z as ConnectionButton, Zn as pressAnswerSchema, Zt as questionCountLabel, _ as quietHours, _n as useLastContact, _r as rightNow, _t as clockTime, a as approvalWords, ai as isCurrentMemberBlocker, an as useAnswer$1, at as replacingState, bi as bindingWindow, bn as useOverview, br as flatSlices, bt as Choice, c as ITEMS_PATH, cn as useConnection, cr as changePage, ct as usePath, d as attachAnswerSchema, dn as useGeneral, dr as taskMachineLabel, dt as SignInGate, ei as questionSourceKey, en as setHistoryProject, er as threadMessagesSchema, et as RECEIVER_PARENTS, f as hubItemsSchema, fn as useHistorySources, fr as concurrencyIn, ft as startSignIn, g as alertTarget, gn as useIsDemo, gr as zoomedTo, h as alertSettings, hn as useIsConnected, hr as windowOf, ht as SnapshotReadAt, i as REPLIES_PATH, ii as actionLabel, in as unpackHistory, ir as detailGraph, it as parentOf, j as areaName, jn as shownZone, jr as phaseDuration, jt as LiveDot, k as ProjectFilter, kr as isClosed, kt as Dialog, ln as useDataTime, lr as changeRead, lt as useSheet, m as ALERT_PATH, mn as useInbox, mr as ticksIn, mt as QuestionCoverage, n as post, ni as snapshotViewKey, nr as titleOf$2, nt as isReceiverPath, o as replyAnswerSchema, on as onForget, or as COMPANION_CHANGES, ot as useIsPhone, p as keptAnswerSchema, pn as useHub, pr as panned, q as placeByEvidence, qn as hubStartsSchema, qr as waitingLabel, qt as useVerifiedChild, r as sendWords, ri as withoutActionCopies, rt as linkTo, s as replyPressSchema, sn as useActivityNow, sr as COMPANION_POSITION_PREFIX, st as useParameters, t as isSame, ti as reportIsRecent, tn as HISTORY_AGE, tr as threadsSwitchSchema, tt as isCompanionPath, ur as receiverActivityCoverage, ut as OpenCommand, v as subscription, vn as useNow, vt as longDuration, wn as useProjectSnapshot, wr as runningNow, wt as ErrorState, xi as describeReaderProblem, xn as usePhoneHub, xr as isAtWork, xt as Tab, y as needsYou, yn as useOldProjects, yr as earliestIn, yt as shortDuration, z as areaForTimelineItem, zi as PAGE, zn as replyBodySchema, zr as lastNote, zt as Field } from "./base.js";
 import { r as require_react, t as require_client } from "./react-dom.js";
 import { a as useSearchParams, c as RouterProvider, d as useNavigationType, f as Action, i as createBrowserRouter, l as useLocation, n as Link, o as Navigate, r as ScrollRestoration, s as Outlet, t as BrowserRouter, u as useNavigate } from "./router.js";
 import { a as subagentWords, c as SettingsScreen, i as useCachedTime, l as RetrieverLink, n as RunningScreen, o as useRunningSubagents, r as RunningTabs, s as ReceiverAdmin, t as RunningPanel } from "./settings.js";
@@ -2069,6 +2069,26 @@ function Status({ label, children }) {
 		children: [import_jsx_runtime.jsx("dt", { children: label }), import_jsx_runtime.jsx("dd", { children })]
 	});
 }
+// client/hub/links.ts
+var HubLinks = import_react.createContext(linkTo);
+function useHubLink() {
+	return import_react.useContext(HubLinks);
+}
+function useHubLinkResolver(section, area, isPhone) {
+	return import_react.useMemo(() => (path, next) => {
+		if (section?.state !== "available" || !section.projects?.length || next?.project !== section.id) return linkTo(path, next);
+		const entry = next.area === void 0 ? area : next.area;
+		const destination = entry !== null && !isPhone && !PAGE.isPhoneListener ? areaForPlan(section, next.plan ?? null, next.slice ?? null) ?? entry : entry;
+		return linkTo(path, {
+			...next,
+			area: destination
+		});
+	}, [
+		section,
+		area,
+		isPhone
+	]);
+}
 // client/hub/same-session.ts
 function threadOf(sessions, list, rows) {
 	if (list?.state !== "read") return void 0;
@@ -2094,7 +2114,7 @@ function suggestionFor(item, held, evidence) {
 	let name;
 	for (const { id, plan, ref, prs } of slices) {
 		const branch = branches.find((one) => one.split("/").at(-1) === ref.replace("/", "-"));
-		const pull = pulls.find(({ host, repository, number }) => origin?.host === host && origin.repository === repository.toLowerCase() && prs.some((pr) => pr.number === number));
+		const pull = pulls.find((one) => inThreadRepository(one, origin) && prs.some((pr) => pr.number === one.number));
 		if (branch === void 0 && pull === void 0) continue;
 		if (name !== void 0 && name !== plan) return void 0;
 		name = plan;
@@ -2194,6 +2214,76 @@ function threadWork(oneOffs, activity, list, rows) {
 }
 var workRow = (id) => `work:${id}`;
 var threadRow = (key) => `thread:${key}`;
+// client/hub/held-places.ts
+function useHeldPlaces(area, places, kept, replies, projects, work, picking, confirming) {
+	const [previous, setPrevious] = import_react.useState(() => new Map(replies.boxes.draftPlaces));
+	const [menu, setMenu] = import_react.useState(null);
+	import_react.useEffect(() => {
+		const onToggle = (event) => {
+			if (!(event instanceof ToggleEvent) || !(event.target instanceof HTMLElement) || !event.target.matches("[popover]")) return;
+			const row = event.target.closest("main [data-hub-row]")?.dataset["hubRow"];
+			if (row !== void 0) setMenu((open) => event.newState === "open" ? row : open === row ? null : open);
+		};
+		document.addEventListener("toggle", onToggle, true);
+		return () => {
+			document.removeEventListener("toggle", onToggle, true);
+		};
+	}, []);
+	const groups = import_react.useMemo(() => {
+		const byRow = new Map();
+		for (const [key, { activity, oneOffs }] of work) {
+			const rows = [
+				threadRow(key),
+				...activity.map(({ id }) => workRow(id)),
+				...oneOffs.map(({ item }) => workRow(item.id))
+			];
+			for (const row of rows) byRow.set(row, rows);
+		}
+		return byRow;
+	}, [work]);
+	const valid = (name) => name === "" || projects.some((project) => project.name === name);
+	const marked = [...replies.marks.keys()].map(threadRow);
+	const held = [
+		...marked,
+		...kept.stays.keys(),
+		...kept.pending ?? [],
+		...kept.left
+	];
+	if (menu !== null) held.push(menu);
+	if (picking !== null) held.push(picking);
+	if (confirming !== null) held.push(confirming);
+	const pins = new Map();
+	if (places !== null) for (const row of held) {
+		const was = previous.get(row);
+		if (!valid(was) || !places.has(row) || pins.has(row)) continue;
+		for (const part of groups.get(row) ?? [row]) pins.set(part, was);
+	}
+	const placed = places !== null && [...pins].some(([row, at]) => places.get(row) !== at) ? new Map([...places, ...pins]) : places;
+	import_react.useLayoutEffect(() => {
+		const visible = new Map();
+		if (placed !== null) {
+			for (const [row, was] of pins) visible.set(row, was);
+			if (area !== null) for (const element of document.querySelectorAll("main [data-hub-row]")) {
+				const row = element.dataset["hubRow"];
+				if (row !== void 0 && placed.get(row) === area) for (const part of groups.get(row) ?? [row]) visible.set(part, area);
+			}
+		}
+		replies.boxes.draftPlaces.clear();
+		for (const row of marked) {
+			const was = visible.get(row);
+			if (was !== void 0) replies.boxes.draftPlaces.set(row, was);
+		}
+		if (visible.size === previous.size && [...visible].every(([row, at]) => previous.get(row) === at)) return;
+		let current = true;
+		queueMicrotask(() => {
+			if (current) setPrevious(visible);
+		});
+		return () => {
+			current = false;
+		};
+	});
+	return placed;
+}
 // client/hub/archive-model.ts
 var planRow = (name) => `plan:${name}`;
 var rowOf$1 = (what) => "plan" in what ? planRow(what.plan) : workRow(what.item);
@@ -2234,6 +2324,45 @@ function ofView(all, rowOfItem, archived, isArchive, left) {
 		here: all.filter(isHere),
 		shown: all.filter((item) => isHere(item) || left.has(rowOfItem(item)))
 	};
+}
+// client/hub/project-rows.ts
+function planLine(names, plans, labels = []) {
+	const known = names.filter((name) => plans.has(name)).map((name) => plans.get(name));
+	return labels.length === 0 && known.length > 0 && known.every((area) => area === void 0) ? [""] : [...known, ...labels];
+}
+function placeHubRows(hub, oneOffs, activity, list, threads, otherPlans = new Map(), archived = new Set()) {
+	const placed = new Map();
+	const byPlan = new Map(hub.plans.map(({ name, project }) => [name, project]));
+	const bySession = new Map(hub.sessionPlans?.map(({ session, plans }) => [session, plans]));
+	const knownPlans = new Map([...otherPlans, ...byPlan]);
+	const { ofBranch } = placingOf([], knownPlans, hub.slices.map(({ ref }) => ref));
+	const work = threadWork(oneOffs.filter(({ item }) => !archived.has(workRow(item.id))), activity, list, threads);
+	const ofWork = (kept, recent, thread) => {
+		const records = [...recent, ...kept.flatMap(({ held }) => held)];
+		const linked = records.filter(({ sessions }) => (sessions?.length ?? 0) > 0);
+		const sessions = [...kept.flatMap(({ item }) => item.sessions), ...linked.flatMap(({ sessions }) => sessions ?? [])];
+		const labels = records.flatMap(({ sessions, project }) => !sessions?.length && project !== void 0 ? [project] : []);
+		if (thread !== void 0) sessions.push(thread.key);
+		const pulled = new Set(thread?.pulls?.filter((pull) => inThreadRepository(pull, hub.origin)).map(({ number }) => number));
+		return placeByEvidence(planLine(kept.flatMap(({ item }) => item.plan === null ? [] : [item.plan]), byPlan), planLine(sessions.flatMap((session) => bySession.get(session) ?? []), knownPlans, labels), pulled.size === 0 ? [] : hub.slices.filter(({ prs }) => prs.some(({ number }) => pulled.has(number))).map(({ plan }) => byPlan.get(plan)), linked.flatMap(({ branches = [] }) => branches.map(ofBranch))) ?? "";
+	};
+	for (const plan of hub.plans) placed.set(planRow(plan.name), plan.project ?? "");
+	for (const thread of threads) {
+		const { oneOffs: kept = [], activity: recent = [] } = work.get(thread.key) ?? {};
+		const area = ofWork(kept, recent, thread);
+		placed.set(threadRow(thread.key), area);
+		for (const { item } of kept) placed.set(workRow(item.id), area);
+		for (const item of recent) placed.set(workRow(item.id), area);
+	}
+	for (const one of oneOffs) {
+		const key = workRow(one.item.id);
+		if (!placed.has(key)) placed.set(key, ofWork([one], []));
+	}
+	for (const item of activity) {
+		const key = workRow(item.id);
+		if (!placed.has(key)) placed.set(key, item.project ?? "");
+	}
+	return placed;
 }
 // client/hub/area-model.ts
 var AREA_COLORS = [
@@ -2617,6 +2746,7 @@ function useKept(project, view, isArchive, changed, records) {
 	const [said, setSaid] = import_react.useState("");
 	const shownView = import_react.useRef(0);
 	const busy = import_react.useRef(new Set());
+	const [pending, setPending] = import_react.useState(new Set());
 	const [focus, setFocus] = import_react.useState(null);
 	import_react.useLayoutEffect(() => () => {
 		shownView.current += 1;
@@ -2642,6 +2772,7 @@ function useKept(project, view, isArchive, changed, records) {
 		const key = choiceKey(choice);
 		if (busy.current.has(key)) return;
 		busy.current.add(key);
+		setPending((before) => new Set(before).add(row));
 		const own = shownView.current;
 		const unsaved = (why) => {
 			show(row, {
@@ -2783,6 +2914,7 @@ function useKept(project, view, isArchive, changed, records) {
 			return;
 		} finally {
 			busy.current.delete(key);
+			setPending((before) => new Set([...before].filter((one) => one !== row)));
 		}
 		const line = words === void 0 || undo === void 0 || own !== shownView.current ? null : {
 			kind: "done",
@@ -2832,6 +2964,7 @@ function useKept(project, view, isArchive, changed, records) {
 		},
 		lines: shown,
 		stays,
+		pending,
 		canRemove: records.canRemove,
 		said,
 		choose: (choice) => {
@@ -2915,7 +3048,13 @@ function writeHubKeys(on, storage) {
 	} catch {}
 }
 // client/hub/activity.tsx
-function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, oneOffCount, mergedCount, threads, byArea = false }) {
+function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, oneOffCount, mergedCount, threads, byArea = false, compact = false }) {
+	const projectLink = useHubLink();
+	const threadChoice = threads.isOffered ? [{
+		value: "thread",
+		label: "Threads",
+		count: threads.isSure ? threads.rows : null
+	}] : [];
 	const choices = [
 		{
 			value: null,
@@ -2927,6 +3066,7 @@ function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount
 			label: "Plans",
 			count: planCount
 		},
+		...compact ? threadChoice : [],
 		{
 			value: "oneoff",
 			label: "One-offs",
@@ -2937,20 +3077,16 @@ function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount
 			label: "Recent activity",
 			count: activityCount
 		},
-		...!threads.isOffered ? [] : [{
-			value: "thread",
-			label: "Threads",
-			count: threads.isSure ? threads.rows : null
-		}]
+		...compact ? [] : threadChoice
 	];
 	return import_jsx_runtime.jsx("nav", {
 		"aria-label": "Filter by type",
 		className: "flex flex-wrap gap-1.5",
 		"data-hub-filter": true,
-		children: choices.map((choice) => import_jsx_runtime.jsxs(Link, {
+		children: choices.filter(({ value, count }) => !compact || value === null || value === type || count !== 0).map((choice) => import_jsx_runtime.jsxs(Link, {
 			"aria-current": choice.value === type ? "true" : void 0,
 			className: "inline-flex min-h-7 items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 text-xs font-medium text-sub hover:text-ink aria-[current]:border-edge-strong aria-[current]:bg-elev aria-[current]:text-ink",
-			to: linkTo("/hub", {
+			to: projectLink("/hub", {
 				project: projectId,
 				plan: selectedPlan,
 				type: choice.value
@@ -2961,10 +3097,10 @@ function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount
 					type: choice.value
 				}),
 				choice.label,
-				choice.count === null ? null : import_jsx_runtime.jsx("b", {
+				choice.count === null ? null : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [compact ? " " : null, import_jsx_runtime.jsx("b", {
 					className: "font-mono font-semibold text-dim",
 					children: choice.count
-				})
+				})] })
 			]
 		}, choice.label))
 	});
@@ -3359,10 +3495,11 @@ function PlanLinks({ hub, plans }) {
 	})] }, name));
 }
 function TargetLinks({ hub, targets }) {
+	const projectLink = useHubLink();
 	return targets.map((target, index) => import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", import_jsx_runtime.jsx(Link, {
 		className: `text-ink ${LINKED$1}`,
 		state: { defaultOnly: true },
-		to: linkTo("/plan", {
+		to: projectLink("/plan", {
 			project: hub.id,
 			plan: target.plan,
 			slice: target.slice
@@ -3455,6 +3592,7 @@ function summary(outcome) {
 	return marks.length === 0 ? "Replacement" : marks.join(" · ");
 }
 function Moves({ hub, plan, moves }) {
+	const projectLink = useHubLink();
 	const byTarget = new Map();
 	for (const { from, to } of moves) byTarget.set(to, [...byTarget.get(to) ?? [], from.id]);
 	return import_jsx_runtime.jsx("ul", {
@@ -3471,7 +3609,7 @@ function Moves({ hub, plan, moves }) {
 				target ? import_jsx_runtime.jsxs(Link, {
 					className: `text-ink ${LINKED$1}`,
 					state: { defaultOnly: true },
-					to: linkTo("/plan", {
+					to: projectLink("/plan", {
 						project: hub.id,
 						plan,
 						slice: target.ref
@@ -3490,10 +3628,11 @@ function Moves({ hub, plan, moves }) {
 	});
 }
 function PlanTextLink({ hub, plan, words }) {
+	const projectLink = useHubLink();
 	return import_jsx_runtime.jsx(Link, {
 		className: `text-ink ${LINKED$1}`,
 		state: { defaultOnly: true },
-		to: linkTo("/plan", {
+		to: projectLink("/plan", {
 			project: hub,
 			plan
 		}),
@@ -3536,6 +3675,7 @@ function dependencyWords(text) {
 var OPENED_HERE = { openedHubPlan: true };
 var openedHere = (state) => typeof state === "object" && state !== null && "openedHubPlan" in state;
 function usePlanToggle(projectId, plan, isOpen, anotherIsOpen) {
+	const projectLink = useHubLink();
 	const location = useLocation();
 	const { key } = location;
 	const state = location.state;
@@ -3550,7 +3690,7 @@ function usePlanToggle(projectId, plan, isOpen, anotherIsOpen) {
 		"aria-expanded": isOpen
 	};
 	if (!isOpen) {
-		const to = linkTo("/hub", {
+		const to = projectLink("/hub", {
 			project: projectId,
 			plan,
 			type,
@@ -3566,7 +3706,7 @@ function usePlanToggle(projectId, plan, isOpen, anotherIsOpen) {
 	}
 	return {
 		...shared,
-		to: linkTo("/hub", {
+		to: projectLink("/hub", {
 			project: projectId,
 			type,
 			still,
@@ -3584,6 +3724,7 @@ function usePlanToggle(projectId, plan, isOpen, anotherIsOpen) {
 	};
 }
 function PlanWaves({ hub, plan, starts }) {
+	const projectLink = useHubLink();
 	const slices = hub.slices.filter((slice) => slice.plan === plan.name);
 	const graph = dependencyGraph(hub, {
 		plan: plan.name,
@@ -3592,6 +3733,7 @@ function PlanWaves({ hub, plan, starts }) {
 	const waves = planWaves(graph, slices);
 	const own = new Set(slices.map(({ ref }) => ref));
 	const targets = new Map(hub.slices.map((slice) => [slice.ref, slice]));
+	const projects = hub.projects?.length ? new Map(hub.plans.map(({ name, project }) => [name, project ?? ""])) : null;
 	const unreadable = plan.unreadableSlices;
 	return import_jsx_runtime.jsxs("div", {
 		className: "flex flex-col gap-3 px-2.5 pt-1 pb-3",
@@ -3631,7 +3773,8 @@ function PlanWaves({ hub, plan, starts }) {
 							own,
 							slice,
 							starts,
-							targets
+							targets,
+							projects
 						}, slice.ref))
 					})]
 				}, label);
@@ -3641,7 +3784,7 @@ function PlanWaves({ hub, plan, starts }) {
 				children: import_jsx_runtime.jsx(Link, {
 					className: "text-mint underline-offset-2 hover:underline",
 					state: { defaultOnly: true },
-					to: linkTo("/plan", {
+					to: projectLink("/plan", {
 						project: hub.id,
 						plan: plan.name
 					}),
@@ -3709,10 +3852,11 @@ function BuildThis({ slice, starts }) {
 		children: "Build this slice"
 	});
 }
-function SliceCell({ section, slice, own, targets, starts }) {
+function SliceCell({ section, slice, own, targets, starts, projects }) {
+	const projectLink = useHubLink();
 	const hub = section.id;
 	const waits = waitsElsewhere(slice, own);
-	const linkOf = (one) => linkTo("/plan", {
+	const linkOf = (one) => projectLink("/plan", {
 		project: hub,
 		plan: one.plan,
 		slice: one.ref
@@ -3772,13 +3916,18 @@ function SliceCell({ section, slice, own, targets, starts }) {
 				className: "text-2xs text-amber",
 				children: ["Also waits for ", waits.map(({ text, target }, index) => {
 					const found = target === null ? void 0 : targets.get(target);
+					const other = found === void 0 ? void 0 : projects?.get(found.plan);
 					const words = dependencyWords(text);
-					return import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", found === void 0 ? words : import_jsx_runtime.jsx(Link, {
-						className: "relative z-10 underline underline-offset-2",
-						state: { defaultOnly: true },
-						to: linkOf(found),
-						children: words
-					})] }, index);
+					return import_jsx_runtime.jsxs("span", { children: [
+						index === 0 ? null : ", ",
+						found === void 0 ? words : import_jsx_runtime.jsx(Link, {
+							className: "relative z-10 underline underline-offset-2",
+							state: { defaultOnly: true },
+							to: linkOf(found),
+							children: words
+						}),
+						other === void 0 || other === projects?.get(slice.plan) ? null : ` in ${areaName(other)}`
+					] }, index);
 				})]
 			})
 		]
@@ -3990,12 +4139,19 @@ function AttachedTo({ attach, name }) {
 	});
 }
 function PlanLink({ attach, plan }) {
+	const projectLink = useHubLink();
 	const location = useLocation();
 	const state = location.state;
 	const { projectId, type, selectedPlan, areas, goToPlan } = attach;
 	const isArchived = attach.isArchived(plan.name);
 	const shownIn = type === "plan" && !isArchived ? type : null;
-	const history = isArchived || shownIn !== type ? {} : selectedPlan === plan.name ? {
+	const to = projectLink("/hub", {
+		project: projectId,
+		plan: plan.name,
+		type: shownIn,
+		only: isArchived ? "archived" : null
+	});
+	const history = new URLSearchParams(location.search).get("area") !== new URLSearchParams(to.split("?")[1]).get("area") || isArchived || shownIn !== type ? {} : selectedPlan === plan.name ? {
 		replace: true,
 		state
 	} : attach.plans?.some(({ name }) => name === selectedPlan) === true ? {
@@ -4006,12 +4162,7 @@ function PlanLink({ attach, plan }) {
 		...history,
 		className: `${LINKED} wrap-anywhere`,
 		preventScrollReset: true,
-		to: linkTo("/hub", {
-			project: projectId,
-			plan: plan.name,
-			type: shownIn,
-			only: isArchived ? "archived" : null
-		}),
+		to,
 		onClick: ({ button, metaKey, ctrlKey, shiftKey, altKey }) => {
 			if (button === 0 && !metaKey && !ctrlKey && !shiftKey && !altKey) goToPlan(plan.name);
 		},
@@ -4139,7 +4290,7 @@ function keep(kept, item, row) {
 function rowLook(attach, row, rest = "hover:bg-hover", suggesting = false) {
 	return `relative rounded-xl transition-colors ${suggesting || attach.picking?.row === row ? "my-1 bg-hover ring-1 ring-edge-strong" : attach.found?.row === row && attach.found.isLit ? "bg-sky/10 ring-1 ring-sky/40" : rest}`;
 }
-function ActivityRow$1({ item, kept, attach }) {
+function ActivityRow$1({ item, kept, attach, unplaced = false, project }) {
 	const row = workRow(item.id);
 	const choices = [{
 		id: `keep:${item.id}`,
@@ -4178,9 +4329,13 @@ function ActivityRow$1({ item, kept, attach }) {
 						className: CHIP,
 						children: item.role
 					}),
+					project === void 0 ? null : import_jsx_runtime.jsx("span", {
+						className: "text-xs text-sub",
+						children: project
+					}),
 					import_jsx_runtime.jsxs("span", {
 						className: "ml-auto min-w-0 text-xs break-words text-sub",
-						children: [item.notFound === null ? "No plan recorded" : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: ["Plan not found: ", import_jsx_runtime.jsx("span", {
+						children: [item.notFound === null ? unplaced ? "No project in its records or worktree" : "No plan recorded" : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: ["Plan not found: ", import_jsx_runtime.jsx("span", {
 							className: "font-mono",
 							children: item.notFound
 						})] }), import_jsx_runtime.jsx("button", {
@@ -4210,7 +4365,7 @@ function ActivityRow$1({ item, kept, attach }) {
 		]
 	});
 }
-function OneOffRow({ oneOff, kept, attach, byArea }) {
+function OneOffRow({ oneOff, kept, attach, byArea, unplaced = false, project }) {
 	const { item, held: [activity] } = oneOff;
 	const row = workRow(item.id);
 	const line = kept.lines.get(row);
@@ -4246,6 +4401,10 @@ function OneOffRow({ oneOff, kept, attach, byArea }) {
 						className: CHIP,
 						children: item.type
 					}),
+					project === void 0 ? null : import_jsx_runtime.jsx("span", {
+						className: "text-xs text-sub",
+						children: project
+					}),
 					isArchived ? import_jsx_runtime.jsx(ArchivedChip, {}) : null,
 					import_jsx_runtime.jsxs("span", {
 						className: "ml-auto min-w-0 text-xs break-words text-sub",
@@ -4279,6 +4438,10 @@ function OneOffRow({ oneOff, kept, attach, byArea }) {
 						kept,
 						row
 					}),
+					unplaced && item.plan === null ? import_jsx_runtime.jsx("span", {
+						className: "basis-full text-xs text-sub",
+						children: "No attached plan or other evidence places this one-off."
+					}) : null,
 					item.plan !== null && line?.kind === "done" ? null : import_jsx_runtime.jsx(ResultLine, {
 						kept,
 						row
@@ -4452,6 +4615,10 @@ function ThreadLines({ thread, work, kept, attach }) {
 }
 function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach, hints = [] }) {
 	const [removing, setRemoving] = import_react.useState(null);
+	const close = () => {
+		setRemoving(null);
+		attach.confirm(null);
+	};
 	const choices = oneOffs.flatMap(({ item, held: [activity] }, index) => {
 		const hint = hints[index];
 		const plans = attachChoices(attach, kept, item, row, hint);
@@ -4477,6 +4644,7 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach,
 			hint,
 			choose: () => {
 				setRemoving(item);
+				attach.confirm(row);
 			}
 		}] : plans;
 	});
@@ -4487,18 +4655,16 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach,
 			...after
 		],
 		name
-	}), removing === null || !kept.canRemove ? null : import_jsx_runtime.jsxs(Dialog, {
+	}), removing === null || attach.confirming !== row ? null : import_jsx_runtime.jsxs(Dialog, {
 		footer: import_jsx_runtime.jsxs("div", {
 			className: "flex flex-wrap justify-end gap-2",
 			children: [import_jsx_runtime.jsx(Button, {
-				onClick: () => {
-					setRemoving(null);
-				},
+				onClick: close,
 				children: "Cancel"
 			}), import_jsx_runtime.jsx(Button, {
 				tone: "danger",
 				onClick: () => {
-					setRemoving(null);
+					close();
 					kept.choose({
 						action: "forget",
 						id: removing.id,
@@ -4514,9 +4680,7 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach,
 			})]
 		}),
 		title: "Remove this one-off?",
-		onClose: () => {
-			setRemoving(null);
-		},
+		onClose: close,
 		children: [import_jsx_runtime.jsx("p", {
 			className: "font-medium wrap-anywhere",
 			children: removing.title
@@ -4653,13 +4817,14 @@ function LeftRow({ kept, row, isSelected }) {
 }
 var hasChoice = ({ isOn, count, atLeast = false }) => isOn || atLeast || (count ?? 0) > 0;
 function ArchivedChoice(props) {
+	const projectLink = useHubLink();
 	const { projectId, type, isOn, count, atLeast = false } = props;
 	if (!hasChoice(props)) return null;
 	return import_jsx_runtime.jsx(Link, {
 		"aria-current": isOn ? "true" : void 0,
 		className: "inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink",
 		"data-hub-still": true,
-		to: linkTo("/hub", {
+		to: projectLink("/hub", {
 			project: projectId,
 			type,
 			only: isOn ? null : "archived"
@@ -4689,11 +4854,12 @@ function ArchivedNarrow(props) {
 	});
 }
 function ArchivedNote({ projectId }) {
+	const projectLink = useHubLink();
 	return import_jsx_runtime.jsxs("p", {
 		className: "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub",
 		children: [import_jsx_runtime.jsx("span", { children: "Only what you archived. It is out of the timeline, and nothing else about it changed." }), import_jsx_runtime.jsx(Link, {
 			className: "underline decoration-edge-strong underline-offset-4 hover:text-ink",
-			to: linkTo("/hub", { project: projectId }),
+			to: projectLink("/hub", { project: projectId }),
 			children: "Show everything"
 		})]
 	});
@@ -4707,11 +4873,17 @@ function NothingArchived({ kept, hidesPlans = false }) {
 	});
 }
 function usePlanPlace(projectId, plan, isMisplaced, isArchive) {
+	const projectLink = useHubLink();
 	const location = useLocation();
 	const navigate = useNavigate();
 	const looked = import_react.useRef(null);
 	const leaving = import_react.useRef(null);
 	const { key } = location;
+	const destination = projectLink("/hub", {
+		project: projectId,
+		plan,
+		only: isArchive ? null : "archived"
+	});
 	import_react.useEffect(() => {
 		if (leaving.current !== key) leaving.current = null;
 		if (isMisplaced === null) return;
@@ -4724,11 +4896,7 @@ function usePlanPlace(projectId, plan, isMisplaced, isArchive) {
 			preventScrollReset: true,
 			state: replacingState(location, null)
 		};
-		if (isArrival) navigate(linkTo("/hub", {
-			project: projectId,
-			plan,
-			only: isArchive ? null : "archived"
-		}), replace);
+		if (isArrival) navigate(destination, replace);
 		else if (openedHere(location.state)) navigate(-1);
 		else {
 			const search = new URLSearchParams(location.search);
@@ -4739,10 +4907,9 @@ function usePlanPlace(projectId, plan, isMisplaced, isArchive) {
 		key,
 		location,
 		navigate,
-		projectId,
+		destination,
 		plan,
-		isMisplaced,
-		isArchive
+		isMisplaced
 	]);
 }
 // client/hub/choose-project.tsx
@@ -4874,12 +5041,13 @@ function AreaName({ area }) {
 	});
 }
 function PlanAncestry({ hub, plan }) {
+	const projectLink = useHubLink();
 	const { follows, followedBy } = lineageOf(plan, hub.plans);
 	if (follows === null && followedBy.length === 0) return null;
 	const linkOf = (name, title) => import_jsx_runtime.jsx(Link, {
 		className: "text-ink underline-offset-2 hover:underline",
 		state: { defaultOnly: true },
-		to: linkTo("/plan", {
+		to: projectLink("/plan", {
 			project: hub.id,
 			plan: name
 		}),
@@ -4986,10 +5154,18 @@ function computeHubDependencyReach(plans, slices) {
 // client/hub/attach-state.ts
 var SEEK_FOR = 3e3;
 var NOTHING = [];
-function useAttach({ projectId, kept, plans, areas, recent, work, type, isNarrowed, selectedPlan }) {
+function useAttach({ projectId, kept, plans, areas, recent, work, type, isNarrowed, selectedPlan, itemArea }) {
+	const projectLink = useHubLink();
+	const { area } = useParameters();
 	const navigate = useNavigate();
-	const view = `${String(type)} ${String(isNarrowed)}`;
+	const view = JSON.stringify([
+		area,
+		type,
+		isNarrowed
+	]);
 	const [held, setHeld] = import_react.useState(null);
+	const [confirmation, setConfirmation] = import_react.useState(null);
+	if (confirmation !== null && confirmation.view !== view) setConfirmation(null);
 	const [found, setFound] = import_react.useState(null);
 	const isTimeline = type === null && !isNarrowed;
 	const threadOfWork = (id) => [...work].find(([, { activity, oneOffs }]) => activity.some((one) => one.id === id) || oneOffs.some(({ item }) => item.id === id))?.[0];
@@ -5046,6 +5222,13 @@ function useAttach({ projectId, kept, plans, areas, recent, work, type, isNarrow
 		type,
 		selectedPlan,
 		picking,
+		confirming: confirmation?.view === view && kept.canRemove ? confirmation.row : null,
+		confirm: (row) => {
+			setConfirmation(row === null ? null : {
+				row,
+				view
+			});
+		},
 		found: found === null ? null : {
 			row: rowOf(found.id),
 			isLit: found.isLit
@@ -5116,9 +5299,11 @@ function useAttach({ projectId, kept, plans, areas, recent, work, type, isNarrow
 				isLit: true
 			});
 			const plan = selectedPlan !== null && isArchived(selectedPlan) ? null : selectedPlan;
-			if (!isTimeline) navigate(linkTo("/hub", {
+			const destination = itemArea?.(id);
+			if (!isTimeline || destination !== void 0 && destination !== area) navigate(projectLink("/hub", {
 				project: projectId,
-				plan
+				plan: destination === void 0 || destination === area ? plan : null,
+				...destination !== void 0 && { area: destination }
 			}), { preventScrollReset: true });
 		},
 		goToPlan: (plan) => {
@@ -5206,6 +5391,7 @@ function watchPerson() {
 }
 // client/hub/plan-reach.tsx
 function PlanReach({ projectId, reach }) {
+	const projectLink = useHubLink();
 	return import_jsx_runtime.jsxs("details", {
 		className: "pt-0.5 text-xs text-sub open:basis-full",
 		children: [import_jsx_runtime.jsx("summary", {
@@ -5221,7 +5407,7 @@ function PlanReach({ projectId, reach }) {
 						import_jsx_runtime.jsx(Link, {
 							className: "font-medium text-ink underline-offset-2 hover:underline",
 							state: { defaultOnly: true },
-							to: linkTo("/plan", {
+							to: projectLink("/plan", {
 								project: projectId,
 								plan: group.plan
 							}),
@@ -5233,7 +5419,7 @@ function PlanReach({ projectId, reach }) {
 							children: group.slices.map((slice) => import_jsx_runtime.jsxs(Link, {
 								className: "inline-flex items-center gap-1 rounded border border-edge px-1.5 py-px text-2xs text-sub hover:border-edge-strong hover:text-ink",
 								state: { defaultOnly: true },
-								to: linkTo("/plan", {
+								to: projectLink("/plan", {
 									project: projectId,
 									plan: group.plan,
 									slice: slice.ref
@@ -5774,6 +5960,7 @@ function rowsWith(marked, list, isStale) {
 }
 var ReplyBoxes = class {
 	marked = hookstate([]);
+	draftPlaces = new Map();
 	ended = hookstate(0);
 	#project;
 	#shared;
@@ -5804,6 +5991,7 @@ var ReplyBoxes = class {
 	forget() {
 		const boxes = [...this.#boxes.values()];
 		this.#boxes.clear();
+		this.draftPlaces.clear();
 		for (const box of boxes) box.forget();
 		this.#mark();
 	}
@@ -5949,6 +6137,7 @@ function alreadyHere(text, known) {
 }
 // client/hub/already-here-line.tsx
 function AlreadyHere({ projectId, text, known, onThread }) {
+	const projectLink = useHubLink();
 	const found = alreadyHere(text, known);
 	if (found.length === 0) return null;
 	return import_jsx_runtime.jsxs("div", {
@@ -5963,7 +6152,7 @@ function AlreadyHere({ projectId, text, known, onThread }) {
 				className: "min-w-0",
 				children: import_jsx_runtime.jsxs(Link, {
 					className: "inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full border border-edge px-2.5 text-xs text-ink hover:bg-hover",
-					to: linkTo("/hub", {
+					to: projectLink("/hub", {
 						project: projectId,
 						plan: kind === "plan" ? key : null
 					}),
@@ -6739,6 +6928,7 @@ function PhoneSliceSheet({ hub }) {
 	});
 }
 function SliceDetails({ hub, slice }) {
+	const projectLink = useHubLink();
 	const { close } = useSheet(slice.ref);
 	const content = import_react.useRef(null);
 	const shown = import_react.useRef(slice.ref);
@@ -6820,7 +7010,7 @@ function SliceDetails({ hub, slice }) {
 				import_jsx_runtime.jsx(Link, {
 					className: buttonClass(),
 					state: { defaultOnly: true },
-					to: linkTo("/plan", {
+					to: projectLink("/plan", {
 						project: hub.id,
 						plan: slice.plan,
 						slice: slice.ref
@@ -6954,6 +7144,7 @@ function titleOf(hub, name) {
 	return hub.plans.find((one) => one.name === name)?.title ?? name;
 }
 function OpenPlan({ hub, plan, reach }) {
+	const projectLink = useHubLink();
 	const slices = hub.slices.filter((slice) => slice.plan === plan.name);
 	const graph = dependencyGraph(hub, {
 		plan: plan.name,
@@ -7018,7 +7209,7 @@ function OpenPlan({ hub, plan, reach }) {
 			import_jsx_runtime.jsx(Link, {
 				className: buttonClass(),
 				state: { defaultOnly: true },
-				to: linkTo("/plan", {
+				to: projectLink("/plan", {
 					project: hub.id,
 					plan: plan.name
 				}),
@@ -7029,6 +7220,7 @@ function OpenPlan({ hub, plan, reach }) {
 }
 // client/hub/phone-hub.tsx
 function PhoneHubScreen() {
+	const projectLink = useHubLink();
 	const { project: id, plan, type: named } = useParameters();
 	const type = named === "thread" || named === "oneoff" ? null : named;
 	const section = usePhoneHub(id);
@@ -7046,7 +7238,7 @@ function PhoneHubScreen() {
 			children: hub === void 0 ? connection === "updated" ? import_jsx_runtime.jsx(Updated, {}) : connection === "unreachable" ? import_jsx_runtime.jsx(EmptyState, {
 				action: import_jsx_runtime.jsx(Link, {
 					className: buttonClass(),
-					to: linkTo("/plans", { project: id }),
+					to: projectLink("/plans", { project: id }),
 					children: "Plans"
 				}),
 				icon: "offline",
@@ -7225,6 +7417,7 @@ function Timeline({ hub, stale, type }) {
 	] });
 }
 function TypeFilter({ projectId, type, planCount, activityCount }) {
+	const projectLink = useHubLink();
 	const choices = [
 		{
 			value: null,
@@ -7258,7 +7451,7 @@ function TypeFilter({ projectId, type, planCount, activityCount }) {
 			onClick: value !== type ? void 0 : plan === null ? stay : "onClick" in close ? close.onClick : void 0,
 			replace: value === type,
 			state: value === type ? replacingState(location, null) : void 0,
-			to: linkTo("/hub", {
+			to: projectLink("/hub", {
 				project: projectId,
 				type: value
 			}),
@@ -7307,7 +7500,8 @@ function ActivityRow({ item }) {
 }
 // client/hub/still-open.tsx
 function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLeast, hiddenPlans, hiddenActivity, hiddenThreads, hiddenOneOffs, isArchive, beside, note, aside }) {
-	const address = (still) => linkTo("/hub", {
+	const projectLink = useHubLink();
+	const address = (still) => projectLink("/hub", {
 		project: projectId,
 		plan: isArchive ? null : selectedPlan,
 		type,
@@ -7341,7 +7535,7 @@ function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLea
 			className: "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub",
 			children: [import_jsx_runtime.jsx("span", { children: hiddenWords(hiddenPlans, hiddenActivity, hiddenThreads, hiddenOneOffs) }), import_jsx_runtime.jsx(Link, {
 				className: "underline decoration-edge-strong underline-offset-4 hover:text-ink",
-				to: linkTo("/hub", {
+				to: projectLink("/hub", {
 					project: projectId,
 					plan: selectedPlan
 				}),
@@ -7351,7 +7545,7 @@ function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLea
 	});
 }
 // client/hub/approval.tsx
-function Approvals({ projectId, thread, answer, handle, rows, hasMore, onOpen }) {
+function Approvals({ projectId, thread, answer, handle, rows, hasMore, onOpen, threadArea }) {
 	const open = (thread.pulls ?? []).filter(({ state }) => state === "open");
 	if (open.length === 0) return null;
 	const cannot = cannotApprove(answer);
@@ -7366,7 +7560,8 @@ function Approvals({ projectId, thread, answer, handle, rows, hasMore, onOpen })
 			pull,
 			rows,
 			thread,
-			onOpen
+			onOpen,
+			threadArea
 		}, pullKey(pull))), import_jsx_runtime.jsxs("p", {
 			className: "text-xs",
 			children: [
@@ -7377,7 +7572,8 @@ function Approvals({ projectId, thread, answer, handle, rows, hasMore, onOpen })
 		})]
 	});
 }
-function Approval({ projectId, pull, thread, cannot, handle, rows, hasMore, onOpen }) {
+function Approval({ projectId, pull, thread, cannot, handle, rows, hasMore, onOpen, threadArea }) {
+	const projectLink = useHubLink();
 	const { state, approve } = handle;
 	const key = pullKey(pull);
 	const id = import_react.useId();
@@ -7433,7 +7629,10 @@ function Approval({ projectId, pull, thread, cannot, handle, rows, hasMore, onOp
 				" ",
 				others.map((one, index) => import_jsx_runtime.jsxs("span", { children: [index === 0 ? null : ", ", import_jsx_runtime.jsx(Link, {
 					className: QUIET_LINK,
-					to: linkTo("/hub", { project: projectId }),
+					to: projectLink("/hub", {
+						project: projectId,
+						...threadArea !== void 0 && { area: threadArea(one.key) }
+					}),
 					onClick: () => {
 						onOpen(one.key);
 					},
@@ -7644,7 +7843,7 @@ function DemoBehavior({ changed }) {
 		})]
 	});
 }
-function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, attach, work }) {
+function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, attach, work, unplaced = false, project }) {
 	const toggle = import_react.useRef(null);
 	import_react.useEffect(() => {
 		if (sought === null) return;
@@ -7684,6 +7883,10 @@ function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought
 						className: "min-w-0 text-sm font-medium wrap-anywhere text-ink",
 						children: title
 					}),
+					project === void 0 ? null : import_jsx_runtime.jsx("span", {
+						className: "text-xs text-sub",
+						children: project
+					}),
 					mark === null ? null : import_jsx_runtime.jsx("span", {
 						className: `text-xs ${mark === "draft" || mark === "sending" ? "text-sub" : "text-amber"}`,
 						children: MARK_WORDS[mark]
@@ -7694,7 +7897,11 @@ function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought
 							"aria-hidden": "true",
 							className: "block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live"
 						}) : null, STATE_WORDS[thread.state]]
-					})
+					}),
+					unplaced ? import_jsx_runtime.jsx("span", {
+						className: "basis-full text-xs text-sub",
+						children: "No single project from its plans, pull requests or activity."
+					}) : null
 				]
 			}),
 			work === void 0 ? null : import_jsx_runtime.jsx(ThreadMenu, {
@@ -7774,7 +7981,8 @@ function OpenedThread({ projectId, thread, replies, hasMore, onOpen }) {
 				projectId,
 				rows: replies.rows,
 				thread,
-				onOpen
+				onOpen,
+				threadArea: replies.threadArea
 			}),
 			import_jsx_runtime.jsx(ReplyField, {
 				answer: data,
@@ -7824,10 +8032,11 @@ function Messages({ messages }) {
 }
 // client/hub/hub-screen.tsx
 function HubScreen() {
-	const { project: projectId, plan: selectedPlan, type, still, only } = useParameters();
+	const { project: projectId, area: requestedArea, plan: selectedPlan, type, still, only } = useParameters();
 	const isPhone = useIsPhone();
 	const overview = useOverview();
-	const projectSection = useProject(projectId);
+	const projectSection = useProjectSnapshot(projectId);
+	const projectLink = useHubLinkResolver(projectSection?.data, requestedArea, isPhone);
 	const hubSection = useHub(projectId);
 	const connection = useConnection();
 	const now = useNow();
@@ -7836,14 +8045,20 @@ function HubScreen() {
 	const trouble = isConnectionTrouble(connection);
 	const listedName = overview?.data.projects.find(({ id }) => id === projectId)?.name ?? null;
 	const placeName = hubSection?.data.name ?? projectSection?.data.name ?? listedName;
-	if (PAGE.isPhoneListener) return import_jsx_runtime.jsx(PhoneHubScreen, {});
+	const area = !isPhone && projectSection?.data.state === "available" && projectSection.data.projects?.length && (requestedArea === "" || requestedArea !== null && projectSection.data.projects.includes(requestedArea)) ? requestedArea : null;
+	const versions = projectSection?.data.state === "available" ? projectSection.data.planVersions : null;
+	const worktreeVersions = import_react.useMemo(() => versions?.filter((version) => version.source.kind === "worktree") ?? [], [versions]);
+	if (PAGE.isPhoneListener) return import_jsx_runtime.jsx(HubLinks, {
+		value: projectLink,
+		children: import_jsx_runtime.jsx(PhoneHubScreen, {})
+	});
 	if (isPhone) return import_jsx_runtime.jsx(Screen, {
 		place: placeName,
 		title: "Hub",
 		children: import_jsx_runtime.jsx(EmptyState, {
 			action: import_jsx_runtime.jsx(Link, {
 				className: buttonClass(),
-				to: linkTo("/plans", projectId === null ? {} : { project: projectId }),
+				to: projectLink("/plans", projectId === null ? {} : { project: projectId }),
 				children: "Plans"
 			}),
 			icon: "document",
@@ -7870,29 +8085,37 @@ function HubScreen() {
 			children: import_jsx_runtime.jsx(Loading, { children: "Loading this project" })
 		});
 	}
-	const worktreeVersions = projectSection?.data.state === "available" ? projectSection.data.planVersions.filter((version) => version.source.kind === "worktree") : [];
-	return import_jsx_runtime.jsx(Screen, {
-		place: hubSection.data.name,
-		title: "Hub",
-		children: import_jsx_runtime.jsx(HubProject, {
-			connection,
-			hub: hubSection.data,
-			isArchive: only === "archived",
-			now,
-			selectedPlan,
-			stale: hubSection.stale,
-			stillOpen: still === "open",
-			timeZone,
-			type,
-			worktreeVersions
-		}, projectId)
+	return import_jsx_runtime.jsx(HubLinks, {
+		value: projectLink,
+		children: import_jsx_runtime.jsx(Screen, {
+			place: hubSection.data.name,
+			title: "Hub",
+			children: import_jsx_runtime.jsx(HubProject, {
+				area: hubSection.data.status === "available" && hubSection.data.projects?.length ? area : null,
+				connection,
+				hub: hubSection.data,
+				isArchive: only === "archived",
+				now,
+				selectedPlan,
+				stale: hubSection.stale,
+				stillOpen: still === "open",
+				timeZone,
+				type,
+				worktreeVersions
+			}, projectId)
+		})
 	});
 }
 function HubProject({ hub, type, ...rest }) {
 	const threads = useHubThreads(hub.id);
 	const activity = hub.status === "available" ? hub.activity : void 0;
 	const { isArchive, stillOpen } = rest;
-	const kept = useKept(hub.id, `${String(type)} ${String(stillOpen)} ${String(isArchive)}`, isArchive, threads.list?.state === "read" ? threads.list : null, {
+	const kept = useKept(hub.id, JSON.stringify([
+		rest.area,
+		type,
+		stillOpen,
+		isArchive
+	]), isArchive, threads.list?.state === "read" ? threads.list : null, {
 		activity: activity?.items ?? [],
 		canRemove: activity !== void 0 && !activity.partial,
 		plans: hub.status === "available" ? hub.plans : null
@@ -8139,8 +8362,9 @@ function knownOf(plans, threads) {
 		time: startedAt
 	}))];
 }
-function Rail({ hub, days, undated = [], threads, starts, known, onThread, showsThreads, isBare = false, left, rowOf }) {
-	const hasBox = hasBoxOf(threads, starts);
+function Rail({ hub, area = null, days, undated = [], threads, starts, known, onThread, showsThreads, isBare = false, left, rowOf }) {
+	const projectLink = useHubLink();
+	const hasBox = area === null && hasBoxOf(threads, starts);
 	return import_jsx_runtime.jsxs("div", {
 		className: "relative ml-1.5 border-l border-edge pl-6",
 		children: [
@@ -8150,6 +8374,21 @@ function Rail({ hub, days, undated = [], threads, starts, known, onThread, shows
 				known,
 				onThread
 			}) : null,
+			isBare || !area || !hasBoxOf(threads, starts) ? null : import_jsx_runtime.jsx("p", {
+				className: "mb-4 px-2.5 text-compact text-sub",
+				children: import_jsx_runtime.jsxs(Link, {
+					className: QUIET_LINK,
+					to: projectLink("/hub", {
+						project: hub.id,
+						area: null
+					}),
+					children: [
+						"Open ",
+						hub.name,
+						"’s Hub to start a thread"
+					]
+				})
+			}),
 			isBare ? null : import_jsx_runtime.jsx(ThreadsSwitch, {
 				handle: threads,
 				isBelowBox: hasBox,
@@ -8206,52 +8445,115 @@ function Rail({ hub, days, undated = [], threads, starts, known, onThread, shows
 		]
 	});
 }
-function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, isArchive, type, worktreeVersions, threads, starts, replies, kept }) {
+var NO_RECENT = [];
+function HubTimeline({ hub, area, stale, connection, now, timeZone, selectedPlan, stillOpen, isArchive, type, worktreeVersions, threads, starts, replies, kept }) {
 	useRowFocus();
 	const trouble = isConnectionTrouble(connection);
 	const [color, setColor] = import_react.useState(() => readHubColor(localStorage));
 	const areas = hub.areas ?? [];
 	const byArea = color === "area" && areas.length > 0;
-	const activity = hub.activity?.items ?? [];
-	const threadRows = replies.rows;
-	const startRows = ownStarts(starts.starts ?? [], threads.list);
-	const threadCount = threadRows.length + startRows.length;
+	const activity = hub.activity?.items;
+	const projectLink = useHubLink();
+	const allThreads = replies.rows;
+	const allStarts = ownStarts(starts.starts ?? [], threads.list);
 	const hasThreads = threads.list?.state === "read";
 	const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
-	const { oneOffs, rest } = keptWork(kept.items ?? [], activity, {
+	const { items } = kept;
+	const { list, isStale } = threads;
+	const { oneOffs, rest } = import_react.useMemo(() => keptWork(items ?? [], activity ?? [], {
 		origin: hub.origin,
 		plans: hub.plans,
 		slices: hub.slices,
 		partial: hub.activity?.partial !== false || isArchive || stale !== null || trouble,
-		list: threads.isStale ? null : threads.list
-	});
+		list: isStale ? null : list
+	}), [
+		items,
+		activity,
+		hub,
+		isArchive,
+		stale,
+		trouble,
+		isStale,
+		list
+	]);
 	const waits = kept.items === null && !kept.isUnread && !trouble;
-	const recent = waits ? [] : rest;
-	const planSides = ofView(hub.plans, ({ name }) => planRow(name), kept.archived, isArchive, kept.left);
-	const oneOffSides = ofView(oneOffs, oneOffRow, kept.archived, isArchive, kept.left);
-	const work = threadWork(oneOffSides.here, recent, threads.list, threadRows);
-	const isStill = stillOpen && !isArchive && hub.plans.length > 0;
+	const { archived } = kept;
+	const visibleOneOffs = import_react.useMemo(() => oneOffs.filter((one) => !archived.has(oneOffRow(one))), [oneOffs, archived]);
+	const allRecent = waits ? NO_RECENT : rest;
+	const placement = import_react.useMemo(() => hub.projects?.length ? placeHubRows(hub, oneOffs, allRecent, list, allThreads, new Map(worktreeVersions.map(({ plan, project }) => [plan, project])), archived) : null, [
+		hub,
+		oneOffs,
+		allRecent,
+		list,
+		allThreads,
+		worktreeVersions,
+		archived
+	]);
+	const work = import_react.useMemo(() => threadWork(isArchive && placement === null ? oneOffs.filter((one) => archived.has(oneOffRow(one))) : visibleOneOffs, allRecent, list, allThreads), [
+		isArchive,
+		placement,
+		oneOffs,
+		archived,
+		visibleOneOffs,
+		allRecent,
+		list,
+		allThreads
+	]);
+	const isStill = stillOpen && !isArchive && hub.plans.some(({ project }) => area === null || (project ?? "") === area);
 	const narrowed = isStill || isArchive;
-	const menuWork = type === null && !narrowed ? work : void 0;
+	const placesRef = import_react.useRef(null);
 	const attach = useAttach({
 		projectId: hub.id,
 		kept,
 		plans: hub.plans,
 		areas: byArea ? areas : null,
-		recent,
+		recent: allRecent,
 		work,
 		type,
 		isNarrowed: narrowed,
-		selectedPlan
+		selectedPlan,
+		itemArea: area === null ? void 0 : (id) => placesRef.current?.get(workRow(id)) ?? ""
 	});
-	const apart = withoutThreadRows(recent, threads.list, threadRows);
+	const places = useHeldPlaces(area, placement, kept, replies, hub.projects ?? [], work, attach.picking?.row ?? null, attach.confirming);
+	import_react.useLayoutEffect(() => {
+		placesRef.current = places;
+	}, [places]);
+	const { entryPlans, entryOneOffs, recent, threadRows } = import_react.useMemo(() => {
+		const inEntry = (row) => area === null || (places?.get(row) ?? "") === area;
+		return {
+			entryPlans: hub.plans.filter(({ name }) => inEntry(planRow(name))),
+			entryOneOffs: oneOffs.filter((one) => inEntry(oneOffRow(one))),
+			recent: waits ? [] : rest.filter(({ id }) => inEntry(workRow(id))),
+			threadRows: allThreads.filter(({ key }) => inEntry(threadRow(key)))
+		};
+	}, [
+		area,
+		places,
+		hub.plans,
+		oneOffs,
+		waits,
+		rest,
+		allThreads
+	]);
+	const startRows = area ? [] : allStarts;
+	const threadCount = threadRows.length + startRows.length;
+	const planSides = ofView(entryPlans, ({ name }) => planRow(name), kept.archived, isArchive, kept.left);
+	const oneOffSides = ofView(entryOneOffs, oneOffRow, kept.archived, isArchive, kept.left);
+	const menuWork = type === null && !narrowed ? work : void 0;
+	const apart = withoutThreadRows(recent, threads.list, allThreads);
 	const apartOneOffs = withoutWorkOfThreads(oneOffSides.here, work);
-	const oneOffList = useListedOneOffs(isArchive || type !== null ? oneOffSides.shown : withoutWorkOfThreads(oneOffSides.shown, threadWork(oneOffSides.shown, recent, threads.list, threadRows)), kept, attach);
+	const oneOffList = useListedOneOffs(isArchive || type !== null ? oneOffSides.shown : withoutWorkOfThreads(oneOffSides.shown, threadWork(oneOffSides.shown, allRecent, threads.list, allThreads)), kept, attach);
 	const olderOneOffs = isArchive ? oneOffList.older : isStill || type !== null && type !== "oneoff" ? 0 : oneOffList.older;
-	const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
-	const active = isArchive ? hub.plans.filter(({ name }) => !kept.archived.has(planRow(name))) : planSides.here;
+	const countsByPlan = new Map(entryPlans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
+	const active = isArchive ? entryPlans.filter(({ name }) => !kept.archived.has(planRow(name))) : planSides.here;
 	const openPlans = stillOpenPlans(active, countsByPlan);
-	const archivedCount = kept.items === null ? null : hub.plans.length - active.length + oneOffs.filter((one) => kept.archived.has(oneOffRow(one))).length;
+	const archivedCount = kept.items === null ? null : entryPlans.length - active.length + entryOneOffs.filter((one) => kept.archived.has(oneOffRow(one))).length;
+	const unplacedCount = area && places !== null && items !== null && !isStale && (hasThreads || list?.state === "off") ? [
+		...hub.plans.filter(({ name }) => !kept.archived.has(planRow(name))).map(({ name }) => planRow(name)),
+		...withoutWorkOfThreads(visibleOneOffs, work).map(oneOffRow),
+		...withoutThreadRows(allRecent, threads.list, allThreads).map(({ id }) => workRow(id)),
+		...allThreads.map(({ key }) => threadRow(key))
+	].filter((key) => places.get(key) === "").length + allStarts.length : null;
 	const openStarts = startRows.filter(({ state }) => state !== "started");
 	const markedRows = threadRows.filter(({ key }) => replies.marks.has(key));
 	const { boxes } = replies;
@@ -8259,6 +8561,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 		boxes.release();
 	}, [
 		boxes,
+		area,
 		isStill,
 		isArchive,
 		type
@@ -8269,9 +8572,15 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 	const openShown = [...days.flatMap((day) => day.items), ...undated].some((entry) => entry.kind === "plan" && entry.plan.name === selectedPlan && !kept.left.has(entry.key));
 	const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
 	const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
-	const planCount = hub.plans.length;
-	const showsTypes = !narrowed && (activity.length > 0 || oneOffs.length > 0 || threadCount > 0 || type !== null);
+	const planCount = entryPlans.length;
+	const showsTypes = !narrowed && (area !== null || (activity?.length ?? 0) > 0 || oneOffs.length > 0 || threadCount > 0 || type !== null);
+	const hasBox = area === null && !isArchive && hasBoxOf(threads, starts);
 	const openSummary = projectOpen.open > 0 || projectOpen.atLeast ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} ${projectOpen.open === 1 ? "slice" : "slices"} still open` : planCount > 0 ? "none still open" : null;
+	const entryName = area === null ? null : areaName(area);
+	const projectOf = (row) => {
+		const name = area === null ? places?.get(row) : void 0;
+		return name === "" ? void 0 : name;
+	};
 	const rowOf = (entry) => kept.left.has(entry.key) ? import_jsx_runtime.jsx(LeftRow, {
 		isSelected: entry.kind === "plan" && entry.plan.name === selectedPlan,
 		kept,
@@ -8279,12 +8588,16 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 	}, entry.key) : entry.kind === "activity" ? import_jsx_runtime.jsx(ActivityRow$1, {
 		attach,
 		item: entry.item,
-		kept
+		kept,
+		project: projectOf(entry.key),
+		unplaced: area === ""
 	}, entry.key) : entry.kind === "oneoff" ? import_jsx_runtime.jsx(OneOffRow, {
 		attach,
 		byArea,
 		kept,
-		oneOff: entry.oneOff
+		oneOff: entry.oneOff,
+		project: projectOf(entry.key),
+		unplaced: area === ""
 	}, entry.key) : entry.kind === "start" ? import_jsx_runtime.jsx(StartRow, {
 		byArea,
 		handle: starts,
@@ -8295,7 +8608,10 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 		hasMore: hasMoreThreads(threads),
 		isOpen: openThread === entry.thread.key,
 		projectId: hub.id,
-		replies,
+		replies: area === null ? replies : {
+			...replies,
+			threadArea: (key) => places?.get(threadRow(key)) ?? ""
+		},
 		starts,
 		sought: sought?.key === entry.thread.key ? sought.time : null,
 		attach,
@@ -8304,6 +8620,8 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 		onOpen: showThread,
 		onSought: clearSought,
 		thread: entry.thread,
+		project: projectOf(entry.key),
+		unplaced: area === "",
 		onToggle: () => {
 			toggleThread(entry.thread.key);
 		}
@@ -8313,9 +8631,10 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 		counts: countsByPlan.get(entry.plan.name) ?? countHubPlanSlices(entry.plan, hub.slices),
 		hub,
 		plan: entry.plan,
+		project: projectOf(entry.key),
 		reach: reachByPlan.get(entry.plan.name),
 		selected: selectedPlan === entry.plan.name,
-		starts: !isArchive && hasBoxOf(threads, starts) ? starts : void 0,
+		starts: hasBox ? starts : void 0,
 		kept,
 		anotherIsOpen: openShown && selectedPlan !== entry.plan.name,
 		isPending: kept.items === null,
@@ -8326,10 +8645,26 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 		children: [
 			import_jsx_runtime.jsxs("header", {
 				className: "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1",
-				children: [import_jsx_runtime.jsx("h2", {
+				children: [area === null ? import_jsx_runtime.jsx("h2", {
 					className: "text-2xl font-semibold tracking-tight text-ink",
 					children: hub.name
-				}), import_jsx_runtime.jsxs("p", {
+				}) : import_jsx_runtime.jsxs("div", {
+					className: "flex flex-wrap items-baseline gap-x-3 gap-y-1",
+					children: [import_jsx_runtime.jsx("h2", {
+						className: "text-2xl font-semibold tracking-tight text-ink",
+						children: areaName(area)
+					}), import_jsx_runtime.jsxs("span", {
+						className: "text-compact text-sub",
+						children: ["in ", import_jsx_runtime.jsx(Link, {
+							className: QUIET_LINK,
+							to: projectLink("/hub", {
+								project: hub.id,
+								area: null
+							}),
+							children: hub.name
+						})]
+					})]
+				}), area === null ? import_jsx_runtime.jsxs("p", {
 					className: "text-compact text-sub",
 					children: [
 						String(planCount),
@@ -8348,6 +8683,9 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 						" · ",
 						"as last fetched"
 					]
+				}) : openSummary === null ? null : import_jsx_runtime.jsx("p", {
+					className: "text-compact text-sub",
+					children: openSummary
 				})]
 			}),
 			trouble ? import_jsx_runtime.jsx(ConnectionNotice, {
@@ -8372,7 +8710,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 				title: "Some start dates are unknown",
 				children: historyMessage(hub.history)
 			}),
-			hub.plans.length === 0 ? isArchive || oneOffs.length > 0 ? import_jsx_runtime.jsx(ArchivedNarrow, {
+			entryPlans.length === 0 ? isArchive || entryOneOffs.length > 0 ? import_jsx_runtime.jsx(ArchivedNarrow, {
 				count: archivedCount,
 				isOn: isArchive,
 				projectId: hub.id,
@@ -8404,7 +8742,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 				type
 			}),
 			!showsTypes ? null : import_jsx_runtime.jsx(HubTypeFilter, {
-				activityCount: waits ? null : rest.length,
+				activityCount: waits ? null : recent.length,
 				oneOffCount: kept.items === null ? null : oneOffSides.here.length,
 				mergedCount: recent.length - apart.length + oneOffSides.here.length - apartOneOffs.length,
 				byArea,
@@ -8416,7 +8754,12 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 					isSure: !threads.isStale && (hasThreads || threads.list?.state === "off"),
 					isOffered: hasThreads || threadCount > 0 || type === "thread"
 				},
-				type
+				type,
+				compact: area !== null
+			}),
+			area !== "" ? null : import_jsx_runtime.jsx("p", {
+				className: "text-compact text-sub",
+				children: "Nothing says which project these belong to, so Upshot does not guess. Attach a one-off to a plan to place it."
 			}),
 			narrowed || hub.activity === void 0 || type === "plan" || type === "thread" ? null : import_jsx_runtime.jsx(HubActivityLimits, {
 				activity: hub.activity,
@@ -8425,10 +8768,11 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 			import_jsx_runtime.jsx(KeptUnread, { kept }),
 			import_jsx_runtime.jsx(KeptStatus, { kept }),
 			isArchive && days.length === 0 && undated.length === 0 ? null : import_jsx_runtime.jsx(Rail, {
+				area,
 				days,
 				hub,
 				isBare: isArchive,
-				known: knownOf(hub.plans, threadRows),
+				known: knownOf(hub.plans, allThreads),
 				left: kept.left,
 				onThread: showThread,
 				rowOf,
@@ -8444,30 +8788,30 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 			isArchive ? days.length > 0 || undated.length > 0 ? null : import_jsx_runtime.jsx(NothingArchived, { kept }) : isStill && openPlans.length === 0 ? import_jsx_runtime.jsx(EmptyState, {
 				icon: "check",
 				title: "Nothing still open",
-				children: stillOpenPlans(hub.plans, countsByPlan).length > 0 ? "Every plan with a slice left to build is archived." : import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+				children: stillOpenPlans(entryPlans, countsByPlan).length > 0 ? "Every plan with a slice left to build is archived." : entryName === null ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 					"No plan on ",
 					import_jsx_runtime.jsx("span", {
 						className: "font-mono",
 						children: hub.branch
 					}),
 					" has a slice left to build."
-				] })
-			}) : planCount === 0 && (type === "plan" || !waits && type === null && activity.length === 0 && oneOffs.length === 0 && threadCount === 0) ? import_jsx_runtime.jsxs(EmptyState, {
+				] }) : `No plan in ${entryName} has a slice left to build.`
+			}) : planCount === 0 && (type === "plan" || !waits && type === null && (area === null ? activity?.length ?? 0 : recent.length) === 0 && entryOneOffs.length === 0 && threadCount === 0) ? import_jsx_runtime.jsx(EmptyState, {
 				icon: "document",
-				title: "This project has no plans",
-				children: [
+				title: entryName === null ? "This project has no plans" : `No plans in ${entryName}.`,
+				children: entryName === null ? import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 					"No plans were found on ",
 					import_jsx_runtime.jsx("span", {
 						className: "font-mono",
 						children: hub.branch
 					}),
 					" as last fetched."
-				]
+				] }) : null
 			}) : days.length > 0 || undated.length > 0 ? null : waits && type !== "thread" && type !== "plan" ? import_jsx_runtime.jsx(Loading, { children: "Reading what you kept" }) : type === "plan" ? import_jsx_runtime.jsx(EmptyState, {
 				icon: "document",
 				title: "Every plan is archived",
 				children: "You can bring them back from what is archived."
-			}) : type === "oneoff" && oneOffs.length > 0 ? import_jsx_runtime.jsx(EmptyState, {
+			}) : type === "oneoff" && entryOneOffs.length > 0 ? import_jsx_runtime.jsx(EmptyState, {
 				icon: "list",
 				title: "Every one-off is archived",
 				children: "You can bring them back from what is archived."
@@ -8482,20 +8826,43 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
 			}) : type === "thread" ? hasThreads ? import_jsx_runtime.jsx(EmptyState, {
 				icon: "message",
 				title: "No threads yet",
-				children: "T3 Code has no thread in this project."
+				children: entryName === null ? "T3 Code has no thread in this project." : `No threads in ${entryName}.`
 			}) : threads.list === null ? import_jsx_runtime.jsx(Loading, { children: "Reading the threads" }) : null : import_jsx_runtime.jsx(EmptyState, {
 				icon: "list",
 				title: "No recent activity",
-				children: "No record that Upshot still holds is without a plan of this commit."
+				children: entryName === null ? "No record that Upshot still holds is without a plan of this commit." : `No recent activity in ${entryName}.`
+			}),
+			unplacedCount === null || unplacedCount === 0 || isArchive ? null : import_jsx_runtime.jsxs("p", {
+				className: "border-t border-edge pt-3 text-compact text-sub",
+				children: [
+					unplacedCount,
+					" other ",
+					unplacedCount === 1 ? "thing" : "things",
+					" in ",
+					hub.name,
+					" ",
+					unplacedCount === 1 ? "belongs" : "belong",
+					" to no project.",
+					" ",
+					import_jsx_runtime.jsx(Link, {
+						className: QUIET_LINK,
+						to: projectLink("/hub", {
+							project: hub.id,
+							area: ""
+						}),
+						children: "Show them"
+					})
+				]
 			}),
 			import_jsx_runtime.jsx(KeyLine, {
-				hasBox: !isArchive && hasBoxOf(threads, starts),
+				hasBox,
 				hasFilters: showsTypes || planCount > 0 || isArchive
 			})
 		]
 	});
 }
-function PlanRow({ hub, attach, area, plan, counts, reach, selected, anotherIsOpen, isPending, worktrees, starts, kept }) {
+function PlanRow({ hub, attach, area, plan, project, counts, reach, selected, anotherIsOpen, isPending, worktrees, starts, kept }) {
+	const projectLink = useHubLink();
 	const projectId = hub.id;
 	const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
 	const rowRef = import_react.useRef(null);
@@ -8554,6 +8921,7 @@ function PlanRow({ hub, attach, area, plan, counts, reach, selected, anotherIsOp
 								})] })
 							] }) : import_jsx_runtime.jsx("span", { children: "No slices" }),
 							area === void 0 ? null : import_jsx_runtime.jsx(AreaName, { area }),
+							project === void 0 || project === area?.name ? null : import_jsx_runtime.jsx("span", { children: project }),
 							isArchived ? import_jsx_runtime.jsx(BringBack, {
 								kept,
 								title: plan.title,
@@ -8583,7 +8951,7 @@ function PlanRow({ hub, attach, area, plan, counts, reach, selected, anotherIsOp
 						className: "flex flex-wrap items-center gap-1.5 basis-full pl-0 text-xs text-dim",
 						children: worktrees.map((version) => import_jsx_runtime.jsx(Link, {
 							className: "inline-flex items-center gap-1 rounded-md border border-edge px-1.5 py-0.5 font-mono text-2xs text-sub hover:border-edge-strong hover:text-ink",
-							to: linkTo("/plan", {
+							to: projectLink("/plan", {
 								project: projectId,
 								plan: plan.name,
 								worktree: version.source.kind === "worktree" ? version.source.id : null
@@ -8670,10 +9038,10 @@ function questionLink({ id, projectId }) {
 		question: id
 	});
 }
-function commentLink({ id, target }) {
+function commentLink({ id, target }, to = linkTo) {
 	if (target.kind !== "paragraph") return linkTo("/plans");
 	const { projectId, plan, source } = target;
-	return linkTo("/plan", {
+	return to("/plan", {
 		project: projectId,
 		plan,
 		worktree: source.kind === "worktree" ? source.id : null,
@@ -9361,6 +9729,7 @@ function changedWords(before, after) {
 }
 // client/needs-you/lists.tsx
 function useNeeds({ questions, plans, chat }, projects, linkOf) {
+	const linkTo = useProjectLink();
 	const now = useNow();
 	const ofQuestion = (question) => {
 		const { id, provider, previous, text, answerIn } = question;
@@ -9581,6 +9950,7 @@ function RowGroup({ title, children }) {
 	});
 }
 function ReplyRows({ listed, projects, selected = null, linkOf = questionLink }) {
+	const linkTo = useProjectLink();
 	const now = useNow();
 	return import_jsx_runtime.jsx("ul", {
 		className: "divide-y divide-edge overflow-hidden phone:rounded-2xl phone:border phone:border-edge phone:bg-surface",
@@ -9597,7 +9967,7 @@ function ReplyRows({ listed, projects, selected = null, linkOf = questionLink })
 				preventScrollReset: question !== null,
 				"aria-current": question?.id === selected ? "true" : void 0,
 				className: ROW,
-				to: question === null ? commentLink(reply) : linkOf(question),
+				to: question === null ? commentLink(reply, linkTo) : linkOf(question),
 				children: [import_jsx_runtime.jsxs("span", {
 					className: "min-w-0 flex-1",
 					children: [
@@ -10020,6 +10390,7 @@ function statusOf(slice, { question, reply, presence }, now) {
 	};
 }
 function SliceCard$1(props) {
+	const linkTo = useProjectLink();
 	const now = useNow();
 	const { question: { projectId }, place: { slice } } = props;
 	if (slice === null) return null;
@@ -10055,6 +10426,7 @@ function SliceCard$1(props) {
 	});
 }
 function SliceAside(props) {
+	const linkTo = useProjectLink();
 	const now = useNow();
 	const { question: { projectId }, place: { slice, plan } } = props;
 	if (slice === null) return null;
@@ -10117,6 +10489,7 @@ function SliceNumber({ id }) {
 }
 // client/needs-you/desk.tsx
 function Desk({ path, inbox, projects }) {
+	const linkTo = useProjectLink();
 	const { project, question: named } = useParameters();
 	const needs = needsYou(inbox, projects, project);
 	const waiting = needs.count + needs.chat.length;
@@ -10682,19 +11055,27 @@ function WithInbox({ path, title, phone: Phone }) {
 	const projects = useProjects();
 	const isPhone = useIsPhone();
 	const { project } = useParameters();
+	const area = useProjectArea();
 	useTidyDrafts(inbox);
 	if (inbox === null) return import_jsx_runtime.jsx(Screen, {
 		title,
 		children: import_jsx_runtime.jsx(NoInbox, {})
 	});
-	return isPhone ? import_jsx_runtime.jsx(Phone, {
+	if (isPhone) return import_jsx_runtime.jsx(Phone, {
 		inbox,
 		projects
-	}) : import_jsx_runtime.jsx(Desk, {
+	});
+	const repository = projects.find(({ id }) => id === project);
+	if (repository?.state !== "available" || area === null) return import_jsx_runtime.jsx(Desk, {
 		inbox,
 		path,
 		projects
 	}, project);
+	return import_jsx_runtime.jsx(Desk, {
+		inbox: narrowInbox(inbox, repository, area),
+		path,
+		projects: [narrowProject(repository, area)]
+	}, JSON.stringify([project, area]));
 }
 function NoInbox() {
 	const isConnected = useIsConnected();
@@ -12274,6 +12655,7 @@ var NEXT = {
 	}
 };
 function QuestionCallout({ open: { question, next } }) {
+	const linkTo = useProjectLink();
 	const { title, link, tone } = NEXT[next];
 	return import_jsx_runtime.jsx(Callout, {
 		action: import_jsx_runtime.jsx(Link, {
@@ -12420,8 +12802,9 @@ var MERGES = {
 	"on green": "When its checks pass",
 	"after testing": "After your test"
 };
-function SliceFacts({ node: { slice, tasks, segments, mergedAt }, zone }) {
+function SliceFacts({ node: { slice, tasks, segments, mergedAt }, zone, projectId }) {
 	const now = useNow();
+	const project = useProject(projectId)?.data;
 	const start = slice.startedAt === null ? segments[0]?.from ?? null : Date.parse(slice.startedAt);
 	const models = new Set(tasks.flatMap(({ model }) => model === null ? [] : [modelName(model)]));
 	return import_jsx_runtime.jsxs(Facts, { children: [
@@ -12439,7 +12822,10 @@ function SliceFacts({ node: { slice, tasks, segments, mergedAt }, zone }) {
 		}),
 		import_jsx_runtime.jsx(Fact, {
 			name: "Depends on",
-			children: slice.dependsOn.length === 0 ? null : slice.dependsOn.map(({ text, resolved }) => `${text}${resolved ? "" : " (not merged)"}`).join(", ")
+			children: slice.dependsOn.length === 0 ? null : slice.dependsOn.map(({ text, target, resolved }) => {
+				const area = project?.state === "available" ? dependencyArea(project, slice.ref, target) : null;
+				return `${text}${area === null ? "" : ` in ${area}`}${resolved ? "" : " (not merged)"}`;
+			}).join(", ")
 		}),
 		import_jsx_runtime.jsx(Fact, {
 			name: "Merge",
@@ -12817,6 +13203,7 @@ var step = import_jsx_runtime.jsx("span", {
 	children: "›"
 });
 function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, showsMerged, onSelect, onClose, liveLabel, hasSummaryReference }) {
+	const linkTo = useProjectLink();
 	const { slice, tasks, stage } = node;
 	const subagents = useSliceSubagents(project, slice.ref);
 	const isElsewhere = only !== null && only !== plan.name;
@@ -12874,6 +13261,7 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
 				zone
 			}),
 			liveLabel === void 0 ? import_jsx_runtime.jsx(SliceFacts, {
+				projectId: project.id,
 				node,
 				zone
 			}) : null,
@@ -12916,6 +13304,7 @@ function SliceCard({ subject: { node, plan }, project, inbox, zone, plan: only, 
 	});
 }
 function PlanCard({ subject: { plan: node }, project, onSelect, onClose, hasSummaryReference }) {
+	const linkTo = useProjectLink();
 	const { plan, slices, isComplete } = node;
 	return import_jsx_runtime.jsxs(Frame, {
 		place: isComplete ? "Plan · complete" : "Plan",
@@ -13630,7 +14019,7 @@ function WaitLane({ from }) {
 	});
 }
 // client/timeline/rows.tsx
-var Rows = import_react.memo(function Rows({ shown, opened, selected, color, zone, layout, planColors, live = false }) {
+var Rows = import_react.memo(function Rows({ shown, opened, selected, color, zone, layout, planColors, projectLabels, live = false }) {
 	const { others, plans } = shown;
 	const colorOf = (plan) => planColors.get(plan) ?? "var(--color-dim)";
 	const group = others === null ? null : import_jsx_runtime.jsx(OthersGroup, {
@@ -13649,6 +14038,7 @@ var Rows = import_react.memo(function Rows({ shown, opened, selected, color, zon
 		mode: color,
 		node,
 		planColor: colorOf(node.slice.plan),
+		area: isFlat ? projectLabels?.get(node.slice.plan) ?? null : null,
 		selectedTask: node.tasks.find(({ id }) => id === nameIn(selected, "task"))?.id ?? null,
 		zone
 	}, node.slice.ref));
@@ -13659,6 +14049,7 @@ var Rows = import_react.memo(function Rows({ shown, opened, selected, color, zon
 		mode: color,
 		plan,
 		planColor: colorOf(plan.node.name),
+		area: projectLabels?.get(plan.node.name) ?? null,
 		children: [includeSlices ? sliceRows(plan.slices, false) : null, plan.node.tasks?.map((task) => import_jsx_runtime.jsx(TaskRow, {
 			live,
 			task,
@@ -13752,14 +14143,18 @@ function Row({ item, isSelected, isMarked = isSelected, title, below, mark = nul
 		]
 	});
 }
-function PlanGroup$1({ plan: { node, slices }, isOpen, isSelected, mode, planColor, live, children }) {
+function PlanGroup$1({ plan: { node, slices }, isOpen, isSelected, mode, planColor, live, children, area }) {
 	const id = import_react.useId();
 	const { plan, name, isComplete, completedAt, merged } = node;
 	const total = node.slices.length;
 	return import_jsx_runtime.jsxs("li", {
 		className: "tl-group",
 		children: [import_jsx_runtime.jsx(Row, {
-			below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [breakdown(node), isOpen ? null : import_jsx_runtime.jsx(LeftOut, { slices })] }),
+			below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+				area === null ? null : import_jsx_runtime.jsxs("span", { children: [area, " · "] }),
+				breakdown(node),
+				isOpen ? null : import_jsx_runtime.jsx(LeftOut, { slices })
+			] }),
 			depth: 0,
 			isSelected,
 			item: `plan:${name}`,
@@ -13801,7 +14196,7 @@ function LeftOut({ slices }) {
 	const left = useMoving(({ window, at }) => previewLanes(slices, window, at).left);
 	return left === 0 ? null : ` · ${String(left)} more not drawn`;
 }
-var SliceRow$1 = import_react.memo(function SliceRow({ node, isFlat, isOpen, isSelected, selectedTask, mode, planColor, zone }) {
+var SliceRow$1 = import_react.memo(function SliceRow({ node, isFlat, isOpen, isSelected, selectedTask, mode, planColor, zone, area }) {
 	const id = import_react.useId();
 	const { slice, stage, tasks } = node;
 	const depth = isFlat ? 0 : 1;
@@ -13810,9 +14205,9 @@ var SliceRow$1 = import_react.memo(function SliceRow({ node, isFlat, isOpen, isS
 	const hasRows = taskRows.length > 0 || node.live === true && (node.machineWaits?.length ?? 0) > 0;
 	return import_jsx_runtime.jsxs("li", { children: [import_jsx_runtime.jsx(Row, {
 		below: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-			import_jsx_runtime.jsx("span", {
+			import_jsx_runtime.jsxs("span", {
 				className: "font-mono text-sub",
-				children: isFlat ? slice.ref : `#${slice.id}`
+				children: [isFlat ? slice.ref : `#${slice.id}`, isFlat && area !== null ? ` · ${area}` : ""]
 			}),
 			taskRows.length > 0 ? ` · ${String(taskRows.length)} ${taskRows.length === 1 ? "task" : "tasks"}` : null,
 			[...new Set(taskRows.map(taskMachineLabel).filter((label) => label !== null))].map((machine) => import_jsx_runtime.jsxs("span", { children: [" · ", import_jsx_runtime.jsx("bdi", { children: machine })] }, machine)),
@@ -14380,7 +14775,7 @@ function useView$1(projectId, receiver = false) {
 	}];
 }
 // client/timeline/chart.tsx
-function Chart({ project: fullProject, inbox, plan, live, confirmedThrough }) {
+function Chart({ project: fullProject, inbox, plan, live, confirmedThrough, showProjectLabels = false }) {
 	const isLive = live !== void 0;
 	const narrow = useIsPhone();
 	const [chosen, setView] = useView$1(fullProject.id, isLive);
@@ -14476,6 +14871,7 @@ function Chart({ project: fullProject, inbox, plan, live, confirmedThrough }) {
 		plan,
 		isLive
 	]);
+	const projectLabels = import_react.useMemo(() => showProjectLabels && fullProject.projects?.length ? new Map(fullProject.plans.map(({ name, project }) => [name, project ?? "Not in a project"])) : null, [fullProject, showProjectLabels]);
 	const colors = import_react.useMemo(() => planColors(project.plans.map(({ name }) => name)), [project]);
 	const legend = import_react.useMemo(() => legendOf(shown, color, colors, providerName), [
 		shown,
@@ -14605,6 +15001,7 @@ function Chart({ project: fullProject, inbox, plan, live, confirmedThrough }) {
 							layout,
 							opened,
 							planColors: colors,
+							projectLabels,
 							selected,
 							shown,
 							zone
@@ -15648,6 +16045,7 @@ function Unnamed() {
 	});
 }
 function SliceContent({ project, sliceRef }) {
+	const linkTo = useProjectLink();
 	const zone = useZone();
 	const subagents = useSliceSubagents(project, sliceRef ?? "");
 	const inbox = useInbox()?.data ?? null;
@@ -15710,6 +16108,7 @@ function SliceContent({ project, sliceRef }) {
 			children: import_jsx_runtime.jsx("div", {
 				className: "rounded-2xl border border-edge bg-surface px-3.5 py-3",
 				children: import_jsx_runtime.jsx(SliceFacts, {
+					projectId: project.id,
 					node,
 					zone
 				})
@@ -15743,10 +16142,13 @@ function TimelineScreen() {
 function DesktopTimeline() {
 	const { project: id, plan } = useParameters();
 	const section = useProject(id);
+	const area = useProjectArea();
 	const inbox = useInbox()?.data ?? null;
+	const repository = section?.data;
+	const project = import_react.useMemo(() => repository?.state === "available" ? narrowProject(repository, area) : repository, [repository, area]);
 	if (id === null) return import_jsx_runtime.jsx(ProjectList, {});
-	if (section === null) return import_jsx_runtime.jsx(Loading, { children: "Loading the Timeline" });
-	const { data: project, stale } = section;
+	if (section === null || project === void 0) return import_jsx_runtime.jsx(Loading, { children: "Loading the Timeline" });
+	const { stale } = section;
 	if (project.state === "unavailable") return import_jsx_runtime.jsx(Unreadable, { project });
 	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [stale === null ? null : import_jsx_runtime.jsx(StaleLine, {
 		name: project.name,
@@ -15755,10 +16157,11 @@ function DesktopTimeline() {
 		inbox,
 		plan,
 		project,
+		showProjectLabels: area === null,
 		confirmedThrough: stale === null ? void 0 : Date.parse(stale.since)
 	}, project.id)] });
 }
-function ProjectTimeline({ project, plan, inbox, confirmedThrough }) {
+function ProjectTimeline({ project, plan, inbox, confirmedThrough, showProjectLabels }) {
 	if (plan !== null && !project.plans.some(({ name }) => name === plan)) return import_jsx_runtime.jsx(PlanElsewhere, {
 		plan,
 		project
@@ -15772,14 +16175,16 @@ function ProjectTimeline({ project, plan, inbox, confirmedThrough }) {
 		inbox,
 		plan,
 		project,
-		confirmedThrough
+		confirmedThrough,
+		showProjectLabels
 	});
 }
 function PlanElsewhere({ project: { id, planVersions }, plan }) {
 	const version = findVersion(planVersions, plan, null);
+	const scopedLink = useProjectLink();
 	const action = import_jsx_runtime.jsx(Link, {
 		className: buttonClass(),
-		to: linkTo("/timeline", { project: id }),
+		to: scopedLink("/timeline", { project: id }),
 		children: "Show all plans"
 	});
 	return version === void 0 ? import_jsx_runtime.jsx(EmptyState, {
@@ -15851,7 +16256,7 @@ function useRunningCount(projectId = null) {
 // client/shell/plan-tab.tsx
 var PLAN_TAB = { resolvePlan: true };
 function usePlanChoices() {
-	const { project, of, plan, worktree, slice, show, status } = useParameters();
+	const { project, area, of, plan, worktree, slice, show, status } = useParameters();
 	const connection = useConnection();
 	const projects = useProjects();
 	const summaries = useReceiverPlans(PAGE.isReceiver && slice !== null && (project === null || plan === null));
@@ -15888,7 +16293,8 @@ function usePlanChoices() {
 				worktree: version.source.kind === "worktree" ? version.source.id : null,
 				slice,
 				show,
-				status
+				status,
+				area
 			}
 		}];
 	});
@@ -16091,9 +16497,10 @@ function DesktopBar() {
 	const bar = import_react.useRef(null);
 	const path = usePath();
 	const server = useServer();
-	const { project, plan, worktree, slice, show, status, item, of } = useParameters();
+	const { project, area, plan, worktree, slice, show, status, item, of } = useParameters();
 	const place = {
 		project,
+		area: PAGE.isReceiver ? null : area,
 		plan,
 		worktree: PAGE.isReceiver ? null : worktree,
 		slice,
@@ -16219,6 +16626,9 @@ var picker = "inline-flex min-h-7.5 min-w-0 items-center gap-1 rounded-lg border
 var choice = "flex min-h-8 items-center gap-2 rounded-lg px-2 text-compact text-sub hover:bg-hover hover:text-ink aria-[current=true]:bg-mint/10 aria-[current=true]:font-semibold aria-[current=true]:text-mint";
 function ProjectPicker() {
 	const overview = useOverview();
+	const sections = useProjects();
+	const inbox = useInbox()?.data ?? null;
+	const selectedArea = useProjectArea();
 	const path = usePath();
 	const view = useView();
 	const first = useFirstView();
@@ -16229,7 +16639,8 @@ function ProjectPicker() {
 		section: path === "/settings" ? section : null
 	};
 	const projects = overview?.data.projects ?? [];
-	const name = projects.find(({ id }) => id === project)?.name ?? "All projects";
+	const name = selectedArea === null ? projects.find(({ id }) => id === project)?.name ?? "All projects" : areaName(selectedArea);
+	const attention = path === "/running" ? path : path === "/needs-you" || path === "/replies" || path === "/question" ? "/needs-you" : null;
 	const destination = PAGE.isReceiver ? path === "/slice" ? "/list" : path ?? "/plans" : view ?? first;
 	return import_jsx_runtime.jsxs(Popover, {
 		button: import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
@@ -16239,7 +16650,7 @@ function ProjectPicker() {
 			}),
 			" ",
 			import_jsx_runtime.jsx("span", {
-				className: "min-w-10 max-w-36 truncate",
+				className: "min-w-0 max-w-36 truncate",
 				title: name,
 				children: name
 			}),
@@ -16248,23 +16659,80 @@ function ProjectPicker() {
 				name: "down"
 			})
 		] }),
-		buttonClass: picker,
+		buttonClass: `${picker} shrink-[3]`,
 		label: "Choose a project",
 		children: [import_jsx_runtime.jsx(Link, {
 			"aria-current": project === null ? "true" : void 0,
 			className: choice,
 			to: PAGE.isReceiver ? linkTo(destination, receiverPlace) : "/plans",
 			children: "All projects"
-		}), projects.map(({ id, name: one }) => import_jsx_runtime.jsx(Link, {
-			"aria-current": id === project ? "true" : void 0,
-			className: choice,
-			to: linkTo(destination, PAGE.isReceiver ? {
-				project: id,
-				...receiverPlace
-			} : { project: id }),
-			children: one
-		}, id))]
+		}), projects.map(({ id, name: one }) => {
+			const section = sections.find((row) => row.id === id);
+			const entries = PAGE.isReceiver || section?.state !== "available" ? [] : entriesOf(section, inbox);
+			if (entries.length === 0) return import_jsx_runtime.jsx(Link, {
+				"aria-current": id === project ? "true" : void 0,
+				className: choice,
+				to: linkTo(destination, PAGE.isReceiver ? {
+					project: id,
+					...receiverPlace
+				} : { project: id }),
+				children: one
+			}, id);
+			const open = (area) => section?.state === "available" ? narrowProject(section, area).slices.filter((slice) => slice.state !== "merged").length : 0;
+			const to = attention ?? destination;
+			return import_jsx_runtime.jsxs("div", {
+				className: "shrink-0",
+				children: [import_jsx_runtime.jsxs(Link, {
+					"aria-current": id === project && selectedArea === null ? "true" : void 0,
+					className: choice,
+					to: linkTo(to, { project: id }),
+					children: [
+						one,
+						" ",
+						import_jsx_runtime.jsx("span", {
+							className: "text-xs text-dim",
+							children: "whole repository"
+						}),
+						" ",
+						import_jsx_runtime.jsxs("span", {
+							className: "ml-auto shrink-0 text-xs text-dim",
+							children: [open(null), " open"]
+						})
+					]
+				}), import_jsx_runtime.jsx("div", {
+					role: "group",
+					"aria-label": one,
+					className: "ml-3 border-l border-edge pl-1",
+					children: entries.map((area, index) => import_jsx_runtime.jsxs(Link, {
+						"aria-current": id === project && area === selectedArea ? "true" : void 0,
+						className: choice + " wrap-anywhere",
+						to: linkTo(to, {
+							project: id,
+							area
+						}),
+						children: [
+							area === "" ? null : import_jsx_runtime.jsx("span", {
+								"aria-hidden": "true",
+								className: areaMark(index)
+							}),
+							import_jsx_runtime.jsx("span", {
+								className: "min-w-0",
+								children: areaName(area)
+							}),
+							" ",
+							import_jsx_runtime.jsx("span", {
+								className: "ml-auto shrink-0 text-xs text-dim",
+								children: area === "" && section?.state === "available" ? thingCount(unplacedThings(section, inbox)) : `${String(open(area))} open`
+							})
+						]
+					}, area))
+				})]
+			}, id);
+		})]
 	});
+}
+function thingCount(count) {
+	return `${String(count)} ${count === 1 ? "thing" : "things"}`;
 }
 function PlanPicker() {
 	return PAGE.isReceiver ? import_jsx_runtime.jsx(SharedPlanPicker, {}) : import_jsx_runtime.jsx(LocalPlanPicker, {});
@@ -16310,7 +16778,9 @@ function LocalPlanPicker() {
 	const first = useFirstView();
 	const { project: id, plan, worktree, show } = useParameters();
 	const section = useProject(id);
-	const project = section?.data;
+	const area = useProjectArea();
+	const data = section?.data;
+	const project = data?.state === "available" ? narrowProject(data, area) : data;
 	if (project?.state !== "available" || project.planVersions.length === 0) return import_jsx_runtime.jsx("span", {
 		className: "truncate px-1.5 text-dim",
 		children: id === null ? "No project chosen" : "No plans"
@@ -16331,6 +16801,7 @@ function LocalPlanPicker() {
 			className: choice,
 			to: linkTo(view ?? first, {
 				project: id,
+				area,
 				show
 			}),
 			children: "All plans"
@@ -16342,6 +16813,7 @@ function LocalPlanPicker() {
 				className: choice,
 				to: linkTo(view ?? "/plan", {
 					project: id,
+					area,
 					plan: version.plan,
 					worktree: worktreeId,
 					show
@@ -16367,12 +16839,12 @@ function PickerLabel({ title, progress, cached }) {
 			children: "Plan"
 		}),
 		import_jsx_runtime.jsx("span", {
-			className: "min-w-18 max-w-40 truncate",
+			className: "min-w-0 max-w-40 truncate",
 			title,
 			children: title
 		}),
 		progress === null ? null : import_jsx_runtime.jsxs("small", {
-			className: "whitespace-nowrap font-mono font-medium text-dim",
+			className: "shrink-0 whitespace-nowrap font-mono font-medium text-dim",
 			title: progress + (cached ? " · saved" : ""),
 			children: [import_jsx_runtime.jsxs("span", {
 				className: "max-[1600px]:sr-only",
@@ -16779,7 +17251,54 @@ function Content() {
 		title: "This project is not on the dashboard",
 		children: "It was removed, or the link is wrong."
 	});
-	return import_jsx_runtime.jsx(Outlet, {});
+	return import_jsx_runtime.jsx(ProjectAddress, { children: import_jsx_runtime.jsx(Outlet, {}) });
+}
+function ProjectAddress({ children }) {
+	const { project, area, plan, slice, question, item } = useParameters();
+	const section = useProject(project)?.data;
+	const isPhone = useIsPhone();
+	const path = usePath();
+	const location = useLocation();
+	const inbox = useInbox()?.data;
+	if (area === null || project === null || PAGE.isReceiver || path === null) return children;
+	const repository = section?.name ?? "the repository";
+	const phone = isPhone || PAGE.isPhoneListener;
+	const known = section?.state === "available" && listedArea(section, area);
+	if (!phone && section?.state === "available") {
+		const selected = inbox?.questions.find((row) => row.id === question && row.projectId === project);
+		const itemArea = path === "/timeline" && slice === null ? areaForTimelineItem(section, item) : void 0;
+		const corrected = selected ? areaForQuestion(section, selected) : itemArea ?? areaForPlan(section, plan, slice);
+		const targetPlan = selected || slice === null ? null : slicePlan(slice);
+		const planArea = areaForPlan(section, plan, null);
+		const clearPlan = !selected && (targetPlan !== null || itemArea !== void 0) && planArea !== void 0 && planArea !== corrected;
+		if (section.projects?.length && corrected !== void 0 && (corrected !== area || clearPlan)) {
+			const search = new URLSearchParams(location.search);
+			search.set("area", corrected);
+			if (clearPlan) {
+				search.delete("plan");
+				search.delete("worktree");
+			}
+			const worktreePlan = targetPlan !== null && (plan === null || clearPlan) && !section.plans.some(({ name }) => name === targetPlan) ? section.planVersions.find((version) => version.plan === targetPlan) : void 0;
+			if (worktreePlan?.source.kind === "worktree") {
+				search.set("plan", worktreePlan.plan);
+				search.set("worktree", worktreePlan.source.id);
+			}
+			return import_jsx_runtime.jsx(Navigate, {
+				replace: true,
+				state: replacingState(location, location.state),
+				to: {
+					...location,
+					search: search.toString()
+				}
+			});
+		}
+	}
+	const message = phone ? `Showing the whole repository, ${repository}. Project views are available on the PC.` : section?.state === "available" && !known ? `${areaName(area)} is unavailable. Showing the whole repository, ${repository}.` : null;
+	return import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [message === null ? null : import_jsx_runtime.jsx("p", {
+		role: "status",
+		className: "border-b border-edge bg-surface px-4 py-2 text-sub",
+		children: message
+	}), children] });
 }
 function FirstScreen() {
 	const isPhone = useIsPhone();

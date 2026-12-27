@@ -10,6 +10,7 @@ var listener = fact("upshot-listener");
 var PAGE = {
 	build: fact("upshot-build"),
 	isPhoneListener: listener === "phone" || listener === "receiver",
+	supportsTailnet: listener === "pc",
 	isReceiver: listener === "receiver" || listener === "receiver-demo",
 	isReceiverAdmin: listener === "receiver-admin",
 	isReceiverDemo: listener === "receiver-demo"
@@ -99,7 +100,8 @@ var planVersionSchema = object({
 	title: string(),
 	state: planStateSchema.nullable(),
 	hash: hashSchema,
-	textOnDefaultBranch: boolean().optional()
+	textOnDefaultBranch: boolean().optional(),
+	project: string().optional()
 });
 function findVersion(versions, plan, worktreeId) {
 	const ofPlan = versions.filter((version) => version.plan === plan);
@@ -1438,7 +1440,7 @@ var KINDS = [
 	"plan-finished"
 ];
 var TOO_CLOSE = .025;
-function idOf({ kind, at, plan, sliceRef, prNumber }) {
+function milestoneId({ kind, at, plan, sliceRef, prNumber }) {
 	return [
 		kind,
 		Date.parse(at),
@@ -1449,7 +1451,7 @@ function idOf({ kind, at, plan, sliceRef, prNumber }) {
 function milestonesIn(milestones, window, plan) {
 	return milestones.filter((milestone) => plan === null || milestone.plan === plan).map((milestone) => ({
 		...milestone,
-		id: idOf(milestone),
+		id: milestoneId(milestone),
 		time: Date.parse(milestone.at)
 	})).filter(({ time }) => time >= window.from && time <= window.to).sort((a, b) => a.time - b.time || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.id.localeCompare(b.id));
 }
@@ -2375,7 +2377,8 @@ var taskSchema = object({
 	machineExpiresAt: countSchema.optional(),
 	verifiedChildUntil: countSchema.optional(),
 	expiresAt: countSchema.optional(),
-	planKey: planNameSchema.optional()
+	planKey: planNameSchema.optional(),
+	project: string().optional()
 });
 function taskMachineLabel(task) {
 	if (task.machine === void 0) return null;
@@ -2406,7 +2409,8 @@ var planSchema = object({
 	title: string(),
 	state: planStateSchema.nullable(),
 	startedAt: time$1,
-	completedAt: time$1
+	completedAt: time$1,
+	project: string().optional()
 });
 var graphSchema = object({
 	columns: array(array(sliceRefSchema)),
@@ -2441,7 +2445,8 @@ var worktreeSchema = object({
 	prunable: boolean(),
 	dirty: boolean().nullable(),
 	ahead: countSchema.nullable(),
-	behind: countSchema.nullable()
+	behind: countSchema.nullable(),
+	project: string().optional()
 });
 var coverage$1 = _enum([
 	"available",
@@ -2530,6 +2535,7 @@ var subagents = subagentCountSchema.optional();
 var projectSectionSchema = discriminatedUnion("state", [object({
 	...identity$1,
 	state: literal("available"),
+	projects: array(string()).optional(),
 	subagents,
 	sharing: sharingSchema.optional(),
 	summary: summaryView.optional(),
@@ -2970,6 +2976,9 @@ var threadPullSchema = object({
 		"unknown"
 	]).catch("unknown")
 });
+function inThreadRepository(pull, origin) {
+	return origin?.host === pull.host && origin.repository === pull.repository.toLowerCase();
+}
 var threadsSwitchSchema = strictObject({ isOn: boolean() });
 var hubThreadSchema = object({
 	key: hashSchema,
@@ -3172,7 +3181,8 @@ var hubActivityItemSchema = object({
 	startedAt: timeSchema.nullable(),
 	notFound: string().nullable(),
 	sessions: array(hashSchema).optional(),
-	branches: array(string().min(1).max(120)).max(32).optional()
+	branches: array(string().min(1).max(120)).max(32).optional(),
+	project: string().optional()
 });
 var hubActivitySchema = object({
 	partial: boolean(),
@@ -3198,6 +3208,14 @@ var hubSectionSchema = discriminatedUnion("status", [object({
 		repository: true
 	}).optional().catch(void 0),
 	areas: array(string()).optional(),
+	projects: array(object({
+		name: string(),
+		folder: string().optional()
+	})).optional(),
+	sessionPlans: array(object({
+		session: hashSchema,
+		plans: array(planNameSchema)
+	})).optional(),
 	replacements: array(object({
 		slice: sliceRefSchema,
 		text: string(),
@@ -3683,7 +3701,10 @@ function removeLateSave(event) {
 async function prove({ publicKey }, deadline, run) {
 	const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
 	const response = await send("POST", "/api/proof", {
-		body: { challenge },
+		body: {
+			challenge,
+			address: PAGE.supportsTailnet && location.hostname !== "127.0.0.1" ? location.origin : void 0
+		},
 		deadline
 	});
 	if ([
@@ -3996,14 +4017,18 @@ function useSettingsVersion() {
 	return useServer()?.data.settings?.changes ?? 0;
 }
 function useProject(id) {
-	const section = useSection(`project:${id ?? ""}`);
+	const section = useProjectSnapshot(id);
 	const now = useHookstate(held.activityNow).get();
-	if (section === null || !isProject(section)) return null;
+	if (section === null) return null;
 	const data = expireProjectActivity(section.data, now);
 	return data === section.data ? section : {
 		...section,
 		data
 	};
+}
+function useProjectSnapshot(id) {
+	const section = useSection(`project:${id ?? ""}`);
+	return section !== null && isProject(section) ? section : null;
 }
 function useHub(id) {
 	const section = useSection(`hub:${id ?? ""}`);
@@ -5398,7 +5423,9 @@ function useVerifiedChild(task) {
 }
 function useSliceSubagents(project, ref) {
 	const now = useActivityNow();
-	return useIsConnected() ? sliceSubagents(project, ref, now) : null;
+	const connected = useIsConnected();
+	const whole = useProject(project.id)?.data;
+	return connected ? sliceSubagents(project.state === "available" && project.projects?.length ? whole ?? project : project, ref, now) : null;
 }
 function sliceSubagents(project, ref, now) {
 	const attributed = project.tasks?.filter((task) => task.sliceRef !== null && isVerifiedChild(task, now)) ?? [];
@@ -6823,6 +6850,7 @@ function useParameters() {
 	const [search] = useSearchParams();
 	return {
 		project: search.get("project"),
+		area: search.get("area"),
 		plan: search.get("plan"),
 		worktree: search.get("worktree"),
 		slice: search.get("slice"),
@@ -6862,15 +6890,19 @@ function watchWidth(changed) {
 }
 function useGoBack(openPlan = false) {
 	const location = useLocation();
-	const { project, type } = useParameters();
+	const { project, area, type } = useParameters();
 	const path = usePath();
 	const navigate = useNavigate();
 	return () => {
 		if (!isAtStart(location)) return void navigate(-1);
 		const to = openPlan && path !== null ? linkTo(path, {
 			project,
+			area,
 			type
-		}) : linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project });
+		}) : linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", {
+			project,
+			area
+		});
 		navigate(to, {
 			replace: true,
 			state: replacingState(location, null)
@@ -7182,6 +7214,216 @@ function useFirstView() {
 	const { view } = useGeneral();
 	return `/${view}`;
 }
+// shared/repository-projects.ts
+function placeByEvidence(...lines) {
+	for (const line of lines) {
+		const named = new Set(line.filter((project) => project !== void 0));
+		if (named.size === 1) return [...named][0];
+	}
+}
+function sliceOfBranch(branch, slices) {
+	const last = branch === null || branch.length >= 120 ? void 0 : branch.split("/").at(-1);
+	return last !== void 0 && slices.has(last) ? last : void 0;
+}
+function countedBranches(records, trees, refs) {
+	const slices = new Set(refs.map((ref) => ref.replace("/", "-")));
+	const byId = new Map(trees.map((tree) => [tree.id, tree]));
+	return [...new Set(records.flatMap(({ worktreeKey, observedAt, endedAt }) => {
+		const tree = worktreeKey === void 0 ? void 0 : byId.get(worktreeKey);
+		if (tree === void 0 || tree.branch === null || tree.branchSince === void 0) return [];
+		return sliceOfBranch(tree.branch, slices) !== void 0 && tree.branchSince <= Math.max(observedAt, endedAt ?? 0) ? [tree.branch] : [];
+	}))];
+}
+function placingOf(listed, plans, refs) {
+	const slices = new Map(refs.map((ref) => [ref.replace("/", "-"), `${ref.slice(0, ref.indexOf("/"))}.md`]));
+	const names = new Set(slices.keys());
+	const ofPlan = (plan) => plans.get(plan);
+	const ofBranch = (branch) => {
+		const slice = sliceOfBranch(branch, names);
+		return slice === void 0 ? void 0 : ofPlan(slices.get(slice) ?? "");
+	};
+	return {
+		names: listed.map(({ name }) => name),
+		ofPlan,
+		ofBranch,
+		ofWork: (records, trees) => {
+			const named = records.flatMap(({ sliceRef, planKey }) => {
+				const plan = sliceRef?.split("/")[0] ?? planKey;
+				return plan !== void 0 && plans.has(`${plan}.md`) ? [`${plan}.md`] : [];
+			});
+			if (named.length > 0 && named.every((plan) => ofPlan(plan) === void 0)) return void 0;
+			return placeByEvidence(named.map(ofPlan), countedBranches(records, trees, refs).map(ofBranch));
+		}
+	};
+}
+function projectIn(section, { project, sliceRef, planKey }) {
+	const name = sliceRef ? `${sliceRef.slice(0, sliceRef.indexOf("/"))}.md` : planKey;
+	if (name === void 0) return project;
+	const plan = section.plans.find((one) => one.name === name) ?? section.planVersions.find((one) => one.plan === name);
+	return plan === void 0 ? project : plan.project;
+}
+// shared/project-entry.ts
+var UNPLACED = "Not in a project";
+function runningWords({ coverage, verified }) {
+	if (coverage === "complete") return verified === 0 ? "Nothing running" : `${String(verified)} running`;
+	return verified === 0 ? "Running tasks not known" : `At least ${String(verified)} running`;
+}
+function listedArea(section, area) {
+	return !!section.projects?.length && (area === "" || section.projects.includes(area));
+}
+function areaForPlan(section, plan, slice) {
+	if (!section.projects?.length) return void 0;
+	const name = slice === null ? plan : slicePlan(slice) ?? plan;
+	if (name === null) return void 0;
+	const known = section.plans.find((one) => one.name === name) ?? section.planVersions.find((one) => one.plan === name);
+	return known === void 0 ? void 0 : known.project ?? "";
+}
+function slicePlan(slice) {
+	const slash = slice.indexOf("/");
+	return slash > 0 ? `${slice.slice(0, slash)}.md` : null;
+}
+function areaForTimelineItem(section, item) {
+	if (item?.startsWith("plan:")) return areaForPlan(section, item.slice(5), null);
+	if (item?.startsWith("task:")) {
+		const task = [...section.tasks, ...section.history ?? []].find(({ id }) => id === item.slice(5));
+		return task === void 0 ? void 0 : projectIn(section, task) ?? "";
+	}
+	if (item?.startsWith("milestone:")) {
+		const milestone = section.milestones.find((one) => milestoneId(one) === item.slice(10));
+		return milestone === void 0 ? void 0 : projectIn(section, {
+			sliceRef: milestone.sliceRef,
+			planKey: milestone.plan ?? void 0
+		}) ?? "";
+	}
+}
+function dependencyArea(section, from, target) {
+	if (target === null) return null;
+	const other = areaForPlan(section, null, target);
+	return other === void 0 || other === areaForPlan(section, null, from) ? null : other || "Not in a project";
+}
+function areaForQuestion(section, question) {
+	return projectIn(section, {
+		sliceRef: question.sliceRef,
+		planKey: question.plan ?? void 0
+	}) ?? "";
+}
+function narrowProject(section, area) {
+	if (area === null || !listedArea(section, area)) return section;
+	const belongs = (item) => (projectIn(section, item) ?? "") === area;
+	const plans = section.plans.filter(belongs);
+	const names = new Set(plans.map(({ name }) => name));
+	const slices = section.slices.filter(({ plan }) => names.has(plan));
+	const tasks = section.tasks.filter(belongs);
+	const verified = tasks.filter(isRunning).length;
+	const hasUnplacedWork = area !== "" && section.tasks.some((task) => isRunning(task) && projectIn(section, task) === void 0);
+	return {
+		...section,
+		plans,
+		slices,
+		tasks,
+		sources: {
+			...section.sources,
+			worktreesTotal: null
+		},
+		planVersions: section.planVersions.filter(belongs),
+		worktrees: section.worktrees.filter(belongs),
+		...section.history && { history: section.history.filter(belongs) },
+		...section.reports && { reports: section.reports.filter(belongs) },
+		milestones: section.milestones.filter(({ sliceRef, plan }) => belongs({
+			sliceRef,
+			planKey: plan ?? void 0
+		})),
+		...section.sharing && { sharing: {
+			...section.sharing,
+			waits: section.sharing.waits.filter(belongs)
+		} },
+		decision: area === "" ? section.decision : null,
+		progress: section.progress === null ? null : {
+			completed: slices.filter(({ state }) => state === "merged").length,
+			total: slices.length,
+			inProgress: slices.filter(({ state }) => state === "in progress").length
+		},
+		activeCount: {
+			verified,
+			coverage: !hasUnplacedWork ? section.activeCount.coverage : "incomplete"
+		}
+	};
+}
+function narrowInbox(inbox, section, area) {
+	if (area === null || !listedArea(section, area)) return inbox;
+	const questions = inbox.questions.filter((question) => question.projectId === section.id && areaForQuestion(section, question) === area);
+	const ids = new Set(questions.map(({ id }) => id));
+	return {
+		...inbox,
+		questions,
+		replies: inbox.replies.filter(({ target }) => target.kind === "question" ? ids.has(target.questionId) : target.projectId === section.id && (areaForPlan(section, target.plan, null) ?? "") === area)
+	};
+}
+function unplacedThings(section, inbox) {
+	const entry = narrowProject(section, "");
+	const plans = new Set([...entry.plans.map(({ name }) => name), ...entry.planVersions.map(({ plan }) => plan)]);
+	const questions = inbox === null ? [] : narrowInbox(inbox, section, "").questions;
+	return plans.size + entry.worktrees.length + entry.tasks.filter((task) => task.sliceRef === null && task.planKey === void 0).length + questions.filter((question) => question.state === "open" && question.plan === null && question.sliceRef === null).length + Number(entry.decision !== null);
+}
+function hasProjectContent(section, inbox) {
+	return section.plans.length > 0 || section.planVersions.length > 0 || section.tasks.length > 0 || !!section.history?.length || !!section.reports?.length || section.milestones.length > 0 || section.worktrees.length > 0 || !!section.sharing?.waits.length || section.decision !== null || !!inbox?.questions.length || !!inbox?.replies.length;
+}
+// client/frame/project-entry.ts
+function entriesOf(section, inbox) {
+	const entries = section.projects ?? [];
+	if (!entries.length) return [];
+	return hasProjectContent(narrowProject(section, ""), inbox === null ? null : narrowInbox(inbox, section, "")) ? [...entries, ""] : entries;
+}
+var areaColors = [
+	"bg-area-1",
+	"bg-area-2",
+	"bg-area-3",
+	"bg-area-4",
+	"bg-area-5",
+	"bg-area-6"
+];
+function areaMark(index) {
+	return `inline-block size-2 shrink-0 rounded-full ${areaColors[index % areaColors.length] ?? "bg-dim"}`;
+}
+function areaName(area) {
+	return area === "" ? UNPLACED : area;
+}
+function useRowArea(plan, sliceRef, label, owner) {
+	const { project } = useParameters();
+	const section = useProject(owner ?? project)?.data;
+	const area = useProjectArea();
+	return useIsPhone() || area !== null && (owner === void 0 || owner === project) || section?.state !== "available" || !section.projects?.length ? null : areaName(projectIn(section, {
+		planKey: plan ?? void 0,
+		sliceRef,
+		project: label
+	}) ?? "");
+}
+function useProjectArea() {
+	const { project, area } = useParameters();
+	const section = useProject(project)?.data;
+	return !useIsPhone() && !PAGE.isReceiver && !PAGE.isPhoneListener && area !== null && section?.state === "available" && listedArea(section, area) ? area : null;
+}
+function useProjectLink() {
+	const params = useParameters();
+	const projects = useProjects();
+	const inbox = useInbox()?.data;
+	const isPhone = useIsPhone();
+	return (path, next) => {
+		if (next === void 0) return linkTo(path);
+		if (PAGE.isReceiver) return linkTo(path, next);
+		const section = projects.find(({ id }) => id === next.project);
+		if (section?.state !== "available" || !section.projects?.length) return linkTo(path, next);
+		let area = next.area === void 0 && next.project === params.project ? params.area : next.area;
+		if (!isPhone && !PAGE.isPhoneListener && area !== null && area !== void 0) {
+			const question = inbox?.questions.find(({ id }) => id === next.question);
+			area = (question ? areaForQuestion(section, question) : areaForPlan(section, next.plan ?? null, next.slice ?? null)) ?? area;
+		}
+		return linkTo(path, {
+			...next,
+			...area !== void 0 && { area }
+		});
+	};
+}
 // client/frame/project-filter.tsx
 function ProjectFilter({ path, countOf }) {
 	const overview = useOverview();
@@ -7226,13 +7468,42 @@ function OpenOnPC({ owner }) {
 // client/frame/screen.tsx
 function Screen({ title, place = null, actions = null, top = null, bottom = null, openPlan = false, children }) {
 	const isPhone = useIsPhone();
+	const { project } = useParameters();
+	const area = useProjectArea();
+	const repository = useProject(project)?.data.name;
+	const path = usePath();
+	const showArea = area !== null && [
+		"/plan",
+		"/list",
+		"/board",
+		"/graph",
+		"/timeline",
+		"/running",
+		"/needs-you",
+		"/question",
+		"/replies",
+		"/slice"
+	].includes(path ?? "");
 	import_react.useEffect(() => {
 		document.title = `${title} · Upshot`;
 	}, [title]);
 	if (!isPhone) return import_jsx_runtime.jsxs("main", {
 		className: "flex flex-1 flex-col gap-3 px-3.5 pt-3 pb-7",
 		children: [
-			import_jsx_runtime.jsx("h1", {
+			showArea ? import_jsx_runtime.jsxs("div", {
+				className: "flex flex-wrap items-baseline gap-x-3",
+				children: [import_jsx_runtime.jsx("h1", {
+					className: "text-xl font-semibold tracking-tight",
+					tabIndex: -1,
+					children: title
+				}), import_jsx_runtime.jsxs("p", {
+					className: "text-sm text-sub",
+					children: [import_jsx_runtime.jsx("strong", {
+						className: "font-semibold text-ink",
+						children: areaName(area)
+					}), repository === void 0 ? null : ` in ${repository}`]
+				})]
+			}) : import_jsx_runtime.jsx("h1", {
 				className: "sr-only",
 				tabIndex: -1,
 				children: title
@@ -7749,4 +8020,4 @@ async function sendWords(post, target, { id, version, body, sent }) {
 		body
 	});
 }
-export { shortDuration as $, isAtWork as $n, describeReaderProblem as $r, useOldProjects as $t, useFirstView as A, startAnswerSchema as An, snapshotOwnerSettings as Ar, receiverPlanRows as At, useIsPhone as B, changePage as Bn, receiverMachinesPath as Br, onForget as Bt, outcomes as C, buildSentence as Cn, workSpansOf as Cr, iconButtonClass as Ct, Screen as D, hubThreadsSchema as Dn, cluster as Dr, useVerifiedChild as Dt, insightsSchema as E, hubStartsSchema as En, waitingOn as Er, useSliceSubagents as Et, isCompanionPath as F, DETAIL_SETTINGS_PATH as Fn, withoutActionCopies as Fr, HISTORY_AGE as Ft, SignInGate as G, panned as Gn, phoneStatus as Gr, useGeneral as Gt, usePath as H, receiverActivityCoverage as Hn, receiverViewers as Hr, useConnection as Ht, isReceiverPath as I, detailGraph as In, actionLabel as Ir, HISTORY_SETTINGS_PATH as It, QuestionCoverage as J, zoomedTo as Jn, deletedSchema as Jr, useInbox as Jt, startSignIn as K, ticksIn as Kn, LIMITS as Kr, useHistorySources as Kt, linkTo as L, detailSettings as Ln, isCurrentMemberBlocker as Lr, historySettings as Lt, ConnectionSheet as M, threadMessagesSchema as Mn, questionSourceKey as Mr, receiverQuestions as Mt, ConnectionStatus as N, threadsSwitchSchema as Nn, reportIsRecent as Nr, useReceiverQuestions as Nt, OpenOnPC as O, lookAnswerSchema as On, milestonesIn as Or, useReceiverPlans as Ot, RECEIVER_PARENTS as P, titleOf as Pn, snapshotViewKey as Pr, setHistoryProject as Pt, longDuration as Q, flatSlices as Qn, bindingWindow as Qr, useNow as Qt, parentOf as R, COMPANION_CHANGES as Rn, receiverMachineResult as Rr, unpackHistory as Rt, checkView as S, THREADS_PATH as Sn, uniteSpans as Sr, buttonClass as St, describeBuild as T, demoT3Schema as Tn, waitingLabel as Tr, isVerifiedChild as Tt, useSheet as U, taskMachineLabel as Un, receiverViewersPath as Ur, useDataTime as Ut, useParameters as V, changeRead as Vn, receiverViewerResult as Vr, useActivityNow as Vt, OpenCommand as W, concurrencyIn as Wn, randomTextSchema as Wr, useDevices as Wt, SnapshotOwner as X, currentStage as Xn, readingsSchema as Xr, useIsDemo as Xt, SnapshotReadAt as Y, rightNow as Yn, generalAnswerSchema as Yr, useIsConnected as Yt, clockTime as Z, earliestIn as Zn, routingAnswerSchema as Zr, useLastContact as Zt, quietHours as _, PAGE as _i, hasNoResult as _n, lastNote as _r, providerName as _t, approvalWords as a, machineCode as ai, useQuota as an, workIn as ar, Loading as at, CHECKS_PATH as b, unsubscribeAlerts as bi, buildableSlice as bn, spanOf as br, Button as bt, ITEMS_PATH as c, machineSettings as ci, useSettingsVersion as cn, isLongWait as cr, Popover as ct, attachAnswerSchema as d, findVersion as di, ConnectionProblem as dn, waitedFor as dr, LiveDot as dt, poolState as ei, useOverview as en, isInside as er, Choice as et, hubItemsSchema as f, isSameSource as fi, ask as fn, DAY$1 as fr, Meter as ft, alertTarget as g, hashSchema as gi, dismissRequestSchema as gn, isSession as gr, isLow as gt, alertSettings as h, planDocumentSchema as hi, closeRequestSchema as hn, isRunning as hr, StageMark as ht, REPLIES_PATH as i, machineAnswer as ii, useProjects as in, viewOf as ir, ErrorState as it, ConnectionButton as j, startKindSchema as jn, sourceConsentPath as jr, questionCountLabel as jt, ProjectFilter as k, pressAnswerSchema as kn, receiverConsentPath as kr, excerptTitle as kt, ITEM_CHANGED as l, machineSettingsPath as li, useTimelineHistory as ln, phaseDuration as lr, Dialog as lt, ALERT_PATH as m, plainText$1 as mi, CLOSED_BY_PERSON as mn, MINUTE$1 as mr, ReplyMark as mt, post as n, scopeSchema as ni, useProgress as nn, runningNow as nr, Tabs as nt, replyAnswerSchema as o, machineConsent as oi, useReceiverWorkspace as on, foldedTask as or, Notice as ot, keptAnswerSchema as p, paragraphKey as pi, enterReceiverAdmin as pn, HOUR$1 as pr, ProviderMark as pt, Answered as q, windowOf as qn, allowanceSchema as qr, useHub as qt, sendWords as r, windowName as ri, useProject as rn, timelineOf as rr, EmptyState as rt, replyPressSchema as s, machineLabel as si, useServer as sn, isClosed as sr, SaveStatus as st, isSame as t, readerSettingsSchema as ti, usePhoneHub as tn, previewLanes as tr, Tab as tt, PLAN_GONE as u, summaryDisclosure as ui, shownZone as un, phaseOf as ur, Sheet as ut, subscription as v, installWorker as vi, replyBodySchema as vn, modelName as vr, stageName as vt, startupSchema as w, choiceKindSchema as wn, openQuestions as wr, Icon as wt, checkSummaries as x, LONGEST_TEXT as xn, timeOf as xr, IconButton as xt, needsYou as y, loadNewVersion as yi, replySchema as yn, providerOf as yr, Field as yt, replacingState as z, COMPANION_POSITION_PREFIX as zn, receiverMachines as zr, useAnswer as zt };
+export { ConnectionStatus as $, startKindSchema as $n, sourceConsentPath as $r, useReceiverQuestions as $t, areaMark as A, machineSettings as Ai, useTimelineHistory as An, isLongWait as Ar, Sheet as At, dependencyArea as B, installWorker as Bi, replySchema as Bn, modelName as Br, Button as Bt, outcomes as C, readerSettingsSchema as Ci, useProject as Cn, previewLanes as Cr, EmptyState as Ct, Screen as D, machineCode as Di, useReceiverWorkspace as Dn, workIn as Dr, SaveStatus as Dt, insightsSchema as E, machineAnswer as Ei, useQuota as En, viewOf as Er, Notice as Et, useRowArea as F, paragraphKey as Fi, CLOSED_BY_PERSON as Fn, HOUR$1 as Fr, StageMark as Ft, slicePlan as G, choiceKindSchema as Gn, workSpansOf as Gr, isVerifiedChild as Gt, narrowInbox as H, unsubscribeAlerts as Hi, LONGEST_TEXT as Hn, spanOf as Hr, buttonClass as Ht, UNPLACED as I, plainText$1 as Ii, closeRequestSchema as In, MINUTE$1 as Ir, isLow as It, placingOf as J, hubThreadsSchema as Jn, waitingOn as Jr, useReceiverPlans as Jt, unplacedThings as K, demoT3Schema as Kn, openQuestions as Kr, useSliceSubagents as Kt, areaForPlan as L, planDocumentSchema as Li, dismissRequestSchema as Ln, isRunning as Lr, providerName as Lt, entriesOf as M, summaryDisclosure as Mi, ConnectionProblem as Mn, phaseOf as Mr, Meter as Mt, useProjectArea as N, findVersion as Ni, ask as Nn, waitedFor as Nr, ProviderMark as Nt, OpenOnPC as O, machineConsent as Oi, useServer as On, foldedTask as Or, Popover as Ot, useProjectLink as P, isSameSource as Pi, enterReceiverAdmin as Pn, DAY$1 as Pr, ReplyMark as Pt, ConnectionSheet as Q, startAnswerSchema as Qn, snapshotOwnerSettings as Qr, receiverQuestions as Qt, areaForQuestion as R, hashSchema as Ri, hasNoResult as Rn, isSession as Rr, stageName as Rt, checkView as S, poolState as Si, useProgress as Sn, isInside as Sr, Tabs as St, describeBuild as T, windowName as Ti, useProjects as Tn, timelineOf as Tr, Loading as Tt, narrowProject as U, THREADS_PATH as Un, timeOf as Ur, iconButtonClass as Ut, listedArea as V, loadNewVersion as Vi, buildableSlice as Vn, providerOf as Vr, IconButton as Vt, runningWords as W, buildSentence as Wn, uniteSpans as Wr, Icon as Wt, useFirstView as X, lookAnswerSchema as Xn, milestonesIn as Xr, receiverPlanRows as Xt, projectIn as Y, inThreadRepository as Yn, cluster as Yr, excerptTitle as Yt, ConnectionButton as Z, pressAnswerSchema as Zn, receiverConsentPath as Zr, questionCountLabel as Zt, quietHours as _, generalAnswerSchema as _i, useLastContact as _n, rightNow as _r, clockTime as _t, approvalWords as a, isCurrentMemberBlocker as ai, useAnswer as an, detailSettings as ar, replacingState as at, CHECKS_PATH as b, bindingWindow as bi, useOverview as bn, flatSlices as br, Choice as bt, ITEMS_PATH as c, receiverMachinesPath as ci, useConnection as cn, changePage as cr, usePath as ct, attachAnswerSchema as d, receiverViewersPath as di, useGeneral as dn, taskMachineLabel as dr, SignInGate as dt, questionSourceKey as ei, setHistoryProject as en, threadMessagesSchema as er, RECEIVER_PARENTS as et, hubItemsSchema as f, randomTextSchema as fi, useHistorySources as fn, concurrencyIn as fr, startSignIn as ft, alertTarget as g, deletedSchema as gi, useIsDemo as gn, zoomedTo as gr, SnapshotOwner as gt, alertSettings as h, allowanceSchema as hi, useIsConnected as hn, windowOf as hr, SnapshotReadAt as ht, REPLIES_PATH as i, actionLabel as ii, unpackHistory as in, detailGraph as ir, parentOf as it, areaName as j, machineSettingsPath as ji, shownZone as jn, phaseDuration as jr, LiveDot as jt, ProjectFilter as k, machineLabel as ki, useSettingsVersion as kn, isClosed as kr, Dialog as kt, ITEM_CHANGED as l, receiverViewerResult as li, useDataTime as ln, changeRead as lr, useSheet as lt, ALERT_PATH as m, LIMITS as mi, useInbox as mn, ticksIn as mr, QuestionCoverage as mt, post as n, snapshotViewKey as ni, HISTORY_SETTINGS_PATH as nn, titleOf as nr, isReceiverPath as nt, replyAnswerSchema as o, receiverMachineResult as oi, onForget as on, COMPANION_CHANGES as or, useIsPhone as ot, keptAnswerSchema as p, phoneStatus as pi, useHub as pn, panned as pr, Answered as pt, placeByEvidence as q, hubStartsSchema as qn, waitingLabel as qr, useVerifiedChild as qt, sendWords as r, withoutActionCopies as ri, historySettings as rn, DETAIL_SETTINGS_PATH as rr, linkTo as rt, replyPressSchema as s, receiverMachines as si, useActivityNow as sn, COMPANION_POSITION_PREFIX as sr, useParameters as st, isSame as t, reportIsRecent as ti, HISTORY_AGE as tn, threadsSwitchSchema as tr, isCompanionPath as tt, PLAN_GONE as u, receiverViewers as ui, useDevices as un, receiverActivityCoverage as ur, OpenCommand as ut, subscription as v, readingsSchema as vi, useNow as vn, currentStage as vr, longDuration as vt, startupSchema as w, scopeSchema as wi, useProjectSnapshot as wn, runningNow as wr, ErrorState as wt, checkSummaries as x, describeReaderProblem as xi, usePhoneHub as xn, isAtWork as xr, Tab as xt, needsYou as y, routingAnswerSchema as yi, useOldProjects as yn, earliestIn as yr, shortDuration as yt, areaForTimelineItem as z, PAGE as zi, replyBodySchema as zn, lastNote as zr, Field as zt };

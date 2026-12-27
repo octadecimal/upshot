@@ -1,6 +1,6 @@
 import { n as __toESM } from "./rolldown-runtime.js";
 import { _ as record, d as json, h as object, n as require_jsx_runtime, t as qrcode, v as strictObject, y as string } from "./vendor.js";
-import { $r as describeReaderProblem, $t as useOldProjects, Ar as snapshotOwnerSettings, At as receiverPlanRows, B as useIsPhone, Br as receiverMachinesPath, D as Screen, Dt as useVerifiedChild, E as insightsSchema, Fn as DETAIL_SETTINGS_PATH, Gr as phoneStatus, H as usePath, Hr as receiverViewers, Ht as useConnection, It as HISTORY_SETTINGS_PATH, Jr as deletedSchema, Jt as useInbox, Kr as LIMITS, L as linkTo, Ln as detailSettings, Lt as historySettings, Ot as useReceiverPlans, Q as longDuration, Qt as useNow, Rr as receiverMachineResult, St as buttonClass, T as describeBuild, Un as taskMachineLabel, Ur as receiverViewersPath, Ut as useDataTime, V as useParameters, Vr as receiverViewerResult, Wr as randomTextSchema, Wt as useDevices, X as SnapshotOwner, Xr as readingsSchema, Xt as useIsDemo, Yr as generalAnswerSchema, Yt as useIsConnected, Z as clockTime, Zr as routingAnswerSchema, Zt as useLastContact, _i as PAGE, _t as providerName, ai as machineCode, an as useQuota, bt as Button, ci as machineSettings, cn as useSettingsVersion, dn as ConnectionProblem, dt as LiveDot, en as useOverview, et as Choice, fn as ask, gi as hashSchema, hr as isRunning, ht as StageMark, ii as machineAnswer, in as useProjects, jr as sourceConsentPath, k as ProjectFilter, kr as receiverConsentPath, kt as excerptTitle, li as machineSettingsPath, lt as Dialog, ni as scopeSchema, nt as Tabs, oi as machineConsent, on as useReceiverWorkspace, ot as Notice, pn as enterReceiverAdmin, pt as ProviderMark, q as Answered, qr as allowanceSchema, ri as windowName, rt as EmptyState, si as machineLabel, ti as readerSettingsSchema, tt as Tab, ui as summaryDisclosure, w as startupSchema, wt as Icon, y as needsYou, yr as providerOf, yt as Field, zr as receiverMachines, zt as useAnswer } from "./base.js";
+import { $r as sourceConsentPath, Ai as machineSettings, Bt as Button, Ci as readerSettingsSchema, Ct as EmptyState, D as Screen, Di as machineCode, Dn as useReceiverWorkspace, E as insightsSchema, Ei as machineAnswer, En as useQuota, Et as Notice, F as useRowArea, Ft as StageMark, H as narrowInbox, Ht as buttonClass, Jt as useReceiverPlans, Lr as isRunning, Lt as providerName, Mi as summaryDisclosure, Mn as ConnectionProblem, N as useProjectArea, Nn as ask, Nt as ProviderMark, Oi as machineConsent, P as useProjectLink, Pn as enterReceiverAdmin, Qr as snapshotOwnerSettings, Ri as hashSchema, St as Tabs, T as describeBuild, Ti as windowName, Tn as useProjects, U as narrowProject, Vr as providerOf, W as runningWords, Wt as Icon, Xt as receiverPlanRows, Yt as excerptTitle, Zr as receiverConsentPath, _i as generalAnswerSchema, _n as useLastContact, _t as clockTime, an as useAnswer, ar as detailSettings, bn as useOverview, bt as Choice, ci as receiverMachinesPath, cn as useConnection, ct as usePath, di as receiverViewersPath, dr as taskMachineLabel, fi as randomTextSchema, gi as deletedSchema, gn as useIsDemo, gt as SnapshotOwner, hi as allowanceSchema, hn as useIsConnected, ji as machineSettingsPath, jt as LiveDot, k as ProjectFilter, ki as machineLabel, kn as useSettingsVersion, kt as Dialog, li as receiverViewerResult, ln as useDataTime, mi as LIMITS, mn as useInbox, nn as HISTORY_SETTINGS_PATH, oi as receiverMachineResult, ot as useIsPhone, pi as phoneStatus, pt as Answered, qt as useVerifiedChild, rn as historySettings, rr as DETAIL_SETTINGS_PATH, rt as linkTo, si as receiverMachines, st as useParameters, ui as receiverViewers, un as useDevices, vi as readingsSchema, vn as useNow, vt as longDuration, w as startupSchema, wi as scopeSchema, xi as describeReaderProblem, xt as Tab, y as needsYou, yi as routingAnswerSchema, yn as useOldProjects, zi as PAGE, zt as Field } from "./base.js";
 import { n as require_react_dom, r as require_react } from "./react-dom.js";
 import { a as useSearchParams, n as Link } from "./router.js";
 import { d as CheckStatus } from "./plans.js";
@@ -4287,7 +4287,7 @@ function waitsOf(inbox, projects) {
 			on: questions.includes(question) ? "you" : "agent"
 		};
 	});
-	return new Map(waits.sort((a, b) => orderOf(b) - orderOf(a) || timeOf(b.question.askedAt) - timeOf(a.question.askedAt)).flatMap((wait) => wait.question.sliceRef === null ? [] : [[placeOf$1(wait.question.projectId, wait.question.sliceRef), wait]]));
+	return new Map(waits.sort((a, b) => orderOf(b) - orderOf(a) || timeOf(b.question.askedAt) - timeOf(a.question.askedAt)).flatMap((wait) => wait.question.sliceRef === null ? [] : [[placeOf(wait.question.projectId, wait.question.sliceRef), wait]]));
 }
 function workOf(project, waits) {
 	const { id, name } = project;
@@ -4311,11 +4311,11 @@ function workOf(project, waits) {
 			slice,
 			title: (isShared ? task?.title : slice?.title) ?? task?.title ?? "",
 			planTitle: plans.find((plan) => plan.name === (slice?.plan ?? task?.planKey))?.title ?? null,
-			wait: slice === null || runs && task?.machine !== void 0 ? null : waits.get(placeOf$1(id, slice.ref)) ?? null
+			wait: slice === null || runs && task?.machine !== void 0 ? null : waits.get(placeOf(id, slice.ref)) ?? null
 		};
 	};
 	const busy = new Set(running.filter((task) => task.machine === void 0).map(({ sliceRef }) => sliceRef));
-	const paused = slices.filter(({ ref, state }) => !busy.has(ref) && state !== "merged" && waits.has(placeOf$1(id, ref)));
+	const paused = slices.filter(({ ref, state }) => !busy.has(ref) && state !== "merged" && waits.has(placeOf(id, ref)));
 	return {
 		work: [...running.map((task) => describe(`task ${task.id}`, task, task.sliceRef, true)), ...paused.map(({ ref }) => describe(`slice ${ref}`, lastTask(tasks, ref), ref, false))],
 		unconfirmed: tasks.filter((task) => task.state === "started" && task.active && !isRunning(task) && !paused.some(({ ref }) => ref === task.sliceRef)).length
@@ -4324,7 +4324,7 @@ function workOf(project, waits) {
 function lastTask(tasks, sliceRef) {
 	return tasks.filter((task) => task.sliceRef === sliceRef).sort((a, b) => timeOf(b.startedAt) - timeOf(a.startedAt))[0] ?? null;
 }
-function placeOf$1(projectId, sliceRef) {
+function placeOf(projectId, sliceRef) {
 	return `${projectId} ${sliceRef}`;
 }
 function timeOf(time) {
@@ -4362,24 +4362,29 @@ function useTimes() {
 		}
 	};
 }
-function useAddress({ project, slice, wait }) {
+function useAddress({ project, slice, wait }, global = false) {
+	const linkTo = useProjectLink();
 	const isPhone = useIsPhone();
-	if (wait?.on === "you") return linkTo("/question", {
+	const place = {
 		project: project.id,
+		...global && { area: null }
+	};
+	if (wait?.on === "you") return linkTo("/question", {
+		...place,
 		question: wait.question.id
 	});
 	if (slice === null) return null;
 	return isPhone ? linkTo("/slice", {
-		project: project.id,
+		...place,
 		slice: slice.ref
 	}) : linkTo("/timeline", {
-		project: project.id,
+		...place,
 		plan: slice.plan,
 		slice: slice.ref
 	});
 }
-function Row({ work, className, children }) {
-	const address = useAddress(work);
+function Row({ work, className, children, global = false }) {
+	const address = useAddress(work, global);
 	return address === null ? import_jsx_runtime.jsx("div", {
 		className,
 		children
@@ -4389,13 +4394,19 @@ function Row({ work, className, children }) {
 		children
 	});
 }
-function placeOf({ project, planTitle, slice, task }) {
-	if (slice !== null) return `${project.name} · ${planTitle ?? slice.plan} #${slice.id}`;
-	return [project.name, planTitle ?? task?.sliceRef ?? task?.planKey].filter(Boolean).join(" · ");
+function usePlace({ project, planTitle, slice, task }) {
+	const area = useRowArea(slice?.plan ?? task?.planKey ?? null, slice?.ref ?? task?.sliceRef ?? null, task?.project, project.id);
+	const label = slice === null ? planTitle ?? task?.sliceRef ?? task?.planKey : `${planTitle ?? slice.plan} #${slice.id}`;
+	return [
+		project.name,
+		area,
+		label
+	].filter(Boolean).join(" · ");
 }
 function QuietCard({ work }) {
 	const { ago, lasting, clock } = useTimes();
 	const { task, title } = work;
+	const place = usePlace(work);
 	if (task?.quietSince == null) return null;
 	const silence = lasting(task.quietSince);
 	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsxs(Row, {
@@ -4413,7 +4424,7 @@ function QuietCard({ work }) {
 					import_jsx_runtime.jsxs("span", {
 						className: "min-w-0 flex-1",
 						children: [
-							placeOf(work),
+							place,
 							" · ",
 							task.role,
 							machineOf(task)
@@ -4446,6 +4457,7 @@ function QuietCard({ work }) {
 function WorkRow({ work }) {
 	const { ago, lasting } = useTimes();
 	const { task, title, isRunning, wait } = work;
+	const place = usePlace(work);
 	const child = useVerifiedChild(task);
 	const ref = work.slice?.ref ?? task?.sliceRef;
 	const since = wait === null ? task?.startedAt ?? null : wait.question.askedAt;
@@ -4472,7 +4484,7 @@ function WorkRow({ work }) {
 							children: [
 								import_jsx_runtime.jsx(ProviderMark, { provider: providerOfWork(work) }),
 								" ",
-								placeOf(work),
+								place,
 								role === null ? null : ` · ${role}`,
 								machineOf(task)
 							]
@@ -4526,6 +4538,7 @@ function PanelRow({ work }) {
 	const since = wait?.question.askedAt ?? task?.quietSince ?? task?.startedAt ?? null;
 	const state = wait !== null ? "waits" : task?.quietSince != null ? "quiet" : null;
 	return import_jsx_runtime.jsx("li", { children: import_jsx_runtime.jsxs(Row, {
+		global: true,
 		className: "flex min-h-7.5 items-center gap-2 rounded-lg border border-edge bg-panel px-2 py-1",
 		work,
 		children: [
@@ -4714,18 +4727,21 @@ function subagentWords({ coverage, verified }) {
 	return `${coverage === "partial" ? "At least " : ""}${String(verified)} running ${verified === 1 ? "subagent" : "subagents"}`;
 }
 // client/running/index.tsx
-function useWork(projectId) {
+function useWork(projectId, area = null) {
 	const listed = useOverview()?.data.projects ?? [];
 	const local = useProjects();
 	const shared = useReceiverPlans();
+	const projects = PAGE.isReceiver ? shared.map((row) => row.project.state === "available" ? {
+		...row.project,
+		...receiverPlanRows(row)
+	} : row.project) : local;
+	const inbox = useInbox()?.data ?? null;
+	const repository = projects.find(({ id }) => id === projectId);
 	return runningWork({
 		listed,
-		projects: PAGE.isReceiver ? shared.map((row) => row.project.state === "available" ? {
-			...row.project,
-			...receiverPlanRows(row)
-		} : row.project) : local,
-		inbox: useInbox()?.data ?? null,
-		projectId
+		projectId,
+		projects: repository?.state === "available" && area !== null ? [narrowProject(repository, area)] : projects,
+		inbox: repository?.state === "available" && inbox !== null ? narrowInbox(inbox, repository, area) : inbox
 	});
 }
 function useOld(projectId) {
@@ -4750,7 +4766,8 @@ function RunningScreen() {
 	const overview = useOverview();
 	const isPhone = useIsPhone();
 	const { project } = useParameters();
-	const work = useWork(project);
+	const area = useProjectArea();
+	const work = useWork(project, area);
 	const subagents = useRunningSubagents(project);
 	const isCertain = useIsComplete(work, project);
 	const cachedAt = useCachedTime();
@@ -4758,9 +4775,10 @@ function RunningScreen() {
 		const count = (id === null ? overview?.data : overview?.data.projects.find((one) => one.id === id))?.activeCount;
 		return PAGE.isReceiver && count?.coverage !== "complete" ? 0 : count?.verified ?? 0;
 	};
-	const showCounts = !PAGE.isReceiver || isCertain;
-	const projects = useProjects().filter(({ id }) => project === null || id === project);
+	const showCounts = !PAGE.isReceiver && area === null || isCertain;
+	const projects = useProjects().filter(({ id }) => project === null || id === project).map((one) => one.state === "available" ? narrowProject(one, area) : one);
 	const plans = useReceiverPlans().filter((row) => (project === null || row.project.id === project) && row.project.state === "available" && (row.project.summary !== void 0 || row.detail !== null || row.saved));
+	const active = area === null ? void 0 : projects.find((one) => one.state === "available")?.activeCount;
 	const unknown = PAGE.isReceiver && projects.every((one) => one.sharing?.activityCoverage === "unknown");
 	const machineWaits = projects.flatMap((one) => (one.sharing?.waits ?? []).filter((wait) => one.state !== "available" || !one.slices.some((slice) => slice.ref === wait.sliceRef && [
 		"merged",
@@ -4790,14 +4808,17 @@ function RunningScreen() {
 		}) : null, import_jsx_runtime.jsxs("div", {
 			className: "max-w-3xl",
 			children: [
-				import_jsx_runtime.jsx("p", {
+				area === null ? import_jsx_runtime.jsx("p", {
 					className: "mt-2 text-compact text-sub",
 					children: subagentWords(subagents)
-				}),
+				}) : active !== void 0 && active.verified > 0 ? import_jsx_runtime.jsx("p", {
+					className: "mt-2 text-compact text-sub",
+					children: runningWords(active)
+				}) : null,
 				import_jsx_runtime.jsx(MachineStatus, { projectId: project }),
 				(!PAGE.isReceiver || overview !== null) && work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0 ? import_jsx_runtime.jsx("div", {
 					className: "mt-4",
-					children: subagents.verified > 0 ? import_jsx_runtime.jsx("p", {
+					children: area === null && subagents.verified > 0 ? import_jsx_runtime.jsx("p", {
 						className: "text-sub",
 						children: "No running assignments are listed."
 					}) : import_jsx_runtime.jsx(Nothing, {
