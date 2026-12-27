@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
@@ -223,9 +224,13 @@ test("a reply draft and an open menu survive new evidence that moves the rows", 
   await expect(menu).toHaveCount(0);
   expect(await page.evaluate<boolean>("document.activeElement.closest('main [data-hub-stop], main [data-hub-filter]') !== null")).toBe(true);
   await page.getByRole("link", { name: "Open Lantern’s Hub to start a thread" }).click();
+  await expect(page).toHaveURL(new URL(lanternHub(null), demo.address).href);
   await expect(page.locator("[data-thread]").getByRole("button", { name: new RegExp(thread) })).toBeVisible();
   await page.goBack();
-  await page.getByRole("button", { name: new RegExp(thread), expanded: false }).click();
+  await expect(page).toHaveURL(new URL(lanternHub("Beacon"), demo.address).href);
+  const returned = page.locator("[data-thread] button[data-hub-stop]").filter({ hasText: thread });
+  await expect(returned).toBeVisible();
+  if (await returned.getAttribute("aria-expanded") === "false") await returned.click();
   await expect(reply).toHaveValue("Check the legend too");
 });
 
@@ -428,7 +433,7 @@ test("an open attach field keeps its row when a new branch places it elsewhere",
   await expect(field).toHaveCount(0);
 });
 
-test("the project and plan pickers fit beside the Hub tabs", async ({ page, demo }, info) => {
+for (const font of ["default", "wide"] as const) test(`the project and plan pickers fit beside the Hub tabs (${font} font)`, async ({ page, demo }, info) => {
   test.skip(info.project.name !== "desktop", "Project Hubs are on the desktop");
   await page.goto(demo.link());
   await opened(page);
@@ -447,33 +452,64 @@ test("the project and plan pickers fit beside the Hub tabs", async ({ page, demo
     { name: longName, path: lanternHub(encodeURIComponent(longName)), plan: "beacon-map-layers.md" },
     { name: "Relay", path: `/hub?project=${idOf(0xa3)}`, plan: null },
   ];
+  const measures = [];
   for (const { name, path, plan } of cases) {
     for (const selected of plan === null ? [""] : ["", `&plan=${plan}`]) {
       await page.goto(new URL(path + selected, demo.address).href);
       const picker = page.getByRole("navigation", { name: "Project and plan" });
       const planButton = picker.getByRole("button").nth(1);
       await expect(planButton).toBeVisible();
-      for (const width of [1280, 1249, 1180, 1100]) {
+      if (font === "wide") {
+        const difference = await page.evaluate<number>(`(() => {
+          const tab = document.querySelector('.dashboard-bar nav[aria-label="Views"]');
+          const measure = () => {
+            const range = document.createRange();
+            range.selectNodeContents(tab.querySelector('a'));
+            return range.getBoundingClientRect().width;
+          };
+          const before = measure();
+          const style = new CSSStyleSheet();
+          style.replaceSync('.dashboard-bar *:not(.font-mono, .font-mono *) { font-family: Verdana, "DejaVu Sans", sans-serif !important; }');
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
+          return measure() - before;
+        })()`);
+        expect(difference).toBeGreaterThan(0);
+      }
+      for (const width of [1100, 1180, 1249, 1250, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await page.evaluate<number>("document.documentElement.scrollWidth - document.documentElement.clientWidth"),
           `${name}${selected ? " with a plan open" : ""} at ${String(width)}px`).toBeLessThanOrEqual(0);
         const tabs = await page.getByRole("navigation", { name: "Views" }).boundingBox();
         const box = await planButton.boundingBox();
-        expect(box && tabs && box.x + box.width).toBeLessThanOrEqual(tabs?.x ?? 0);
+        assert.ok(box && tabs);
+        expect(box.x + box.width).toBeLessThanOrEqual(tabs.x);
         for (const button of await picker.getByRole("button").all()) {
+          const bounds = await button.boundingBox();
+          const title = await button.locator("span[title]").boundingBox();
           const arrow = await button.locator("svg").boundingBox();
-          expect(arrow && arrow.x + arrow.width).toBeLessThanOrEqual(tabs?.x ?? 0);
+          assert.ok(bounds && title && arrow);
+          expect(title.width).toBeGreaterThanOrEqual(31);
+          expect(title.x + title.width).toBeLessThanOrEqual(arrow.x);
+          expect(arrow.x + arrow.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+          expect(arrow.x + arrow.width).toBeLessThanOrEqual(tabs.x);
         }
-        if (width >= 1180) {
-          const bar = page.locator(".dashboard-bar");
-          const header = await bar.boundingBox();
-          expect(header?.height).toBe(46);
-          const settings = await bar.getByRole("link", { name: "Settings" }).boundingBox();
-          expect(settings && box && Math.abs(settings.y - box.y)).toBeLessThan(8);
+        const bar = page.locator(".dashboard-bar");
+        const header = await bar.boundingBox();
+        const telemetry = await bar.locator(".dashboard-telemetry").boundingBox();
+        assert.ok(header && telemetry);
+        expect(telemetry.x).toBeGreaterThanOrEqual(tabs.x + tabs.width);
+        expect(telemetry.x + telemetry.width).toBeLessThanOrEqual(header.x + header.width);
+        const settings = await bar.getByRole("link", { name: "Settings" }).boundingBox();
+        if (width >= 1250) {
+          assert.ok(settings);
+          expect(header.height).toBe(46);
+          expect(Math.abs(settings.y - box.y)).toBeLessThan(8);
         }
+        measures.push({ name, openPlan: selected !== "", width, height: header.height });
       }
     }
   }
+  await info.attach(`hub-header-${font}.json`, { body: JSON.stringify(measures, null, 2), contentType: "application/json" });
 });
 
 test("an attached item links back to the Hub holding its thread", async ({ page, demo }, info) => {
