@@ -176,6 +176,23 @@ Stop ends the server. Opening the dashboard again normally reuses its address.
 Check which build is running before using `--replace` to replace a newer one.
 Use `--retry` if the command reports that it stopped trying a crashing build.
 
+### Open the PC dashboard on a private tailnet
+
+On the dashboard PC, run `upshot dashboard serve` and note the port `P` in
+the printed sign-in link. On that PC, forward the same HTTPS port with
+`tailscale serve --bg --https=<P> http://127.0.0.1:<P>`, replacing both
+instances of `<P>` with that port. Use your machine's full Tailscale name.
+
+For each sign-in, run `upshot dashboard serve` again for a fresh link. Replace
+its origin with `https://<machine>.<tailnet>.ts.net:<P>` and keep the `#ticket=…`
+fragment intact. The ticket works once within 30 seconds.
+
+Anyone on the tailnet who can reach the port can open the sign-in page. The
+dashboard requires a sign-in for data and writes, and checks that browser
+requests come from its own page. Use Serve privately. The dashboard refuses
+Tailscale Funnel requests, and its command endpoints require direct loopback
+access with the local command key.
+
 ### Moving from the old page
 
 Before opening the live dashboard or enabling startup, Upshot checks the old

@@ -4,6 +4,7 @@ import { COMPANION_POSITION_PREFIX } from "../../shared/companion-changes.ts";
 import { receiverHeartbeat, receiverSessionPath, receiverSignIn, receiverTicketPath } from "../../shared/receiver-admin.ts";
 import { type StreamEvent, streamEventSchema } from "../../shared/sections.ts";
 import { problemSchema, proofSchema, proofText, randomTextSchema, SERVER_STOPPING, SIGNED_OUT, signInSchema, TICKET_NAME } from "../../shared/sign-in.ts";
+import { PAGE } from "../page/index.ts";
 
 /** Everything that the page saves starts with this, so that a sign-out can delete all of it. */
 const SAVED = "upshot.";
@@ -212,7 +213,8 @@ function removeLateSave(event: StorageEvent): void {
 
 async function prove({ publicKey }: SignIn, deadline: AbortSignal, run?: string): Promise<void> {
   const challenge = toText(crypto.getRandomValues(new Uint8Array(32)));
-  const response = await send("POST", "/api/proof", { body: { challenge }, deadline });
+  const address = PAGE.supportsTailnet && location.hostname !== "127.0.0.1" ? location.origin : undefined;
+  const response = await send("POST", "/api/proof", { body: { challenge, address }, deadline });
   if ([502, 503, 504].includes(response.status)) throw new ConnectionProblem("unreachable");
   if (!response.ok) throw new ConnectionProblem("unverified");
   const answer = proofSchema.safeParse(await readJson(response));

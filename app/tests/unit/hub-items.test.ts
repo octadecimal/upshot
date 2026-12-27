@@ -394,7 +394,7 @@ test("only a signed-in page of this PC has the routes: no phone, no receiver, no
   const { running, list } = await served(home, id);
   const pc = { host: new URL(running.address).host, origin: running.address };
   for (const [from, status] of [
-    [pc, 401], [{ ...pc, origin: "http://evil.example" }, 403], [{ ...pc, "x-forwarded-for": "100.64.0.1" }, 403], [{ ...pc, host: "evil.example" }, 421],
+    [pc, 401], [{ ...pc, origin: "http://evil.example" }, 403], [{ ...pc, "x-forwarded-for": "100.64.0.1" }, 401], [{ ...pc, host: "evil.example" }, 421],
   ] as const) assert.equal((await running.server.inject({ url: `${ITEMS_PATH}?project=${id}`, headers: from })).statusCode, status);
   assert.deepEqual(await list(), NOTHING);
 });
