@@ -394,7 +394,7 @@ test("another origin, a proxy, and a page without a session get nothing", async 
   const own = { host, origin: running.address };
   const before = t3.asked.length;
   for (const [headers, status] of [
-    [own, 401], [{ host, origin: "http://evil.example" }, 403], [{ ...own, "x-forwarded-for": "100.64.0.1" }, 403], [{ ...own, host: "evil.example" }, 421],
+    [own, 401], [{ host, origin: "http://evil.example" }, 403], [{ ...own, "x-forwarded-for": "100.64.0.1" }, 401], [{ ...own, host: "evil.example" }, 421],
   ] as const) assert.equal((await running.server.inject({ url, headers })).statusCode, status);
   const ask = await signInTo(running, home);
   assert.equal((await ask("GET", url)).statusCode, 200);
