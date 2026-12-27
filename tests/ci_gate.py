@@ -50,7 +50,7 @@ DRAFT_GATE_NAMES = tuple(f"draft ({system})" for system in SYSTEMS)
 # The name of every job the run lists for a job above, one for each leg of its matrix.
 LEGS = {
     "lint": tuple(f"lint and types ({system})" for system in SYSTEMS),
-    "unit": ("unit (ubuntu-latest 1/1)", "unit (windows-latest 1/2)", "unit (windows-latest 2/2)"),
+    "unit": ("unit (ubuntu-latest 1/1)", *(f"unit (windows-latest {part}/4)" for part in (1, 2, 3, 4))),
     "python": tuple(f"out of the box and Python ({system})" for system in SYSTEMS),
     "installed": tuple(f"installed runtime ({system})" for system in SYSTEMS),
     "journeys-linux": tuple(f"journeys (ubuntu-latest {shard})" for shard in (1, 2, 3)),
