@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import childProcess, { type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -334,7 +334,7 @@ test("a config read that races a rewrite is unavailable and the next check decid
   }
 });
 
-test("MachineStore.change logs only what was saved and ignores a briefly absent store file", () => {
+test("MachineStore.change logs only what was saved and ignores a briefly absent store file", t => {
   const home = newHome();
   const folder = openPrivateFolder(home, { create: true });
   const log = openLog(folder);
@@ -377,16 +377,20 @@ test("MachineStore.change logs only what was saved and ignores a briefly absent 
   // 3. Failed write logs nothing and leaves tracked set intact.
   const machinesFile = folder.file("machines.json");
   const savedJson = readFileSync(machinesFile, "utf8");
-  chmodSync(machinesFile, 0o444);
+  const rename = fs.renameSync;
+  const full = t.mock.method(fs, "renameSync", (from: fs.PathLike, to: fs.PathLike) => {
+    if (to === machinesFile) throw Object.assign(new Error("The disk is full."), { code: "ENOSPC" });
+    rename(from, to);
+  });
   try {
     assert.throws(() => {
       store.change(state => {
         const target = state.grants.find(g => g.id === grantA);
         if (target) store.endGrant(target, true, "page");
       });
-    });
+    }, { code: "ENOSPC" });
   } finally {
-    chmodSync(machinesFile, 0o600);
+    full.mock.restore();
   }
   assert.equal(readLogEvents(home).filter(e => e.event === "approval-ended").length, 0);
   assert.equal(store.read().grants.length, 1);
