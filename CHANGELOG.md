@@ -2,7 +2,7 @@
 
 All notable changes to Upshot are documented in this file.
 
-## [5.4.0] - 2026-12-26
+## [5.4.0] - 2026-12-27
 
 ### Added
 
@@ -12,8 +12,13 @@ All notable changes to Upshot are documented in this file.
   - **Hub (#465).** Each project has its own Hub on the PC. The whole repository's Hub shows every project and is where you start threads.
 - **The PC dashboard over Tailscale (#467).** Forward the dashboard's port with Tailscale Serve and open it from another device on your private tailnet. You still sign in, public Funnel requests are refused, and Upshot doesn't set up the forwarding for you.
 
+### Fixed
+
+- **Sharing approvals that ended by themselves (#470).** An approval to share a project with another machine now ends only when someone ends it, when the project is removed or no longer matches, or when Git clearly reports a missing, different or second address. A failed or unclear Git reading pauses sharing, which resumes by itself after a good one. The dashboard's log records why each approval ended, without names or addresses.
+
 ### Known limits
 
+- **Approvals that are already gone (#470).** The update doesn't bring back an approval that ended earlier. Approve the project again in Settings → Machines.
 - **Projects on a phone (#463, #465).** Phone-width views and a paired phone's Hub show the whole repository.
 - **Relays that rewrite addresses (#467).** A relay that replaces the browser's address headers weakens the check for requests from other pages. Forward with Tailscale Serve directly.
 
