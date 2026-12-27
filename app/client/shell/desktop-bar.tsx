@@ -104,8 +104,8 @@ function ProjectPicker() {
   const destination = PAGE.isReceiver ? path === "/slice" ? "/list" : path ?? "/plans" : view ?? first;
   return (
     <Popover
-      button={<><span className="label shrink-0 whitespace-nowrap max-[1600px]:sr-only">Project</span> <span className="min-w-10 max-w-36 truncate" title={name}>{name}</span><Icon className="size-3 shrink-0 text-dim" name="down" /></>}
-      buttonClass={picker}
+      button={<><span className="label shrink-0 whitespace-nowrap max-[1600px]:sr-only">Project</span> <span className="min-w-0 max-w-36 truncate" title={name}>{name}</span><Icon className="size-3 shrink-0 text-dim" name="down" /></>}
+      buttonClass={`${picker} shrink-[3]`}
       label="Choose a project"
     >
       <Link aria-current={project === null ? "true" : undefined} className={choice} to={PAGE.isReceiver ? linkTo(destination, receiverPlace) : "/plans"}>All projects</Link>
@@ -212,8 +212,8 @@ function mergedProgress(slices: readonly { state: string }[]): string {
 
 function PickerLabel({ title, progress, cached }: { title: string; progress: string | null; cached: boolean }) {
   return <>
-    <span className="sr-only">Plan</span><span className="min-w-18 max-w-40 truncate" title={title}>{title}</span>
-    {progress === null ? null : <small className="whitespace-nowrap font-mono font-medium text-dim" title={progress + (cached ? " · saved" : "")}>
+    <span className="sr-only">Plan</span><span className="min-w-0 max-w-40 truncate" title={title}>{title}</span>
+    {progress === null ? null : <small className="shrink-0 whitespace-nowrap font-mono font-medium text-dim" title={progress + (cached ? " · saved" : "")}>
       <span className="max-[1600px]:sr-only">{progress}{cached ? " · saved" : ""}</span>
       <span aria-hidden="true" className="min-[1601px]:hidden">{progress.split(" ")[0]}{progress.endsWith(" open") ? " open" : ""}{cached ? "?" : ""}</span>
     </small>}

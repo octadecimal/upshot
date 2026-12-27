@@ -24,6 +24,10 @@ export const threadPullSchema = z.object({
 });
 export type ThreadPull = z.infer<typeof threadPullSchema>;
 
+export function inThreadRepository(pull: ThreadPull, origin: Pick<ThreadPull, "host" | "repository"> | undefined): boolean {
+  return origin?.host === pull.host && origin.repository === pull.repository.toLowerCase();
+}
+
 /** The consent for T3 actions. It is for every project of this PC. */
 export const threadsSwitchSchema = z.strictObject({ isOn: z.boolean() });
 

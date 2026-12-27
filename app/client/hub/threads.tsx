@@ -103,10 +103,12 @@ interface ThreadRowProps {
   attach: AttachHandle;
   /** The activity and one-offs that this row stands for. */
   work?: ThreadWork | undefined;
+  unplaced?: boolean;
+  project?: string | undefined;
 }
 
 /** One T3 thread. Opening it asks for its last messages. */
-export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, attach, work }: ThreadRowProps) {
+export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, attach, work, unplaced = false, project }: ThreadRowProps) {
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (sought === null) return;
@@ -126,11 +128,13 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
         <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`}>Thread</span>
         {kind === null ? null : <KindWord kind={kind} />}
         <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{title}</bdi>
+        {project === undefined ? null : <span className="text-xs text-sub">{project}</span>}
         {mark === null ? null : <span className={`text-xs ${mark === "draft" || mark === "sending" ? "text-sub" : "text-amber"}`}>{MARK_WORDS[mark]}</span>}
         <span className={`ml-auto inline-flex items-baseline gap-1.5 text-xs ${thread.state === "waiting" ? "text-amber" : "text-sub"}`}>
           {thread.state === "working" ? <i aria-hidden="true" className="block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live" /> : null}
           {STATE_WORDS[thread.state]}
         </span>
+        {unplaced ? <span className="basis-full text-xs text-sub">No single project from its plans, pull requests or activity.</span> : null}
       </button>
       {work === undefined ? null : <ThreadMenu attach={attach} kept={kept} name={title} thread={thread.key} work={work} />}
       <ThreadLines attach={attach} kept={kept} thread={thread.key} work={work} />
@@ -161,7 +165,7 @@ function OpenedThread({ projectId, thread, replies, hasMore, onOpen }: Pick<Thre
           <button className={QUIET_LINK} type="button" onClick={() => { void reload(); }}>Try again</button>
         </p>
       )}
-      <Approvals answer={data} handle={reply} hasMore={hasMore} projectId={projectId} rows={replies.rows} thread={thread} onOpen={onOpen} />
+      <Approvals answer={data} handle={reply} hasMore={hasMore} projectId={projectId} rows={replies.rows} thread={thread} onOpen={onOpen} threadArea={replies.threadArea} />
       <ReplyField answer={data} handle={reply} thread={thread} />
       {thread.link === null ? <p className="text-compact text-sub">T3 Code gave no link for this thread that can be used here.</p> : (
         <a className={`inline-flex items-center gap-1.5 self-start text-compact text-sub ${QUIET_LINK}`} href={thread.link} rel="noreferrer" target="_blank">

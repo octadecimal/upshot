@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { linkTo } from "../frame/index.ts";
+import { useHubLink } from "./links.ts";
 import type { HubType } from "./activity-model.ts";
 import { hiddenWords } from "./still-open-model.ts";
 
@@ -30,7 +30,8 @@ interface StillOpenProps {
 
 /** The Hub's "Still open" choice, held in the address, and what it hides while it is on. */
 export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount, atLeast, hiddenPlans, hiddenActivity, hiddenThreads, hiddenOneOffs, isArchive, beside, note, aside }: StillOpenProps) {
-  const address = (still: "open" | null) => linkTo("/hub", { project: projectId, plan: isArchive ? null : selectedPlan, type, still });
+  const projectLink = useHubLink();
+  const address = (still: "open" | null) => projectLink("/hub", { project: projectId, plan: isArchive ? null : selectedPlan, type, still });
   return (
     <div className="flex flex-col gap-3" data-hub-narrow>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -52,7 +53,7 @@ export function StillOpenChoice({ projectId, selectedPlan, type, isOn, openCount
       {isOn ? (
         <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub">
           <span>{hiddenWords(hiddenPlans, hiddenActivity, hiddenThreads, hiddenOneOffs)}</span>
-          <Link className="underline decoration-edge-strong underline-offset-4 hover:text-ink" to={linkTo("/hub", { project: projectId, plan: selectedPlan })}>Show everything</Link>
+          <Link className="underline decoration-edge-strong underline-offset-4 hover:text-ink" to={projectLink("/hub", { project: projectId, plan: selectedPlan })}>Show everything</Link>
         </p>
       ) : note}
     </div>

@@ -229,11 +229,17 @@ export function useSettingsVersion(): number {
 }
 
 export function useProject(id: string | null): Found<`project:${string}`> {
-  const section = useSection(`project:${id ?? ""}`);
+  const section = useProjectSnapshot(id);
   const now = useHookstate(held.activityNow).get();
-  if (section === null || !isProject(section)) return null;
+  if (section === null) return null;
   const data = expireProjectActivity(section.data, now);
   return data === section.data ? section : { ...section, data };
+}
+
+/** The published project section, without changing live task counts as time passes. */
+export function useProjectSnapshot(id: string | null): Found<`project:${string}`> {
+  const section = useSection(`project:${id ?? ""}`);
+  return section !== null && isProject(section) ? section : null;
 }
 
 export function useHub(id: string | null): Found<`hub:${string}`> {

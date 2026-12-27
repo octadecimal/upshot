@@ -71,6 +71,19 @@ const MANY: readonly InventedThread[] = Array.from({ length: 58 }, (_none, index
   messages: [["user", `Earlier question ${String(58 - index)}`], ["assistant", "Answered."]],
 }));
 
+const LANTERN = idOf(0xa6);
+/** The session hash of the invented map-check thread. */
+export const MAP_CHECK_SESSION = "b45ce97bbde581f16b37ad31a79cdd907ffd0a3e22e33f83aebd720efcaf3c2e";
+
+const LANTERN_THREADS: readonly InventedThread[] = [
+  { id: "map-check", title: "Check the map controls", status: "running", hoursAgo: 1,
+    messages: [["user", "Check the map controls"], ["assistant", "I’m checking how the layers work with the keyboard."]] },
+  { id: "station-print", title: "Print station charts", status: "completed", hoursAgo: 25, pulls: [[403, "merged"]],
+    messages: [["user", "Print station charts"], ["assistant", "The station chart fits on one page."]] },
+  { id: "runbooks", title: "Review the old runbooks", status: "completed", hoursAgo: 48,
+    messages: [["user", "Review the old runbooks"], ["assistant", "Two could use a shorter first step."]] },
+];
+
 /** A thread that somebody started in this demo. It stays in memory, and works for as long as the demo runs. */
 export interface StartedInDemo { id: string; project: string; title: string; text: string; at: number }
 
@@ -81,7 +94,7 @@ function threadsOf(project: string, started: readonly StartedInDemo[], sent: rea
   const threads = [
     ...started.filter((one) => one.project === project).map(({ id, title, text, at }): InventedThread => (
       { id, title, status: "running", hoursAgo: (now - at) / HOUR, messages: [["user", text], ["assistant", "On it. (Invented reply.)"]] })),
-    ...project === idOf(0xa2) ? [...THREADS, ...MANY] : THREADS,
+    ...project === LANTERN ? LANTERN_THREADS : project === idOf(0xa2) ? [...THREADS, ...MANY] : THREADS,
   ];
   return threads.map((thread) => withReplies(thread, sent.filter((one) => one.thread === `${thread.id}:${project}`)));
 }
@@ -123,6 +136,7 @@ export function inventedThreads(command: Command, now: number, started: readonly
 /** The invented repository of every pull request here, after its host. */
 const ADDRESS = "github.com/example/demo";
 const HOST_END = ADDRESS.indexOf("/");
+export const DEMO_THREAD_ORIGIN = { host: ADDRESS.slice(0, HOST_END), repository: ADDRESS.slice(HOST_END + 1) };
 
 function rowOf({ id, title, status, waits, hoursAgo, changedAt, pulls = [] }: InventedThread, project: string, now: number) {
   const at = new Date(now - hoursAgo * HOUR).toISOString();
@@ -130,7 +144,7 @@ function rowOf({ id, title, status, waits, hoursAgo, changedAt, pulls = [] }: In
     threadId: `${id}:${project}`, projectId: `project-${project}`, title, status, waitingForInput: waits !== undefined,
     link: `https://app.t3.codes/demo/${INVENTED_ENVIRONMENT}/${id}`, createdAt: at, updatedAt: changedAt === undefined ? at : new Date(changedAt).toISOString(),
     pullRequests: pulls.map(([number, state]) => ({
-      host: ADDRESS.slice(0, HOST_END), repository: ADDRESS.slice(HOST_END + 1), number, url: `https://${ADDRESS}/pull/${String(number)}`, state,
+      ...DEMO_THREAD_ORIGIN, number, url: `https://${ADDRESS}/pull/${String(number)}`, state,
     })),
   };
 }

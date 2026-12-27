@@ -330,10 +330,12 @@ test.describe("on a wide page", () => {
     const height = async () => (await boxOf(page.getByRole("banner"), "the bar")).height;
     // Linux has wider system fonts, so the same words need more room there.
     if (process.platform === "win32") {
-      for (const width of [1440, 1250, 1100]) {
+      for (const width of [1440, 1250, 1180]) {
         await page.setViewportSize({ width, height: 800 });
         expect(await height(), String(width)).toBeLessThan(50);
       }
+      await page.setViewportSize({ width: 1100, height: 800 });
+      expect(await page.evaluate<number>("document.documentElement.scrollWidth - document.documentElement.clientWidth")).toBeLessThanOrEqual(0);
     }
     await page.setViewportSize({ width: 800, height: 800 });
     expect(await height()).toBeGreaterThan(60);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
@@ -16,11 +16,13 @@ import { NotLaunched, runProgram, type StartCommand, T3Unavailable } from "../..
 import { desktopCli, type T3Cli } from "../../server/t3-sync/index.ts";
 import { StartRecords } from "../../server/t3-threads/records.ts";
 import { type HubStart, hubStartsSchema, hubThreadsSchema, lookAnswerSchema, LONGEST_TEXT, MOST_STARTS, pressAnswerSchema, startAnswerSchema, THREADS_PATH, titleOf } from "../../shared/hub-threads.ts";
+import { isHubSection } from "../../shared/sections.ts";
 import { startDemoServer } from "./demo-server.ts";
 import { build, newHome, start, stopAtEnd } from "./fixtures.ts";
 import { git, repository, write } from "./git-fixture.ts";
 import { isRunning, until } from "./provider-fixture.ts";
-import { signInTo } from "./sign-in-fixture.ts";
+import { signInTo, signInToken } from "./sign-in-fixture.ts";
+import { openStream } from "./stream-fixture.ts";
 
 type Said = Awaited<ReturnType<T3Cli>>;
 const local = "this-pc";
@@ -264,11 +266,16 @@ test("the switch is read for each request and again just before the launch", asy
 });
 
 test("a fix starts from the default branch that the Hub verified, and the others name no worktree", async () => {
-  const { t3, post, begin, settled, path } = await opened();
-  const own = randomUUID();
-  // The Hub knows the branch once the first scan has ended.
-  while ((await post({ press: own, kind: "fix", text: "A bug" })).statusCode !== 200) await wait(20);
-  await settled(own);
+  const { t3, begin, running, home, id, path } = await opened();
+  const stream = await openStream(running.address, await signInToken(running, home));
+  try {
+    await until(() => stream.events.some(message => message.event === "section"
+      && message.section.name === `hub:${id}` && isHubSection(message.section)
+      && message.section.data.status === "available" && message.section.data.branch === "main"), "the Hub verifies main");
+  } finally {
+    stream.leave();
+  }
+  assert.equal((await begin({ kind: "fix", text: "A bug" }))?.state, "started");
   assert.deepEqual(t3.starts, [{ start: path, title: "A bug", text: "A bug", worktree: "main" }]);
   for (const kind of ["idea", "question"]) {
     await begin({ kind });
@@ -601,10 +608,11 @@ test("a program gets its whole input and then runs on", async () => {
 });
 
 const STAND_IN = `import { renameSync, writeFileSync } from "node:fs";
+const [record, ...args] = process.argv.slice(2);
 let text = "";
 for await (const part of process.stdin.setEncoding("utf8")) text += part;
-writeFileSync("seen", JSON.stringify({ text, args: process.argv.slice(2), pid: process.pid }));
-renameSync("seen", "seen.json");
+writeFileSync(record + ".tmp", JSON.stringify({ text, args, pid: process.pid }));
+renameSync(record + ".tmp", record);
 if (text === "hang") setInterval(() => {}, 1000);
 else if (text === "fail") process.exitCode = 1;
 else console.log(JSON.stringify({ threadId: "started", projectId: "project", runId: "run" }));`;
@@ -617,8 +625,13 @@ test("the desktop program gets a start as fixed arguments, the title as one of t
   write(join(profile, ".t3"), { "userdata/server-runtime.json": JSON.stringify(runtime), "userdata/environment-id": local });
   write(install, { "T3 Code (Beta).exe": "no program", "resources/server.asar": "", "stand-in.mjs": STAND_IN });
   const env = { LOCALAPPDATA: profile, SystemRoot: process.env["SystemRoot"] };
-  const cli = desktopCli(profile, (run) => runProgram({ ...run, command: [process.execPath, "stand-in.mjs", ...run.command.slice(1)] }), env);
-  const seen = () => z.object({ text: z.string(), args: z.array(z.string()), pid: z.number() }).parse(JSON.parse(readFileSync(join(install, "seen.json"), "utf8")));
+  let runs = 0;
+  const record = () => join(install, `seen-${String(runs)}.json`);
+  const cli = desktopCli(profile, (run) => {
+    runs++;
+    return runProgram({ ...run, command: [process.execPath, "stand-in.mjs", record(), ...run.command.slice(1)] });
+  }, env);
+  const seen = () => z.object({ text: z.string(), args: z.array(z.string()), pid: z.number() }).parse(JSON.parse(readFileSync(record(), "utf8")));
   const signal = AbortSignal.timeout(20_000);
   const isUnclear = (error: unknown) => !(error instanceof NotLaunched);
   const entry = [join(install, "resources", "server.asar", "apps", "server", "dist", "bin.mjs"), "thread"];
@@ -627,7 +640,13 @@ test("the desktop program gets a start as fixed arguments, the title as one of t
   const { output, environmentId } = await cli({ start: profile, title: titleOf(text), text }, signal);
   assert.deepEqual([environmentId, JSON.parse(output)], [local, { threadId: "started", projectId: "project", runId: "run" }]);
   assert.deepEqual([seen().args, seen().text], [[...entry, "start", profile, "-", "--json", '--title=--json "quoted" & del *'], text]);
-  await cli({ start: profile, title: "-t", text: "x", worktree: "origin/main" }, signal);
+  const first = record();
+  chmodSync(first, 0o444);
+  try {
+    await cli({ start: profile, title: "-t", text: "x", worktree: "origin/main" }, signal);
+  } finally {
+    chmodSync(first, 0o666);
+  }
   assert.deepEqual(seen().args, [...entry, "start", profile, "-", "--json", "--title=-t", "--worktree=origin/main"]);
   await assert.rejects(cli({ start: profile, title: "t", text: "fail" }, signal), isUnclear);
   await assert.rejects(cli({ start: "\\\\host\\share", title: "t", text: "x" }, signal), NotLaunched);
@@ -635,7 +654,7 @@ test("the desktop program gets a start as fixed arguments, the title as one of t
 
   const stop = new AbortController();
   const hanging = cli({ start: profile, title: "t", text: "hang" }, stop.signal);
-  await until(() => seen().text === "hang", "the program runs");
+  await until(() => existsSync(record()) && seen().text === "hang", "the program runs");
   const { pid } = seen();
   stop.abort();
   await assert.rejects(hanging, isUnclear);

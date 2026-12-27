@@ -1,10 +1,11 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
+import { useHubLink } from "./links.ts";
 
 import type { HubPlan } from "../../shared/hub.ts";
 import type { HubItem } from "../../shared/hub-items.ts";
 import { useNow } from "../data/index.ts";
-import { linkTo, replacingState } from "../frame/index.ts";
+import { replacingState } from "../frame/index.ts";
 import { Field } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
 import { areaOf } from "./area-model.ts";
@@ -146,13 +147,16 @@ export function AttachedTo({ attach, name }: { attach: AttachHandle; name: strin
 
 /** Opens the plan in the timeline, with the list of what is attached to it. */
 export function PlanLink({ attach, plan }: { attach: AttachHandle; plan: HubPlan }) {
+  const projectLink = useHubLink();
   const location = useLocation();
   const state: unknown = location.state;
   const { projectId, type, selectedPlan, areas, goToPlan } = attach;
   // The other filters show no plan, and only the view of what is archived has an archived one.
   const isArchived = attach.isArchived(plan.name);
   const shownIn = type === "plan" && !isArchived ? type : null;
-  const history = isArchived || shownIn !== type ? {}
+  const to = projectLink("/hub", { project: projectId, plan: plan.name, type: shownIn, only: isArchived ? "archived" : null });
+  const across = new URLSearchParams(location.search).get("area") !== new URLSearchParams(to.split("?")[1]).get("area");
+  const history = across || isArchived || shownIn !== type ? {}
     : selectedPlan === plan.name ? { replace: true, state }
     : attach.plans?.some(({ name }) => name === selectedPlan) === true ? { replace: true, state: replacingState(location, state) }
     : { state: OPENED_HERE };
@@ -161,7 +165,7 @@ export function PlanLink({ attach, plan }: { attach: AttachHandle; plan: HubPlan
       {...history}
       className={`${LINKED} wrap-anywhere`}
       preventScrollReset
-      to={linkTo("/hub", { project: projectId, plan: plan.name, type: shownIn, only: isArchived ? "archived" : null })}
+      to={to}
       onClick={({ button, metaKey, ctrlKey, shiftKey, altKey }) => { if (button === 0 && !metaKey && !ctrlKey && !shiftKey && !altKey) goToPlan(plan.name); }}
     >
       <i aria-hidden="true" className={`mr-1.5 inline-block size-2 rounded-[2px] ${areas === null ? "bg-sky" : `bg-current ${areaOf(plan, areas).color ?? "text-dim"}`}`} />

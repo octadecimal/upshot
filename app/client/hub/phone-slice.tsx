@@ -1,8 +1,9 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
+import { useHubLink } from "./links.ts";
 
 import type { PhoneHubSection } from "../../shared/hub.ts";
-import { linkTo, replacingState, useSheet } from "../frame/index.ts";
+import { replacingState, useSheet } from "../frame/index.ts";
 import { dependencyGraph } from "../plans/index.tsx";
 import { buttonClass, Sheet } from "../ui/index.ts";
 import { cellTone } from "./plan-waves.tsx";
@@ -38,6 +39,7 @@ export function PhoneSliceSheet({ hub }: { hub: AvailablePhoneHub }) {
 }
 
 function SliceDetails({ hub, slice }: { hub: AvailablePhoneHub; slice: PhoneHubSlice }) {
+  const projectLink = useHubLink();
   const { close } = useSheet(slice.ref);
   const content = useRef<HTMLDivElement>(null);
   const shown = useRef(slice.ref);
@@ -82,7 +84,7 @@ function SliceDetails({ hub, slice }: { hub: AvailablePhoneHub; slice: PhoneHubS
             {neededBy.length === 0 ? "Nothing" : <span className="flex flex-col gap-1.5">{neededBy.map((one) => <Other key={one.ref} slice={one} />)}</span>}
           </Fact>
         </dl>
-        <Link className={buttonClass()} state={{ defaultOnly: true }} to={linkTo("/plan", { project: hub.id, plan: slice.plan, slice: slice.ref })}>Read it in the plan</Link>
+        <Link className={buttonClass()} state={{ defaultOnly: true }} to={projectLink("/plan", { project: hub.id, plan: slice.plan, slice: slice.ref })}>Read it in the plan</Link>
       </div>
     </Sheet>
   );

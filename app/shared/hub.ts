@@ -72,6 +72,8 @@ export const hubSectionSchema = z.discriminatedUnion("status", [
     areas: z.array(z.string()).optional(),
     /** The listed projects, in the index's order, with the folders it names. Only the PC gets this section. */
     projects: z.array(z.object({ name: z.string(), folder: z.string().optional() })).optional(),
+    /** Plans named by linked session records, keyed by the same hash as a T3 thread. PC only. */
+    sessionPlans: z.array(z.object({ session: hashSchema, plans: z.array(planNameSchema) })).optional(),
     // Each superseded slice, with its text as written and what that names. No target means unclear.
     // The schemas are inline to keep the built server library small.
     replacements: z.array(z.object({
