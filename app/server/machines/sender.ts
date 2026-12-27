@@ -760,9 +760,9 @@ export class Sender {
         for (const grant of state.grants) {
           if (!grant.revoked && state.peers.some(peer => peer.role === "send" && peer.key === grant.peer)) {
             const status = checkProjectStatus(this.#store.home, grant.sender);
+            this.#noteProjectHealth(grant.id, status.health);
             if (status.health === "changed") {
               this.#store.endGrant(grant, true, status.reason);
-              this.#paused.delete(grant.id);
               this.#keys.delete(grant.id);
             }
           }
@@ -874,19 +874,12 @@ export class Sender {
       if (!currentPeer || current?.revoked !== grant.revoked || !sameProject(current.sender, grant.sender)) return false;
       if (current.revoked) return current.notify || current.acknowledge === true;
       const status = checkProjectStatus(this.#store.home, current.sender);
-      if (status.health === "current") {
-        if (this.#paused.delete(current.id)) this.#log("approval-resumed");
-        return current.consentVersion === grant.consentVersion;
-      }
+      this.#noteProjectHealth(current.id, status.health);
+      if (status.health === "current") return current.consentVersion === grant.consentVersion;
       if (status.health === "changed") {
         this.#store.endGrant(current, true, status.reason);
-        this.#paused.delete(current.id);
         this.#keys.delete(current.id);
       } else {
-        if (!this.#paused.has(current.id)) {
-          this.#paused.add(current.id);
-          this.#log("approval-paused", { code: "project-unavailable" });
-        }
         this.#contacts.set(current.id, { at: this.#now(), status: "project-unavailable" });
       }
       return false;
@@ -928,6 +921,19 @@ export class Sender {
       if (answer.status === "revoked" && !grant.revoked) await this.#confirmRevocation(peer, scope, controller.signal);
       return answer;
     } finally { this.#work.delete(grant.id); }
+  }
+
+  #noteProjectHealth(grantId: string, health: "current" | "changed" | "unavailable"): void {
+    if (health === "current") {
+      if (this.#paused.delete(grantId)) this.#log("approval-resumed");
+    } else if (health === "unavailable") {
+      if (!this.#paused.has(grantId)) {
+        this.#paused.add(grantId);
+        this.#log("approval-paused", { code: "project-unavailable" });
+      }
+    } else {
+      this.#paused.delete(grantId);
+    }
   }
 
   #lostTrust(peer: Peer): void {

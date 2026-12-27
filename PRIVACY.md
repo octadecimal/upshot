@@ -1450,10 +1450,12 @@ Upshot writes these, and the developer never receives them:
   project and sharing actions always read Git again.
   Either PC can revoke
   access offline and exchange revocations on future authenticated contact.
-  An approval ends only on explicit revocation, reset, or clear evidence that
-  the registration or `origin` changed, is missing, or has more than one
-  address; a failed, unreadable, or unproven Git read pauses sharing without
-  ending the approval.
+  An approval also ends when the other computer ends it, when its answer does
+  not match the approved project, when the receiver removes the project or the
+  sender, on reset, or on clear evidence that the registration or `origin`
+  changed, is missing, or has more than one address. Once the cached reading
+  kept for up to 60 seconds can no longer be reused, a failed, unreadable, or
+  unproven Git read pauses sharing without ending the approval.
   Acknowledged revocation records are reclaimed.
   Settings → Machines uses the local signed-in PC session to change its
   sharing mode, pair machines and manage project grants. Its private

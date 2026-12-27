@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import childProcess from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import childProcess, { type ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -14,14 +16,16 @@ import { Identity, randomText } from "../../server/identity/index.ts";
 import { openRegistry, runGitText } from "../../server/library/index.ts";
 import { openLog } from "../../server/log/index.ts";
 import {
-  adminResult, MachineStore, openMachines, paths, registeredProject, type Transport,
+  adminResult, MachineStore, openMachines, paths, peerId, Receiver, registeredProject, revisionOf, type Transport,
 } from "../../server/machines/index.ts";
 import { checkActionProject, checkProject, refreshProject } from "../../server/machines/projects.ts";
 import { envelope, opening } from "../../server/machines/wire.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
+import { startReceiver } from "../../server/receiver/index.ts";
 import { PcSessions } from "../../server/sessions/index.ts";
 import { CleanStop } from "../../server/stop/index.ts";
 import { machineSettings, machineSettingsPath } from "../../shared/machines.ts";
+import { receiverMachinesPath, receiverSessionPath, receiverSignIn, receiverTicket, receiverTicketPath } from "../../shared/receiver-admin.ts";
 import { build, BUILD_INFO, newHome } from "./fixtures.ts";
 
 const destination = "https://office.example.ts.net:8443";
@@ -119,7 +123,7 @@ function pairedPcFixture(t: TestContext) {
 function failGitConfig(t: TestContext, mode: "exit-1-empty" | "exit-1-partial" | "exit-128" | "killed") {
   let active = true;
   const origSync = childProcess.execFileSync;
-  const origAsync = childProcess.execFile;
+  const failedAsync = new WeakSet<ChildProcess>();
   const makeError = (): Error & childProcess.ExecFileException => {
     if (mode === "exit-1-empty") return Object.assign(new Error("git failed"), { status: 1, code: 1, stdout: "" });
     if (mode === "exit-1-partial") return Object.assign(new Error("git failed"), { status: 1, code: 1, stdout: "local\0core.repositoryformatversion\n0\0" });
@@ -131,15 +135,19 @@ function failGitConfig(t: TestContext, mode: "exit-1-empty" | "exit-1-partial" |
     if (active && file === "git" && args?.includes("config")) throw makeError();
     return origSync(file, args, options);
   });
-  const m2 = t.mock.method(childProcess, "execFile", (file: string, args?: readonly string[], options?: childProcess.ExecFileOptions | null, callback?: (err: childProcess.ExecFileException | null, stdout: string | Buffer, stderr: string | Buffer) => void) => {
-    if (active && file === "git" && args?.includes("config") && callback) {
-      queueMicrotask(() => { callback(makeError(), "", ""); });
-      return new childProcess.ChildProcess();
+  const m2 = t.mock.method(childProcess.ChildProcess.prototype, "emit", function (this: ChildProcess, event: string, ...args: unknown[]) {
+    if (active && this.spawnargs.includes("config") && this.spawnargs.some(arg => arg.includes("repositoryformatversion"))) {
+      if (event === "exit") {
+        failedAsync.add(this);
+        return EventEmitter.prototype.emit.call(this, "error", makeError());
+      }
+      if (event === "close" && failedAsync.has(this)) return true;
     }
-    return origAsync(file, args, options, callback);
+    return EventEmitter.prototype.emit.apply(this, [event, ...args]);
   });
   const restore = () => { active = false; m1.mock.restore(); m2.mock.restore(); syncBuiltinESMExports(); };
   t.after(restore);
+  syncBuiltinESMExports();
   return restore;
 }
 
@@ -203,16 +211,21 @@ test("user-level settings holding core.repositoryformatversion do not prove an e
   const repo = repository(home, "atlas", ssh);
   const id = openRegistry(home).register(repo).id;
   const saved = registeredProject(home, id);
-  const envKey = process.platform === "win32" ? "USERPROFILE" : "HOME";
-  const prevHome = process.env[envKey];
+  const prevHome = process.env["HOME"];
+  const prevProfile = process.env["USERPROFILE"];
   writeFileSync(join(home, ".gitconfig"), "[core]\n\trepositoryformatversion = 0\n");
-  process.env[envKey] = home;
+  process.env["HOME"] = home;
+  process.env["USERPROFILE"] = home;
   try {
     writeFileSync(join(repo, ".git", "config"), "");
+    const seen = runGitText(repo, ["config", "--includes", "--null", "--show-scope", "--get-regexp", "^(core\\.repositoryformatversion|remote\\.origin\\.url)$"]);
+    assert.equal(seen, "global\0core.repositoryformatversion\n0\0");
     assert.equal(checkProject(home, saved), "unavailable");
   } finally {
-    if (prevHome === undefined) Reflect.deleteProperty(process.env, envKey);
-    else process.env[envKey] = prevHome;
+    if (prevHome === undefined) Reflect.deleteProperty(process.env, "HOME");
+    else process.env["HOME"] = prevHome;
+    if (prevProfile === undefined) Reflect.deleteProperty(process.env, "USERPROFILE");
+    else process.env["USERPROFILE"] = prevProfile;
   }
 });
 
@@ -285,5 +298,293 @@ test("approval-ended logs exact codes once per ended approval on sender and rece
     });
     store.reset();
     assert.deepEqual(readLogEvents(home).filter(e => e.event === "approval-ended").map(e => e.code), ["reset"]);
+  }
+});
+
+test("a config read that races a rewrite is unavailable and the next check decides", async t => {
+  for (const kind of ["missing", "different", "second"] as const) {
+    const fixture = pairedPcFixture(t);
+    const grant = await fixture.pairAndApprove();
+    const saved = registeredProject(fixture.laptop.home, fixture.laptopProject.id);
+    let clock = process.hrtime.bigint();
+    t.mock.method(process.hrtime, "bigint", () => clock);
+    clock += 61_000_000_000n;
+
+    const origSync = childProcess.execFileSync;
+    let raced = false;
+    const mock = t.mock.method(childProcess, "execFileSync", (file: string, args?: readonly string[], options?: childProcess.ExecFileSyncOptions) => {
+      const output = origSync(file, args, options);
+      if (!raced && file === "git" && args?.includes("config")) {
+        raced = true;
+        if (kind === "missing") origSync("git", ["-C", fixture.laptopRepo, "remote", "remove", "origin"]);
+        else if (kind === "different") origSync("git", ["-C", fixture.laptopRepo, "remote", "set-url", "origin", "https://code.example.test/Other/Atlas"]);
+        else origSync("git", ["-C", fixture.laptopRepo, "config", "--add", "remote.origin.url", https]);
+      }
+      return output;
+    });
+    syncBuiltinESMExports();
+    try {
+      assert.equal(checkProject(fixture.laptop.home, saved), "unavailable");
+      assert.equal(new MachineStore(fixture.laptop.home).read().grants.find(g => g.id === grant)?.revoked, false);
+    } finally {
+      mock.mock.restore();
+      syncBuiltinESMExports();
+    }
+    assert.equal(checkProject(fixture.laptop.home, saved), "changed");
+  }
+});
+
+test("MachineStore.change logs only what was saved and ignores a briefly absent store file", () => {
+  const home = newHome();
+  const folder = openPrivateFolder(home, { create: true });
+  const log = openLog(folder);
+  const store = new MachineStore(home, log);
+  const key = new Identity().publicKey;
+  const grantA = "00000000-0000-4000-8000-000000000011";
+  const grantB = "00000000-0000-4000-8000-000000000012";
+  const project = { id: "a".repeat(64), generation: "00000000-0000-4000-8000-000000000013", fingerprint: "b".repeat(64) };
+
+  store.change(state => {
+    state.peers.push({ key, label: "Host", role: "send", origin: destination, relationship: "00000000-0000-4000-8000-000000000010", revoked: false, notify: false });
+    state.grants.push({ id: grantA, peer: key, sender: project, receiver: null, approval: null, revoked: false, notify: false });
+  });
+
+  // 1. Throw inside work logs nothing and leaves tracked set intact.
+  assert.throws(() => {
+    store.change(state => {
+      const target = state.grants.find(g => g.id === grantA);
+      if (target) store.endGrant(target, true, "page");
+      state.grants.push({ id: grantB, peer: key, sender: project, receiver: null, approval: null, revoked: false, notify: false });
+      throw new Error("boom");
+    });
+  });
+  assert.equal(readLogEvents(home).filter(e => e.event === "approval-ended").length, 0);
+  assert.equal(store.read().grants.length, 1);
+  assert.equal(readLogEvents(home).filter(e => e.event === "approval-ended").length, 0);
+
+  // 2. Failed validation logs nothing and leaves tracked set intact.
+  assert.throws(() => {
+    store.change(state => {
+      const target = state.grants.find(g => g.id === grantA);
+      if (target) store.endGrant(target, true, "page");
+      state.label = "";
+    });
+  });
+  assert.equal(readLogEvents(home).filter(e => e.event === "approval-ended").length, 0);
+  assert.equal(store.read().grants.length, 1);
+  assert.equal(readLogEvents(home).filter(e => e.event === "approval-ended").length, 0);
+
+  // 3. Failed write logs nothing and leaves tracked set intact.
+  const machinesFile = folder.file("machines.json");
+  const savedJson = readFileSync(machinesFile, "utf8");
+  chmodSync(machinesFile, 0o444);
+  try {
+    assert.throws(() => {
+      store.change(state => {
+        const target = state.grants.find(g => g.id === grantA);
+        if (target) store.endGrant(target, true, "page");
+      });
+    });
+  } finally {
+    chmodSync(machinesFile, 0o600);
+  }
+  assert.equal(readLogEvents(home).filter(e => e.event === "approval-ended").length, 0);
+  assert.equal(store.read().grants.length, 1);
+  assert.equal(readLogEvents(home).filter(e => e.event === "approval-ended").length, 0);
+
+  // 4. Briefly absent store file is not a command.
+  rmSync(machinesFile);
+  assert.equal(store.read().grants.length, 0);
+  writeFileSync(machinesFile, savedJson);
+  assert.equal(store.read().grants.length, 1);
+  assert.equal(readLogEvents(home).filter(e => e.event === "approval-ended").length, 0);
+
+  // 5. reset() on the same store object logs one reset and no command.
+  store.reset();
+  assert.equal(store.read().grants.length, 0);
+  assert.deepEqual(readLogEvents(home).filter(e => e.event === "approval-ended").map(e => e.code), ["reset"]);
+});
+
+test("sender logs approval-paused and approval-resumed when peer is offline", async t => {
+  let offline = false;
+  const time = 150_000;
+  const now = () => time;
+  const unused: Transport = () => Promise.reject(new Error("Host never sends."));
+  const host = machinePc(t, now, unused, destination);
+  const deliver: Transport = (address, path, body, signal) => {
+    signal.throwIfAborted();
+    if (offline) return Promise.reject(new Error("Offline"));
+    return path === paths.hello ? host.receiver.start(address, opening.parse(body)) : host.receiver.exchange(address, envelope.parse(body));
+  };
+  const laptop = machinePc(t, now, deliver, null);
+  const hostRepo = repository(host.home, "atlas", https);
+  const laptopRepo = repository(laptop.home, "atlas", ssh);
+  const hostProject = openRegistry(host.home).register(hostRepo);
+  const laptopProject = openRegistry(laptop.home).register(laptopRepo);
+  const invite = await host.command({ action: "invite", label: "Host" });
+  assert.equal(invite.kind, "invitation");
+  assert.equal((await laptop.command({ action: "pair", code: invite.code, label: "Laptop" })).kind, "ok");
+  const offer = await laptop.command({ action: "offer", receiver: invite.identity, project: laptopProject.id, fingerprint: registeredProject(laptop.home, laptopProject.id).fingerprint, consentVersion: 1 });
+  assert.equal(offer.kind, "offer");
+  await laptop.sender.poll();
+  assert.equal((await host.command({ action: "approve", grant: offer.grant, project: hostProject.id, consentVersion: 1 })).kind, "ok");
+  await laptop.sender.poll();
+
+  offline = true;
+  const configPath = join(laptopRepo, ".git", "config");
+  const original = readFileSync(configPath, "utf8");
+  writeFileSync(configPath, "");
+  await laptop.sender.poll();
+  await laptop.sender.poll();
+  assert.equal(readLogEvents(laptop.home).filter(e => e.event === "approval-paused").length, 1);
+
+  writeFileSync(configPath, original);
+  await laptop.sender.poll();
+  await laptop.sender.poll();
+  assert.equal(readLogEvents(laptop.home).filter(e => e.event === "approval-resumed").length, 1);
+});
+
+async function freePort() {
+  const server = createServer();
+  await new Promise<void>(resolve => { server.listen(0, "127.0.0.1", resolve); });
+  const addr = server.address();
+  assert.ok(addr && typeof addr !== "string");
+  const { port } = addr;
+  await new Promise<void>((resolve, reject) => { server.close(err => err ? reject(err) : resolve()); });
+  return port;
+}
+
+test("receiver logs page from browser route and command from CLI route on revoke", async t => {
+  for (const via of ["page", "command"] as const) {
+    const home = newHome();
+    const privateDir = openPrivateFolder(home, { create: true });
+    const adminPort = await freePort();
+    const site = await startReceiver({
+      home, built: build, adminPort, devicePort: 443, socket: () => ({ host: "127.0.0.1" as const, port: 0 }),
+      now: Date.now, tick: () => performance.now(),
+    });
+    t.after(() => site.stop());
+    const { run: { control } } = z.object({ run: z.object({ control: z.string() }) }).parse(JSON.parse(privateDir.read("server.json") ?? "{}"));
+    const store = new MachineStore(home);
+    const key = new Identity().publicKey;
+    const grantId = "00000000-0000-4000-8000-000000000022";
+    const project = { id: "a".repeat(64), generation: "00000000-0000-4000-8000-000000000023", fingerprint: "b".repeat(64) };
+    store.change(state => {
+      state.peers.push({ key, label: "Laptop", role: "receive", origin: destination, relationship: "00000000-0000-4000-8000-000000000021", revoked: false, notify: false });
+      state.grants.push({ id: grantId, peer: key, sender: project, receiver: null, approval: null, revoked: false, notify: false });
+    });
+    const rev = revisionOf(store.read());
+    const adminUrl = `http://127.0.0.1:${String(adminPort)}`;
+    if (via === "command") {
+      const res = await site.admin.inject({
+        method: "POST", url: "/api/command/receiver",
+        headers: { origin: adminUrl, host: `127.0.0.1:${String(adminPort)}`, authorization: `Upshot-Command ${control}` },
+        payload: { action: "revoke", id: grantId },
+      });
+      assert.equal(res.statusCode, 200);
+    } else {
+      const headers = { origin: adminUrl, host: `127.0.0.1:${String(adminPort)}` };
+      const ticketRes = await site.admin.inject({
+        method: "POST", url: "/api/command/receiver-admin-ticket",
+        headers: { ...headers, authorization: `Upshot-Command ${control}` },
+        payload: {},
+      });
+      assert.equal(ticketRes.statusCode, 200);
+      const { ticket } = receiverTicket.parse(ticketRes.json());
+      const trade = await site.admin.inject({ method: "POST", url: receiverTicketPath, headers, payload: { ticket } });
+      assert.equal(trade.statusCode, 200);
+      const auth = { ...headers, authorization: "Bearer " + receiverSignIn.parse(trade.json()).token };
+      const controller = new AbortController();
+      t.after(() => { controller.abort(); });
+      const tunnel = await fetch(`${adminUrl}${receiverSessionPath}`, { headers: auth, signal: controller.signal });
+      assert.equal(tunnel.status, 200);
+      const reader = tunnel.body?.getReader();
+      assert.ok(reader);
+      assert.equal((await reader.read()).done, false);
+      reader.releaseLock();
+      const res = await site.admin.inject({
+        method: "POST", url: receiverMachinesPath, headers: auth,
+        payload: { action: "revoke", id: grantId, revision: rev },
+      });
+      assert.equal(res.statusCode, 200);
+      controller.abort();
+    }
+    const ended = readLogEvents(home).filter(e => e.event === "approval-ended");
+    assert.deepEqual(ended.map(e => e.code), [via]);
+    assert.ok(privateDir.read("server.log") !== null);
+  }
+});
+
+test("register and move succeed for a healthy repository without format version or origin, while path failures still throw", () => {
+  const home = newHome();
+  const repoA = join(home, "repo-a");
+  mkdirSync(repoA, { recursive: true });
+  runGitText(repoA, ["init"]);
+  writeFileSync(join(repoA, ".git", "config"), "");
+  const registry = openRegistry(home);
+  const entry = registry.register(repoA);
+  assert.equal(entry.path, repoA);
+
+  const repoB = join(home, "repo-b");
+  mkdirSync(repoB, { recursive: true });
+  runGitText(repoB, ["init"]);
+  writeFileSync(join(repoB, ".git", "config"), "");
+  rmSync(repoA, { recursive: true, force: true });
+  const moved = registry.move(entry.id, repoB, true);
+  assert.equal(moved.origin, null);
+  assert.equal(moved.moved, true);
+
+  const notGit = join(home, "not-git");
+  mkdirSync(notGit, { recursive: true });
+  assert.throws(() => registry.move(entry.id, notGit, false));
+});
+
+test("approval-ended logs peer-mismatch, project-removed, and sender-removed once each", async t => {
+  // peer-mismatch
+  {
+    const fixture = pairedPcFixture(t);
+    const grant = await fixture.pairAndApprove();
+    new MachineStore(fixture.laptop.home).change(state => {
+      const target = state.grants.find(g => g.id === grant);
+      assert.ok(target);
+      target.approval = "00000000-0000-4000-8000-000000000099";
+    });
+    await fixture.laptop.sender.poll();
+    assert.deepEqual(readLogEvents(fixture.laptop.home).filter(e => e.event === "approval-ended").map(e => e.code), ["peer-mismatch"]);
+  }
+
+  // project-removed and sender-removed on receiver
+  for (const kind of ["project-removed", "sender-removed"] as const) {
+    const home = newHome();
+    const folder = openPrivateFolder(home, { create: true });
+    const log = openLog(folder);
+    const store = new MachineStore(home, log);
+    const receiver = new Receiver(store, new Identity(), Date.now, undefined, undefined, undefined, undefined, undefined, log);
+    const senderKey = new Identity().publicKey;
+    const senderKey2 = new Identity().publicKey;
+    const senderHash = peerId(senderKey);
+    const senderHash2 = peerId(senderKey2);
+    const fp = "a".repeat(64);
+    store.change(state => {
+      state.receiverProjects = [];
+      state.peers.push(
+        { key: senderKey, label: "Laptop", role: "receive", origin: destination, relationship: "00000000-0000-4000-8000-000000000031", revoked: false, notify: false },
+        { key: senderKey2, label: "Desktop", role: "receive", origin: destination, relationship: "00000000-0000-4000-8000-000000000035", revoked: false, notify: false },
+      );
+    });
+    const projectId = receiver.addProject("Atlas", fp, [senderHash, senderHash2]);
+    store.change(state => {
+      const p = state.receiverProjects?.[0];
+      assert.ok(p);
+      state.grants.push({
+        id: "00000000-0000-4000-8000-000000000032", peer: senderKey,
+        sender: { id: "b".repeat(64), generation: "00000000-0000-4000-8000-000000000033", fingerprint: fp },
+        receiver: { id: p.id, generation: p.generation, fingerprint: fp },
+        approval: "00000000-0000-4000-8000-000000000034", consentVersion: 1, revoked: false, notify: false,
+      });
+    });
+    if (kind === "project-removed") receiver.removeProject(projectId);
+    else receiver.expectSenders(projectId, [senderHash2]);
+    assert.deepEqual(readLogEvents(home).filter(e => e.event === "approval-ended").map(e => e.code), [kind]);
   }
 });

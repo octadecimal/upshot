@@ -1168,13 +1168,15 @@ identities and existing grants again. An incompatible feed shows “update
 required.” A changed peer identity requires fresh pairing. If origins differ,
 check for an alias, fork or rename and match the URLs before requesting fresh
 approval. A removed registration invalidates its grant even if the path is
-registered again with the same project ID. An approval ends only on explicit
-revocation, reset, or clear evidence that the registration or `origin`
-changed, is missing, or has more than one address.
-When a registration or its Git configuration cannot be read, or a Git read
-fails or is unproven, the PCs pause that project and retry without ending the
-grant. The grant resumes only after the original selection can be verified
-again.
+registered again with the same project ID. An approval also ends on explicit
+revocation, on reset, when the other computer ends it, when its answer does
+not match the approved project, when the receiver removes the project or the
+sender, or on clear evidence that `origin` changed, is missing, or has more
+than one address.
+Once the last reading kept for up to 60 seconds can no longer be reused, a
+failed, unreadable, or unproven Git read pauses that project and retries
+without ending the grant. The grant resumes only after the original selection
+can be verified again.
 
 Use `dashboard machines revoke ID` on either PC. Give it the grant ID to
 revoke one project or the machine identity to revoke that peer. The local

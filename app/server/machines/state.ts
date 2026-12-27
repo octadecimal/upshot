@@ -119,13 +119,15 @@ export class MachineStore {
   readonly #log: Log;
   readonly #active = new Set<string>();
   #initialized = false;
+  #pendingEnded: { id: string; code: string }[] | undefined;
 
   constructor(home: string, log: Log = noLog) {
     this.home = home;
     this.#log = log;
   }
 
-  #reconcile(value: State): void {
+  #reconcile(value: State, fromFile: boolean): void {
+    if (!fromFile) return;
     const activeNow = new Set(value.grants.filter(grant => !grant.revoked).map(grant => grant.id));
     if (this.#initialized) {
       for (const id of this.#active) {
@@ -144,7 +146,7 @@ export class MachineStore {
       const json = openPrivateFolder(this.home, { create: false })?.read(FILE);
       const value = json == null ? empty() : state.parse(JSON.parse(json));
       if (value.resetting) throw new Error("resetting");
-      this.#reconcile(value);
+      this.#reconcile(value, json != null);
       return value;
     } catch {
       throw new SharingUnavailable();
@@ -158,22 +160,30 @@ export class MachineStore {
     try {
       const value = this.read();
       const before = JSON.stringify(value);
+      const ended: { id: string; code: string }[] = [];
+      this.#pendingEnded = ended;
       const result = work(value);
-      for (const grant of value.grants) {
+      reclaim(value);
+      const validated = state.parse(value);
+      const after = JSON.stringify(validated);
+      if (after !== before) folder.write(FILE, after);
+      for (const { id } of ended) this.#active.delete(id);
+      for (const grant of validated.grants) {
         if (!grant.revoked) this.#active.add(grant.id);
       }
-      reclaim(value);
-      const after = JSON.stringify(state.parse(value));
-      if (after !== before) folder.write(FILE, after);
+      this.#initialized = true;
+      for (const { code } of ended) this.#log("approval-ended", { code });
       return result;
-    } finally { release(); }
+    } finally {
+      this.#pendingEnded = undefined;
+      release();
+    }
   }
 
   endGrant(grant: Grant, local: boolean, code: string): void {
     if (grant.revoked) return;
     revokeGrant(grant, local);
-    this.#active.delete(grant.id);
-    this.#log("approval-ended", { code });
+    if (this.#pendingEnded) this.#pendingEnded.push({ id: grant.id, code });
   }
 
   endPeer(value: State, peer: Peer, local: boolean, code: string): void {
@@ -224,8 +234,10 @@ export class MachineStore {
       try { database.write("devices", sql => sql.exec("DELETE FROM phones")); }
       finally { database.close(); }
       folder.write(FILE, JSON.stringify(cleared));
+      this.#active.clear();
+      this.#initialized = true;
       if (activeCount > 0) {
-        const log = openLog(folder);
+        const log = this.#log === noLog ? openLog(folder) : this.#log;
         for (let i = 0; i < activeCount; i++) log("approval-ended", { code: "reset" });
       }
     } finally { release(); }
@@ -346,20 +358,6 @@ export function revokeGrant(grant: Grant, local: boolean) {
   if (grant.revoked) return;
   grant.revoked = true;
   grant.notify = local;
-}
-
-export function revokePeer(state: State, peer: Peer, local: boolean) {
-  if (!peer.revoked) {
-    peer.revoked = true;
-    peer.notify = local;
-  }
-  for (const grant of state.grants) {
-    if (grant.peer === peer.key) {
-      revokeGrant(grant, false);
-      grant.notify = false;
-      delete grant.acknowledge;
-    }
-  }
 }
 
 export function newGrant(peer: Peer, project: Grant["sender"]): Grant {

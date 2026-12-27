@@ -436,7 +436,8 @@ export function openRegistry(home = homedir()) {
         throw new Error('The new folder ' + (other.path === path ? 'is registered already' : 'shares its Git folder with another project') + ', as ' + other.name
           + '. Run upshot dashboard remove ' + other.id + ' first. That project then loses its records.');
       }
-      const url = sharingOrigin(path);
+      let url: string | null = null;
+      try { url = sharingOrigin(path); } catch { /* A healthy repository without format version or origin still moves. */ }
       if (confirmed) writePrivate(join(directory, id + '.json'), JSON.stringify({ ...entry, path }), true);
       return { moved: confirmed, project: id, name: entry.name, from: entry.path, to: path, origin: url === null ? null : withoutCredentials(url) };
     };
@@ -496,6 +497,10 @@ export function openRegistry(home = homedir()) {
     }
     sharingProofs.delete(key);
     const result = readSharing(path);
+    const after = sharingStamp(path);
+    if (stamp === undefined ? after !== undefined : after === undefined || !sameStamp(stamp, after)) {
+      throw new Error('Git config changed during read.');
+    }
     rememberSharing(key, path, generation, stamp, readAt, result);
     return result.url !== null ? { url: result.url } : { url: null, reason: result.reason };
   }
