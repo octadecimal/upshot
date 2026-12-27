@@ -14,6 +14,7 @@ import { Identity } from "../identity/index.ts";
 import { receiverConfigured } from "../instance/index.ts";
 import { openRegistry } from "../library/index.ts";
 import { takeLock } from "../lock/index.ts";
+import { type Log, noLog, openLog } from "../log/index.ts";
 import { openPrivateFolder, type PrivateFolder } from "../private-folder/index.ts";
 import { retireChangedSnapshots, snapshotRecords } from "./snapshot-records.ts";
 import { label, origin, publicKey, pullScope, REPORT_CONSENT, sameProject, selection, summaryConsentVersion, summaryPermission } from "./wire.ts";
@@ -115,14 +116,35 @@ function empty(): State {
 
 export class MachineStore {
   readonly home: string;
+  readonly #log: Log;
+  readonly #active = new Set<string>();
+  #initialized = false;
 
-  constructor(home: string) { this.home = home; }
+  constructor(home: string, log: Log = noLog) {
+    this.home = home;
+    this.#log = log;
+  }
+
+  #reconcile(value: State): void {
+    const activeNow = new Set(value.grants.filter(grant => !grant.revoked).map(grant => grant.id));
+    if (this.#initialized) {
+      for (const id of this.#active) {
+        if (!activeNow.has(id)) {
+          this.#active.delete(id);
+          this.#log("approval-ended", { code: "command" });
+        }
+      }
+    }
+    for (const id of activeNow) this.#active.add(id);
+    this.#initialized = true;
+  }
 
   read(): State {
     try {
       const json = openPrivateFolder(this.home, { create: false })?.read(FILE);
       const value = json == null ? empty() : state.parse(JSON.parse(json));
       if (value.resetting) throw new Error("resetting");
+      this.#reconcile(value);
       return value;
     } catch {
       throw new SharingUnavailable();
@@ -137,11 +159,35 @@ export class MachineStore {
       const value = this.read();
       const before = JSON.stringify(value);
       const result = work(value);
+      for (const grant of value.grants) {
+        if (!grant.revoked) this.#active.add(grant.id);
+      }
       reclaim(value);
       const after = JSON.stringify(state.parse(value));
       if (after !== before) folder.write(FILE, after);
       return result;
     } finally { release(); }
+  }
+
+  endGrant(grant: Grant, local: boolean, code: string): void {
+    if (grant.revoked) return;
+    revokeGrant(grant, local);
+    this.#active.delete(grant.id);
+    this.#log("approval-ended", { code });
+  }
+
+  endPeer(value: State, peer: Peer, local: boolean, code: string): void {
+    if (!peer.revoked) {
+      peer.revoked = true;
+      peer.notify = local;
+    }
+    for (const grant of value.grants) {
+      if (grant.peer === peer.key) {
+        this.endGrant(grant, false, code);
+        grant.notify = false;
+        delete grant.acknowledge;
+      }
+    }
   }
 
   reset(): void {
@@ -160,6 +206,14 @@ export class MachineStore {
     const release = takeLock(folder, "machines.lock");
     if (!release) throw new Error("Machine sharing settings are changing. Try again.");
     try {
+      let activeCount = 0;
+      try {
+        const json = folder.read(FILE);
+        if (json !== null) {
+          const parsed = state.parse(JSON.parse(json));
+          activeCount = parsed.grants.filter(grant => !grant.revoked).length;
+        }
+      } catch { /* An unreadable store cannot tell which grants were active. */ }
       const receiver = receiverConfigured(folder);
       const cleared = receiver ? { ...empty(), receiverProjects: [] } : empty();
       // A crash partway through never leaves the old grants usable.
@@ -170,6 +224,10 @@ export class MachineStore {
       try { database.write("devices", sql => sql.exec("DELETE FROM phones")); }
       finally { database.close(); }
       folder.write(FILE, JSON.stringify(cleared));
+      if (activeCount > 0) {
+        const log = openLog(folder);
+        for (let i = 0; i < activeCount; i++) log("approval-ended", { code: "reset" });
+      }
     } finally { release(); }
   }
 
@@ -230,16 +288,16 @@ export class MachineStore {
     });
   }
 
-  revoke(id: string, expected?: string): void {
+  revoke(id: string, expected?: string, code = "command"): void {
     this.change(value => {
       requireRevision(value, expected);
       const peer = value.peers.find(one => peerId(one.key) === id);
       if (peer) {
-        revokePeer(value, peer, true);
+        this.endPeer(value, peer, true, code);
         return;
       }
       const grant = value.grants.find(one => one.id === id);
-      if (grant) revokeGrant(grant, true);
+      if (grant) this.endGrant(grant, true, code);
     });
   }
 }

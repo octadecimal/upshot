@@ -101,7 +101,8 @@ export async function startReceiver(options: Options) {
   try {
     if (resetOutstanding(folder)) throw new Error("The previous sharing reset is incomplete.");
     const config = loadReceiver(folder, requested);
-    const store = new MachineStore(home);
+    const log = openLog(folder);
+    const store = new MachineStore(home, log);
     const saved = store.read();
     if (hasServerRecord(folder) && (!receiverConfigured(folder) || saved.receiverProjects === undefined)) {
       throw new Error("Use a dedicated home without PC dashboard state.");
@@ -116,7 +117,6 @@ export async function startReceiver(options: Options) {
     }
     const [run, control] = [randomUUID(), randomText()];
     const { build, version, ready } = readBuildInfo(built);
-    const log = openLog(folder);
     const identity = openIdentity(folder);
     const sections = new SectionStore(now);
     const paired = new Pairing(database, now, () => undefined, "the receiver");
@@ -125,7 +125,7 @@ export async function startReceiver(options: Options) {
     });
     const checks = new Checks(store, now, () => paired.list().map(row => row.id),
       options.github ? new GitHub(now, options.github, () => undefined) : new GitHub(now));
-    const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals, checks);
+    const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals, checks, log);
     const refreshActivity = combinedView(receiver, sections, now);
     const changes = new CompanionChanges();
     const changeTick = options.tick ?? (() => performance.now());

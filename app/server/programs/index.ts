@@ -1,7 +1,6 @@
-import { type ChildProcess, type ExecFileSyncOptions, execFile, execFileSync, spawn } from "node:child_process";
+import childProcess, { type ChildProcess, type ExecFileSyncOptions, spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { promisify } from "node:util";
 
 import { type Ending, LAUNCHED, readEnding } from "../ending/index.ts";
 
@@ -284,7 +283,7 @@ function gitOptions(input: Buffer | undefined, options: GitOptions): ExecFileSyn
 
 /** Reads a local Git checkout with filters supplied by the caller and network protocols disabled. */
 export function runGitText(root: string, args: readonly string[], config: readonly string[] = [], options: GitOptions = {}): string {
-  return execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, ...args], { ...gitOptions(undefined, options), encoding: "utf8" });
+  return childProcess.execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, ...args], { ...gitOptions(undefined, options), encoding: "utf8" });
 }
 
 /**
@@ -292,25 +291,26 @@ export function runGitText(root: string, args: readonly string[], config: readon
  * neither an exit status nor a signal when Git never began.
  */
 export function runGitWorktreeRemoval(root: string, checkout: string, config: readonly string[] = []): void {
-  execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, "worktree", "remove", "--", checkout], {
+  childProcess.execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, "worktree", "remove", "--", checkout], {
     env: gitEnvironment(true), stdio: ["ignore", "ignore", "pipe"], windowsHide: true, encoding: "utf8",
     maxBuffer: GIT_BUFFER, killSignal: "SIGKILL", timeout: GIT_REMOVAL_DEADLINE,
   });
 }
 
-/** Shares the same offline environment and bounded output with the synchronous reader. */
-const execFileAsync = promisify(execFile);
-
-export async function runGitTextAsync(root: string, args: readonly string[], options: GitOptions = {}): Promise<string> {
+export function runGitTextAsync(root: string, args: readonly string[], options: GitOptions = {}): Promise<string> {
   const { env, maxBuffer, timeout } = gitOptions(undefined, options);
-  const { stdout } = await execFileAsync("git", [...OFFLINE_GIT, "-C", root, ...args], {
-    env, maxBuffer, timeout, killSignal: "SIGKILL", windowsHide: true, encoding: "utf8",
+  return new Promise((resolve, reject) => {
+    childProcess.execFile("git", [...OFFLINE_GIT, "-C", root, ...args], {
+      env, maxBuffer, timeout, killSignal: "SIGKILL", windowsHide: true, encoding: "utf8",
+    }, (error, stdout) => {
+      if (error) reject(error instanceof Error ? error : new Error("Git failed."));
+      else resolve(stdout);
+    });
   });
-  return stdout;
 }
 
 export function runGitBuffer(root: string, args: readonly string[], input?: Buffer, config: readonly string[] = [], options: GitOptions = {}): Buffer {
-  return execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, ...args], { ...gitOptions(input, options), encoding: "buffer" });
+  return childProcess.execFileSync("git", [...OFFLINE_GIT, ...config, "-C", root, ...args], { ...gitOptions(input, options), encoding: "buffer" });
 }
 
 /** Identifies the registration root using only Git's checkout metadata. */

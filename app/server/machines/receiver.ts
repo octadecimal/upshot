@@ -7,14 +7,15 @@ import { ACTION_FRESH_MS, ACTION_RATE } from "../../shared/human-action.ts";
 import type { WorkspaceView } from "../../shared/receiver-workspace.ts";
 import { DEFAULT_HISTORY_PERMISSION } from "../../shared/timeline-history.ts";
 import { type Identity, randomText } from "../identity/index.ts";
+import { type Log, noLog } from "../log/index.ts";
 import { accept, authentic, type Channel, refusal } from "./channel.ts";
 import { ActionEvidence } from "./action-evidence.ts";
 import { historySource, ReceiverHistory } from "./history.ts";
 import { Checks } from "./checks.ts";
 import { PlanDetails } from "./plan-details.ts";
 import { PlanSummaries } from "./plan-summaries.ts";
-import { checkProject, refreshProject, projectFingerprint, type ProjectHealth, registeredProject } from "./projects.ts";
-import { activeSummaryGrant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict, type State } from "./state.ts";
+import { checkProjectStatus, refreshProject, projectFingerprint, type ProjectChangeReason, registeredProject } from "./projects.ts";
+import { activeSummaryGrant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, PEER_LIMIT, peerId, requireRevision, SharingConflict, type State } from "./state.ts";
 import { envelope, hasHistory, mutualFeatures, invitation, opening, REPORT_CONSENT, request, response, sameProject, type Selection, WORKSPACE_CHANNEL_VERSIONS } from "./wire.ts";
 import type { SnapshotApprovals } from "./snapshot-approvals.ts";
 import { approvedSnapshot, type LiveSnapshotSource, ReceiverWorkspace, type SnapshotAuthority } from "./workspace.ts";
@@ -68,6 +69,11 @@ function requireSenders(state: State, ids: readonly string[]): void {
   }
 }
 
+type ReceiverProjectStatus =
+  | { readonly health: "current" }
+  | { readonly health: "unavailable" }
+  | { readonly health: "changed"; readonly reason: ProjectChangeReason | "project-removed" | "sender-removed" };
+
 /** Receiver-side sessions and reports never outlive this server. */
 export class Receiver {
   #invite: { origin: string; secret: string; until: number; id: string } | null = null;
@@ -113,15 +119,17 @@ export class Receiver {
   readonly #snapshotOwners: SnapshotApprovals | undefined;
   readonly #snapshotAuthority: SnapshotAuthority | undefined;
   readonly #workspacePeers = new Set<string>();
+  readonly #log: Log;
   #epoch = 0;
 
   constructor(store: MachineStore, identity: Identity, now: () => number, versions?: number[], tick = () => performance.now(),
-    authority?: SnapshotAuthority, snapshotOwners?: SnapshotApprovals, checks?: Checks) {
+    authority?: SnapshotAuthority, snapshotOwners?: SnapshotApprovals, checks?: Checks, log: Log = noLog) {
     this.#store = store;
     this.#identity = identity;
     this.#now = now;
     this.#versions = versions;
     this.#tick = tick;
+    this.#log = log;
     this.summaries = new PlanSummaries(store, now, tick);
     this.#snapshotOwners = snapshotOwners;
     this.#snapshotAuthority = authority;
@@ -238,7 +246,9 @@ export class Receiver {
       requireSenders(state, senders);
       const removed = new Set(project.senders.filter(sender => !senders.includes(sender)));
       for (const grant of state.grants) {
-        if (removed.has(peerId(grant.peer)) && grant.sender.fingerprint === project.fingerprint) revokeGrant(grant, true);
+        if (removed.has(peerId(grant.peer)) && grant.sender.fingerprint === project.fingerprint) {
+          this.#store.endGrant(grant, true, "sender-removed");
+        }
       }
       project.senders = senders;
     });
@@ -255,7 +265,7 @@ export class Receiver {
       state.correlations = state.correlations.filter(one => one.project.id !== id);
       for (const grant of state.grants) {
         if (grant.receiver?.id === id || (!grant.receiver && grant.sender.fingerprint === current.fingerprint)) {
-          revokeGrant(grant, true);
+          this.#store.endGrant(grant, true, "project-removed");
         }
       }
     });
@@ -528,7 +538,7 @@ export class Receiver {
     }
     if (scope.kind === "peer") {
       if (message.action === "revoke") {
-        revokePeer(state, peer, false);
+        this.#store.endPeer(state, peer, false, "peer-revoked");
         peer.notify = false;
       } else if (message.action === "ack" && peer.revoked) peer.notify = false;
       else if (message.action !== "check") throw new Refused("Machine request has the wrong scope.");
@@ -553,19 +563,20 @@ export class Receiver {
     }
     if (message.action === "offer" && !sameProject(grant.sender, message.project)) throw new Refused("Project selection changed.");
     if (message.action === "revoke") {
-      revokeGrant(grant, false);
+      this.#store.endGrant(grant, false, "peer-revoked");
       grant.notify = false;
     }
     if (grant.receiver && !grant.revoked) {
-      const health = this.#projectHealth(state, grant.receiver, peerId(peer.key));
-      if (health === "changed") revokeGrant(grant, true);
-      else if (health === "unavailable") {
+      const status = this.#projectStatus(state, grant.receiver, peerId(peer.key));
+      if (status.health === "changed") this.#store.endGrant(grant, true, status.reason);
+      else if (status.health === "unavailable") {
+        if (!this.#paused.has(grant.id)) this.#log("approval-paused", { code: "project-unavailable" });
         this.#paused.add(grant.id);
         this.#latest.delete(grant.id);
         return { status: "project-unavailable" };
       }
     }
-    this.#paused.delete(grant.id);
+    if (this.#paused.delete(grant.id) && !grant.revoked && grant.receiver) this.#log("approval-resumed");
     if (grant.revoked) {
       if (message.action === "ack") grant.notify = false;
       this.#latest.delete(grant.id);
@@ -611,10 +622,12 @@ export class Receiver {
     return { status: "approved", project: grant.receiver, approval: grant.approval, correlation: correlation.key };
   }
 
-  #projectHealth(state: State, selection: Selection, sender?: string): ProjectHealth {
-    if (!state.receiverProjects) return checkProject(this.#store.home, selection);
+  #projectStatus(state: State, selection: Selection, sender?: string): ReceiverProjectStatus {
+    if (!state.receiverProjects) return checkProjectStatus(this.#store.home, selection);
     const project = state.receiverProjects.find(project => sameProject(project, selection));
-    return project && (sender === undefined || project.senders.includes(sender)) ? "current" : "changed";
+    if (!project) return { health: "changed", reason: "project-removed" };
+    if (sender !== undefined && !project.senders.includes(sender)) return { health: "changed", reason: "sender-removed" };
+    return { health: "current" };
   }
 
   approve(id: string, input: string, expected?: string, fingerprint?: string): void {
@@ -690,23 +703,27 @@ export class Receiver {
 
   #refreshGrants(): void {
     this.#store.change(state => {
-      const checked = new Map<string, ProjectHealth>();
+      const checked = new Map<string, ReceiverProjectStatus>();
       const current = (selection: Selection) => {
         const previous = checked.get(selection.generation);
         if (previous !== undefined) return previous;
-        const matches = this.#projectHealth(state, selection);
+        const matches = this.#projectStatus(state, selection);
         checked.set(selection.generation, matches);
         return matches;
       };
-      state.correlations = state.correlations.filter(one => current(one.project) !== "changed");
+      state.correlations = state.correlations.filter(one => current(one.project).health !== "changed");
       const active = new Set<string>();
       for (const grant of state.grants) {
         if (grant.revoked || !grant.receiver || !state.peers.some(peer => peer.key === grant.peer && peer.role === "receive" && !peer.revoked)) continue;
-        const health = state.receiverProjects ? this.#projectHealth(state, grant.receiver, peerId(grant.peer)) : current(grant.receiver);
-        if (health === "unavailable") this.#paused.add(grant.id);
-        else this.#paused.delete(grant.id);
-        if (health === "changed") revokeGrant(grant, true);
-        else if (health === "current") active.add(grant.id);
+        const status = state.receiverProjects ? this.#projectStatus(state, grant.receiver, peerId(grant.peer)) : current(grant.receiver);
+        if (status.health === "unavailable") {
+          if (!this.#paused.has(grant.id)) this.#log("approval-paused", { code: "project-unavailable" });
+          this.#paused.add(grant.id);
+        } else {
+          if (this.#paused.delete(grant.id) && status.health === "current") this.#log("approval-resumed");
+        }
+        if (status.health === "changed") this.#store.endGrant(grant, true, status.reason);
+        else if (status.health === "current") active.add(grant.id);
       }
       for (const id of this.#latest.keys()) if (!active.has(id)) this.#latest.delete(id);
       const peers = new Set(state.peers.filter(one => !one.revoked).map(one => one.key));

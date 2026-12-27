@@ -640,7 +640,7 @@ test("concurrent sharing rounds share a refresh and discard an origin changed du
   time += 31_000_000_000n;
   let reads = 0;
   t.mock.method(childProcess.ChildProcess.prototype, "emit", function (this: ChildProcess, event: string, ...args: unknown[]) {
-    if (event === "exit" && this.spawnargs.includes(remote.path) && this.spawnargs.includes("remote.origin.url")) {
+    if (event === "exit" && this.spawnargs.includes(remote.path) && this.spawnargs.some(arg => arg.includes("repositoryformatversion"))) {
       reads++;
       if (reads === 1) runGitText(remote.path, ["remote", "set-url", "origin", "https://code.example.test/Other/Atlas"]);
     }
