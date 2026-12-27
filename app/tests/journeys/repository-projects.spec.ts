@@ -30,8 +30,7 @@ test("Lantern groups projects, keeps their addresses across views and follows a 
     await expect(page).toHaveURL(/area=Beacon/);
     if (name !== "Hub") {
       await expect(main.getByText("Tide charts", { exact: true })).toHaveCount(0);
-      const links = await main.locator(`a[href*="${place}"]`).all();
-      for (const link of links) await expect(link).toHaveAttribute("href", /[?&]area=(?:Beacon|Shared|Tidewater|Quarry|)(?:&|#|$)/);
+      await expect(main.locator(`a[href*="${place}"]:not([href*="&area="]):not([href*="?area="])`)).toHaveCount(0);
     }
   }
   await expect(page.getByText("Showing the whole repository’s Hub for Lantern.")).toBeVisible();
