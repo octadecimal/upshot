@@ -32,14 +32,23 @@ export function projectFingerprint(home: string, input: string): string {
 }
 
 export type ProjectHealth = "current" | "changed" | "unavailable";
+export type ProjectChangeReason = "origin-missing" | "origin-changed" | "origin-ambiguous" | "registration-changed";
+export type ProjectStatus =
+  | { readonly health: "current" }
+  | { readonly health: "unavailable" }
+  | { readonly health: "changed"; readonly reason: ProjectChangeReason };
+
+export function checkProjectStatus(home: string, saved: Selection): ProjectStatus {
+  let result: ReturnType<ReturnType<typeof openRegistry>["checkSharingStatus"]>;
+  try { result = openRegistry(home).checkSharingStatus(saved.id, saved.generation); }
+  catch { return { health: "unavailable" }; }
+  if (result.url === null) return { health: "changed", reason: result.reason };
+  try { return originFingerprint(result.url) === saved.fingerprint ? { health: "current" } : { health: "changed", reason: "origin-changed" }; }
+  catch { return { health: "changed", reason: "origin-changed" }; }
+}
 
 export function checkProject(home: string, saved: Selection): ProjectHealth {
-  let url: string | null;
-  try { url = openRegistry(home).checkSharing(saved.id, saved.generation); }
-  catch { return "unavailable"; }
-  if (url === null) return "changed";
-  try { return originFingerprint(url) === saved.fingerprint ? "current" : "changed"; }
-  catch { return "changed"; }
+  return checkProjectStatus(home, saved).health;
 }
 
 export async function refreshProject(home: string, saved: Selection): Promise<void> {

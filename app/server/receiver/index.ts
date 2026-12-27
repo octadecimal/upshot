@@ -101,7 +101,8 @@ export async function startReceiver(options: Options) {
   try {
     if (resetOutstanding(folder)) throw new Error("The previous sharing reset is incomplete.");
     const config = loadReceiver(folder, requested);
-    const store = new MachineStore(home);
+    const log = openLog(folder);
+    const store = new MachineStore(home, log);
     const saved = store.read();
     if (hasServerRecord(folder) && (!receiverConfigured(folder) || saved.receiverProjects === undefined)) {
       throw new Error("Use a dedicated home without PC dashboard state.");
@@ -116,7 +117,6 @@ export async function startReceiver(options: Options) {
     }
     const [run, control] = [randomUUID(), randomText()];
     const { build, version, ready } = readBuildInfo(built);
-    const log = openLog(folder);
     const identity = openIdentity(folder);
     const sections = new SectionStore(now);
     const paired = new Pairing(database, now, () => undefined, "the receiver");
@@ -125,7 +125,7 @@ export async function startReceiver(options: Options) {
     });
     const checks = new Checks(store, now, () => paired.list().map(row => row.id),
       options.github ? new GitHub(now, options.github, () => undefined) : new GitHub(now));
-    const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals, checks);
+    const receiver: Receiver = new Receiver(store, identity, now, undefined, options.tick, options.snapshotAuthority, approvals, checks, log);
     const refreshActivity = combinedView(receiver, sections, now);
     const changes = new CompanionChanges();
     const changeTick = options.tick ?? (() => performance.now());
@@ -267,7 +267,7 @@ export async function startReceiver(options: Options) {
     const adminSessions = receiverAdminSession(run, identity, options.tick ?? (() => performance.now()));
     stop.add("streams", adminSessions.close);
     const id = peerId(identity.publicKey);
-    function change(body: z.infer<typeof receiverCommandBody> | ReceiverMachineAction | ReceiverViewerAction): z.infer<typeof receiverResult> {
+    function change(body: z.infer<typeof receiverCommandBody> | ReceiverMachineAction | ReceiverViewerAction, source: "page" | "command" = "command"): z.infer<typeof receiverResult> {
       const expected = "revision" in body && typeof body.revision === "string" ? body.revision : undefined;
       if ("revision" in body && typeof body.revision === "number") {
         // A read can expire a code; compare after updating that state.
@@ -286,7 +286,7 @@ export async function startReceiver(options: Options) {
             if (expected && receiver.invitation()) throw new Error("Cancel the active machine code before issuing another.");
             return { code: receiver.invite(online(), body.label, expected), identity: id };
           case "invite-cancel": receiver.cancelInvitation("invitation" in body ? body.invitation : undefined); break;
-          case "revoke": store.revoke(body.id, expected); break;
+          case "revoke": store.revoke(body.id, expected, source); break;
           case "project-add": return { project: receiver.addProject(body.label, body.fingerprint, body.senders, expected) };
           case "project-expect": receiver.expectSenders(body.id, body.senders, expected); break;
           case "project-remove": receiver.removeProject(body.id, expected); break;
@@ -302,7 +302,7 @@ export async function startReceiver(options: Options) {
         ? error.message : "The private receiver refused the change.";
     }
     function browserChange(body: ReceiverMachineAction | ReceiverViewerAction) {
-      try { return change(body); }
+      try { return change(body, "page"); }
       catch (error) {
         if (error instanceof Problem) throw error;
         if (error instanceof SharingConflict) throw new Problem(409, "receiver-settings-changed", "Receiver settings changed. Review the latest settings and try again.");

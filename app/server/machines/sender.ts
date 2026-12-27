@@ -10,14 +10,15 @@ import { type ActionPublication, SNAPSHOT_SCOPES, type SnapshotPublication, type
 import { DEFAULT_HISTORY_PERMISSION } from "../../shared/timeline-history.ts";
 import type { Identity } from "../identity/index.ts";
 import { openRegistry } from "../library/index.ts";
+import { type Log, noLog } from "../log/index.ts";
 import { boundActivityMessage } from "./activity-publication.ts";
 import { begin, changedIdentity, PeerProofRefused } from "./channel.ts";
 import { Checks } from "./checks.ts";
 import { DetailFeed } from "./detail-feed.ts";
 import { fitHistory, historyBinding, type HistoryRead } from "./history.ts";
-import { checkProject, refreshProject, registeredProject } from "./projects.ts";
+import { checkProject, checkProjectStatus, refreshProject, registeredProject } from "./projects.ts";
 import type { SnapshotApprovals } from "./snapshot-approvals.ts";
-import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, revokeGrant, revokePeer, SharingConflict } from "./state.ts";
+import { type Grant, GRANT_LIMIT, GRANT_RECORD_LIMIT, type MachineStore, newGrant, type Peer, PEER_LIMIT, peerId, requireRevision, SharingConflict } from "./state.ts";
 import { summaryRevision } from "./summary-source.ts";
 import { SummaryEndpointUnavailable, type Transport } from "./transport.ts";
 import { changedProof, envelope, FEATURES, hasHistory, hello, mutualFeatures, invitation, paths, REPORT_CONSENT, request, response, sameProject,
@@ -68,6 +69,7 @@ export class Sender {
   readonly #work = new Map<string, PeerWork>();
   readonly #grantRetry = new Map<string, { failures: number; skip: number }>();
   readonly #contacts = new Map<string, { at: number | null; status: string; failures?: number }>();
+  readonly #paused = new Set<string>();
   readonly #reports = new Map<string, { at: number; health: "idle" | "active" | "read-incomplete" }>();
   readonly #keys = new Map<string, { relationship: string; correlation: string }>();
   readonly #summaryStatus = new Map<string, SummaryStatus>();
@@ -102,9 +104,10 @@ export class Sender {
   readonly #report: LocalReports | undefined;
   readonly #readSummary: LocalSummary | undefined;
   readonly #snapshotAuthority: SnapshotAuthority | undefined;
+  readonly #log: Log;
 
   constructor(store: MachineStore, identity: Identity, transport: Transport, now: () => number, versions?: number[],
-    report?: LocalReports, readSummary?: LocalSummary, snapshotAuthority?: SnapshotAuthority) {
+    report?: LocalReports, readSummary?: LocalSummary, snapshotAuthority?: SnapshotAuthority, log: Log = noLog) {
     this.#store = store;
     this.#identity = identity;
     this.#transport = transport;
@@ -113,6 +116,7 @@ export class Sender {
     this.#report = report;
     this.#readSummary = readSummary;
     this.#snapshotAuthority = snapshotAuthority;
+    this.#log = log;
     this.checks = new Checks(store, now);
     this.details = new DetailFeed(store, now, async (peer, message, ready) => {
       try {
@@ -529,14 +533,15 @@ export class Sender {
     return grant;
   }
 
-  revoke(id: string, expected?: string): void {
-    this.#store.revoke(id, expected);
+  revoke(id: string, expected?: string, code = "command"): void {
+    this.#store.revoke(id, expected, code);
     for (const grant of this.#store.read().grants) {
       if (!grant.revoked) continue;
       this.#work.get(grant.id)?.controller.abort();
       this.#summaryWork.get(grant.id)?.abort();
       this.#keys.delete(grant.id);
       this.#grantRetry.delete(grant.id);
+      this.#paused.delete(grant.id);
     }
     this.#schedule(0);
   }
@@ -753,10 +758,13 @@ export class Sender {
       }
       this.#store.change(state => {
         for (const grant of state.grants) {
-          if (!grant.revoked && state.peers.some(peer => peer.role === "send" && peer.key === grant.peer) &&
-              checkProject(this.#store.home, grant.sender) === "changed") {
-            revokeGrant(grant, true);
-            this.#keys.delete(grant.id);
+          if (!grant.revoked && state.peers.some(peer => peer.role === "send" && peer.key === grant.peer)) {
+            const status = checkProjectStatus(this.#store.home, grant.sender);
+            this.#noteProjectHealth(grant.id, status.health);
+            if (status.health === "changed") {
+              this.#store.endGrant(grant, true, status.reason);
+              this.#keys.delete(grant.id);
+            }
           }
         }
       });
@@ -768,6 +776,7 @@ export class Sender {
     for (const id of this.#keys.keys()) if (!currentGrants.has(id)) this.#keys.delete(id);
     for (const id of this.#grantRetry.keys()) if (!currentGrants.has(id)) this.#grantRetry.delete(id);
     for (const id of this.#reports.keys()) if (!currentGrants.has(id)) this.#reports.delete(id);
+    for (const id of this.#paused) if (!currentGrants.has(id)) this.#paused.delete(id);
     const active = peers.filter(peer => peer.role === "send" && (!peer.revoked || peer.notify || peer.acknowledge));
     let online = true;
     for (const peer of active) {
@@ -784,7 +793,7 @@ export class Sender {
           this.#store.change(state => {
             const current = state.peers.find(one => one.key === peer.key && one.relationship === peer.relationship);
             if (current) {
-              revokePeer(state, current, false);
+              this.#store.endPeer(state, current, false, "peer-revoked");
               if (action === "revoke") current.notify = false;
               if (action === "check") current.acknowledge = true;
               if (action === "ack") delete current.acknowledge;
@@ -864,12 +873,15 @@ export class Sender {
       const current = state.grants.find(one => one.id === grant.id && one.peer === peer.key);
       if (!currentPeer || current?.revoked !== grant.revoked || !sameProject(current.sender, grant.sender)) return false;
       if (current.revoked) return current.notify || current.acknowledge === true;
-      const health = checkProject(this.#store.home, current.sender);
-      if (health === "current") return current.consentVersion === grant.consentVersion;
-      if (health === "changed") {
-        revokeGrant(current, true);
+      const status = checkProjectStatus(this.#store.home, current.sender);
+      this.#noteProjectHealth(current.id, status.health);
+      if (status.health === "current") return current.consentVersion === grant.consentVersion;
+      if (status.health === "changed") {
+        this.#store.endGrant(current, true, status.reason);
         this.#keys.delete(current.id);
-      } else this.#contacts.set(current.id, { at: this.#now(), status: "project-unavailable" });
+      } else {
+        this.#contacts.set(current.id, { at: this.#now(), status: "project-unavailable" });
+      }
       return false;
     });
     try {
@@ -883,7 +895,8 @@ export class Sender {
         const current = state.grants.find(one => one.id === grant.id);
         if (current?.revoked !== grant.revoked) return undefined;
         if (answer.status === "revoked") {
-          revokeGrant(current, false);
+          this.#store.endGrant(current, false, "peer-revoked");
+          this.#paused.delete(current.id);
           if (!grant.revoked) current.acknowledge = true;
           else {
             current.notify = false;
@@ -893,7 +906,8 @@ export class Sender {
         if (answer.status === "approved" && !current.revoked) {
           if (answer.project.fingerprint !== current.sender.fingerprint ||
               (current.receiver && (!sameProject(current.receiver, answer.project) || current.approval !== answer.approval))) {
-            revokeGrant(current, true);
+            this.#store.endGrant(current, true, "peer-mismatch");
+            this.#paused.delete(current.id);
             return undefined;
           }
           current.receiver = answer.project;
@@ -907,6 +921,19 @@ export class Sender {
       if (answer.status === "revoked" && !grant.revoked) await this.#confirmRevocation(peer, scope, controller.signal);
       return answer;
     } finally { this.#work.delete(grant.id); }
+  }
+
+  #noteProjectHealth(grantId: string, health: "current" | "changed" | "unavailable"): void {
+    if (health === "current") {
+      if (this.#paused.delete(grantId)) this.#log("approval-resumed");
+    } else if (health === "unavailable") {
+      if (!this.#paused.has(grantId)) {
+        this.#paused.add(grantId);
+        this.#log("approval-paused", { code: "project-unavailable" });
+      }
+    } else {
+      this.#paused.delete(grantId);
+    }
   }
 
   #lostTrust(peer: Peer): void {

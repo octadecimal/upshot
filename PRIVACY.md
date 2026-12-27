@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last changed: December 27, 2026 (UTC). The PC's Hub includes the plan file names
+Last changed: December 27, 2026 (UTC). A failed Git read no longer ends an approval, and `server.log` records `approval-ended`, `approval-paused`, and `approval-resumed` codes without names, addresses, paths, or IDs. The PC's Hub includes the plan file names
 linked local session records name, beside the existing session hashes. The page
 uses them to place threads in listed projects. These links stay in the PC's Hub
 section. The PC dashboard also accepts private Tailscale forwarding. With local T3
@@ -705,7 +705,9 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   - **On disk.** `~/.upshot-dashboard/app/` holds a private key that proves the server
     is yours, the port, process number and command key of the running server, a lock
     file, an empty folder that programs start in, and a log. The log holds times, event
-    names and error codes, and starts again at 1 MB. It holds no address, key or text.
+    names, error codes, and sharing approval lifecycle codes (`approval-ended`,
+    `approval-paused`, `approval-resumed`), and starts again at 1 MB. It holds no name,
+    address, path, id, key or text.
   - **In your browser.** The page keeps a random sign-in token and the server's public
     key in the browser's storage for its address. It sets no cookie. The server keeps
     only a hash of the PC token, in memory, so every PC sign-in ends when the server stops,
@@ -1448,6 +1450,12 @@ Upshot writes these, and the developer never receives them:
   project and sharing actions always read Git again.
   Either PC can revoke
   access offline and exchange revocations on future authenticated contact.
+  An approval also ends when the other computer ends it, when its answer does
+  not match the approved project, when the receiver removes the project or the
+  sender, on reset, or on clear evidence that the registration or `origin`
+  changed, is missing, or has more than one address. Once the cached reading
+  kept for up to 60 seconds can no longer be reused, a failed, unreadable, or
+  unproven Git read pauses sharing without ending the approval.
   Acknowledged revocation records are reclaimed.
   Settings → Machines uses the local signed-in PC session to change its
   sharing mode, pair machines and manage project grants. Its private
