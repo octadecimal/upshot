@@ -4,7 +4,6 @@ import { type MachineWait, taskMachineLabel, type Task } from "../../shared/proj
 import {
   flatSlices, foldedTask, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, type SliceNode,
 } from "../../shared/timeline/index.ts";
-import { useRowArea } from "../frame/index.ts";
 import { ProviderMark } from "../ui/index.ts";
 import { BlipLane, PlanLine, PlanPreview, SliceLane, TaskLane, WaitLane } from "./bars.tsx";
 import { type ColorMode, UNKNOWN_COLOR } from "./colors.ts";
@@ -22,11 +21,12 @@ interface RowsProps extends Pick<ViewChoice, "color" | "zone" | "layout"> {
   opened: Opened;
   selected: Selection | null;
   planColors: ReadonlyMap<string, string>;
+  projectLabels: ReadonlyMap<string, string> | null;
   live?: boolean;
 }
 
 /** The rows know nothing of the clock. Only their words that change with it follow it, each for itself. */
-export const Rows = memo(function Rows({ shown, opened, selected, color, zone, layout, planColors, live = false }: RowsProps) {
+export const Rows = memo(function Rows({ shown, opened, selected, color, zone, layout, planColors, projectLabels, live = false }: RowsProps) {
   const { others, plans } = shown;
   const colorOf = (plan: string) => planColors.get(plan) ?? UNKNOWN_COLOR;
   const group = others === null ? null : <OthersGroup key="others" live={live} isOpen={opened["sessions"] ?? (live || others.running > 0)} mode={color} others={others} selected={selected} zone={zone} />;
@@ -40,13 +40,14 @@ export const Rows = memo(function Rows({ shown, opened, selected, color, zone, l
       mode={color}
       node={node}
       planColor={colorOf(node.slice.plan)}
+      area={isFlat ? projectLabels?.get(node.slice.plan) ?? null : null}
       selectedTask={node.tasks.find(({ id }) => id === nameIn(selected, "task"))?.id ?? null}
       zone={zone}
     />
   ));
   const planGroup = (plan: ShownPlan, includeSlices: boolean) => (
     <PlanGroup key={plan.node.name} live={live} isOpen={opened[`plan:${plan.node.name}`] ?? true}
-      isSelected={nameIn(selected, "plan") === plan.node.name} mode={color} plan={plan} planColor={colorOf(plan.node.name)}>
+      isSelected={nameIn(selected, "plan") === plan.node.name} mode={color} plan={plan} planColor={colorOf(plan.node.name)} area={projectLabels?.get(plan.node.name) ?? null}>
       {includeSlices ? sliceRows(plan.slices, false) : null}
       {plan.node.tasks?.map(task => <TaskRow key={task.id} live={live} task={task} depth={1} isSelected={nameIn(selected, "task") === task.id}
         mode={color} planColor={colorOf(plan.node.name)} sliceTitle={null} />)}
@@ -138,7 +139,7 @@ function Row({ item, isSelected, isMarked = isSelected, title, below, mark = nul
   );
 }
 
-function PlanGroup({ plan: { node, slices }, isOpen, isSelected, mode, planColor, live, children }: {
+function PlanGroup({ plan: { node, slices }, isOpen, isSelected, mode, planColor, live, children, area }: {
   plan: ShownPlan;
   isOpen: boolean;
   isSelected: boolean;
@@ -146,10 +147,10 @@ function PlanGroup({ plan: { node, slices }, isOpen, isSelected, mode, planColor
   planColor: string;
   live: boolean;
   children: ReactNode;
+  area: string | null;
 }) {
   const id = useId();
   const { plan, name, isComplete, completedAt, merged } = node;
-  const area = useRowArea(name, null);
   const total = node.slices.length;
   return (
     <li className="tl-group">
@@ -180,7 +181,7 @@ function LeftOut({ slices }: { slices: readonly SliceNode[] }) {
   return left === 0 ? null : ` · ${String(left)} more not drawn`;
 }
 
-const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, selectedTask, mode, planColor, zone }: {
+const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, selectedTask, mode, planColor, zone, area }: {
   node: SliceNode;
   isFlat: boolean;
   isOpen: boolean;
@@ -189,10 +190,10 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
   mode: ColorMode;
   planColor: string;
   zone: Zone;
+  area: string | null;
 }) {
   const id = useId();
   const { slice, stage, tasks } = node;
-  const area = useRowArea(node.slice.plan, node.slice.ref);
   const depth = isFlat ? 0 : 1;
   const folded = foldedIn(node);
   const taskRows = folded === null ? tasks : [];

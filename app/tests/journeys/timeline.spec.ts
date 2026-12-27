@@ -566,6 +566,31 @@ running("while time passes, no row of 200 slices is drawn again, and the open ba
   expect(pressed.rows, "and not those of the others").toBeLessThan(MANY / 4);
 });
 
+for (const area of [null, "Beacon"]) {
+  running(`project labels stay stable as the Timeline moves (${area ?? "whole repository"}) @smoke`, async ({ page, demo }) => {
+    const many = manySlices();
+    edit(demo, () => ({
+      ...many, projects: ["Beacon"],
+      plans: many.plans?.map(plan => ({ ...plan, project: "Beacon" })) ?? [],
+    }));
+    await page.clock.install();
+    await page.addInitScript(COUNT_DRAWN);
+    const address = area === null ? "" : `&area=${area}`;
+    await open(page, address);
+    await button(page, "Open all rows").click();
+    await expect(page.locator("[data-select^='slice:']")).toHaveCount(MANY);
+    await expect(page.locator("[data-rows]").getByText("Beacon ·", { exact: true })).toHaveCount(area === null ? 10 : 0);
+    const drawn = (): Promise<{ rows: number; all: number }> => page.evaluate("(() => { const counted = window.drawn; window.drawn = { rows: 0, all: 0 }; return counted; })()");
+    expect((await drawn()).rows).toBeGreaterThan(3 * MANY);
+    const before = await variable(page, "--data");
+    for (let tick = 0; tick < 3; tick++) await page.clock.runFor(10_000);
+    await expect.poll(() => variable(page, "--data")).toBeGreaterThan(before + 0.4);
+    const { rows, all } = await drawn();
+    expect(rows).toBe(0);
+    expect(all, "the axis follows the clock").toBeGreaterThan(0);
+  });
+}
+
 test("a stale project pauses its Timeline while the server stays connected", async ({ page, demo }) => {
   await open(page);
   await expect(live(page)).toHaveText("Live");
