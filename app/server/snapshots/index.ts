@@ -259,7 +259,7 @@ export class Snapshots {
             const until = childUntil.get(row.key);
             if (until === undefined) return [task];
             return [{ ...task, verifiedChildUntil: Math.floor(until), ...(row.attributionConflict && {
-              title: task.role, sliceRef: null, planKey: undefined,
+              title: task.role, sliceRef: null, planKey: undefined, project: undefined,
             }) }];
           });
           const activeCount = tasks.length === data.tasks.length ? data.activeCount

@@ -25,6 +25,8 @@ export const planVersionSchema = z.object({
   state: planStateSchema.nullable(),
   hash: hashSchema,
   textOnDefaultBranch: z.boolean().optional(),
+  /** The listed project of the plan, the same for each of its versions. */
+  project: z.string().optional(),
 });
 export type PlanVersion = z.infer<typeof planVersionSchema>;
 

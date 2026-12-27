@@ -14,7 +14,7 @@ import { timeSchema } from "../../shared/values.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 const storedTaskSchema = taskSchema.omit({
-  machine: true, reporter: true, machineGroup: true, machineExpiresAt: true, verifiedChildUntil: true, expiresAt: true, planKey: true,
+  machine: true, reporter: true, machineGroup: true, machineExpiresAt: true, verifiedChildUntil: true, expiresAt: true, planKey: true, project: true,
 });
 
 /** Takes only the contract's fields and gives each missing one its empty value. */
@@ -82,7 +82,7 @@ export function projectOf(snapshot: DashboardSnapshot, { id, name, planVersions,
     history: history.length ? history : undefined,
     reports: project.reports,
     milestones: project.milestones.map((milestone) => pick(milestoneSchema, clean({ ...milestone }, "label"))),
-    worktrees: project.worktrees.map((worktree) => pick(worktreeSchema, worktree)),
+    worktrees: project.worktrees.map((worktree) => pick(worktreeSchema.omit({ project: true }), worktree)),
     poolIds: poolIds(project.poolIds),
   });
   if (section.state !== "available") throw new Error("A project that was built is available.");
@@ -92,7 +92,7 @@ export function projectOf(snapshot: DashboardSnapshot, { id, name, planVersions,
 /** The plans and slices of a 3.x slice list. */
 export function planSetOf({ plans, slices, problems, graph }: Pick<SliceSnapshot, "plans" | "slices" | "problems" | "graph">): PlanSet {
   return {
-    plans: plans.map((plan) => pick(planSchema, plan)),
+    plans: plans.map((plan) => pick(planSchema.omit({ project: true }), plan)),
     slices: slices.map((slice) => pick(sliceSchema, { ...slice, url: slice.planUrl })),
     problems,
     graph: graphSchema.parse(graph),

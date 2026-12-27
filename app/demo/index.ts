@@ -12,6 +12,7 @@ import { SESSIONS, TIMELINE_PLANS } from "./timeline-plans.ts";
 import { harborDemo, hubDemo } from "./hub.ts";
 import { harborKept, harborPhoneActivity } from "./hub-activity.ts";
 import { restorationDemo } from "./restoration.ts";
+import { lanternDemo } from "./lantern.ts";
 
 import { type CheckView, summarizeChecks } from "../shared/checks.ts";
 import { idOf } from "./project.ts";
@@ -124,9 +125,11 @@ function phoneDemo(quiet: boolean, reader: DemoReader, combined = false): Demo {
     conflictRules: { document: { ...earlierSync, projectId: atlas.section.id, source: { kind: "default" } }, text: seen },
   });
   const harbor = combined ? harborDemo(reader, now) : null;
-  const allProjects = harbor ? [...projects.map(({ section }) => section), harbor.project] : projects.map(({ section }) => section);
-  const allDocuments = harbor ? [...documents, ...harbor.documents] : documents;
-  const extraHubs: SectionContent[] = harbor ? [{ name: `hub:${harbor.project.id}`, data: harbor.hub }] : [];
+  const lantern = combined ? lanternDemo(reader, now) : null;
+  const more = [harbor, lantern].filter((one) => one !== null);
+  const allProjects = [...projects.map(({ section }) => section), ...more.map(({ project }) => project)];
+  const allDocuments = [...documents, ...more.flatMap((one) => one.documents)];
+  const extraHubs: SectionContent[] = more.map(({ project, hub }) => ({ name: `hub:${project.id}`, data: hub }));
   const demo = demoOf(now, allProjects.map((section) => combined && section.name === "Atlas" ? machinesDemo(section, now) : section), allDocuments, [
     { name: "quota", data: phoneQuota(now) }, { name: "inbox", data: inbox }, { name: "devices", data: pairedDevices(now) }, ...extraHubs,
   ]);

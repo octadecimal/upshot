@@ -1,6 +1,7 @@
 import type { HubActivity, HubActivityItem, HubSection } from "../../shared/hub.ts";
 import type { readObservations, VerifiedWorktree } from "../library/index.ts";
 import type { PhoneHubBuild } from "../protocol/index.ts";
+import { countedBranches, type Placing } from "../../shared/repository-projects.ts";
 import { pathCleaner } from "./projection.ts";
 
 type Stored = ReturnType<typeof readObservations>["projects"][number];
@@ -8,25 +9,23 @@ type Attempt = Stored["assignments"][number];
 type Commit = Pick<Extract<HubSection, { status: "available" }>, "plans" | "slices">;
 
 /** Adds what the stored sessions and tasks say to a Hub section that has plans to compare them with. */
-export function withHubActivity(hub: HubSection, stored: Stored | undefined, folders: readonly string[], trees: readonly VerifiedWorktree[]): HubSection {
-  return hub.status === "available" ? { ...hub, activity: hubActivity(stored, hub, folders, trees) } : hub;
+export function withHubActivity(
+  hub: HubSection, stored: Stored | undefined, folders: readonly string[], trees: readonly VerifiedWorktree[], placing?: Placing,
+): HubSection {
+  return hub.status === "available" ? { ...hub, activity: hubActivity(stored, hub, folders, trees, placing) } : hub;
 }
 
-function hubActivity(stored: Stored | undefined, commit: Commit, folders: readonly string[], trees: readonly VerifiedWorktree[]): HubActivity {
-  // Only a branch that could explain a suggestion is needed. A branch at the display limit may have been cut short.
-  const names = new Set(commit.slices.map(({ ref }) => ref.replace("/", "-")));
-  const byTree = new Map(trees.flatMap(({ id, branch, branchSince }) => branchSince !== undefined && branch !== null && branch.length < 120 && names.has(branch.split("/").at(-1) ?? "")
-    ? [[id, { branch, branchSince }] as const] : []));
+function hubActivity(
+  stored: Stored | undefined, commit: Commit, folders: readonly string[], trees: readonly VerifiedWorktree[], placing: Placing | undefined,
+): HubActivity {
+  const refs = commit.slices.map(({ ref }) => ref);
   return {
     partial: stored?.assignmentsReadFailed ?? false,
     items: unlinkedWork(stored, commit, folders).map(({ id, title, role, startedAt, notFound, records }): HubActivityItem => {
       const sessions = [...new Set(records.flatMap(({ sessionKey }) => sessionKey === undefined ? [] : [sessionKey]))];
-      const branches = new Set<string>();
-      for (const { worktreeKey, observedAt, endedAt } of records) {
-        const tree = worktreeKey === undefined ? undefined : byTree.get(worktreeKey);
-        if (tree !== undefined && tree.branchSince <= Math.max(observedAt, endedAt ?? 0)) branches.add(tree.branch);
-      }
-      return { ...branches.size > 0 ? { branches: [...branches] } : {}, id, title: title ?? `Untitled ${role.toLowerCase()}`, role, startedAt, notFound, ...(sessions.length === 0 ? {} : { sessions }) };
+      const branches = countedBranches(records, trees, refs);
+      const project = placing?.ofWork(records, trees);
+      return { ...branches.length > 0 ? { branches } : {}, ...project === undefined ? {} : { project }, id, title: title ?? `Untitled ${role.toLowerCase()}`, role, startedAt, notFound, ...(sessions.length === 0 ? {} : { sessions }) };
     }),
   };
 }
@@ -87,17 +86,19 @@ function unlinkedWork(stored: Stored | undefined, { plans, slices }: Commit, fol
   });
 }
 
-interface Work {
-  own: Attempt[];
+interface Work<Record> {
+  own: Record[];
   /** Records of the sessions that did this task. */
-  covered: Attempt[];
+  covered: Record[];
 }
 
 /** Groups the attempts, which are in the order they were first seen, by the work that they are about. */
-function workOf(attempts: readonly Attempt[]): Map<string, Work> {
-  const tasks = new Map<string, Work>();
-  const bySession = new Map<string, Work[]>();
-  const byRun = new Map<string, Work>();
+export function workOf<Record extends Pick<Attempt, "id" | "attemptId" | "sessionKey" | "t3AttemptId"> & { kind?: string }>(
+  attempts: readonly Record[],
+): Map<string, Work<Record>> {
+  const tasks = new Map<string, Work<Record>>();
+  const bySession = new Map<string, Work<Record>[]>();
+  const byRun = new Map<string, Work<Record>>();
   const sessionKeys = new Map<string, string>();
   for (const record of attempts) {
     if (record.kind === "session") {

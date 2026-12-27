@@ -602,6 +602,44 @@ Keep the plan in its area's table when it closes. Update the heading and
 the plan's Area together if it moves. An index without Areas may still
 group its rows under headings.
 
+### Projects in one repository
+
+A repository that holds several products can list them under a heading written
+exactly `## Projects`, beside `## Areas`. Each name is a declared area, and a
+plan belongs to the project that its `Area` line names. An area that is not
+listed is still only an area. The list order is the order in the Dashboard.
+
+```markdown
+## Areas
+
+- Beacon
+- Shared
+
+## Projects
+
+- **Beacon:** `apps/beacon`
+- **Shared**
+```
+
+The folder is optional. It says only where T3 Code has that project and
+decides nothing about plans. It is relative to the repository's top, uses `/`,
+and names one folder.
+
+The section is read only when the index declares areas, none of them is named
+`Projects`, and at least one of its list items starts with a bold name.
+Otherwise the heading keeps whatever meaning it has. `check` then reports, with
+its line, a name that is not a declared area or is listed twice, the name
+`Not in a project`, a second section, a list item of another form, more than one
+folder, and a folder that is absolute, has `\`, `:` or a part that is empty, `.`
+or `..`, or is the same as another project's or inside it. Folders that differ
+only in case are the same. With any of these the Dashboard reads no list, and
+the repository looks as without one.
+
+The Dashboard reads the list and each plan's project from the default branch as
+last fetched, so an edit counts once it is merged and fetched. A plan that is
+not there yet takes the `Area` of its first version. No project is ever guessed:
+what names none is not in a project.
+
 ## Keeping plans small
 
 Plans stay one file each. Two habits keep them small:

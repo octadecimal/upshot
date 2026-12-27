@@ -1,7 +1,9 @@
 # Privacy policy
 
-Last changed: December 26, 2026 (UTC). When it shares projects
-between machines or looks up pull requests, the server can now reuse its last
+Last changed: December 26, 2026 (UTC). A planning index can now list the projects in
+one repository, and the dashboard's server labels what it already reads with
+their names. Earlier that day, when it shares projects
+between machines or looks up pull requests, the server became able to reuse its last
 check of a project's Git origin for up to a minute. It keeps that check only
 in memory. Earlier that day the Hub became
 able to suggest a plan and keep your answer, and to keep the file name of the
@@ -795,7 +797,14 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   header states: the `Replaced by` line's text and targets, the `Retired` reason
   and the `Affects` areas. No link in any of them is opened. When a person
   chooses color by area on the Hub, the browser remembers that choice until
-  sign-out and nothing about the project. The Hub
+  sign-out and nothing about the project. When the commit's planning index lists
+  projects under `## Projects`, the server gives each plan, plan version,
+  worktree, recent activity and task it can place the name of its project, from
+  the records, branches and plan texts it reads already, with no further read. A
+  project's view holds those names and labels, and the list of names, and a paired
+  phone reads that view. The folders that the list names are only in the PC-only
+  Hub section, which also holds the names. Neither reaches a feed for another
+  machine, a private receiver or a log, and nothing of it is stored. The Hub
   section is streamed only to PC sessions, is never written to browser storage,
   and is never included in feeds sent to paired phones or private receivers. The
   section also lists recent activity from the reported tasks and observed

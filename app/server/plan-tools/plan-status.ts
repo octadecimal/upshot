@@ -747,6 +747,81 @@ export function declaredAreas(indexText: string) {
   return [...indexAreas(withoutFences(indexText.split(/\r?\n/)), "").areas];
 }
 
+const BOLD_ITEM = /^\s*(?:[-*+]|\d+\.)\s+(?:\*\*|__)\S/;
+const PROJECT_ITEM = /^- \*\*((?:(?!\*\*).)+?)(?::\*\* +`([^`]*)`|\*\*)$/;
+const PROJECT_FOLDERS = /^- \*\*(?:(?!\*\*).)+:\*\* +`[^`]*`(?:(?: +and +| *, *(?:and +)?| +)`[^`]*`)+$/;
+
+/**
+ * The `## Projects` section beside `## Areas`: the areas that are products of their own, in order, each with the folder
+ * where T3 Code has it. It is read only where an item starts with a bold name, so that the heading keeps any other meaning.
+ * With any problem there is no list.
+ */
+function indexProjects(lines: readonly string[], path: string, areas: ReadonlySet<string>) {
+  const projects: { name: string; folder?: string }[] = [];
+  const problems: string[] = [];
+  const report = (index: number, problem: string) => { problems.push(`${path}:${String(index + 1)}: ${problem}`); };
+  let seen = false;
+  let inside = false;
+  let read = false;
+  for (const line of lines) {
+    if (/^#{1,6}\s/.test(line)) inside = line.trimEnd() === "## Projects";
+    else if (inside && BOLD_ITEM.test(line)) read = true;
+  }
+  if (!read || areas.size === 0 || areas.has("Projects")) return { projects, problems };
+
+  let open = false;
+  inside = false;
+  lines.forEach((line, index) => {
+    if (/^#{1,6}\s/.test(line)) {
+      inside = false;
+      if (line.trimEnd() !== "## Projects") return;
+      if (seen) report(index, "Keep one Projects section.");
+      else inside = true;
+      seen = true;
+      open = false;
+      return;
+    }
+    if (!inside) return;
+    const text = line.trimEnd();
+    if (text === "") {
+      open = false;
+      return;
+    }
+    const isItem = LIST_ITEM.test(text);
+    // Prose may stand around the list. An indented line, or one right under an item, belongs to an item.
+    if (!isItem && !open && !/^\s/.test(text)) return;
+    open = true;
+    const [, name, folder] = PROJECT_ITEM.exec(text) ?? [];
+    if (name === undefined || name.endsWith(":")) {
+      report(index, PROJECT_FOLDERS.test(text) ? "Name one folder for a project." : "List each project as - **Name:** `folder`, or - **Name** without a folder.");
+      return;
+    }
+    if (name === "Not in a project") report(index, `"${name}" is not a project's name.`);
+    else if (!areas.has(name)) report(index, `Project "${name}" is not an area that ## Areas declares.`);
+    if (projects.some((project) => project.name === name)) report(index, `Project "${name}" is listed more than once.`);
+    if (folder !== undefined && (/[\\:]/.test(folder) || folder.split("/").some((part) => part === "" || part === "." || part === ".."))) {
+      report(index, "Name the folder from the repository's top, with / between the names, and without \\, : or a part that is empty, . or ...");
+    } else if (folder !== undefined) {
+      // Some file systems take two names that differ only in case for one folder.
+      const own = `${folder.toLowerCase()}/`;
+      const other = projects.find((project) => {
+        if (project.folder === undefined) return false;
+        const taken = `${project.folder.toLowerCase()}/`;
+        return own.startsWith(taken) || taken.startsWith(own);
+      });
+      if (other) report(index, `The folder of "${name}" is the folder of "${other.name}", or one is inside the other.`);
+    }
+    projects.push(folder === undefined ? { name } : { name, folder });
+  });
+  return { projects: problems.length === 0 ? projects : [], problems };
+}
+
+/** The projects that the index lists, in its order. None when it lists none, or when the list has a problem. */
+export function declaredProjects(indexText: string) {
+  const lines = withoutFences(indexText.split(/\r?\n/));
+  return indexProjects(lines, "", indexAreas(lines, "").areas).projects;
+}
+
 /** Problems in the planning index: one table row per plan file, no row without a file, and well-formed declarations. */
 export function indexProblems(path: string, text: string, planNames: ReadonlySet<string>) {
   const lines = withoutFences(text.split(/\r?\n/));
@@ -767,7 +842,7 @@ function checkIndex(path: string, text: string, planNames: ReadonlySet<string>, 
   for (const name of [...planNames].sort()) {
     if (!rows.has(name)) found.push(`${path}:1: plans/${name} has no row in the planning index. Add one so agents can find it.`);
   }
-  found.push(...sliceFields(text, path).problems, ...registry.problems);
+  found.push(...sliceFields(text, path).problems, ...registry.problems, ...indexProjects(withoutFences(text.split(/\r?\n/)), path, registry.areas).problems);
   return found;
 }
 

@@ -15,6 +15,7 @@ import { inspectInputs } from "./inputs.ts";
 import { buildPhoneHub } from "./phone-hub.ts";
 import { planSetOf, projectOf, quotaOf } from "./projection.ts";
 import { readRegistrations, type Registration, storeFolder } from "./registrations.ts";
+import { placeSection, placingFor } from "./repository-projects.ts";
 import { byCheckout, verifySampleCheckouts } from "./sample-checkouts.ts";
 
 export { buildHubSection } from "./hub.ts";
@@ -159,15 +160,18 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   });
   const snapshot = build(projects);
   const sent = before?.contents;
-  const { versions, contents } = readVersions(
+  const { versions, contents, firstTexts } = readVersions(
     loadedPlansSchema.nullable().parse(facts.plans), facts.worktrees, loadedPlansSchema.nullable().parse(facts.defaultPlans),
   );
   const folders = [path, home, ...facts.worktrees.map((worktree) => worktree.path)];
   const projection = { id, name, planVersions: versions, noPlansFolder: hasNoPlansFolder(path), folders };
-  const { section, reports, pools } = projectOf(snapshot, projection);
+  const { section: unplaced, reports, pools } = projectOf(snapshot, projection);
   const root = facts.parts.root;
   // The plans are read once for each state of Git, and the activity from the records of this answer.
-  const hub = withHubActivity(facts.hub ??= buildHubSection({ id, name, root: path, gitRoot: root }), projects[0], folders, facts.worktrees);
+  const commit = facts.hub ??= buildHubSection({ id, name, root: path, gitRoot: root });
+  const placing = placingFor(commit, firstTexts);
+  const section = placeSection(unplaced, placing, projects[0]?.assignments ?? [], facts.worktrees);
+  const hub = withHubActivity(commit, projects[0], folders, facts.worktrees, placing);
   const phoneHub = buildPhoneHub(facts.hub, phoneActivity(facts.hub, projects[0], folders));
   const target = root ? { common: createHash("sha256").update(root.commonDir).digest("hex") } : undefined;
   const display = byCheckout(facts.worktrees.map(tree => [tree.id, tree] as const), entry);
@@ -200,9 +204,10 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   const suppressed = new Map<string, number[]>();
   const indexes = new Map(samples.flatMap((sample, index) =>
     sessions.some(session => session.attemptId === sample.attemptId) ? [[sample.attemptId, index] as const] : []));
-  const liveTasks = sessions.length === 0 ? undefined : projectOf(build([{
-    id, ...stored, assignmentsComplete: false, assignments: [...records, ...sessions],
-  }], suppressed, indexes), projection).section.tasks;
+  const liveRecords = [...records, ...sessions];
+  const liveTasks = sessions.length === 0 ? undefined : placeSection(projectOf(build([{
+    id, ...stored, assignmentsComplete: false, assignments: liveRecords,
+  }], suppressed, indexes), projection).section, placing, liveRecords, facts.worktrees).tasks;
   facts.contents = contents;
   remembered.set(id, facts);
   return {

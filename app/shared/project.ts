@@ -53,6 +53,8 @@ export const taskSchema = z.object({
   verifiedChildUntil: countSchema.optional(),
   expiresAt: countSchema.optional(),
   planKey: planNameSchema.optional(),
+  /** A listed project, only where the section doesn't show a plan or slice that says it. */
+  project: z.string().optional(),
 });
 /** A Timeline-only projection of evidence. The live task schema never carries it. */
 export interface RecordedTiming {
@@ -91,6 +93,8 @@ export const planSchema = z.object({
   state: planStateSchema.nullable(),
   startedAt: time,
   completedAt: time,
+  /** The listed project of the plan. */
+  project: z.string().optional(),
 });
 
 /** Columns of slices by depth, with the links between them. `cycles` lists slices that wait on each other. */
@@ -122,6 +126,8 @@ export const worktreeSchema = z.object({
   dirty: z.boolean().nullable(),
   ahead: countSchema.nullable(),
   behind: countSchema.nullable(),
+  /** The listed project of the slice whose branch this is. */
+  project: z.string().optional(),
 });
 
 const coverage = z.enum(["available", "partial", "stale", "unavailable"]);
@@ -179,6 +185,8 @@ export const projectSectionSchema = z.discriminatedUnion("state", [
   z.object({
     ...identity,
     state: z.literal("available"),
+    /** The projects the planning index lists, in its order. Absent when it lists none. */
+    projects: z.array(z.string()).optional(),
     subagents,
     sharing: sharingSchema.optional(),
     summary: summaryView.optional(),

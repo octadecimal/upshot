@@ -1,7 +1,7 @@
 import { type HubSection, hubPlanSchema, hubSectionSchema } from "../../shared/hub.ts";
 import { sliceSchema } from "../../shared/project.ts";
 import { buildSliceSnapshot, hubOrigin, isLocalPath, isMissingFolder, loadVerifiedHubPlans, readPlanFirstSeen, readPlanHistory, type SnapshotMemory } from "../library/index.ts";
-import { declaredAreas, parsePlans, planReplacements, sliceFields } from "../plan-tools/index.ts";
+import { declaredAreas, declaredProjects, parsePlans, planReplacements, sliceFields } from "../plan-tools/index.ts";
 
 export interface HubBuildInput {
   id: string;
@@ -49,6 +49,8 @@ export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): Hub
       ...(retired && { retired }),
       ...(affects && { affects: { areas: affects.filter((area) => areas.includes(area)), unknown: affects.filter((area) => !areas.includes(area)) } }),
     }]));
+    const projects = declaredProjects(source.loaded.indexText);
+    const listed = new Set(projects.map((project) => project.name));
     const successors = new Map(headers.map(({ plan, text, targets }) => [plan, { text, targets }]));
     const header = new Map(parsed.map((plan) => [plan.name, plan]));
 
@@ -62,6 +64,7 @@ export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): Hub
       origin: hubOrigin(root),
       ...(replacements.length === 0 ? {} : { replacements }),
       ...(areas.length === 0 ? {} : { areas }),
+      ...(projects.length === 0 ? {} : { projects }),
       history: firstSeen.status,
       plans: snapshot.plans.map((plan) => hubPlanSchema.parse({
         name: plan.name,
@@ -72,6 +75,7 @@ export function buildHubSection({ id, name, root, gitRoot }: HubBuildInput): Hub
         firstSeenAt: firstSeen.plans.get(plan.name) ?? null,
         unreadableSlices: plan.unreadableSlices,
         area: header.get(plan.name)?.area,
+        ...(listed.has(header.get(plan.name)?.area ?? "") && { project: header.get(plan.name)?.area }),
         follows: header.get(plan.name)?.follows,
         replacedBy: successors.get(plan.name),
         ...statements.get(plan.name),

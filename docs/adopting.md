@@ -221,6 +221,12 @@ message. `plans status` then lists every slice with its state, and `plans ready`
 lists the ones that can start now. [Step 3](#3-the-pinned-command-and-ci) covers
 the command and its requirements.
 
+A repository that holds several products can list them in the index, so that
+the Dashboard knows which plan belongs to which. Declare them under `## Areas`
+and name them again under `## Projects`, as the
+[plan format](../references/plan-format.md#projects-in-one-repository)
+describes. A repository that lists none looks and works as before.
+
 ### Slice fields
 
 The index is also where a repository declares slice fields of its own. A
