@@ -90,6 +90,7 @@ function Row({ row: { id, name, progress, activeCount }, needs, area, grouped = 
   const first = useFirstView();
   const project = section?.data.state === "available" ? narrowProject(section.data, area) : null;
   const worktrees = project === null ? null : worktreeSummary(project);
+  const runningTone = activeCount.verified === 0 ? "text-sub" : "font-medium";
   return (
     <li className="grid grid-cols-[minmax(12rem,1.2fr)_minmax(12rem,1fr)_minmax(12rem,1.2fr)_minmax(9rem,0.7fr)] items-center gap-x-5 gap-y-1 px-3.5 py-2.5 max-[900px]:grid-cols-2">
       <div className={area === null ? "min-w-0" : "ml-3 min-w-0 border-l border-edge pl-3"}>
@@ -107,8 +108,8 @@ function Row({ row: { id, name, progress, activeCount }, needs, area, grouped = 
         )}
       </div>
       <div>
-        {area === null ? <p className={activeCount.verified === 0 ? "text-sub" : "font-medium"}>{runningWords(activeCount)}</p>
-          : <Link className="underline-offset-2 hover:underline" to={linkTo("/running", { project: id, area })}>{runningWords(activeCount)}</Link>}
+        {area === null ? <p className={runningTone}>{runningWords(activeCount)}</p>
+          : <Link className={`underline-offset-2 hover:underline ${runningTone}`} to={linkTo("/running", { project: id, area })}>{runningWords(activeCount)}</Link>}
         {project === null ? null : <RunningModels project={project} />}
       </div>
       <div className="flex flex-col items-start gap-0.5 text-xs">

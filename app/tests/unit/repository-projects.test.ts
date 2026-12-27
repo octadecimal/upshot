@@ -584,17 +584,20 @@ test("listed folders qualify live coverage through sync transitions without appe
   assert.ok(hub && isHubSection(hub) && hub.data.status === "available");
   assert.deepEqual(hub.data.projects, PROJECTS.map(name => ({ name })));
   coverage("complete");
+  const readHealth = () => core.activityReport?.(id, "test-project-grant", new Uint8Array(32)).readHealth;
+  assert.equal(readHealth(), "ok");
   const enable = (on: boolean) => {
     consent(home, on);
     assert.equal(sync.status().enabled, on);
     coverage(on ? "incomplete" : "complete");
+    if (!on) assert.equal(readHealth(), "ok");
   };
   enable(true);
   assert.equal(sync.activity(id, Date.now()).sampleHealth, "unread");
   answer.resolve({ environmentId: "local", output: "[]" });
   await spin(() => sync.activity(id, Date.now()).sampleHealth === "ok");
   coverage("incomplete");
-  assert.equal(core.activityReport?.(id, "test-project-grant", new Uint8Array(32)).readHealth, "partial");
+  assert.equal(readHealth(), "partial");
   enable(false);
   answer = Promise.withResolvers();
   enable(true);

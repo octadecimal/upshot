@@ -145,11 +145,10 @@ function ProjectAddress({ children }: { children: ReactNode }) {
     const selected = inbox?.questions.find(row => row.id === question && row.projectId === project);
     const itemArea = path === "/timeline" && slice === null ? areaForTimelineItem(section, item) : undefined;
     const corrected = selected ? areaForQuestion(section, selected) : itemArea ?? areaForPlan(section, plan, slice);
-    const targetPlan = slice === null ? null : slicePlan(slice);
-    const worktreePlan = targetPlan !== null && !section.plans.some(({ name }) => name === targetPlan)
-      ? section.planVersions.find(version => version.plan === targetPlan) : undefined;
-    const stalePlan = targetPlan !== null && plan !== null && plan !== targetPlan;
-    const clearPlan = stalePlan || (itemArea !== undefined && plan !== null && areaForPlan(section, plan, null) !== itemArea);
+    const targetPlan = selected || slice === null ? null : slicePlan(slice);
+    const planArea = areaForPlan(section, plan, null);
+    const clearPlan = !selected && (targetPlan !== null || itemArea !== undefined)
+      && planArea !== undefined && planArea !== corrected;
     if (section.projects?.length && corrected !== undefined && (corrected !== area || clearPlan)) {
       const search = new URLSearchParams(location.search);
       search.set("area", corrected);
@@ -157,6 +156,8 @@ function ProjectAddress({ children }: { children: ReactNode }) {
         search.delete("plan");
         search.delete("worktree");
       }
+      const worktreePlan = targetPlan !== null && (plan === null || clearPlan) && !section.plans.some(({ name }) => name === targetPlan)
+        ? section.planVersions.find(version => version.plan === targetPlan) : undefined;
       if (worktreePlan?.source.kind === "worktree") {
         search.set("plan", worktreePlan.plan);
         search.set("worktree", worktreePlan.source.id);

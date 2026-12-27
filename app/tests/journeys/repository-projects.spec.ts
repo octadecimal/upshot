@@ -20,7 +20,7 @@ test("Lantern groups projects, keeps their addresses across views and follows a 
   const lantern = main.getByRole("list", { name: "Lantern", exact: true });
   await expect(lantern.getByRole("link", { name: "Beacon", exact: true })).toBeVisible();
   await expect(lantern).toContainText("At least 1 running");
-  await expect(lantern).toContainText("Running tasks not known");
+  await expect(lantern.getByRole("link", { name: "Running tasks not known" }).first()).toHaveClass(/\btext-sub\b/);
   await expect(lantern.getByRole("listitem").filter({ hasText: "Not in a project" })).toContainText("1 running");
   await page.setViewportSize({ width: 1280, height: 900 });
   await info.attach("projects-overview-1280.png", { body: await page.screenshot(), contentType: "image/png" });
@@ -205,4 +205,36 @@ test("global and other-repository links stay unscoped and entry coverage qualifi
   await expect(page.getByRole("button", { name: /^Active [0-9]+\+$/ })).toBeVisible();
   const lantern = page.getByRole("list", { name: "Lantern", exact: true });
   await expect(lantern.getByRole("listitem").filter({ hasText: "Not in a project" })).toContainText(/[0-9]+ things/);
+});
+
+test("project address correction preserves same-project filters and question context @smoke", async ({ page, demo }, info) => {
+  test.skip(info.project.name !== "desktop", "Desktop project views");
+  editProject(demo, repository, project => ({
+    plans: [...project.plans, { name: "beacon-offline.md", title: "Offline maps", project: "Beacon", state: "active", startedAt: null, completedAt: null }],
+    slices: [...project.slices, ...project.slices.filter(row => row.ref === "beacon-map-layers/4").map(row => ({
+      ...row, plan: "beacon-offline.md", ref: "beacon-offline/1", id: "1", title: "Save a map",
+    }))],
+  }));
+  const { sections } = demo.data;
+  const inbox = sections.get("inbox");
+  const example = inbox?.name === "inbox" ? inbox.data.questions[0] : undefined;
+  if (inbox?.name !== "inbox" || example === undefined) throw new Error("Missing demo question");
+  sections.set({ name: "inbox", data: { ...inbox.data, questions: [{
+    ...example, projectId: repository, plan: "beacon-map-layers.md", sliceRef: "beacon-map-layers/4", state: "open",
+  }, ...inbox.data.questions.slice(1)] } });
+  await page.goto(demo.link());
+  await opened(page);
+  const go = (query: string) => page.goto(new URL(query, demo.address).href);
+  await test.step("a same-project slice stays in the inspector beside the chosen plan", async () => {
+    await go(`/list?${place}&area=Beacon&plan=beacon-offline.md&slice=beacon-map-layers%2F4`);
+    await expect.soft(page.getByText("This slice is in another plan.", { exact: false })).toBeVisible();
+    await expect.soft(page).toHaveURL(/plan=beacon-offline\.md/);
+    await expect.soft(page.getByRole("link", { name: "Show it", exact: true })).toBeVisible();
+  });
+  await test.step("a question preserves the other address parameters", async () => {
+    const query = `/question?${place}&area=Beacon&question=${example.id}&plan=beacon-map-layers.md&slice=quarry-export%2F1`;
+    await go(query);
+    await expect(page.getByRole("heading", { name: "Questions and replies" })).toBeVisible();
+    await expect(page).toHaveURL(new URL(query, demo.address).href);
+  });
 });
