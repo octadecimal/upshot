@@ -13,7 +13,7 @@ import { clearDemoHome, isDemoHome, readReceiverDemo, removeDemoHome } from "../
 import { type Network, openDevices, Pairing, type PhoneListener } from "../devices/index.ts";
 import { EXIT_CODES } from "../ending/index.ts";
 import { openEvents } from "../events/index.ts";
-import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, noBody, type OpenArea, Problem, type Route, route, routeWithoutSession, refuseUnreadable, type StopCode } from "../http/index.ts";
+import { addChecks, addRoutes, type Area, type AreaContext, emptyBody, hasForwardedHeaders, noBody, type OpenArea, Problem, type Route, route, routeWithoutSession, refuseUnreadable, type StopCode } from "../http/index.ts";
 import { Identity, openIdentity, randomText } from "../identity/index.ts";
 import { openHubItems } from "../hub-items/index.ts";
 import { openInbox } from "../inbox/index.ts";
@@ -90,7 +90,8 @@ export function createServer(changes: Options): FastifyInstance {
     return known ??= typeof listening === "object" ? `http://${HOST}:${String(listening.port)}` : null;
   };
   const admin = changes.listener === "receiver-admin";
-  const tailnet = !phone && !admin;
+  const receiverDemo = !phone && !admin && parts.data.isDemo ? parts.data.receiverDemo : undefined;
+  const tailnet = !phone && !admin && receiverDemo === undefined;
   const server: FastifyInstance = Fastify({
     logger: false,
     bodyLimit: BODY_LIMIT,
@@ -100,7 +101,6 @@ export function createServer(changes: Options): FastifyInstance {
     return503OnClosing: false,
     frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log, tailnet }); },
   });
-  const receiverDemo = !phone && !admin && parts.data.isDemo ? parts.data.receiverDemo : undefined;
   const page = addPages(server, parts.folder, info, receiverDemo !== undefined ? "receiver-demo"
     : admin ? "receiver-admin" : phone?.receiver ? "receiver" : parts.listener === "phone" ? "phone" : "pc");
   const sendPage: Parameters<typeof addChecks>[1]["sendPage"] = admin ? (_request, reply) => reply.code(404).send() : page;
@@ -122,7 +122,7 @@ export function createServer(changes: Options): FastifyInstance {
     addRoutes(server, [proof(parts, address), ...changes.routes]);
   } else if (receiverDemo !== undefined) {
     addReceiverDemo(server, receiverDemo, { ...parts, build: info.build });
-    addRoutes(server, signIn(parts, address, info).routes);
+    addRoutes(server, signIn(parts, address, info, false).routes);
   } else {
     addRoutes(server, routesOf(parts, address, info));
   }
@@ -160,7 +160,10 @@ function proof({ identity, run }: RouteParts, address: () => string | null, tail
       const own = address() ?? "";
       const target = body.address;
       const host = request.headers.host ?? "";
-      if (target !== undefined && (!isTailnetAddress(target, own) || (own !== `http://${host}` && target !== `https://${host}`))) {
+      const isLoopback = own === `http://${host}`;
+      const forwardedHost = isLoopback ? request.headers["x-forwarded-host"] : host;
+      if (tailnet && (target === undefined ? !isLoopback || hasForwardedHeaders(request)
+        : !isTailnetAddress(target, own) || (forwardedHost !== undefined && target !== `https://${String(forwardedHost)}`))) {
         throw new Problem(403, "proof-address", "The dashboard cannot prove that address.");
       }
       return { run, signature: identity.prove(target ?? own, run, body.challenge) };
@@ -168,11 +171,11 @@ function proof({ identity, run }: RouteParts, address: () => string | null, tail
   });
 }
 
-function signIn(parts: RouteParts, address: () => string | null, { build, version, ready }: Info): Area {
+function signIn(parts: RouteParts, address: () => string | null, { build, version, ready }: Info, tailnet = true): Area {
   const { identity, sessions, log, process: { launched } } = parts;
   return {
     routes: [
-      proof(parts, address, true),
+      proof(parts, address, tailnet),
       routeWithoutSession({
         method: "POST", path: "/api/sign-in", access: "open", body: signInRequestSchema,
         handle: ({ body }) => {

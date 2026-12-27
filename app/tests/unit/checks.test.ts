@@ -10,7 +10,8 @@ import { readIdentity } from "../../server/identity/index.ts";
 import { readRecord } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
 import { problemSchema, proofSchema, sessionSchema, signInSchema } from "../../shared/sign-in.ts";
-import { heldStop, newHome, start } from "./fixtures.ts";
+import { startDemoServer } from "./demo-server.ts";
+import { build, heldStop, newHome, start } from "./fixtures.ts";
 
 let time = Date.parse("2026-12-19T12:00:00Z");
 const home = newHome();
@@ -37,14 +38,16 @@ const ask = (options: InjectOptions) => server.inject({ method: "GET", url: "/ap
 const port = new URL(address).port;
 const tailHost = `my-pc.my-tailnet.ts.net:${port}`;
 const tailAddress = `https://${tailHost}`;
-const tailnet = { ...signedIn, host: tailHost, origin: tailAddress };
+const https = { "x-forwarded-proto": "https" };
+const remote = { host: tailHost, origin: tailAddress, ...https };
+const tailnet = { ...signedIn, ...remote };
 const forwarded = { "x-forwarded-for": "100.64.0.1", "tailscale-user-login": "a@example.invalid" };
 
 test("the PC accepts the tailnet host and forwarded loopback requests after sign-in", async () => {
   for (const headers of [tailnet, { ...tailnet, ...forwarded }, { ...signedIn, ...forwarded }]) {
     assert.equal((await ask({ headers })).statusCode, 200);
   }
-  assert.equal((await ask({ headers: { ...withoutOrigin, host: tailHost, "sec-fetch-site": "same-origin" } })).statusCode, 200);
+  assert.equal((await ask({ headers: { ...withoutOrigin, ...https, host: tailHost, "sec-fetch-site": "same-origin" } })).statusCode, 200);
 });
 
 test("the PC bases host and origin checks on Host even when forwarding names another address", async () => {
@@ -65,10 +68,10 @@ test("the PC proves the browser's address without changing existing loopback pro
     method: "POST", url: "/api/proof", headers, payload: { challenge, ...fields },
   });
   const loopback = { host, origin: address };
-  const remote = { host: tailHost, origin: tailAddress };
   for (const [headers, fields, expected] of [
-    [loopback, {}, address], [remote, {}, address],
+    [loopback, {}, address], [loopback, { address: tailAddress }, tailAddress],
     [remote, { address: tailAddress }, tailAddress], [{ ...loopback, ...forwarded }, { address: tailAddress }, tailAddress],
+    [{ ...loopback, "x-forwarded-host": tailHost }, { address: tailAddress }, tailAddress],
   ] as const) {
     const reply = await proof(headers, fields);
     assert.equal(reply.statusCode, 200);
@@ -76,11 +79,48 @@ test("the PC proves the browser's address without changing existing loopback pro
     assert.ok(identity.proves(expected, run, challenge, signature));
     assert.equal(identity.proves(expected === address ? tailAddress : address, run, challenge, signature), false);
   }
+  for (const headers of [remote, ...["tailscale-user-login", "x-forwarded-for", "forwarded", "x-real-ip", "via"].map(name => ({ ...loopback, [name]: "relay" }))]) {
+    const reply = await proof(headers);
+    assert.equal(reply.statusCode, 403);
+    assert.equal(problemSchema.parse(reply.json()).error.code, "proof-address");
+  }
   for (const value of [address, "https://my-pc.my-tailnet.ts.net:1", `https://evil.example:${port}`, `http://${tailHost}`]) {
     assert.equal((await proof(loopback, { address: value })).statusCode, 403, value);
   }
   assert.equal((await proof(remote, { address: `https://other.my-tailnet.ts.net:${port}` })).statusCode, 403);
   assert.equal((await proof(loopback, { address: 42 })).statusCode, 400);
+});
+
+test("a loopback proof binds the explicit address to a supplied forwarded host", async () => {
+  for (const forwardedHost of [`other.my-tailnet.ts.net:${port}`, `${tailHost}, ${tailHost}`, ""]) {
+    const reply = await server.inject({ method: "POST", url: "/api/proof", headers: { host, origin: address, "x-forwarded-host": forwardedHost },
+      payload: { challenge: "a".repeat(43), address: tailAddress } });
+    assert.equal(reply.statusCode, 403);
+    assert.equal(problemSchema.parse(reply.json()).error.code, "proof-address");
+  }
+});
+
+test("the receiver demo issues tickets only on direct loopback and refuses an explicit proof address", async (t) => {
+  const demo = await startDemoServer({ home: newHome(), folder: build, receiverDemo: "live" });
+  t.after(() => demo.stop());
+  const own = { host: new URL(demo.address).host, origin: demo.address };
+  const name = `demo.fixture.ts.net:${new URL(demo.address).port}`;
+  const alias = `https://${name}`;
+  const getDemo = (headers: Record<string, string>) => demo.server.inject({ url: "/demo", headers });
+  const local = await getDemo(own);
+  assert.match(String(local.headers.location), /#ticket=/);
+  assert.equal((await getDemo({ ...own, ...forwarded })).statusCode, 403);
+  assert.equal((await getDemo({ host: name, origin: alias, ...https })).statusCode, 421);
+  const proof = await demo.server.inject({ method: "POST", url: "/api/proof", headers: own, payload: { challenge: "a".repeat(43), address: alias } });
+  assert.equal(proof.statusCode, 400);
+});
+
+test("a tailnet Host requires the exact HTTPS forwarding marker", async () => {
+  for (const headers of [{}, { "x-forwarded-proto": "http" }, { "x-forwarded-proto": "https, http" }]) {
+    const response = await ask({ headers: { ...signedIn, host: tailHost, origin: tailAddress, ...headers } });
+    assert.equal(response.statusCode, 421);
+    assert.equal(response.body, "");
+  }
 });
 
 test("a signed-in page reads the session, with headers that keep it out of other pages", async () => {
@@ -125,11 +165,11 @@ const REFUSED: readonly [string, InjectOptions, number, string][] = [
   ["tailnet cross-site metadata", { headers: { ...tailnet, "sec-fetch-site": "cross-site" } }, 403, "cross-site"],
   ["a cross-site relay request", { headers: { ...signedIn, ...forwarded, "sec-fetch-site": "cross-site" } }, 403, "cross-site"],
   ["a non-JSON tailnet write", { method: "POST", url: "/api/sign-out", headers: tailnet }, 415, "json-only"],
-  ["a tailnet request without a token", { headers: { host: tailHost, origin: tailAddress } }, 401, "sign-in-needed"],
+  ["a tailnet request without a token", { headers: remote }, 401, "sign-in-needed"],
   ["Funnel on a tailnet host", { headers: { ...tailnet, "tailscale-funnel-request": "true" } }, 403, "forwarded"],
   ["Funnel through a loopback relay", { headers: { ...signedIn, "tailscale-funnel-request": "" } }, 403, "forwarded"],
   ["Funnel with an unreadable address", { url: "/api/%zz", headers: { ...tailnet, "tailscale-funnel-request": "true" } }, 403, "forwarded"],
-  ["a valid command key on a tailnet host", { url: "/api/command/status", headers: { ...command, host: tailHost, origin: tailAddress } }, 403, "forwarded"],
+  ["a valid command key on a tailnet host", { url: "/api/command/status", headers: { ...command, ...remote } }, 403, "forwarded"],
   ...["tailscale-user-login", "x-forwarded-for", "forwarded", "x-real-ip", "via"].map((name): [string, InjectOptions, number, string] =>
     [`a valid command key through ${name}`, { url: "/api/command/status", headers: { ...command, [name]: "relay" } }, 403, "forwarded"]),
   ["no token", { headers: { host, origin: address } }, 401, "sign-in-needed"],
@@ -234,6 +274,10 @@ test("a real connection without a Host, or with broken HTTP, gets no detail", as
   assert.match(await send("GET / HTTP/1.0\r\n\r\n"), /^HTTP\/1\.1 421 [^]*\r\n\r\n$/);
   assert.match(await send("GET / HTTP/1.1\r\nConnection: close\r\n\r\n"), /^HTTP\/1\.1 4/);
   assert.doesNotMatch(await send("nonsense\r\n\r\n"), /\bat |node_modules/);
+  for (const [target, extra] of [["/", "hOsT: other.example\r\n"], ["/", `HOST: ${host}\r\n`], [`${address}/`, ""], ["*", ""]] as const) {
+    const response = await send(`GET ${target} HTTP/1.1\r\nHost: ${host}\r\n${extra}Connection: close\r\n\r\n`);
+    assert.match(response, /^HTTP\/1\.1 421 [^]*\r\n\r\n$/, `${target} ${extra}`);
+  }
 });
 
 test("a server that stops refuses as carefully as before, and takes no new work", async () => {

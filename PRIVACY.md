@@ -694,7 +694,8 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
   - **Private forwarding.** If you set up Tailscale Serve or a loopback relay,
     members who can reach the port can open the PC sign-in page. A one-use ticket
     and the same browser origin and session checks protect data and writes. The
-    PC listener can sign a proof for the private HTTPS name on its own port.
+    PC listener can sign a proof for a private `*.ts.net` HTTPS name on its own
+    port. Upshot doesn't ask Tailscale for the computer's name.
     It saves no forwarded address, rejects Funnel requests and keeps command
     access on direct loopback with its local key. Upshot sets up no forwarding
     for the PC dashboard.

@@ -46,6 +46,10 @@ const READS = new Set(["GET", "HEAD"]);
 /** Proxy headers that must never accompany a local command. */
 const FORWARDED = /^(?:tailscale-|x-forwarded-|forwarded$|x-real-ip$|via$)/;
 
+export function hasForwardedHeaders({ headers }: FastifyRequest): boolean {
+  return Object.keys(headers).some(name => FORWARDED.test(name));
+}
+
 /** Puts every check of this listener in one layer that runs before any route, also before an unknown one. */
 export function addChecks(server: FastifyInstance, checks: Checks): void {
   server.decorateRequest("session", null);
@@ -65,7 +69,7 @@ export function addChecks(server: FastifyInstance, checks: Checks): void {
     } else {
       const command = request.routeOptions.config.access === "command";
       if (request.headers["tailscale-funnel-request"] !== undefined || (command && origin !== address) ||
-          ((!checks.tailnet || command) && Object.keys(request.headers).some(name => FORWARDED.test(name)))) throw forwardedRequest();
+          ((!checks.tailnet || command) && hasForwardedHeaders(request))) throw forwardedRequest();
     }
     checkOrigin(request, origin);
     if (checks.stopping()) throw new Problem(503, SERVER_STOPPING, "The dashboard's server is stopping. Open the dashboard again in a moment.");
@@ -83,11 +87,12 @@ export function addChecks(server: FastifyInstance, checks: Checks): void {
 
 /** The host determines the origin to check. A forwarded header never selects it. */
 function requestOrigin(request: FastifyRequest, address: string | null, tailnet = false): string | null {
-  if (address === null) return null;
+  if (address === null || !request.raw.url?.startsWith("/")) return null;
+  if (request.raw.rawHeaders.filter((value, index) => index % 2 === 0 && value.toLowerCase() === "host").length > 1) return null;
   const { host } = request.headers;
   if (`${address.startsWith("https://") ? "https" : "http"}://${host ?? ""}` === address) return address;
   const candidate = `https://${host ?? ""}`;
-  return tailnet && isTailnetAddress(candidate, address) ? candidate : null;
+  return tailnet && request.headers["x-forwarded-proto"] === "https" && isTailnetAddress(candidate, address) ? candidate : null;
 }
 
 /** Answers an address that cannot be read. Fastify refuses one before any check can run. */
