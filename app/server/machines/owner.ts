@@ -158,7 +158,7 @@ export function ownerRoutes(services: Services) {
               receiver.approve(body.grant, body.project, body.revision, body.fingerprint);
               break;
             case "revoke":
-              sender.revoke(body.id, body.revision);
+              sender.revoke(body.id, body.revision, "page");
               receiver.refresh();
               services.snapshotChanged?.();
               break;

@@ -134,7 +134,9 @@ function isUncPath(path: string) {
 
 const gitPathArgs = ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'];
 
-const sharingConfigArgs = ['config', '--includes', '--null', '--get-all', 'remote.origin.url'];
+const sharingConfigArgs = [
+  'config', '--includes', '--null', '--show-scope', '--get-regexp', '^(core\\.repositoryformatversion|remote\\.origin\\.url)$',
+];
 const proofLifetime = 60_000_000_000n;
 const refreshAge = 30_000_000_000n;
 
@@ -149,6 +151,7 @@ interface SharingProof {
   generation: string;
   stamp: SharingStamp;
   url: string | null;
+  reason?: 'origin-missing' | 'origin-ambiguous' | undefined;
   readAt: bigint;
 }
 
@@ -243,13 +246,16 @@ function usableProof(proof: SharingProof | undefined, path: string, generation: 
     && sameStamp(proof.stamp, stamp);
 }
 
-function rememberSharing(key: string, path: string, generation: string, stamp: SharingStamp | undefined,
-  readAt: bigint, result: { paths: NonNullable<ReturnType<typeof parseGitPaths>>; url: string | null }) {
-  if (stamp?.gitDir !== result.paths.gitDir || result.paths.common !== stamp.common || !sameStamp(stamp, sharingStamp(path))) return;
+function rememberSharing(key: string, path: string, generation: string, stamp: SharingStamp | undefined, after: SharingStamp | undefined,
+  readAt: bigint, result: { paths: NonNullable<ReturnType<typeof parseGitPaths>>; url: string | null; reason?: 'origin-missing' | 'origin-ambiguous' | undefined }) {
+  if (stamp?.gitDir !== result.paths.gitDir || result.paths.common !== stamp.common || !sameStamp(stamp, after)) return;
   for (const [project, proof] of sharingProofs) {
     if (readAt - proof.readAt >= proofLifetime) sharingProofs.delete(project);
   }
-  sharingProofs.set(key, { path, generation, stamp, readAt, url: result.url });
+  sharingProofs.set(key, {
+    path, generation, stamp, readAt, url: result.url,
+    ...(result.reason === undefined ? {} : { reason: result.reason }),
+  });
 }
 
 function gitPaths(input: unknown) {
@@ -430,7 +436,12 @@ export function openRegistry(home = homedir()) {
         throw new Error('The new folder ' + (other.path === path ? 'is registered already' : 'shares its Git folder with another project') + ', as ' + other.name
           + '. Run upshot dashboard remove ' + other.id + ' first. That project then loses its records.');
       }
-      const url = sharingOrigin(path);
+      let url: string | null = null;
+      try { url = sharingOrigin(path); }
+      catch {
+        // A healthy repository without a format version or an origin still moves. A folder that is gone doesn't.
+        if (gitPaths(path)?.top !== path) throw new Error('Could not verify the local Git repository root.');
+      }
       if (confirmed) writePrivate(join(directory, id + '.json'), JSON.stringify({ ...entry, path }), true);
       return { moved: confirmed, project: id, name: entry.name, from: entry.path, to: path, origin: url === null ? null : withoutCredentials(url) };
     };
@@ -478,18 +489,28 @@ export function openRegistry(home = homedir()) {
     return path;
   }
 
-  function checkSharing(id: string, generation: string): string | null {
+  function checkSharingStatus(id: string, generation: string): { url: string } | { url: null; reason: 'origin-missing' | 'origin-ambiguous' | 'registration-changed' } {
     const key = join(directory, id + '.json');
     const path = checkedSharingPath(id, generation);
-    if (path === null) return null;
+    if (path === null) return { url: null, reason: 'registration-changed' };
     const proof = sharingProofs.get(key);
     const stamp = sharingStamp(path);
     const readAt = process.hrtime.bigint();
-    if (usableProof(proof, path, generation, stamp, proofLifetime, readAt)) return proof.url;
+    if (usableProof(proof, path, generation, stamp, proofLifetime, readAt)) {
+      return proof.url !== null ? { url: proof.url } : { url: null, reason: proof.reason ?? 'origin-missing' };
+    }
     sharingProofs.delete(key);
     const result = readSharing(path);
-    rememberSharing(key, path, generation, stamp, readAt, result);
-    return result.url;
+    const after = sharingStamp(path);
+    if (stamp === undefined ? after !== undefined : after === undefined || !sameStamp(stamp, after)) {
+      throw new Error('Git config changed during read.');
+    }
+    rememberSharing(key, path, generation, stamp, after, readAt, result);
+    return result.url !== null ? { url: result.url } : { url: null, reason: result.reason };
+  }
+
+  function checkSharing(id: string, generation: string): string | null {
+    return checkSharingStatus(id, generation).url;
   }
 
   async function refreshSharing(id: string, generation: string): Promise<void> {
@@ -508,7 +529,7 @@ export function openRegistry(home = homedir()) {
       // A synchronous check may have replaced the proof while Git was running.
       if (sharingProofs.get(key) === previous && checkedSharingPath(id, generation) === path) {
         sharingProofs.delete(key);
-        rememberSharing(key, path, generation, stamp, readAt, result);
+        rememberSharing(key, path, generation, stamp, sharingStamp(path), readAt, result);
       }
     }).catch(() => undefined).finally(() => {
       if (sharingRefreshes.get(key)?.refresh === refresh) sharingRefreshes.delete(key);
@@ -685,7 +706,7 @@ export function openRegistry(home = homedir()) {
     });
   }
 
-  return { publishPull, currentPulls, refreshPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, move, remove, sharingProject, inspectSharing, inspectSharingAsync, checkSharing, refreshSharing, rotateGenerations };
+  return { publishPull, currentPulls, refreshPulls, confirmPull, hasPullRecord, store, list, find, resolve: resolveProject, inspectWorktree, linkedWorktreeKey, register, move, remove, sharingProject, inspectSharing, inspectSharingAsync, checkSharing, checkSharingStatus, refreshSharing, rotateGenerations };
 }
 
 function originName(url: string) {
@@ -704,26 +725,16 @@ function sharingOrigin(path: string): string | null {
 function readSharing(path: string) {
   const paths = gitPaths(path);
   if (paths?.top !== path) throw new Error('The registered Git repository is unavailable.');
-  try {
-    const text = runGitText(path, sharingConfigArgs, [], { maxBuffer: 16_384 });
-    return { paths, url: sharingUrl(text) };
-  } catch (error) {
-    if (error instanceof Error && 'status' in error && error.status === 1) return { paths, url: null };
-    throw error;
-  }
+  const text = runGitText(path, sharingConfigArgs, [], { maxBuffer: 16_384 });
+  return { paths, ...parseSharingConfig(text) };
 }
 
 async function readSharingAsync(path: string) {
   if (localCanonical(path) !== path) throw new Error('The registered Git repository is unavailable.');
   const paths = parseGitPaths(await runGitTextAsync(path, gitPathArgs, { maxBuffer: 1024 * 1024 }));
   if (paths?.top !== path) throw new Error('The registered Git repository is unavailable.');
-  try {
-    const text = await runGitTextAsync(path, sharingConfigArgs, { maxBuffer: 16_384 });
-    return { paths, url: sharingUrl(text) };
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 1) return { paths, url: null };
-    throw error;
-  }
+  const text = await runGitTextAsync(path, sharingConfigArgs, { maxBuffer: 16_384 });
+  return { paths, ...parseSharingConfig(text) };
 }
 
 /** Only the identity of a single fetch origin can count as evidence in the PC's Hub. */
@@ -738,10 +749,33 @@ export function hubOrigin(path: string) {
   return undefined;
 }
 
-function sharingUrl(text: string) {
-  const urls = text.split('\0');
-  const [url, end] = urls;
-  return url && end === '' && urls.length === 2 ? url : null;
+function parseSharingConfig(text: string): { url: string; reason?: undefined } | { url: null; reason: 'origin-missing' | 'origin-ambiguous' } {
+  if (text === '' || !text.endsWith('\0')) throw new Error('The registered Git repository configuration is unavailable.');
+  const parts = text.slice(0, -1).split('\0');
+  if (parts.length === 0 || parts.length % 2 !== 0) throw new Error('The registered Git repository configuration is unavailable.');
+  let hasRepoProof = false;
+  const urls: string[] = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const scope = parts[i];
+    const entry = parts[i + 1];
+    if (scope === undefined || entry === undefined) throw new Error('The registered Git repository configuration is unavailable.');
+    const newline = entry.indexOf('\n');
+    const key = (newline === -1 ? entry : entry.slice(0, newline)).toLowerCase();
+    const value = newline === -1 ? undefined : entry.slice(newline + 1);
+    const repoScope = scope === 'local' || scope === 'worktree';
+    if (key === 'core.repositoryformatversion') {
+      if (repoScope) hasRepoProof = true;
+    } else if (key === 'remote.origin.url') {
+      if (value === undefined || value === '') throw new Error('The registered Git repository configuration is unavailable.');
+      if (repoScope) hasRepoProof = true;
+      urls.push(value);
+    } else {
+      throw new Error('Unexpected Git configuration key.');
+    }
+  }
+  if (!hasRepoProof) throw new Error('The registered Git repository configuration is unavailable.');
+  if (urls.length === 1 && urls[0] !== undefined && urls[0] !== '') return { url: urls[0] };
+  return { url: null, reason: urls.length > 1 ? 'origin-ambiguous' : 'origin-missing' };
 }
 
 export function linkedWorktreeKey(input: unknown, expectedProjectId: unknown, registryOrHome: Registry | string = homedir()) {

@@ -71,8 +71,8 @@ export const adminResult = z.discriminatedUnion("kind", [
 ]);
 
 export function openMachines(context: AreaContext & { identity: Identity; transport?: Transport }, address: () => string | null) {
-  const { now, identity, stop, data } = context;
-  const store = new MachineStore(data.home);
+  const { now, identity, stop, data, log } = context;
+  const store = new MachineStore(data.home, log);
   if (data.isDemo) {
     const receiver = new Receiver(store, identity, Date.now);
     const sender = new Sender(store, identity, () => Promise.reject(new Error("Demo networking is disabled.")), Date.now);
@@ -80,7 +80,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
       online: () => "https://demo.example.ts.net:8443", now: Date.now, demo: true });
     return { localRoutes, senderRoutes: [] };
   }
-  const receiver = new Receiver(store, identity, now);
+  const receiver = new Receiver(store, identity, now, undefined, undefined, undefined, undefined, undefined, log);
   const readers = new ReaderStore(data.database);
   const approvals = new SnapshotApprovals(store, "send", {
     now, compatibility: peer => sender.workspaceCompatibility(peer.relationship),
@@ -89,7 +89,7 @@ export function openMachines(context: AreaContext & { identity: Identity; transp
     quotaChoices: () => quotaWindows(readers).map(({ pool, window, label }) => ({ pool, window, label })),
   });
   const sender: Sender = new Sender(store, identity, context.transport ?? contact, now, undefined, data.activityReport,
-    id => readSummary(data.home, id, now), approvals);
+    id => readSummary(data.home, id, now), approvals, log);
   const inbox = new Inbox(data.database, now);
   const feeds: SnapshotFeeds = new SnapshotFeeds({ store, approvals, sender, readers, inbox, now });
   const actions = new ActionFeed({ store, authority: approvals, sender, inbox, now });
