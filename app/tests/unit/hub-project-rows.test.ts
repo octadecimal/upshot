@@ -94,3 +94,22 @@ test("an archived one-off is placed independently of its thread", () => {
   assert.equal(result.get(threadRow(thread.key)), "Beacon");
   assert.equal(result.get(workRow("second")), "Tidewater");
 });
+
+test("standalone activity always keeps the server's placement across attempts", () => {
+  const other = new Map([["export.md", "Quarry"], ["draft.md", "Beacon"]]);
+  for (const [notFound, project] of [["missing-plan", "Quarry"], ["draft/1", undefined], ["export/9", "Tidewater"], [null, undefined]] as const) {
+    const record = { ...activity, sessions: [], branches: ["charts-1"], notFound, project };
+    assert.equal(placeHubRows(hub, [], [record], null, [], other).get(workRow(record.id)), project ?? "");
+  }
+});
+
+test("the server label of held activity without a session supplies one line of evidence", () => {
+  const other = new Map([["export.md", "Quarry"], ["draft.md", "Beacon"]]);
+  for (const [notFound, project] of [["missing-plan", "Quarry"], ["draft/1", undefined]] as const) {
+    const record = { ...activity, sessions: [], branches: ["charts-1"], notFound, project };
+    const kept = { ...attachment("held", "missing.md"), held: [record] };
+    const result = placeHubRows(hub, [kept], [], listedThread, [thread], other);
+    assert.equal(result.get(threadRow(thread.key)), project ?? "");
+    assert.equal(result.get(workRow(kept.item.id)), project ?? "");
+  }
+});

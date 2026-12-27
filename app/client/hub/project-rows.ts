@@ -9,9 +9,9 @@ type Evidence = Pick<AvailableHub, "origin" | "sessionPlans"> & {
   slices: readonly Pick<AvailableHub["slices"][number], "plan" | "prs" | "ref">[];
 };
 
-function planLine(names: readonly string[], plans: ReadonlyMap<string, string | undefined>): (string | undefined)[] {
+function planLine(names: readonly string[], plans: ReadonlyMap<string, string | undefined>, labels: readonly string[] = []): (string | undefined)[] {
   const known = names.filter((name) => plans.has(name)).map((name) => plans.get(name));
-  return known.length > 0 && known.every((area) => area === undefined) ? [""] : known;
+  return labels.length === 0 && known.length > 0 && known.every((area) => area === undefined) ? [""] : [...known, ...labels];
 }
 
 /** Place the whole joined row once, even when a filter shows one of its parts alone. */
@@ -29,17 +29,16 @@ export function placeHubRows(
   const work = threadWork(oneOffs.filter(({ item }) => !archived.has(workRow(item.id))), activity, list, threads);
   const ofWork = (kept: readonly OneOff[], recent: readonly HubActivityItem[], thread?: HubThread): string => {
     const records = [...recent, ...kept.flatMap(({ held }) => held)];
-    const sessions = [...kept.flatMap(({ item }) => item.sessions), ...records.flatMap(({ sessions }) => sessions ?? [])];
+    const linked = records.filter(({ sessions }) => (sessions?.length ?? 0) > 0);
+    const sessions = [...kept.flatMap(({ item }) => item.sessions), ...linked.flatMap(({ sessions }) => sessions ?? [])];
+    const labels = records.flatMap(({ sessions, project }) => !sessions?.length && project !== undefined ? [project] : []);
     if (thread !== undefined) sessions.push(thread.key);
     const pulled = new Set(thread?.pulls?.filter((pull) => inThreadRepository(pull, hub.origin)).map(({ number }) => number));
     return placeByEvidence(
       planLine(kept.flatMap(({ item }) => item.plan === null ? [] : [item.plan]), byPlan),
-      planLine([
-        ...sessions.flatMap((session) => bySession.get(session) ?? []),
-        ...records.flatMap(({ notFound }) => notFound === null ? [] : [`${notFound.split("/", 1)[0] ?? notFound}.md`]),
-      ], knownPlans),
+      planLine(sessions.flatMap((session) => bySession.get(session) ?? []), knownPlans, labels),
       pulled.size === 0 ? [] : hub.slices.filter(({ prs }) => prs.some(({ number }) => pulled.has(number))).map(({ plan }) => byPlan.get(plan)),
-      records.flatMap(({ branches = [] }) => branches.map(ofBranch)),
+      linked.flatMap(({ branches = [] }) => branches.map(ofBranch)),
     ) ?? "";
   };
   for (const plan of hub.plans) placed.set(planRow(plan.name), plan.project ?? "");
@@ -56,7 +55,7 @@ export function placeHubRows(
   }
   for (const item of activity) {
     const key = workRow(item.id);
-    if (!placed.has(key)) placed.set(key, ofWork([], [item]));
+    if (!placed.has(key)) placed.set(key, item.project ?? "");
   }
   return placed;
 }

@@ -378,9 +378,11 @@ function HubTimeline({ hub, area, stale, connection, now, timeZone, selectedPlan
     [isArchive, placement, oneOffs, archived, visibleOneOffs, allRecent, list, allThreads]);
   const isStill = stillOpen && !isArchive && hub.plans.some(({ project }) => area === null || (project ?? "") === area);
   const narrowed = isStill || isArchive;
+  const placesRef = useRef<ReadonlyMap<string, string> | null>(null);
   const attach = useAttach({ projectId: hub.id, kept, plans: hub.plans, areas: byArea ? areas : null, recent: allRecent, work, type, isNarrowed: narrowed, selectedPlan,
-    itemArea: area === null ? undefined : (id) => placement?.get(workRow(id)) ?? "" });
+    itemArea: area === null ? undefined : (id) => placesRef.current?.get(workRow(id)) ?? "" });
   const places = useHeldPlaces(area, placement, kept, replies, hub.projects ?? [], work, attach.picking?.row ?? null, attach.confirming);
+  useLayoutEffect(() => { placesRef.current = places; }, [places]);
   const { entryPlans, entryOneOffs, recent, threadRows } = useMemo(() => {
     const inEntry = (row: string) => area === null || (places?.get(row) ?? "") === area;
     return {

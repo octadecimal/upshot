@@ -432,24 +432,62 @@ test("the project and plan pickers fit beside the Hub tabs", async ({ page, demo
   test.skip(info.project.name !== "desktop", "Project Hubs are on the desktop");
   await page.goto(demo.link());
   await opened(page);
-  const longName = "Coastal chart reading and station maintenance for the northern estuary";
+  const longName = "Coastal chart reading and station maintenance for the northern estuary".slice(0, 63);
   editProject(demo, repository, ({ projects, plans, planVersions }) => ({
     projects: projects?.map((name) => name === "Beacon" ? longName : name),
     plans: plans.map((plan) => plan.project === "Beacon" ? { ...plan, project: longName } : plan),
     planVersions: planVersions.map((plan) => plan.project === "Beacon" ? { ...plan, project: longName } : plan),
   }));
-  for (const area of ["", longName]) {
-    await page.goto(new URL(lanternHub(encodeURIComponent(area)), demo.address).href);
-    for (const width of [1280, 1100]) {
-      await page.setViewportSize({ width, height: 900 });
-      const picker = page.getByRole("navigation", { name: "Project and plan" });
-      const tabs = await page.getByRole("navigation", { name: "Views" }).boundingBox();
-      const box = await picker.getByRole("button", { name: /All plans/ }).boundingBox();
-      expect(box && tabs && box.x + box.width).toBeLessThanOrEqual(tabs?.x ?? 0);
-      const arrow = await picker.getByRole("button", { name: /All plans/ }).locator("svg").boundingBox();
-      expect(arrow && arrow.x + arrow.width).toBeLessThanOrEqual(tabs?.x ?? 0);
+  const hub = demo.data.sections.get(`hub:${repository}`);
+  if (hub === undefined || !isHubSection(hub) || hub.data.status !== "available") throw new Error("Missing Lantern Hub");
+  const unplacedPlan = hub.data.plans.find(({ project }) => project === undefined)?.name;
+  if (unplacedPlan === undefined) throw new Error("Missing unplaced plan");
+  for (const [area, plan] of [["", unplacedPlan], [longName, "beacon-map-layers.md"]] as const) {
+    for (const selected of ["", `&plan=${plan}`]) {
+      await page.goto(new URL(lanternHub(encodeURIComponent(area)) + selected, demo.address).href);
+      for (const width of [1280, 1100]) {
+        await page.setViewportSize({ width, height: 900 });
+        const picker = page.getByRole("navigation", { name: "Project and plan" });
+        const planButton = picker.getByRole("button").nth(1);
+        const tabs = await page.getByRole("navigation", { name: "Views" }).boundingBox();
+        const box = await planButton.boundingBox();
+        expect(box && tabs && box.x + box.width).toBeLessThanOrEqual(tabs?.x ?? 0);
+        const arrow = await planButton.locator("svg").boundingBox();
+        expect(arrow && arrow.x + arrow.width).toBeLessThanOrEqual(tabs?.x ?? 0);
+        if (width === 1280) {
+          const bar = page.locator(".dashboard-bar");
+          const header = await bar.boundingBox();
+          expect(header?.height).toBe(46);
+          const settings = await bar.getByRole("link", { name: "Settings" }).boundingBox();
+          expect(settings && box && Math.abs(settings.y - box.y)).toBeLessThan(8);
+        }
+      }
     }
   }
+});
+
+test("an attached item links back to the Hub holding its thread", async ({ page, demo }, info) => {
+  test.skip(info.project.name !== "desktop", "Project Hubs are on the desktop");
+  editHub(demo, ({ activity, sessionPlans }) => ({
+    activity: { partial: false, items: activity?.items.map((one) => one.id === "lantern-legend"
+      ? { ...one, sessions: sessionPlans?.map(({ session }) => session) } : one) ?? [] },
+  }));
+  await page.goto(demo.link());
+  await opened(page);
+  await page.goto(new URL(lanternHub("Beacon"), demo.address).href);
+  await page.getByRole("button", { name: "Turn on T3 actions" }).click();
+  const thread = page.locator("[data-thread]").filter({ hasText: "Check the map controls" });
+  await thread.locator("button[data-hub-stop]").first().click();
+  await page.getByRole("textbox", { name: "Reply to this thread" }).fill("Hold this row in Beacon");
+  await thread.getByRole("button", { name: "Choices for Check the map controls" }).click();
+  await page.getByRole("button", { name: /^Attach to a plan/ }).click();
+  await page.getByRole("combobox", { name: "Find a plan to attach to" }).fill("Tide charts");
+  await page.getByRole("option", { name: /^Tide charts/ }).click();
+  await thread.getByRole("link", { name: "Tide charts", exact: true }).click();
+  await expect(page).toHaveURL(/area=Tidewater/);
+  await page.locator('[data-plan="tidewater-charts.md"]').getByRole("button", { name: "Fix the overlapping legend", exact: true }).click();
+  await expect(page).toHaveURL(/area=Beacon/);
+  await expect(thread.locator("button[data-hub-stop]").first()).toBeFocused();
 });
 
 test("a held joined row keeps its parts under filters and follows a renamed project", async ({ page, demo }, info) => {

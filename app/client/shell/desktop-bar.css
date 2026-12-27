@@ -2,7 +2,7 @@
   .dashboard-bar { flex-wrap: nowrap; }
   .dashboard-bar > nav[aria-label="Project and plan"] { min-width: min-content; }
   .dashboard-bar > nav[aria-label="Project and plan"] button > span[title] { flex-basis: max-content; }
-  .dashboard-telemetry { flex: 0 1 auto; max-width: calc(100% - 33rem); }
+  .dashboard-telemetry { flex: none; max-width: calc(100% - 33rem); }
 }
 
 @media (max-width: 1600px) {
