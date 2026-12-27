@@ -506,8 +506,38 @@ html:has(.companion) { scrollbar-gutter: auto; }
   .tl-receiver .tl-axis button { min-width: 2.75rem; min-height: 2.75rem; }
 }
 @media (min-width: 1100px) and (pointer: fine), (min-width: 1100px) and (min-height: 521px) {
-  .dashboard-bar { flex-wrap: nowrap; }
-  .dashboard-telemetry { flex: none; max-width: calc(100% - 33rem); }
+  .dashboard-bar {
+    display: grid;
+    /* Give the pickers the leftover width before asking telemetry to wrap. */
+    grid-template-columns: max-content minmax(min-content, 1fr) max-content minmax(min-content, max-content);
+  }
+  .dashboard-bar > nav[aria-label="Project and plan"] {
+    display: grid;
+    grid-template-columns: minmax(min-content, max-content) max-content minmax(0, 1fr);
+  }
+  .dashboard-bar > nav[aria-label="Project and plan"]:has(> button ~ button) {
+    grid-template-columns: minmax(min-content, max-content) max-content minmax(min-content, max-content);
+  }
+  .dashboard-bar > nav[aria-label="Project and plan"] > button {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    grid-template-columns: minmax(2rem, max-content);
+  }
+  .dashboard-telemetry { margin-inline-start: 0; min-width: 0; }
+}
+
+@media (min-width: 1600px) {
+  .dashboard-bar > nav[aria-label="Project and plan"] > button:has(> .label) {
+    grid-template-columns: max-content minmax(2rem, max-content);
+  }
+}
+
+@media (1100px <= width <= 1400px) and (pointer: fine), (1100px <= width <= 1400px) and (min-height: 521px) {
+  .dashboard-bar > nav[aria-label="Project and plan"],
+  .dashboard-bar > nav[aria-label="Project and plan"] > button,
+  .dashboard-telemetry { column-gap: 0.125rem; }
+  .dashboard-bar > nav[aria-label="Project and plan"] > button { padding-inline: 0.1875rem; }
 }
 
 @media (max-width: 1600px) {
@@ -1269,6 +1299,10 @@ html:has(.companion) { scrollbar-gutter: auto; }
     margin-right: calc(var(--spacing) * 1.5);
   }
 
+  .mr-2 {
+    margin-right: calc(var(--spacing) * 2);
+  }
+
   .-mb-6 {
     margin-bottom: calc(var(--spacing) * -6);
   }
@@ -1299,6 +1333,10 @@ html:has(.companion) { scrollbar-gutter: auto; }
 
   .mb-3\.5 {
     margin-bottom: calc(var(--spacing) * 3.5);
+  }
+
+  .mb-4 {
+    margin-bottom: calc(var(--spacing) * 4);
   }
 
   .mb-6 {
@@ -1910,14 +1948,6 @@ html:has(.companion) { scrollbar-gutter: auto; }
     min-width: calc(var(--spacing) * 8);
   }
 
-  .min-w-10 {
-    min-width: calc(var(--spacing) * 10);
-  }
-
-  .min-w-18 {
-    min-width: calc(var(--spacing) * 18);
-  }
-
   .min-w-32 {
     min-width: calc(var(--spacing) * 32);
   }
@@ -1952,6 +1982,10 @@ html:has(.companion) { scrollbar-gutter: auto; }
 
   .shrink-0 {
     flex-shrink: 0;
+  }
+
+  .shrink-\[3\] {
+    flex-shrink: 3;
   }
 
   .basis-24 {
@@ -2832,6 +2866,30 @@ html:has(.companion) { scrollbar-gutter: auto; }
     }
   }
 
+  .bg-area-1 {
+    background-color: var(--color-area-1);
+  }
+
+  .bg-area-2 {
+    background-color: var(--color-area-2);
+  }
+
+  .bg-area-3 {
+    background-color: var(--color-area-3);
+  }
+
+  .bg-area-4 {
+    background-color: var(--color-area-4);
+  }
+
+  .bg-area-5 {
+    background-color: var(--color-area-5);
+  }
+
+  .bg-area-6 {
+    background-color: var(--color-area-6);
+  }
+
   .bg-bg {
     background-color: var(--color-bg);
   }
@@ -3470,6 +3528,10 @@ html:has(.companion) { scrollbar-gutter: auto; }
 
   .pl-0 {
     padding-left: 0;
+  }
+
+  .pl-1 {
+    padding-left: var(--spacing);
   }
 
   .pl-2 {
@@ -5062,10 +5124,6 @@ html:has(.companion) { scrollbar-gutter: auto; }
       align-items: center;
     }
 
-    .phone\:items-stretch {
-      align-items: stretch;
-    }
-
     .phone\:justify-center {
       justify-content: center;
     }
@@ -5449,6 +5507,16 @@ html:has(.companion) { scrollbar-gutter: auto; }
 
   .\[\&_a\]\:underline-offset-2 a {
     text-underline-offset: 2px;
+  }
+
+  @media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
+    .phone\:\[\&_button\]\:min-w-0 button {
+      min-width: 0;
+    }
+
+    .phone\:\[\&_button\]\:whitespace-normal button {
+      white-space: normal;
+    }
   }
 
   .\[\&_dd\]\:whitespace-pre-wrap dd {

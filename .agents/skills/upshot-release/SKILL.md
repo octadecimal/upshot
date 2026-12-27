@@ -19,7 +19,9 @@ stated there:
    Upshot also authorizes refreshing its existing installations on this
    machine and on every reachable linked machine, because the Publish prompt
    says so. That refresh asks nothing more. Updating dashboard servers
-   requires explicit selection of the server roles and actions. A change in
+   requires explicit selection of the server roles and actions, for this
+   release or by a [standing selection](references/dashboard-rollout.md#standing-selection).
+   A change in
    a downstream repository still needs its own approval.
 
 A release pull request never merges on green. It is not a slice pull request,
@@ -247,7 +249,10 @@ Name the probes, restarts, withdrawal and restoration of receiver access,
 exact receiver version option and compatible recovery scope. A Windows
 restart can end a local browser session without unpairing a device. Carry
 the user's limits into the choices and [record the selection](references/dashboard-rollout.md#authority-and-limits).
-A bare “publish” selects no servers.
+A bare “publish” selects no servers, unless the operator has a
+[standing selection](references/dashboard-rollout.md#standing-selection). With
+one, name its servers and effects in the prompt as included, and don't offer
+them as a choice again.
 
 The prompt also says that changes to downstream repositories are not included
 and, when in scope, will be asked about separately. Do only what the user

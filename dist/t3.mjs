@@ -1,5 +1,5 @@
-import { F as uuid, M as union, N as unknown, T as object, _ as discriminatedUnion, d as _enum, f as _null, h as boolean, k as string, m as array, v as int, w as number, x as literal } from "./zod.mjs";
-import { $r as THREADS_PATH, B as PLAN_GONE, F as approvalWords, G as itemsQuerySchema, H as attachRequestSchema, I as replyQuerySchema, K as keepRequestSchema, Kr as buildableSlice, L as replyRequestSchema, N as REPLIES_PATH, P as approvalRequestSchema, Qr as T3_APP, R as ITEMS_PATH, U as forgetRequestSchema, V as archiveRequestSchema, W as hubItemSchema, Wt as SERVER_STOPPING, ai as startReasonSchema, ci as startStateSchema, da as timeSchema, di as threadsSwitchSchema, ei as demoT3Schema, fa as tokenSchema, fi as titleOf, ii as requestedSlice, jn as isHubSection, li as threadPullSchema, ni as messagesQuerySchema, oi as startRemovalSchema, ra as countSchema, ri as pressQuerySchema, si as startRequestSchema, ti as lookRequestSchema, ui as threadsQuerySchema, z as ITEM_CHANGED } from "./library.mjs";
+import { A as string, E as object, I as uuid, N as union, P as unknown, T as number, _ as discriminatedUnion, d as _enum, f as _null, h as boolean, m as array, v as int, x as literal } from "./zod.mjs";
+import { B as PLAN_GONE, F as approvalWords, G as itemsQuerySchema, Gt as SERVER_STOPPING, H as attachRequestSchema, I as replyQuerySchema, In as isHubSection, K as keepRequestSchema, L as replyRequestSchema, N as REPLIES_PATH, P as approvalRequestSchema, R as ITEMS_PATH, U as forgetRequestSchema, V as archiveRequestSchema, W as hubItemSchema, Zr as buildableSlice, _a as tokenSchema, _i as titleOf, ai as demoT3Schema, ca as countSchema, ci as pressQuerySchema, di as startRemovalSchema, fi as startRequestSchema, ga as timeSchema, gi as threadsSwitchSchema, hi as threadsQuerySchema, ii as THREADS_PATH, li as requestedSlice, mi as threadPullSchema, oi as lookRequestSchema, pi as startStateSchema, ri as T3_APP, si as messagesQuerySchema, ui as startReasonSchema, z as ITEM_CHANGED } from "./library.mjs";
 import { At as openPrivateFolder, I as supervisesChild, L as t3AttemptId, N as explicitChildParent, R as t3SessionKey, Tt as withoutCredentials, _t as checkoutName, gt as canonicalPath, s as readRegistrations, vt as folderId } from "./builder.mjs";
 import { A as lookAt, E as DatabaseRefused, S as codeOf, T as Problem, dt as INVENTED_ENVIRONMENT, ft as inventedThreads, pt as inventedWaits, v as noBody, x as queryOf, y as route } from "./listener.mjs";
 import { I as isLocalPath } from "./machines.mjs";
@@ -578,6 +578,7 @@ var T3Sync = class {
 				this.#deferredRoots.clear();
 				this.#finished.clear();
 			}
+			if (!this.#closed) this.#options.healthChanged?.();
 		}
 		return {
 			enabled,
@@ -705,6 +706,7 @@ var T3Sync = class {
 				if (this.#cancelled(stopped)) return false;
 				if (this.#roots.get(id) !== target) continue;
 				const now = this.#options.now();
+				const beforeHealth = this.activity(id, now).sampleHealth;
 				complete &&= !signal.aborted;
 				this.#deferredRoots.delete(id);
 				this.#health.set(id, {
@@ -713,15 +715,19 @@ var T3Sync = class {
 					deferred: attempted < eligible.length || unseenWorkers
 				});
 				this.#set(id, [...before.values()].filter((s) => now - s.observedAt < PERIOD * 2).sort((a, b) => a.observedAt - b.observedAt));
+				if (beforeHealth !== (complete ? "ok" : "failed")) this.#options.healthChanged?.(id);
 			} catch {
 				if (this.#roots.get(id) === target && !this.#cancelled(stopped)) {
 					complete = false;
 					this.#deferredRoots.delete(id);
+					const now = this.#options.now();
+					const beforeHealth = this.activity(id, now).sampleHealth;
 					this.#health.set(id, {
-						at: this.#options.now(),
+						at: now,
 						ok: false,
 						deferred: false
 					});
+					if (beforeHealth !== "failed") this.#options.healthChanged?.(id);
 				}
 			}
 			if (!signal.aborted && this.#roots.get(id) === target) this.#finished.set(id, ++this.#reads);

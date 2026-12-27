@@ -2,6 +2,32 @@
 
 All notable changes to Upshot are documented in this file.
 
+## [5.4.0] - 2026-12-27
+
+### Added
+
+- **Several projects in one repository (#461, #463, #465).** A repository can list its projects in its planning index, and the dashboard shows each one as an entry of its own. A repository that lists none looks and works as before.
+  - **List (#461).** Add a `## Projects` section to the planning index. `plans check` checks it.
+  - **Views (#463).** The project picker and All projects group a repository's entries. Each has its own Plan, List, Board, Graph, Timeline, Running and Needs you views, and work that fits none is under **Not in a project**.
+  - **Hub (#465).** Each project has its own Hub on the PC. The whole repository's Hub shows every project and is where you start threads.
+- **The PC dashboard over Tailscale (#467).** Forward the dashboard's port with Tailscale Serve and open it from another device on your private tailnet. You still sign in, public Funnel requests are refused, and Upshot doesn't set up the forwarding for you.
+
+### Fixed
+
+- **Sharing approvals that ended by themselves (#470).** An approval to share a project with another machine now ends only when someone ends it, when the project is removed or no longer matches, or when Git clearly reports a missing, different or second address. A failed or unclear Git reading pauses sharing, which resumes by itself after a good one. The dashboard's log records why each approval ended, without names or addresses.
+
+### Known limits
+
+- **Approvals that are already gone (#470).** The update doesn't bring back an approval that ended earlier. Approve the project again in Settings → Machines.
+- **Projects on a phone (#463, #465).** Phone-width views and a paired phone's Hub show the whole repository.
+- **Relays that rewrite addresses (#467).** A relay that replaces the browser's address headers weakens the check for requests from other pages. Forward with Tailscale Serve directly.
+
+### Maintenance
+
+- **Checks (#464).** The Windows unit tests run in four parts.
+- **Release instructions.** A maintainer can say once which dashboard servers every final release updates.
+- **Plan records (#468).** Recorded the first three slices of repository projects.
+
 ## [5.3.1] - 2026-12-26
 
 ### Fixed
