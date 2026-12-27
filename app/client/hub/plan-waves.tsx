@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { type AvailableHub, buildableSlice, type HubPlan } from "../../shared/hub.ts";
 import { buildSentence, titleOf } from "../../shared/hub-threads.ts";
 import type { Slice } from "../../shared/project.ts";
-import { linkTo, replacingState, useParameters } from "../frame/index.ts";
+import { useProjectLink, replacingState, useParameters } from "../frame/index.ts";
 import { dependencyGraph, gitHubLink } from "../plans/index.tsx";
 import { Notice } from "../ui/index.ts";
 import { ReplacementDetails, SliceReplacement } from "./replacement.tsx";
@@ -23,6 +23,7 @@ export const openedHere = (state: unknown) => typeof state === "object" && state
  * name a plan that the timeline does not show, which does not count as open: `anotherIsOpen` says which it is.
  */
 export function usePlanToggle(projectId: string, plan: string, isOpen: boolean, anotherIsOpen: boolean) {
+  const projectLink = useProjectLink();
   const location = useLocation();
   const { key } = location;
   const state: unknown = location.state;
@@ -32,12 +33,12 @@ export function usePlanToggle(projectId: string, plan: string, isOpen: boolean, 
   useEffect(() => { closing.current = false; }, [key]);
   const shared = { preventScrollReset: true, "aria-expanded": isOpen };
   if (!isOpen) {
-    const to = linkTo("/hub", { project: projectId, plan, type, still, only });
+    const to = projectLink("/hub", { project: projectId, plan, type, still, only });
     return { ...shared, to, replace: anotherIsOpen, state: anotherIsOpen ? replacingState(location, state) : OPENED_HERE };
   }
   return {
     ...shared,
-    to: linkTo("/hub", { project: projectId, type, still, only }),
+    to: projectLink("/hub", { project: projectId, type, still, only }),
     replace: true,
     state: replacingState(location, null),
     onClick: (event: MouseEvent) => {
@@ -53,6 +54,7 @@ export function usePlanToggle(projectId: string, plan: string, isOpen: boolean, 
 
 /** An open plan: its slices in waves from top to bottom, with their pull requests and no dependency lines. */
 export function PlanWaves({ hub, plan, starts }: { hub: AvailableHub; plan: HubPlan; /** Set while the Hub has its box, which "Build this slice" writes into. */ starts?: StartsHandle | undefined }) {
+  const projectLink = useProjectLink();
   const slices = hub.slices.filter((slice) => slice.plan === plan.name);
   const graph = dependencyGraph(hub, { plan: plan.name, showsMerged: true });
   const waves = planWaves(graph, slices);
@@ -92,7 +94,7 @@ export function PlanWaves({ hub, plan, starts }: { hub: AvailableHub; plan: HubP
         </>
       )}
       <p className="text-compact">
-        <Link className="text-mint underline-offset-2 hover:underline" state={{ defaultOnly: true }} to={linkTo("/plan", { project: hub.id, plan: plan.name })}>
+        <Link className="text-mint underline-offset-2 hover:underline" state={{ defaultOnly: true }} to={projectLink("/plan", { project: hub.id, plan: plan.name })}>
           Read the plan
         </Link>
       </p>
@@ -170,9 +172,10 @@ function BuildThis({ slice, starts }: { slice: string; starts: StartsHandle }) {
 }
 
 function SliceCell({ section, slice, own, targets, starts }: SliceCellProps) {
+  const projectLink = useProjectLink();
   const hub = section.id;
   const waits = waitsElsewhere(slice, own);
-  const linkOf = (one: Slice) => linkTo("/plan", { project: hub, plan: one.plan, slice: one.ref });
+  const linkOf = (one: Slice) => projectLink("/plan", { project: hub, plan: one.plan, slice: one.ref });
   return (
     <li className={`relative flex min-w-0 flex-col gap-1 rounded-lg border px-2 py-1.5 text-xs wrap-anywhere ${cellTone(slice.state)}`} data-slice={slice.ref}>
       {/* The title's link covers the cell. The links below it are above that cover. */}

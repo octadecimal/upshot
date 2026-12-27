@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { linkTo } from "../frame/index.ts";
+import { useProjectLink } from "../frame/index.ts";
 import { shownZone } from "../zone/index.ts";
 import { alreadyHere, type Known } from "./already-here.ts";
 
@@ -14,6 +14,7 @@ interface AlreadyHereProps {
 
 /** What the project already has that the text may be about. It only points there, and Enter still starts a thread. */
 export function AlreadyHere({ projectId, text, known, onThread }: AlreadyHereProps) {
+  const projectLink = useProjectLink();
   const found = alreadyHere(text, known);
   if (found.length === 0) return null;
   return (
@@ -25,7 +26,7 @@ export function AlreadyHere({ projectId, text, known, onThread }: AlreadyHerePro
             <Link
               className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full border border-edge px-2.5 text-xs text-ink hover:bg-hover"
               // The address drops the filters, which could hide what this points to.
-              to={linkTo("/hub", { project: projectId, plan: kind === "plan" ? key : null })}
+              to={projectLink("/hub", { project: projectId, plan: kind === "plan" ? key : null })}
               onClick={kind === "thread" ? () => { onThread(key); } : undefined}
             >
               <i aria-hidden="true" className={`block shrink-0 size-2.25 ${kind === "plan" ? "rounded-[2.5px] bg-sky" : "rounded-full rounded-bl-none bg-violet"}`} />

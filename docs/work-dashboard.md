@@ -73,14 +73,21 @@ source and read time. Use the original PC to reply or see more detail.
 
 A repository that lists projects in its planning index groups them in the
 desktop picker and on **All projects**. Choose the repository to see all of its
-work, or choose a project to see its plans, timeline, running work and questions.
+work, or choose a project to see its plans, timeline, running work, questions and Hub.
 **Not in a project** holds work whose project is unknown and plans without a
 listed project. A count says **At least** when more running work could belong
 there. The numbers in the top bar cover the whole dashboard.
 
 A link can name the repository and project together. Links to a plan or slice in
-another project open it there. The Hub and phone-width views still show the
-whole repository.
+another project open it there. Phone-width views show the whole repository.
+
+On the PC, a project's Hub shows the part of the repository's timeline and
+archive that belongs to it. A thread can take its project from a plan named
+in the session's records or from a pull request that a slice in this repository
+names. Attaching a one-off to a plan can place the work in that plan's project.
+**Not in a project** shows the remaining work. The repository's Hub shows all
+of it and is where you start threads. Kept and archived work remains with the
+repository if a project is renamed.
 
 
 ## Register a project

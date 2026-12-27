@@ -1,9 +1,13 @@
-import { expect } from "@playwright/test";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+
+import { expect, type Page } from "@playwright/test";
 
 import { overviewOf } from "../../shared/project.ts";
-import { isProjectSection } from "../../shared/sections.ts";
+import { isHubSection, isProjectSection } from "../../shared/sections.ts";
 import { milestoneId } from "../../shared/timeline/index.ts";
 import { idOf } from "../../demo/project.ts";
+import type { AvailableHub } from "../../shared/hub.ts";
 import { opened } from "./built-server.ts";
 import { editProject, test } from "./demo-site.ts";
 
@@ -46,7 +50,7 @@ test("Lantern groups projects, keeps their addresses across views and follows a 
       await expect(main.locator(`a[href*="${place}"]:not([href*="&area="]):not([href*="?area="])`)).toHaveCount(0);
     }
   }
-  await expect(page.getByText("Showing the whole repository’s Hub for Lantern.")).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Beacon" })).toBeVisible();
   await views.getByRole("link", { name: "List", exact: true }).click();
   await main.locator('a[data-slice="beacon-map-layers/4"]').first().click();
   const dependency = main.getByRole("link", { name: /shared-parts\/3.*Shared/ });
@@ -72,6 +76,135 @@ test("Lantern groups projects, keeps their addresses across views and follows a 
   await page.getByRole("button", { name: /All projects/ }).click();
   await picker.getByRole("link", { name: /^Beacon [0-9]+ open$/ }).click();
   await expect(page).toHaveURL(/needs-you\?.*area=Beacon/);
+});
+
+const hubRows = (page: Page) => page.locator("main li[data-hub-row]");
+const lanternHub = (area: string | null) => `/hub?${place}${area === null ? "" : `&area=${area}`}`;
+
+function editHub(demo: Parameters<typeof editProject>[0], change: (hub: AvailableHub) => Partial<AvailableHub>): void {
+  const hub = demo.data.sections.get(`hub:${repository}`);
+  if (hub === undefined || !isHubSection(hub) || hub.data.status !== "available") throw new Error("Missing Lantern Hub");
+  demo.data.sections.set({ ...hub, data: { ...hub.data, ...change(hub.data) } });
+}
+
+test("Lantern's project Hubs and the unplaced Hub add up to the repository @smoke", async ({ page, demo }, info) => {
+  test.skip(info.project.name !== "desktop", "Project Hubs are on the desktop");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(demo.link());
+  await opened(page);
+  const go = (area: string | null) => page.goto(new URL(lanternHub(area), demo.address).href);
+  const keys = async () => Promise.all((await hubRows(page).all()).map((row) => row.getAttribute("data-hub-row")));
+  await go(null);
+  await page.getByRole("button", { name: "Turn on T3 actions" }).click();
+  await expect(hubRows(page)).toHaveCount(10);
+  const whole = await keys();
+  const parts: (string | null)[] = [];
+  for (const [area, count] of [["Beacon", 3], ["Tidewater", 2], ["Quarry", 1], ["Shared", 1], ["", 3]] as const) {
+    await go(area);
+    await expect(hubRows(page)).toHaveCount(count);
+    parts.push(...await keys());
+    if (area === "Beacon") {
+      await expect(page.getByText("Check the map controls", { exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Show them" })).toHaveAttribute("href", /area=$/);
+      await expect(page.getByText("3 other things in Lantern belong to no project.")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Open Lantern’s Hub to start a thread" })).toHaveAttribute("href", /^(?!.*area=).*\/hub/);
+      await page.getByRole("link", { name: "Map layers", exact: true }).click();
+      await expect(page.getByRole("link", { name: "Interface parts", exact: true }).first()).toHaveAttribute("href", /area=Shared/);
+      await info.attach("projects-hub-beacon-1280.png", { body: await page.screenshot(), contentType: "image/png" });
+      await page.getByRole("link", { name: /^Threads 1$/ }).click();
+      await expect(page).toHaveURL(/(?=.*area=Beacon)(?=.*type=thread)/);
+      await expect(hubRows(page)).toHaveCount(1);
+    }
+    if (area === "Shared") {
+      await page.getByText(/^Relied on by /).click();
+      await expect(page.getByRole("link", { name: "Map layers", exact: true })).toHaveAttribute("href", /area=Beacon/);
+    }
+    if (area === "") {
+      await expect(page.getByText(/Nothing says which project/)).toBeVisible();
+      await expect(page.getByText("No single project from its plans, pull requests or activity.")).toBeVisible();
+      await expect(page.getByRole("link", { name: /start a thread/ })).toHaveCount(0);
+      await info.attach("projects-hub-unplaced-1280.png", { body: await page.screenshot(), contentType: "image/png" });
+      await page.setViewportSize({ width: 701, height: 900 });
+      await page.evaluate("document.documentElement.style.fontSize = '200%'");
+      expect(await page.evaluate<string>("getComputedStyle(document.documentElement).fontSize")).toBe("32px");
+      expect(await page.evaluate<number>("document.documentElement.scrollWidth")).toBeLessThanOrEqual(701);
+    }
+  }
+  expect(parts.sort()).toEqual(whole.sort());
+  const mockup = await page.context().newPage();
+  try {
+    await mockup.setViewportSize({ width: 1280, height: 900 });
+    await mockup.goto(pathToFileURL(resolve(import.meta.dirname, "../../../docs/plans/mockups/repository-projects/2.html")).href);
+    await info.attach("projects-hub-mockup-beacon-1280.png", { body: await mockup.screenshot(), contentType: "image/png" });
+    await mockup.getByRole("button", { name: "Show them" }).click();
+    await info.attach("projects-hub-mockup-unplaced-1280.png", { body: await mockup.screenshot(), contentType: "image/png" });
+  } finally {
+    await mockup.close();
+  }
+});
+
+test("attaches across projects, archives locally, and keeps both after an area rename", async ({ page, demo }, info) => {
+  test.skip(info.project.name !== "desktop", "Project Hubs are on the desktop");
+  await page.goto(demo.link());
+  await opened(page);
+  const go = (area: string) => page.goto(new URL(lanternHub(area), demo.address).href);
+  const title = "Weekly look at dependencies";
+  await go("");
+  await page.getByRole("button", { name: `Choices for ${title}` }).click();
+  await page.getByRole("button", { name: /^Attach to a plan/ }).click();
+  await page.getByRole("combobox", { name: "Find a plan to attach to" }).fill("Tide charts");
+  await page.getByRole("option", { name: /^Tide charts/ }).click();
+  await expect(page.getByRole("link", { name: "Tide charts", exact: true })).toHaveAttribute("href", /area=Tidewater/);
+  await go("Tidewater");
+  await expect(page.locator('[data-oneoff="lantern-weekly"]')).toBeVisible();
+  await page.getByRole("button", { name: "Choices for Tide charts" }).click();
+  await page.getByRole("button", { name: /^Archive/ }).click();
+  const archived = page.getByRole("link", { name: "1 archived", exact: true });
+  await expect(archived).toHaveAttribute("href", /(?=.*area=Tidewater)(?=.*only=archived)/);
+  await archived.click();
+  await expect(hubRows(page).filter({ hasText: "Tide charts" })).toBeVisible();
+  editProject(demo, repository, ({ projects, plans }) => ({
+    projects: projects?.map((name) => name === "Tidewater" ? "Estuary" : name),
+    plans: plans.map((plan) => plan.project === "Tidewater" ? { ...plan, project: "Estuary" } : plan),
+  }));
+  editHub(demo, ({ projects, plans }) => ({
+    projects: projects?.map((project) => project.name === "Tidewater" ? { ...project, name: "Estuary" } : project),
+    plans: plans.map((plan) => plan.project === "Tidewater" ? { ...plan, project: "Estuary" } : plan),
+  }));
+  await go("Estuary");
+  await expect(page.locator('[data-oneoff="lantern-weekly"]')).toBeVisible();
+  await expect(page.getByRole("link", { name: "Tide charts", exact: true })).toHaveAttribute("href", /(?=.*area=Estuary)(?=.*only=archived)/);
+  await archived.click();
+  await expect(hubRows(page).filter({ hasText: "Tide charts" })).toBeVisible();
+});
+
+test("a reply draft and an open menu survive new evidence that moves the rows", async ({ page, demo }, info) => {
+  test.skip(info.project.name !== "desktop", "Project Hubs are on the desktop");
+  await page.goto(demo.link());
+  await opened(page);
+  await page.goto(new URL(lanternHub("Beacon"), demo.address).href);
+  await page.getByRole("button", { name: "Turn on T3 actions" }).click();
+  const thread = "Check the map controls";
+  await page.getByRole("button", { name: new RegExp(thread) }).click();
+  const reply = page.getByRole("textbox", { name: "Reply to this thread" });
+  await reply.fill("Check the legend too");
+  const menu = page.getByRole("button", { name: "Choices for Fix the overlapping legend" });
+  await menu.click();
+  const keep = page.getByRole("button", { name: "Keep as one-off", exact: true });
+  await expect(keep).toBeFocused();
+  editHub(demo, ({ sessionPlans, activity }) => ({
+    sessionPlans: sessionPlans?.map((one) => ({ ...one, plans: ["tidewater-charts.md"] })),
+    activity: { partial: false, items: activity?.items.map((one) => one.id === "lantern-legend" ? { ...one, project: "Tidewater" } : one) ?? [] },
+  }));
+  await expect(keep).toBeFocused();
+  await expect(reply).toHaveValue("Check the legend too");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^All / })).toBeFocused();
+  await page.getByRole("link", { name: "Open Lantern’s Hub to start a thread" }).click();
+  await expect(page.getByText(thread, { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(reply).toHaveValue("Check the legend too");
 });
 
 test("project addresses fall back honestly and correct a cross-project slice @smoke", async ({ page, demo }, info) => {

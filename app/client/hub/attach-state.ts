@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 
 import type { HubActivityItem, HubPlan } from "../../shared/hub.ts";
 import type { HubItem } from "../../shared/hub-items.ts";
-import { linkTo } from "../frame/index.ts";
+import { useParameters, useProjectLink } from "../frame/index.ts";
 import type { HubType } from "./activity-model.ts";
 import { planRow } from "./archive-model.ts";
 import { attachedByPlan, findPlans } from "./attach-model.ts";
@@ -63,6 +63,7 @@ export interface AttachFacts {
   type: HubType | null;
   isNarrowed: boolean;
   selectedPlan: string | null;
+  itemArea?: ((id: string) => string) | undefined;
 }
 
 /** How long a row that a link points to may take to show, in milliseconds. */
@@ -70,7 +71,9 @@ const SEEK_FOR = 3_000;
 const NOTHING: readonly HubItem[] = [];
 
 /** The field that attaches an item to a plan, and the ways between a plan and what is attached to it. */
-export function useAttach({ projectId, kept, plans, areas, recent, work, type, isNarrowed, selectedPlan }: AttachFacts): AttachHandle {
+export function useAttach({ projectId, kept, plans, areas, recent, work, type, isNarrowed, selectedPlan, itemArea }: AttachFacts): AttachHandle {
+  const projectLink = useProjectLink();
+  const { area } = useParameters();
   const navigate = useNavigate();
   const view = `${String(type)} ${String(isNarrowed)}`;
   const [held, setHeld] = useState<Picking | null>(null);
@@ -143,7 +146,11 @@ export function useAttach({ projectId, kept, plans, areas, recent, work, type, i
       setFound({ id, isLit: true });
       // The timeline does not have an archived plan that is open, so that one closes.
       const plan = selectedPlan !== null && isArchived(selectedPlan) ? null : selectedPlan;
-      if (!isTimeline) void navigate(linkTo("/hub", { project: projectId, plan }), { preventScrollReset: true });
+      const destination = itemArea?.(id);
+      if (!isTimeline || (destination !== undefined && destination !== area)) {
+        void navigate(projectLink("/hub", { project: projectId, plan: destination === undefined || destination === area ? plan : null,
+          ...(destination !== undefined && { area: destination }) }), { preventScrollReset: true });
+      }
     },
     goToPlan: (plan) => { sought.current = { plan, since: performance.now() }; },
   };

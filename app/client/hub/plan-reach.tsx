@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import type { HubPlan } from "../../shared/hub.ts";
-import { linkTo } from "../frame/index.ts";
+import { useProjectLink } from "../frame/index.ts";
 import { hubAffectsWords } from "./model.ts";
 import type { PlanDependencyReach } from "./dependency-reach.ts";
 import { ReplacedMark } from "./replacement.tsx";
@@ -13,6 +13,7 @@ interface PlanReachProps {
 
 /** Displays direct cross-plan dependency reach for a Hub plan row, with expandable links and coverage exclusions. */
 export function PlanReach({ projectId, reach }: PlanReachProps) {
+  const projectLink = useProjectLink();
   return (
     <details className="pt-0.5 text-xs text-sub open:basis-full">
       <summary className="cursor-pointer select-none rounded text-xs text-sub hover:text-ink">
@@ -26,7 +27,7 @@ export function PlanReach({ projectId, reach }: PlanReachProps) {
                 <Link
                   className="font-medium text-ink underline-offset-2 hover:underline"
                   state={{ defaultOnly: true }}
-                  to={linkTo("/plan", { project: projectId, plan: group.plan })}
+                  to={projectLink("/plan", { project: projectId, plan: group.plan })}
                 >
                   {group.planTitle}
                 </Link>
@@ -37,7 +38,7 @@ export function PlanReach({ projectId, reach }: PlanReachProps) {
                       key={slice.ref}
                       className="inline-flex items-center gap-1 rounded border border-edge px-1.5 py-px text-2xs text-sub hover:border-edge-strong hover:text-ink"
                       state={{ defaultOnly: true }}
-                      to={linkTo("/plan", { project: projectId, plan: group.plan, slice: slice.ref })}
+                      to={projectLink("/plan", { project: projectId, plan: group.plan, slice: slice.ref })}
                     >
                       <span className="font-mono">{slice.id}</span>
                       <span>{slice.title}</span>

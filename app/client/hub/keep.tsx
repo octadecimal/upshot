@@ -34,7 +34,7 @@ export function rowLook(attach: AttachHandle, row: string, rest = "hover:bg-hove
 }
 
 /** One task or session that names no plan or slice of the commit. It suggests none. */
-export function ActivityRow({ item, kept, attach }: { item: HubActivityItem; kept: KeptHandle; attach: AttachHandle }) {
+export function ActivityRow({ item, kept, attach, unplaced = false }: { item: HubActivityItem; kept: KeptHandle; attach: AttachHandle; unplaced?: boolean }) {
   const row = workRow(item.id);
   const choices = [
     { id: `keep:${item.id}`, label: "Keep as one-off", choose: () => { keep(kept, item, row); } },
@@ -51,7 +51,7 @@ export function ActivityRow({ item, kept, attach }: { item: HubActivityItem; kep
         <span className="min-w-0 rounded text-sm font-medium break-words text-ink" data-hub-stop tabIndex={-1}>{item.title}</span>
         <span className={CHIP}>{item.role}</span>
         <span className="ml-auto min-w-0 text-xs break-words text-sub">
-          {item.notFound === null ? "No plan recorded" : <>Plan not found: <span className="font-mono">{item.notFound}</span></>}
+          {item.notFound === null ? unplaced ? "No project in its records or worktree" : "No plan recorded" : <>Plan not found: <span className="font-mono">{item.notFound}</span></>}
           <button aria-label={`Keep ${item.title} as a one-off`} className={`ml-3 text-ink ${QUIET_LINK}`} type="button" onClick={() => { keep(kept, item, row); }}>Keep</button>
         </span>
         <ResultLine kept={kept} row={row} />
@@ -63,7 +63,7 @@ export function ActivityRow({ item, kept, attach }: { item: HubActivityItem; kep
 }
 
 /** Work that the person kept. It links to T3 Code when its record has the address, and otherwise links nowhere. */
-export function OneOffRow({ oneOff, kept, attach, byArea }: { oneOff: OneOff; kept: KeptHandle; attach: AttachHandle; byArea: boolean }) {
+export function OneOffRow({ oneOff, kept, attach, byArea, unplaced = false }: { oneOff: OneOff; kept: KeptHandle; attach: AttachHandle; byArea: boolean; unplaced?: boolean }) {
   const { item, held: [activity] } = oneOff;
   const row = workRow(item.id);
   const line = kept.lines.get(row);
@@ -89,6 +89,7 @@ export function OneOffRow({ oneOff, kept, attach, byArea }: { oneOff: OneOff; ke
           {isArchived ? <BringBack className="ml-3" kept={kept} title={item.title} what={what} /> : null}
         </span>
         {isArchived || line?.kind === "unsaved" ? null : <AttachedLine attach={attach} item={item} kept={kept} row={row} />}
+        {unplaced && item.plan === null ? <span className="basis-full text-xs text-sub">No attached plan or other evidence places this one-off.</span> : null}
         {item.plan !== null && line?.kind === "done" ? null : <ResultLine kept={kept} row={row} />}
       </div>
       {isArchived ? null : <OneOffMenu after={[archiveChoice(kept, what, item.title)]} attach={attach} kept={kept} name={item.title} oneOffs={[oneOff]} row={row} />}

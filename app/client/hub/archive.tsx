@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
-import { linkTo, replacingState } from "../frame/index.ts";
+import { useProjectLink, replacingState } from "../frame/index.ts";
 import { EmptyState, Loading } from "../ui/index.ts";
 import type { HubType } from "./activity-model.ts";
 import { ARCHIVE_WORDS, type ArchiveChoice, rowOf } from "./archive-model.ts";
@@ -63,6 +63,7 @@ const hasChoice = ({ isOn, count, atLeast = false }: ArchivedChoiceProps) => isO
 
 /** How many items are archived. A press shows only those, held in the address, and another leaves them. */
 export function ArchivedChoice(props: ArchivedChoiceProps) {
+  const projectLink = useProjectLink();
   const { projectId, type, isOn, count, atLeast = false } = props;
   if (!hasChoice(props)) return null;
   return (
@@ -70,7 +71,7 @@ export function ArchivedChoice(props: ArchivedChoiceProps) {
       aria-current={isOn ? "true" : undefined}
       className="inline-flex min-h-7 items-baseline gap-1.5 border-b border-transparent pt-1 text-sub hover:text-ink aria-[current]:border-ink aria-[current]:text-ink"
       data-hub-still
-      to={linkTo("/hub", { project: projectId, type, only: isOn ? null : "archived" })}
+      to={projectLink("/hub", { project: projectId, type, only: isOn ? null : "archived" })}
     >
       {count === null || (atLeast && count === 0) ? "Archived" : <>{atLeast ? "at least " : null}<b className="font-medium text-ink tabular-nums">{count}</b> archived</>}
     </Link>
@@ -90,10 +91,11 @@ export function ArchivedNarrow(props: ArchivedChoiceProps) {
 }
 
 export function ArchivedNote({ projectId }: { projectId: string }) {
+  const projectLink = useProjectLink();
   return (
     <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-hover px-3.5 py-2 text-compact text-sub">
       <span>Only what you archived. It is out of the timeline, and nothing else about it changed.</span>
-      <Link className="underline decoration-edge-strong underline-offset-4 hover:text-ink" to={linkTo("/hub", { project: projectId })}>Show everything</Link>
+      <Link className="underline decoration-edge-strong underline-offset-4 hover:text-ink" to={projectLink("/hub", { project: projectId })}>Show everything</Link>
     </p>
   );
 }
@@ -110,11 +112,13 @@ export function NothingArchived({ kept, hidesPlans = false }: { kept: KeptHandle
  * closes. `isMisplaced` is null until the page knows.
  */
 export function usePlanPlace(projectId: string, plan: string | null, isMisplaced: boolean | null, isArchive: boolean): void {
+  const projectLink = useProjectLink();
   const location = useLocation();
   const navigate = useNavigate();
   const looked = useRef<string | null>(null);
   const leaving = useRef<string | null>(null);
   const { key } = location;
+  const destination = projectLink("/hub", { project: projectId, plan, only: isArchive ? null : "archived" });
   useEffect(() => {
     if (leaving.current !== key) leaving.current = null;
     if (isMisplaced === null) return;
@@ -124,12 +128,12 @@ export function usePlanPlace(projectId: string, plan: string | null, isMisplaced
     if (!isMisplaced || plan === null || leaving.current === key) return;
     leaving.current = key;
     const replace = { replace: true, preventScrollReset: true, state: replacingState(location, null) };
-    if (isArrival) void navigate(linkTo("/hub", { project: projectId, plan, only: isArchive ? null : "archived" }), replace);
+    if (isArrival) void navigate(destination, replace);
     else if (openedHere(location.state)) void navigate(-1);
     else {
       const search = new URLSearchParams(location.search);
       search.delete("plan");
       void navigate(`${location.pathname}?${search.toString()}`, replace);
     }
-  }, [key, location, navigate, projectId, plan, isMisplaced, isArchive]);
+  }, [key, location, navigate, destination, plan, isMisplaced]);
 }

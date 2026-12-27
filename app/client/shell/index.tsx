@@ -141,7 +141,7 @@ function ProjectAddress({ children }: { children: ReactNode }) {
   const repository = section?.name ?? "the repository";
   const phone = isPhone || PAGE.isPhoneListener;
   const known = section?.state === "available" && listedArea(section, area);
-  if (!phone && section?.state === "available" && path !== "/hub") {
+  if (!phone && section?.state === "available") {
     const selected = inbox?.questions.find(row => row.id === question && row.projectId === project);
     const itemArea = path === "/timeline" && slice === null ? areaForTimelineItem(section, item) : undefined;
     const corrected = selected ? areaForQuestion(section, selected) : itemArea ?? areaForPlan(section, plan, slice);
@@ -166,8 +166,7 @@ function ProjectAddress({ children }: { children: ReactNode }) {
     }
   }
   const message = phone ? `Showing the whole repository, ${repository}. Project views are available on the PC.`
-    : section?.state === "available" && !known ? `${areaName(area)} is unavailable. Showing the whole repository, ${repository}.`
-    : known && path === "/hub" ? `Showing the whole repository’s Hub for ${repository}.` : null;
+    : section?.state === "available" && !known ? `${areaName(area)} is unavailable. Showing the whole repository, ${repository}.` : null;
   return <>{message === null ? null : <p role="status" className="border-b border-edge bg-surface px-4 py-2 text-sub">{message}</p>}{children}</>;
 }
 

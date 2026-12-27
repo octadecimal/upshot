@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router";
 import type { HubPlan } from "../../shared/hub.ts";
 import type { HubItem } from "../../shared/hub-items.ts";
 import { useNow } from "../data/index.ts";
-import { linkTo, replacingState } from "../frame/index.ts";
+import { useProjectLink, replacingState } from "../frame/index.ts";
 import { Field } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
 import { areaOf } from "./area-model.ts";
@@ -146,6 +146,7 @@ export function AttachedTo({ attach, name }: { attach: AttachHandle; name: strin
 
 /** Opens the plan in the timeline, with the list of what is attached to it. */
 export function PlanLink({ attach, plan }: { attach: AttachHandle; plan: HubPlan }) {
+  const projectLink = useProjectLink();
   const location = useLocation();
   const state: unknown = location.state;
   const { projectId, type, selectedPlan, areas, goToPlan } = attach;
@@ -161,7 +162,7 @@ export function PlanLink({ attach, plan }: { attach: AttachHandle; plan: HubPlan
       {...history}
       className={`${LINKED} wrap-anywhere`}
       preventScrollReset
-      to={linkTo("/hub", { project: projectId, plan: plan.name, type: shownIn, only: isArchived ? "archived" : null })}
+      to={projectLink("/hub", { project: projectId, plan: plan.name, type: shownIn, only: isArchived ? "archived" : null })}
       onClick={({ button, metaKey, ctrlKey, shiftKey, altKey }) => { if (button === 0 && !metaKey && !ctrlKey && !shiftKey && !altKey) goToPlan(plan.name); }}
     >
       <i aria-hidden="true" className={`mr-1.5 inline-block size-2 rounded-[2px] ${areas === null ? "bg-sky" : `bg-current ${areaOf(plan, areas).color ?? "text-dim"}`}`} />

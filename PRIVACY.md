@@ -1,6 +1,9 @@
 # Privacy policy
 
-Last changed: December 27, 2026 (UTC). With local T3 sync enabled, listed project
+Last changed: December 27, 2026 (UTC). The PC's Hub includes the plan file names
+linked local session records name, beside the existing session hashes. The page
+uses them to place threads in listed projects. These links stay in the PC's Hub
+section. With local T3 sync enabled, listed project
 folders make the repository's running count incomplete. The dashboard sends project
 names and labels to the PC's page, with no listed folder paths. Previously, the
 planning index gained a list of projects in one repository, and the server began

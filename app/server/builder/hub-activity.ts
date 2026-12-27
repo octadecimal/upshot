@@ -1,4 +1,4 @@
-import type { HubActivity, HubActivityItem, HubSection } from "../../shared/hub.ts";
+import type { AvailableHub, HubActivity, HubActivityItem, HubSection } from "../../shared/hub.ts";
 import type { readObservations, VerifiedWorktree } from "../library/index.ts";
 import type { PhoneHubBuild } from "../protocol/index.ts";
 import { countedBranches, type Placing } from "../../shared/repository-projects.ts";
@@ -12,7 +12,29 @@ type Commit = Pick<Extract<HubSection, { status: "available" }>, "plans" | "slic
 export function withHubActivity(
   hub: HubSection, stored: Stored | undefined, folders: readonly string[], trees: readonly VerifiedWorktree[], placing?: Placing,
 ): HubSection {
-  return hub.status === "available" ? { ...hub, activity: hubActivity(stored, hub, folders, trees, placing) } : hub;
+  if (hub.status !== "available") return hub;
+  const evidence = placing === undefined ? [] : sessionPlans(stored?.assignments ?? []);
+  return { ...hub, activity: hubActivity(stored, hub, folders, trees, placing), ...(evidence.length > 0 && { sessionPlans: evidence }) };
+}
+
+/** A session can cover multiple tasks. Keep their combined evidence, even if they have no recent activity row. */
+function sessionPlans(attempts: readonly Attempt[]): NonNullable<AvailableHub["sessionPlans"]> {
+  const bySession = new Map<string, Set<string>>();
+  for (const { own, covered } of workOf(attempts).values()) {
+    const records = [...own, ...covered];
+    const plans = records.flatMap(({ sliceRef, planKey }) => {
+      const plan = sliceRef?.split("/")[0] ?? planKey;
+      return plan === undefined ? [] : [`${plan}.md`];
+    });
+    if (plans.length === 0) continue;
+    for (const { sessionKey } of records) {
+      if (sessionKey === undefined) continue;
+      const previous = bySession.get(sessionKey) ?? new Set<string>();
+      for (const plan of plans) previous.add(plan);
+      bySession.set(sessionKey, previous);
+    }
+  }
+  return [...bySession].map(([session, plans]) => ({ session, plans: [...plans] }));
 }
 
 function hubActivity(

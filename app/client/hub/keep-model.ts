@@ -63,6 +63,7 @@ export interface KeptHandle {
   lines: ReadonlyMap<string, Line>;
   /** The rows that a choice keeps in this view. */
   stays: ReadonlyMap<string, Line>;
+  pending?: ReadonlySet<string>;
   canRemove: boolean;
   /** What to say to a screen reader. */
   said: string;
@@ -96,6 +97,7 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
   const [said, setSaid] = useState("");
   const shownView = useRef(0);
   const busy = useRef(new Set<string>());
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState<{ row: string; next?: HTMLElement | null | undefined } | null>(null);
   useLayoutEffect(() => () => {
     shownView.current += 1;
@@ -120,6 +122,7 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
     const key = choiceKey(choice);
     if (busy.current.has(key)) return;
     busy.current.add(key);
+    setPending((before) => new Set(before).add(row));
     const own = shownView.current;
     const unsaved = (why: string) => {
       show(row, { kind: "unsaved", words: `Not saved. ${why}`, retry: choice, moved: own !== shownView.current });
@@ -196,6 +199,7 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
       return;
     } finally {
       busy.current.delete(key);
+      setPending((before) => new Set([...before].filter((one) => one !== row)));
     }
     const line: Line | null = words === undefined || undo === undefined || own !== shownView.current ? null : { kind: "done", words, undo };
     show(after, line, row);
@@ -230,6 +234,7 @@ export function useKept(project: string, view: string, isArchive: boolean, chang
     reload: () => { void look(); },
     lines: shown,
     stays,
+    pending,
     canRemove: records.canRemove,
     said,
     choose: (choice) => { void save(choice); },

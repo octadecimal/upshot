@@ -5,7 +5,9 @@ import type { AvailableHub, HubPlan, HubSection } from "../../shared/hub.ts";
 import type { HubThread } from "../../shared/hub-threads.ts";
 import type { PlanVersion } from "../../shared/plan.ts";
 import { type Connection, useConnection, useGeneral, useHub, useNow, useOverview, useProject } from "../data/index.ts";
-import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { areaName, useProjectArea, useProjectLink, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { useHeldPlaces } from "./held-places.ts";
+import { placeHubRows } from "./project-rows.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
@@ -22,7 +24,7 @@ import { AttachedList } from "./attach.tsx";
 import { type AttachHandle, useAttach } from "./attach-state.ts";
 import { useFirstWait, useShowAgain } from "./keep-late.ts";
 import { type KeptHandle, useKept } from "./keep-model.ts";
-import { keptWork, type OneOff, threadWork, workRow } from "./keep-work.ts";
+import { keptWork, type OneOff, threadRow, threadWork, workRow } from "./keep-work.ts";
 import { ActivityRow, OneOffRow, ResultLine } from "./keep.tsx";
 import { KeyLine } from "./keys.tsx";
 import { countHubPlanSlices, historyMessage, hubOpenWords, hubProjectOpenSummary, type HubSliceCounts, type HubDay, staleReason, stateTone, unavailableHubMessage } from "./model.ts";
@@ -45,6 +47,8 @@ import { ThreadRow, ThreadsSwitch } from "./threads.tsx";
 
 /** The Hub of a single registered project, on the PC only. */
 export function HubScreen() {
+  const projectLink = useProjectLink();
+  const area = useProjectArea();
   const { project: projectId, plan: selectedPlan, type, still, only } = useParameters();
   const isPhone = useIsPhone();
   const overview = useOverview();
@@ -66,7 +70,7 @@ export function HubScreen() {
     return (
       <Screen place={placeName} title="Hub">
         <EmptyState
-          action={<Link className={buttonClass()} to={linkTo("/plans", projectId === null ? {} : { project: projectId })}>Plans</Link>}
+          action={<Link className={buttonClass()} to={projectLink("/plans", projectId === null ? {} : { project: projectId })}>Plans</Link>}
           icon="document"
           title="Open the Hub on your PC"
         >
@@ -103,6 +107,7 @@ export function HubScreen() {
     <Screen place={hubSection.data.name} title="Hub">
       <HubProject
         key={projectId}
+        area={hubSection.data.status === "available" && hubSection.data.projects?.length ? area : null}
         connection={connection}
         hub={hubSection.data}
         isArchive={only === "archived"}
@@ -266,8 +271,9 @@ function knownOf(plans: readonly HubPlan[], threads: readonly HubThread[]): Know
 }
 
 /** The vertical timeline: the box and the T3 actions at its top, then each day, and what has no date at its end. */
-function Rail({ hub, days, undated = [], threads, starts, known, onThread, showsThreads, isBare = false, left, rowOf }: {
+function Rail({ hub, area = null, days, undated = [], threads, starts, known, onThread, showsThreads, isBare = false, left, rowOf }: {
   hub: HubSection;
+  area?: string | null;
   days: readonly HubDay<HubEntry>[];
   undated?: readonly HubEntry[];
   threads: ThreadsHandle;
@@ -282,10 +288,14 @@ function Rail({ hub, days, undated = [], threads, starts, known, onThread, shows
   left: ReadonlySet<string>;
   rowOf: (entry: HubEntry) => ReactNode;
 }) {
-  const hasBox = hasBoxOf(threads, starts);
+  const projectLink = useProjectLink();
+  const hasBox = area === null && hasBoxOf(threads, starts);
   return (
     <div className="relative ml-1.5 border-l border-edge pl-6">
       {hasBox && !isBare ? <StartField handle={starts} hub={hub} known={known} onThread={onThread} /> : null}
+      {isBare || !area ? null : <p className="mb-4 text-compact text-sub">
+        <Link className={QUIET_LINK} to={projectLink("/hub", { project: hub.id, area: null })}>Open {hub.name}’s Hub to start a thread</Link>
+      </p>}
       {isBare ? null : <ThreadsSwitch handle={threads} isBelowBox={hasBox} showsThreads={showsThreads} />}
       {days.map((group) => (
         <section key={group.key} aria-label={group.label} className="mb-6 last:mb-0">
@@ -314,6 +324,7 @@ function Rail({ hub, days, undated = [], threads, starts, known, onThread, shows
 
 interface HubTimelineProps {
   hub: AvailableHub;
+  area: string | null;
   stale: { since: string; reason: "timeout" | "crash" | "error" } | null;
   connection: Connection;
   now: number;
@@ -330,16 +341,16 @@ interface HubTimelineProps {
   kept: KeptHandle;
 }
 
-function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stillOpen, isArchive, type, worktreeVersions, threads, starts, replies, kept }: HubTimelineProps) {
+function HubTimeline({ hub, area, stale, connection, now, timeZone, selectedPlan, stillOpen, isArchive, type, worktreeVersions, threads, starts, replies, kept }: HubTimelineProps) {
   useRowFocus();
   const trouble = isConnectionTrouble(connection);
   const [color, setColor] = useState(() => readHubColor(localStorage));
   const areas = hub.areas ?? [];
   const byArea = color === "area" && areas.length > 0;
   const activity = hub.activity?.items ?? [];
-  const threadRows = replies.rows;
-  const startRows = ownStarts(starts.starts ?? [], threads.list);
-  const threadCount = threadRows.length + startRows.length;
+  const projectLink = useProjectLink();
+  const allThreads = replies.rows;
+  const allStarts = ownStarts(starts.starts ?? [], threads.list);
   const hasThreads = threads.list?.state === "read";
   const { openThread, toggleThread, showThread, sought, clearSought } = useOpenThread();
   const { oneOffs, rest } = keptWork(kept.items ?? [], activity, {
@@ -348,26 +359,42 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   });
   // Until the kept items are known, the page cannot say which activity is a one-off, so those rows and counts wait.
   const waits = kept.items === null && !kept.isUnread && !trouble;
-  const recent = waits ? [] : rest;
-  const planSides = ofView(hub.plans, ({ name }) => planRow(name), kept.archived, isArchive, kept.left);
-  const oneOffSides = ofView(oneOffs, oneOffRow, kept.archived, isArchive, kept.left);
-  // Nothing hides a thread. Its row only stops standing for a one-off that is archived.
-  const work = threadWork(oneOffSides.here, recent, threads.list, threadRows);
-  // Under one type, or with "Still open", the item has a row of its own, and a thread's row gets no menu for it.
-  const isStill = stillOpen && !isArchive && hub.plans.length > 0;
+  const allRecent = waits ? [] : rest;
+  const places = useHeldPlaces(area, hub.projects?.length ? placeHubRows(hub, oneOffs, allRecent, threads.list, allThreads,
+    new Map(worktreeVersions.map(({ plan, project }) => [plan, project]))) : null, kept, replies);
+  const inEntry = (row: string) => area === null || (places?.get(row) ?? "") === area;
+  const entryPlans = hub.plans.filter(({ name }) => inEntry(planRow(name)));
+  const entryOneOffs = oneOffs.filter((one) => inEntry(oneOffRow(one)));
+  const recent = allRecent.filter(({ id }) => inEntry(workRow(id)));
+  const threadRows = allThreads.filter(({ key }) => inEntry(threadRow(key)));
+  const startRows = area ? [] : allStarts;
+  const threadCount = threadRows.length + startRows.length;
+  const planSides = ofView(entryPlans, ({ name }) => planRow(name), kept.archived, isArchive, kept.left);
+  const oneOffSides = ofView(entryOneOffs, oneOffRow, kept.archived, isArchive, kept.left);
+  // Keep the whole repository available to attachment and suggestion lookups.
+  const visibleOneOffs = oneOffs.filter((one) => !kept.archived.has(oneOffRow(one)));
+  const work = threadWork(isArchive && places === null ? oneOffSides.here : visibleOneOffs, allRecent, threads.list, allThreads);
+  const isStill = stillOpen && !isArchive && (area === null ? hub.plans.length > 0 : true);
   const narrowed = isStill || isArchive;
   const menuWork = type === null && !narrowed ? work : undefined;
-  const attach = useAttach({ projectId: hub.id, kept, plans: hub.plans, areas: byArea ? areas : null, recent, work, type, isNarrowed: narrowed, selectedPlan });
-  // In the timeline of everything, one row stands for a session. Under one type alone no thread row could stand for one.
-  const apart = withoutThreadRows(recent, threads.list, threadRows);
+  const attach = useAttach({ projectId: hub.id, kept, plans: hub.plans, areas: byArea ? areas : null, recent: allRecent, work, type, isNarrowed: narrowed, selectedPlan,
+    itemArea: area === null ? undefined : (id) => places?.get(workRow(id)) ?? "" });
+  // A filter may show one part of a joined row alone. Its place was already determined above.
+  const apart = withoutThreadRows(recent, threads.list, allThreads);
   const apartOneOffs = withoutWorkOfThreads(oneOffSides.here, work);
   const oneOffList = useListedOneOffs(isArchive || type !== null ? oneOffSides.shown
-    : withoutWorkOfThreads(oneOffSides.shown, threadWork(oneOffSides.shown, recent, threads.list, threadRows)), kept, attach);
+    : withoutWorkOfThreads(oneOffSides.shown, threadWork(oneOffSides.shown, allRecent, threads.list, allThreads)), kept, attach);
   const olderOneOffs = isArchive ? oneOffList.older : isStill || (type !== null && type !== "oneoff") ? 0 : oneOffList.older;
-  const countsByPlan = new Map(hub.plans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
-  const active = isArchive ? hub.plans.filter(({ name }) => !kept.archived.has(planRow(name))) : planSides.here;
+  const countsByPlan = new Map(entryPlans.map((plan) => [plan.name, countHubPlanSlices(plan, hub.slices)]));
+  const active = isArchive ? entryPlans.filter(({ name }) => !kept.archived.has(planRow(name))) : planSides.here;
   const openPlans = stillOpenPlans(active, countsByPlan);
-  const archivedCount = kept.items === null ? null : hub.plans.length - active.length + oneOffs.filter((one) => kept.archived.has(oneOffRow(one))).length;
+  const archivedCount = kept.items === null ? null : entryPlans.length - active.length + entryOneOffs.filter((one) => kept.archived.has(oneOffRow(one))).length;
+  const unplacedCount = area && places !== null
+    ? [...hub.plans.filter(({ name }) => !kept.archived.has(planRow(name))).map(({ name }) => planRow(name)),
+      ...withoutWorkOfThreads(visibleOneOffs, work).map(oneOffRow),
+      ...withoutThreadRows(allRecent, threads.list, allThreads).map(({ id }) => workRow(id)),
+      ...allThreads.map(({ key }) => threadRow(key))].filter((key) => places.get(key) === "").length + allStarts.length
+    : null;
   // Activity and threads have no slices to count, so "Still open" shows plans alone, whatever type the address names. Only a start
   // without a thread, and a thread with a draft or a reply that did not end well, stay beside them, because the person has to know of those.
   const openStarts = startRows.filter(({ state }) => state !== "started");
@@ -384,15 +411,16 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
     .some((entry) => entry.kind === "plan" && entry.plan.name === selectedPlan && !kept.left.has(entry.key));
   const reachByPlan = computeHubDependencyReach(hub.plans, hub.slices);
   const projectOpen = hubProjectOpenSummary([...countsByPlan.values()].map((counts) => ({ counts })));
-  const planCount = hub.plans.length;
-  const showsTypes = !narrowed && (activity.length > 0 || oneOffs.length > 0 || threadCount > 0 || type !== null);
+  const planCount = entryPlans.length;
+  const showsTypes = !narrowed && (area !== null || activity.length > 0 || oneOffs.length > 0 || threadCount > 0 || type !== null);
+  const hasBox = area === null && !isArchive && hasBoxOf(threads, starts);
   const openSummary = projectOpen.open > 0 || projectOpen.atLeast
     ? `${projectOpen.atLeast ? "at least " : ""}${String(projectOpen.open)} ${projectOpen.open === 1 ? "slice" : "slices"} still open`
     : planCount > 0 ? "none still open" : null;
   const rowOf = (entry: HubEntry) => kept.left.has(entry.key) ? (
     <LeftRow key={entry.key} isSelected={entry.kind === "plan" && entry.plan.name === selectedPlan} kept={kept} row={entry.key} />
-  ) : entry.kind === "activity" ? <ActivityRow key={entry.key} attach={attach} item={entry.item} kept={kept} /> : entry.kind === "oneoff" ? (
-    <OneOffRow key={entry.key} attach={attach} byArea={byArea} kept={kept} oneOff={entry.oneOff} />
+  ) : entry.kind === "activity" ? <ActivityRow key={entry.key} attach={attach} item={entry.item} kept={kept} unplaced={area === ""} /> : entry.kind === "oneoff" ? (
+    <OneOffRow key={entry.key} attach={attach} byArea={byArea} kept={kept} oneOff={entry.oneOff} unplaced={area === ""} />
   ) : entry.kind === "start" ? (
     <StartRow key={entry.key} byArea={byArea} handle={starts} list={threads.list} start={entry.start} />
   ) : entry.kind === "thread" ? (
@@ -402,7 +430,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
       hasMore={hasMoreThreads(threads)}
       isOpen={openThread === entry.thread.key}
       projectId={hub.id}
-      replies={replies}
+      replies={area === null ? replies : { ...replies, threadArea: (key) => places?.get(threadRow(key)) ?? "" }}
       starts={starts}
       sought={sought?.key === entry.thread.key ? sought.time : null}
       attach={attach}
@@ -411,6 +439,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
       onOpen={showThread}
       onSought={clearSought}
       thread={entry.thread}
+      unplaced={area === ""}
       onToggle={() => { toggleThread(entry.thread.key); }}
     />
   ) : (
@@ -423,7 +452,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
       plan={entry.plan}
       reach={reachByPlan.get(entry.plan.name)}
       selected={selectedPlan === entry.plan.name}
-      starts={!isArchive && hasBoxOf(threads, starts) ? starts : undefined}
+      starts={hasBox ? starts : undefined}
       kept={kept}
       anotherIsOpen={openShown && selectedPlan !== entry.plan.name}
       isPending={kept.items === null}
@@ -434,14 +463,19 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
   return (
     <div className="mx-auto flex w-full max-w-[45rem] flex-col gap-4 py-2">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-2xl font-semibold tracking-tight text-ink">{hub.name}</h2>
-        <p className="text-compact text-sub">
+        {area === null ? <h2 className="text-2xl font-semibold tracking-tight text-ink">{hub.name}</h2> : (
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="text-2xl font-semibold tracking-tight text-ink">{areaName(area)}</h2>
+            <span className="text-compact text-sub">in <Link className={QUIET_LINK} to={projectLink("/hub", { project: hub.id, area: null })}>{hub.name}</Link></span>
+          </div>
+        )}
+        {area === null ? <p className="text-compact text-sub">
           {String(planCount)} {planCount === 1 ? "plan" : "plans"}
           {openSummary === null ? null : <> · {openSummary}</>}
           {" · "}
           <span className="font-mono text-xs text-dim">{hub.branch} @ {hub.commit.slice(0, 7)}</span>
           {" · "}as last fetched
-        </p>
+        </p> : openSummary === null ? null : <p className="text-compact text-sub">{openSummary}</p>}
       </header>
 
       {trouble ? <ConnectionNotice connection={connection} hasSnapshot /> : null}
@@ -456,7 +490,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
         </Notice>
       )}
 
-      {hub.plans.length === 0 ? isArchive || oneOffs.length > 0 ? <ArchivedNarrow count={archivedCount} isOn={isArchive} projectId={hub.id} type={type} /> : null : (
+      {entryPlans.length === 0 ? isArchive || entryOneOffs.length > 0 ? <ArchivedNarrow count={archivedCount} isOn={isArchive} projectId={hub.id} type={type} /> : null : (
         <StillOpenChoice
           beside={<ArchivedChoice count={archivedCount} isOn={isArchive} projectId={hub.id} type={type} />}
           isArchive={isArchive}
@@ -476,23 +510,24 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
         />
       )}
       {!showsTypes ? null : (
-        <HubTypeFilter activityCount={waits ? null : rest.length} oneOffCount={kept.items === null ? null : oneOffSides.here.length} mergedCount={recent.length - apart.length + oneOffSides.here.length - apartOneOffs.length} byArea={byArea} planCount={active.length} projectId={hub.id} selectedPlan={selectedPlan} threads={{ rows: threadCount, isSure: !threads.isStale && (hasThreads || threads.list?.state === "off"), isOffered: hasThreads || threadCount > 0 || type === "thread" }} type={type} />
+        <HubTypeFilter activityCount={waits ? null : recent.length} oneOffCount={kept.items === null ? null : oneOffSides.here.length} mergedCount={recent.length - apart.length + oneOffSides.here.length - apartOneOffs.length} byArea={byArea} planCount={active.length} projectId={hub.id} selectedPlan={selectedPlan} threads={{ rows: threadCount, isSure: !threads.isStale && (hasThreads || threads.list?.state === "off"), isOffered: hasThreads || threadCount > 0 || type === "thread" }} type={type} compact={area !== null} />
       )}
+      {area !== "" ? null : <p className="text-compact text-sub">Nothing says which project these belong to, so Upshot does not guess. Attach a one-off to a plan to place it.</p>}
       {narrowed || hub.activity === undefined || type === "plan" || type === "thread" ? null : <HubActivityLimits activity={hub.activity} showRecent={type !== "oneoff"} />}
       <KeptUnread kept={kept} />
       <KeptStatus kept={kept} />
 
       {isArchive && days.length === 0 && undated.length === 0 ? null : <Rail
-        days={days} hub={hub} isBare={isArchive} known={knownOf(hub.plans, threadRows)} left={kept.left} onThread={showThread} rowOf={rowOf}
+        area={area} days={days} hub={hub} isBare={isArchive} known={knownOf(hub.plans, allThreads)} left={kept.left} onThread={showThread} rowOf={rowOf}
         showsThreads={!narrowed && (type === null || type === "thread")} starts={starts} threads={threads} undated={undated}
       />}
       <OlderOneOffs count={olderOneOffs} onShowAll={oneOffList.showAll} />
       {isArchive ? days.length > 0 || undated.length > 0 ? null : <NothingArchived kept={kept} /> : isStill && openPlans.length === 0 ? (
         <EmptyState icon="check" title="Nothing still open">
-          {stillOpenPlans(hub.plans, countsByPlan).length > 0 ? "Every plan with a slice left to build is archived."
+          {stillOpenPlans(entryPlans, countsByPlan).length > 0 ? "Every plan with a slice left to build is archived."
             : <>No plan on <span className="font-mono">{hub.branch}</span> has a slice left to build.</>}
         </EmptyState>
-      ) : planCount === 0 && (type === "plan" || (!waits && type === null && activity.length === 0 && oneOffs.length === 0 && threadCount === 0)) ? (
+      ) : planCount === 0 && (type === "plan" || (!waits && type === null && (area === null ? activity.length : recent.length) === 0 && entryOneOffs.length === 0 && threadCount === 0)) ? (
         <EmptyState icon="document" title="This project has no plans">
           No plans were found on <span className="font-mono">{hub.branch}</span> as last fetched.
         </EmptyState>
@@ -500,7 +535,7 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
         <Loading>Reading what you kept</Loading>
       ) : type === "plan" ? (
         <EmptyState icon="document" title="Every plan is archived">You can bring them back from what is archived.</EmptyState>
-      ) : type === "oneoff" && oneOffs.length > 0 ? (
+      ) : type === "oneoff" && entryOneOffs.length > 0 ? (
         <EmptyState icon="list" title="Every one-off is archived">You can bring them back from what is archived.</EmptyState>
       ) : type === null && (archivedCount ?? 0) > 0 ? (
         <EmptyState icon="list" title="Everything here is archived">You can bring it back from what is archived.</EmptyState>
@@ -516,7 +551,13 @@ function HubTimeline({ hub, stale, connection, now, timeZone, selectedPlan, stil
           No record that Upshot still holds is without a plan of this commit.
         </EmptyState>
       )}
-      <KeyLine hasBox={!isArchive && hasBoxOf(threads, starts)} hasFilters={showsTypes || planCount > 0 || isArchive} />
+      {unplacedCount === null || isArchive ? null : (
+        <p className="border-t border-edge pt-3 text-compact text-sub">
+          {unplacedCount} other {unplacedCount === 1 ? "thing" : "things"} in {hub.name} {unplacedCount === 1 ? "belongs" : "belong"} to no project.{" "}
+          <Link className={QUIET_LINK} to={projectLink("/hub", { project: hub.id, area: "" })}>Show them</Link>
+        </p>
+      )}
+      <KeyLine hasBox={hasBox} hasFilters={showsTypes || planCount > 0 || isArchive} />
     </div>
   );
 }
@@ -540,6 +581,7 @@ interface PlanRowProps {
 }
 
 function PlanRow({ hub, attach, area, plan, counts, reach, selected, anotherIsOpen, isPending, worktrees, starts, kept }: PlanRowProps) {
+  const projectLink = useProjectLink();
   const projectId = hub.id;
   const toggle = usePlanToggle(projectId, plan.name, selected, anotherIsOpen);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -616,7 +658,7 @@ function PlanRow({ hub, attach, area, plan, counts, reach, selected, anotherIsOp
               <Link
                 key={version.source.kind === "worktree" ? version.source.id : version.plan}
                 className="inline-flex items-center gap-1 rounded-md border border-edge px-1.5 py-0.5 font-mono text-2xs text-sub hover:border-edge-strong hover:text-ink"
-                to={linkTo("/plan", {
+                to={projectLink("/plan", {
                   project: projectId,
                   plan: plan.name,
                   worktree: version.source.kind === "worktree" ? version.source.id : null,

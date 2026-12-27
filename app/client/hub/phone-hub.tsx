@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router";
 
 import type { PhoneHubActivityItem, PhoneHubSection } from "../../shared/hub.ts";
 import { useConnection, useGeneral, useNow, useOverview, usePhoneHub } from "../data/index.ts";
-import { linkTo, replacingState, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { useProjectLink, replacingState, Screen, useIsPhone, useParameters } from "../frame/index.ts";
 import { loadNewVersion } from "../page/index.ts";
 import { Button, buttonClass, clockTime, EmptyState, Loading, Notice } from "../ui/index.ts";
 import { shownZone } from "../zone/index.ts";
@@ -25,6 +25,7 @@ type Entry = HubEntry<AvailablePhoneHub["plans"][number]>;
  * T3 threads, so it has no box, no reply and no other control that changes something.
  */
 export function PhoneHubScreen() {
+  const projectLink = useProjectLink();
   const { project: id, plan, type: named } = useParameters();
   // A phone has no threads and no one-offs, so an address that names them shows everything.
   const type: PhoneType = named === "thread" || named === "oneoff" ? null : named;
@@ -41,7 +42,7 @@ export function PhoneHubScreen() {
         {hub === undefined ? (
           connection === "updated" ? <Updated /> : connection === "unreachable" ? (
             <EmptyState
-              action={<Link className={buttonClass()} to={linkTo("/plans", { project: id })}>Plans</Link>}
+              action={<Link className={buttonClass()} to={projectLink("/plans", { project: id })}>Plans</Link>}
               icon="offline"
               title="The Hub is not kept on this phone"
             >
@@ -155,6 +156,7 @@ function Timeline({ hub, stale, type }: { hub: AvailablePhoneHub; stale: { since
 }
 
 function TypeFilter({ projectId, type, planCount, activityCount }: { projectId: string; type: PhoneType; planCount: number; activityCount: number }) {
+  const projectLink = useProjectLink();
   const choices = [
     { value: null, label: "All", count: planCount + activityCount },
     { value: "plan", label: "Plans", count: planCount },
@@ -178,7 +180,7 @@ function TypeFilter({ projectId, type, planCount, activityCount }: { projectId: 
           onClick={value !== type ? undefined : plan === null ? stay : "onClick" in close ? close.onClick : undefined}
           replace={value === type}
           state={value === type ? replacingState(location, null) : undefined}
-          to={linkTo("/hub", { project: projectId, type: value })}
+          to={projectLink("/hub", { project: projectId, type: value })}
         >
           {value === null ? null : <TypeMark byArea={false} type={value} />}
           {label}

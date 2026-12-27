@@ -1,6 +1,6 @@
 import type { AvailableHub, HubActivityItem, HubPlan } from "../../shared/hub.ts";
 import type { HubItem, SuggestionChange } from "../../shared/hub-items.ts";
-import type { HubThread, HubThreads } from "../../shared/hub-threads.ts";
+import { type HubThread, type HubThreads, inThreadRepository } from "../../shared/hub-threads.ts";
 import type { Slice } from "../../shared/project.ts";
 import { threadOf } from "./same-session.ts";
 
@@ -34,8 +34,7 @@ function suggestionFor(item: HubItem, held: readonly HubActivityItem[], evidence
   let name: string | undefined;
   for (const { id, plan, ref, prs } of slices) {
     const branch = branches.find((one) => one.split("/").at(-1) === ref.replace("/", "-"));
-    const pull = pulls.find(({ host, repository, number }) => origin?.host === host && origin.repository === repository.toLowerCase()
-      && prs.some((pr) => pr.number === number));
+    const pull = pulls.find((one) => inThreadRepository(one, origin) && prs.some((pr) => pr.number === one.number));
     if (branch === undefined && pull === undefined) continue;
     // Count competing plans before looking at which the person declined.
     if (name !== undefined && name !== plan) return undefined;

@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import type { HubActivity } from "../../shared/hub.ts";
-import { linkTo } from "../frame/index.ts";
+import { useProjectLink } from "../frame/index.ts";
 import { Notice } from "../ui/index.ts";
 import type { HubType } from "./activity-model.ts";
 import { OneOffMark } from "./keep.tsx";
@@ -21,29 +21,33 @@ interface HubTypeFilterProps {
   threads: { rows: number; isSure: boolean; isOffered: boolean };
   /** Set while color stands for area, so that no type keeps a color of its own. */
   byArea?: boolean;
+  compact?: boolean;
 }
 
 /** Shows one type of item at a time. The choice is in the address. */
-export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, oneOffCount, mergedCount, threads, byArea = false }: HubTypeFilterProps) {
+export function HubTypeFilter({ projectId, selectedPlan, type, planCount, activityCount, oneOffCount, mergedCount, threads, byArea = false, compact = false }: HubTypeFilterProps) {
+  const projectLink = useProjectLink();
+  const threadChoice = threads.isOffered ? [{ value: "thread", label: "Threads", count: threads.isSure ? threads.rows : null } as const] : [];
   const choices = [
     { value: null, label: "All", count: threads.isSure && oneOffCount !== null && activityCount !== null ? planCount + activityCount + oneOffCount - mergedCount + threads.rows : null },
     { value: "plan", label: "Plans", count: planCount },
+    ...compact ? threadChoice : [],
     { value: "oneoff", label: "One-offs", count: oneOffCount },
     { value: "activity", label: "Recent activity", count: activityCount },
-    ...!threads.isOffered ? [] : [{ value: "thread", label: "Threads", count: threads.isSure ? threads.rows : null } as const],
+    ...compact ? [] : threadChoice,
   ] as const;
   return (
     <nav aria-label="Filter by type" className="flex flex-wrap gap-1.5" data-hub-filter>
-      {choices.map((choice) => (
+      {choices.filter(({ value, count }) => !compact || value === null || value === type || count !== 0).map((choice) => (
         <Link
           key={choice.label}
           aria-current={choice.value === type ? "true" : undefined}
           className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-edge bg-surface px-2.5 text-xs font-medium text-sub hover:text-ink aria-[current]:border-edge-strong aria-[current]:bg-elev aria-[current]:text-ink"
-          to={linkTo("/hub", { project: projectId, plan: selectedPlan, type: choice.value })}
+          to={projectLink("/hub", { project: projectId, plan: selectedPlan, type: choice.value })}
         >
           {choice.value === null ? null : <TypeMark byArea={byArea} type={choice.value} />}
           {choice.label}
-          {choice.count === null ? null : <b className="font-mono font-semibold text-dim">{choice.count}</b>}
+          {choice.count === null ? null : <>{compact ? " " : null}<b className="font-mono font-semibold text-dim">{choice.count}</b></>}
         </Link>
       ))}
     </nav>

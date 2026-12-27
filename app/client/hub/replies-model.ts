@@ -24,6 +24,7 @@ export interface RepliesHandle {
   marks: ReadonlyMap<string, ReplyMark | null>;
   /** The listed threads, and after them the marked ones that T3's list does not have now. */
   rows: readonly HubThread[];
+  threadArea?: ((key: string) => string) | undefined;
 }
 
 /** What a person writes to a project's threads. The list is read again after each reply, because the thread works then. */

@@ -288,6 +288,8 @@ export function rowsWith(marked: readonly MarkedThread[], list: HubThreads | nul
 /** The boxes of one project's threads, one for each thread that was opened. */
 export class ReplyBoxes {
   readonly marked = hookstate<readonly MarkedThread[]>([]);
+  /** The places of marked rows, while the person looks at a different view. */
+  readonly draftPlaces = new Map<string, string>();
   /** How many replies have ended here. After each the list of the threads is read again. */
   readonly ended = hookstate(0);
   readonly #project: string;
@@ -317,6 +319,7 @@ export class ReplyBoxes {
   forget(): void {
     const boxes = [...this.#boxes.values()];
     this.#boxes.clear();
+    this.draftPlaces.clear();
     for (const box of boxes) box.forget();
     this.#mark();
   }

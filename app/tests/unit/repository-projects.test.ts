@@ -273,6 +273,30 @@ test("another machine's task and wait that name a plan or slice have its place",
   assert.deepEqual(waits.map((one) => projectIn(shared, one)), ["Shared"]);
 });
 
+test("only the PC Hub gets all the plans named by a session shared between tasks", () => {
+  const { home, registration, report, read } = lantern(true);
+  const key = session("linked session");
+  const turn = `t3-${"a".repeat(24)}`;
+  const before = read();
+  report([
+    { id: "build-a", attemptId: "one", state: "completed", sessionKey: key, sliceRef: "beacon-map/1" },
+    { id: "build-b", attemptId: "two", state: "completed", t3AttemptId: turn, sliceRef: "tidewater-charts/1" },
+    { id: "t3-linked", attemptId: turn, state: "completed", kind: "session", source: "t3", sessionKey: key },
+  ]);
+  const { hub, phoneHub, section } = read();
+  assert.deepEqual(hub.sessionPlans, [{ session: key, plans: ["beacon-map.md", "tidewater-charts.md"] }]);
+  assert.deepEqual(phoneHub, before.phoneHub);
+  const activity = readLocalActivity({ projectId: registration.id, grantId: "local-observations", correlationKey: Buffer.alloc(32),
+    now: Date.now() + 2_000, store: storeFolder(home), checkouts: [], discoveryComplete: true, samples: [], sampleHealth: "ok" }).report;
+  const feed = readSummary(home, registration.id, () => 0);
+  const otherMachine = readDetail(home, registration.id);
+  for (const payload of [section, phoneHub, feed, otherMachine, activity]) {
+    const text = JSON.stringify(payload);
+    assert.doesNotMatch(text, /sessionPlans/);
+    assert.ok(!text.includes(key));
+  }
+});
+
 test("the demo's Lantern has four projects, a plan without an area and one that is only in a worktree", () => {
   const { sections } = buildDemo("combined", { content: readPlan, set: readPlanSet });
   const section = sections.filter(isProjectSection).map(({ data }) => data).find(({ name }) => name === "Lantern");
