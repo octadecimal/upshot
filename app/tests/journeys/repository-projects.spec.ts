@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 
 import { overviewOf } from "../../shared/project.ts";
 import { isProjectSection } from "../../shared/sections.ts";
+import { milestoneId } from "../../shared/timeline/index.ts";
 import { idOf } from "../../demo/project.ts";
 import { opened } from "./built-server.ts";
 import { editProject, test } from "./demo-site.ts";
@@ -91,6 +92,14 @@ test("project addresses fall back honestly and correct a cross-project slice @sm
   await expect(page.getByRole("heading", { name: "Color scales" })).toBeVisible();
   await expect(page).not.toHaveURL(/plan=beacon-map-layers/);
   await go(`/timeline?${place}&area=Beacon&item=plan%3Ashared-parts.md`);
+  await expect(page).toHaveURL(/area=Shared/);
+  await go(`/timeline?${place}&area=Beacon&item=task%3Asession-1`);
+  await expect(page).toHaveURL(/[?&]area=&/);
+  const data = demo.data.sections.get(`project:${repository}`);
+  const milestone = data && isProjectSection(data) && data.data.state === "available"
+    ? data.data.milestones.find(row => row.plan === "shared-parts.md") : undefined;
+  if (milestone === undefined) throw new Error("Missing Shared milestone");
+  await go(`/timeline?${place}&area=Beacon&item=${encodeURIComponent(`milestone:${milestoneId(milestone)}`)}`);
   await expect(page).toHaveURL(/area=Shared/);
   await go(`/list?${place}&area=Beacon&slice=quarry-export%2F1`);
   await expect(page).toHaveURL(/area=Quarry/);
@@ -182,9 +191,18 @@ test("global and other-repository links stay unscoped and entry coverage qualifi
     await expect(page.getByRole("link", { name: "Read this slice in the plan" }))
       .toHaveAttribute("href", /^(?!.*area=).*beacon-map-layers/);
   }
+  for (const path of ["/question", "/replies"]) {
+    await go(path);
+    await page.getByRole("button", { name: /All projects/ }).click();
+    await page.getByRole("group", { name: "Choose a project" }).getByRole("link", { name: /^Beacon [0-9]+ open$/ }).click();
+    await expect(page).toHaveURL(/needs-you\?.*area=Beacon/);
+  }
+  editProject(demo, repository, project => ({ slices: project.slices.filter(row => row.plan !== "repository-scripts.md") }));
   const data = sections.get(`project:${repository}`);
   if (data === undefined || !isProjectSection(data)) throw new Error("Missing demo repository");
   sections.set({ name: "overview", data: overviewOf([data.data]) });
   await go("/plans");
   await expect(page.getByRole("button", { name: /^Active [0-9]+\+$/ })).toBeVisible();
+  const lantern = page.getByRole("list", { name: "Lantern", exact: true });
+  await expect(lantern.getByRole("listitem").filter({ hasText: "Not in a project" })).toContainText(/[0-9]+ things/);
 });
