@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import { runningNow } from "../../shared/timeline/index.ts";
 import type { Slice } from "../../shared/project.ts";
-import { linkTo } from "../frame/index.ts";
+import { areaName, useProjectArea, useProjectLink } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { Button, EmptyState } from "../ui/index.ts";
 import { SliceBadges } from "./evidence.tsx";
@@ -49,14 +49,18 @@ export function List(view: View) {
 }
 
 function Plan({ plan: { title, name, merged, total }, slices, view }: { plan: PlanProgress; slices: readonly Slice[]; view: View }) {
+  const linkTo = useProjectLink();
   const { count, isComplete } = runningNow(view.project, name);
+  const area = useProjectArea();
+  const placement = view.project.plans.find(row => row.name === name)?.project ?? "";
   return (
     <section className="overflow-hidden rounded-xl border border-edge bg-surface">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair px-3.5 py-2.5">
         <h2 className="min-w-0 flex-1 font-semibold wrap-anywhere phone:basis-full phone:text-base">{PAGE.isReceiver
           ? <Link className="underline-offset-2 hover:underline phone:inline-flex phone:min-h-11 phone:items-center" to={linkTo("/plan", { project: view.project.id, plan: name })}>{title}</Link> : title}</h2>
+        {!PAGE.isReceiver && view.project.projects?.length && area === null ? <span className="text-xs text-sub">{areaName(placement)}</span> : null}
         {PAGE.isReceiver ? <span className="text-compact text-sub capitalize">{view.project.plans.find(row => row.name === name)?.state}</span> : null}
-        <span className="text-xs text-sub phone:text-compact">{merged} of {total} merged{count === 0 && isComplete ? null : <span className="text-mint"> · {count}{isComplete ? "" : "+"} running</span>}</span>
+        <span className="text-xs text-sub phone:text-compact">{merged} of {total} merged{count === 0 && isComplete ? null : <span className="text-mint"> · {area === null ? `${String(count)}${isComplete ? "" : "+"} running` : isComplete ? `${String(count)} running` : count === 0 ? "Running tasks not known" : `At least ${String(count)} running`}</span>}</span>
         <ProgressBar done={merged} total={total} />
       </header>
       <ul className="divide-y divide-hair">

@@ -3,11 +3,12 @@ import { Link, Navigate, Outlet, type RouteObject, ScrollRestoration, useLocatio
 
 import { CheckSummaryProvider } from "../checks/index.tsx";
 import { Companion } from "../companion/index.tsx";
-import { setHistoryProject, useOverview, useProgress } from "../data/index.ts";
-import { ConnectionSheet, ConnectionStatus, isCompanionPath, isReceiverPath, linkTo, PARENTS, RECEIVER_PARENTS, type ReceiverPath, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
+import { setHistoryProject, useInbox, useOverview, useProgress, useProject } from "../data/index.ts";
+import { areaName, ConnectionSheet, ConnectionStatus, isCompanionPath, isReceiverPath, linkTo, PARENTS, RECEIVER_PARENTS, type ReceiverPath, Screen, useIsPhone, useParameters, usePath } from "../frame/index.ts";
 import { HubScreen } from "../hub/index.tsx";
 import { InsightsScreen } from "../insights/index.tsx";
 import { NeedsYouScreen, QuestionScreen, RepliesScreen } from "../needs-you/index.tsx";
+import { areaForPlan, areaForQuestion, listedArea } from "../../shared/project-entry.ts";
 import { PAGE } from "../page/index.ts";
 import { BoardScreen, GraphScreen, ListScreen, PlansScreen } from "../plans/index.tsx";
 import { QuotaScreen } from "../quota/index.tsx";
@@ -126,7 +127,34 @@ function Content() {
   if (project !== null && overview !== null && !overview.data.projects.some(({ id }) => id === project)) {
     return <Missing title="This project is not on the dashboard">It was removed, or the link is wrong.</Missing>;
   }
-  return <Outlet />;
+  return <ProjectAddress><Outlet /></ProjectAddress>;
+}
+
+function ProjectAddress({ children }: { children: ReactNode }) {
+  const { project, area, plan, slice, question } = useParameters();
+  const section = useProject(project)?.data;
+  const isPhone = useIsPhone();
+  const path = usePath();
+  const location = useLocation();
+  const inbox = useInbox()?.data;
+  if (area === null || project === null || PAGE.isReceiver || path === null) return children;
+  const repository = section?.name ?? "the repository";
+  const phone = isPhone || PAGE.isPhoneListener;
+  const known = section?.state === "available" && listedArea(section, area);
+  if (!phone && section?.state === "available" && path !== "/hub") {
+    const selected = inbox?.questions.find(row => row.id === question && row.projectId === project);
+    const corrected = selected ? areaForQuestion(section, selected) : areaForPlan(section, plan, slice);
+    if (section.projects?.length && corrected !== undefined && corrected !== area) {
+      const search = new URLSearchParams(location.search);
+      search.set("area", corrected);
+      const state: unknown = location.state;
+      return <Navigate replace state={state} to={{ ...location, search: search.toString() }} />;
+    }
+  }
+  const message = phone ? `Showing the whole repository, ${repository}. Project views are available on the PC.`
+    : section?.state === "available" && !known ? `${areaName(area)} is unavailable. Showing the whole repository, ${repository}.`
+    : known && path === "/hub" ? `Showing the whole repository’s Hub for ${repository}.` : null;
+  return <>{message === null ? null : <p role="status" className="border-b border-edge bg-surface px-4 py-2 text-sub">{message}</p>}{children}</>;
 }
 
 /** A phone starts with what needs the person. A wide page shows that in its bar, so it starts with the projects. */

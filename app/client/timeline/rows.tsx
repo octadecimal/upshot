@@ -4,6 +4,7 @@ import { type MachineWait, taskMachineLabel, type Task } from "../../shared/proj
 import {
   flatSlices, foldedTask, isLongWait, isRunning, modelName, type Others, previewLanes, providerOf, type Shown, type ShownPlan, type SliceNode,
 } from "../../shared/timeline/index.ts";
+import { useRowArea } from "../frame/index.ts";
 import { ProviderMark } from "../ui/index.ts";
 import { BlipLane, PlanLine, PlanPreview, SliceLane, TaskLane, WaitLane } from "./bars.tsx";
 import { type ColorMode, UNKNOWN_COLOR } from "./colors.ts";
@@ -148,11 +149,12 @@ function PlanGroup({ plan: { node, slices }, isOpen, isSelected, mode, planColor
 }) {
   const id = useId();
   const { plan, name, isComplete, completedAt, merged } = node;
+  const area = useRowArea(name, null);
   const total = node.slices.length;
   return (
     <li className="tl-group">
       <Row
-        below={<>{breakdown(node)}{isOpen ? null : <LeftOut slices={slices} />}</>}
+        below={<>{area === null ? null : <span>{area} · </span>}{breakdown(node)}{isOpen ? null : <LeftOut slices={slices} />}</>}
         depth={0}
         isSelected={isSelected}
         item={`plan:${name}`}
@@ -190,6 +192,7 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
 }) {
   const id = useId();
   const { slice, stage, tasks } = node;
+  const area = useRowArea(node.slice.plan, node.slice.ref);
   const depth = isFlat ? 0 : 1;
   const folded = foldedIn(node);
   const taskRows = folded === null ? tasks : [];
@@ -199,7 +202,7 @@ const SliceRow = memo(function SliceRow({ node, isFlat, isOpen, isSelected, sele
       <Row
         below={(
           <>
-            <span className="font-mono text-sub">{isFlat ? slice.ref : `#${slice.id}`}</span>
+            <span className="font-mono text-sub">{isFlat ? slice.ref : `#${slice.id}`}{isFlat && area !== null ? ` · ${area}` : ""}</span>
             {taskRows.length > 0 ? ` · ${String(taskRows.length)} ${taskRows.length === 1 ? "task" : "tasks"}` : null}
             {[...new Set(taskRows.map(taskMachineLabel).filter(label => label !== null))].map(machine => <span key={machine}> · <bdi>{machine}</bdi></span>)}
             {folded === null ? null : <> · <ProviderMark provider={providerOf(folded)} /> {[folded.model === null ? null : modelName(folded.model), folded.role, taskMachineLabel(folded)].filter((part) => part !== null).join(" · ")}</>}

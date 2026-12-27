@@ -17,7 +17,7 @@ export const PLAN_TAB = { resolvePlan: true };
 
 /** Only match a slice against the permitted plans of the project that owns it. */
 export function usePlanChoices(): PlanChoice[] | null {
-  const { project, of, plan, worktree, slice, show, status } = useParameters();
+  const { project, area, of, plan, worktree, slice, show, status } = useParameters();
   const connection = useConnection();
   const projects = useProjects();
   const summaries = useReceiverPlans(PAGE.isReceiver && slice !== null && (project === null || plan === null));
@@ -44,7 +44,7 @@ export function usePlanChoices(): PlanChoice[] | null {
     if (version === undefined) return [];
     return [{ name: section.name, title: version.title, place: {
       project: section.id, plan: version.plan, worktree: version.source.kind === "worktree" ? version.source.id : null,
-      slice, show, status,
+      slice, show, status, area,
     } }];
   });
   return owner === null && connection === "unreachable" && choices.length === 1 ? [] : choices;

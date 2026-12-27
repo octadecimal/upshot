@@ -5,7 +5,7 @@ import type { InboxSection } from "../../shared/inbox.ts";
 import { type Slice, type Task, taskMachineLabel } from "../../shared/project.ts";
 import { isLongWait, lastNote, modelName, type Next, type OpenQuestion, openQuestions, phaseDuration, providerOf, type SliceNode, waitedFor } from "../../shared/timeline/index.ts";
 import { useDataTime, useIsConnected, useNow } from "../data/index.ts";
-import { linkTo } from "../frame/index.ts";
+import { useProjectLink } from "../frame/index.ts";
 import { buttonClass, Icon, ProviderMark, providerName } from "../ui/index.ts";
 import { PHASE_COLORS } from "./colors.ts";
 import { Ring, STAGE_COLORS } from "./marks.tsx";
@@ -63,6 +63,7 @@ const NEXT: Readonly<Record<Next, { title: (agent: string) => string; link: stri
 };
 
 function QuestionCallout({ open: { question, next } }: { open: OpenQuestion }) {
+  const linkTo = useProjectLink();
   const { title, link, tone } = NEXT[next];
   return (
     <Callout

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 
+import { narrowInbox, narrowProject, runningWords } from "../../shared/project-entry.ts";
+
 import { receiverPlanRows, useInbox, useIsConnected, useLastContact, useNow, useOldProjects, useOverview, useProjects, useReceiverPlans } from "../data/index.ts";
-import { linkTo, ProjectFilter, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { linkTo, ProjectFilter, Screen, useIsPhone, useParameters, useProjectArea } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { clockTime, EmptyState, Tab, Tabs } from "../ui/index.ts";
 import { PanelRow, QuietCard, WorkRow } from "./rows.tsx";
@@ -11,14 +13,18 @@ import { type RunningWork, runningWork } from "./tasks.ts";
 
 export { subagentWords, useRunningSubagents } from "./subagents.ts";
 
-function useWork(projectId: string | null): RunningWork {
+function useWork(projectId: string | null, area: string | null = null): RunningWork {
   const listed = useOverview()?.data.projects ?? [];
   const local = useProjects();
   const shared = useReceiverPlans();
   const projects = PAGE.isReceiver ? shared.map(row => row.project.state === "available"
     ? { ...row.project, ...receiverPlanRows(row) } : row.project) : local;
   const inbox = useInbox()?.data ?? null;
-  return runningWork({ listed, projects, inbox, projectId });
+  const repository = projects.find(({ id }) => id === projectId);
+  return runningWork({ listed, projectId,
+    projects: repository?.state === "available" && area !== null ? [narrowProject(repository, area)] : projects,
+    inbox: repository?.state === "available" && inbox !== null ? narrowInbox(inbox, repository, area) : inbox,
+  });
 }
 
 function useOld(projectId: string | null): ReturnType<typeof useOldProjects> {
@@ -49,7 +55,8 @@ export function RunningScreen() {
   const overview = useOverview();
   const isPhone = useIsPhone();
   const { project } = useParameters();
-  const work = useWork(project);
+  const area = useProjectArea();
+  const work = useWork(project, area);
   const subagents = useRunningSubagents(project);
   const isCertain = useIsComplete(work, project);
   const cachedAt = useCachedTime();
@@ -57,10 +64,12 @@ export function RunningScreen() {
     const count = (id === null ? overview?.data : overview?.data.projects.find((one) => one.id === id))?.activeCount;
     return PAGE.isReceiver && count?.coverage !== "complete" ? 0 : count?.verified ?? 0;
   };
-  const showCounts = !PAGE.isReceiver || isCertain;
-  const projects = useProjects().filter(({ id }) => project === null || id === project);
+  const showCounts = (!PAGE.isReceiver && area === null) || isCertain;
+  const projects = useProjects().filter(({ id }) => project === null || id === project)
+    .map(one => one.state === "available" ? narrowProject(one, area) : one);
   const plans = useReceiverPlans().filter(row => (project === null || row.project.id === project)
     && row.project.state === "available" && (row.project.summary !== undefined || row.detail !== null || row.saved));
+  const active = area === null ? undefined : projects.find(one => one.state === "available")?.activeCount;
   const unknown = PAGE.isReceiver && projects.every(one => one.sharing?.activityCoverage === "unknown");
   const machineWaits = projects.flatMap(one => (one.sharing?.waits ?? []).filter(wait =>
     one.state !== "available" || !one.slices.some(slice => slice.ref === wait.sliceRef && ["merged", "superseded", "not kept"].includes(slice.state)))
@@ -75,10 +84,11 @@ export function RunningScreen() {
     <Screen title="Running" top={isPhone && !PAGE.isReceiver ? <RunningTabs current="/running" /> : null}>
       {isPhone && !PAGE.isReceiver ? <ProjectFilter countOf={countOf} path="/running" /> : null}
       <div className="max-w-3xl">
-        <p className="mt-2 text-compact text-sub">{subagentWords(subagents)}</p>
+        {area === null ? <p className="mt-2 text-compact text-sub">{subagentWords(subagents)}</p>
+          : active !== undefined && active.verified > 0 ? <p className="mt-2 text-compact text-sub">{runningWords(active)}</p> : null}
         <MachineStatus projectId={project} />
         {(!PAGE.isReceiver || overview !== null) && work.quiet.length + work.running.length + work.waiting.length + machineWaits.length === 0
-          ? <div className="mt-4">{subagents.verified > 0
+          ? <div className="mt-4">{area === null && subagents.verified > 0
             ? <p className="text-sub">No running assignments are listed.</p>
             : <Nothing hasProjects={overview?.data.projects.length !== 0} isCertain={isCertain} cachedAt={cachedAt} unknown={unknown} />}</div> : null}
         <SummaryPlans {...placements} />

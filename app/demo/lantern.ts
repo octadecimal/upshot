@@ -1,6 +1,6 @@
 import type { AvailableHub } from "../shared/hub.ts";
 import { countedBranches, type ListedProject, placingOf, type WorkRecord } from "../shared/repository-projects.ts";
-import { type DemoPlan, type DemoSlice, merged } from "./describe.ts";
+import { type DemoPlan, type DemoSlice, merged, task } from "./describe.ts";
 import { demoProject, type DemoReader, idOf } from "./project.ts";
 
 /** Lantern's projects, as its planning index lists them. */
@@ -23,7 +23,7 @@ function lanternPlan(name: string, area: string | undefined, title: string, slic
 
 const PLANS: readonly DemoPlan[] = [
   lanternPlan("beacon-map-layers", "Beacon", "Map layers", [
-    merged("Layer list", 401, -9 * DAY), merged("Show and hide", 402, -8 * DAY), open("Save a view", "active", { from: -5 * DAY }), open("Legend", "authorized"),
+    merged("Layer list", 401, -9 * DAY), merged("Show and hide", 402, -8 * DAY), open("Save a view", "active", { from: -5 * DAY, tasks: [task("Sol", "codex", "Implementation", -25)] }), open("Legend", "authorized", { dependsOn: ["shared-parts/3"] }),
   ]),
   lanternPlan("tidewater-charts", "Tidewater", "Tide charts", [
     merged("One station", 403, -7 * DAY), open("Compare stations", "active", { from: -4 * DAY }), open("Print a week", "proposed"),
@@ -55,6 +55,7 @@ export function lanternDemo(reader: DemoReader, now: number): {
     plans: PLANS,
     worktreePlans: [{ plan: EXPORT_PLAN, branch: "quarry-export-draft" }],
     projects: lanternProjects,
+    sessions: [task("Sol", "codex", "Session", -20, 0, { title: "Check the repository setup" })],
     branches: [BRANCH, "tidewater-charts-2", "try-a-library"],
   }, reader);
 
@@ -86,7 +87,7 @@ export function lanternDemo(reader: DemoReader, now: number): {
     noPlans: false,
     history: "available",
     areas: lanternProjects.map(({ name }) => name),
-    projects: lanternProjects,
+    projects: lanternProjects.map(({ name }) => ({ name })),
     plans: section.plans.map((plan, position) => ({
       ...plan, area: PLANS.find((one) => `${one.name}.md` === plan.name)?.area,
       firstSeenAt: new Date(now - (position + 2) * DAY * 60_000).toISOString(), unreadableSlices: 0,

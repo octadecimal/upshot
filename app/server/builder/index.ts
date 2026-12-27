@@ -212,6 +212,7 @@ function buildProject({ home, registration, now, fresh, known, samples = [], sam
   remembered.set(id, facts);
   return {
     section, hub, phoneHub, target, discoveryComplete, liveTasks,
+    hasProjectFolders: commit.status === "available" && commit.projects?.some(project => project.folder !== undefined),
     sampleIndexes: samples.flatMap((sample, index) => liveSamples.has(sample) ? [index] : []),
     sampleProofs: samples.flatMap((sample, index) => {
       const proof = proofs.get(sample);

@@ -66,7 +66,7 @@ function sliceText(slice: DemoSlice, index: number): string[] {
   const fields = [
     `- **Status:** ${statusOf(slice)}`,
     ...(merge === undefined ? [] : [`- **Merge:** ${merge}`]),
-    ...(dependsOn.length === 0 ? [] : [`- **Depends on:** ${dependsOn.map((id) => `Slice ${String(id)}`).join(", ")}`]),
+    ...(dependsOn.length === 0 ? [] : [`- **Depends on:** ${dependsOn.map((id) => typeof id === "string" && id.includes("/") ? id : `Slice ${String(id)}`).join(", ")}`]),
   ];
   return [
     `### Slice ${slice.id ?? String(index + 1)}: ${title}`, fields.join("\n"), text,

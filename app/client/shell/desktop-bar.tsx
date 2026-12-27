@@ -2,10 +2,11 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import { needsYou } from "../../shared/attention.ts";
+import { narrowProject } from "../../shared/project-entry.ts";
 import { findVersion } from "../../shared/plan.ts";
 import { withoutActionCopies } from "../../shared/receiver-workspace.ts";
 import { excerptTitle, useActivityNow, useInbox, useIsConnected, useOverview, useProject, useProjects, useReceiverPlans, useReceiverWorkspace, useServer } from "../data/index.ts";
-import { ConnectionButton, linkTo, type Path, useFirstView, useParameters, usePath } from "../frame/index.ts";
+import { areaMark, areaName, ConnectionButton, entriesOf, linkTo, type Path, useFirstView, useParameters, usePath, useProjectArea } from "../frame/index.ts";
 import { CapacityMeters, CapacityPanel } from "../quota/index.tsx";
 import { RunningPanel, subagentWords, useRunningSubagents } from "../running/index.tsx";
 import { RetrieverLink } from "../settings/index.tsx";
@@ -28,8 +29,8 @@ export function DesktopBar() {
   const path = usePath();
   const server = useServer();
   // A tab shows the same plan, slice and filter in another way. What else a screen selects is its own, so another screen's tab drops it.
-  const { project, plan, worktree, slice, show, status, item, of } = useParameters();
-  const place = { project, plan, worktree: PAGE.isReceiver ? null : worktree, slice, show, status, of };
+  const { project, area, plan, worktree, slice, show, status, item, of } = useParameters();
+  const place = { project, area: PAGE.isReceiver ? null : area, plan, worktree: PAGE.isReceiver ? null : worktree, slice, show, status, of };
   const planChoices = usePlanChoices();
   const planPlace = planChoices?.length === 1 ? planChoices[0]?.place ?? place : place;
   const viewerLink = (to: Path) => linkTo(to, { project });
@@ -89,13 +90,16 @@ const choice = "flex min-h-8 items-center gap-2 rounded-lg px-2 text-compact tex
 
 function ProjectPicker() {
   const overview = useOverview();
+  const sections = useProjects();
+  const inbox = useInbox()?.data ?? null;
+  const selectedArea = useProjectArea();
   const path = usePath();
   const view = useView();
   const first = useFirstView();
   const { project, show, status, section } = useParameters();
   const receiverPlace = { show, status, section: path === "/settings" ? section : null };
   const projects = overview?.data.projects ?? [];
-  const name = projects.find(({ id }) => id === project)?.name ?? "All projects";
+  const name = selectedArea === null ? projects.find(({ id }) => id === project)?.name ?? "All projects" : areaName(selectedArea);
   const destination = PAGE.isReceiver ? path === "/slice" ? "/list" : path ?? "/plans" : view ?? first;
   return (
     <Popover
@@ -104,9 +108,24 @@ function ProjectPicker() {
       label="Choose a project"
     >
       <Link aria-current={project === null ? "true" : undefined} className={choice} to={PAGE.isReceiver ? linkTo(destination, receiverPlace) : "/plans"}>All projects</Link>
-      {projects.map(({ id, name: one }) => (
-        <Link key={id} aria-current={id === project ? "true" : undefined} className={choice} to={linkTo(destination, PAGE.isReceiver ? { project: id, ...receiverPlace } : { project: id })}>{one}</Link>
-      ))}
+      {projects.map(({ id, name: one }) => {
+        const section = sections.find(row => row.id === id);
+        const entries = PAGE.isReceiver || section?.state !== "available" ? [] : entriesOf(section, inbox);
+        if (entries.length === 0) return <Link key={id} aria-current={id === project ? "true" : undefined} className={choice}
+          to={linkTo(destination, PAGE.isReceiver ? { project: id, ...receiverPlace } : { project: id })}>{one}</Link>;
+        const open = (area: string | null) => section?.state === "available"
+          ? narrowProject(section, area).slices.filter(slice => slice.state !== "merged").length : 0;
+        return <div key={id} className="shrink-0">
+          <Link aria-current={id === project && selectedArea === null ? "true" : undefined} className={choice}
+            to={linkTo(destination, PAGE.isReceiver ? { project: id, ...receiverPlace } : { project: id })}>
+            {one}<span className="text-xs text-dim">whole repository</span><span className="ml-auto shrink-0 text-xs text-dim">{open(null)} open</span>
+          </Link>
+          <div role="group" aria-label={one} className="ml-3 border-l border-edge pl-1">
+            {entries.map((area, index) => <Link key={area} aria-current={id === project && area === selectedArea ? "true" : undefined}
+              className={choice + " wrap-anywhere"} to={linkTo(destination, { project: id, area })}>{area === "" ? null : <span aria-hidden="true" className={areaMark(index)} />}<span className="min-w-0">{areaName(area)}</span>{area === "" ? null : <span className="ml-auto shrink-0 text-xs text-dim" aria-hidden="true">{open(area)} open</span>}</Link>)}
+          </div>
+        </div>;
+      })}
     </Popover>
   );
 }
@@ -144,7 +163,9 @@ function LocalPlanPicker() {
   const first = useFirstView();
   const { project: id, plan, worktree, show } = useParameters();
   const section = useProject(id);
-  const project = section?.data;
+  const area = useProjectArea();
+  const data = section?.data;
+  const project = data?.state === "available" ? narrowProject(data, area) : data;
   if (project?.state !== "available" || project.planVersions.length === 0) return <span className="truncate px-1.5 text-dim">{id === null ? "No project chosen" : "No plans"}</span>;
   const open = findVersion(project.planVersions, plan, worktree);
   const title = open?.title ?? "All plans";
@@ -157,7 +178,7 @@ function LocalPlanPicker() {
       buttonClass={picker}
       label="Choose a plan"
     >
-      <Link aria-current={plan === null ? "true" : undefined} className={choice} to={linkTo(view ?? first, { project: id, show })}>All plans</Link>
+      <Link aria-current={plan === null ? "true" : undefined} className={choice} to={linkTo(view ?? first, { project: id, area, show })}>All plans</Link>
       {project.planVersions.map((version) => {
         const { source } = version;
         const worktreeId = source.kind === "default" ? null : source.id;
@@ -166,7 +187,7 @@ function LocalPlanPicker() {
             key={`${version.plan} ${worktreeId ?? ""}`}
             aria-current={version === open ? "true" : undefined}
             className={choice}
-            to={linkTo(view ?? "/plan", { project: id, plan: version.plan, worktree: worktreeId, show })}
+            to={linkTo(view ?? "/plan", { project: id, area, plan: version.plan, worktree: worktreeId, show })}
           >
             <span className="min-w-0 flex-1">{version.title}</span>
             {source.kind === "default" ? null : <span className="max-w-32 truncate font-mono text-2xs font-normal text-dim">{source.branch ?? "another worktree"}</span>}
@@ -200,6 +221,7 @@ function useView(): Path | null {
 
 function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: string | null }) {
   const summaryId = useId();
+  const area = useProjectArea();
   const inbox = useInbox();
   const projects = useProjects();
   const workspace = useReceiverWorkspace();
@@ -220,7 +242,7 @@ function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: str
   const count = inbox === null ? null : needsYou(inbox.data, projects).count;
   const look = count === null || count === 0 ? "border-edge text-sub hover:text-ink" : "border-amber/50 bg-amber/12 text-amber hover:bg-amber/20";
   return (
-    <Link aria-current={isCurrent ? "page" : undefined} className={`inline-flex min-h-7.5 items-center gap-1.75 whitespace-nowrap rounded-lg border px-2.25 font-medium ${look}`} to="/needs-you">
+    <Link aria-current={isCurrent ? "page" : undefined} className={`inline-flex min-h-7.5 items-center gap-1.75 whitespace-nowrap rounded-lg border px-2.25 font-medium ${look}`} to={area === null ? "/needs-you" : linkTo("/needs-you", { project, area })}>
       {count === 0 ? "Nothing needs you" : (
         <><span aria-hidden="true" className={`size-3 rounded-full border-[1.5px] border-current ${count === null ? "" : "hatched"}`} /><b className="font-mono font-semibold">{count ?? "–"}</b> need you</>
       )}
@@ -230,6 +252,7 @@ function NeedsYouLink({ isCurrent, project }: { isCurrent: boolean; project: str
 
 function Running({ project }: { project: string | null }) {
   const scope = PAGE.isReceiver ? project : null;
+  const area = useProjectArea();
   const { text, words, label, isCached, isSome, verified } = useRunningCount(scope);
   const subagents = useRunningSubagents(scope);
   const isConnected = useIsConnected();
@@ -253,7 +276,7 @@ function Running({ project }: { project: string | null }) {
     >
       <h2 className="label">{isCached ? `Running ${label === "cached" ? "with cached data" : label}` : "Running now"}</h2>
       <RunningPanel projectId={scope} />
-      <Link className={choice} to={linkTo("/running", { project: scope })}>Open Running</Link>
+      <Link className={choice} to={linkTo("/running", { project: area === null ? scope : project, area })}>Open Running</Link>
     </Popover>
   );
 }

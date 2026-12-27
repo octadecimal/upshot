@@ -1,8 +1,10 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { Link } from "react-router";
 
+import { projectIn } from "../../shared/repository-projects.ts";
+import { UNPLACED } from "../../shared/project-entry.ts";
 import type { Slice } from "../../shared/project.ts";
-import { linkTo, useIsPhone, useParameters } from "../frame/index.ts";
+import { useIsPhone, useParameters, useProjectLink } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { EvidenceDetails, gitHubLink } from "./evidence.tsx";
 import { dependencyGraph } from "./graph.ts";
@@ -32,7 +34,8 @@ export function SliceCard({ slice, view, isShown, standalone = false }: CardProp
 }
 
 function DetailedSliceCard({ slice, view, isShown, standalone = false }: CardProps) {
-  const { project } = view;
+  const { project, repository = project } = view;
+  const linkTo = useProjectLink();
   const { ref, title, plan, summary, state, ready, authorizedOn, gates, merge, dependsOn, prs } = slice;
   const heading = useRef<HTMLHeadingElement>(null);
   const isFollowing = useRef(false);
@@ -44,10 +47,15 @@ function DetailedSliceCard({ slice, view, isShown, standalone = false }: CardPro
   const follow = ({ target }: MouseEvent) => {
     if (target instanceof Element && target.closest("[data-slice]") !== null) isFollowing.current = true;
   };
-  const titles = new Map(project.slices.map((one) => [one.ref, one.title]));
-  const to = (one: string) => <SliceLink className={link} slice={one}>{[one, titles.get(one)].filter((part) => part !== undefined).join(" · ")}</SliceLink>;
-  const cycle = dependencyGraph(project, { plan: null, showsMerged: true }).cycles.find((refs) => refs.includes(ref));
-  const neededBy = project.slices.filter((one) => one.dependsOn.some(({ target }) => target === ref));
+  const titles = new Map(repository.slices.map((one) => [one.ref, one.title]));
+  const area = projectIn(repository, { sliceRef: ref });
+  const to = (one: string) => {
+    const other = projectIn(repository, { sliceRef: one });
+    return <SliceLink className={link} slice={one}>{[one, titles.get(one),
+      repository.projects?.length && other !== area ? other ?? UNPLACED : undefined].filter((part) => part !== undefined).join(" · ")}</SliceLink>;
+  };
+  const cycle = dependencyGraph(repository, { plan: null, showsMerged: true }).cycles.find((refs) => refs.includes(ref));
+  const neededBy = repository.slices.filter((one) => one.dependsOn.some(({ target }) => target === ref));
   const section = gitHubLink(slice.url);
   const excerpt = view.excerpts?.find(row => row.key === plan)?.slices.find(row => row.id === slice.id);
   const hiddenWaits = excerpt?.waits ?? 0;

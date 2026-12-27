@@ -1,4 +1,4 @@
-import { useIsPhone } from "../frame/index.ts";
+import { useIsPhone, useProjectArea } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { PlanOutline, SharedPlansOverview } from "./outline.tsx";
 import { Overview } from "./overview.tsx";
@@ -16,6 +16,8 @@ export { SharedSliceScreen } from "./shared-slice-screen.tsx";
 /** Every project with its plans. On a wide page this is the overview of all projects. */
 export function PlansScreen() {
   const isPhone = useIsPhone();
+  const area = useProjectArea();
+  if (area !== null) return <PlanSummaryScreen />;
   return PAGE.isReceiver ? <SharedPlansOverview /> : isPhone ? <PhonePlans /> : <Overview />;
 }
 

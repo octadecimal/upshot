@@ -1,9 +1,10 @@
 import type { ComponentType } from "react";
 
+import { narrowInbox, narrowProject } from "../../shared/project-entry.ts";
 import type { InboxSection } from "../../shared/inbox.ts";
 import type { ProjectSection } from "../../shared/project.ts";
 import { useConnection, useInbox, useIsConnected, useProjects } from "../data/index.ts";
-import { OpenOnPC, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { OpenOnPC, Screen, useIsPhone, useParameters, useProjectArea } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { EmptyState, Loading } from "../ui/index.ts";
 import { useTidyDrafts } from "./answer.ts";
@@ -43,9 +44,13 @@ function WithInbox({ path, title, phone: Phone }: WithInboxProps) {
   const projects = useProjects();
   const isPhone = useIsPhone();
   const { project } = useParameters();
+  const area = useProjectArea();
   useTidyDrafts(inbox);
   if (inbox === null) return <Screen title={title}><NoInbox /></Screen>;
-  return isPhone ? <Phone inbox={inbox} projects={projects} /> : <Desk key={project} inbox={inbox} path={path} projects={projects} />;
+  if (isPhone) return <Phone inbox={inbox} projects={projects} />;
+  const repository = projects.find(({ id }) => id === project);
+  if (repository?.state !== "available" || area === null) return <Desk key={project} inbox={inbox} path={path} projects={projects} />;
+  return <Desk key={JSON.stringify([project, area])} inbox={narrowInbox(inbox, repository, area)} path={path} projects={[narrowProject(repository, area)]} />;
 }
 
 /** No questions are known. That is not the same as none, so it never says that all is clear. */

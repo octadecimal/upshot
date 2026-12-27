@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { CheckStatus } from "../checks/index.tsx";
 import { type Task, taskMachineLabel } from "../../shared/project.ts";
 import { useConnection, useDataTime, useNow, useVerifiedChild } from "../data/index.ts";
-import { linkTo, useIsPhone } from "../frame/index.ts";
+import { useProjectLink, useIsPhone, useRowArea } from "../frame/index.ts";
 import { clockTime, LiveDot, longDuration, ProviderMark, type Stage, StageMark } from "../ui/index.ts";
 import { providerOfWork, type Wait, type Work } from "./tasks.ts";
 
@@ -33,6 +33,7 @@ function useTimes(): { ago: (time: string) => string; lasting: (time: string) =>
 
 /** Leads to the question while the person can answer it, and otherwise to the slice. A session without a slice leads nowhere. */
 function useAddress({ project, slice, wait }: Work): string | null {
+  const linkTo = useProjectLink();
   const isPhone = useIsPhone();
   if (wait?.on === "you") return linkTo("/question", { project: project.id, question: wait.question.id });
   if (slice === null) return null;
@@ -47,15 +48,17 @@ function Row({ work, className, children }: { work: Work; className: string; chi
 }
 
 /** The project, the plan and the slice's number. */
-function placeOf({ project, planTitle, slice, task }: Work): string {
-  if (slice !== null) return `${project.name} · ${planTitle ?? slice.plan} #${slice.id}`;
-  return [project.name, planTitle ?? task?.sliceRef ?? task?.planKey].filter(Boolean).join(" · ");
+function usePlace({ project, planTitle, slice, task }: Work): string {
+  const area = useRowArea(slice?.plan ?? task?.planKey ?? null, slice?.ref ?? task?.sliceRef ?? null, task?.project, project.id);
+  const label = slice === null ? planTitle ?? task?.sliceRef ?? task?.planKey : `${planTitle ?? slice.plan} #${slice.id}`;
+  return [project.name, area, label].filter(Boolean).join(" · ");
 }
 
 /** A task that has been silent for too long, with what it said last. */
 export function QuietCard({ work }: { work: Work }) {
   const { ago, lasting, clock } = useTimes();
   const { task, title } = work;
+  const place = usePlace(work);
   if (task?.quietSince == null) return null;
   const silence = lasting(task.quietSince);
   return (
@@ -64,7 +67,7 @@ export function QuietCard({ work }: { work: Work }) {
         <span aria-hidden="true" className="absolute inset-y-0 left-0 hatched w-1.25 bg-amber/20" />
         <span className="flex items-center gap-1.5 text-compact text-sub">
           <ProviderMark provider={providerOfWork(work)} />
-          <span className="min-w-0 flex-1">{placeOf(work)} · {task.role}{machineOf(task)}</span>
+          <span className="min-w-0 flex-1">{place} · {task.role}{machineOf(task)}</span>
           {task.startedAt === null ? null : <span className="flex-none font-mono font-semibold text-amber">{lasting(task.startedAt)}</span>}
         </span>
         <b className="mt-1.5 block text-base font-semibold">{title}</b>
@@ -81,6 +84,7 @@ export function QuietCard({ work }: { work: Work }) {
 export function WorkRow({ work }: { work: Work }) {
   const { ago, lasting } = useTimes();
   const { task, title, isRunning, wait } = work;
+  const place = usePlace(work);
   const child = useVerifiedChild(task);
   const ref = work.slice?.ref ?? task?.sliceRef;
   const since = wait === null ? task?.startedAt ?? null : wait.question.askedAt;
@@ -91,7 +95,7 @@ export function WorkRow({ work }: { work: Work }) {
         <span className="grid w-5 flex-none place-items-center">{wait === null ? <RoleMark role={task?.role ?? "Session"} /> : <StageMark stage="waiting" />}</span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <b className="line-clamp-2 text-sm font-semibold phone:text-[0.9375rem]">{title}</b>
-          <span className="text-compact text-sub"><ProviderMark provider={providerOfWork(work)} /> {placeOf(work)}{role === null ? null : ` · ${role}`}{machineOf(task)}</span>
+          <span className="text-compact text-sub"><ProviderMark provider={providerOfWork(work)} /> {place}{role === null ? null : ` · ${role}`}{machineOf(task)}</span>
           {child || ref ? <span className="flex flex-wrap items-center gap-1.5 text-compact text-sub">
             {child ? <span>Verified subagent</span> : null}
             {ref ? <CheckStatus project={work.project.id} slice={ref} /> : null}

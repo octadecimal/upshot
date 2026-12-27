@@ -5,7 +5,7 @@ import type { NeedsYou, ProjectPlan } from "../../shared/attention.ts";
 import { hasNoResult, type Question } from "../../shared/inbox.ts";
 import type { ProjectSection } from "../../shared/project.ts";
 import { useNow } from "../data/index.ts";
-import { linkTo } from "../frame/index.ts";
+import { useProjectLink } from "../frame/index.ts";
 import { clockTime, Icon, ProviderMark, ReplyMark, shortDuration } from "../ui/index.ts";
 import { CloseButton } from "./outcome.tsx";
 import { agentName, commentLink, placeOf, questionLink, replyText, Tag, Where } from "./parts.tsx";
@@ -28,6 +28,7 @@ interface Need {
 type LinkOf = (question: Question) => string;
 
 function useNeeds({ questions, plans, chat }: NeedsYou, projects: readonly ProjectSection[], linkOf: LinkOf): { title: string; needs: Need[] }[] {
+  const linkTo = useProjectLink();
   const now = useNow();
   const ofQuestion = (question: Question): Need => {
     const { id, provider, previous, text, answerIn } = question;
@@ -136,6 +137,7 @@ interface ReplyRowsProps {
 
 /** What the person sent, with its state. A comment leads to its paragraph. */
 export function ReplyRows({ listed, projects, selected = null, linkOf = questionLink }: ReplyRowsProps) {
+  const linkTo = useProjectLink();
   const now = useNow();
   return (
     <ul className="divide-y divide-edge overflow-hidden phone:rounded-2xl phone:border phone:border-edge phone:bg-surface">
@@ -147,7 +149,7 @@ export function ReplyRows({ listed, projects, selected = null, linkOf = question
         const place = question !== null ? placeOf(question, projects) : target.kind === "paragraph" ? placeOf({ ...target, sliceRef: null }, projects) : null;
         return (
           <li key={reply.id}>
-            <Link preventScrollReset={question !== null} aria-current={question?.id === selected ? "true" : undefined} className={ROW} to={question === null ? commentLink(reply) : linkOf(question)}>
+            <Link preventScrollReset={question !== null} aria-current={question?.id === selected ? "true" : undefined} className={ROW} to={question === null ? commentLink(reply, linkTo) : linkOf(question)}>
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 font-semibold phone:text-[0.9375rem]">{question?.text ?? title}</span>
                 <span className="mt-0.5 line-clamp-1 text-sub phone:text-sm">{about}</span>

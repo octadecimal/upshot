@@ -69,6 +69,20 @@ When no source is reporting, compact Running puts an unexpired open question
 before saved plans. Questions, plan summaries and quota readings show their
 source and read time. Use the original PC to reply or see more detail.
 
+### Projects inside a repository
+
+A repository that lists projects in its planning index groups them in the
+desktop picker and on **All projects**. Choose the repository to see all of its
+work, or choose a project to see its plans, timeline, running work and questions.
+**Not in a project** holds work whose project is unknown and plans without a
+listed project. A count says **At least** when more running work could belong
+there. The numbers in the top bar cover the whole dashboard.
+
+A link can name the repository and project together. Links to a plan or slice in
+another project open it there. The Hub and phone-width views still show the
+whole repository.
+
+
 ## Register a project
 
 Registration and removal require an explicit request in chat. Resolve the

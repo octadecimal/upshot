@@ -34,6 +34,7 @@ interface Held {
   /** The registered folder that `target` is about. */
   root?: string | null;
   discoveryComplete?: boolean;
+  hasProjectFolders?: boolean;
   stored?: ProjectSection;
   live?: ProjectSection;
   phoneHub?: PhoneHubBuild;
@@ -240,6 +241,9 @@ export class Snapshots {
         }
       }
     }
+    if (data.state === "available" && held.hasProjectFolders && sampleHealth !== "disabled") {
+      data = { ...data, activeCount: { ...data.activeCount, coverage: "incomplete" } };
+    }
     if (activityOnly && !data.sharing && (before === undefined || !("sharing" in before.data))) return;
     if (data.subagents === undefined && data.state === "available") {
       try {
@@ -414,6 +418,7 @@ export class Snapshots {
       held.target = built.target;
       held.root = root;
       held.discoveryComplete = built.discoveryComplete === true;
+      held.hasProjectFolders = built.hasProjectFolders === true;
       held.accepted = (built.sampleIndexes ?? []).flatMap(index => {
         const sample = samples[index];
         return sample ? [sample] : [];
@@ -447,7 +452,10 @@ export class Snapshots {
       held.live = data;
       held.phoneHub = built.phoneHub;
       this.#scheduleSampleExpiry();
-      sections.set({ name: `hub:${id}`, data: built.hub });
+      const hub = built.hub.status === "available" && built.hub.projects
+        ? { ...built.hub, projects: built.hub.projects.map(({ name }) => ({ name })) }
+        : built.hub;
+      sections.set({ name: `hub:${id}`, data: hub });
       this.#publishProject(id, held);
     } catch (error) {
       if (this.#isClosed() || held.samples !== samples) return;

@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { needsYou } from "../../shared/attention.ts";
 import type { InboxSection, Question } from "../../shared/inbox.ts";
 import type { ProjectSection } from "../../shared/project.ts";
-import { linkTo, Screen, useParameters } from "../frame/index.ts";
+import { Screen, useParameters, useProjectLink } from "../frame/index.ts";
 import { EmptyState, Tab, Tabs } from "../ui/index.ts";
 import { useAnswer } from "./answer.ts";
 import { NeedRows, ReplyRows, RowGroup } from "./lists.tsx";
@@ -21,6 +21,7 @@ interface DeskProps {
 
 /** A wide page: what needs the person or was sent, and one question beside it. Each tab is the address of a phone's screen. */
 export function Desk({ path, inbox, projects }: DeskProps) {
+  const linkTo = useProjectLink();
   const { project, question: named } = useParameters();
   const needs = needsYou(inbox, projects, project);
   const waiting = needs.count + needs.chat.length;

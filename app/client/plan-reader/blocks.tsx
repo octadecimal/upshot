@@ -2,7 +2,7 @@ import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { Block } from "../../shared/plan.ts";
-import { linkTo, useIsPhone } from "../frame/index.ts";
+import { useProjectLink, useIsPhone } from "../frame/index.ts";
 import { SliceBadges } from "../plans/index.tsx";
 import { Icon, StageMark } from "../ui/index.ts";
 import type { Comment } from "./comments.ts";
@@ -124,6 +124,7 @@ function Heading({ block, view, children, className }: { block: Extract<Block, {
 
 /** A slice's heading, with how far it is and what its plan says about building it. */
 function SliceCard({ block, header, view }: { block: Extract<Block, { type: "heading" }>; header: SliceHeader; view: View }) {
+  const linkTo = useProjectLink();
   const isPhone = useIsPhone();
   const { slice, status } = header;
   const question = view.questions.get(slice.ref);

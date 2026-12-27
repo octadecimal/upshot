@@ -5,7 +5,7 @@ import type { AvailableProject } from "../../shared/project.ts";
 import { SliceChecks } from "../checks/index.tsx";
 import { timelineOf } from "../../shared/timeline/index.ts";
 import { useInbox, useProject, useSliceSubagents } from "../data/index.ts";
-import { linkTo, Screen, useParameters } from "../frame/index.ts";
+import { linkTo, useProjectLink, Screen, useParameters } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { SharedSliceScreen } from "../plans/index.tsx";
 import { buttonClass, EmptyState, Loading } from "../ui/index.ts";
@@ -40,6 +40,7 @@ function Unnamed() {
 }
 
 function SliceContent({ project, sliceRef }: { project: AvailableProject; sliceRef: string | null }) {
+  const linkTo = useProjectLink();
   const zone = useZone();
   const subagents = useSliceSubagents(project, sliceRef ?? "");
   const inbox = useInbox()?.data ?? null;

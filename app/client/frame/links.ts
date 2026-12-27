@@ -59,6 +59,8 @@ export function isCompanionPath(path: Path | null): boolean {
 /** What an address may name besides its screen. A filter or selection that a link should keep goes here. */
 export interface Params {
   project?: string | null;
+  /** An empty string identifies work outside the listed projects. */
+  area?: string | null;
   /** The name of a plan's file. */
   plan?: string | null;
   /** The ID of the linked worktree whose version of the plan is meant. */
@@ -96,6 +98,7 @@ export function useParameters(): Required<Params> {
   const [search] = useSearchParams();
   return {
     project: search.get("project"),
+    area: search.get("area"),
     plan: search.get("plan"),
     worktree: search.get("worktree"),
     slice: search.get("slice"),
@@ -137,12 +140,12 @@ function watchWidth(changed: () => void): () => void {
  */
 export function useGoBack(openPlan = false): () => void {
   const location = useLocation();
-  const { project, type } = useParameters();
+  const { project, area, type } = useParameters();
   const path = usePath();
   const navigate = useNavigate();
   return () => {
     if (!isAtStart(location)) return void navigate(-1);
-    const to = openPlan && path !== null ? linkTo(path, { project, type }) : linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project });
+    const to = openPlan && path !== null ? linkTo(path, { project, area, type }) : linkTo((path === null ? null : ALL_PARENTS[path]) ?? "/plans", { project, area });
     void navigate(to, { replace: true, state: replacingState(location, null) });
   };
 }

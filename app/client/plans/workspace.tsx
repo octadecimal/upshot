@@ -3,9 +3,10 @@ import { Link } from "react-router";
 
 import { SliceChecks } from "../checks/index.tsx";
 import type { DetailPlans } from "../../shared/plan-detail.ts";
+import { narrowProject } from "../../shared/project-entry.ts";
 import type { AvailableProject, ProjectSection, Slice } from "../../shared/project.ts";
 import { useGeneral, useNow, useOverview, useProject, useReceiverPlans } from "../data/index.ts";
-import { linkTo, OpenOnPC, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { OpenOnPC, Screen, useIsPhone, useParameters, useProjectArea, useProjectLink } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, Choice, clockTime, EmptyState, Field, Loading, Notice, Sheet } from "../ui/index.ts";
 import { InspectorLayout, PlanOverview } from "./inspector.tsx";
@@ -19,6 +20,7 @@ import { Worktrees } from "./worktrees.tsx";
 /** A project with the filters that List, Board and Graph share. */
 export interface View {
   project: AvailableProject;
+  repository?: AvailableProject;
   /** One plan, or every plan. */
   plan: string | null;
   showsMerged: boolean;
@@ -43,6 +45,7 @@ interface WorkspaceProps {
 export function Workspace({ title, ...parts }: WorkspaceProps) {
   const { project: id } = useParameters();
   const section = useProject(id);
+  const area = useProjectArea();
   if (PAGE.isReceiver) return <SharedWorkspace title={title} {...parts} />;
   return (
     <Screen place={section?.data.name ?? null} title={title}>
@@ -50,7 +53,7 @@ export function Workspace({ title, ...parts }: WorkspaceProps) {
         ? id === null ? <ChooseProject /> : <Loading>Loading this project</Loading>
         : section.data.state === "unavailable"
           ? <Unavailable project={section.data} />
-          : <LocalProject {...parts} title={title} project={section.data} staleSince={section.stale?.since ?? null} />}
+          : <LocalProject {...parts} title={title} project={narrowProject(section.data, area)} repository={section.data} staleSince={section.stale?.since ?? null} />}
     </Screen>
   );
 }
@@ -202,11 +205,11 @@ function SharedProject({ source, plan, chosen, shownIn, title, filters, children
   </SliceLinks>;
 }
 
-function LocalProject({ project, staleSince, shownIn, filters, children, title }: WorkspaceProps & {
-  project: AvailableProject; staleSince: string | null;
+function LocalProject({ project, repository, staleSince, shownIn, filters, children, title }: WorkspaceProps & {
+  project: AvailableProject; repository: AvailableProject; staleSince: string | null;
 }) {
   const { plan, slice: chosen } = useParameters();
-  const view = usePlanView({ project, hasPlanDetails: true, knowsReadiness: true }, plan, false);
+  const view = { ...usePlanView({ project, hasPlanDetails: true, knowsReadiness: true }, plan, title === "Plan"), repository };
   const isPhone = useIsPhone();
   const now = useNow();
   const sheet = useSliceSheet();
@@ -225,7 +228,7 @@ function LocalProject({ project, staleSince, shownIn, filters, children, title }
           <div className="flex min-w-0 flex-col gap-3">
             <OtherVersion project={project} />
             {isPhone ? <PlanSelect project={project} /> : null}
-            {hasSlices ? <><Filters view={view} showMerged={title !== "Board" && (title !== "Graph" || plan === null)}>{filters?.(view)}</Filters>{children(view)}</> : <MissingPlan {...view} />}
+            {hasSlices ? <>{title === "Plan" ? null : <Filters view={view} showMerged={title !== "Board" && (title !== "Graph" || plan === null)}>{filters?.(view)}</Filters>}{children(view)}</> : <MissingPlan {...view} />}
           </div>
         </InspectorLayout>
         <Worktrees project={project} />
@@ -237,6 +240,7 @@ function LocalProject({ project, staleSince, shownIn, filters, children, title }
 
 /** Why there are no slices to show. */
 function MissingPlan({ project, plan }: View) {
+  const linkTo = useProjectLink();
   const { sources, planVersions, plans } = project;
   const version = planVersions.find((one) => one.plan === plan);
   const toAll = <Link className={buttonClass()} to={linkTo("/list", { project: project.id })}>All plans</Link>;
@@ -258,6 +262,7 @@ function MissingPlan({ project, plan }: View) {
 
 /** Says that the slices are not those of the plan's version that the person chose. */
 function OtherVersion({ project }: { project: AvailableProject }) {
+  const linkTo = useProjectLink();
   const { plan, worktree } = useParameters();
   const version = project.planVersions.find(({ plan: name, source }) => name === plan && source.kind === "worktree" && source.id === worktree);
   if (version?.source.kind !== "worktree" || !project.plans.some(({ name }) => name === plan)) return null;

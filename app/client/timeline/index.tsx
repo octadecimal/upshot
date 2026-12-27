@@ -1,9 +1,10 @@
 import { Link } from "react-router";
 
 import { findVersion } from "../../shared/plan.ts";
+import { narrowProject } from "../../shared/project-entry.ts";
 import type { AvailableProject } from "../../shared/project.ts";
 import { useInbox, useOverview, useProject } from "../data/index.ts";
-import { linkTo, Screen, useIsPhone, useParameters } from "../frame/index.ts";
+import { linkTo, Screen, useIsPhone, useParameters, useProjectArea, useProjectLink } from "../frame/index.ts";
 import { PAGE } from "../page/index.ts";
 import { buttonClass, EmptyState, Loading } from "../ui/index.ts";
 import { Chart } from "./chart.tsx";
@@ -22,6 +23,7 @@ export function TimelineScreen() {
 function DesktopTimeline() {
   const { project: id, plan } = useParameters();
   const section = useProject(id);
+  const area = useProjectArea();
   const inbox = useInbox()?.data ?? null;
   if (id === null) return <ProjectList />;
   if (section === null) return <Loading>Loading the Timeline</Loading>;
@@ -30,7 +32,7 @@ function DesktopTimeline() {
   return (
     <>
       {stale === null ? null : <StaleLine name={project.name} stale={stale} />}
-      <ProjectTimeline key={project.id} inbox={inbox} plan={plan} project={project}
+      <ProjectTimeline key={project.id} inbox={inbox} plan={plan} project={narrowProject(project, area)}
         confirmedThrough={stale === null ? undefined : Date.parse(stale.since)} />
     </>
   );
@@ -47,7 +49,8 @@ function ProjectTimeline({ project, plan, inbox, confirmedThrough }: Parameters<
 /** A plan that only a worktree has. Its slices have no times before they reach the default branch. */
 function PlanElsewhere({ project: { id, planVersions }, plan }: { project: AvailableProject; plan: string }) {
   const version = findVersion(planVersions, plan, null);
-  const action = <Link className={buttonClass()} to={linkTo("/timeline", { project: id })}>Show all plans</Link>;
+  const scopedLink = useProjectLink();
+  const action = <Link className={buttonClass()} to={scopedLink("/timeline", { project: id })}>Show all plans</Link>;
   return version === undefined
     ? <EmptyState action={action} icon="warning" title="This plan is not in the project">It was renamed or removed, or the link is wrong.</EmptyState>
     : <EmptyState action={action} icon="clock" title={`${version.title} is not on the default branch yet`}>Its slices get a Timeline when the plan merges.</EmptyState>;

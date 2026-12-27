@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { Question, Reply } from "../../shared/inbox.ts";
 import type { Slice } from "../../shared/project.ts";
 import { useNow } from "../data/index.ts";
-import { linkTo } from "../frame/index.ts";
+import { useProjectLink } from "../frame/index.ts";
 import { buttonClass, clockTime, Icon, shortDuration, type Stage, StageMark } from "../ui/index.ts";
 import { agentName, type Place } from "./parts.tsx";
 import type { Presence } from "./words.ts";
@@ -38,6 +38,7 @@ function statusOf(slice: Slice, { question, reply, presence }: SliceProps, now: 
 
 /** The slice that the question blocks, above it on a phone. */
 export function SliceCard(props: SliceProps) {
+  const linkTo = useProjectLink();
   const now = useNow();
   const { question: { projectId }, place: { slice } } = props;
   if (slice === null) return null;
@@ -56,6 +57,7 @@ export function SliceCard(props: SliceProps) {
 
 /** The same slice beside the question on a wide page, with what else is known about it. */
 export function SliceAside(props: SliceProps) {
+  const linkTo = useProjectLink();
   const now = useNow();
   const { question: { projectId }, place: { slice, plan } } = props;
   if (slice === null) return null;

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { isRunning } from "../../shared/timeline/index.ts";
 import { taskMachineLabel } from "../../shared/project.ts";
 import type { PlanSource, PlanVersion } from "../../shared/plan.ts";
-import { linkTo, useIsPhone } from "../frame/index.ts";
+import { useProjectLink, useIsPhone } from "../frame/index.ts";
 import { Icon } from "../ui/index.ts";
 import { minutesToRead } from "./outline.ts";
 import { worktreeOf } from "./use-drafts.ts";
@@ -18,6 +18,7 @@ const STATES = {
 
 /** What the plan is, how far it is and which version this is. */
 export function PlanHeader({ view, versions, isRead }: { view: View; versions: readonly PlanVersion[]; isRead: boolean }) {
+  const linkTo = useProjectLink();
   const isPhone = useIsPhone();
   const { document } = view.outline;
   const state = document.state === null ? null : STATES[document.state];
@@ -61,6 +62,7 @@ export function versionName(source: PlanSource): string {
 
 /** Each version with its address, the default branch's first. */
 export function VersionLinks({ projectId, versions, current }: { projectId: string; versions: readonly PlanVersion[]; current: PlanSource | null }) {
+  const linkTo = useProjectLink();
   return (
     <ul className="flex flex-wrap gap-1.5">
       {versions.map(({ plan, source }) => {

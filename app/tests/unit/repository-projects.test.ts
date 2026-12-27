@@ -80,10 +80,10 @@ function lantern(listed: boolean, trees: readonly { branch: string; files?: Read
   };
   const read = (samples: Sample[] = []) => {
     const built = readProject({ home, registration, now: Date.now() + 2_000, fresh: true, known: [], samples });
-    const { section, hub, phoneHub, liveTasks } = built;
+    const { section, hub, phoneHub, liveTasks, hasProjectFolders } = built;
     assert.ok(section.state === "available");
     assert.ok(hub.status === "available");
-    return { section, hub, phoneHub, liveTasks };
+    return { section, hub, phoneHub, liveTasks, hasProjectFolders };
   };
   return { home, root, registration, report, read, trail };
 }
@@ -120,8 +120,9 @@ test("each plan, version, task, worktree and activity of Lantern has one place, 
     task("draft-plan", { kind: "plan", planKey: "quarry-export" }),
     task("session", { kind: "session", source: "claude-hook", sessionKey: session("s"), worktreeKey: beacon }),
   ]);
-  const { section, hub } = read();
+  const { section, hub, hasProjectFolders } = read();
 
+  assert.equal(hasProjectFolders, true);
   assert.deepEqual(section.projects, PROJECTS);
   assert.deepEqual(hub.projects, [
     { name: "Beacon", folder: "apps/beacon" }, { name: "Tidewater", folder: "apps/tidewater" }, { name: "Quarry", folder: "apps/quarry" }, { name: "Shared" },
@@ -285,6 +286,7 @@ test("the demo's Lantern has four projects, a plan without an area and one that 
   assert.equal(section.planVersions.find(({ plan: name }) => name === "quarry-export.md")?.project, "Quarry");
   assert.deepEqual(section.worktrees.map((one) => [one.branch, one.project]), [
     ["quarry-export-draft", undefined], ["beacon-map-layers-3", "Beacon"], ["tidewater-charts-2", "Tidewater"], ["try-a-library", undefined],
+    ["beacon-map-layers-3-1", undefined],
   ]);
   assert.deepEqual(hub.activity?.items.map((one) => one.project), ["Beacon", undefined]);
 });
@@ -432,8 +434,9 @@ test("origin's default branch decides, not a registered checkout that is dirty, 
   assert.equal(git(root, "rev-list", "--left-right", "--count", "origin/main...HEAD").trim(), "1\t1");
   assert.notEqual(git(root, "status", "--porcelain"), "");
   report([{ id: "planning", attemptId: "1", state: "started", title: "planning", kind: "plan", planKey: "beacon-map" }]);
-  const { section, hub } = read();
+  const { section, hub, hasProjectFolders } = read();
 
+  assert.equal(hasProjectFolders, true);
   assert.deepEqual(section.projects, PROJECTS);
   assert.deepEqual(hub.projects?.map(({ name }) => name), PROJECTS);
   for (const plans of [section.plans, hub.plans]) {
