@@ -21,7 +21,7 @@ DRAFT_SKIPPED = ["python", "installed", "journeys-linux", "journeys-windows", "j
 
 EXPECTED_LEGS = {
     "lint": ("lint and types (ubuntu-latest)", "lint and types (windows-latest)"),
-    "unit": ("unit (ubuntu-latest 1/1)", "unit (windows-latest 1/2)", "unit (windows-latest 2/2)"),
+    "unit": ("unit (ubuntu-latest 1/1)", *(f"unit (windows-latest {part}/4)" for part in (1, 2, 3, 4))),
     "python": ("out of the box and Python (ubuntu-latest)", "out of the box and Python (windows-latest)"),
     "installed": ("installed runtime (ubuntu-latest)", "installed runtime (windows-latest)"),
     "journeys-linux": tuple(f"journeys (ubuntu-latest {shard})" for shard in (1, 2, 3)),
@@ -223,9 +223,9 @@ class LegTests(unittest.TestCase):
             with self.subTest(conclusion=conclusion):
                 context = needs()
                 jobs = listed(context)
-                next(e for e in jobs if e["name"] == "unit (windows-latest 2/2)")["conclusion"] = conclusion
+                next(e for e in jobs if e["name"] == "unit (windows-latest 2/4)")["conclusion"] = conclusion
                 problems = gate_problems("pull_request", context, jobs)
-                self.assertEqual(problems, [f"unit (windows-latest 2/2): {conclusion!r}"])
+                self.assertEqual(problems, [f"unit (windows-latest 2/4): {conclusion!r}"])
 
     def test_a_docs_only_run_needs_no_leg_of_a_skipped_job(self) -> None:
         context = needs(docs_only="true", browser_unchanged="true", receiver="false")

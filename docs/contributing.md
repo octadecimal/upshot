@@ -191,7 +191,7 @@ without the excluded paths. No ZIP file is tracked.
 
 ### CI jobs
 
-`.github/workflows/validate.yml` runs lint and types, unit tests (two shards on
+`.github/workflows/validate.yml` runs lint and types, unit tests (four shards on
 Windows), the out-of-the-box and Python tests, the installed-runtime tests, the
 journeys (three shards on Linux, the smoke ones on Windows), `npx` and, when its
 paths change, the receiver's systemd run. A draft pull request runs only
