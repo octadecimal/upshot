@@ -5,9 +5,11 @@ import { test } from "node:test";
 import type { InjectOptions } from "fastify";
 import { z } from "zod";
 
+import { readIdentity } from "../../server/identity/index.ts";
+
 import { readRecord } from "../../server/instance/index.ts";
 import { openPrivateFolder } from "../../server/private-folder/index.ts";
-import { problemSchema, sessionSchema, signInSchema } from "../../shared/sign-in.ts";
+import { problemSchema, proofSchema, sessionSchema, signInSchema } from "../../shared/sign-in.ts";
 import { heldStop, newHome, start } from "./fixtures.ts";
 
 let time = Date.parse("2026-12-19T12:00:00Z");
@@ -32,6 +34,54 @@ async function signIn(): Promise<Record<string, string>> {
 const signedIn = await signIn();
 const withoutOrigin = { host, authorization: signedIn["authorization"] ?? "" };
 const ask = (options: InjectOptions) => server.inject({ method: "GET", url: "/api/session", headers: signedIn, ...options });
+const port = new URL(address).port;
+const tailHost = `my-pc.my-tailnet.ts.net:${port}`;
+const tailAddress = `https://${tailHost}`;
+const tailnet = { ...signedIn, host: tailHost, origin: tailAddress };
+const forwarded = { "x-forwarded-for": "100.64.0.1", "tailscale-user-login": "a@example.invalid" };
+
+test("the PC accepts the tailnet host and forwarded loopback requests after sign-in", async () => {
+  for (const headers of [tailnet, { ...tailnet, ...forwarded }, { ...signedIn, ...forwarded }]) {
+    assert.equal((await ask({ headers })).statusCode, 200);
+  }
+  assert.equal((await ask({ headers: { ...withoutOrigin, host: tailHost, "sec-fetch-site": "same-origin" } })).statusCode, 200);
+});
+
+test("the PC bases host and origin checks on Host even when forwarding names another address", async () => {
+  for (const host of ["evil.example", "my-pc.my-tailnet.ts.net:1"]) {
+    const response = await ask({ headers: { ...tailnet, host, "x-forwarded-host": tailHost } });
+    assert.equal(response.statusCode, 421);
+    assert.equal(response.body, "");
+  }
+  const response = await ask({ headers: { ...tailnet, origin: "https://evil.example", "x-forwarded-host": "evil.example" } });
+  assert.equal(response.statusCode, 403);
+});
+
+test("the PC proves the browser's address without changing existing loopback proofs", async () => {
+  const identity = readIdentity(openPrivateFolder(home, { create: true }));
+  assert.ok(identity);
+  const challenge = "a".repeat(43);
+  const proof = (headers: Record<string, string>, fields = {}) => server.inject({
+    method: "POST", url: "/api/proof", headers, payload: { challenge, ...fields },
+  });
+  const loopback = { host, origin: address };
+  const remote = { host: tailHost, origin: tailAddress };
+  for (const [headers, fields, expected] of [
+    [loopback, {}, address], [remote, {}, address],
+    [remote, { address: tailAddress }, tailAddress], [{ ...loopback, ...forwarded }, { address: tailAddress }, tailAddress],
+  ] as const) {
+    const reply = await proof(headers, fields);
+    assert.equal(reply.statusCode, 200);
+    const { run, signature } = proofSchema.parse(reply.json());
+    assert.ok(identity.proves(expected, run, challenge, signature));
+    assert.equal(identity.proves(expected === address ? tailAddress : address, run, challenge, signature), false);
+  }
+  for (const value of [address, "https://my-pc.my-tailnet.ts.net:1", `https://evil.example:${port}`, `http://${tailHost}`]) {
+    assert.equal((await proof(loopback, { address: value })).statusCode, 403, value);
+  }
+  assert.equal((await proof(remote, { address: `https://other.my-tailnet.ts.net:${port}` })).statusCode, 403);
+  assert.equal((await proof(loopback, { address: 42 })).statusCode, 400);
+});
 
 test("a signed-in page reads the session, with headers that keep it out of other pages", async () => {
   const response = await ask({});
@@ -69,8 +119,19 @@ const REFUSED: readonly [string, InjectOptions, number, string][] = [
   ["a form post", { method: "POST", url: "/api/sign-out", headers: { ...signedIn, "content-type": "application/x-www-form-urlencoded" }, payload: "a=b" }, 415, "json-only"],
   ["a text post", { method: "POST", url: "/api/sign-out", headers: { ...signedIn, "content-type": "text/plain" }, payload: "{}" }, 415, "json-only"],
   ["a post without a type", { method: "POST", url: "/api/sign-out", headers: signedIn }, 415, "json-only"],
-  ["Tailscale's login", { headers: { ...signedIn, "tailscale-user-login": "a@example.invalid" } }, 403, "forwarded"],
-  ["a forwarded request", { headers: { ...signedIn, "x-forwarded-for": "100.64.0.1" } }, 403, "forwarded"],
+  ["the loopback origin on a tailnet host", { headers: { ...tailnet, origin: address } }, 403, "cross-site"],
+  ["the tailnet origin on a loopback host", { headers: { ...signedIn, origin: tailAddress } }, 403, "cross-site"],
+  ["another tailnet origin", { headers: { ...tailnet, origin: `https://other.my-tailnet.ts.net:${port}` } }, 403, "cross-site"],
+  ["tailnet cross-site metadata", { headers: { ...tailnet, "sec-fetch-site": "cross-site" } }, 403, "cross-site"],
+  ["a cross-site relay request", { headers: { ...signedIn, ...forwarded, "sec-fetch-site": "cross-site" } }, 403, "cross-site"],
+  ["a non-JSON tailnet write", { method: "POST", url: "/api/sign-out", headers: tailnet }, 415, "json-only"],
+  ["a tailnet request without a token", { headers: { host: tailHost, origin: tailAddress } }, 401, "sign-in-needed"],
+  ["Funnel on a tailnet host", { headers: { ...tailnet, "tailscale-funnel-request": "true" } }, 403, "forwarded"],
+  ["Funnel through a loopback relay", { headers: { ...signedIn, "tailscale-funnel-request": "" } }, 403, "forwarded"],
+  ["Funnel with an unreadable address", { url: "/api/%zz", headers: { ...tailnet, "tailscale-funnel-request": "true" } }, 403, "forwarded"],
+  ["a valid command key on a tailnet host", { url: "/api/command/status", headers: { ...command, host: tailHost, origin: tailAddress } }, 403, "forwarded"],
+  ...["tailscale-user-login", "x-forwarded-for", "forwarded", "x-real-ip", "via"].map((name): [string, InjectOptions, number, string] =>
+    [`a valid command key through ${name}`, { url: "/api/command/status", headers: { ...command, [name]: "relay" } }, 403, "forwarded"]),
   ["no token", { headers: { host, origin: address } }, 401, "sign-in-needed"],
   ["a token from another server", { headers: { ...signedIn, authorization: `Bearer ${"a".repeat(43)}` } }, 401, "session-ended"],
   ["a token in the address", { url: `/api/session?token=${signedIn["authorization"]?.slice(7) ?? ""}`, headers: { host, origin: address } }, 401, "sign-in-needed"],
@@ -84,6 +145,7 @@ const REFUSED: readonly [string, InjectOptions, number, string][] = [
   ["a body that would change a prototype", { method: "POST", url: "/api/sign-out", headers: { ...signedIn, "content-type": "application/json" }, payload: '{"__proto__":{}}' }, 400, "invalid-request"],
   ["an oversized body", { method: "POST", url: "/api/sign-out", payload: { text: "x".repeat(64 * 1024) } }, 413, "too-large"],
   ["an address that cannot be read", { url: "/api/%zz" }, 400, "invalid-request"],
+  ["a tailnet address that cannot be read", { url: "/api/%zz", headers: tailnet }, 400, "invalid-request"],
 ];
 for (const [label, options, status, code] of REFUSED) {
   test(`refused: ${label}`, async () => {

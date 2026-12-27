@@ -139,6 +139,7 @@ test("even files and proof need the exact Serve host, owner and no Funnel, then 
   }
   const { run, signature } = proofSchema.parse((await proof(headers)).json());
   assert.ok(identity.proves(origin, run, challenge, signature));
+  assert.equal((await server.inject({ method: "POST", url: "/api/proof", headers, payload: { challenge, address: origin } })).statusCode, 400);
 });
 
 test("pairing has one code, two minutes, five guesses and only one winner", async (t) => {

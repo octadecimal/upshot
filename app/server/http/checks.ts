@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
-import { SERVER_STOPPING, SESSION_ENDED, SIGNED_OUT } from "../../shared/sign-in.ts";
+import { isTailnetAddress, SERVER_STOPPING, SESSION_ENDED, SIGNED_OUT } from "../../shared/sign-in.ts";
 import { codeOf, type Log } from "../log/index.ts";
 import type { PcSessions } from "../sessions/index.ts";
 import { Problem } from "./problem.ts";
@@ -10,6 +10,8 @@ import { Problem } from "./problem.ts";
 export interface Checks {
   /** The one address this listener answers to, such as `http://127.0.0.1:4000`, or null before it listens. */
   address: () => string | null;
+  /** Only the PC listener accepts private HTTPS forwarding. */
+  tailnet?: boolean;
   phone?: {
     owner: string;
     paired: { readonly state: { kind: string } };
@@ -41,7 +43,7 @@ const SECURITY_HEADERS = {
   "x-frame-options": "DENY",
 };
 const READS = new Set(["GET", "HEAD"]);
-/** What a proxy adds, Tailscale Serve and Funnel among them. Nothing may forward to the PC listener. */
+/** Proxy headers that must never accompany a local command. */
 const FORWARDED = /^(?:tailscale-|x-forwarded-|forwarded$|x-real-ip$|via$)/;
 
 /** Puts every check of this listener in one layer that runs before any route, also before an unknown one. */
@@ -55,12 +57,17 @@ export function addChecks(server: FastifyInstance, checks: Checks): void {
     const login = request.headers["tailscale-user-login"];
     const marker = request.headers["x-upshot-check"];
     if (phone && request.url === "/api/proof") phone.observe(typeof marker === "string" ? marker : undefined, request.headers.host, typeof login === "string" ? login : undefined);
-    if (address === null || !isOwnHost(request, address)) return reply.code(421).send();
+    const origin = requestOrigin(request, address, checks.tailnet);
+    if (origin === null) return reply.code(421).send();
     if (phone) {
       if (!phone.owner || login !== phone.owner || request.headers["tailscale-funnel-request"] !== undefined) return reply.code(403).send();
       if (!phone.ready() && request.url !== "/api/proof") return reply.code(503).send();
+    } else {
+      const command = request.routeOptions.config.access === "command";
+      if (request.headers["tailscale-funnel-request"] !== undefined || (command && origin !== address) ||
+          ((!checks.tailnet || command) && Object.keys(request.headers).some(name => FORWARDED.test(name)))) throw forwardedRequest();
     }
-    checkOrigin(request, address, phone !== undefined);
+    checkOrigin(request, origin);
     if (checks.stopping()) throw new Problem(503, SERVER_STOPPING, "The dashboard's server is stopping. Open the dashboard again in a moment.");
     if (phone && request.routeOptions.url === "/api/pair" && phone.paired.state.kind !== "active") return reply.code(404).send();
     if (!READS.has(request.method) && !isJson(request)) throw new Problem(415, "json-only", "This server accepts only JSON.");
@@ -74,15 +81,19 @@ export function addChecks(server: FastifyInstance, checks: Checks): void {
   server.setErrorHandler((error, _request, reply) => sendProblem(reply, error, checks.log));
 }
 
-/** Another name for this machine can belong to an outside page, so a request under one learns nothing at all. */
-function isOwnHost(request: FastifyRequest, address: string | null): boolean {
-  return `${address?.startsWith("https://") ? "https" : "http"}://${request.headers.host ?? ""}` === address;
+/** The host determines the origin to check. A forwarded header never selects it. */
+function requestOrigin(request: FastifyRequest, address: string | null, tailnet = false): string | null {
+  if (address === null) return null;
+  const { host } = request.headers;
+  if (`${address.startsWith("https://") ? "https" : "http"}://${host ?? ""}` === address) return address;
+  const candidate = `https://${host ?? ""}`;
+  return tailnet && isTailnetAddress(candidate, address) ? candidate : null;
 }
 
 /** Answers an address that cannot be read. Fastify refuses one before any check can run. */
-export function refuseUnreadable(error: unknown, request: FastifyRequest, reply: FastifyReply, { address, log }: Pick<Checks, "address" | "log">): void {
-  if (isOwnHost(request, address())) sendProblem(reply, error, log);
-  else reply.code(421).headers(SECURITY_HEADERS).send();
+export function refuseUnreadable(error: unknown, request: FastifyRequest, reply: FastifyReply, { address, log, tailnet }: Pick<Checks, "address" | "log" | "tailnet">): void {
+  if (requestOrigin(request, address(), tailnet) === null) reply.code(421).headers(SECURITY_HEADERS).send();
+  else sendProblem(reply, tailnet && request.headers["tailscale-funnel-request"] !== undefined ? forwardedRequest() : error, log);
 }
 
 /** Answers an error. One that this app did not write itself gets a general message, and its code goes to the log. */
@@ -103,14 +114,11 @@ function frameworkProblem(error: unknown): Problem {
 }
 
 /**
- * Refuses what another site or a proxy sent. A browser names the page's site in `Origin` on every write, and
+ * Refuses what another site sent. A browser names the page's site in `Origin` on every write, and
  * in `Sec-Fetch-Site` on every request. Upshot's commands send their own `Origin`.
  */
-function checkOrigin(request: FastifyRequest, address: string, phone: boolean): void {
+function checkOrigin(request: FastifyRequest, address: string): void {
   const { headers } = request;
-  if (!phone && Object.keys(headers).some((name) => FORWARDED.test(name))) {
-    throw new Problem(403, "forwarded", "This address does not accept forwarded requests.");
-  }
   const { origin, "sec-fetch-site": site } = headers;
   const fromAnotherOrigin = origin !== undefined && origin !== address;
   const fromAnotherSite = site !== undefined && site !== "same-origin" && site !== "none";
@@ -119,6 +127,10 @@ function checkOrigin(request: FastifyRequest, address: string, phone: boolean): 
     ? !fromAnotherOrigin && (!fromAnotherSite || isNavigation(request))
     : !fromAnotherOrigin && !fromAnotherSite && (origin === address || (READS.has(request.method) && site === "same-origin"));
   if (!allowed) throw new Problem(403, "cross-site", "Only the dashboard's own page may ask this.");
+}
+
+function forwardedRequest(): Problem {
+  return new Problem(403, "forwarded", "This address does not accept forwarded requests.");
 }
 
 /** One of the app's own files, or an address that only the client knows, such as a plan that was linked to. */

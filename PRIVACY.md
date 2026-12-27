@@ -1,6 +1,7 @@
 # Privacy policy
 
-Last changed: December 27, 2026 (UTC). With local T3 sync enabled, listed project
+Last changed: December 27, 2026 (UTC). The PC dashboard accepts private Tailscale
+forwarding. With local T3 sync enabled, listed project
 folders make the repository's running count incomplete. The dashboard sends project
 names and labels to the PC's page, with no listed folder paths. Previously, the
 planning index gained a list of projects in one repository, and the server began
@@ -687,9 +688,16 @@ Upshot leaves old records and staged pages on disk. It never reads the pages.
 - **Server and sign-in.** `upshot dashboard` starts a server on your PC and
   opens its page in your default browser. With `--no-open` it prints a link instead.
   The server runs until you run `upshot dashboard stop` or the PC shuts down.
-  It answers only at `127.0.0.1`, which other machines cannot reach. Before it takes a
+  It listens on `127.0.0.1`. Before it takes a
   port, it opens one connection to that port on your own PC to see whether another
   program is there. It sends nothing over it. With phone access on, it also checks its own HTTPS address below.
+  - **Private forwarding.** If you set up Tailscale Serve or a loopback relay,
+    members who can reach the port can open the PC sign-in page. A one-use ticket
+    and the same browser origin and session checks protect data and writes. The
+    PC listener can sign a proof for the private HTTPS name on its own port.
+    It saves no forwarded address, rejects Funnel requests and keeps command
+    access on direct loopback with its local key. Upshot sets up no forwarding
+    for the PC dashboard.
   - **On disk.** `~/.upshot-dashboard/app/` holds a private key that proves the server
     is yours, the port, process number and command key of the running server, a lock
     file, an empty folder that programs start in, and a log. The log holds times, event

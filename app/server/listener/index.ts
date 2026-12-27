@@ -3,9 +3,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import Fastify, { type FastifyInstance } from "fastify";
+import { z } from "zod";
 
 import { pairRequest } from "../../shared/server.ts";
-import { proofRequestSchema, signInRequestSchema } from "../../shared/sign-in.ts";
+import { isTailnetAddress, proofRequestSchema, signInRequestSchema } from "../../shared/sign-in.ts";
 import { readBuildInfo } from "../build-info/index.ts";
 import { type DataCore, openDataCore, openDemoCore } from "../data/index.ts";
 import { clearDemoHome, isDemoHome, readReceiverDemo, removeDemoHome } from "../demo-home/index.ts";
@@ -88,6 +89,8 @@ export function createServer(changes: Options): FastifyInstance {
     const [listening] = server.addresses();
     return known ??= typeof listening === "object" ? `http://${HOST}:${String(listening.port)}` : null;
   };
+  const admin = changes.listener === "receiver-admin";
+  const tailnet = !phone && !admin;
   const server: FastifyInstance = Fastify({
     logger: false,
     bodyLimit: BODY_LIMIT,
@@ -95,9 +98,8 @@ export function createServer(changes: Options): FastifyInstance {
     exposeHeadRoutes: false,
     // Fastify's own answer during a stop would skip the checks.
     return503OnClosing: false,
-    frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log }); },
+    frameworkErrors: (error, request, reply) => { refuseUnreadable(error, request, reply, { address, log: parts.log, tailnet }); },
   });
-  const admin = changes.listener === "receiver-admin";
   const receiverDemo = !phone && !admin && parts.data.isDemo ? parts.data.receiverDemo : undefined;
   const page = addPages(server, parts.folder, info, receiverDemo !== undefined ? "receiver-demo"
     : admin ? "receiver-admin" : phone?.receiver ? "receiver" : parts.listener === "phone" ? "phone" : "pc");
@@ -106,7 +108,7 @@ export function createServer(changes: Options): FastifyInstance {
     const session = parts.sessions.find(token);
     return typeof session === "string" ? session : { ...session, audience: "phone" as const, device: "Demo viewer", deviceId: "demo-viewer" };
   } };
-  addChecks(server, { address, ...(phone ? { phone } : {}), sessions: receiverDemo !== undefined ? demoSessions
+  addChecks(server, { address, tailnet, ...(phone ? { phone } : {}), sessions: receiverDemo !== undefined ? demoSessions
     : admin ? changes.adminSessions : phone?.paired ?? parts.sessions,
     control: parts.control, stopping: () => parts.stop.stopping, sendPage, log: parts.log });
   if (phone) {
@@ -150,10 +152,19 @@ export function routesOf(parts: RouteParts, address: () => string | null, info: 
 }
 
 /** Proof, sign-in and sign-out for the page, and what Upshot's commands ask of a running server. */
-function proof({ identity, run }: RouteParts, address: () => string | null): Route {
+function proof({ identity, run }: RouteParts, address: () => string | null, tailnet = false): Route {
   return routeWithoutSession({
-    method: "POST", path: "/api/proof", access: "open", audience: "pc-and-phone", body: proofRequestSchema,
-    handle: ({ body }) => ({ run, signature: identity.prove(address() ?? "", run, body.challenge) }),
+    method: "POST", path: "/api/proof", access: "open", audience: "pc-and-phone",
+    body: proofRequestSchema.extend({ address: (tailnet ? z.string() : z.never()).optional() }),
+    handle: ({ body, request }) => {
+      const own = address() ?? "";
+      const target = body.address;
+      const host = request.headers.host ?? "";
+      if (target !== undefined && (!isTailnetAddress(target, own) || (own !== `http://${host}` && target !== `https://${host}`))) {
+        throw new Problem(403, "proof-address", "The dashboard cannot prove that address.");
+      }
+      return { run, signature: identity.prove(target ?? own, run, body.challenge) };
+    },
   });
 }
 
@@ -161,7 +172,7 @@ function signIn(parts: RouteParts, address: () => string | null, { build, versio
   const { identity, sessions, log, process: { launched } } = parts;
   return {
     routes: [
-      proof(parts, address),
+      proof(parts, address, true),
       routeWithoutSession({
         method: "POST", path: "/api/sign-in", access: "open", body: signInRequestSchema,
         handle: ({ body }) => {

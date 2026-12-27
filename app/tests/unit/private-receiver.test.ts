@@ -269,6 +269,11 @@ test("a private receiver keeps viewer, sender and command access separate and me
   assert.equal(site.device.hasRoute({ method: "POST", url: HISTORY_SETTINGS_PATH }), false);
   assert.equal(site.admin.hasRoute({ method: "GET", url: HISTORY_PATH }), false);
   assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: { ...controls, "x-forwarded-for": "127.0.0.1" } })).statusCode, 403);
+  const tailHost = `admin.fixture.ts.net:${String(adminPort)}`;
+  const tailAddress = `https://${tailHost}`;
+  assert.equal((await site.admin.inject({ url: "/", headers: { host: tailHost, origin: tailAddress } })).statusCode, 421);
+  assert.equal((await site.admin.inject({ method: "POST", url: "/api/proof", headers: localHeaders,
+    payload: { challenge: "a".repeat(43), address: tailAddress } })).statusCode, 400);
   assert.equal((await site.admin.inject({ url: "/api/command/receiver", headers: localHeaders })).statusCode, 401);
   backend = "NeedsLogin";
   assert.match((await configure(preview)).problem ?? "", /sign in.*receiver/i);

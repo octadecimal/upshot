@@ -8,6 +8,12 @@ const base64url = z.string().regex(/^[A-Za-z0-9_-]{1,512}$/);
 export const TICKET_NAME = "ticket";
 
 export const proofRequestSchema = z.strictObject({ challenge: randomTextSchema });
+
+/** The private HTTPS name has two DNS labels and uses the PC listener's port. */
+export function isTailnetAddress(candidate: string, own: string): boolean {
+  const match = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2}ts\.net:(\d+)$/.exec(candidate);
+  return match?.[0] === candidate && match[1] === own.slice(own.lastIndexOf(":") + 1);
+}
 /** `run` is the same ID that the server's section and its stream give, and each start has a new one. */
 export const proofSchema = z.object({ run: z.uuid(), signature: base64url });
 
