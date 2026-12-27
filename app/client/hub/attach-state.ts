@@ -40,6 +40,8 @@ export interface AttachHandle {
   attachedTo: (plan: string) => readonly HubItem[];
   /** The field that is open, and what it is about. One is open at a time. */
   picking: (Picking & Subject) | null;
+  confirming: string | null;
+  confirm: (row: string | null) => void;
   open: (row: string, id: string, current: string | null) => void;
   /** Takes what the person typed, and marks the first plan that fits. */
   write: (words: string) => void;
@@ -76,8 +78,10 @@ export function useAttach({ projectId, kept, plans, areas, recent, work, type, i
   const projectLink = useHubLink();
   const { area } = useParameters();
   const navigate = useNavigate();
-  const view = `${String(type)} ${String(isNarrowed)}`;
+  const view = JSON.stringify([area, type, isNarrowed]);
   const [held, setHeld] = useState<Picking | null>(null);
+  const [confirmation, setConfirmation] = useState<{ row: string; view: string } | null>(null);
+  if (confirmation !== null && confirmation.view !== view) setConfirmation(null);
   const [found, setFound] = useState<{ id: string; isLit: boolean } | null>(null);
   const isTimeline = type === null && !isNarrowed;
   const threadOfWork = (id: string) => [...work].find(([, { activity, oneOffs }]) => activity.some((one) => one.id === id) || oneOffs.some(({ item }) => item.id === id))?.[0];
@@ -122,6 +126,8 @@ export function useAttach({ projectId, kept, plans, areas, recent, work, type, i
   const first = (words: string, current: string | null) => findPlans(plans ?? [], words, current)[0]?.name ?? null;
   return {
     projectId, plans, areas, type, selectedPlan, picking,
+    confirming: confirmation?.view === view && kept.canRemove ? confirmation.row : null,
+    confirm: (row) => { setConfirmation(row === null ? null : { row, view }); },
     found: found === null ? null : { row: rowOf(found.id), isLit: found.isLit },
     isArchived,
     attachedTo: (plan) => byPlan.get(plan) ?? NOTHING,

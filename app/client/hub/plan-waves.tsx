@@ -6,7 +6,7 @@ import { useHubLink } from "./links.ts";
 import { type AvailableHub, buildableSlice, type HubPlan } from "../../shared/hub.ts";
 import { buildSentence, titleOf } from "../../shared/hub-threads.ts";
 import type { Slice } from "../../shared/project.ts";
-import { replacingState, useParameters } from "../frame/index.ts";
+import { areaName, replacingState, useParameters } from "../frame/index.ts";
 import { dependencyGraph, gitHubLink } from "../plans/index.tsx";
 import { Notice } from "../ui/index.ts";
 import { ReplacementDetails, SliceReplacement } from "./replacement.tsx";
@@ -61,6 +61,7 @@ export function PlanWaves({ hub, plan, starts }: { hub: AvailableHub; plan: HubP
   const waves = planWaves(graph, slices);
   const own = new Set(slices.map(({ ref }) => ref));
   const targets = new Map(hub.slices.map((slice) => [slice.ref, slice]));
+  const projects = hub.projects?.length ? new Map(hub.plans.map(({ name, project }) => [name, project ?? ""])) : null;
   const unreadable = plan.unreadableSlices;
 
   return (
@@ -87,7 +88,7 @@ export function PlanWaves({ hub, plan, starts }: { hub: AvailableHub; plan: HubP
               <div key={label} className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3">
                 <h4 className="label pt-1.5 text-sub">{label}</h4>
                 <ul aria-label={label} className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
-                  {wave.map((slice) => <SliceCell key={slice.ref} section={hub} own={own} slice={slice} starts={starts} targets={targets} />)}
+                  {wave.map((slice) => <SliceCell key={slice.ref} section={hub} own={own} slice={slice} starts={starts} targets={targets} projects={projects} />)}
                 </ul>
               </div>
             );
@@ -104,6 +105,7 @@ export function PlanWaves({ hub, plan, starts }: { hub: AvailableHub; plan: HubP
 }
 
 interface SliceCellProps {
+  projects: ReadonlyMap<string, string> | null;
   section: AvailableHub;
   slice: Slice;
   own: ReadonlySet<string>;
@@ -172,7 +174,7 @@ function BuildThis({ slice, starts }: { slice: string; starts: StartsHandle }) {
   );
 }
 
-function SliceCell({ section, slice, own, targets, starts }: SliceCellProps) {
+function SliceCell({ section, slice, own, targets, starts, projects }: SliceCellProps) {
   const projectLink = useHubLink();
   const hub = section.id;
   const waits = waitsElsewhere(slice, own);
@@ -199,11 +201,13 @@ function SliceCell({ section, slice, own, targets, starts }: SliceCellProps) {
         <span className="text-2xs text-amber">
           Also waits for {waits.map(({ text, target }, index) => {
             const found = target === null ? undefined : targets.get(target);
+            const other = found === undefined ? undefined : projects?.get(found.plan);
             const words = dependencyWords(text);
             return (
               <span key={index}>
                 {index === 0 ? null : ", "}
                 {found === undefined ? words : <Link className="relative z-10 underline underline-offset-2" state={{ defaultOnly: true }} to={linkOf(found)}>{words}</Link>}
+                {other === undefined || other === projects?.get(slice.plan) ? null : ` in ${areaName(other)}`}
               </span>
             );
           })}

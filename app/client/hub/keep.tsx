@@ -34,7 +34,7 @@ export function rowLook(attach: AttachHandle, row: string, rest = "hover:bg-hove
 }
 
 /** One task or session that names no plan or slice of the commit. It suggests none. */
-export function ActivityRow({ item, kept, attach, unplaced = false }: { item: HubActivityItem; kept: KeptHandle; attach: AttachHandle; unplaced?: boolean }) {
+export function ActivityRow({ item, kept, attach, unplaced = false, project }: { item: HubActivityItem; kept: KeptHandle; attach: AttachHandle; unplaced?: boolean; project?: string | undefined }) {
   const row = workRow(item.id);
   const choices = [
     { id: `keep:${item.id}`, label: "Keep as one-off", choose: () => { keep(kept, item, row); } },
@@ -50,6 +50,7 @@ export function ActivityRow({ item, kept, attach, unplaced = false }: { item: Hu
         {/* It opens nothing, and `J` and `K` can still stop at it. */}
         <span className="min-w-0 rounded text-sm font-medium break-words text-ink" data-hub-stop tabIndex={-1}>{item.title}</span>
         <span className={CHIP}>{item.role}</span>
+        {project === undefined ? null : <span className="text-xs text-sub">{project}</span>}
         <span className="ml-auto min-w-0 text-xs break-words text-sub">
           {item.notFound === null ? unplaced ? "No project in its records or worktree" : "No plan recorded" : <>Plan not found: <span className="font-mono">{item.notFound}</span></>}
           <button aria-label={`Keep ${item.title} as a one-off`} className={`ml-3 text-ink ${QUIET_LINK}`} type="button" onClick={() => { keep(kept, item, row); }}>Keep</button>
@@ -63,7 +64,7 @@ export function ActivityRow({ item, kept, attach, unplaced = false }: { item: Hu
 }
 
 /** Work that the person kept. It links to T3 Code when its record has the address, and otherwise links nowhere. */
-export function OneOffRow({ oneOff, kept, attach, byArea, unplaced = false }: { oneOff: OneOff; kept: KeptHandle; attach: AttachHandle; byArea: boolean; unplaced?: boolean }) {
+export function OneOffRow({ oneOff, kept, attach, byArea, unplaced = false, project }: { oneOff: OneOff; kept: KeptHandle; attach: AttachHandle; byArea: boolean; unplaced?: boolean; project?: string | undefined }) {
   const { item, held: [activity] } = oneOff;
   const row = workRow(item.id);
   const line = kept.lines.get(row);
@@ -78,6 +79,7 @@ export function OneOffRow({ oneOff, kept, attach, byArea, unplaced = false }: { 
         <span className={`${TAG} ${byArea ? "text-sub" : "text-silver"}`}>One-off</span>
         <span className="min-w-0 rounded text-sm font-medium break-words text-ink" data-hub-stop tabIndex={-1}>{item.title}</span>
         <span className={CHIP}>{item.type}</span>
+        {project === undefined ? null : <span className="text-xs text-sub">{project}</span>}
         {isArchived ? <ArchivedChip /> : null}
         <span className="ml-auto min-w-0 text-xs break-words text-sub">
           {isArchived || item.plan !== null ? null : activity === undefined || activity.notFound === null ? "No plan" : <>Plan not found: <span className="font-mono">{activity.notFound}</span></>}
@@ -182,6 +184,7 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach,
   hints?: readonly string[];
 }) {
   const [removing, setRemoving] = useState<OneOff["item"] | null>(null);
+  const close = () => { setRemoving(null); attach.confirm(null); };
   const choices = oneOffs.flatMap(({ item, held: [activity] }, index): RowChoice[] => {
     const hint = hints[index];
     const plans = attachChoices(attach, kept, item, row, hint);
@@ -191,20 +194,20 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach,
         choose: () => { kept.choose({ action: "forget", id: item.id, declined: item.declined, from: activity.id, title: item.title, row, words: CHOICE_WORDS.back }); },
       }];
     }
-    return kept.canRemove ? [...plans, { id: `remove:${item.id}`, label: "Remove\u2026", hint, choose: () => { setRemoving(item); } }] : plans;
+    return kept.canRemove ? [...plans, { id: `remove:${item.id}`, label: "Remove\u2026", hint, choose: () => { setRemoving(item); attach.confirm(row); } }] : plans;
   });
   return (
     <>
       <RowMenu choices={[...before, ...choices, ...after]} name={name} />
-      {removing === null || !kept.canRemove ? null : (
+      {removing === null || attach.confirming !== row ? null : (
         <Dialog
           footer={(
             <div className="flex flex-wrap justify-end gap-2">
-              <Button onClick={() => { setRemoving(null); }}>Cancel</Button>
+              <Button onClick={close}>Cancel</Button>
               <Button
                 tone="danger"
                 onClick={() => {
-                  setRemoving(null);
+                  close();
                   kept.choose({ action: "forget", id: removing.id, declined: removing.declined, was: removing.plan, isRemoval: true, title: removing.title, row, next: neighbourStop(row) });
                 }}
               >
@@ -213,7 +216,7 @@ function OneOffMenu({ before = [], after = [], oneOffs, name, row, kept, attach,
             </div>
           )}
           title="Remove this one-off?"
-          onClose={() => { setRemoving(null); }}
+          onClose={close}
         >
           <p className="font-medium wrap-anywhere">{removing.title}</p>
           <p className="mt-2 text-sub">This deletes only the Hub&apos;s record of it. With no session record, it then leaves the Hub for good. Nothing in T3 Code changes.</p>

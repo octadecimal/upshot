@@ -18,8 +18,8 @@ const hub = {
     { name: "charts.md", project: "Tidewater" },
   ],
   slices: [
-    { plan: "maps.md", prs: [{ number: 1, url: null }] },
-    { plan: "charts.md", prs: [{ number: 2, url: null }] },
+    { plan: "maps.md", ref: "maps/1", prs: [{ number: 1, url: null }] },
+    { plan: "charts.md", ref: "charts/1", prs: [{ number: 2, url: null }] },
   ],
 };
 const pull = (number: number, repository = "sample/lantern") => ({ host: "github.com", repository, number, state: "open" as const });
@@ -58,4 +58,39 @@ test("conflicting attachments leave all parts of a row to the next line of evide
   }
   assert.equal(placeHubRows(withSessions, [a], [activity], list, [thread]).get(threadRow(thread.key)), "Beacon");
   assert.equal(placeHubRows(hub, [b], [], { state: "off" }, []).get(workRow(b.item.id)), "Tidewater");
+});
+
+const listedThread = { state: "read" as const, threads: [thread], more: 0 };
+const attachment = (id: string, plan: string): OneOff => ({
+  item: { id, plan, title: id, type: "Session", startedAt: time, sessions: [thread.key], link: null, declined: null }, held: [],
+});
+
+test("a known unplaced plan wins over a thread pull, but an unknown name does not", () => {
+  const row = { ...thread, pulls: [pull(1)] };
+  const withPlan = { ...hub, plans: [...hub.plans, { name: "tools.md" }] };
+  const list = { ...listedThread, threads: [row] };
+  for (const [plan, expected] of [["tools.md", ""], ["missing.md", "Beacon"]] as const) {
+    const withSession = { ...withPlan, sessionPlans: [{ session: row.key, plans: [plan] }] };
+    assert.equal(placeHubRows(withSession, [], [], list, [row]).get(threadRow(row.key)), expected);
+    assert.equal(placeHubRows(withPlan, [attachment("kept", plan)], [], list, [row]).get(workRow("kept")), expected);
+  }
+});
+
+test("a precomputed activity label does not break a plan conflict but a checked branch can", () => {
+  const facts = { ...hub, slices: hub.slices.map((one) => ({ ...one, ref: one.plan.replace(".md", "/1") })),
+    sessionPlans: [{ session: thread.key, plans: ["maps.md", "export.md"] }] };
+  const other = new Map([["export.md", "Quarry"]]);
+  const record = { ...activity, project: "Quarry", notFound: "export" };
+  for (const [branches, expected] of [[[], ""], [["feature/maps-1"], "Beacon"]] as const) {
+    const result = placeHubRows(facts, [], [{ ...record, branches: [...branches] }], listedThread, [thread], other);
+    assert.equal(result.get(threadRow(thread.key)), expected);
+    assert.equal(result.get(workRow(record.id)), expected);
+  }
+});
+
+test("an archived one-off is placed independently of its thread", () => {
+  const oneOffs = [attachment("first", "maps.md"), attachment("second", "charts.md")];
+  const result = placeHubRows(hub, oneOffs, [], listedThread, [thread], new Map(), new Set([workRow("second")]));
+  assert.equal(result.get(threadRow(thread.key)), "Beacon");
+  assert.equal(result.get(workRow("second")), "Tidewater");
 });

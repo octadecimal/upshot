@@ -104,10 +104,11 @@ interface ThreadRowProps {
   /** The activity and one-offs that this row stands for. */
   work?: ThreadWork | undefined;
   unplaced?: boolean;
+  project?: string | undefined;
 }
 
 /** One T3 thread. Opening it asks for its last messages. */
-export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, attach, work, unplaced = false }: ThreadRowProps) {
+export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts, sought, onSought, replies, hasMore, onOpen, kept, attach, work, unplaced = false, project }: ThreadRowProps) {
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (sought === null) return;
@@ -127,6 +128,7 @@ export function ThreadRow({ projectId, thread, isOpen, onToggle, byArea, starts,
         <span className={`inline-flex shrink-0 items-center rounded-md border border-edge px-1.5 py-px text-2xs font-medium ${byArea ? "text-sub" : "text-violet"}`}>Thread</span>
         {kind === null ? null : <KindWord kind={kind} />}
         <bdi className="min-w-0 text-sm font-medium wrap-anywhere text-ink">{title}</bdi>
+        {project === undefined ? null : <span className="text-xs text-sub">{project}</span>}
         {mark === null ? null : <span className={`text-xs ${mark === "draft" || mark === "sending" ? "text-sub" : "text-amber"}`}>{MARK_WORDS[mark]}</span>}
         <span className={`ml-auto inline-flex items-baseline gap-1.5 text-xs ${thread.state === "waiting" ? "text-amber" : "text-sub"}`}>
           {thread.state === "working" ? <i aria-hidden="true" className="block size-1.5 self-center rounded-full bg-sky motion-safe:animate-live" /> : null}
